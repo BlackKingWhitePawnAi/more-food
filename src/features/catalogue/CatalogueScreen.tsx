@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
+import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
 import { CatalogueError, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
@@ -13,6 +13,8 @@ import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { ingredientOptions } from './ingredientOptions'
+import type { OffDraft } from '../../infrastructure/scanner/off'
+import { initialProductState, mergeLabel, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
@@ -143,27 +145,89 @@ function IngredientForm({ initial, save, cancel }: {
   </form>
 }
 
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialLabel, openLabel, ingredients, save, cancel }: {
-  initial?: Product; initialGtin?: string; initialIngredientId?: string; initialLabel?: LabelReviewDraft | undefined; openLabel?: () => void; ingredients: Ingredient[];
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients, save, cancel }: {
+  initial?: Product; initialGtin?: string; initialIngredientId?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
+  startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; ingredients: Ingredient[];
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }) {
-  const [ingredientId, setIngredientId] = useState(initial?.ingredientId ?? ingredients.find(item => item.id === initialIngredientId)?.id ?? (initialLabel ? '' : ingredients[0]?.id ?? ''))
-  const [mode, setMode] = useState<Product['purchaseMode']>(initial?.purchaseMode ?? 'packaged')
-  const [error, setError] = useState('')
+  const [ingredientId,setIngredientId]=useState(initial?.ingredientId??ingredients.find(item=>item.id===initialIngredientId)?.id??'')
+  const [mode,setMode]=useState<Product['purchaseMode']>(initial?.purchaseMode??'packaged')
+  const [draftState,setDraftState]=useState(()=>initialProductState(initial,initialOffDraft,initialLabel,initialGtin,
+    ingredients.find(item=>item.id===initialIngredientId)?.baseUnit))
+  const {values,sources}=draftState
+  const [localLabelOpen,setLocalLabelOpen]=useState(startWithLabel)
+  const labelOpen=controlledLabelOpen??localLabelOpen
+  const setLabelOpen=onLabelOpenChange??setLocalLabelOpen
+  const [lastLabel,setLastLabel]=useState(initialLabel)
+  const [labelPhoto,setLabelPhoto]=useState(initialLabel?.primaryPhoto)
+  const [photoNote,setPhotoNote]=useState('')
+  const [conflicts,setConflicts]=useState<LabelConflict[]>([])
+  const [unitChosen,setUnitChosen]=useState(Boolean(initial?.packageQty||initialLabel||initialOffDraft?.packageQty))
+  const [basisChosen,setBasisChosen]=useState(Boolean(initial?.nutrition||initialLabel?.nutrition||initialOffDraft?.nutrition))
+  const [error,setError]=useState('')
   const [validationError,setValidationError]=useState('')
   const validationId=useId()
   const ingredientControlId=useId()
+  const sourceId=useId()
   const saving=useRef(false)
-  const [busy, setBusy] = useState(false)
+  const formRef=useRef<HTMLFormElement>(null)
+  const [busy,setBusy]=useState(false)
   const notify=useNotify()
-  const ingredient = ingredients.find(item => item.id === ingredientId)
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    if (saving.current) return
+  const ingredient=ingredients.find(item=>item.id===ingredientId)
+  const provenance:Provenance=initialOffDraft?.provenance??(initial?{
+    source:initial.source,...(initial.sourceId?{sourceId:initial.sourceId}:{}),...(initial.sourceUrl?{sourceUrl:initial.sourceUrl}:{}),
+    ...(initial.retrievedAt?{retrievedAt:initial.retrievedAt}:{}),...(initial.license?{license:initial.license}:{}),
+  }:{source:lastLabel?'label':'manual'})
+
+  function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
+    if(key==='unit')setUnitChosen(true)
+    if(key==='basis')setBasisChosen(true)
+    setDraftState(old=>{
+      const sources={...old.sources}
+      const values={...old.values,[key]:next}
+      if(field==='package'){if(values.qty.trim())sources.package='manual';else delete sources.package}
+      else if(field==='basis'){
+        if(productNutrientKeys.some(name=>values[name].trim())){
+          sources.basis='manual'
+          for(const name of productNutrientKeys)if(values[name].trim())sources[name]='manual'
+        }else delete sources.basis
+      }else if(field){if(String(next).trim())sources[field]='manual';else delete sources[field]}
+      if(productNutrientKeys.some(name=>values[name].trim()))sources.basis??='manual';else delete sources.basis
+      return {values,sources}
+    })
+    if(field)setConflicts(old=>old.filter(item=>item.field!==field&&!(productNutrientKeys.some(name=>name===field)&&item.field==='basis')&&!(field==='basis'&&productNutrientKeys.some(name=>name===item.field))))
+  }
+  function applyLabel(label:LabelReviewDraft){
+    const merged=mergeLabel(draftState,label,mode,unitChosen,basisChosen)
+    setDraftState(merged.state);setConflicts(merged.conflicts);setLastLabel(label);setLabelOpen(false)
+    setValidationError('');setError('')
+    if(label.primaryPhoto){
+      const form=formRef.current
+      const chosen=form?.querySelector<HTMLInputElement>('input[name=photo]')?.files?.[0]
+      if(chosen||labelPhoto||initial?.photoId)setPhotoNote('Существующее фото сохранено; новое фото не заменено автоматически. Выберите нужный файл в карточке.')
+      else {setLabelPhoto(label.primaryPhoto);setPhotoNote('')}
+    }
+    if(mode==='loose')setPhotoNote(previous=>[previous,'Режим покупки на развес сохранён; фасовка этикетки не применена.'].filter(Boolean).join(' '))
+  }
+  function applyConflict(conflict:LabelConflict){
+    setDraftState(old=>conflict.apply(old))
+    if(conflict.field==='package')setUnitChosen(true)
+    if(conflict.field==='basis')setBasisChosen(true)
+    setConflicts(old=>old.filter(item=>item!==conflict))
+    setValidationError('')
+  }
+  function sourceHint(field:ProductField){
+    const source=sources[field]
+    return source?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>Источник: {fieldSourceLabels[source]}</small>:null
+  }
+
+  const describeSource=(field:ProductField)=>sources[field]?sourceId+field:undefined
+
+  const submit=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();event.stopPropagation()
+    if(saving.current||labelOpen)return
     if(!ingredient){
-      removeFieldError(event.currentTarget)
-      setValidationError('Выберите ингредиент.');setError('')
+      removeFieldError(event.currentTarget);setValidationError('Выберите ингредиент.');setError('')
       const target=document.getElementById(ingredientControlId)
       target?.focus({preventScroll:true});target?.scrollIntoView({block:'center'})
       return
@@ -171,75 +235,99 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     const invalid=validateCatalogueForm(event.currentTarget,validationId)
     setValidationError(invalid);setError('')
     if(invalid)return
-    saving.current=true
-    setBusy(true)
+    saving.current=true;setBusy(true)
     try {
-      const data = new FormData(event.currentTarget)
-      if (!ingredient) throw new CatalogueError('Выберите ингредиент.')
-      const nutrition = nutritionFromForm(data)
-      const brand = value(data, 'brand')
-      const gtin = value(data, 'gtin')
-      const composition = value(data, 'composition')
-      const shelfLifeDays = numeric(data, 'shelfLife')
-      const packageQuantity = mode === 'packaged' ? numeric(data, 'qty') : undefined
-      const step = mode === 'loose' ? numeric(data, 'step') : undefined
-      const photoFile = data.get('photo')
-      const selectedPhoto = photoFile instanceof File && photoFile.size > 0
-        ? photoFile : !data.has('removeLabelPhoto') ? initialLabel?.primaryPhoto : undefined
-      const photo: Photo | undefined = selectedPhoto
-        ? { id: crypto.randomUUID(), blob: selectedPhoto, mimeType: selectedPhoto.type, source: initialLabel ? 'label' : 'manual' }
-        : undefined
-      const photoId = photo?.id ?? (data.has('removePhoto') ? undefined : initial?.photoId)
-      const draft: ProductDraft = {
-        id: initial?.id ?? crypto.randomUUID(), ingredientId, name: value(data, 'name'),
-        packageUnit: mode === 'loose' ? ingredient.baseUnit : value(data, 'unit') as BaseUnit,
-        purchaseMode: mode,
-        source: initial?.source ?? (initialLabel ? 'label' : 'manual'),
-        ...(initial?.sourceId ? { sourceId: initial.sourceId } : {}),
-        ...(initial?.sourceUrl ? { sourceUrl: initial.sourceUrl } : {}),
-        ...(initial?.retrievedAt ? { retrievedAt: initial.retrievedAt } : {}),
-        ...(initial?.license ? { license: initial.license } : {}),
-        ...(brand ? { brand } : {}),
-        ...(gtin ? { gtin } : {}),
-        ...(composition ? { composition } : {}),
-        ...(nutrition ? { nutrition } : {}),
-        ...(photoId ? { photoId } : {}),
-        ...(shelfLifeDays !== undefined ? { shelfLifeDays } : {}),
-        ...(packageQuantity !== undefined ? { packageQty: toMilliQuantity(packageQuantity) } : {}),
-        ...(step !== undefined ? { purchaseStep: toMilliQuantity(step) } : {}),
+      const data=new FormData(event.currentTarget)
+      const nutrition=nutritionFromForm(data)
+      const brand=value(data,'brand'),gtin=value(data,'gtin'),composition=value(data,'composition')
+      const shelfLifeDays=numeric(data,'shelfLife')
+      const packageQuantity=mode==='packaged'?numeric(data,'qty'):undefined
+      const step=mode==='loose'?numeric(data,'step'):undefined
+      const photoFile=data.get('photo')
+      const manualPhoto=photoFile instanceof File&&photoFile.size>0?photoFile:undefined
+      const selectedPhoto=manualPhoto??(!data.has('removeLabelPhoto')?labelPhoto:undefined)
+      const photo:Photo|undefined=selectedPhoto?{id:crypto.randomUUID(),blob:selectedPhoto,mimeType:selectedPhoto.type,source:manualPhoto?'manual':'label'}:undefined
+      const photoId=photo?.id??(data.has('removePhoto')?undefined:initial?.photoId)
+      // Drop provenance for unknown/empty values; a basis is meaningful only with nutrition.
+      const fieldSources:ProductFieldSources={...sources}
+      if(!brand)delete fieldSources.brand
+      if(!composition)delete fieldSources.composition
+      if(packageQuantity===undefined)delete fieldSources.package
+      if(!nutrition)delete fieldSources.basis
+      for(const key of productNutrientKeys)if(nutrition?.[key]===null||nutrition?.[key]===undefined)delete fieldSources[key]
+      const draft:ProductDraft={
+        id:initial?.id??crypto.randomUUID(),ingredientId,name:value(data,'name'),
+        packageUnit:mode==='loose'?ingredient.baseUnit:values.unit,purchaseMode:mode,
+        ...provenance,fieldSources,
+        ...(brand?{brand}:{}),...(gtin?{gtin}:{}),...(composition?{composition}:{}),...(nutrition?{nutrition}:{}),
+        ...(photoId?{photoId}:{}),...(shelfLifeDays!==undefined?{shelfLifeDays}:{}),
+        ...(packageQuantity!==undefined?{packageQty:toMilliQuantity(packageQuantity)}:{}),
+        ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
-      await save(draft, photo)
-    } catch (e) {
-      const message=e instanceof Error?e.message:'Не удалось сохранить товар.';setError(message);notify(message,'error')
-    } finally { saving.current=false;setBusy(false) }
+      await save(draft,photo)
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';setError(message);notify(message,'error')}
+    finally{saving.current=false;setBusy(false)}
   }
-  return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>{removeFieldError(event.currentTarget);setValidationError('')}}>
-    <h3>{initial ? 'Редактировать товар' : 'Новый товар'}</h3>
-    {!initial && openLabel && <><Button variant="tonal" icon="camera" onClick={openLabel}>Распознать фото этикетки</Button><small>Применение черновика заменит незаписанные поля карточки; уже отсканированный GTIN сохранится.</small></>}
-    {initialLabel && <details><summary>Текст OCR (только для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[initialLabel.rawFront,initialLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
-    <SearchSelect label="Ингредиент" id={ingredientControlId} name="ingredientId" required
-      value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients)}
-      placeholder="Выберите ингредиент" error={validationError==='Выберите ингредиент.'?validationError:undefined}
-      onChange={nextId=>{setIngredientId(nextId);setValidationError('')}} />
-    <div className={styles.grid}>
-      <label>Название <input name="name" defaultValue={initial?.name ?? initialLabel?.name ?? ''} required /></label>
-      <label>Бренд <input name="brand" defaultValue={initial?.brand ?? initialLabel?.brand ?? ''} /></label>
-      <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" defaultValue={initial?.gtin14 ?? initialGtin ?? ''} /></label>
-      <label>Режим покупки <select value={mode} onChange={event => setMode(event.target.value as Product['purchaseMode'])}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
-      {mode === 'packaged' ? <><label>Размер упаковки <input name="qty" type="number" min="0.001" step="0.001" required defaultValue={initial?.packageQty !== undefined ? initial.packageQty / 1000 : initialLabel?.net.value ?? ''} /></label>
-        <label>Единица фасовки <select key={ingredientId} name="unit" defaultValue={initial?.packageUnit ?? initialLabel?.net.unit ?? ingredient?.baseUnit ?? 'g'}><UnitOptions /></select></label></> :
-        <label>Шаг покупки, {ingredient ? unitLabels[ingredient.baseUnit] : ''} (необязательно) <input name="step" type="number" min="0.001" step="0.001" defaultValue={initial?.purchaseStep !== undefined ? initial.purchaseStep / 1000 : ''} /></label>}
-      <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" defaultValue={initial?.shelfLifeDays ?? ''} /></label>
-    </div>
-    <label>Состав <textarea name="composition" defaultValue={initial?.composition ?? initialLabel?.composition ?? ''} /></label>
-    <label>Фото этикетки (локально, до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-    {initialLabel?.primaryPhoto && <label className={styles.check}><input type="checkbox" name="removeLabelPhoto" /> Не сохранять выбранное фото этикетки</label>}
-    {initial?.photoId && <label className={styles.check}><input type="checkbox" name="removePhoto" /> Убрать сохранённое фото</label>}
-    <NutritionFields nutrition={initial?.nutrition ?? initialLabel?.nutrition ?? defaultNutrition} />
-    {validationError&&<p id={validationId} role="alert" className={styles.error}>{validationError}</p>}
-    {error && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
-  </form>
+  return <>
+    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy}
+      onChange={event=>{removeFieldError(event.currentTarget);setValidationError('')}}>
+      <h3>{initial?'Редактировать товар':'Новый товар'}</h3>
+      {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
+      {initialOffDraft&&<div className={styles.sourceNotice}><p>Сведения из Open Food Facts требуют проверки по упаковке. Укажите ингредиент и проверьте фасовку перед сохранением.</p>
+        {initialOffDraft.missing.length>0&&<p>Не найдено: {initialOffDraft.missing.join(', ')}.</p>}
+        {initialOffDraft.ambiguous.length>0&&<p>Требует уточнения: {initialOffDraft.ambiguous.join(', ')}.</p>}
+      </div>}
+      {provenance.source==='label'&&<p className={styles.note}>Источник карточки: этикетка товара.</p>}
+      <Button variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
+      <small>Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</small>
+      {lastLabel&&<details><summary>Текст OCR (только для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
+      {conflicts.length>0&&<section aria-label="Расхождения с этикеткой" className={styles.sourceNotice}>
+        <h4>Расхождения с этикеткой</h4><p>Текущие значения сохранены. Примените значение с этикетки только если вы его проверили.</p>
+        {conflicts.map(conflict=><div key={conflict.field} className={styles.conflict}>
+          <strong>{fieldLabels[conflict.field]}</strong><p>Текущее: {conflict.current}</p><p>Этикетка: {conflict.proposed}</p>
+          <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>Применить: {fieldLabels[conflict.field]}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>Оставить: {fieldLabels[conflict.field]}</Button></div>
+        </div>)}
+      </section>}
+      {photoNote&&<p className={styles.note}>{photoNote}</p>}
+      <SearchSelect label="Ингредиент" id={ingredientControlId} name="ingredientId" required
+        value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients)}
+        placeholder="Выберите ингредиент" error={validationError==='Выберите ингредиент.'?validationError:undefined}
+        onChange={nextId=>{
+          setIngredientId(nextId);setValidationError('')
+          if(!unitChosen&&!values.qty.trim())setDraftState(old=>({...old,values:{...old.values,unit:ingredients.find(item=>item.id===nextId)?.baseUnit??'g'}}))
+        }} />
+      <div className={styles.grid}>
+        <label>Название <input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</label>
+        <label>Бренд <input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</label>
+        <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin} onChange={event=>update('gtin',event.target.value)} /></label>
+        <label>Режим покупки <select value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
+        {mode==='packaged'?<><label>Размер упаковки <input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</label>
+          <label>Единица фасовки <select name="unit" value={values.unit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
+          <label>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно) <input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></label>}
+        <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
+      </div>
+      <label>Состав <textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</label>
+      <label>Фото этикетки (локально, до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>Не сохранять выбранное фото этикетки</span></label>}
+      {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>Убрать сохранённое фото</span></label>}
+      <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
+        <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} value={values.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
+        <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" value={values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>
+      </fieldset>
+      {validationError&&<p id={validationId} role="alert" className={styles.error}>{validationError}</p>}
+      {error&&<p className={styles.error}>{error}</p>}
+      <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
+    </form>
+    {labelOpen&&<LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)}/>}
+  </>
+}
+
+function OffAttribution({provenance}:{provenance:Provenance}){
+  const link=safeOffProductLink(provenance.sourceUrl)
+  return <div className={styles.sourceNotice}><p>Источник карточки: {link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'}{provenance.sourceId?' · '+provenance.sourceId:''}</p>
+    {provenance.retrievedAt&&<p>Получено: {provenance.retrievedAt}</p>}
+    {provenance.license&&<p>Лицензия: {provenance.license}.</p>}<p>Отдельные поля могли быть уточнены по этикетке или вручную.</p>
+  </div>
 }
 
 function ProductThumbnail({photoId,repository}:{photoId?:string;repository:CatalogueRepository}) {
@@ -252,11 +340,14 @@ function ProductThumbnail({photoId,repository}:{photoId?:string;repository:Catal
   },[photo])
   return <div className={styles.thumbnail}>{photo?<img ref={image} alt="Фото товара"/>:<Icon name="products" size={25}/>}</div>
 }
-function NutritionDetails({nutrition,sourceUrl,sourceId,aliases}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[]}) {
+function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product}) {
   return <details className={styles.detail}><summary>КБЖУ и источники</summary>
     {nutrition?<><p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
       {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{nutrition[key]===null?'Неизвестно':nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}</dd></div>)}</dl></>:<p>КБЖУ неизвестны.</p>}
     {sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({sourceId})</a></p>}
+    {product?.source==='off'&&<OffAttribution provenance={product}/>}
+    {product?.source==='label'&&<p>Источник карточки: этикетка товара.</p>}
+    {product?.fieldSources&&<ul className={styles.fieldOrigins}>{Object.entries(product.fieldSources).map(([field,source])=><li key={field}>{fieldLabels[field as ProductField]}: {fieldSourceLabels[source]}</li>)}</ul>}
     {aliases&&aliases.length>0&&<p>Синонимы: {aliases.join(', ')}</p>}
   </details>
 }
@@ -265,7 +356,7 @@ function NutritionBadge({nutrition}:{nutrition?:Nutrition}) {
   return <Badge tone={count===4?'success':'info'}>{count===4?'КБЖУ: 4/4':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
 }
 
-type FormState = { kind: 'ingredient'; initial?: Ingredient } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft } | null
+type FormState = { kind: 'ingredient'; initial?: Ingredient } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
@@ -275,7 +366,6 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [form, setForm] = useState<FormState>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
-  const [labelRevision, setLabelRevision] = useState(0)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
@@ -326,17 +416,16 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? 'new'} {...(form.initial ? { initial: form.initial } : {})} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setQuery(''); setForm(null);notify('Ингредиент сохранён.') }} cancel={() => setForm(null)} />}
-    {form?.kind === 'product' && <div hidden={labelOpen}><ProductForm key={form.initialLabel ? 'label-reviewed-' + labelRevision : form.initial?.id ?? form.initialGtin ?? 'new'} initialGtin={form.initialGtin} initialLabel={form.initialLabel} openLabel={() => setLabelOpen(true)} {...(form.initial ? { initial: form.initial } : {})} ingredients={ingredients ?? []} save={async (draft, photo) => { await repository.saveProduct(draft, photo); setView('product'); setQuery(''); setForm(null);notify('Товар сохранён.') }} cancel={() => setForm(null)} /></div>}
-    {labelOpen && <LabelOcrDialog onApply={label => {
-      const gtin = form?.kind === 'product' ? form.initialGtin : undefined
-      setLabelOpen(false)
-      setLabelRevision(old=>old+1)
-      setForm({kind:'product',initialLabel:label,...(gtin ? {initialGtin:gtin} : {})})
-    }} onCancel={() => setLabelOpen(false)} />}
+    {form?.kind === 'product' && <ProductForm key={form.initial?.id??'new-product'} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
+      initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
+      {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
+    {labelOpen && <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
-      onClose={() => setScannerOpen(false)}
-      onSelect={product => { setScannerOpen(false); setForm({ kind: 'product', initial: product }) }}
-      onCreate={gtin => { setScannerOpen(false); setForm({ kind: 'product', initialGtin: gtin }) }} />}
+      onClose={()=>setScannerOpen(false)}
+      onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}
+      onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
+      onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
+      onCreateLabel={gtin=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,startWithLabel:true})}} />}
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из локальной базы.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}
@@ -364,7 +453,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           const preferred = ingredient?.preferredProductId === item.id
           return <li key={item.id}>
             <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={item.nutrition}/></div>
-            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<NutritionDetails nutrition={item.nutrition}/></div></div>
+            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<NutritionDetails nutrition={item.nutrition} product={item}/></div></div>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>setForm({kind:'product',initial:item})}/>

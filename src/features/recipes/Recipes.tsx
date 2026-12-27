@@ -15,6 +15,7 @@ import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import { ProductForm } from '../catalogue/CatalogueScreen'
+import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { Badge, Button, Chip, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
@@ -75,19 +76,21 @@ function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
   </div>
 }
 
-function NewScannedProduct({ gtin, initialIngredientId, ingredients, repository, onSelect, onClose }: {
-  gtin: string; initialIngredientId: string; ingredients: Ingredient[]; repository: CatalogueRepository;
+function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId, ingredients, repository, onSelect, onClose }: {
+  gtin?: string; offDraft?:OffDraft; startWithLabel?:boolean; initialIngredientId: string; ingredients: Ingredient[]; repository: CatalogueRepository;
   onSelect: (product: Product) => void; onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [labelOpen,setLabelOpen]=useState(Boolean(startWithLabel))
   useEffect(() => {
     const element = ref.current
     if (element && !element.open) element.showModal()
     return () => { if (element?.open) element.close() }
   }, [])
   return createPortal(<dialog ref={ref} aria-label="Добавить товар в рецепт" className={styles.productDialog}
-    onCancel={event => { event.preventDefault(); onClose() }}>
-    <ProductForm initialGtin={gtin} initialIngredientId={initialIngredientId} ingredients={ingredients}
+    onCancel={event => { event.preventDefault(); if(labelOpen)setLabelOpen(false);else onClose() }}
+    onSubmit={event=>event.stopPropagation()}>
+    <ProductForm initialGtin={gtin} initialOffDraft={offDraft} controlledLabelOpen={labelOpen} onLabelOpenChange={setLabelOpen} initialIngredientId={initialIngredientId} ingredients={ingredients}
       save={async (draft, photo) => { onSelect(await repository.saveProduct(draft, photo)) }} cancel={onClose} />
   </dialog>, document.body)
 }
@@ -109,10 +112,10 @@ interface RowProps {
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, submitted, change, remove, refreshPackage }: RowProps) {
   const [quantityReset, setQuantityReset] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
-  const [createCode, setCreateCode] = useState<string | null>(null)
+  const [createProduct,setCreateProduct]=useState<{gtin?:string;offDraft?:OffDraft;startWithLabel?:boolean}|null>(null)
   function selectScannedProduct(product: Product) {
     setScannerOpen(false)
-    setCreateCode(null)
+    setCreateProduct(null)
     const nextIngredient = ingredients.find(item => item.id === product.ingredientId)
     const ingredientChanged = product.ingredientId !== row.ingredientId
     const resetUnit = ingredientChanged || (isPackageUnit(row.inputUnit) && product.purchaseMode !== 'packaged')
@@ -182,9 +185,11 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
     </div>
     {scannerOpen && <ScannerDialog lookup={gtin => catalogueRepository.findByBarcode(gtin)}
       onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
-      onCreate={gtin => { setScannerOpen(false); setCreateCode(gtin) }} />}
-    {createCode && <NewScannedProduct gtin={createCode} initialIngredientId={row.ingredientId}
-      ingredients={ingredients} repository={catalogueRepository} onSelect={selectScannedProduct} onClose={() => setCreateCode(null)} />}
+      onCreate={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft})}}
+      onCreateManual={()=>{setScannerOpen(false);setCreateProduct({})}}
+      onCreateLabel={gtin=>{setScannerOpen(false);setCreateProduct({gtin,startWithLabel:true})}} /> }
+    {createProduct && <NewScannedProduct {...createProduct} initialIngredientId={row.ingredientId}
+      ingredients={ingredients} repository={catalogueRepository} onSelect={selectScannedProduct} onClose={() => setCreateProduct(null)} />}
   </fieldset>
 }
 
