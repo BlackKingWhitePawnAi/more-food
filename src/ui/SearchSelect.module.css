@@ -2,6 +2,8 @@
 .root .label { display:block; color:var(--on-surface-variant); font-size:.875rem; font-weight:600; line-height:1.35; overflow-wrap:anywhere; }
 .label :global(.mf-required-mark)::after { content:"\00a0*"; }
 .field { display:grid; grid-template-columns:minmax(0,1fr); min-width:0; }
+.field[data-create] { grid-template-columns:minmax(0,1fr) auto; column-gap:8px; }
+.field .create { grid-area:1/2; align-self:center; min-inline-size:48px; min-block-size:48px; padding:0; }
 .root .input { grid-area:1/1; display:block; width:100%; min-width:0; max-width:100%; min-height:var(--target); padding:10px 38px 10px 12px; border:1px solid var(--outline); border-radius:12px; background:var(--surface); color:var(--on-surface); font-size:max(16px,1rem); font-weight:400; line-height:1.35; text-align:left; text-overflow:ellipsis; }
 .root .input::placeholder { color:var(--on-surface-variant); opacity:1; }
 .chevron { grid-area:1/1; align-self:center; justify-self:end; margin-right:10px; transform:rotate(90deg); display:grid; place-items:center; pointer-events:none; }

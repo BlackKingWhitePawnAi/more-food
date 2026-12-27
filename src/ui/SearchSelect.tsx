@@ -1,6 +1,7 @@
 import { RequiredMark } from './RequiredText'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../app/Icon'
+import { IconButton } from './components'
 import { normalizeSearch } from '../domain/catalogue/validation'
 import styles from './SearchSelect.module.css'
 
@@ -21,6 +22,10 @@ type SearchSelectProps = {
   id?: string
   name?: string
   error?: string
+  /** Entity creation is optional; the caller owns persistence and selection. */
+  onCreate?: (trigger:HTMLButtonElement)=>void
+  createLabel?: string
+  createDisabled?: boolean
 }
 type Match = { option: SearchOption; index: number }
 // null query means show all choices while the selected label is still visible.
@@ -84,7 +89,7 @@ function keepActiveVisible(viewport:HTMLElement,item:HTMLElement){
  * field is only a search draft; typing can never write a catalogue ID. */
 export function SearchSelect({
   label, options, value, onChange, placeholder = 'Выберите вариант', disabled = false,
-  required = false, id, name, error,
+  required = false, id, name, error, onCreate, createLabel='Создать вариант', createDisabled=false,
 }: SearchSelectProps) {
   const generatedId=useId()
   const triggerId=id??generatedId,labelId=generatedId+'-label',listId=generatedId+'-options'
@@ -196,7 +201,7 @@ export function SearchSelect({
     close()
   }}>
     <label id={labelId} htmlFor={triggerId} className={styles.label}>{label}{required&&!disabled&&<RequiredMark/>}</label>
-    <div className={styles.field}>
+    <div className={styles.field} data-create={Boolean(onCreate)||undefined}>
       <input ref={input} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
         aria-activedescendant={expanded?activeId:undefined} aria-required={required||undefined} aria-invalid={error?true:undefined}
@@ -206,6 +211,12 @@ export function SearchSelect({
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
       <span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>
+      {onCreate&&<IconButton className={styles.create} icon="add" variant="tonal" label={createLabel}
+        disabled={disabled||createDisabled} onClick={event=>{
+          close()
+          input.current?.blur()
+          onCreate(event.currentTarget)
+        }}/>}
     </div>
     {required&&!disabled&&<span id={requiredId} className="mf-required-sr">Обязательное поле</span>}
     {name&&<input type="hidden" name={name} value={value} disabled={disabled}/>}
