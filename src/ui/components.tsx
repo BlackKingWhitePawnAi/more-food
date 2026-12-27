@@ -1,3 +1,4 @@
+import { RequiredMark } from './RequiredText'
 import { cloneElement, useId, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type ReactElement } from 'react'
 import { Icon, type IconName } from '../app/Icon'
 import styles from './components.module.css'
@@ -27,7 +28,7 @@ export function Badge({ tone='neutral', icon, children, className='', ...props }
 export function Chip({ children, selected=false, ...props }: ButtonProps & {selected?:boolean}) {
   return <Button variant={selected?'tonal':'text'} aria-pressed={selected} {...props}>{children}</Button>
 }
-type FieldControlProps = { id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' | 'grammar' | 'spelling' }
+type FieldControlProps = { id?: string; required?:boolean; disabled?:boolean; 'aria-required'?: boolean | 'true' | 'false'; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' | 'grammar' | 'spelling' }
 export function Field({ label, hint, error, children, className='' }: {label:ReactNode;hint?:ReactNode;error?:ReactNode;children:ReactElement<FieldControlProps>;className?:string}) {
   const fallbackId=useId()
   const id=children.props.id??fallbackId
@@ -35,7 +36,7 @@ export function Field({ label, hint, error, children, className='' }: {label:Rea
   const errorId=error ? id+'-error' : undefined
   const descriptions=[children.props['aria-describedby'],hintId,errorId].filter(Boolean).join(' ')||undefined
   return <div className={`${styles.field} ${className}`}>
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>{label}{!children.props.disabled&&(children.props.required||children.props['aria-required']===true||children.props['aria-required']==='true')&&<RequiredMark/>}</label>
     {cloneElement(children,{id,'aria-describedby':descriptions,'aria-invalid':error ? true : children.props['aria-invalid']})}
     {hint&&<small id={hintId}>{hint}</small>}{error&&<small id={errorId} className={styles.fieldError}>{error}</small>}
   </div>

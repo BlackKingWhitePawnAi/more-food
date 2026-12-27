@@ -97,7 +97,7 @@ test('monthly nutrition uses actual date once and selected day shows scheduled h
   await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill('Месячный рацион');await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
-  await page.getByRole('combobox',{name:'Товар 1',exact:true}).selectOption({label:'Месячный продукт · 800 г'})
+  await chooseIngredient(page,'Товар 1','Месячный продукт · 800 г')
   await page.getByRole('combobox',{name:'Единица 1',exact:true}).selectOption('package');await page.getByLabel('Количество 1').fill('1/2')
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(page.getByRole('heading',{name:'Месячный рацион'})).toBeVisible();await dismissAll()

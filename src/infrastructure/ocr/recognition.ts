@@ -22,7 +22,7 @@ export function recognizeLabelImages(
       else resolve(texts ?? [])
     }
     const abort = () => finish(new DOMException('Распознавание отменено.', 'AbortError'))
-    const timer = window.setTimeout(() => finish(new Error('Время ожидания OCR истекло. Попробуйте меньший кадр или ручной ввод.')), 120000)
+    const timer = window.setTimeout(() => finish(new Error('Время ожидания распознавания истекло. Попробуйте меньший кадр или ручной ввод.')), 120000)
     signal?.addEventListener('abort', abort, { once: true })
     worker.onmessage = (event: MessageEvent<RecognitionMessage>) => {
       const result = event.data
@@ -30,9 +30,9 @@ export function recognizeLabelImages(
       else if (result.kind === 'complete') finish(undefined, result.texts)
       else if (result.kind === 'error') finish(new Error(result.message))
     }
-    worker.onerror = () => finish(new Error('Локальный OCR недоступен. Введите текст вручную.'))
-    worker.onmessageerror = () => finish(new Error('Не удалось получить результат OCR.'))
+    worker.onerror = () => finish(new Error('Распознавание недоступно. Введите текст вручную.'))
+    worker.onmessageerror = () => finish(new Error('Не удалось получить распознанный текст.'))
     const input: RecognitionInput = { images, assetBase: assets.href }
-    try { worker.postMessage(input) } catch { finish(new Error('Не удалось передать кадр локальному OCR.')) }
+    try { worker.postMessage(input) } catch { finish(new Error('Не удалось подготовить кадр к распознаванию.')) }
   })
 }

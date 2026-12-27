@@ -1,3 +1,4 @@
+import { RequiredMark } from './RequiredText'
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Icon } from '../app/Icon'
 import { normalizeSearch } from '../domain/catalogue/validation'
@@ -38,6 +39,7 @@ export function SearchSelect({
   const listId = generatedId+'-options'
   const errorId = generatedId+'-error'
   const countId = generatedId+'-count'
+  const requiredId = generatedId+'-required'
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -117,11 +119,11 @@ export function SearchSelect({
     if(event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget))return
     setPopup(null)
   }}>
-    <label id={labelId} htmlFor={triggerId} className={styles.label}>{label}{required&&<span aria-hidden="true"> *</span>}</label>
+    <label id={labelId} htmlFor={triggerId} className={styles.label}>{label}{required&&!disabled&&<RequiredMark/>}</label>
     <button ref={trigger} type="button" id={triggerId} className={styles.trigger}
       disabled={disabled} aria-labelledby={labelId+' '+valueId}
       aria-haspopup="listbox" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
-      aria-invalid={error?true:undefined} aria-describedby={error?errorId:undefined}
+      aria-invalid={error?true:undefined} aria-describedby={[required&&!disabled?requiredId:undefined,error?errorId:undefined].filter(Boolean).join(' ')||undefined}
       onClick={()=>expanded?close():open()}
       onKeyDown={event=>{
         if(!expanded&&(event.key==='ArrowDown'||event.key==='ArrowUp')){event.preventDefault();open()}
@@ -130,6 +132,7 @@ export function SearchSelect({
       <span id={valueId} className={selected&&value?styles.value:styles.placeholder}>{selected?.label??(value?'Выбранный вариант недоступен':placeholder)}</span>
       <span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>
     </button>
+    {required&&!disabled&&<span id={requiredId} className="mf-required-sr">Обязательное поле</span>}
     {name&&<input type="hidden" name={name} value={value} disabled={disabled}/>}
     {error&&<small id={errorId} className={styles.error}>{error}</small>}
     {expanded&&<div className={styles.popup}>

@@ -38,7 +38,7 @@ for (const width of [320, 360, 393, 430]) {
       const settings = page.getByRole('dialog', {name:'Настройки'})
       const backup = settings.getByRole('region',{name:'Резервная копия'})
       const downloadPromise = page.waitForEvent('download')
-      await backup.getByRole('button', {name:'Скачать копию (JSON)'}).click()
+      await backup.getByRole('button', {name:'Скачать копию'}).click()
       const download = await downloadPromise
       const path = await download.path()
       expect(path).not.toBeNull()

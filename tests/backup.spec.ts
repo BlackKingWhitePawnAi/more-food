@@ -15,7 +15,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await settings.click()
   const dialog = page.getByRole('dialog', { name: 'Настройки' })
   const downloadPromise = page.waitForEvent('download')
-  await dialog.getByRole('button', { name: 'Скачать копию (JSON)' }).click()
+  await dialog.getByRole('button', { name: 'Скачать копию' }).click()
   const download = await downloadPromise
   const backupPath = await download.path()
   expect(backupPath).toBeTruthy()
@@ -41,7 +41,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await expect(dialog.getByText('Проверенный файл:', { exact: false })).toBeVisible()
   const restore = dialog.getByRole('button', { name: 'Заменить данные' })
   await expect(restore).toBeDisabled()
-  await dialog.getByRole('checkbox', { name: 'Подтверждаю замену всех локальных данных' }).check()
+  await dialog.getByRole('checkbox', { name: 'Подтверждаю замену всех данных' }).check()
   await expect(restore).toBeEnabled()
   const releaseWrite=await holdIngredientWrite(page)
   try {

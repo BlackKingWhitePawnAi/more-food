@@ -20,7 +20,7 @@ test('core local data operations work after disconnecting an already loaded app'
   await expect(page.getByRole('heading', { name: 'Офлайн рецепт', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Настройки', exact: true }).click()
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Скачать копию (JSON)' }).click()
+  await page.getByRole('button', { name: 'Скачать копию' }).click()
   expect((await download).suggestedFilename()).toMatch(/\.json$/)
   await context.setOffline(false)
 })

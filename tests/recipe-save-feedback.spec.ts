@@ -22,10 +22,12 @@ async function countRecipes(page: Page) {
 test('manual save gives explicit validation, focuses missing field, preserves and confirms recipe',async({page,isMobile})=>{
   await openForm(page)
   const save=page.getByRole('button',{name:'Сохранить рецепт'})
-  const press=async()=>{if(isMobile)await save.tap();else await save.click()}
+  const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});if(await close.isVisible())await close.click();if(isMobile)await save.tap();else await save.click()}
   await press()
   await expect(page.getByRole('alert')).toContainText('название рецепта')
   await expect(page.getByLabel('Название рецепта')).toBeFocused()
+  await expect(page.getByLabel('Название рецепта')).toHaveAttribute('aria-invalid','true')
+  await expect(page.getByLabel('Название рецепта')).toHaveAccessibleDescription('Укажите название рецепта.')
   await page.getByLabel('Название рецепта').fill('Рецепт после исправления')
   await page.getByLabel('Порции').fill('')
   await press()
@@ -76,7 +78,7 @@ test('storage failure preserves draft and retry double-submit records only one r
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(page.getByRole('alert')).toContainText('Рецепт не сохранён')
   await page.getByRole('button',{name:'Закрыть уведомление'}).click()
-  await expect(page.locator('form').getByText('Рецепт не сохранён.',{exact:false})).toBeVisible()
+  await expect(page.locator('form').getByText('Рецепт не сохранён.',{exact:false})).toHaveCount(0)
   await expect(page.getByLabel('Название рецепта')).toHaveValue('Повторная попытка')
   await expect(page.getByLabel('Количество 1')).toHaveValue('100')
   expect(await countRecipes(page)).toBe(0)

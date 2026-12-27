@@ -18,7 +18,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.getByLabel('Название рецепта').fill('Тестовый рецепт')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
-  await page.getByRole('combobox', { name: 'Товар 1', exact: true }).selectOption({ label: 'Гречка тестовая · 800 г' })
+  await chooseIngredient(page,'Товар 1','Гречка тестовая · 800 г')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('package')
   await page.getByLabel('Количество 1').fill('1/2')
   await expect(page.getByText('Нормализовано: 400 г')).toBeVisible()
@@ -61,7 +61,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await expect(page.getByRole('heading', { name: 'Храните свои рецепты' })).toBeVisible()
 })
 
-test('incompatible quantity does not save, then a valid one saves with unknown nutrition', async ({ page }) => {
+test('incompatible quantity does not save, then a valid one saves with unknown nutrition', async ({ page,isMobile }) => {
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
@@ -77,8 +77,33 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await page.getByLabel('Количество 1').fill('100')
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
   await expect(page.getByRole('alert')).toContainText('плотность')
+  const count=()=>page.evaluate(()=>new Promise<number>((resolve,reject)=>{
+    const open=indexedDB.open('more-food')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{const db=open.result,request=db.transaction('recipes','readonly').objectStore('recipes').count();request.onsuccess=()=>{db.close();resolve(request.result)};request.onerror=()=>{db.close();reject(request.error)}}
+  }))
+  expect(await count()).toBe(0)
+  if(isMobile){
+    await page.setViewportSize({width:320,height:760})
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%')
+    const host=page.locator('[data-notification-host]')
+    const geometry=await host.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,viewport:window.innerHeight,
+      bodyPointer:getComputedStyle(el.firstElementChild!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector('button')!).pointerEvents}))
+    expect(geometry.top).toBeGreaterThanOrEqual(12)
+    expect(geometry.top).toBeLessThan(100)
+    expect(geometry.bottom).toBeLessThan(geometry.viewport)
+    expect(geometry.bodyPointer).toBe('none')
+    expect(geometry.dismissPointer).toBe('auto')
+  }
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('g')
+  // Persistent notice remains until dismissed; it must not block corrected Save.
+  await expect(page.getByRole('alert')).toContainText('плотность')
+  expect(await count()).toBe(0)
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
   await expect(page.getByRole('heading', { name: 'Без выдуманных КБЖУ' })).toBeVisible()
+  expect(await count()).toBe(1)
+  await expect(page.getByRole('alert')).toContainText('плотность')
+  await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'КБЖУ всего блюда' })).toContainText('Неизвестно')
 })

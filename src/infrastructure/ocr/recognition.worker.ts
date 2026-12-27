@@ -28,7 +28,7 @@ async function run(input: RecognitionInput): Promise<void> {
       }),
       // Tesseract.js can leave initialization awaiting forever after a language error.
       // Inform outer worker immediately so it can terminate this entire worker tree.
-      errorHandler: () => send({ kind: 'error', message: 'Не удалось запустить локальное распознавание.' }),
+      errorHandler: () => send({ kind: 'error', message: 'Не удалось запустить распознавание.' }),
     })
     await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
     const texts: string[] = []
@@ -42,7 +42,7 @@ async function run(input: RecognitionInput): Promise<void> {
     worker = undefined
     send({ kind: 'complete', texts })
   } catch {
-    send({ kind: 'error', message: 'Локальное распознавание не удалось. Введите текст вручную.' })
+    send({ kind: 'error', message: 'Не удалось распознать текст. Введите текст вручную.' })
   } finally {
     if (worker) await worker.terminate().catch(() => undefined)
   }

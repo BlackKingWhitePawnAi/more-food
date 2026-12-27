@@ -1,9 +1,11 @@
+import { RequiredText } from '../../ui/RequiredText'
+import { focusField } from '../../ui/formValidation'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
-import { SearchSelect } from '../../ui/SearchSelect'
+import { SearchSelect, type SearchOption } from '../../ui/SearchSelect'
 import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionResult, type NutritionTotals } from '../../domain/nutrition'
 import { normalizeQuantity, type InputUnit, type Quantity } from '../../domain/quantities'
@@ -30,7 +32,7 @@ function formatQuantity(quantity: Quantity): string {
   return `${numberFormat.format(quantity.milli / 1000)} ${units[quantity.unit]}`
 }
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Не удалось сохранить данные рецепта.'
+  return error instanceof Error ? error.message : 'Не удалось сохранить рецепт.'
 }
 function productLabel(product: Product): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
@@ -73,7 +75,7 @@ function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
     <NutritionBlock totals={nutrition.whole} title="КБЖУ всего блюда" />
     <NutritionBlock totals={nutrition.perServing} title="КБЖУ на порцию" />
     {nutrition.per100gCooked && <NutritionBlock totals={nutrition.per100gCooked} title="КБЖУ на 100 г готового блюда" />}
-    {nutrition.warnings.length > 0 && <p className={styles.hint}>Некоторые данные о составе или коэффициентах пересчёта отсутствуют. Неизвестные значения не учитываются как ноль.</p>}
+    {nutrition.warnings.length > 0 && <p className={styles.hint}>Для части ингредиентов не хватает данных для расчёта КБЖУ. Неизвестные значения не считаются нулём.</p>}
   </div>
 }
 
@@ -110,6 +112,15 @@ interface RowProps {
   refreshPackage: () => void
 }
 
+function invalidRecipeControl(row:RecipeItemDraft,ingredients:readonly Ingredient[],products:readonly Product[],code?:string) {
+  const ingredient=ingredients.find(item=>item.id===row.ingredientId)
+  const product=products.find(item=>item.id===row.productId)
+  if(!ingredient)return 'ingredient'
+  if(row.productId&&(!product||product.ingredientId!==ingredient.id)||code==='MISSING_PACKAGE'||code==='INVALID_PACKAGE')return 'product'
+  if(code==='INVALID_UNIT'||code==='MISSING_CONVERSION'||code==='INVALID_FACTOR')return 'unit'
+  return 'amount'
+}
+
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, submitted, change, remove, refreshPackage }: RowProps) {
   const [quantityReset, setQuantityReset] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
@@ -119,14 +130,30 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
     setCreateProduct(null)
     const nextIngredient = ingredients.find(item => item.id === product.ingredientId)
     const ingredientChanged = product.ingredientId !== row.ingredientId
-    const resetUnit = ingredientChanged || (isPackageUnit(row.inputUnit) && product.purchaseMode !== 'packaged')
+    const resetUnit = ingredientChanged || (isPackageUnit(row.inputUnit) && (product.purchaseMode !== 'packaged' || product.packageQty === undefined))
+    setQuantityReset(resetUnit && Boolean(String(row.inputAmount).trim()))
     change({ ...row, ingredientId: product.ingredientId, productId: product.id,
       ...(resetUnit ? { inputUnit: nextIngredient?.baseUnit ?? 'g', inputAmount: '' } : {}) })
   }
   const ingredient = ingredients.find(entry => entry.id === row.ingredientId)
   const product = products.find(entry => entry.id === row.productId)
-  const productOptions = products.filter(entry => entry.ingredientId === row.ingredientId)
-    .sort((a, b) => productLabel(a).localeCompare(productLabel(b), 'ru'))
+  const linkedIngredients = new Map(ingredients.map(entry => [entry.id, entry]))
+  const orderedProducts = products.filter(entry => linkedIngredients.has(entry.ingredientId))
+    .sort((a, b) => Number(b.ingredientId === row.ingredientId) - Number(a.ingredientId === row.ingredientId)
+      || productLabel(a).localeCompare(productLabel(b), 'ru'))
+  const productOptions: SearchOption[] = [{ value: '', label: 'Без конкретного товара' },
+    ...orderedProducts.map(entry => {
+      const linked = linkedIngredients.get(entry.ingredientId)!
+      const matching = entry.ingredientId === row.ingredientId
+      const preferred = linked.preferredProductId === entry.id ? ' (предпочитаемый)' : ''
+      return {
+        value: entry.id,
+        label: productLabel(entry) + preferred + (matching ? '' : ' · Ингредиент: ' + linked.name),
+        keywords: [entry.name, entry.brand ?? '', entry.gtin14 ?? '', linked.name, ...linked.aliases],
+        group: matching ? 'Товары выбранного ингредиента' : row.ingredientId ? 'Другие товары каталога' : 'Все товары каталога',
+      }
+    }),
+  ]
   const old = savedRows.find(item => item.id === row.id && item.ingredientId === row.ingredientId && item.productId === row.productId)
   const pinned = refresh ? undefined : old?.packageBasis
   const packaging = product?.purchaseMode === 'packaged' && product.packageQty !== undefined
@@ -137,7 +164,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
     { refreshPackageBasisFor: refresh ? [row.id] : [] })
   const number = index + 1
   const rowError = submitted && !preview.ok ? preview.error.message : ''
-  const invalidControl = !ingredient ? 'ingredient' : row.productId && !product ? 'product' : 'amount'
+  const invalidControl = invalidRecipeControl(row,ingredients,products,preview.ok?undefined:preview.error.code)
   const errorId = 'recipe-row-error-' + row.id
   return <fieldset className={styles.row}>
     <legend>Ингредиент {number}</legend>
@@ -151,21 +178,23 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         setQuantityReset(!canKeepAmount && Boolean(String(row.inputAmount).trim()))
         change({ ...row, ingredientId: nextId, productId: undefined, inputUnit: nextUnit, inputAmount: canKeepAmount ? row.inputAmount : '' })
       }} />
-      <label>Товар {number}<select data-recipe-field={'row-'+row.id+'-product'} aria-invalid={Boolean(rowError && invalidControl === 'product')} aria-describedby={rowError && invalidControl === 'product' ? errorId : undefined} value={row.productId ?? ''} disabled={!ingredient} onChange={event => {
-        const productId = event.target.value || undefined
-        const nextProduct = products.find(entry => entry.id === productId)
-        const supportsPackage = nextProduct?.purchaseMode === 'packaged' && nextProduct.packageQty !== undefined
-        change({ ...row, productId, ...(!supportsPackage && isPackageUnit(row.inputUnit) ? {
-          inputUnit: ingredient?.baseUnit ?? 'g', inputAmount: '',
-        } : {}) })
-      }}>
-        <option value="">Без конкретного товара</option>
-        {productOptions.map(entry => <option key={entry.id} value={entry.id}>{productLabel(entry)}{ingredient?.preferredProductId === entry.id ? ' (предпочитаемый)' : ''}</option>)}
-      </select></label>
-      <label>Количество {number}<input data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false); change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" /></label>
-      <label>Единица {number}<select value={row.inputUnit} onChange={event => change({ ...row, inputUnit: event.target.value as InputUnit })}>
+      <SearchSelect label={'Товар '+number} id={'row-'+row.id+'-product'}
+        required={isPackageUnit(row.inputUnit)} options={productOptions}
+        value={row.productId??''} placeholder="Без конкретного товара"
+        error={rowError&&invalidControl==='product'?rowError:undefined} onChange={productId=>{
+          if(!productId){
+            const resetUnit=isPackageUnit(row.inputUnit)
+            setQuantityReset(resetUnit&&Boolean(String(row.inputAmount).trim()))
+            change({...row,productId:undefined,...(resetUnit?{inputUnit:ingredient?.baseUnit??'g',inputAmount:''}:{})})
+            return
+          }
+          const selected=products.find(entry=>entry.id===productId)
+          if(selected&&linkedIngredients.has(selected.ingredientId))selectScannedProduct(selected)
+        }}/>
+      <label><RequiredText>Количество {number}</RequiredText><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false); change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
+      <label><RequiredText>Единица {number}</RequiredText><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => change({ ...row, inputUnit: event.target.value as InputUnit })}>
         {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
-      </select></label>
+      </select>{rowError&&invalidControl==='unit'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
     </div>
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
       {(pinned || packaging) && <p>Основа фасовки: {formatQuantity(pinned?.quantity ?? packaging!)}</p>}
@@ -173,12 +202,11 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       {currentDiffers && packaging && <button className={styles.secondary} type="button" onClick={refreshPackage}>Применить текущую фасовку {number}</button>}
       <p className={styles.hint}>Доля 1/2 означает половину упаковки; 50% — тот же расход.</p>
     </div>}
-    {quantityReset && <p className={styles.hint}>Единица ингредиента изменилась. Введите количество заново.</p>}
-    {rowError && invalidControl !== 'ingredient' && <p id={errorId} className={styles.error}>{rowError}</p>}
+    {quantityReset && <p className={styles.hint}>Ингредиент или единица изменились. Введите количество заново.</p>}
     {row.ingredientId && String(row.inputAmount).trim() && (
       preview.ok
         ? <p className={styles.normalized}>Нормализовано: {formatQuantity(preview.value.normalizedQty)}</p>
-        : rowError ? null : <p className={styles.error}>{preview.error.message}</p>
+        : rowError?null:<p className={styles.hint}>{preview.error.message}</p>
     )}
     <div className={styles.actions}>
       <button className={styles.secondary} type="button" onClick={() => setScannerOpen(true)}>Сканировать товар {number}</button>
@@ -214,7 +242,6 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const [cookedYield, setCookedYield] = useState(initial?.cookedYield ? String(initial.cookedYield.milli / 1000) : '')
   const [rows, setRows] = useState(() => initial?.items.map(itemDraft) ?? imported?.items.map(row => ({ ...row })) ?? [newItem()])
   const [refreshIds, setRefreshIds] = useState<string[]>([])
-  const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const saving = useRef(false)
@@ -236,7 +263,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? 'Укажите положительную допустимую массу готового блюда.' : ''
   const rowErrors = rows.flatMap((row, index) => {
     const result = previewCatalogueItem(row, ingredients, products, savedRows, options)
-    return result.ok ? [] : [{ row, index, message: result.error.message }]
+    return result.ok ? [] : [{ row, index, message: result.error.message, code:result.error.code }]
   })
   const validationError = titleError || servingsError || yieldError || (!rows.length ? 'Добавьте хотя бы один ингредиент.' : '') ||
     (rowErrors[0] ? 'Позиция ' + (rowErrors[0].index + 1) + ': ' + rowErrors[0].message : '') ||
@@ -245,23 +272,21 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
     event.preventDefault()
     if (saving.current) return
     setSubmitted(true)
-    setError('')
     if (validationError) {
       const first = rowErrors[0]?.row
-      const rowField = first ? (!ingredients.some(item => item.id === first.ingredientId) ? 'ingredient' :
-        first.productId && !products.some(item => item.id === first.productId) ? 'product' : 'amount') : ''
+      const rowField = first ? invalidRecipeControl(first,ingredients,products,rowErrors[0]?.code) : ''
       const field = titleError ? 'title' : servingsError ? 'servings' : yieldError ? 'yield' : !rows.length ? 'add' : first ? 'row-'+first.id+'-'+rowField : ''
       const target = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-recipe-field]')].find(element => element.dataset.recipeField === field)
         ?? event.currentTarget.querySelector<HTMLElement>('#'+CSS.escape(field || 'missing-field'))
-      if (target) { target.focus({preventScroll:true}); target.scrollIntoView({block:'center'}) }
-      return
+      if (target) focusField(target)
+      notify('Рецепт не сохранён. '+validationError,'error');return
     }
     saving.current = true
     setBusy(true)
     try {
       const saved = await trackAppOperation(()=>repository.save(draft, options))
       onSaved(saved.title)
-    } catch (e) { const message=errorMessage(e);setError(message);notify('Рецепт не сохранён. '+message,'error') }
+    } catch (e) { const message=errorMessage(e);notify('Рецепт не сохранён. '+message,'error') }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
@@ -269,9 +294,9 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
     <fieldset className={styles.fields} disabled={busy}>
       <legend className={styles.visuallyHidden}>Данные рецепта</legend>
       <div className={styles.metaGrid}>
-        <label>Название рецепта<input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} onChange={event => setTitle(event.target.value)} required placeholder="Например, гречка с курицей" />{submitted&&titleError&&<span className={styles.error} id="recipe-title-error">{titleError}</span>}</label>
-        <label>Порции<input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required />{submitted&&servingsError&&<span className={styles.error} id="recipe-servings-error">{servingsError}</span>}</label>
-        <label>Масса готового блюда, г (необязательно)<input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span className={styles.error} id="recipe-yield-error">{yieldError}</span>}</label>
+        <label><RequiredText>Название рецепта</RequiredText><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} onChange={event => setTitle(event.target.value)} required placeholder="Например, гречка с курицей" />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{titleError}</span>}</label>
+        <label><RequiredText>Порции</RequiredText><input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</label>
+        <label>Масса готового блюда, г (необязательно)<input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{yieldError}</span>}</label>
       </div>
       <fieldset className={styles.categoryField}>
         <legend>Категория (необязательно)</legend>
@@ -287,14 +312,14 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
         change={next => setRows(current => current.map(item => item.id === row.id ? next : item))}
         remove={() => setRows(current => current.filter(item => item.id !== row.id))}
       />)}
-      {rows.length === 0 && <p className={styles.hint}>Добавьте хотя бы один ингредиент.</p>}
-      <button type="button" data-recipe-field="add" className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>Добавить ингредиент</button>
+      {rows.length===0&&!submitted&&<p className={styles.hint}>Добавьте хотя бы один ингредиент.</p>}
+      <button type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0} aria-describedby={submitted&&rows.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>Добавить ингредиент</button>
+      {submitted&&rows.length===0&&<small id="recipe-add-error" className="mf-field-error">Добавьте хотя бы один ингредиент.</small>}
       <label>Приготовление (необязательно)<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
       <div aria-live="polite">
         {nutrition?.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.hint}>КБЖУ появятся после заполнения допустимых количеств и числа порций.</p>}
       </div>
     </fieldset>
-    {(error || submitted && validationError) && <p role={error?undefined:"alert"} className={styles.error}>{error ? 'Рецепт не сохранён. ' + error : 'Рецепт не сохранён. ' + validationError}</p>}
     {busy && <p role="status" className={styles.hint}>Сохранение рецепта…</p>}
     <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy ? 'Сохранение…' : 'Сохранить рецепт'}</Button><Button variant="secondary" disabled={busy} onClick={onFinish}>Отмена</Button></div>
   </form>
@@ -354,7 +379,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
     {error && !confirm && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" onClick={edit}/><IconButton icon="delete" label="Удалить рецепт" onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
-      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён из локальной базы.</p>
+      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</Button>
       <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>Отмена</Button></div></div></dialog>}
@@ -395,7 +420,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     }).concat(recipe.category?[recipeCategoryLabels[recipe.category]]:[])
   }))]
   return <section className={styles.screen} aria-label="Ваши рецепты">
-    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
+    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2></div>
       {!form && <div className={styles.toolbarActions}>
         <Button variant="secondary" icon="upload" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'import' })}}>Импорт из текста</Button>
         <Button icon="add" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'new' })}}>Добавить рецепт</Button>
@@ -424,7 +449,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
       : saved.length ? (visible.length ? <div className={styles.cards}>{visible.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
           edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}} />)}
-      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
+      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>
     )}
   </section>
 }

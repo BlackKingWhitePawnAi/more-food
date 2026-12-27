@@ -1,0 +1,32 @@
+.picker {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:var(--space-2);
+  min-inline-size:0;
+  inline-size:100%;
+}
+.picker input[hidden] { display:none!important; }
+.actions {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,8.75rem),1fr));
+  gap:var(--space-2);
+  min-inline-size:0;
+  align-items:stretch;
+}
+.actions button.photoAction {
+  min-inline-size:0;
+  min-block-size:var(--target);
+  max-inline-size:100%;
+  padding-block:max(8px,.4em);
+}
+.filename {
+  color:var(--on-surface-variant);
+  font-size:.8rem;
+  line-height:1.4;
+  min-inline-size:0;
+  overflow-wrap:anywhere;
+}
+@container (max-width:11em) {
+  .actions button.photoAction { padding-inline:8px; }
+  .actions button.photoAction > span { flex-direction:column; gap:4px; }
+}

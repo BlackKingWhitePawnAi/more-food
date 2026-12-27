@@ -1,9 +1,10 @@
-import { useState, type ChangeEvent } from 'react'
+import { useId, useState, type ChangeEvent } from 'react'
 import type Dexie from 'dexie'
 import { MAX_BACKUP_BYTES, BackupError } from '../../infrastructure/backup/format'
 import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } from '../../infrastructure/backup/planningBackup'
 import styles from './BackupSettings.module.css'
 import { Badge, Button, Card } from '../../ui/components'
+import { RequiredText } from '../../ui/RequiredText'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useNotify } from '../../ui/notify'
 
@@ -41,6 +42,8 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
   function setBusy(value: boolean) { setBusyState(value); onBusyChange?.(value) }
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [fileError,setFileError]=useState('')
+  const fileErrorId=useId()
   
   async function exportFile() {
     setBusy(true)
@@ -63,6 +66,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     setConfirmed(false)
     setNotice('')
     setError('')
+    setFileError('')
     if (!file) return
     setBusy(true)
     try {
@@ -86,7 +90,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
       })
     } catch (cause) {
       const message = 'Файл не принят: ' + getErrorMessage(cause) + ' Данные приложения не изменены.'
-      setError(message); notify(message, 'error')
+      setFileError(message); notify(message, 'error')
     } finally { setBusy(false) }
   }
   
@@ -106,7 +110,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     }
     setPreview(undefined)
     setConfirmed(false)
-    setNotice('Резервная копия восстановлена. Локальные данные обновлены.')
+    setNotice('Резервная копия восстановлена.')
     notify('Резервная копия восстановлена.')
     setBusy(false)
     onRestored?.()
@@ -120,24 +124,25 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
   }
   
   return <Card className={styles.section} aria-labelledby="backup-heading" aria-busy={busy}>
-    <div className={styles.header}><h3 id="backup-heading">Резервная копия</h3><Badge icon="offline" tone="success">Локально</Badge></div>
-    <p>Данные хранятся в этом браузере и могут исчезнуть при очистке хранилища. Сохраните копию в отдельный файл.</p>
-    <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию (JSON)</Button>
+    <div className={styles.header}><h3 id="backup-heading">Резервная копия</h3></div>
+    <p>Данные хранятся в этом браузере и могут исчезнуть при очистке данных сайта. Регулярно скачивайте резервную копию.</p>
+    <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию</Button>
     <label className={styles.fileLabel}>
       Выбрать резервную копию для восстановления
-      <input type="file" accept=".json,application/json" disabled={busy} onChange={event => void selectFile(event)} />
+      <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
+      {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{fileError}</small>}
     </label>
     {preview && <div className={styles.preview}>
       <Badge tone="success" icon="check">Файл проверен</Badge><strong>Проверенный файл: {preview.name}</strong>
-      <p>Версия: {preview.sourceVersion}; создан {new Date(preview.exportedAt).toLocaleString('ru-RU')}</p>
+      <p>Дата копии: {new Date(preview.exportedAt).toLocaleString('ru-RU')}</p>
       <dl className={styles.counts}>
         {preview.counts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>
-      {preview.sourceVersion < 3 && <p>Это старая версия. Таблицы, которых не было в файле, будут восстановлены пустыми.</p>}
-      <p className={styles.warning}>Восстановление полностью заменит текущие локальные данные, включая фото и историю. Сначала скачайте текущую копию, если она нужна.</p>
+      {preview.sourceVersion < 3 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
+      <p className={styles.warning}>Восстановление заменит все текущие данные, включая фото и историю. Сначала скачайте резервную копию, если хотите их сохранить.</p>
       <label className={styles.confirm}>
-        <input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
-        Подтверждаю замену всех локальных данных
+        <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <RequiredText>Подтверждаю замену всех данных</RequiredText>
       </label>
       <div className={styles.actions}>
         <Button variant="danger" icon="upload" disabled={!confirmed || busy} onClick={() => void restore()}>Заменить данные</Button>
@@ -147,6 +152,6 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     {busy && <p role="status">Обработка резервной копии…</p>}
     {notice && <p className={styles.notice} data-testid="backup-outcome">{notice}</p>}
     {error && <p className={styles.error} data-testid="backup-error">{error}</p>}
-    <small>Никакие данные не отправляются на сервер. Файл содержит ваши рецепты, запасы и фотографии.</small>
+    <small>Копия не отправляется в интернет. Файл содержит ваши рецепты, запасы и фото — храните его в надёжном месте.</small>
   </Card>
 }
