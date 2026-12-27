@@ -22,6 +22,16 @@ describe('camera preference',()=>{
       expect(rearMainRank(label)).toBe(0)
     }
   })
+  it.each(['Back Super Wide Camera','Rear Super-Wide Camera','Back Superwide Camera',
+    'Rear Extra Wide Camera','Rear Extra-Wide Camera','Back Extrawide Camera',
+    'Back Super Wide Main 1x Camera','Rear Extra Wide Standard 1× Camera',
+  ])('never auto-prefers a super/extra-wide lens, even with a 1x label: %s', label=>{
+    expect(rearMainRank(label)).toBe(0)
+    const generic={deviceId:'browser',label:'Camera 0 facing back'}
+    const wide={deviceId:'wide',label}
+    expect(preferredRearCamera([generic,wide],generic.deviceId,generic.label)).toBeUndefined()
+    expect(preferredRearCamera([generic,wide,{deviceId:'main',label:'Back Main Camera'}],generic.deviceId,generic.label)).toBe('main')
+  })
   it('does not guess from generic labels, order, duplicate rankings or already selected device',()=>{
     expect(preferredRearCamera([{deviceId:'0',label:'Camera 0 facing back'},{deviceId:'1',label:'Camera 1 facing back'}],'0','')).toBeUndefined()
     expect(preferredRearCamera([...choices,{deviceId:'duplicate',label:'Rear Wide Camera'}],'ultra','')).toBeUndefined()

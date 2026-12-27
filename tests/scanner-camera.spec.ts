@@ -79,6 +79,8 @@ test('auto prefers clearly labelled rear normal lens, requests 1x, allows manual
   await scanner.getByRole('button',{name:'Включить камеру'}).click()
   const select=scanner.getByRole('combobox',{name:'Камера / объектив'})
   await expect(select).toHaveValue('main')
+  await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
+  await expect(scanner.getByTestId('scanner-reticle')).toHaveAttribute('aria-hidden','true')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main'])
   expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra'])
   expect(await page.evaluate(()=>window.testCamera.zooms)).toEqual(['main'])
@@ -92,6 +94,7 @@ test('auto prefers clearly labelled rear normal lens, requests 1x, allows manual
   await expect(scanner.getByTestId('scanner-error')).toContainText('Камера отключена')
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
   await expect(scanner.getByRole('button',{name:'Включить камеру'})).toBeVisible()
+  await expect(scanner.getByTestId('scanner-reticle')).not.toBeVisible()
 })
 
 test('generic labels retain browser choice and unavailable manual camera restores previous stream',async({page})=>{

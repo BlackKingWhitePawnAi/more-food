@@ -52,6 +52,27 @@ describe('catalogue IndexedDB', () => {
     await repo.deleteIngredient('i')
     expect(await db.ingredients.get('i')).toBeUndefined()
   })
+
+  it('persists edited per-field origins and retains the OFF attribution after a local correction', async () => {
+    await repo.saveIngredient(ingredientDraft)
+    const off:ProductDraft={...draft,gtin:'4006381333931',source:'off',sourceId:'4006381333931',
+      sourceUrl:'https://world.openfoodfacts.org/product/4006381333931',retrievedAt:now,license:'ODbL-1.0',
+      nutrition:{basis:'per100g',kcal:350,proteinG:null,fatG:0,carbsG:null},fieldSources:{name:'off',package:'off',basis:'label',kcal:'off',fatG:'off'}}
+    const saved=await repo.saveProduct(off)
+    expect(saved.fieldSources).toEqual(off.fieldSources)
+    const edited=await repo.saveProduct({...off,name:'Исправлено по этикетке',nutrition:{basis:'per100g',kcal:null,proteinG:null,fatG:0,carbsG:null},
+      fieldSources:{name:'label',package:'off',basis:'label',fatG:'off'}})
+    expect(edited).toMatchObject({source:'off',sourceId:off.sourceId,sourceUrl:off.sourceUrl,retrievedAt:now,license:'ODbL-1.0',
+      fieldSources:{name:'label',package:'off',basis:'label',fatG:'off'}})
+    expect(edited.fieldSources?.kcal).toBeUndefined()
+    const name=db.name
+    db.close();db=new MoreFoodDatabase(name);repo=new CatalogueRepository(db,()=>now)
+    expect(await repo.findByBarcode('4006381333931')).toEqual(edited)
+    const rejected=photo('invalid-origin-photo',9)
+    await expect(repo.saveProduct({...off,photoId:rejected.id,fieldSources:{name:'wrong'} as unknown as NonNullable<ProductDraft['fieldSources']>},rejected)).rejects.toThrow()
+    expect(await repo.getPhoto(rejected.id)).toBeUndefined()
+    expect(await db.products.get('p')).toEqual(edited)
+  })
   it('enforces unique equivalent GTIN while allowing absent GTINs', async () => {
     await repo.saveIngredient(ingredientDraft)
     await repo.saveProduct({...draft,gtin:'4006381333931'})

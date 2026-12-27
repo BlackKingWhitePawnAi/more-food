@@ -84,6 +84,57 @@ describe('versioned catalogue backup', () => {
     expect(decoded.photos[0]?.mimeType).toBe('image/png')
     expect(new Uint8Array(await decoded.photos[0]!.blob.arrayBuffer())).toEqual(new Uint8Array([0, 1, 200, 255]))
   })
+
+  it('round-trips optional field provenance, without adding it to a legacy record', async () => {
+    const data=fixture()
+    expect(Object.hasOwn(deserializeBackup(catalogueBackupCodec,await serializeBackup(catalogueBackupCodec,data,now)).products[0]!,'fieldSources')).toBe(false)
+    data.products[0]={...data.products[0]!,source:'off',sourceId:'4006381333931',sourceUrl:'https://world.openfoodfacts.org/product/4006381333931',
+      retrievedAt:now,license:'ODbL-1.0',fieldSources:{name:'label',brand:'off',package:'manual'}}
+    const text=await serializeBackup(catalogueBackupCodec,data,now)
+    const decoded=deserializeBackup(catalogueBackupCodec,text)
+    expect(decoded.products).toEqual(data.products)
+    expect(await serializeBackup(catalogueBackupCodec,decoded,now)).toBe(text)
+  })
+  it('rejects unknown field origins, null, arrays and unsafe keys before restoring', async () => {
+    const db=database()
+    await restoreCatalogueBackup(db,await serializeBackup(catalogueBackupCodec,fixture(),now))
+    const before=await exportCatalogueBackup(db,now)
+    for(const value of [null,[],{name:'seed'},{unsupported:'off'},{name:2},JSON.parse('{"__proto__":"off"}')]){
+      const bad=await corrupted(x=>{(x.tables.products[0] as Record<string,unknown>).fieldSources=value})
+      await expect(restoreCatalogueBackup(db,bad)).rejects.toThrow(BackupError)
+      expect(await exportCatalogueBackup(db,now)).toBe(before)
+    }
+    let executed=false
+    const data=fixture()
+    data.products[0]!.fieldSources=Object.defineProperty({},'name',{enumerable:true,get(){executed=true;return 'off'}})
+    await expect(serializeBackup(catalogueBackupCodec,data,now)).rejects.toThrow(BackupError)
+    expect(executed).toBe(false)
+  })
+
+  it('rejects fabricated OFF attribution or origins of missing fields without replacing existing data',async()=>{
+    const db=database()
+    const data=fixture()
+    data.products[0]={...data.products[0]!,source:'off',sourceId:'4006381333931',
+      sourceUrl:'https://world.openfoodfacts.org/product/4006381333931',retrievedAt:now,license:'ODbL 1.0 / DbCL 1.0',
+      nutrition:{basis:'per100g',kcal:0,proteinG:null,fatG:0,carbsG:null},fieldSources:{name:'off',basis:'label',kcal:'off',fatG:'manual'}}
+    const before=await serializeBackup(catalogueBackupCodec,data,now)
+    await restoreCatalogueBackup(db,before)
+    expect(await exportCatalogueBackup(db,now)).toBe(before)
+    const invalid:Array<(row:Record<string,unknown>)=>void>=[
+      r=>{r.source='manual'},r=>{r.sourceId='4006381333932'},r=>{r.sourceUrl='https://other.example/product/4006381333931'},
+      r=>{r.retrievedAt='2026-12-27'},r=>{r.license='MIT'},
+      r=>{r.fieldSources={composition:'label'}},r=>{r.fieldSources={proteinG:'off'}},
+      r=>{r.brand=' ';r.fieldSources={brand:'manual'}},
+      r=>{delete r.nutrition;r.fieldSources={basis:'label'}},
+      r=>{r.purchaseMode='loose';delete r.packageQty;r.fieldSources={package:'manual'}},
+    ]
+    for(const mutate of invalid){
+      const parsed=JSON.parse(before) as MutableEnvelope
+      mutate(parsed.tables.products[0]!)
+      await expect(restoreCatalogueBackup(db,JSON.stringify(parsed))).rejects.toThrow(BackupError)
+      expect(await exportCatalogueBackup(db,now)).toBe(before)
+    }
+  })
   it('allows empty tables', async () => {
     const data: CatalogueBackupData = { ingredients: [], products: [], photos: [], catalogueMeta: [] }
     expect(deserializeBackup(catalogueBackupCodec, await serializeBackup(catalogueBackupCodec, data, now))).toEqual(data)

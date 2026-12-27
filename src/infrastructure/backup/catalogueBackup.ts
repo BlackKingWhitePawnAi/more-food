@@ -1,5 +1,5 @@
 import type { Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, Provenance, BaseUnit } from '../../domain/catalogue/types'
-import { normalizeGTIN, normalizeSearch, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
+import { normalizeGTIN, normalizeSearch, validateIngredient, validateProduct, validateFieldSources } from '../../domain/catalogue/validation'
 import type Dexie from 'dexie'
 import type { Table } from 'dexie'
 import {
@@ -94,11 +94,18 @@ function ingredientRow(input: unknown, index: number): Ingredient {
   }) }
 }
 
+function fieldSources(value: unknown, path: string) {
+  try { return validateFieldSources(value) }
+  catch (error) {
+    throw new BackupError(path + ': ' + (error instanceof Error ? error.message : 'некорректные источники полей.'))
+  }
+}
+
 function productRow(input: unknown, index: number, ingredients: Map<string, Ingredient>): Product {
   const path = 'products[' + index + ']'
   const row = asObject(input, path)
   exactKeys(row, ['id', 'ingredientId', 'name', 'brand', 'gtin14', 'packageQty', 'packageUnit', 'purchaseMode',
-    'purchaseStep', 'nutrition', 'composition', 'photoId', 'shelfLifeDays', 'updatedAt', ...provenanceFields], path)
+    'purchaseStep', 'nutrition', 'composition', 'photoId', 'shelfLifeDays', 'updatedAt', 'fieldSources', ...provenanceFields], path)
   const id = stringField(row.ingredientId, path + '.ingredientId', true)
   const ingredient = ingredients.get(id)
   if (!ingredient) throw new BackupError(path + ': ингредиент не найден.')
@@ -108,10 +115,12 @@ function productRow(input: unknown, index: number, ingredients: Map<string, Ingr
   if (gtin !== undefined && normalizeGTIN(gtin) !== gtin) throw new BackupError(path + ': GTIN должен быть нормализован до 14 цифр.')
   const name = stringField(row.name, path + '.name', true)
   const updatedAt = isoTimestamp(row.updatedAt, path + '.updatedAt')
+  const origins = fieldSources(row.fieldSources, path + '.fieldSources')
   const draft: ProductDraft = {
     id: stringField(row.id, path + '.id', true), ingredientId: id, name, purchaseMode,
     packageUnit: baseUnit(row.packageUnit, path + '.packageUnit'),
     ...(gtin === undefined ? {} : { gtin }),
+    ...(origins === undefined ? {} : { fieldSources: origins }),
     ...optionalString(row, 'brand', path), ...optionalString(row, 'composition', path),
     ...(row.photoId === undefined ? {} : { photoId: stringField(row.photoId, path + '.photoId', true) }),
     ...optionalNumber(row, 'packageQty', path), ...optionalNumber(row, 'purchaseStep', path),
@@ -176,6 +185,9 @@ function decodeTables(input: unknown): CatalogueBackupData {
 export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
   version: 1,
   async encode(data) {
+    // Validate nested origins before JSON.stringify can invoke a malformed
+    // accessor or discard a symbol key. Do not manufacture origins for legacy rows.
+    for (const [index, product] of data.products.entries()) fieldSources(product.fieldSources, 'products[' + index + '].fieldSources')
     const photos = []
     let encodedBytes = 0
     for (const { blob, ...fields } of data.photos) {

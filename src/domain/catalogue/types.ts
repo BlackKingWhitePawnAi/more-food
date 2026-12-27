@@ -9,6 +9,11 @@ export interface Nutrition {
 }
 
 export type SourceKind = 'seed' | 'manual' | 'label' | 'off'
+/** Optional origin of each confirmed catalogue field; record-level provenance
+ * retains the OFF attribution independently of later label/manual corrections. */
+export type FieldSource = 'off' | 'label' | 'manual'
+export type ProductField = 'name' | 'brand' | 'package' | 'composition' | 'basis' | 'kcal' | 'proteinG' | 'fatG' | 'carbsG'
+export type ProductFieldSources = Partial<Record<ProductField, FieldSource>>
 export interface Provenance {
   source: SourceKind
   sourceId?: string
@@ -31,6 +36,7 @@ export interface Ingredient extends Provenance {
 }
 
 export interface Product extends Provenance {
+  fieldSources?: ProductFieldSources
   id: string
   ingredientId: string
   name: string

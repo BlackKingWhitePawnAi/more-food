@@ -103,3 +103,10 @@
 }
 .form legend { max-inline-size:100%; }
 .segmented { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); }
+
+.form[hidden] { display:none; }
+.sourceNotice,.conflict { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border-radius:12px; background:var(--surface-container); overflow-wrap:anywhere; }
+.conflict { background:var(--surface); }
+.fieldSource { font-size:.75rem; font-weight:400; color:var(--on-surface-variant); overflow-wrap:anywhere; }
+.fieldOrigins { margin:.5rem 0; padding-inline-start:1.25rem; overflow-wrap:anywhere; }
+.form .check > span { min-inline-size:0; overflow-wrap:anywhere; }

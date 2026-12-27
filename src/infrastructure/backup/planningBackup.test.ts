@@ -439,3 +439,33 @@ describe('optional recipe category backup',()=>{
     expect(old.cookedBatches.every(row=>!Object.hasOwn(row.snapshot,'category'))).toBe(true)
   })
 })
+
+describe('product field provenance across backup versions',()=>{
+  it('retains mixed field origins and attribution through v3 export/restore and v1/v2 migration',async()=>{
+    const {db,backup:legacy}=await example()
+    const old=inspectPlanningBackup(legacy).data
+    expect(Object.hasOwn(old.products[0]!,'fieldSources')).toBe(false)
+    const original=old.products[0]!
+    const imported={...original,source:'off' as const,sourceId:'4006381333931',sourceUrl:'https://world.openfoodfacts.org/product/4006381333931',retrievedAt:now,
+      license:'ODbL-1.0',fieldSources:{name:'label' as const,package:'off' as const}}
+    await db.products.put(imported)
+    const backup=await exportPlanningBackup(db,now)
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await target.products.get(imported.id)).toEqual(imported)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const {ingredients,photos,catalogueMeta,recipes,recipeItems}=inspectPlanningBackup(backup).data
+    const v1={ingredients,products:[imported],photos,catalogueMeta},v2={...v1,recipes,recipeItems}
+    for(const prior of [await serializeBackup(catalogueBackupCodec,v1,now),await serializeBackup(recipeBackupCodec,v2,now)]){
+      await restorePlanningBackup(target,prior)
+      expect(await target.products.get(imported.id)).toEqual(imported)
+      expect(await target.mealPlans.count()).toBe(0)
+    }
+    await restorePlanningBackup(target,backup)
+    const bad=corrupt(backup,x=>{x.tables.products![0]!.fieldSources={name:'unexpected'}})
+    await expect(restorePlanningBackup(target,bad)).rejects.toThrow(BackupError)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    await restorePlanningBackup(target,legacy)
+    expect(Object.hasOwn((await target.products.get(imported.id))!,'fieldSources')).toBe(false)
+  })
+})
