@@ -46,6 +46,9 @@ test('compact grouped product provenance shows each confirmed field and historic
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await expect(page.getByRole('button',{name:'Добавить товар'})).toBeEnabled()
   await fixture(page)
+  // Raw IndexedDB fixture writes do not emit Dexie liveQuery notifications.
+  await page.reload()
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await page.getByRole('button',{name:/^Товары \(/}).click()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   const before=await snapshot(page)

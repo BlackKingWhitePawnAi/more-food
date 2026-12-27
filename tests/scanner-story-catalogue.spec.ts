@@ -98,10 +98,10 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await card.getByText('КБЖУ и источники',{exact:true}).click()
   await expect(card.getByRole('link',{name:'Open Food Facts'})).toBeVisible()
   const origins=card.locator('dl[aria-label="Источники полей"]')
-  await expect(origins.getByText('Вручную',{exact:true})).toBeVisible()
-  await expect(origins.locator('div').filter({has:origins.getByText('Вручную',{exact:true})}).locator('dd')).toHaveText('Название')
-  await expect(origins.locator('div').filter({has:origins.getByText('Этикетка',{exact:true})}).locator('dd')).toHaveText('Бренд · Состав · Углеводы, г')
-  await expect(origins.locator('div').filter({has:origins.getByRole('link',{name:'Open Food Facts',exact:true})}).locator('dd > p').first()).toHaveText('Фасовка · База КБЖУ · ккал · Белки, г · Жиры, г')
+  await expect(origins.locator('dt')).toHaveText(['Open Food Facts','Этикетка','Вручную'])
+  await expect(origins.locator('dd').nth(0).locator('p').first()).toHaveText('Фасовка · База КБЖУ · ккал · Белки, г · Жиры, г')
+  await expect(origins.locator('dd').nth(1)).toHaveText('Бренд · Состав · Углеводы, г')
+  await expect(origins.locator('dd').nth(2)).toHaveText('Название')
   // Independent backup boundary: export mixed field origins plus local photo,
   // intentionally change the record then restore and compare all tables.
   const beforeBackup=await tables(page)
