@@ -1,0 +1,397 @@
+/** Pure local-date, fixed-point food procurement simulation. No I/O or database mutations. */
+import { scaleQuantity } from '../quantities';
+export type LocalDate = string;
+export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7; // ISO: Monday = 1
+export type BaseUnit = 'g' | 'ml' | 'pcs';
+export type Milli = number;
+
+export interface ForecastProduct {
+  id: string;
+  ingredientId: string;
+  unit: BaseUnit;
+  purchaseMode: 'packaged' | 'loose';
+  /** Already converted to the product's ingredient base unit. */
+  packageQty?: Milli;
+  /** Explicit optional step for loose goods; default one fixed-point tick. */
+  purchaseStep?: Milli;
+  /** Inclusive usable days from purchase; legacy 0 and 1 both mean same-day only. */
+  shelfLifeDays?: number;
+}
+export interface ForecastStockLot {
+  id: string;
+  productId: string;
+  remainingQty: Milli;
+  unit: BaseUnit;
+  purchasedOn: LocalDate;
+  expiresOn?: LocalDate;
+  state: 'active' | 'discarded';
+}
+export interface SnapshotItem {
+  ingredientId: string;
+  productId?: string;
+  /** Normalized quantity for the full frozen snapshot recipe, not per serving. */
+  normalizedQty?: Milli;
+  normalizedUnit?: BaseUnit;
+}
+export interface RecipeSnapshot {
+  servings: number;
+  items: readonly SnapshotItem[];
+}
+export interface ForecastMeal {
+  id: string;
+  date: LocalDate;
+  recipeId: string;
+  cookServings: number;
+  eatServings: number;
+  status: 'planned' | 'cooked' | 'skipped';
+  snapshot: RecipeSnapshot;
+  batchId?: string;
+}
+export interface PlanningInput {
+  start: LocalDate;
+  end: LocalDate;
+  products: readonly ForecastProduct[];
+  stock: readonly ForecastStockLot[];
+  meals: readonly ForecastMeal[];
+  /** Omit to allow any day; empty means no shopping dates. */
+  shoppingWeekdays?: readonly Weekday[];
+}
+export type WarningCode = 'select-product' | 'unknown-product' | 'invalid-quantity' | 'incompatible-unit' |
+  'ingredient-mismatch' | 'unknown-shelf-life' | 'expired-stock' | 'buy-earlier' | 'expiry-shortage' |
+  'shortage' | 'missing-package';
+export interface PlanningWarning {
+  code: WarningCode;
+  date: LocalDate;
+  productId?: string;
+  mealId?: string;
+  ingredientId?: string;
+  qty?: Milli;
+  /** Proposed additional shopping day, not an actual or virtual purchase. */
+  suggestedShoppingDate?: LocalDate;
+}
+export interface Demand {
+  date: LocalDate;
+  productId: string;
+  unit: BaseUnit;
+  quantity: Milli;
+  recipeIds: readonly string[];
+  mealIds: readonly string[];
+}
+export interface Purchase {
+  date: LocalDate;
+  productId: string;
+  unit: BaseUnit;
+  packCount?: number;
+  purchaseQty: Milli;
+  neededQty: Milli;
+  neededBy: LocalDate;
+  recipeIds: readonly string[];
+  expiresOn?: LocalDate;
+}
+export interface Coverage {
+  productId: string;
+  date: LocalDate;
+  needed: Milli;
+  covered: Milli;
+  short: Milli;
+  recipeIds: readonly string[];
+}
+export interface ProjectedDay {
+  date: LocalDate;
+  /** Only unexpired, usable quantities. */
+  remaining: Record<string, Milli>;
+  /** Cumulative unconsumed expired quantities, excluded from remaining. */
+  expired: Record<string, Milli>;
+  coverage: readonly Coverage[];
+}
+export interface PlanningResult {
+  demand: readonly Demand[];
+  purchases: readonly Purchase[];
+  days: readonly ProjectedDay[];
+  warnings: readonly PlanningWarning[];
+}
+export interface RepeatInput {
+  start: LocalDate;
+  end: LocalDate;
+  weekdays: readonly Weekday[];
+  template: Omit<ForecastMeal, 'id' | 'date' | 'status'>;
+  idPrefix: string;
+}
+const ALL_WEEKDAYS: readonly Weekday[] = [1, 2, 3, 4, 5, 6, 7];
+const MS_DAY = 86_400_000;
+const MAX_HORIZON = 366;
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+
+export function isLocalDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000-')) return false;
+  const ms = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+function assertDate(value: LocalDate): void {
+  if (!isLocalDate(value)) throw new RangeError(`Invalid local date: ${value}`);
+}
+export function addDays(date: LocalDate, days: number): LocalDate {
+  assertDate(date);
+  if (!Number.isSafeInteger(days)) throw new RangeError('Invalid day offset');
+  const result = new Date(Date.parse(`${date}T00:00:00.000Z`) + days * MS_DAY).toISOString().slice(0, 10);
+  assertDate(result);
+  return result;
+}
+export function weekday(date: LocalDate): Weekday {
+  assertDate(date);
+  return (new Date(`${date}T00:00:00.000Z`).getUTCDay() || 7) as Weekday;
+}
+function dateRange(start: LocalDate, end: LocalDate): LocalDate[] {
+  assertDate(start); assertDate(end);
+  const count = (Date.parse(end) - Date.parse(start)) / MS_DAY + 1;
+  if (count < 1 || count > MAX_HORIZON) throw new RangeError('Planning horizon must be 1–366 days');
+  return Array.from({length: count}, (_, i) => addDays(start, i));
+}
+function validateWeekdays(values: readonly Weekday[]): Set<Weekday> {
+  if (values.some(v => !ALL_WEEKDAYS.includes(v))) throw new RangeError('Invalid shopping weekday');
+  return new Set(values);
+}
+/** Each repeated entry represents its own cooking event, never an inferred leftover. */
+export function expandRepeat(input: RepeatInput): ForecastMeal[] {
+  const weekdays = validateWeekdays(input.weekdays);
+  return dateRange(input.start, input.end).filter(d => weekdays.has(weekday(d))).map(date => ({
+    ...input.template, snapshot: {...input.template.snapshot, items: input.template.snapshot.items.map(i => ({...i}))},
+    id: `${input.idPrefix}:${date}`, date, status: 'planned',
+  }));
+}
+function validQty(q: unknown): q is Milli { return typeof q === 'number' && Number.isSafeInteger(q) && q >= 0; }
+function addQty(a: Milli, b: Milli): Milli {
+  const r = a + b;
+  if (!validQty(r)) throw new RangeError('Quantity exceeds fixed-point safe range');
+  return r;
+}
+function scaleQty(q: Milli, unit: BaseUnit, from: number, to: number): Milli | undefined {
+  const result = scaleQuantity({milli:q,unit},from,to);
+  return result.ok ? result.value.milli : undefined;
+}
+function uniqueSorted(values: Iterable<string>): string[] { return [...new Set(values)].sort(compare); }
+function demandKey(date: string, product: string): string { return JSON.stringify([date, product]); }
+
+export function buildDemand(input: PlanningInput): { demand: Demand[]; warnings: PlanningWarning[] } {
+  const dates = dateRange(input.start, input.end);
+  const inRange = new Set(dates);
+  const products = productMap(input.products);
+  const warnings: PlanningWarning[] = [];
+  const byKey = new Map<string, Demand>();
+  const ids = new Set<string>();
+  for (const meal of [...input.meals].sort((a,b) => compare(a.date,b.date)||compare(a.id,b.id))) {
+    assertDate(meal.date);
+    if (ids.has(meal.id)) throw new RangeError(`Duplicate meal ID: ${meal.id}`);
+    ids.add(meal.id);
+    if (!inRange.has(meal.date) || meal.status !== 'planned') continue;
+    if (meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
+    for (const item of meal.snapshot.items) {
+      const context = {date: meal.date, mealId: meal.id, ingredientId: item.ingredientId};
+      if (!item.productId) {warnings.push({...context, code:'select-product'}); continue;}
+      const product = products.get(item.productId);
+      if (!product) { warnings.push({...context, productId:item.productId, code:'unknown-product'}); continue; }
+      if (product.ingredientId !== item.ingredientId) {warnings.push({...context, productId:product.id,code:'ingredient-mismatch'});continue;}
+      if (item.normalizedUnit !== product.unit) {warnings.push({...context,productId:product.id,code:'incompatible-unit'});continue;}
+      const qty = item.normalizedQty === undefined ? undefined : scaleQty(item.normalizedQty, product.unit, meal.snapshot.servings, meal.cookServings);
+      if (qty === undefined) {warnings.push({...context,productId:product.id,code:'invalid-quantity'});continue;}
+      if (qty === 0) { warnings.push({...context,productId:product.id,code:'invalid-quantity'}); continue; }
+      const key = demandKey(meal.date, product.id), prior = byKey.get(key);
+      byKey.set(key, {date:meal.date,productId:product.id,unit:product.unit,quantity:addQty(prior?.quantity??0, qty),
+        recipeIds:uniqueSorted([...(prior?.recipeIds??[]),meal.recipeId]),mealIds:uniqueSorted([...(prior?.mealIds??[]),meal.id])});
+    }
+  }
+  const demand = [...byKey.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId));
+  return {demand,warnings};
+}
+function productMap(products: readonly ForecastProduct[]): Map<string, ForecastProduct> {
+  const out = new Map<string, ForecastProduct>();
+  for (const p of products) {
+    if (out.has(p.id)) throw new RangeError(`Duplicate product ID: ${p.id}`);
+    if (p.shelfLifeDays !== undefined && (!Number.isSafeInteger(p.shelfLifeDays) || p.shelfLifeDays < 0 || p.shelfLifeDays > 36_600)) throw new RangeError(`Invalid shelf life: ${p.id}`);
+    out.set(p.id,p);
+  }
+  return out;
+}
+type Lot = ForecastStockLot & {virtual?: true};
+function fefo(a: Lot,b: Lot): number {
+  if (a.expiresOn && !b.expiresOn) return -1;
+  if (!a.expiresOn && b.expiresOn) return 1;
+  return compare(a.expiresOn??'', b.expiresOn??'') || compare(a.purchasedOn,b.purchasedOn) || compare(a.id,b.id);
+}
+function initialLots(input: PlanningInput, products: Map<string, ForecastProduct>): Lot[] {
+  const ids = new Set<string>();
+  const lots: Lot[] = [];
+  for (const lot of input.stock) {
+    if (ids.has(lot.id)) throw new RangeError(`Duplicate stock lot: ${lot.id}`);
+    ids.add(lot.id);
+    assertDate(lot.purchasedOn);
+    if (lot.expiresOn !== undefined) assertDate(lot.expiresOn);
+    if (!validQty(lot.remainingQty)) throw new RangeError(`Invalid stock quantity: ${lot.id}`);
+    if (lot.state !== 'active') continue;
+    if (lot.purchasedOn > input.start) throw new RangeError(`Actual stock begins after planning start: ${lot.id}`);
+    if (lot.expiresOn !== undefined && lot.expiresOn < lot.purchasedOn) throw new RangeError(`Stock expires before purchase: ${lot.id}`);
+    if (products.get(lot.productId)?.unit !== lot.unit) throw new RangeError(`Unknown stock product or unit mismatch: ${lot.id}`);
+    lots.push({...lot});
+  }
+  return lots;
+}
+function purchaseStep(product: ForecastProduct): Milli | undefined {
+  const step = product.purchaseMode === 'packaged' ? product.packageQty : product.purchaseStep ?? (product.unit === 'pcs' ? 1000 : 1);
+  return validQty(step) && step > 0 && (product.unit !== 'pcs' || step % 1000 === 0) ? step : undefined;
+}
+function consume(lots: Lot[], needed: Milli, date: LocalDate): Milli {
+  let remainder = needed;
+  for (const lot of lots) {
+    if (remainder === 0) break;
+    if (lot.purchasedOn > date || (lot.expiresOn !== undefined && lot.expiresOn < date)) continue;
+    const take = Math.min(remainder,lot.remainingQty);
+    lot.remainingQty -= take; remainder -= take;
+  }
+  return remainder;
+}
+interface Simulation { days: Coverage[]; lots: Lot[]; short: Milli }
+function simulate(initial: readonly Lot[], days: readonly LocalDate[], demandByDay: ReadonlyMap<string, Demand>, productId: string, extra?: Lot): Simulation {
+  const lots = [...initial.map(l=>({...l})), ...(extra?[{...extra}]:[])].sort(fefo);
+  const rows: Coverage[] = []; let short = 0;
+  for (const date of days) {
+    const demand = demandByDay.get(demandKey(date,productId));
+    if (!demand) continue;
+    const remaining = consume(lots,demand.quantity,date);
+    short = addQty(short,remaining);
+    rows.push({productId,date,needed:demand.quantity,covered:demand.quantity-remaining,short:remaining,recipeIds:demand.recipeIds});
+  }
+  return {days:rows,lots,short};
+}
+function totalDemandBefore(days: readonly LocalDate[], demandByDay: ReadonlyMap<string,Demand>, productId:string, expiresOn?: LocalDate): Milli {
+  let sum = 0;
+  for (const date of days) if (expiresOn===undefined || date<=expiresOn) sum=addQty(sum,demandByDay.get(demandKey(date,productId))?.quantity??0);
+  return sum;
+}
+function ceilDiv(n: Milli,d: Milli): number { return Number((BigInt(n)+BigInt(d)-1n)/BigInt(d)); }
+function safeMultiple(n: number,d: Milli): Milli | undefined { const p=BigInt(n)*BigInt(d);return p<=MAX_SAFE?Number(p):undefined; }
+function windows(days: readonly LocalDate[], shopping: Set<Weekday>): {days: LocalDate[]; canShop:boolean}[] {
+  const result: {days: LocalDate[]; canShop:boolean}[]=[];
+  for(const date of days) {
+    const canShop=shopping.has(weekday(date));
+    if(canShop || result.length===0) result.push({days:[date],canShop});
+    else result[result.length-1]!.days.push(date);
+  }
+  return result;
+}
+function makeRecord(): Record<string,Milli> { return Object.create(null) as Record<string,Milli>; }
+
+/**
+ * Simulate each permitted shopping window independently, revisiting its lots with candidate virtual buys.
+ * Purchases are minimal step multiples attaining the maximum possible fulfilled demand in that window.
+ * The useful bound is total demand prior to inclusive new-lot expiration, so we never add packs that
+ * can't increase coverage. Earlier FEFO consumption may preserve longer-lived actual lots for later dates.
+ */
+export function planPurchases(input: PlanningInput): PlanningResult {
+  const dates = dateRange(input.start,input.end);
+  const shopping = validateWeekdays(input.shoppingWeekdays??ALL_WEEKDAYS);
+  const products = productMap(input.products), ids=[...products.keys()].sort(compare);
+  const openingLots=initialLots(input,products);
+  const lotsByProduct=new Map(ids.map(id=>[id,openingLots.filter(l=>l.productId===id).sort(fefo)]));
+  const built=buildDemand(input), warnings=[...built.warnings];
+  const demandByDay=new Map(built.demand.map(d=>[demandKey(d.date,d.productId),d]));
+  const purchases: Purchase[]=[];
+  const days: ProjectedDay[]=[];
+  for(const window of windows(dates,shopping)) {
+    const date=window.days[0]!;
+    for(const productId of ids) {
+      const product=products.get(productId)!, lots=lotsByProduct.get(productId)!;
+      if(!window.canShop) continue;
+      const baseline=simulate(lots,window.days,demandByDay,productId);
+      if(baseline.short===0) continue;
+      const step=purchaseStep(product);
+      if(step===undefined) { warnings.push({code:'missing-package',date,productId,qty:baseline.short}); continue; }
+      const expiresOn=product.shelfLifeDays===undefined?undefined:addDays(date,Math.max(1,product.shelfLifeDays)-1);
+      const eligible=totalDemandBefore(window.days,demandByDay,productId,expiresOn);
+      const max=Math.min(ceilDiv(eligible,step), Number(MAX_SAFE/BigInt(step)));
+      const virtual=(count:number): Lot => ({id:`__forecast:${date}:${productId}`,productId,remainingQty:safeMultiple(count,step)!,unit:product.unit,purchasedOn:date, ...(expiresOn?{expiresOn}:{}),state:'active',virtual:true});
+      const best=simulate(lots,window.days,demandByDay,productId,virtual(max));
+      if(best.short<baseline.short) {
+        let lo=1, hi=max;
+        while(lo<hi) {const mid=lo+Math.floor((hi-lo)/2); if(simulate(lots,window.days,demandByDay,productId,virtual(mid)).short===best.short) hi=mid; else lo=mid+1;}
+        const lot=virtual(lo), result=simulate(lots,window.days,demandByDay,productId,lot);
+        const improved=baseline.days.filter((row,i)=>row.short>result.days[i]!.short);
+        purchases.push({date,productId,unit:product.unit,...(product.purchaseMode==='packaged'?{packCount:lo}:{}),purchaseQty:lot.remainingQty,neededQty:baseline.short-result.short,neededBy:improved[0]!.date,recipeIds:uniqueSorted(improved.flatMap(x=>x.recipeIds)),...(expiresOn?{expiresOn}:{})});
+        lots.push(lot); lots.sort(fefo);
+
+      }
+      if(expiresOn && best.short>0) {
+        for(const row of best.days) if(row.short>0 && row.date>expiresOn) warnings.push({code:'expiry-shortage',date:row.date,productId,qty:row.short,suggestedShoppingDate:row.date});
+      }
+    }
+    // Commit projected consumption one day at a time; the actual input stock remains unchanged.
+    for(const date of window.days) {
+      const remaining=makeRecord(), expired=makeRecord();
+      const coverage: Coverage[]=[];
+      for(const productId of ids) {
+        const lots=lotsByProduct.get(productId)!;
+        const need=demandByDay.get(demandKey(date,productId));
+        if(need) {
+          const unknownBefore=new Map(lots.filter(l=>l.virtual && !l.expiresOn && l.purchasedOn<date).map(l=>[l.id,l.remainingQty]));
+          const short=consume(lots,need.quantity,date);
+          for(const lot of lots) if(unknownBefore.has(lot.id) && unknownBefore.get(lot.id)!>lot.remainingQty && !warnings.some(w=>w.code==='unknown-shelf-life'&&w.productId===productId&&w.date===lot.purchasedOn)) warnings.push({code:'unknown-shelf-life',date:lot.purchasedOn,productId});
+          coverage.push({productId,date,needed:need.quantity,covered:need.quantity-short,short,recipeIds:need.recipeIds});
+          if(short>0) {
+            if(!window.canShop) warnings.push({code:'buy-earlier',date,productId,qty:short,suggestedShoppingDate:date});
+            else if(!warnings.some(w=>w.code==='expiry-shortage' && w.productId===productId && w.date===date)) warnings.push({code:'shortage',date,productId,qty:short,suggestedShoppingDate:date});
+          }
+        }
+        let usable=0, expiredQty=0;
+        for(const lot of lots) {
+          if(lot.expiresOn!==undefined && lot.expiresOn<date) {
+            expiredQty=addQty(expiredQty,lot.remainingQty);
+            if(lot.remainingQty>0 && (date===input.start || addDays(lot.expiresOn,1)===date)) warnings.push({code:'expired-stock',date,productId,qty:lot.remainingQty});
+          } else if(lot.purchasedOn<=date) usable=addQty(usable,lot.remainingQty);
+        }
+        remaining[productId]=usable; expired[productId]=expiredQty;
+      }
+      days.push({date,remaining,expired,coverage});
+    }
+  }
+  return {demand:built.demand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
+}
+
+/** Actual stock use case can apply these changes inside a single IndexedDB transaction. */
+export interface StockRequirement {productId:string; unit:BaseUnit; quantity:Milli}
+export interface StockChange {lotId:string; productId:string; unit:BaseUnit; beforeQty:Milli; afterQty:Milli; consumedQty:Milli}
+export interface StockShortage {productId:string; unit:BaseUnit; required:Milli; available:Milli; short:Milli}
+export type StockAllocation =
+  | {ok:true; lines:readonly StockChange[]; stock:readonly ForecastStockLot[]}
+  | {ok:false; shortages:readonly StockShortage[]};
+
+/**
+ * Pure, all-or-nothing actual stock allocation. Does not create purchases or write operations.
+ * The caller must reload actual lots and apply successful lines + a unique operation idempotency key
+ * in the same transaction, rather than persisting the returned projection from stale UI state.
+ */
+export function allocateActualStock(input:{date:LocalDate;products:readonly ForecastProduct[];stock:readonly ForecastStockLot[];requirements:readonly StockRequirement[]}): StockAllocation {
+  assertDate(input.date);
+  const products=productMap(input.products);
+  const lots=initialLots({start:input.date,end:input.date,products:input.products,stock:input.stock,meals:[]},products).sort(fefo);
+  const grouped=new Map<string,Milli>();
+  for(const entry of input.requirements) {
+    if(products.get(entry.productId)?.unit!==entry.unit || !validQty(entry.quantity)) throw new RangeError(`Invalid stock requirement: ${entry.productId}`);
+    grouped.set(entry.productId,addQty(grouped.get(entry.productId)??0,entry.quantity));
+  }
+  const shortages: StockShortage[]=[];
+  const lines: StockChange[]=[];
+  for(const id of [...grouped.keys()].sort(compare)) {
+    const required=grouped.get(id)!;
+    const productLots=lots.filter(l=>l.productId===id);
+    const before=new Map(productLots.map(l=>[l.id,l.remainingQty]));
+    const short=consume(productLots,required,input.date);
+    if(short>0) shortages.push({productId:id,unit:products.get(id)!.unit,required,available:required-short,short});
+    for(const lot of productLots) {
+      const beforeQty=before.get(lot.id)!;
+      if(beforeQty!==lot.remainingQty) lines.push({lotId:lot.id,productId:id,unit:lot.unit,beforeQty,afterQty:lot.remainingQty,consumedQty:beforeQty-lot.remainingQty});
+    }
+  }
+  if(shortages.length>0) return {ok:false,shortages};
+  const updated=new Map(lines.map(l=>[l.lotId,l.afterQty]));
+  return {ok:true,lines,stock:input.stock.map(l=>({...l,remainingQty:updated.get(l.id)??l.remainingQty}))};
+}
