@@ -19,6 +19,7 @@ import { ingredientOptions } from './ingredientOptions'
 import { ingredientCopyDraft, type IngredientCopyDraft } from './ingredientCopyDraft'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
+import { formatSourceDate, groupFieldSources } from './provenanceDisplay'
 import { initialProductState, mergeLabel, applyUnconfirmedOffNutrition, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
@@ -394,12 +395,31 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   </>
 }
 
-function OffAttribution({provenance}:{provenance:Provenance}){
+const sourceFieldsText=(fields:readonly ProductField[])=>fields.map(field=>fieldLabels[field]).join(' · ')
+
+function OffAttribution({provenance,compact=false,fields=[]}:{provenance:Provenance;compact?:boolean;fields?:readonly ProductField[]}){
   const link=safeOffProductLink(provenance.sourceUrl)
-  return <div className={styles.sourceNotice}><p>Источник карточки: {link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'}{provenance.sourceId?' · '+provenance.sourceId:''}</p>
-    {provenance.retrievedAt&&<p>Получено: {provenance.retrievedAt}</p>}
-    {provenance.license&&<p>Лицензия: {provenance.license}.</p>}<p>Отдельные поля могли быть уточнены по этикетке или вручную.</p>
-  </div>
+  const title=link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'
+  const date=formatSourceDate(provenance.retrievedAt)
+  const metadata=(provenance.sourceId||date||provenance.license)?<p className={styles.sourceMetadata}>{provenance.sourceId&&<>Код: {provenance.sourceId}</>}
+    {date&&<>{provenance.sourceId?' · ':''}Дата: <time dateTime={provenance.retrievedAt}>{date}</time></>}
+    {provenance.license&&<>{provenance.sourceId||date?' · ':''}Лицензия: {provenance.license}</>}</p>:null
+  if(compact)return <div className={styles.originGroup}><dt>{title}</dt><dd>
+    {fields.length>0?<p>{sourceFieldsText(fields)}</p>:<p>Исходная карточка</p>}
+    {metadata}
+  </dd></div>
+  return <div className={styles.sourceNotice}><p>Источник карточки: {title}</p>{metadata}
+    <p>Отдельные поля могли быть уточнены по этикетке или вручную.</p></div>
+}
+
+function ProductOrigins({product}:{product:Product}) {
+  const grouped=groupFieldSources(product.fieldSources)
+  return <dl className={styles.fieldOrigins} aria-label="Источники полей">
+    {product.source==='off'&&<OffAttribution provenance={product} fields={grouped.off} compact/>}
+    {(grouped.label.length>0||product.source==='label')&&<div className={styles.originGroup}><dt>Этикетка</dt><dd>{grouped.label.length?sourceFieldsText(grouped.label):'Исходная карточка'}</dd></div>}
+    {(grouped.manual.length>0||product.source==='manual')&&<div className={styles.originGroup}><dt>Вручную</dt><dd>{grouped.manual.length?sourceFieldsText(grouped.manual):'Исходная карточка'}</dd></div>}
+    {product.source==='seed'&&<div className={styles.originGroup}><dt>Справочные данные</dt><dd>Исходная карточка</dd></div>}
+  </dl>
 }
 
 function ProductThumbnail({photoId,repository}:{photoId?:string;repository:CatalogueRepository}) {
@@ -421,9 +441,7 @@ function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product}:{nutrit
     {nutrition?<><p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
       {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{nutrition[key]===null?'Неизвестно':nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}</dd></div>)}</dl></>:<p>КБЖУ неизвестны.</p>}
     {sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({sourceId})</a></p>}
-    {product?.source==='off'&&<OffAttribution provenance={product}/>}
-    {product?.source==='label'&&<p>Источник карточки: этикетка товара.</p>}
-    {product?.fieldSources&&<ul className={styles.fieldOrigins}>{Object.entries(product.fieldSources).map(([field,source])=><li key={field}>{fieldLabels[field as ProductField]}: {fieldSourceLabels[source]}</li>)}</ul>}
+    {product&&<ProductOrigins product={product}/>}
     {aliases&&aliases.length>0&&<p>Синонимы: {aliases.join(', ')}</p>}
   </details>
 }

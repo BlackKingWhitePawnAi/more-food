@@ -108,7 +108,6 @@
 .sourceNotice,.conflict { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border-radius:12px; background:var(--surface-container); overflow-wrap:anywhere; }
 .conflict { background:var(--surface); }
 .fieldSource { font-size:.75rem; font-weight:400; color:var(--on-surface-variant); overflow-wrap:anywhere; }
-.fieldOrigins { margin:.5rem 0; padding-inline-start:1.25rem; overflow-wrap:anywhere; }
 .form .check > span { min-inline-size:0; overflow-wrap:anywhere; }
 
 /* Pair compact detail and row actions instead of reserving a mostly empty
@@ -141,6 +140,11 @@
   .list > li:has(> .detail[open]),.list > .productCard { grid-template-areas:"identity" "detail" "actions"; }
   .rowActions { justify-self:end; }
 }
-.fieldOrigins { list-style:disc; margin:var(--space-2) 0; padding-inline-start:1.25em; }
+/* Grouped provenance is text, never a nested catalogue card. */
+.fieldOrigins { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); margin:var(--space-2) 0; padding:0; min-inline-size:0; overflow-wrap:anywhere; }
+.originGroup { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; min-inline-size:0; }
+.originGroup dt { font-weight:700; color:var(--on-surface); }
+.originGroup dd { display:grid; gap:4px; min-inline-size:0; margin:0; }
+.sourceMetadata { font-size:.8rem; line-height:1.45; color:var(--on-surface-variant); overflow-wrap:anywhere; }
 .form label[for] { display:block; }
 .form :is(input:not([type=checkbox]),textarea,select) { font-weight:400; line-height:1.35; }
