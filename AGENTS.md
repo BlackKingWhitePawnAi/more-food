@@ -25,7 +25,7 @@
 |---|---|
 | Дизайн, поля, карточки, autocomplete, диалоги, адаптивность, onboarding | [more-food-ui](.agents/skills/more-food-ui/SKILL.md) |
 | Камера, GTIN, Open Food Facts, фото и OCR | [more-food-scanner-ocr](.agents/skills/more-food-scanner-ocr/SKILL.md) |
-| Рацион, покупки, запасы, рецепты, КБЖУ, резервные копии | [more-food-planning](.agents/skills/more-food-planning/SKILL.md) |
+| Рацион, покупки, запасы, рецепты, КБЖУ, аналитика, резервные копии | [more-food-planning](.agents/skills/more-food-planning/SKILL.md) |
 | Тестирование, ревью, CI, PR и Pages | [more-food-release](.agents/skills/more-food-release/SKILL.md) |
 
 Основные документы: [README](README.md), [дизайн](DESIGN.md), [OFF](OFF-SCANNER.md), [OCR и лицензии](OCR-NOTICES.md), [источники USDA](USDA-SEED.md). Для текущего релиза доверять коду и [CI](.github/workflows/ci.yml), а не историческим отчётам.
