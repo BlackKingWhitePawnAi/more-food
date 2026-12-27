@@ -123,7 +123,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     setNotice('')
   }
   
-  return <Card className={styles.section} aria-labelledby="backup-heading" aria-busy={busy}>
+  return <Card variant="outlined" className={styles.section} aria-labelledby="backup-heading" aria-busy={busy}>
     <div className={styles.header}><h3 id="backup-heading">Резервная копия</h3></div>
     <p>Данные хранятся в этом браузере и могут исчезнуть при очистке данных сайта. Регулярно скачивайте резервную копию.</p>
     <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию</Button>

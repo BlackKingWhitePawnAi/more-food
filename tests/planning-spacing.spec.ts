@@ -111,6 +111,9 @@ test('planning and backup action groups use consistent touch spacing and stay wi
     expect(await page.getByTestId('calendar-title').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     expect(toolbar.fits).toBe(true);expect(toolbar.dateWidth).toBeGreaterThanOrEqual(scale===200?200:140);expect(toolbar.gap).toBeGreaterThanOrEqual(8)
     expect(dayCard.shadow).not.toBe('none');expect(dayCard.border).toBe('0px')
+    const mealCard=await selectedDay.getByRole('listitem').first().evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth,color:getComputedStyle(el).borderTopColor}))
+    expect(mealCard).toEqual({shadow:'none',border:'1px',color:'rgb(213, 221, 206)'})
+    await selectedDay.screenshot({path:testInfo.outputPath('day-and-meal-'+width+'-'+scale+'.png')})
     await dateToolbar.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}))
     await dateToolbar.screenshot({path:testInfo.outputPath('date-toolbar-'+width+'-'+scale+'.png')})
     await calendar.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}))
@@ -155,10 +158,10 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   for(const width of widths)for(const scale of [100,200]){
     await setSize(width,scale);await groupMetrics(backupActions,'backup-actions',width,scale)
     const m=await dialog.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1}))
-    const shadow=await backup.evaluate(el=>getComputedStyle(el).boxShadow)
+    const backupCard=await backup.evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth,color:getComputedStyle(el).borderTopColor}))
     const previewCard=await dialog.getByText('Проверенный файл:',{exact:false}).locator('..').evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth}))
-    results.push({name:'backup-dialog',width,scale,...m,shadow,previewCard})
-    expect(m.fits).toBe(true);expect(shadow).not.toBe('none');expect(previewCard.shadow).not.toBe('none');expect(previewCard.border).toBe('0px')
+    results.push({name:'backup-dialog',width,scale,...m,backupCard,previewCard})
+    expect(m.fits).toBe(true);expect(backupCard).toEqual({shadow:'none',border:'1px',color:'rgb(213, 221, 206)'});expect(previewCard.shadow).toBe('none');expect(previewCard.border).toBe('1px')
     await backup.screenshot({path:testInfo.outputPath('backup-'+width+'-'+scale+'.png')})
   }
   writeFileSync(testInfo.outputPath('metrics.json'),JSON.stringify(results,null,2))

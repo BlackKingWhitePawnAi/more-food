@@ -30,7 +30,7 @@
 .detail { font-size:.85rem; }
 .footer { margin-top:auto; color:var(--on-surface-variant); font-size:.8rem; line-height:1.5; }
 .dialog { border:1px solid transparent; border-radius:var(--radius-dialog); background:var(--surface); color:var(--on-surface); padding:24px; max-width:480px; max-height:calc(100dvh - 32px); width:calc(100% - 32px); box-shadow:var(--shadow-2); overflow:auto; }
-.dialog::backdrop { background:rgb(24 43 27 / 52%); }
+.dialog::backdrop { background:var(--scrim); }
 .dialogHeader { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px; }
 .dialog p { color:var(--on-surface-variant); line-height:1.6; margin-bottom:16px; }
 .dialog section h3 { margin-bottom:8px; }

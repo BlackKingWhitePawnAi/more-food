@@ -16,10 +16,10 @@
 .normalized { margin-block: .6rem; color: var(--accent); font-weight: 650; font-size: .9rem; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .primary, .secondary, .danger, .textDanger { min-height: 42px; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
-.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+.primary { background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); }
 .secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
-.danger { background: #a63a34; color: #fff; border: 1px solid #a63a34; }
-.textDanger { color: #922e27; background: transparent; border: 1px solid transparent; }
+.danger { background: var(--error); color: var(--on-error); border: 1px solid var(--error); }
+.textDanger { color: var(--error); background: transparent; border: 1px solid transparent; }
 button:disabled { opacity: .6; }
 .cards { display: grid; gap: .9rem; }
 .card h3 { font-size: 1.2rem; overflow-wrap: anywhere; }
@@ -37,13 +37,13 @@ button:disabled { opacity: .6; }
 .nutritionGrid dt { color: var(--muted); font-size: .75rem; }
 .nutritionGrid dd { margin: .25rem 0 0; font-size: .92rem; font-weight: 650; }
 .nutritionGrid small { display: block; margin-top: .25rem; color: var(--muted); font-size: .68rem; font-weight: 400; }
-.error { color: #922e27; font-size: .9rem; line-height: 1.5; }
+.error { color: var(--error); font-size: .9rem; line-height: 1.5; }
 .confirm { display: grid; gap: .65rem; }
 .instructions { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .5rem; }
 .visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
 .productDialog { width: calc(100% - 1.5rem); max-width: 640px; max-height: 90dvh; overflow-y: auto; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
-.productDialog::backdrop { background: rgb(35 49 41 / 52%); }
+.productDialog::backdrop { background: var(--scrim); }
 .savedNotice { padding: .75rem 1rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); color: var(--accent); overflow-wrap: anywhere; }
 /* Material 3 compact recipe cards and editor */
 .screen { gap: var(--space-3); }
@@ -133,8 +133,9 @@ button:disabled { opacity: .6; }
 }
 .searchBar > :last-child { align-self:end; margin-block-end:8px; }
 
-/* Card boundaries are now elevation, not outlines. Form controls keep borders. */
-.form,.card,.empty,.form .row { border:0; box-shadow:var(--shadow-1); }
+/* Major cards/editors remain raised; editable ingredient rows are outlined. */
+.form,.card,.empty { border:0; box-shadow:var(--card-elevation); }
+.form .row { border:1px solid var(--card-outline); background:var(--card-flat-surface); box-shadow:none; }
 
 /* Optional categories are compact labeled choices, never icon-only controls. */
 .categoryField { display:grid; gap:var(--space-2); }

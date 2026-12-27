@@ -1,5 +1,5 @@
 .dialog{width:min(560px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);padding:var(--space-4);background:var(--surface);color:var(--on-surface);border:1px solid transparent;border-radius:var(--radius-dialog);box-shadow:var(--shadow-2);overflow:auto}
-.dialog::backdrop{background:rgb(24 43 27 / 52%)}
+.dialog::backdrop{background:var(--scrim)}
 .dialog>*+*{margin-top:var(--space-3)}
 .header,.controls,.badges{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2)}
 .header{justify-content:space-between;flex-wrap:nowrap}.header h2{font-size:1.3rem;line-height:1.2}
@@ -10,7 +10,7 @@
 .file{font-size:.85rem;color:var(--on-surface-variant);font-weight:600;display:grid;gap:4px;width:100%;min-width:0}
 .file input{width:100%;min-width:0;color:var(--on-surface);border:1px solid var(--outline);padding:8px;border-radius:12px;min-height:48px}
 .file input::file-selector-button{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:999px;padding:8px 12px;margin-right:8px;font:inherit}
-.result{background:var(--primary-container);color:var(--on-primary-container);overflow-wrap:anywhere}
+.result{background:var(--card-flat-surface);color:var(--on-surface);overflow-wrap:anywhere}
 .result h3,.manual h3{font-size:1rem}
 .error{color:var(--on-error-container);background:var(--error-container);border-radius:12px;padding:12px;line-height:1.45;font-size:.9rem}
 
@@ -48,7 +48,7 @@
 .previewFrame{position:relative;display:grid;place-items:center;min-width:0;background:var(--inverse-surface);border-radius:12px}
 .previewFrame[hidden]{display:none}
 .video{display:block}
-.reticle{pointer-events:none;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(76%,240px);height:min(62%,130px);border:2px solid white;border-radius:12px;box-shadow:0 0 0 1px rgb(0 0 0 / 60%)}
+.reticle{pointer-events:none;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(76%,240px);height:min(62%,130px);border:2px solid var(--inverse-on-surface);border-radius:12px;box-shadow:0 0 0 1px rgb(0 0 0 / 60%)}
 .offPanel,.offDraft,.nutrition{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-width:0}
 .offPanel{background:var(--surface-container-low);color:var(--on-surface)}
 .offDraft{border-top:1px solid var(--outline);padding-top:var(--space-3)}

@@ -5,10 +5,19 @@
    above it; scroll padding also keeps keyboard-focused controls clear. */
 dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width:100%; margin-top:12px; }
 :global(dialog:has([data-notification-target] [data-notification-host]:not([hidden]))) { scroll-padding-bottom:100px; }
-.notice { pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:8px 8px 8px 16px; border-radius:16px; background:var(--inverse-surface); color:var(--inverse-on-surface); box-shadow:var(--shadow-2); line-height:1.45; overflow-wrap:anywhere; }
-.notice.error { background:var(--error-container); color:var(--on-error-container); }
+.notice { --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface); pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:8px 8px 8px 16px; border-radius:16px; background:var(--notice-surface); color:var(--notice-on); box-shadow:var(--shadow-2); line-height:1.45; overflow-wrap:anywhere; }
+.notice.error { --notice-surface:var(--error-container); --notice-on:var(--on-error-container); }
+.notice.success .icon { color:var(--inverse-primary); }
 .icon { display:grid; place-items:center; }
-.dismiss { color:inherit!important; }
+/* The standard text IconButton's normal surface hover layer is too light
+   on an inverse snackbar. Derive its icon, focus and state layer from the
+   snackbar's own on-color instead (also correct for error containers). */
+.notice .dismiss { color:var(--notice-on)!important; background:transparent; }
+.notice .dismiss::before { background:transparent; border-color:transparent; }
+.notice .dismiss:hover:not(:disabled)::before,
+.notice .dismiss:focus-visible::before { background:color-mix(in srgb,var(--notice-on) 12%,transparent); filter:none; }
+.notice .dismiss:active:not(:disabled)::before { background:color-mix(in srgb,var(--notice-on) 18%,transparent); filter:none; }
+.notice .dismiss:focus-visible { outline-color:var(--notice-on); }
 /* Global mobile notices are transient overlays, not a second bottom bar.
    Keep persistent errors visible without intercepting form controls below
    the message; its explicit dismiss button remains fully interactive. Modal
