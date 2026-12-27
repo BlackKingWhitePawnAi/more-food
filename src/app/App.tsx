@@ -10,6 +10,8 @@ import { BackupSettings } from '../features/settings/BackupSettings'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
+import { Badge, Button, IconButton } from '../ui/components'
+import { NotifyProvider } from '../ui/notify'
 
 const screens = {
   'meal-plan': MealPlan,
@@ -18,7 +20,9 @@ const screens = {
   products: Products,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() {
+export default function App() { return <NotifyProvider><AppShell /></NotifyProvider> }
+
+function AppShell() {
   const pwa = usePwa()
   const [activeSection, setActiveSection] = useState<SectionId>(defaultSection)
   const settingsDialog = useRef<HTMLDialogElement>(null)
@@ -47,12 +51,12 @@ export default function App() {
             <button type="button" className={styles.navItem} key={id}
               aria-current={activeSection === id ? 'page' : undefined}
               onClick={() => setActiveSection(id)}>
-              <Icon name={id} size={23} /><span>{label}</span>
+              <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{label}</span>
             </button>
           ))}
         </nav>
         <button type="button" className={styles.desktopSettings} onClick={() => settingsDialog.current?.showModal()}>
-          <Icon name="settings" size={22} /> Настройки
+          <span className={styles.navIcon}><Icon name="settings" size={22} /></span><span className={styles.navLabel}>Настройки</span>
         </button>
       </aside>
 
@@ -63,16 +67,14 @@ export default function App() {
             <h1>{section.label}</h1>
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
-          <button type="button" className={styles.mobileSettings} aria-label="Настройки"
-            onClick={() => settingsDialog.current?.showModal()}>
-            <Icon name="settings" />
-          </button>
+          <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
+            onClick={() => settingsDialog.current?.showModal()} />
         </header>
         <div className={styles.overview}>
-          <span className={styles.tag}>Локальная версия</span>
-          <span data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</span>
+          <Badge icon="check" tone="info">Локальная версия</Badge>
+          <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</Badge>
         </div>
-        {pwa.state==='waiting' && <p aria-live="polite">Доступно обновление. Сохраните незавершённые формы, закройте все окна и вкладки More Food, затем откройте приложение снова. Автоматической перезагрузки нет.</p>}
+        {pwa.state==='waiting' && <p className={styles.update} aria-live="polite">Доступно обновление. Сохраните незавершённые формы, закройте все окна и вкладки More Food, затем откройте приложение снова. Автоматической перезагрузки нет.</p>}
         {database.ready ? <Screen key={revision} /> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
@@ -81,21 +83,21 @@ export default function App() {
         <header className={styles.dialogHeader}>
           <h2 id="settings-title">Настройки</h2>
           <form method="dialog">
-            <button type="submit" className={styles.iconButton} aria-label="Закрыть настройки"><Icon name="close" /></button>
+            <IconButton type="submit" icon="close" label="Закрыть настройки" />
           </form>
         </header>
         <p>Приложение хранит данные в этом браузере без аккаунта. Дни закупок настраиваются в разделе «Закупки».</p>
         <section aria-label="Установка и офлайн-доступ">
           <h3>Установка приложения</h3>
           {pwa.installed ? <p>More Food открыт как установленное приложение.</p> : <>
-            {pwa.canInstall && <button type="button" className={styles.closeButton} onClick={() => void pwa.install()}>Установить More Food</button>}
+            {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
             <p>Android: в меню Chrome выберите «Установить приложение» или «Добавить на главный экран». iPhone: Safari → Поделиться → На экран «Домой».</p>
           </>}
           <p>После статуса «Офлайн-доступ готов» каталог, рецепты, рацион, закупки и резервные копии работают без сети. Модели OCR и сканер загружаются при первом использовании и могут требовать сеть после обновления или очистки кеша. Браузер может удалить локальные данные; регулярно делайте резервную копию.</p>
         </section>
         <p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></p>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
-        <form method="dialog"><button className={styles.closeButton}>Готово</button></form>
+        <form method="dialog"><Button type="submit">Готово</Button></form>
       </dialog>
     </div>
   )

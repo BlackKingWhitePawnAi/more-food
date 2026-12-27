@@ -1,23 +1,67 @@
 :root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #233129;
-  background: #f5f4ed;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  color: #182b1b;
+  background: #fffdf5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --surface: #fffef9;
-  --canvas: #f5f4ed;
-  --ink: #233129;
-  --muted: #59665d;
-  --line: #dedfd3;
-  --accent: #326442;
-  --accent-soft: #dce8d7;
-  --focus: #195ea1;
-  --radius: 18px;
+  color-scheme: light;
+
+  --primary: #2d7a40;
+  --on-primary: #fff;
+  --primary-container: #d8f5c2;
+  --on-primary-container: #182b1b;
+  --secondary: #ffd747;
+  --on-secondary: #182b1b;
+  --secondary-container: #fff3b5;
+  --on-secondary-container: #633c00;
+  --surface: #fffdf5;
+  --on-surface: #182b1b;
+  --surface-container: #f3f5e9;
+  --surface-container-low: #fafaf1;
+  --on-surface-variant: #52664e;
+  --outline: #73836b;
+  --outline-variant: #d5ddce;
+  --error: #ba1a1a;
+  --on-error: #fff;
+  --error-container: #ffdad6;
+  --on-error-container: #410002;
+  --inverse-surface: #253629;
+  --inverse-on-surface: #fffdf5;
+  --focus: #2d7a40;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --radius-card: 16px;
+  --radius-dialog: 28px;
+  --radius-pill: 999px;
+  --target: 48px;
+  --shadow-1: 0 1px 2px rgb(24 43 27 / 8%), 0 4px 14px rgb(24 43 27 / 5%);
+  --shadow-2: 0 3px 8px rgb(24 43 27 / 11%), 0 16px 36px rgb(24 43 27 / 10%);
+
+  /* Transitional aliases keep existing screens functional while their PRs migrate. */
+  --canvas: var(--surface-container-low);
+  --ink: var(--on-surface);
+  --muted: var(--on-surface-variant);
+  --line: var(--outline-variant);
+  --accent: var(--primary);
+  --accent-soft: var(--primary-container);
+  --radius: var(--radius-card);
 }
 * { box-sizing: border-box; }
 body { margin: 0; min-width: 280px; min-height: 100vh; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
-button:focus-visible, a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-button:disabled { cursor: not-allowed; }
-h1, h2, p { margin: 0; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+input, select, textarea { font-size: max(16px, 1em); }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--primary); text-underline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}

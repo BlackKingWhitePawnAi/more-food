@@ -1,0 +1,42 @@
+import { cloneElement, useId, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type ReactElement } from 'react'
+import { Icon, type IconName } from '../app/Icon'
+import styles from './components.module.css'
+
+export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'text' | 'danger'
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: IconName }
+export function Button({ variant='primary', icon, type='button', children, className='', ...props }: ButtonProps) {
+  return <button type={type} className={`${styles.button} ${styles[variant]} ${className}`} {...props}>
+    <span className={styles.buttonContents}>{icon && <Icon name={icon} size={20} />}{children}</span>
+  </button>
+}
+type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & {
+  icon: IconName; label: string; variant?: ButtonVariant
+}
+export function IconButton({ icon, label, variant='text', type='button', className='', ...props }: IconButtonProps) {
+  return <button type={type} aria-label={label} title={label} className={`${styles.button} ${styles.iconButton} ${styles[variant]} ${className}`} {...props}>
+    <span className={styles.buttonContents}><Icon name={icon} size={24} /></span>
+  </button>
+}
+export function Card({ className='', children, ...props }: HTMLAttributes<HTMLElement>){
+  return <section className={`${styles.card} ${className}`} {...props}>{children}</section>
+}
+export type BadgeTone = 'neutral' | 'success' | 'info' | 'error'
+export function Badge({ tone='neutral', icon, children, className='', ...props }: HTMLAttributes<HTMLSpanElement> & {tone?:BadgeTone;icon?:IconName}) {
+  return <span className={`${styles.badge} ${styles[tone]} ${className}`} {...props}>{icon && <Icon name={icon} size={16}/>} {children}</span>
+}
+export function Chip({ children, selected=false, ...props }: ButtonProps & {selected?:boolean}) {
+  return <Button variant={selected?'tonal':'text'} aria-pressed={selected} {...props}>{children}</Button>
+}
+type FieldControlProps = { id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' | 'grammar' | 'spelling' }
+export function Field({ label, hint, error, children, className='' }: {label:ReactNode;hint?:ReactNode;error?:ReactNode;children:ReactElement<FieldControlProps>;className?:string}) {
+  const fallbackId=useId()
+  const id=children.props.id??fallbackId
+  const hintId=hint ? id+'-hint' : undefined
+  const errorId=error ? id+'-error' : undefined
+  const descriptions=[children.props['aria-describedby'],hintId,errorId].filter(Boolean).join(' ')||undefined
+  return <div className={`${styles.field} ${className}`}>
+    <label htmlFor={id}>{label}</label>
+    {cloneElement(children,{id,'aria-describedby':descriptions,'aria-invalid':error ? true : children.props['aria-invalid']})}
+    {hint&&<small id={hintId}>{hint}</small>}{error&&<small id={errorId} className={styles.fieldError}>{error}</small>}
+  </div>
+}
