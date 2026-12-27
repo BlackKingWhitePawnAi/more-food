@@ -89,6 +89,41 @@ export function validateFieldSources(value: unknown): ProductFieldSources | unde
   return result
 }
 
+/** Provenance for fields retrieved from OFF identifies the original product,
+ * not a possibly corrected current barcode. Keep legacy rows without field
+ * attribution compatible; enforce this boundary for every claimed OFF field. */
+export function hasValidOffFieldProvenance(value: Provenance): boolean {
+  const {source,sourceId,sourceUrl,retrievedAt,license}=value
+  if (source !== 'off' || typeof sourceId !== 'string' || !/^\d{8}$|^\d{12,14}$/.test(sourceId) ||
+      sourceUrl !== 'https://world.openfoodfacts.org/product/' + sourceId ||
+      typeof retrievedAt !== 'string' ||
+      (license !== 'ODbL 1.0 / DbCL 1.0' && license !== 'ODbL-1.0')) return false
+  const date=new Date(retrievedAt)
+  if (!Number.isFinite(date.getTime()) || date.toISOString() !== retrievedAt) return false
+  try { normalizeGTIN(sourceId); return true }
+  catch { return false }
+}
+
+function assertFieldSourceSemantics(draft: ProductDraft, fieldSources: ProductFieldSources | undefined): void {
+  if (!fieldSources) return
+  if (Object.values(fieldSources).includes('off') && !hasValidOffFieldProvenance(draft)) {
+    throw new CatalogueError('Для поля из Open Food Facts нужны корректный исходный GTIN, ссылка, дата получения и лицензия OFF.')
+  }
+  const nonblank = (value: unknown): boolean => typeof value === 'string' && Boolean(value.trim())
+  const knownNutrient = (value: unknown): boolean => typeof value === 'number' && Number.isFinite(value) && value >= 0
+  const known: Record<ProductField, boolean> = {
+    name: nonblank(draft.name), brand: nonblank(draft.brand), composition: nonblank(draft.composition),
+    package: draft.purchaseMode === 'packaged' && typeof draft.packageQty === 'number' &&
+      Number.isSafeInteger(draft.packageQty) && draft.packageQty > 0,
+    basis: draft.nutrition?.basis === 'per100g' || draft.nutrition?.basis === 'per100ml',
+    kcal: knownNutrient(draft.nutrition?.kcal), proteinG: knownNutrient(draft.nutrition?.proteinG),
+    fatG: knownNutrient(draft.nutrition?.fatG), carbsG: knownNutrient(draft.nutrition?.carbsG),
+  }
+  if (productFields.some(field => fieldSources[field] !== undefined && !known[field])) {
+    throw new CatalogueError('Источник можно указывать только для заполненного поля товара.')
+  }
+}
+
 function assertNutrition(value: Nutrition | undefined): void {
   if (!value) return
   if (value.basis !== 'per100g' && value.basis !== 'per100ml') {
@@ -154,6 +189,7 @@ export function validateProduct(draft: ProductDraft, ingredient: Ingredient, upd
   }
   assertSource(draft)
   assertNutrition(draft.nutrition)
+  assertFieldSourceSemantics(draft, fieldSources)
   return {
     ...rest, name, updatedAt,
     ...(fieldSources === undefined ? {} : { fieldSources }),

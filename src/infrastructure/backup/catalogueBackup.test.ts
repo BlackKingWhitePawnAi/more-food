@@ -110,6 +110,31 @@ describe('versioned catalogue backup', () => {
     await expect(serializeBackup(catalogueBackupCodec,data,now)).rejects.toThrow(BackupError)
     expect(executed).toBe(false)
   })
+
+  it('rejects fabricated OFF attribution or origins of missing fields without replacing existing data',async()=>{
+    const db=database()
+    const data=fixture()
+    data.products[0]={...data.products[0]!,source:'off',sourceId:'4006381333931',
+      sourceUrl:'https://world.openfoodfacts.org/product/4006381333931',retrievedAt:now,license:'ODbL 1.0 / DbCL 1.0',
+      nutrition:{basis:'per100g',kcal:0,proteinG:null,fatG:0,carbsG:null},fieldSources:{name:'off',basis:'label',kcal:'off',fatG:'manual'}}
+    const before=await serializeBackup(catalogueBackupCodec,data,now)
+    await restoreCatalogueBackup(db,before)
+    expect(await exportCatalogueBackup(db,now)).toBe(before)
+    const invalid:Array<(row:Record<string,unknown>)=>void>=[
+      r=>{r.source='manual'},r=>{r.sourceId='4006381333932'},r=>{r.sourceUrl='https://other.example/product/4006381333931'},
+      r=>{r.retrievedAt='2026-12-27'},r=>{r.license='MIT'},
+      r=>{r.fieldSources={composition:'label'}},r=>{r.fieldSources={proteinG:'off'}},
+      r=>{r.brand=' ';r.fieldSources={brand:'manual'}},
+      r=>{delete r.nutrition;r.fieldSources={basis:'label'}},
+      r=>{r.purchaseMode='loose';delete r.packageQty;r.fieldSources={package:'manual'}},
+    ]
+    for(const mutate of invalid){
+      const parsed=JSON.parse(before) as MutableEnvelope
+      mutate(parsed.tables.products[0]!)
+      await expect(restoreCatalogueBackup(db,JSON.stringify(parsed))).rejects.toThrow(BackupError)
+      expect(await exportCatalogueBackup(db,now)).toBe(before)
+    }
+  })
   it('allows empty tables', async () => {
     const data: CatalogueBackupData = { ingredients: [], products: [], photos: [], catalogueMeta: [] }
     expect(deserializeBackup(catalogueBackupCodec, await serializeBackup(catalogueBackupCodec, data, now))).toEqual(data)
