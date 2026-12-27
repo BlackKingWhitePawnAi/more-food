@@ -17,7 +17,7 @@
 .iconButton { flex:none; width:var(--target); padding:4px; }
 .iconButton .buttonContents { min-height:40px; }
 .iconButton::before { inset:4px; }
-.card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:1px solid var(--outline-variant); padding:var(--space-4); box-shadow:var(--shadow-1); }
+.card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:1px solid transparent; padding:var(--space-4); box-shadow:var(--shadow-1); }
 .badge { display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:var(--radius-pill); padding:5px 10px; font-size:.75rem; font-weight:650; line-height:1.25; max-width:100%; min-width:0; }
 .neutral { background:var(--surface-container); color:var(--on-surface-variant); }
 .success { background:var(--primary-container); color:var(--on-primary-container); }

@@ -39,8 +39,9 @@
   --radius-pill: 999px;
   --target: 48px;
   --mobile-nav-clearance: max(96px,6rem);
-  --shadow-1: 0 1px 2px rgb(24 43 27 / 8%), 0 4px 14px rgb(24 43 27 / 5%);
-  --shadow-2: 0 3px 8px rgb(24 43 27 / 11%), 0 16px 36px rgb(24 43 27 / 10%);
+  /* Raised cards use soft elevation; outlines are reserved for controls and states. */
+  --shadow-1: 0 2px 5px rgb(24 43 27 / 9%), 0 6px 18px rgb(24 43 27 / 7%);
+  --shadow-2: 0 4px 12px rgb(24 43 27 / 14%), 0 18px 42px rgb(24 43 27 / 16%);
 
   /* Transitional aliases keep existing screens functional while their PRs migrate. */
   --canvas: var(--surface-container-low);
