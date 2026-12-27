@@ -90,3 +90,16 @@
 
 /* Card sections use tonal surfaces and soft elevation; inputs retain outlines. */
 .form,.form fieldset,.list li { border:0; box-shadow:var(--shadow-1); }
+
+/* Keep intrinsic text and select sizes from widening the catalogue at large text. */
+.rowText,.form,.form fieldset,.form label,.catalogIntro {
+  grid-template-columns:minmax(0,1fr);
+}
+.rowText > *,.form > *,.form fieldset > *,.form label > * {
+  min-inline-size:0;
+}
+.rowText,.rowText > strong,.detail,.form label,.form legend,.form small,.form details,.form h3,.form .error {
+  overflow-wrap:anywhere;
+}
+.form legend { max-inline-size:100%; }
+.segmented { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); }

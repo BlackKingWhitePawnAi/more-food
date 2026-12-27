@@ -73,3 +73,25 @@ test('recipe, product, import grids align without broken metric words at phone s
   await page.setViewportSize({width:393,height:900})
   await page.screenshot({path:testInfo.outputPath('long-import-393.png')})
 })
+
+test('catalogue list and product editor fit narrow screens at 200 percent text',async({page})=>{
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  const cabbage=page.getByRole('listitem').filter({hasText:'Капуста краснокочанная сырая'})
+  await expect(cabbage).toBeVisible()
+  await cabbage.getByText('КБЖУ и источники',{exact:true}).click()
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  for(const width of [320,360])await resize(page,width)
+  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await expect(page.getByRole('heading',{name:'Новый товар'})).toBeVisible()
+  for(const width of [320,360]){
+    await resize(page,width)
+    const form=page.locator('main form')
+    const metrics=await form.evaluate(element=>({
+      scroll:element.scrollWidth,client:element.clientWidth,
+      minControl:Math.min(...Array.from(element.querySelectorAll('button,input:not([type=checkbox]),select,textarea')).map(control=>control.getBoundingClientRect().height))
+    }))
+    expect(metrics.scroll).toBeLessThanOrEqual(metrics.client+1)
+    expect(metrics.minControl).toBeGreaterThanOrEqual(48)
+  }
+})
