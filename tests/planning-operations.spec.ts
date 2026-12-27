@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test'
-import {chooseIngredient} from './search-select-helper'
+import {chooseIngredient,chooseRecipe} from './search-select-helper'
 import {holdIngredientWrite} from './idb-write-lock'
 async function records(page:Page){
  return page.evaluate(()=>new Promise<Record<'products'|'recipes'|'mealPlans'|'stockLots'|'stockOperations',Record<string,unknown>[]>>((resolve,reject)=>{
@@ -165,11 +165,30 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  expect(afterReceipt.stockLots[0]).toMatchObject({remainingQty:85000})
  // Inline expiry remains attached to the original event even after switching day.
  const date=page.getByLabel('Выбранная дата'),today=await date.inputValue(),tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10)
+ // A second planned cooking has its own expiry field, and must not join
+ // the hidden expiry group when the first draft is minimized.
+ await date.fill(tomorrow)
+ await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+ const second=page.getByRole('dialog',{name:'Новое приготовление'})
+ await chooseRecipe(second,'Рецепт','Блюдо для партии из черновика')
+ await second.getByLabel('Съесть в этот день').fill('1')
+ await second.getByRole('button',{name:'Добавить приготовление'}).click()
+ await expect(second).toHaveCount(0);await dismiss(page)
+ const expiryBaseline=await records(page)
+ expect(expiryBaseline.mealPlans).toHaveLength(3)
+ await date.fill(today)
  const expiry=page.getByLabel(/Годен до для Блюдо для партии/)
  await expiry.fill(tomorrow)
  await page.getByRole('button',{name:'Свернуть срок хранения'}).click()
  await expect(fab(page,1)).toBeVisible()
  await date.fill(tomorrow)
+ const competing=page.getByLabel(/Годен до для Блюдо для партии/)
+ await expect(competing).toBeDisabled()
+ await expect(competing).toHaveValue('')
+ await expect(page.getByText('Продолжите свёрнутый черновик срока хранения в списке операций, чтобы изменить даты.')).toBeVisible()
+ await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
+ await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Пропустить',exact:true})).toBeEnabled()
+ expect(await records(page)).toEqual(expiryBaseline)
  await nav(page,'Закупки').click()
  await page.getByRole('button',{name:'Коррекция остатка'}).click()
  await page.getByLabel('Новый остаток').fill('70')
@@ -178,12 +197,14 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(fab(page,2)).toBeVisible()
  await page.getByRole('button',{name:'Коррекция остатка'}).click()
  await expect(page.getByLabel('Новый остаток')).not.toBeVisible()
- expect(await records(page)).toEqual(afterReceipt)
+ expect(await records(page)).toEqual(expiryBaseline)
  await resume(page,2,'Срок хранения')
  await expect(date).toHaveValue(today);await expect(expiry).toHaveValue(tomorrow)
  await page.getByRole('button',{name:'Свернуть срок хранения'}).click()
  await cancelDraft(page,2,'Срок хранения')
  await expect(expiry).toHaveValue('')
+ await date.fill(tomorrow);await expect(competing).toBeEnabled();await expect(competing).toHaveValue('')
+ await date.fill(today)
  await resume(page,1,'Коррекция остатка')
  await expect(page.getByLabel('Новый остаток')).toHaveValue('70');await expect(page.getByLabel('Причина')).toHaveValue('Пересчёт')
  await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
