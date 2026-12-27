@@ -52,3 +52,12 @@
   .actions>button{flex-basis:100%}
   .dialog button{padding-inline:12px}
 }
+
+/* Same bounded multiline button shape and gap as the scanner; do not leave
+   an elliptical painted surface behind a tall accessible label. */
+.dialog .action { border-radius:20px; padding-block:max(8px,.4em); }
+.dialog .step { container-type:inline-size; }
+@container (max-width:11em) {
+  .dialog .action { padding-inline:8px; }
+  .dialog .action > span { flex-direction:column; gap:4px; }
+}
