@@ -61,3 +61,23 @@ test('PWA retains cold offline navigation after shell redesign',async({page,cont
   await reopened.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты'}).click()
   await expect(reopened.getByRole('heading',{name:'Рецепты',exact:true})).toBeVisible()
 })
+
+test('short landscape rail scrolls independently so every destination and settings remain reachable',async({page})=>{
+  await page.setViewportSize({width:768,height:320})
+  await page.goto('./')
+  const nav=page.getByRole('navigation',{name:'Основная навигация'})
+  for(const name of ['Рацион','Закупки','Рецепты','Продукты']){
+    const button=nav.getByRole('button',{name,exact:true})
+    await button.scrollIntoViewIfNeeded()
+    await expect(button).toBeInViewport()
+    await button.click()
+    await expect(button).toHaveAttribute('aria-current','page')
+  }
+  const settings=page.getByRole('button',{name:'Настройки',exact:true})
+  await settings.scrollIntoViewIfNeeded()
+  await expect(settings).toBeInViewport()
+  await settings.click()
+  await expect(page.getByRole('dialog',{name:'Настройки'})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeFocused()
+})
