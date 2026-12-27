@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
-import { listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
+import { cameraChoiceLabels, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
 import { manualGTIN, ScannerError } from '../../infrastructure/scanner/gtin'
 import styles from './ScannerDialog.module.css'
 import { Badge, Button as M3Button, Card, Field, IconButton } from '../../ui/components'
@@ -245,12 +245,20 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function startCamera(requestedId?: string) {
     if (requestedId && requestedId === activeCameraId) return
     const previousId = activeCameraId
+    const previousChoices = cameraChoices
     const token = begin()
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Используйте фото или ручной ввод.')
       return
     }
     setCamera('requesting')
+    // Keep the manual switch controls mounted while the new stream opens.
+    // They announce unavailable and ignore further presses; Stop/Close
+    // still cancels the generation. Keyboard focus stays on the chosen chip.
+    if(requestedId) {
+      setCameraChoices(previousChoices)
+      setActiveCameraId(previousId)
+    }
     try {
       const devices = navigator.mediaDevices
       // Adopt each stream immediately so Stop/Close can release it even while
@@ -384,14 +392,23 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
       {camera === 'active' && <div className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle" />}
     </div>
-    {camera === 'requesting' && <p role="status">Ожидание разрешения камеры…</p>}
+    {camera === 'requesting' && <p role="status">{cameraChoices.length?'Переключение камеры…':'Ожидание разрешения камеры…'}</p>}
+    {camera !== 'off' && cameraChoices.length > 0 && <div className={styles.cameraSwitcher}>
+      <p className={styles.cameraTitle}>Камера / объектив</p>
+      <div role="group" aria-label="Камера / объектив" className={styles.cameraChoices}>
+        {cameraChoiceLabels(cameraChoices).map((label,index)=>{
+          const choice=cameraChoices[index]!
+          const selected=camera==='active'&&choice.deviceId===activeCameraId
+          return <Button key={choice.deviceId} className={styles.cameraChoice}
+            variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
+            aria-pressed={selected} aria-disabled={camera==='requesting'||undefined}
+            onClick={()=>{if(camera==='active'&&choice.deviceId!==activeCameraId)void startCamera(choice.deviceId)}}>{label}</Button>
+        })}
+      </div>
+      {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>Текущая камера выбрана браузером.</p>}
+      <p className={styles.hint}>Выберите заднюю камеру с подходящим изображением. По номеру камеры нельзя надёжно определить объектив. Не все браузеры показывают объективы отдельно.</p>
+    </div>}
     {camera === 'active' && <>
-      {cameraChoices.length > 0 && <Field label="Камера / объектив" hint="Выберите основную заднюю камеру. Не все браузеры показывают объективы отдельно.">
-        <select value={cameraChoices.some(choice=>choice.deviceId===activeCameraId) ? activeCameraId : ''} onChange={event=>{ if(event.target.value) void startCamera(event.target.value) }}>
-          <option value="" disabled>Автоматический выбор браузера</option>
-          {cameraChoices.map((choice,index)=><option key={choice.deviceId} value={choice.deviceId}>{choice.label || 'Камера '+(index+1)}</option>)}
-        </select>
-      </Field>}
       {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, используйте фото или ручной ввод.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
       <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge><p className={styles.hint}>Рамка помогает навести камеру; распознаётся весь кадр.</p>

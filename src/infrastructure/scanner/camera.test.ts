@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { listCameras, preferredRearCamera, rearMainRank, requestOneX } from './camera'
+import { cameraChoiceLabels, listCameras, preferredRearCamera, rearMainRank, requestOneX } from './camera'
 
 const choices = [
   {deviceId:'ultra',label:'Back Ultra Wide Camera'},
@@ -68,5 +68,26 @@ describe('camera preference',()=>{
     track.getCapabilities.mockReturnValue({zoom:{min:0.5,max:4}})
     applyConstraints.mockRejectedValue(new Error('unsupported'))
     await expect(requestOneX(track as unknown as MediaStreamTrack)).resolves.toBeUndefined()
+  })
+})
+
+describe('local camera switcher labels',()=>{
+  it('localizes real Android generic numbers without inferring optics',()=>{
+    expect(cameraChoiceLabels([
+      {deviceId:'idA',label:'camera 1 facing front'},
+      {deviceId:'idB',label:'camera 3 facing back'},
+      {deviceId:'idC',label:'Camera2 2, facing back'},
+      {deviceId:'idD',label:'camera 0 facing back'},
+      {deviceId:'idE',label:'Camera 7'},
+      {deviceId:'idF',label:'Back Wide Angle Camera'},
+    ])).toEqual(['Передняя №1','Задняя №3','Задняя №2','Задняя №0','Камера №7','Back Wide Angle Camera'])
+  })
+  it('keeps unknown labels intact and distinguishes duplicates without leaking opaque IDs',()=>{
+    expect(cameraChoiceLabels([
+      {deviceId:'secret1',label:''},
+      {deviceId:'secret2',label:'Vendor Objective'},
+      {deviceId:'secret3',label:'Camera 0 facing back'},
+      {deviceId:'secret4',label:'Camera 0 facing back'},
+    ])).toEqual(['Вариант камеры 1','Vendor Objective','Задняя №0 (вариант 3)','Задняя №0 (вариант 4)'])
   })
 })
