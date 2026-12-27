@@ -7,6 +7,7 @@ import { isRecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
 import { catalogue } from '../catalogue/repository'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
+import { isDirectStockConsumption, isExistingStockReceipt } from './operationLabels'
 import type { CookedBatchRecord, DirectStockOption, MealPlanRecord, PlanningSettingsRecord, PlanSnapshot, StockLotRecord, StockOperationRecord } from './types'
 
 export function localToday(date=new Date()): string {return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`}
@@ -45,7 +46,7 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
 }
 /** Conservative, clock-independent reversal eligibility. Never infer ordering from equal or changed timestamps. */
 export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {
-  if(operation.kind==='consume')return operation.id.startsWith('eat-stock:')?'Фактическое употребление нельзя отменить через журнал.':'Фактическое приготовление нельзя отменить через журнал: сырьё могло быть приготовлено или употреблено.'
+  if(operation.kind==='consume')return isDirectStockConsumption(operation)?'Фактическое употребление нельзя отменить через журнал.':'Фактическое приготовление нельзя отменить через журнал: сырьё могло быть приготовлено или употреблено.'
   if(operation.kind==='reversal')return 'Нельзя отменить отмену. Внесите новую корректировку.'
   if(operations.some(o=>o.kind==='reversal'&&o.referenceId===operation.id))return 'Операция уже отменена.'
   const line=operation.lines[0]
@@ -53,7 +54,7 @@ export function reversalReason(operation:StockOperationRecord, operations:readon
   const lot=stock.find(l=>l.id===line.lotId)
   if(!lot||lot.productId!==line.productId||lot.unit!==line.unit||lot.remainingQty!==line.afterQty||line.beforeQty<0||line.beforeQty>lot.initialQty||!Number.isSafeInteger(line.beforeQty))return 'Остаток партии изменился; внесите новую корректировку.'
   const history=operations.filter(o=>o.id!==operation.id&&o.lines.some(l=>l.lotId===lot.id))
-  if(operation.kind==='purchase')return lot.state==='active'&&history.length===0&&line.beforeQty===0&&line.afterQty===lot.initialQty?null:'Покупка уже участвовала в движении запаса; отмена недоступна.'
+  if(operation.kind==='purchase')return lot.state==='active'&&history.length===0&&line.beforeQty===0&&line.afterQty===lot.initialQty?null:isExistingStockReceipt(operation)?'Запас дома уже участвовал в движении; отмена недоступна.':'Покупка уже участвовала в движении запаса; отмена недоступна.'
   if((operation.kind==='discard'&&lot.state!=='discarded')||(operation.kind==='adjust'&&lot.state!=='active'))return 'Состояние партии изменилось.'
   if(line.beforeQty===line.afterQty)return 'Количество не менялось; обратное движение не требуется.'
   // In any valid movement path, its final edge must arrive at the current amount.
@@ -267,11 +268,11 @@ export class PlanningRepository {
     return this.receiveStock(input,false)
   }
   private async receiveStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string},existing:boolean):Promise<void>{
-    dateCheck(input.purchasedOn);if(input.purchasedOn>this.today())throw new Error('Фактическая покупка не может быть в будущем.');if(input.expiresOn){dateCheck(input.expiresOn);if(input.expiresOn<input.purchasedOn)throw new Error('Срок годности раньше даты покупки.')}
+    dateCheck(input.purchasedOn);if(input.purchasedOn>this.today())throw new Error(existing?'Запас нельзя внести будущей датой.':'Фактическая покупка не может быть в будущем.');if(input.expiresOn){dateCheck(input.expiresOn);if(input.expiresOn<input.purchasedOn)throw new Error(existing?'Срок годности раньше даты добавления запаса.':'Срок годности раньше даты покупки.')}
     if(!input.key||!validQty(input.quantity))throw new Error('Укажите положительное количество.')
     const intent=JSON.stringify([existing?'existing-stock':'purchase',input.productId,input.quantity,input.unit,input.purchasedOn,input.expiresOn??null]);
     await this.db.transaction('rw',[this.stockTable,this.operationsTable,this.productsTable,this.ingredientsTable],async()=>{
-      const prior=await this.operationsTable.where('idempotencyKey').equals(input.key).first();if(prior){if(prior.intent!==intent)throw new Error('Ключ операции уже использован для другой покупки.');return}
+      const prior=await this.operationsTable.where('idempotencyKey').equals(input.key).first();if(prior){if(prior.intent!==intent)throw new Error(existing?'Ключ операции уже использован для другой записи запаса.':'Ключ операции уже использован для другой покупки.');return}
       const product=await this.productsTable.get(input.productId),ingredient=product?await this.ingredientsTable.get(product.ingredientId):undefined
       if(!product||!ingredient||ingredient.baseUnit!==input.unit)throw new Error('Товар или единица не найдены.')
       const id=`purchase:${input.key}`
