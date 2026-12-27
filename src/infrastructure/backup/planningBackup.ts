@@ -1,0 +1,433 @@
+import type Dexie from 'dexie'
+import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
+import { buildDemand, isLocalDate, type ForecastProduct, type Weekday } from '../../domain/forecast'
+import type {
+  PlanSnapshot, MealPlanRecord, CookedBatchRecord, StockLotRecord,
+  StockOperationRecord, PlanningSettingsRecord, JournalLine,
+} from '../planning/types'
+import { catalogueBackupCodec } from './catalogueBackup'
+import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive } from './recipeBackup'
+import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
+import {
+  BackupError, type BackupCodec, asObject, exactKeys, stringField, finiteNumber,
+  rowsField, optionalString, requireUnique, isoTimestamp, readBackupEnvelope,
+} from './format'
+
+export interface PlanningBackupData extends RecipeBackupData {
+  mealPlans: MealPlanRecord[]
+  cookedBatches: CookedBatchRecord[]
+  stockLots: StockLotRecord[]
+  stockOperations: StockOperationRecord[]
+  settings: PlanningSettingsRecord[]
+}
+
+export const ALL_BACKUP_TABLES = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
+
+function localDate(value: unknown, path: string): string {
+  const date = stringField(value, path, true)
+  if (!isLocalDate(date)) throw new BackupError(path + ': некорректная календарная дата.')
+  return date
+}
+
+function milli(value: unknown, path: string, allowZero = false): number {
+  const number = finiteNumber(value, path)
+  if (!Number.isSafeInteger(number) || number < 0 || (!allowZero && number === 0)) {
+    throw new BackupError(path + ': некорректное количество в тысячных долях.')
+  }
+  return number
+}
+
+function servings(value: unknown, path: string, allowZero = false): number {
+  const number = finiteNumber(value, path)
+  if (!Number.isSafeInteger(Math.round(number * 1000)) || Math.round(number * 1000) / 1000 !== number ||
+      number < 0 || (!allowZero && number === 0)) {
+    throw new BackupError(path + ': некорректное число порций.')
+  }
+  return number
+}
+
+function unit(value: unknown, path: string): 'g' | 'ml' | 'pcs' {
+  if (value !== 'g' && value !== 'ml' && value !== 'pcs') throw new BackupError(path + ': неизвестная единица.')
+  return value
+}
+
+function assertProduct(data: RecipeBackupData, productId: string, base: string, path: string, ingredientId?: string): void {
+  const product = data.products.find(x => x.id === productId)
+  const ingredient = product && data.ingredients.find(x => x.id === product.ingredientId)
+  if (!product || !ingredient || ingredient.baseUnit !== base || (ingredientId !== undefined && ingredient.id !== ingredientId)) {
+    throw new BackupError(path + ': ссылка на товар, ингредиент или единица не соответствует каталогу.')
+  }
+}
+
+function nutrient(input: unknown, path: string, itemCount: number): NutrientTotal {
+  const row = asObject(input, path)
+  exactKeys(row, ['known', 'status', 'estimated', 'knownItems', 'missingItems'], path)
+  const known = finiteNumber(row.known, path + '.known')
+  const knownItems = milli(row.knownItems, path + '.knownItems', true)
+  const missingItems = milli(row.missingItems, path + '.missingItems', true)
+  const status = knownItems === 0 ? 'unknown' : missingItems === 0 ? 'complete' : 'partial'
+  if (row.status !== status || known < 0 || typeof row.estimated !== 'boolean' ||
+      knownItems + missingItems !== itemCount || (knownItems === 0 && (known !== 0 || row.estimated))) {
+    throw new BackupError(path + ': некорректные данные КБЖУ.')
+  }
+  return { known, status, estimated: row.estimated, knownItems, missingItems }
+}
+
+function nutritionTotals(input: unknown, path: string, count: number): NutritionTotals {
+  const row = asObject(input, path)
+  exactKeys(row, ['kcal', 'proteinG', 'fatG', 'carbsG'], path)
+  return {
+    kcal: nutrient(row.kcal, path + '.kcal', count),
+    proteinG: nutrient(row.proteinG, path + '.proteinG', count),
+    fatG: nutrient(row.fatG, path + '.fatG', count),
+    carbsG: nutrient(row.carbsG, path + '.carbsG', count),
+  }
+}
+
+function snapshot(input: unknown, data: RecipeBackupData, path: string): PlanSnapshot {
+  const row = asObject(input, path)
+  exactKeys(row, ['title', 'servings', 'items', 'perServing'], path)
+  const items = rowsField(row.items, path + '.items').map((input, i) => {
+    const itemPath = path + '.items[' + i + ']'
+    const item = asObject(input, itemPath)
+    exactKeys(item, ['ingredientId', 'productId', 'normalizedQty', 'normalizedUnit'], itemPath)
+    const ingredientId = stringField(item.ingredientId, itemPath + '.ingredientId', true)
+    const productId = stringField(item.productId, itemPath + '.productId', true)
+    const normalizedUnit = unit(item.normalizedUnit, itemPath + '.normalizedUnit')
+    assertProduct(data, productId, normalizedUnit, itemPath, ingredientId)
+    return { ingredientId, productId, normalizedUnit, normalizedQty: milli(item.normalizedQty, itemPath + '.normalizedQty') }
+  })
+  if (!items.length) throw new BackupError(path + ': пустой снимок рецепта.')
+  // Original recipe servings need not be rounded to thousandths; preserve the exact saved value.
+  return {
+    title: stringField(row.title, path + '.title', true), servings: readPositive(row.servings, path + '.servings'), items,
+    perServing: nutritionTotals(row.perServing, path + '.perServing', items.length),
+  }
+}
+
+function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPlanRecord {
+  const path = 'mealPlans[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate'], path)
+  const id = stringField(row.id, path + '.id', true)
+  const recipeId = stringField(row.recipeId, path + '.recipeId', true)
+  if (!data.recipes.some(x => x.id === recipeId)) throw new BackupError(path + ': рецепт не найден.')
+  const cookServings = servings(row.cookServings, path + '.cookServings', true)
+  const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
+  const status = row.status
+  if (status !== 'planned' && status !== 'cooked' && status !== 'skipped') throw new BackupError(path + ': неизвестный статус.')
+  const batchId = stringField(row.batchId, path + '.batchId', true)
+  if ((cookServings > 0 && (batchId !== id || eatServings > cookServings)) || (cookServings === 0 && batchId === id)) {
+    throw new BackupError(path + ': некорректная связь с партией или число порций.')
+  }
+  const actualDate = row.actualDate === undefined ? undefined : localDate(row.actualDate, path + '.actualDate')
+  if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': фактическая дата не соответствует статусу.')
+  return {
+    id, recipeId, date: localDate(row.date, path + '.date'), cookServings, eatServings, status, batchId,
+    snapshot: snapshot(row.snapshot, data, path + '.snapshot'), ...optionalString(row, 'slot', path),
+    ...(actualDate === undefined ? {} : { actualDate }),
+  }
+}
+
+function batchRow(input: unknown, index: number, data: RecipeBackupData): CookedBatchRecord {
+  const path = 'cookedBatches[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'mealPlanId', 'recipeId', 'snapshot', 'producedServings', 'remainingServings', 'cookedDate', 'expiresOn'], path)
+  const id = stringField(row.id, path + '.id', true)
+  const mealPlanId = stringField(row.mealPlanId, path + '.mealPlanId', true)
+  const recipeId = stringField(row.recipeId, path + '.recipeId', true)
+  const producedServings = servings(row.producedServings, path + '.producedServings')
+  const remainingServings = servings(row.remainingServings, path + '.remainingServings', true)
+  const cookedDate = localDate(row.cookedDate, path + '.cookedDate')
+  const expiresOn = row.expiresOn === undefined ? undefined : localDate(row.expiresOn, path + '.expiresOn')
+  if (id !== mealPlanId || !data.recipes.some(x => x.id === recipeId) || remainingServings > producedServings ||
+      (expiresOn !== undefined && expiresOn < cookedDate)) throw new BackupError(path + ': некорректная партия готовой еды.')
+  return {
+    id, mealPlanId, recipeId, producedServings, remainingServings, cookedDate,
+    snapshot: snapshot(row.snapshot, data, path + '.snapshot'),
+    ...(expiresOn === undefined ? {} : { expiresOn }),
+  }
+}
+
+function stockLot(input: unknown, index: number, data: RecipeBackupData): StockLotRecord {
+  const path = 'stockLots[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'productId', 'initialQty', 'remainingQty', 'unit', 'purchasedOn', 'expiresOn', 'openedOn', 'state'], path)
+  const productId = stringField(row.productId, path + '.productId', true)
+  const base = unit(row.unit, path + '.unit')
+  assertProduct(data, productId, base, path)
+  const initialQty = milli(row.initialQty, path + '.initialQty')
+  const remainingQty = milli(row.remainingQty, path + '.remainingQty', true)
+  const purchasedOn = localDate(row.purchasedOn, path + '.purchasedOn')
+  const expiresOn = row.expiresOn === undefined ? undefined : localDate(row.expiresOn, path + '.expiresOn')
+  const openedOn = row.openedOn === undefined ? undefined : localDate(row.openedOn, path + '.openedOn')
+  const state = row.state
+  if ((state !== 'active' && state !== 'discarded') || remainingQty > initialQty ||
+      (state === 'discarded' && remainingQty !== 0) || (expiresOn !== undefined && expiresOn < purchasedOn) ||
+      (openedOn !== undefined && openedOn < purchasedOn)) throw new BackupError(path + ': некорректный остаток или дата партии.')
+  return {
+    id: stringField(row.id, path + '.id', true), productId, unit: base, initialQty, remainingQty, purchasedOn, state,
+    ...(expiresOn === undefined ? {} : { expiresOn }), ...(openedOn === undefined ? {} : { openedOn }),
+  }
+}
+
+function journalLine(input: unknown, index: number, lots: Map<string, StockLotRecord>, path: string): JournalLine {
+  const linePath = path + '.lines[' + index + ']'
+  const row = asObject(input, linePath)
+  exactKeys(row, ['lotId', 'productId', 'unit', 'beforeQty', 'afterQty', 'consumedQty'], linePath)
+  const lotId = stringField(row.lotId, linePath + '.lotId', true)
+  const productId = stringField(row.productId, linePath + '.productId', true)
+  const base = unit(row.unit, linePath + '.unit')
+  const lot = lots.get(lotId)
+  const beforeQty = milli(row.beforeQty, linePath + '.beforeQty', true)
+  const afterQty = milli(row.afterQty, linePath + '.afterQty', true)
+  const consumedQty = milli(row.consumedQty, linePath + '.consumedQty', true)
+  if (!lot || lot.productId !== productId || lot.unit !== base || beforeQty > lot.initialQty ||
+      afterQty > lot.initialQty || consumedQty !== Math.max(0, beforeQty - afterQty)) {
+    throw new BackupError(linePath + ': неверная ссылка на партию или движение остатка.')
+  }
+  return { lotId, productId, unit: base, beforeQty, afterQty, consumedQty }
+}
+
+function operationRow(input: unknown, index: number, lots: Map<string, StockLotRecord>, meals: Map<string, MealPlanRecord>): StockOperationRecord {
+  const path = 'stockOperations[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'kind', 'occurredAt', 'referenceId', 'idempotencyKey', 'lines', 'note', 'intent'], path)
+  const kind = row.kind
+  if (kind !== 'purchase' && kind !== 'consume' && kind !== 'adjust' && kind !== 'discard' && kind !== 'reversal') {
+    throw new BackupError(path + ': неизвестный тип операции.')
+  }
+  const referenceId = row.referenceId === undefined ? undefined : stringField(row.referenceId, path + '.referenceId', true)
+  const lines = rowsField(row.lines, path + '.lines').map((x, i) => journalLine(x, i, lots, path))
+  requireUnique(lines, x => x.lotId, path + '.lines')
+  if (!lines.length) throw new BackupError(path + ': пустая операция.')
+  if (kind === 'consume') {
+    const meal = referenceId ? meals.get(referenceId) : undefined
+    if (!meal || meal.cookServings <= 0 || meal.status !== 'cooked' || lines.some(line => line.consumedQty <= 0)) {
+      throw new BackupError(path + ': неверное фактическое списание на приготовление.')
+    }
+  } else if (kind !== 'reversal') {
+    const line = lines[0]
+    if (lines.length !== 1 || !line || line.lotId !== referenceId ||
+        (kind === 'purchase' && (line.beforeQty !== 0 || line.afterQty !== lots.get(line.lotId)?.initialQty)) ||
+        (kind === 'discard' && line.afterQty !== 0)) {
+      throw new BackupError(path + ': некорректная операция прихода или корректировки.')
+    }
+  }
+  return {
+    id: stringField(row.id, path + '.id', true), kind,
+    occurredAt: isoTimestamp(row.occurredAt, path + '.occurredAt'),
+    idempotencyKey: stringField(row.idempotencyKey, path + '.idempotencyKey', true),
+    lines, intent: stringField(row.intent, path + '.intent', true),
+    ...(referenceId === undefined ? {} : { referenceId }), ...optionalString(row, 'note', path),
+  }
+}
+
+function settingsRow(input: unknown, index: number): PlanningSettingsRecord {
+  const path = 'settings[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'shoppingWeekdays', 'horizonDays'], path)
+  if (row.id !== 'planning') throw new BackupError(path + ': неизвестный тип настроек.')
+  const days = rowsField(row.shoppingWeekdays, path + '.shoppingWeekdays')
+  const shoppingWeekdays = days.map((x, i) => {
+    const n = milli(x, path + '.shoppingWeekdays[' + i + ']')
+    if (n > 7 || (i > 0 && n <= (days[i - 1] as number))) throw new BackupError(path + ': неверный день недели.')
+    return n as Weekday
+  })
+  const horizonDays = milli(row.horizonDays, path + '.horizonDays')
+  if (horizonDays > 31) throw new BackupError(path + ': период больше 31 дня.')
+  return { id: 'planning', shoppingWeekdays, horizonDays }
+}
+
+function sameSnapshot(a: PlanSnapshot, b: PlanSnapshot): boolean {
+  // Both objects have been parsed into canonical property order; preserve historical values.
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function validateMealRelations(mealPlans: MealPlanRecord[], cookedBatches: CookedBatchRecord[]): void {
+  const mealMap = new Map(mealPlans.map(x => [x.id, x]))
+  const batchMap = new Map(cookedBatches.map(x => [x.id, x]))
+  for (const batch of cookedBatches) {
+    const cook = mealMap.get(batch.mealPlanId)
+    if (!cook || cook.status !== 'cooked' || cook.cookServings <= 0 ||
+        cook.recipeId !== batch.recipeId || cook.cookServings !== batch.producedServings ||
+        cook.actualDate !== batch.cookedDate || !sameSnapshot(cook.snapshot, batch.snapshot)) {
+      throw new BackupError('Партия ' + batch.id + ': связь с приготовлением нарушена.')
+    }
+    const consumed = Math.round(cook.eatServings * 1000) + mealPlans.filter(
+      x => x.batchId === batch.id && x.cookServings === 0 && x.status === 'cooked',
+    ).reduce((sum, meal) => sum + Math.round(meal.eatServings * 1000), 0)
+    if (Math.round(batch.producedServings * 1000) - consumed !== Math.round(batch.remainingServings * 1000)) {
+      throw new BackupError('Партия ' + batch.id + ': фактический остаток порций не соответствует употреблению.')
+    }
+  }
+  for (const meal of mealPlans) {
+    if (meal.cookServings > 0) {
+      if ((meal.status === 'cooked') !== batchMap.has(meal.id)) throw new BackupError('Событие ' + meal.id + ': неверная связь с готовой партией.')
+    } else {
+      const cook = meal.batchId ? mealMap.get(meal.batchId) : undefined
+      if (!cook || cook.cookServings <= 0 || cook.recipeId !== meal.recipeId || !sameSnapshot(cook.snapshot, meal.snapshot) ||
+          (cook.status === 'skipped' && meal.status !== 'skipped') || (meal.status === 'cooked' &&
+            (!batchMap.has(cook.id) || !meal.actualDate || !cook.actualDate || meal.actualDate < cook.actualDate))) {
+        throw new BackupError('Событие ' + meal.id + ': неверная связь употребления с партией.')
+      }
+    }
+  }
+}
+
+function assertMovementPath(lot: StockLotRecord, movements: JournalLine[]): void {
+  // Multiple writes may share a timestamp (or the user can change their clock).
+  // Instead of guessing timestamp order, check whether a contiguous path exists
+  // from the purchased quantity to the remaining quantity through every movement.
+  const degrees = new Map<number, number>()
+  const neighbours = new Map<number, Set<number>>()
+  const touch = (a: number, b: number) => {
+    const set = neighbours.get(a) ?? new Set<number>()
+    set.add(b)
+    neighbours.set(a, set)
+  }
+  for (const line of movements) {
+    degrees.set(line.beforeQty, (degrees.get(line.beforeQty) ?? 0) + 1)
+    degrees.set(line.afterQty, (degrees.get(line.afterQty) ?? 0) - 1)
+    touch(line.beforeQty, line.afterQty)
+    touch(line.afterQty, line.beforeQty)
+  }
+  const start = lot.initialQty, end = lot.remainingQty
+  const quantities = new Set([...degrees.keys(), start, end])
+  for (const qty of quantities) {
+    const expected = (qty === start ? 1 : 0) - (qty === end ? 1 : 0)
+    if ((degrees.get(qty) ?? 0) !== expected) {
+      throw new BackupError('Партия ' + lot.id + ': нарушена последовательность движений остатка.')
+    }
+  }
+  const visited = new Set<number>()
+  const queue = [start]
+  while (queue.length) {
+    const qty = queue.pop()!
+    if (visited.has(qty)) continue
+    visited.add(qty)
+    for (const next of neighbours.get(qty) ?? []) if (!visited.has(next)) queue.push(next)
+  }
+  for (const qty of quantities) if (!visited.has(qty)) {
+    throw new BackupError('Партия ' + lot.id + ': движения не связаны с исходным остатком.')
+  }
+}
+
+function validateJournal(
+  data: RecipeBackupData, stockLots: StockLotRecord[], mealPlans: MealPlanRecord[], operations: StockOperationRecord[],
+): void {
+  const purchaseCounts = new Map<string, number>()
+  const consumeCounts = new Map<string, number>()
+  const net = new Map<string, bigint>()
+  const movements = new Map<string, JournalLine[]>()
+  const mealMap = new Map(mealPlans.map(x => [x.id, x]))
+  // Demand uses historical canonical unit and frozen snapshot, not mutable package sizes.
+  const forecastProducts: ForecastProduct[] = data.products.map(product => ({
+    id: product.id, ingredientId: product.ingredientId,
+    unit: data.ingredients.find(x => x.id === product.ingredientId)!.baseUnit,
+    purchaseMode: product.purchaseMode,
+  }))
+  const opIds = new Set(operations.map(x => x.id))
+  for (const op of operations) {
+    if (op.kind === 'purchase' && op.referenceId) {
+      purchaseCounts.set(op.referenceId, (purchaseCounts.get(op.referenceId) ?? 0) + 1)
+    } else if (op.kind === 'consume' && op.referenceId) {
+      consumeCounts.set(op.referenceId, (consumeCounts.get(op.referenceId) ?? 0) + 1)
+      const meal = mealMap.get(op.referenceId)!
+      let demand: ReturnType<typeof buildDemand>
+      try {
+        demand = buildDemand({ start: meal.date, end: meal.date, meals: [{ ...meal, status: 'planned' }],
+          products: forecastProducts, stock: [] })
+      } catch {
+        throw new BackupError('Событие ' + meal.id + ': некорректный расчёт расхода.')
+      }
+      const consumed = new Map<string, bigint>()
+      for (const line of op.lines) {
+        consumed.set(line.productId, (consumed.get(line.productId) ?? 0n) + BigInt(line.consumedQty))
+      }
+      if (demand.warnings.length || demand.demand.length !== consumed.size ||
+          demand.demand.some(x => consumed.get(x.productId) !== BigInt(x.quantity))) {
+        throw new BackupError('Событие ' + meal.id + ': списание не соответствует сохранённому рецепту.')
+      }
+    } else if (op.kind === 'reversal' &&
+      (!op.referenceId || op.referenceId === op.id || !opIds.has(op.referenceId))) {
+      throw new BackupError('Операция ' + op.id + ': неверная ссылка на отменяемое движение.')
+    }
+    for (const line of op.lines) {
+      net.set(line.lotId, (net.get(line.lotId) ?? 0n) + BigInt(line.afterQty) - BigInt(line.beforeQty))
+      if (op.kind !== 'purchase') {
+        const previous = movements.get(line.lotId) ?? []
+        previous.push(line)
+        movements.set(line.lotId, previous)
+      }
+    }
+  }
+  for (const lot of stockLots) {
+    if (purchaseCounts.get(lot.id) !== 1 || net.get(lot.id) !== BigInt(lot.remainingQty)) {
+      throw new BackupError('Партия ' + lot.id + ': журнал операций не соответствует остатку или отсутствует приход.')
+    }
+    assertMovementPath(lot, movements.get(lot.id) ?? [])
+  }
+  for (const meal of mealPlans) {
+    if (meal.status === 'cooked' && meal.cookServings > 0 && consumeCounts.get(meal.id) !== 1) {
+      throw new BackupError('Событие ' + meal.id + ': отсутствует единственное фактическое списание.')
+    }
+  }
+}
+
+export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
+  version: 3,
+  async encode(data) {
+    const { mealPlans, cookedBatches, stockLots, stockOperations, settings, ...base } = data
+    return { ...asObject(await recipeBackupCodec.encode(base), 'tables'), mealPlans, cookedBatches, stockLots, stockOperations, settings }
+  },
+  decode(input) {
+    const row = asObject(input, 'tables')
+    exactKeys(row, ALL_BACKUP_TABLES, 'tables')
+    const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
+      stockOperations: rawOperations, settings: rawSettings, ...base } = row
+    const data = recipeBackupCodec.decode(base)
+    const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data))
+    requireUnique(mealPlans, x => x.id, 'mealPlans')
+    const cookedBatches = rowsField(rawBatches, 'cookedBatches').map((x, i) => batchRow(x, i, data))
+    requireUnique(cookedBatches, x => x.id, 'cookedBatches')
+    validateMealRelations(mealPlans, cookedBatches)
+    const stockLots = rowsField(rawStock, 'stockLots').map((x, i) => stockLot(x, i, data))
+    requireUnique(stockLots, x => x.id, 'stockLots')
+    const lots = new Map(stockLots.map(x => [x.id, x]))
+    const meals = new Map(mealPlans.map(x => [x.id, x]))
+    const stockOperations = rowsField(rawOperations, 'stockOperations').map((x, i) => operationRow(x, i, lots, meals))
+    requireUnique(stockOperations, x => x.id, 'stockOperations')
+    requireUnique(stockOperations, x => x.idempotencyKey, 'stockOperations.idempotencyKey')
+    validateJournal(data, stockLots, mealPlans, stockOperations)
+    const settings = rowsField(rawSettings, 'settings').map(settingsRow)
+    requireUnique(settings, x => x.id, 'settings')
+    return { ...data, mealPlans, cookedBatches, stockLots, stockOperations, settings }
+  },
+}
+
+export const exportPlanningBackup = (db: Dexie, exportedAt?: string) =>
+  exportDatabaseBackup(db, ALL_BACKUP_TABLES, planningBackupCodec, exportedAt)
+export interface PlanningBackupPreview {
+  sourceVersion: number
+  exportedAt: string
+  data: PlanningBackupData
+}
+
+/** Explicit migrations from historical schemas: old files carry no records for newly introduced tables. */
+export function inspectPlanningBackup(text: string): PlanningBackupPreview {
+  const { schemaVersion, exportedAt, tables } = readBackupEnvelope(text)
+  let data: PlanningBackupData
+  if (schemaVersion === 1 || schemaVersion === 2) {
+    const base: RecipeBackupData = schemaVersion === 1
+      ? { ...catalogueBackupCodec.decode(tables), recipes: [], recipeItems: [] }
+      : recipeBackupCodec.decode(tables)
+    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [] }
+  } else if (schemaVersion === planningBackupCodec.version) {
+    data = planningBackupCodec.decode(tables)
+  } else throw new BackupError('Версия резервной копии не поддерживается.')
+  return { sourceVersion: schemaVersion, exportedAt, data }
+}
+
+export const restorePlanningBackup = (db: Dexie, text: string) =>
+  restoreDatabaseBackup(db, ALL_BACKUP_TABLES, planningBackupCodec, text, value => inspectPlanningBackup(value).data)

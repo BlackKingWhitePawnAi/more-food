@@ -1,0 +1,209 @@
+import 'fake-indexeddb/auto'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Ingredient, Photo, Product } from '../../domain/catalogue/types'
+import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
+import Dexie, { type Table } from 'dexie'
+import { starterIngredients } from '../catalogue/seed'
+import { BackupError, base64ToBlob, deserializeBackup, serializeBackup, readBackupFile } from './format'
+import { catalogueBackupCodec, exportCatalogueBackup, restoreCatalogueBackup, type CatalogueBackupData, type CatalogueBackupDatabase } from './catalogueBackup'
+
+const now = '2026-12-27T09:00:00.000Z'
+const ingredient = validateIngredient({ id: 'i1', name: 'Гречневая крупа', aliases: ['гречка'],
+  baseUnit: 'g', source: 'manual', defaultNutrition: { basis: 'per100g', kcal: 340, proteinG: null, fatG: 3, carbsG: 60 } })
+const photo: Photo = { id: 'photo1', blob: new Blob([new Uint8Array([0, 1, 200, 255])], { type: 'image/png' }),
+  mimeType: 'image/png', source: 'label', attribution: 'этикетка' }
+const product = validateProduct({ id: 'p1', ingredientId: ingredient.id, name: 'Моя крупа', brand: 'Тест',
+  packageUnit: 'g', packageQty: 800_000, purchaseMode: 'packaged', gtin: '4006381333931', source: 'manual', photoId: photo.id,
+}, ingredient, now)
+function fixture(): CatalogueBackupData {
+  return { ingredients: [{ ...ingredient, preferredProductId: product.id }],
+    products: [{ ...product }], photos: [{ ...photo }],
+    catalogueMeta: [{ key: 'seed:v1', value: 'complete' }] }
+}
+
+type MutableEnvelope = { format: string; schemaVersion: number; exportedAt: string; tables: {
+  ingredients: Array<Ingredient & Record<string, unknown>>
+  products: Array<Product & Record<string, unknown>>
+  photos: Array<Record<string, unknown>>
+  catalogueMeta: Array<{ key: string, value: string }>
+  extra?: unknown
+} }
+
+async function corrupted(modify: (data: MutableEnvelope) => void): Promise<string> {
+  const data = JSON.parse(await serializeBackup(catalogueBackupCodec, fixture(), now)) as MutableEnvelope
+  modify(data)
+  return JSON.stringify(data)
+}
+
+class LegacyV1Database extends Dexie implements CatalogueBackupDatabase {
+  declare ingredients: Table<Ingredient, string>
+  declare products: Table<Product, string>
+  declare photos: Table<Photo, string>
+  declare catalogueMeta: Table<{ key: string; value: string }, string>
+  constructor(name: string) {
+    super(name)
+    this.version(1).stores({
+      ingredients: 'id,nameNormalized,*aliases', products: 'id,ingredientId,&gtin14,photoId',
+      photos: 'id', catalogueMeta: 'key',
+    })
+  }
+}
+
+// Original v1 initialization semantics, intentionally independent from the current v3 repository.
+async function initializeLegacy(db: LegacyV1Database): Promise<void> {
+  await db.transaction('rw', [db.ingredients, db.catalogueMeta], async () => {
+    if (await db.catalogueMeta.get('seed:v1')) return
+    for (const ingredient of starterIngredients()) {
+      if (!(await db.ingredients.get(ingredient.id))) await db.ingredients.add(ingredient)
+    }
+    await db.catalogueMeta.add({ key: 'seed:v1', value: 'complete' })
+  })
+}
+const databases: LegacyV1Database[] = []
+function database(): LegacyV1Database {
+  const db = new LegacyV1Database('backup-test-' + crypto.randomUUID())
+  databases.push(db)
+  return db
+}
+afterEach(async () => {
+  for (const db of databases.splice(0)) {
+    db.close()
+    await db.delete()
+  }
+})
+
+describe('versioned catalogue backup', () => {
+  it('round-trips metadata, nullable nutrition, preferred product, and exact photo bytes', async () => {
+    const text = await serializeBackup(catalogueBackupCodec, fixture(), now)
+    expect(text).toContain('"schemaVersion":1')
+    expect(text).toContain('"dataBase64":"AAHI/w=="')
+    const decoded = await readBackupFile(catalogueBackupCodec, new Blob([text]))
+    expect(decoded.ingredients).toEqual(fixture().ingredients)
+    expect(decoded.products).toEqual(fixture().products)
+    expect(decoded.catalogueMeta).toEqual(fixture().catalogueMeta)
+    expect(decoded.photos[0]?.mimeType).toBe('image/png')
+    expect(new Uint8Array(await decoded.photos[0]!.blob.arrayBuffer())).toEqual(new Uint8Array([0, 1, 200, 255]))
+  })
+  it('allows empty tables', async () => {
+    const data: CatalogueBackupData = { ingredients: [], products: [], photos: [], catalogueMeta: [] }
+    expect(deserializeBackup(catalogueBackupCodec, await serializeBackup(catalogueBackupCodec, data, now))).toEqual(data)
+  })
+  it('rejects invalid JSON and foreign/unknown versions', async () => {
+    expect(() => deserializeBackup(catalogueBackupCodec, '{')).toThrow(BackupError)
+    expect(() => deserializeBackup(catalogueBackupCodec, '[]')).toThrow(BackupError)
+    for (const mutate of [
+      (x: MutableEnvelope) => { x.schemaVersion = 2 },
+      (x: MutableEnvelope) => { x.format = 'other.app' },
+      (x: MutableEnvelope) => { x.exportedAt = 'invalid' },
+      (x: MutableEnvelope) => { x.tables.extra = [] },
+    ]) {
+      const bad = await corrupted(mutate)
+      expect(() => deserializeBackup(catalogueBackupCodec, bad)).toThrow(BackupError)
+    }
+  })
+  it('rejects duplicate primary keys, duplicate normalized GTIN and duplicate seed metadata', async () => {
+    const mutations: Array<(x: MutableEnvelope) => void> = [
+      x => { x.tables.ingredients.push({ ...x.tables.ingredients[0]! }) },
+      x => { x.tables.products.push({ ...x.tables.products[0]! }) },
+      x => { x.tables.products.push({ ...x.tables.products[0]!, id: 'p2' }) },
+      x => { x.tables.photos.push({ ...x.tables.photos[0]! }) },
+      x => { x.tables.catalogueMeta.push({ ...x.tables.catalogueMeta[0]! }) },
+    ]
+    for (const mutate of mutations) {
+      expect(() => deserializeBackup(catalogueBackupCodec, 'invalid')).toThrow()
+      const bad = await corrupted(mutate)
+      expect(() => deserializeBackup(catalogueBackupCodec, bad)).toThrow(/повторяющийся ключ/)
+    }
+  })
+  it('rejects missing FK references and cross-ingredient preferred product', async () => {
+    for (const mutate of [
+      (x: MutableEnvelope) => { x.tables.products[0]!.ingredientId = 'missing' },
+      (x: MutableEnvelope) => { x.tables.products[0]!.photoId = 'missing' },
+      (x: MutableEnvelope) => { x.tables.ingredients[0]!.preferredProductId = 'missing' },
+      (x: MutableEnvelope) => {
+        x.tables.ingredients.push({ ...x.tables.ingredients[0]!, id: 'i2' })
+      },
+    ]) {
+      const bad = await corrupted(mutate)
+      expect(() => deserializeBackup(catalogueBackupCodec, bad)).toThrow(BackupError)
+    }
+  })
+  it('rejects wrong field types, extra keys, invalid quantities and noncanonical barcode', async () => {
+    for (const mutate of [
+      (x: MutableEnvelope) => { x.tables.ingredients[0]!.nameNormalized = 'wrong' },
+      (x: MutableEnvelope) => { x.tables.ingredients[0]!.aliases = ['гречка', 'гречка'] },
+      (x: MutableEnvelope) => { x.tables.products[0]!.packageQty = -1 },
+      (x: MutableEnvelope) => { x.tables.products[0]!.gtin14 = '4006381333931' },
+      (x: MutableEnvelope) => { x.tables.products[0]!.source = 'off' },
+      (x: MutableEnvelope) => { x.tables.products[0]!.unexpected = 'missing shape' },
+    ]) {
+      const bad = await corrupted(mutate)
+      expect(() => deserializeBackup(catalogueBackupCodec, bad)).toThrow(BackupError)
+    }
+  })
+  it('rejects invalid, noncanonical or oversized base64 and unsupported MIME', async () => {
+    expect(() => base64ToBlob('!', 'image/png', 8, 'photo')).toThrow(BackupError)
+    expect(() => base64ToBlob('AB==', 'image/png', 8, 'photo')).toThrow(BackupError)
+    expect(() => base64ToBlob('AAAA', 'image/png', 2, 'photo')).toThrow(BackupError)
+    const bad = await corrupted(x => { x.tables.photos[0]!.mimeType = 'image/svg+xml' })
+    expect(() => deserializeBackup(catalogueBackupCodec, bad)).toThrow(BackupError)
+  })
+  it('detects invalid outbound non-finite nutrient rather than silently serializing it as null', async () => {
+    const data = fixture()
+    data.ingredients[0]!.defaultNutrition!.proteinG = NaN
+    try {
+      await expect(serializeBackup(catalogueBackupCodec, data, now)).rejects.toThrow(BackupError)
+    } finally { data.ingredients[0]!.defaultNutrition!.proteinG = null }
+  })
+})
+
+describe('transactional catalogue restore', () => {
+  it('replaces all tables and preserves seed deletion semantics', async () => {
+    const source = database(), target = database()
+    await restoreCatalogueBackup(source, await serializeBackup(catalogueBackupCodec, fixture(), now))
+    await initializeLegacy(target)
+    expect(await target.ingredients.count()).toBeGreaterThan(1)
+    await restoreCatalogueBackup(target, await exportCatalogueBackup(source, now))
+    await initializeLegacy(target)
+    expect(await target.ingredients.toArray()).toEqual(fixture().ingredients)
+    expect(await target.products.toArray()).toEqual(fixture().products)
+    expect(await target.catalogueMeta.toArray()).toEqual(fixture().catalogueMeta)
+    const bytes = await (await target.photos.get('photo1'))!.blob.arrayBuffer()
+    expect(new Uint8Array(bytes)).toEqual(new Uint8Array([0, 1, 200, 255]))
+  })
+  it('does not alter existing records when validation fails', async () => {
+    const db = database()
+    await initializeLegacy(db)
+    const before = await exportCatalogueBackup(db, now)
+    const bad = await corrupted(x => { x.tables.products[0]!.ingredientId = 'not-found' })
+    await expect(restoreCatalogueBackup(db, bad)).rejects.toThrow(BackupError)
+    expect(await exportCatalogueBackup(db, now)).toEqual(before)
+  })
+  it('rolls back earlier table clears and additions when a later database write fails', async () => {
+    const db = database()
+    await restoreCatalogueBackup(db, await serializeBackup(catalogueBackupCodec, fixture(), now))
+    const before = await exportCatalogueBackup(db, now)
+    const next = fixture()
+    next.ingredients[0] = { ...next.ingredients[0]!, preferredProductId: 'p2' }
+    next.products[0] = { ...next.products[0]!, id: 'p2' }
+    const text = await serializeBackup(catalogueBackupCodec, next, now)
+    const reject = () => { throw new Error('forced storage error') }
+    db.products.hook('creating', reject)
+    try { await expect(restoreCatalogueBackup(db, text)).rejects.toThrow('forced storage error') }
+    finally { db.products.hook('creating').unsubscribe(reject) }
+    expect(await exportCatalogueBackup(db, now)).toEqual(before)
+  })
+  it('fails closed rather than partially restoring a database with additional tables', async () => {
+    class ExpandedDatabase extends LegacyV1Database {
+      constructor() {
+        super('expanded-test-' + crypto.randomUUID())
+        this.version(2).stores({ recipes: 'id' })
+      }
+    }
+    const db = new ExpandedDatabase()
+    databases.push(db)
+    const text = await serializeBackup(catalogueBackupCodec, fixture(), now)
+    await expect(restoreCatalogueBackup(db, text)).rejects.toThrow(/Структура базы изменилась/)
+    await expect(exportCatalogueBackup(db, now)).rejects.toThrow(/Структура базы изменилась/)
+  })
+})
