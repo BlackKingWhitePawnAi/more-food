@@ -150,13 +150,7 @@
 .form label[for] { display:block; }
 .form :is(input:not([type=checkbox]),textarea,select) { font-weight:400; line-height:1.35; }
 
-/* Product editor is a native modal, not an expanded card in the list. */
-.productDialog { width:min(640px,calc(100% - 24px)); max-width:calc(100% - 24px); max-height:calc(100dvh - 24px); overflow:auto; border:0; border-radius:var(--radius-dialog); padding:var(--space-4); background:var(--surface); color:var(--on-surface); box-shadow:var(--shadow-2); }
-.productDialog::backdrop { background:var(--scrim); }
-.productDialogHeader { display:flex; flex-wrap:wrap-reverse; align-items:center; justify-content:space-between; gap:var(--space-2); margin-block-end:var(--space-3); min-inline-size:0; }
-.productDialogHeader h2 { flex:1 1 12rem; min-inline-size:0; margin:0; font-size:1.25rem; overflow-wrap:anywhere; }
-.productDialogHeader button { margin-inline-start:auto; }
-.productDialogHeader h2:focus:not(:focus-visible) { outline:none; }
-.productDialog > .form { padding:0; background:transparent; box-shadow:none; min-inline-size:0; }
-.productDialog > .form[hidden] { display:none; }
-@media(max-width:430px){.productDialog { padding:var(--space-3); }}
+/* Catalogue editors share EntityDialogShell; forms stay flat inside. */
+.dialogBody { display:grid; min-inline-size:0; }
+.dialogBody > .form { padding:0; background:transparent; box-shadow:none; min-inline-size:0; }
+.dialogBody > .form[hidden] { display:none; }
