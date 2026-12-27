@@ -74,12 +74,37 @@ test('planning and backup action groups use consistent touch spacing and stay wi
     await setSize(width,scale)
     await groupMetrics(composer,'composer',width,scale)
     await groupMetrics(actions,'meal-actions',width,scale)
-    const days=await calendar.evaluate(el=>{
-      const cells=Array.from(el.querySelectorAll('[data-calendar-day]')).map(cell=>({height:cell.getBoundingClientRect().height,width:cell.getBoundingClientRect().width,fits:cell.scrollWidth<=cell.clientWidth+1}))
+    const calendarMetrics=()=>calendar.evaluate(el=>{
+      const cells=Array.from(el.querySelectorAll<HTMLElement>('[data-calendar-day]')).map(cell=>{
+        const box=cell.getBoundingClientRect(),number=cell.firstElementChild!,numberBox=number.getBoundingClientRect()
+        const textNodes=Array.from(cell.querySelectorAll('span')).filter(node=>node.childElementCount===0&&node.textContent?.trim())
+        const textInside=textNodes.every(node=>{
+          const range=document.createRange();range.selectNodeContents(node)
+          return Array.from(range.getClientRects()).every(rect=>rect.left>=box.left-1&&rect.right<=box.right+1&&rect.top>=box.top-1&&rect.bottom<=box.bottom+1)
+        })
+        return {date:cell.dataset.calendarDay,height:box.height,width:box.width,clientWidth:cell.clientWidth,scrollWidth:cell.scrollWidth,
+          numberWidth:numberBox.width,font:getComputedStyle(number).fontFamily,fontSize:getComputedStyle(number).fontSize,
+          fits:cell.scrollWidth<=cell.clientWidth+1,textInside}
+      })
       return {cells,noOverflow:el.scrollWidth<=el.clientWidth+1,columns:getComputedStyle(el).gridTemplateColumns.split(' ').length}
     })
-    results.push({name:'calendar',width,scale,...days})
-    expect(days.columns).toBe(7);expect(days.cells).toHaveLength(31);expect(days.noOverflow).toBe(true);expect(days.cells.every(cell=>cell.height>=48&&cell.fits)).toBe(true)
+    const verifyCalendar=async(fontCase:string)=>{
+      const days=await calendarMetrics()
+      results.push({name:'calendar',width,scale,fontCase,...days})
+      const failed=days.cells.filter(cell=>cell.height<48||!cell.fits||!cell.textInside)
+      const diagnostics=JSON.stringify({width,scale,fontCase,noOverflow:days.noOverflow,failed})
+      expect(days.columns,diagnostics).toBe(7);expect(days.cells,diagnostics).toHaveLength(31)
+      expect(days.noOverflow,diagnostics).toBe(true);expect(failed,diagnostics).toHaveLength(0)
+    }
+    await verifyCalendar('default')
+    if(width===320&&scale===200){
+      // DejaVu Sans at 29.44px used to produce 40.97px bold digits
+      // inside a 36–38px content box on Linux; reproduce that fallback
+      // even if this browser happens to select a narrower system font.
+      const style=await page.addStyleTag({content:'[data-calendar-day]{font-family:"DejaVu Sans",system-ui,sans-serif}'})
+      await verifyCalendar('wide system fallback')
+      await style.evaluate(el=>{if(el instanceof Element)el.remove()})
+    }
     const toolbar=await dateToolbar.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,dateWidth:el.querySelector('input')!.getBoundingClientRect().width,gap:parseFloat(getComputedStyle(el).columnGap)}))
     const dayCard=await selectedDay.evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth}))
     results.push({name:'calendar-toolbar',width,scale,...toolbar,...dayCard})

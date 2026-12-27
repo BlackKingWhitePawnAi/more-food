@@ -65,18 +65,22 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .monthNav h3::first-letter{text-transform:uppercase}
 .calendarTools{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) auto;align-items:end;gap:8px}
 .todayButton{justify-self:center;max-width:100%;white-space:normal}
-.calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;min-width:0;margin-inline:-4px}
-.calendarWeekday{display:flex;justify-content:center;align-items:center;min-height:24px;color:var(--on-surface-variant);font-size:.77rem;font-weight:650}
+.calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;min-width:0;margin-inline:-4px;container-type:inline-size}
+.calendarWeekday{display:flex;justify-content:center;align-items:center;min-height:24px;color:var(--on-surface-variant);font-size:min(.77rem,8vw);font-size:min(.77rem,8cqi);font-weight:650;min-width:0;overflow-wrap:anywhere}
 .calendarBlank{min-height:52px}
-.calendarDate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;min-height:52px;padding:5px 1px 3px;border:1px solid var(--outline-variant);border-radius:11px;background:var(--surface-container-low);color:var(--on-surface);font-size:.92rem;font-weight:700;line-height:1.2;touch-action:manipulation}
+.calendarDate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;min-height:52px;padding:5px 1px 3px;container-type:inline-size;border:1px solid var(--outline-variant);border-radius:11px;background:var(--surface-container-low);color:var(--on-surface);font-size:.92rem;font-weight:700;line-height:1.2;touch-action:manipulation}
 .calendarDate:hover{background:var(--surface-container)}
 .calendarDate[aria-current="date"]{border:2px solid var(--primary)}
 .calendarDate[aria-current="date"] .dateNumber{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
 .calendarDate[aria-pressed="true"]{background:var(--primary-container);color:var(--on-primary-container);box-shadow:inset 0 0 0 2px var(--primary);border-color:var(--primary)}
 .calendarDate:focus-visible{outline:2px solid var(--focus);outline-offset:1px;z-index:1}
-.dateNumber{font-variant-numeric:tabular-nums}
-.dateMarks{display:flex;flex-wrap:wrap;gap:1px 2px;align-items:center;justify-content:center;min-width:0;max-width:100%;font-size:.68rem;font-weight:700;line-height:1.15}
-.dateMarks>span{white-space:nowrap}
+/* Seven columns cannot all grow with large text. Fit two bold digits to
+   the *actual content area* (including today's thicker outline), while
+   retaining the normal font size whenever there is room. Wide system
+   font fallbacks such as DejaVu Sans otherwise spill out at 320px/200%. */
+.dateNumber{font-variant-numeric:tabular-nums;font-size:min(.92rem,8vw);font-size:min(.92rem,68cqi)}
+.dateMarks{display:flex;flex-wrap:wrap;gap:1px 2px;align-items:center;justify-content:center;min-width:0;max-width:100%;font-size:min(.68rem,6vw);font-size:min(.68rem,52cqi);font-weight:700;line-height:1.15}
+.dateMarks>span{white-space:normal;min-width:0;max-width:100%;overflow-wrap:anywhere;text-align:center}
 .plannedMark{color:var(--on-secondary-container)}
 .cookedMark{color:var(--primary)}
 .skippedMark{color:var(--on-surface-variant)}
@@ -96,7 +100,7 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 }
 @media(max-width:359px){
   .calendarGrid{gap:1px}
-  .dateMarks{font-size:.64rem}
+  .dateMarks{font-size:min(.64rem,6vw);font-size:min(.64rem,52cqi)}
   .calendarDate{padding-inline:0}
 }
 /* Material surfaces are separated by gentle depth and fills, not hard frames. */
