@@ -1,0 +1,191 @@
+import {expect,test,type Page} from '@playwright/test'
+import type {MealPlanRecord,PlanSnapshot} from '../src/infrastructure/planning/types'
+import type {NutrientTotal} from '../src/domain/nutrition'
+import {chooseIngredient,chooseRecipe} from './search-select-helper'
+
+const go=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
+const total=(value:number|null,estimated=false):NutrientTotal=>value===null?{known:0,knownItems:0,missingItems:1,status:'unknown',estimated:false}:{known:value,knownItems:1,missingItems:0,status:'complete',estimated}
+function snapshot(title:string,kcal:number|null,protein:number|null,fat:number|null,carbs:number|null,estimated=false):PlanSnapshot{
+  return {title,servings:1,items:[],perServing:{kcal:total(kcal),proteinG:total(protein,estimated),fatG:total(fat),carbsG:total(carbs)}}
+}
+function recipe(id:string,date:string,status:MealPlanRecord['status'],snap:PlanSnapshot,eatServings=1,actualDate?:string,slot?:string):MealPlanRecord{
+  return {id,recipeId:'test-'+id,batchId:id,date,status,snapshot:snap,cookServings:eatServings||2,eatServings,actualDate,slot}
+}
+// Synthetic frozen history deliberately needs no current catalogue or recipe
+// data. Analytics must never recalculate it from today's products.
+const fixture:MealPlanRecord[]=[
+  recipe('shift','2026-03-01','cooked',{...snapshot('Блюдо с перенесённым фактом',120,10,4,12),category:'breakfast'},2,'2026-03-02','Завтрак'),
+  recipe('skip','2026-03-03','skipped',snapshot('Пропущенное блюдо',120,10,4,12)),
+  recipe('future','2026-03-20','planned',snapshot('Будущее блюдо',120,10,4,12)),
+  {id:'zero',date:'2026-03-04',status:'cooked',actualDate:'2026-03-04',cookServings:0,eatServings:1,slot:'Напиток',snapshot:snapshot('Нулевая вода',0,0,0,0),directProduct:{lotId:'test-lot',productId:'test-water',ingredientId:'test-water',unit:'ml',quantity:250000}},
+  recipe('unknown','2026-03-05','cooked',snapshot('Блюдо с неизвестной энергией',null,5,null,8,true),1,'2026-03-05'),
+  recipe('prior','2026-02-15','cooked',snapshot('Прошлый период',100,5,2,10),1,'2026-02-15'),
+  recipe('cook-only','2026-03-10','planned',snapshot('Только приготовление',200,15,10,15),0),
+]
+async function seed(page:Page,rows:MealPlanRecord[]){
+  await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
+    const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{
+      const db=req.result,tx=db.transaction('mealPlans','readwrite'),table=tx.objectStore('mealPlans')
+      for(const row of rows)table.add(row)
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }),rows)
+}
+async function data(page:Page){
+  return page.evaluate(()=>new Promise<unknown>((resolve,reject)=>{
+    const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{
+      const db=req.result,names=['mealPlans','ingredients','products','recipes','stockLots','stockOperations','cookedBatches'],tx=db.transaction(names,'readonly'),all=names.map(name=>[name,tx.objectStore(name).getAll()] as const)
+      tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(all.map(([name,rows])=>[name,rows.result])))}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+}
+async function open(page:Page){
+  await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
+  await page.goto('./')
+  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+}
+const root=(page:Page)=>page.getByRole('region',{name:'Графики рациона',exact:true})
+async function chooseCustom(page:Page,start:string,end:string){
+  await root(page).getByRole('button',{name:'Свой период',exact:true}).click()
+  await root(page).getByLabel('С даты').fill(start)
+  await root(page).getByLabel('По дату').fill(end)
+  await root(page).getByRole('button',{name:'Применить',exact:true}).click()
+}
+async function noOverflow(page:Page){
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
+  expect(await root(page).evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+}
+test('analytics empty state, inclusive valid custom range, invalid range keeps prior result and no writes',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await open(page)
+  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+  const before=await data(page)
+  await go(page,'Графики')
+  await expect(page.getByRole('heading',{name:'Графики',exact:true})).toBeVisible()
+  await expect(root(page).getByText('Пока нет данных')).toBeVisible()
+  await expect(root(page).getByRole('region',{name:'Итоги КБЖУ'}).getByRole('region',{name:'Энергия'})).toContainText('Нет записей')
+  await root(page).getByRole('button',{name:'Неделя',exact:true}).click()
+  await expect(root(page).getByText('7 дн.',{exact:true})).toBeVisible()
+  await root(page).getByRole('button',{name:'90 дней',exact:true}).click()
+  await expect(root(page).getByText('90 дн.',{exact:true})).toBeVisible()
+  await chooseCustom(page,'2026-03-02','2026-03-02')
+  await expect(root(page).getByText('1 дн.',{exact:true})).toBeVisible()
+  await chooseCustom(page,'2026-03-05','2026-03-01')
+  await expect(root(page).getByRole('alert')).toContainText('Начало не позже окончания')
+  await expect(root(page).getByText('1 дн.',{exact:true})).toBeVisible()
+  await chooseCustom(page,'2025-01-01','2026-03-15')
+  await expect(root(page).getByRole('alert')).toContainText('366 дней')
+  await expect(root(page).getByText('1 дн.',{exact:true})).toBeVisible()
+  await noOverflow(page)
+  expect(await data(page)).toEqual(before)
+})
+
+test('frozen analytics distinguishes partial, unknown, zero and empty; actual date, previous comparison and macro detail',async({page,context,isMobile},info)=>{
+  if(isMobile)await page.setViewportSize({width:390,height:844})
+  await open(page);await seed(page,fixture)
+  // Raw IndexedDB fixtures bypass Dexie's live query invalidation. A cold
+  // document reads the committed synthetic history (real writes tested below).
+  await page.reload()
+  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+  const before=await data(page)
+  await go(page,'Графики')
+  const view=root(page),summary=view.getByRole('region',{name:'Итоги КБЖУ'})
+  const kcal=summary.getByRole('region',{name:'Энергия',exact:true})
+  await expect(kcal).toContainText('240 ккал + ?')
+  await expect(kcal).toContainText('480 ккал + ?')
+  await expect(kcal).toContainText('Дней с полными записями по факту: 2/31')
+  await summary.getByText('Сравнение с предыдущим периодом',{exact:true}).click()
+  await expect(summary).toContainText('Сейчас: 120 ккал · полных дней: 2')
+  await expect(summary).toContainText('Раньше: 100 ккал · полных дней: 1')
+  await expect(summary).toContainText('Разница: +20 ккал (+20%)')
+  const daily=view.getByRole('region',{name:'Калории по дням',exact:true})
+  await daily.getByText('Данные: Калории по дням',{exact:true}).click()
+  const table=daily.getByRole('table')
+  await expect(table.getByRole('row',{name:/02\.03/})).toContainText('240')
+  await expect(table.getByRole('row',{name:/04\.03/})).toContainText('0')
+  await expect(table.getByRole('row',{name:/05\.03/})).toContainText('Неизвестно')
+  await expect(table.getByRole('row',{name:/06\.03/})).toContainText('Нет записей')
+  await daily.getByText('Данные: Калории по дням',{exact:true}).click()
+  const heatmap=view.getByRole('region',{name:'Фактические калории, ккал',exact:true})
+  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'02.03.2026'})
+  const details=view.getByRole('region',{name:'Подробности выбранного дня'})
+  await expect(details).toContainText('Блюдо с перенесённым фактом')
+  await expect(details).toContainText('По плану: 01.03 · факт: 02.03')
+  await expect(details).toContainText('Факт: 240 ккал')
+  const cell=heatmap.locator('[class*=heatCell]').nth(5)
+  if(isMobile)await cell.tap();else await cell.click()
+  await expect(heatmap.getByRole('combobox',{name:'Дата',exact:true})).toHaveValue('5')
+  await expect(details).toContainText('На эту дату нет событий.')
+  const metric=view.getByRole('group',{name:'Показатель динамики'})
+  await metric.getByRole('button',{name:'Жиры',exact:true}).click()
+  await view.getByRole('button',{name:'Среднее 7 дней',exact:true}).click()
+  await expect(view.getByRole('region',{name:'Жиры · среднее за 7 дней',exact:true})).toBeVisible()
+  const completion=view.getByRole('region',{name:'Выполнение плана'})
+  await expect(completion).toContainText('60% подтверждено')
+  await expect(completion.getByText('Запланировано',{exact:true}).locator('..')).toContainText('5')
+  await expect(completion.getByText('Пропущено',{exact:true}).locator('..')).toContainText('1')
+  const top=view.getByRole('region',{name:'Продукты и блюда'})
+  await expect(top).toContainText('Блюдо: Блюдо с перенесённым фактом')
+  await expect(top).toContainText('Товар: Нулевая вода')
+  await top.getByText('Все съеденные блюда и товары (3)').click()
+  await expect(top.getByText('Блюдо с неизвестной энергией',{exact:true}).locator('..')).toContainText('Неизвестно')
+  const macro=view.getByRole('region',{name:'Соотношение БЖУ'})
+  await expect(macro).toContainText('Доли недоступны')
+  await daily.screenshot({path:info.outputPath('analytics-daily-'+(isMobile?'390':'desktop')+'.png')})
+  await chooseCustom(page,'2026-03-02','2026-03-04')
+  await expect(macro).toContainText('≈ 248 ккал по формуле 4/9/4')
+  await expect(macro.getByRole('region',{name:'Соотношение энергии из макронутриентов'})).toBeVisible()
+  await macro.screenshot({path:info.outputPath('analytics-macro-'+(isMobile?'390':'desktop')+'.png')})
+  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
+  await noOverflow(page)
+  await page.screenshot({path:info.outputPath('analytics-chart-'+(isMobile?'320-200':'desktop')+'.png')})
+  await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
+  await context.setOffline(true)
+  try{
+    await page.reload()
+    await go(page,'Графики')
+    await expect(root(page).getByRole('region',{name:'Итоги КБЖУ'}).getByRole('region',{name:'Энергия',exact:true})).toContainText('240 ккал + ?')
+    expect(await data(page)).toEqual(before)
+  }finally{await context.setOffline(false)}
+})
+
+test('analytics live updates from a real scheduled recipe and keeps skipped intent without inventing actual calories',async({page})=>{
+  await open(page)
+  await go(page,'Графики')
+  await expect(root(page).getByText('Пока нет данных')).toBeVisible()
+  await go(page,'Рецепты')
+  await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+  const recipeEditor=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+  await recipeEditor.getByLabel('Название рецепта').fill('Аналитика живая')
+  await recipeEditor.getByLabel('Порции').fill('1')
+  await chooseIngredient(recipeEditor,'Ингредиент 1','Гречневая крупа сухая')
+  await recipeEditor.getByLabel('Количество 1').fill('100')
+  await recipeEditor.getByRole('button',{name:'Сохранить рецепт'}).click()
+  await expect(recipeEditor).toHaveCount(0)
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});while(await close.count())await close.first().click()}
+  await dismiss()
+  await go(page,'Рацион')
+  await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+  const composer=page.getByRole('dialog',{name:'Новое приготовление',exact:true})
+  await chooseRecipe(composer,'Рецепт','Аналитика живая')
+  await composer.getByRole('button',{name:'Добавить приготовление'}).click()
+  await expect(composer).toHaveCount(0)
+  await dismiss();await go(page,'Графики')
+  const view=root(page)
+  const energy=view.getByRole('region',{name:'Итоги КБЖУ'}).getByRole('region',{name:'Энергия',exact:true})
+  await expect(energy.getByText('Нет записей',{exact:true})).toBeVisible()
+  await expect(energy).toContainText('≈')
+  const completion=view.getByRole('region',{name:'Выполнение плана'})
+  await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('1')
+  await go(page,'Рацион')
+  await page.getByRole('button',{name:'Пропустить',exact:true}).click()
+  await dismiss();await go(page,'Графики')
+  await expect(completion.getByText('Пропущено',{exact:true}).locator('..')).toContainText('1')
+  await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('0')
+  await expect(energy.getByText('Нет записей',{exact:true})).toBeVisible()
+  await expect(energy).toContainText('≈')
+})

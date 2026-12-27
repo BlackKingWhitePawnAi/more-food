@@ -1,0 +1,259 @@
+import {useMemo,useState} from 'react'
+import {useLiveQuery} from 'dexie-react-hooks'
+import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
+import {isLocalDate} from '../../domain/forecast'
+import {NUTRIENT_KEYS,type NutrientKey,type NutrientTotal} from '../../domain/nutrition'
+import {planning} from '../../infrastructure/planning/repository'
+import type {MealPlanRecord} from '../../infrastructure/planning/types'
+import {Badge,Button,Card,Chip} from '../../ui/components'
+import {DistributionChart,HeatmapChart,TrendChart} from '../../ui/NutritionCharts'
+import {RequiredText} from '../../ui/RequiredText'
+import {calendarSpan,fullCalendarDate} from '../planning/calendar'
+import {quantityText,useCurrentLocalDate} from '../planning/common'
+import styles from './Analytics.module.css'
+
+type Period={start:string;end:string}
+type PeriodKind='week'|'month'|'90'|'custom'
+type Bucket=NutritionAnalytics['summary']['actual']
+type Group=NutritionAnalytics['groups']['foods'][number]
+const labels:Record<NutrientKey,{name:string;short:string;unit:string}>={
+  kcal:{name:'Энергия',short:'ккал',unit:'ккал'},
+  proteinG:{name:'Белки',short:'Б',unit:'г'},
+  fatG:{name:'Жиры',short:'Ж',unit:'г'},
+  carbsG:{name:'Углеводы',short:'У',unit:'г'},
+}
+const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1})
+const dateLabel=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',timeZone:'UTC'})
+const periodText=(p:Period)=>dateLabel.format(new Date(p.start+'T00:00:00Z'))+' — '+dateLabel.format(new Date(p.end+'T00:00:00Z'))
+const dateShort=(day:string)=>shortDate.format(new Date(day+'T00:00:00Z'))
+function getPreset(today:string,kind:Exclude<PeriodKind,'custom'>):Period{
+  if(kind==='90')return presetPeriod(today,90)
+  const {start,end}=calendarSpan(today,kind)
+  return {start,end}
+}
+function valueOf(total:NutrientTotal):number|null{
+  return total.status==='unknown'?null:total.known
+}
+function formatTotal(total:NutrientTotal,events:number,key:NutrientKey):string{
+  if(!events)return 'Нет записей'
+  if(total.status==='unknown')return 'Неизвестно'
+  return (total.estimated?'≈ ':'')+number.format(total.known)+' '+labels[key].unit+(total.status==='partial'?' + ?':'')
+}
+function signed(delta:number|null,unit:string){
+  if(delta===null)return 'Недостаточно данных'
+  return (delta>0?'+':'')+number.format(delta)+' '+unit
+}
+function metricChoices(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string){
+  return <div className={styles.choices} role="group" aria-label={label}>
+    {NUTRIENT_KEYS.map(key=><Chip key={key} selected={value===key} onClick={()=>onChange(key)}>{key==='kcal'?'ккал':labels[key].name}</Chip>)}
+  </div>
+}
+function keyPoint(bucket:Bucket,key:NutrientKey){
+  const total=bucket.totals[key]
+  return {value:bucket.events?valueOf(total):null,partial:total.status==='partial',estimated:total.estimated,empty:bucket.events===0}
+}
+function groupItems(groups:readonly Group[],key:NutrientKey){
+  return groups.map(group=>({label:group.label,...keyPoint(group.actual,key)}))
+}
+function Completeness({analytics}:{analytics:NutritionAnalytics}){
+  return <Card className={styles.card} aria-label="Качество данных">
+    <h2>Полнота пищевых данных</h2>
+    <p className={styles.muted}>Средние учитывают только дни с полными данными соответствующего показателя по записанным блюдам. Это не оценка полноты всего дневного рациона. Неполные данные не считаются нулём.</p>
+    <div className={styles.coverageList}>
+    {NUTRIENT_KEYS.map(key=>{
+      const a=analytics.summary.averages.actual[key],p=analytics.summary.averages.planned[key]
+      return <div key={key} className={styles.coverageRow}>
+        <strong>{labels[key].name}</strong>
+        <div><span>Факт</span><small>Полных: {a.completeDays} · неполных: {a.partialDays} · неизвестно: {a.unknownDays} · без записей: {a.emptyDays}</small>
+          <small>Из полных дней среднее: {a.average===null?'—':(a.estimatedCompleteDays?'≈ ':'')+number.format(a.average)+' '+labels[key].unit}{a.estimatedCompleteDays>0?' · приблизительных дней: '+a.estimatedCompleteDays:''}</small></div>
+        <div><span>План</span><small>Полных: {p.completeDays} · неполных: {p.partialDays} · неизвестно: {p.unknownDays} · без записей: {p.emptyDays}</small>
+          <small>Из полных дней среднее: {p.average===null?'—':(p.estimatedCompleteDays?'≈ ':'')+number.format(p.average)+' '+labels[key].unit}{p.estimatedCompleteDays>0?' · приблизительных дней: '+p.estimatedCompleteDays:''}</small></div>
+      </div>
+    })}
+    </div>
+  </Card>
+}
+function Summary({analytics}:{analytics:NutritionAnalytics}){
+  const {summary,previous,comparison}=analytics
+  return <Card className={styles.card} aria-label="Итоги КБЖУ">
+    <div className={styles.heading}><h2>КБЖУ за период</h2><Badge tone="neutral">{summary.dayCount} дн.</Badge></div>
+    <p className={styles.muted}>План: {summary.planned.events} событий употребления · факт: {summary.actual.events}.</p>
+    <p className={styles.muted}>Факт — подтверждённое употребление на фактическую дату. План — все намерения употребления по исходной плановой дате, в том числе позднее пропущенные. Готовка без употребления не входит в КБЖУ.</p>
+    <div className={styles.metrics}>{NUTRIENT_KEYS.map(key=><section className={styles.metric} key={key} aria-label={labels[key].name}>
+      <h3>{labels[key].name}</h3>
+      <span className={styles.metricCaption}>Факт</span><strong className={styles.metricValue}>{formatTotal(summary.actual.totals[key],summary.actual.events,key)}</strong>
+      <span className={styles.metricCaption}>План</span><span>{formatTotal(summary.planned.totals[key],summary.planned.events,key)}</span>
+      <small>Дней с полными записями по факту: {summary.averages.actual[key].completeDays}/{summary.dayCount}</small>
+    </section>)}</div>
+    <details className={styles.details}><summary>Сравнение с предыдущим периодом</summary>
+      <p className={styles.muted}>{periodText(previous)} · та же длительность. Сравнение средних только по дням с полными данными записанных блюд для каждого показателя.</p>
+      <div className={styles.compareList}>{NUTRIENT_KEYS.map(key=>{
+        const cmp=comparison[key],currentEstimated=summary.averages.actual[key].estimatedCompleteDays>0,previousEstimated=previous.averages.actual[key].estimatedCompleteDays>0
+        return <div key={key} className={styles.compareRow}><strong>{labels[key].name}</strong>
+          <span>Сейчас: {cmp.current===null?'—':(currentEstimated?'≈ ':'')+number.format(cmp.current)+' '+labels[key].unit} · полных дней: {cmp.currentCompleteDays}</span>
+          <span>Раньше: {cmp.previous===null?'—':(previousEstimated?'≈ ':'')+number.format(cmp.previous)+' '+labels[key].unit} · полных дней: {cmp.previousCompleteDays}</span>
+          <span>Разница: {cmp.delta!==null&&(currentEstimated||previousEstimated)?'≈ ':''}{signed(cmp.delta,labels[key].unit)}{cmp.percent!==null?' ('+(cmp.percent>0?'+':'')+number.format(cmp.percent)+'%)':''}</span>
+        </div>
+      })}</div>
+    </details>
+  </Card>
+}
+function DayDetails({day,records}:{day:NutritionAnalytics['days'][number];records:readonly MealPlanRecord[]}){
+  const events=records.filter(meal=>meal.date===day.date||meal.status==='cooked'&&(meal.actualDate??meal.date)===day.date)
+  return <section className={styles.dayDetails} aria-label="Подробности выбранного дня">
+    <h3>{fullCalendarDate(day.date)}</h3>
+    <div className={styles.dayTotals}>{NUTRIENT_KEYS.map(key=><div key={key}>
+      <strong>{labels[key].name}</strong><small>Факт: {formatTotal(day.actual.totals[key],day.actual.events,key)}</small>
+      <small>План: {formatTotal(day.planned.totals[key],day.planned.events,key)}</small>
+    </div>)}</div>
+    {events.length===0?<p className={styles.muted}>На эту дату нет событий.</p>:<ul className={styles.events}>{events.map(event=><li key={event.id}>
+      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'План'}</Badge></div>
+      <small>{event.directProduct?'Товар из запасов · '+quantityText(event.directProduct.quantity,event.directProduct.unit):event.eatServings>0?number.format(event.eatServings)+' порц.':'Приготовление без употребления'}{event.slot?' · '+event.slot:''}</small>
+      {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>По плану: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
+    </li>)}</ul>}
+  </section>
+}
+function Completion({analytics}:{analytics:NutritionAnalytics}){
+  const c=analytics.summary.completion,v=analytics.summary.variance
+  return <Card className={styles.card} aria-label="Выполнение плана">
+    <h2>Выполнение плана</h2>
+    <div className={styles.completionMetrics}>
+      <div><span>Запланировано</span><strong>{c.intended}</strong></div>
+      <div><span>Подтверждено</span><strong>{c.confirmed}</strong></div>
+      <div><span>Пропущено</span><strong>{c.skipped}</strong></div>
+      <div><span>Ожидают</span><strong>{c.pending}</strong></div>
+    </div>
+    {c.intended>0&&<><progress className={styles.progress} aria-label="Доля подтверждённых событий" value={c.confirmed} max={c.intended}/><small>{number.format(c.confirmed/c.intended*100)}% подтверждено</small></>}
+    {c.intended===0&&<p className={styles.muted}>Нет запланированных событий в периоде.</p>}
+    <p className={styles.muted}>Считаем события употребления с количеством больше нуля по плановой дате. Подтверждение позже может относиться к плану, хотя факт попадёт в другой период.</p>
+    <details className={styles.details}><summary>Разница план / факт по полным дням</summary>
+      <p className={styles.muted}>Только парные дни с полными данными записанных блюд и по плану, и по факту. Разница = факт − план, не оценка качества питания.</p>
+      <div className={styles.compareList}>{NUTRIENT_KEYS.map(key=><div key={key} className={styles.compareRow}>
+        <strong>{labels[key].name}</strong><span>{v[key].estimated&&v[key].delta!==null?'≈ ':''}{signed(v[key].delta,labels[key].unit)}</span>
+        <small>Сопоставимых дней: {v[key].comparableDays}</small>
+        {v[key].planned!==null&&v[key].actual!==null&&<small>План: {number.format(v[key].planned)} {labels[key].unit} · факт: {number.format(v[key].actual)} {labels[key].unit}</small>}
+      </div>)}</div>
+    </details>
+  </Card>
+}
+function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:NutrientKey}){
+  const ranked=analytics.groups.foods.filter(group=>group.actual.events>0).sort((a,b)=>{
+    const av=valueOf(a.actual.totals[metric]),bv=valueOf(b.actual.totals[metric])
+    return (bv??-1)-(av??-1)||a.label.localeCompare(b.label,'ru')||a.key.localeCompare(b.key)
+  })
+  const known=ranked.filter(group=>valueOf(group.actual.totals[metric])!==null)
+  const top=known.slice(0,8)
+  return <Card className={styles.card} aria-label="Продукты и блюда">
+    <h2>Больше всего по факту</h2>
+    <p className={styles.muted}>Первые 8 блюд или товаров по известному итогу: {labels[metric].name.toLowerCase()}. Неполный итог — лишь известная часть.</p>
+    {top.length>0?<DistributionChart title={'Топ: '+labels[metric].name.toLowerCase()} unit={labels[metric].unit} items={top.map(group=>({label:(group.kind==='product'?'Товар: ':'Блюдо: ')+group.label,...keyPoint(group.actual,metric)}))}/>:<p className={styles.empty}>Нет известных фактических значений показателя.</p>}
+    {ranked.length>0&&<details className={styles.details}><summary>Все съеденные блюда и товары ({ranked.length})</summary>
+      <ul className={styles.events}>{ranked.map(group=><li key={group.key}><strong>{group.label}</strong>
+        <small>{group.kind==='product'?'Товар':'Блюдо'} · событий: {group.actual.events}</small>
+        <span>{formatTotal(group.actual.totals[metric],group.actual.events,metric)}</span>
+      </li>)}</ul>
+    </details>}
+  </Card>
+}
+
+export function Analytics(){
+  const today=useCurrentLocalDate()
+  const initial=getPreset(today,'month')
+  const [period,setPeriod]=useState<PeriodKind>('month')
+  const [custom,setCustom]=useState<Period>(initial),[draft,setDraft]=useState<Period>(initial),[periodError,setPeriodError]=useState('')
+  const [metric,setMetric]=useState<NutrientKey>('proteinG'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
+  const [day,setDay]=useState('')
+  const [trendSelection,setTrendSelection]=useState<{start:string;end:string;metric:NutrientKey;index:number}>()
+  const range=period==='custom'?custom:getPreset(today,period)
+  const result=useLiveQuery(async()=>{try{return {meals:await planning.meals(),error:''}}catch{return {meals:undefined,error:'Не удалось загрузить записи рациона.'}}},[])
+  const calculated=useMemo(()=>{
+    if(!result?.meals)return undefined
+    try{return {value:buildNutritionAnalytics(result.meals,range.start,range.end),error:''}}
+    catch{return {value:undefined,error:'Не удалось рассчитать выбранный период. Проверьте даты.'}}
+  },[result,range.start,range.end])
+  const analytics=calculated?.value
+  const focusedDay=day>=range.start&&day<=range.end?day:range.end
+  const chosen=analytics?.days.find(item=>item.date===focusedDay)
+  const rollingDay=analytics?.days[trendSelection?.start===range.start&&trendSelection.end===range.end&&trendSelection.metric===metric?trendSelection.index:analytics.days.length-1]
+  const noRecords=analytics&&analytics.summary.completion.intended===0&&analytics.summary.actual.events===0&&analytics.summary.planned.events===0
+  function choosePeriod(next:PeriodKind){
+    if(next==='custom'&&period!=='custom'){setDraft(range);setCustom(range)}
+    setPeriod(next);setPeriodError('');setDay('')
+  }
+  function applyCustom(){
+    if(!isLocalDate(draft.start)||!isLocalDate(draft.end)||draft.start>draft.end){setPeriodError('Укажите корректные даты. Начало не позже окончания.');return}
+    try{dateSeries(draft.start,draft.end)}
+    catch{setPeriodError('Выберите период не более '+MAX_ANALYTICS_DAYS+' дней.');return}
+    setCustom({...draft});setPeriodError('');setDay('')
+  }
+  return <section className={styles.screen} aria-label="Графики рациона">
+    <Card className={styles.card}>
+      <h2>Период</h2>
+      <div className={styles.choices} role="group" aria-label="Период графиков">
+        {([{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'90',label:'90 дней'},{id:'custom',label:'Свой период'}] as const).map(p=><Chip key={p.id} selected={period===p.id} onClick={()=>choosePeriod(p.id)}>{p.label}</Chip>)}
+      </div>
+      {period==='custom'&&<form className={styles.periodForm} onSubmit={event=>{event.preventDefault();applyCustom()}} noValidate>
+        <label><RequiredText>С даты</RequiredText><input required type="date" value={draft.start} max={draft.end||undefined} onChange={event=>{setDraft(old=>({...old,start:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></label>
+        <label><RequiredText>По дату</RequiredText><input required type="date" min={draft.start||undefined} value={draft.end} onChange={event=>{setDraft(old=>({...old,end:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></label>
+        {periodError&&<small id="analytics-date-error" className={styles.error} role="alert">{periodError}</small>}
+        <Button icon="check" type="submit" variant="tonal">Применить</Button>
+      </form>}
+      <strong aria-live="polite">{periodText(range)}</strong>
+      <p className={styles.muted}>По сохранённым снимкам рациона. Не пересчитываем историю по текущему каталогу.</p>
+    </Card>
+    {(!result||result.meals&&!calculated)&&<p role="status">Считаем графики…</p>}
+    {(result?.error||calculated?.error)&&<p role="alert" className={styles.error}>{result?.error||calculated?.error}</p>}
+    {analytics&&<>
+      <Summary analytics={analytics}/>
+      {noRecords?<Card className={styles.card}><h2>Пока нет данных</h2><p className={styles.muted}>В выбранном периоде нет планов и подтверждённых событий. Добавьте рацион или выберите другой период. Неизвестное количество не показывается как ноль.</p></Card>:<>
+        <Card className={styles.card} aria-label="Энергия по дням">
+          <h2>Калории · план и факт</h2>
+          <TrendChart title="Калории по дням" unit="ккал" points={analytics.days.map(d=>{
+            const p=keyPoint(d.planned,'kcal'),a=keyPoint(d.actual,'kcal')
+            return {label:dateShort(d.date),planned:p.value,actual:a.value,plannedPartial:p.partial,actualPartial:a.partial,plannedEstimated:p.estimated,actualEstimated:a.estimated,plannedEmpty:p.empty,actualEmpty:a.empty}
+          })}/>
+          <p className={styles.muted}>Дни без записей и неизвестное значение — не нулевые калории. Для точных значений отдельных дат используйте выбор даты или таблицу.</p>
+        </Card>
+        <Card className={styles.card} aria-label="Динамика КБЖУ">
+          <h2>Динамика КБЖУ</h2>
+          {metricChoices(metric,value=>{setMetric(value);setTrendSelection(undefined)},'Показатель динамики')}
+          <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>{setRolling(false);setTrendSelection(undefined)}}>По дням</Chip><Chip selected={rolling} onClick={()=>{setRolling(true);setTrendSelection(undefined)}}>Среднее 7 дней</Chip></div>
+          <TrendChart key={range.start+range.end+metric+String(rolling)} onSelect={index=>setTrendSelection({start:range.start,end:range.end,metric,index})} title={labels[metric].name+(rolling?' · среднее за 7 дней':' · по дням')} unit={labels[metric].unit} mode="lines" points={analytics.days.map(d=>{
+            const p=keyPoint(d.planned,metric),a=keyPoint(d.actual,metric),rp=d.rolling7.planned[metric],ra=d.rolling7.actual[metric]
+            return {label:dateShort(d.date),planned:rolling?rp.average:p.value,actual:rolling?ra.average:a.value,plannedPartial:!rolling&&p.partial,actualPartial:!rolling&&a.partial,plannedEstimated:rolling?rp.estimatedCompleteDays>0:p.estimated,actualEstimated:rolling?ra.estimatedCompleteDays>0:a.estimated,plannedEmpty:rolling?rp.recordedDays===0:p.empty,actualEmpty:rolling?ra.recordedDays===0:a.empty}
+          })}/>
+          {rolling&&<div className={styles.rollCoverage}><p className={styles.muted}>Скользящее среднее по датам с полными записями за последние 7 дней включительно; пропуски не добавляют нули.</p>
+            {rollingDay&&<><strong>{dateShort(rollingDay.date)} · данные для среднего</strong>
+              {(['planned','actual'] as const).map(kind=>{const coverage=rollingDay.rolling7[kind][metric];return <small key={kind}>{kind==='planned'?'План':'Факт'}: полных {coverage.completeDays}/7, неполных {coverage.partialDays}, неизвестно {coverage.unknownDays}, без записей {coverage.emptyDays}</small>})}
+            </>}
+          </div>}
+        </Card>
+        <Card className={styles.card} aria-label="Соотношение БЖУ">
+          <h2>Доли энергии из БЖУ</h2>
+          {analytics.summary.actual.macroEnergy?<><DistributionChart title="Соотношение энергии из макронутриентов" unit="ккал" donut items={[
+            {label:'Белки',value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.proteinPct/100,estimated:true},
+            {label:'Жиры',value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.fatPct/100,estimated:true},
+            {label:'Углеводы',value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.carbsPct/100,estimated:true}
+          ]}/><p className={styles.muted}>≈ {number.format(analytics.summary.actual.macroEnergy.kcal)} ккал по формуле 4/9/4. Это приближение из БЖУ, не измеренные калории и не целевые нормы.</p></>:<p className={styles.empty}>Доли недоступны: нет полного набора белков, жиров и углеводов либо их расчётная энергия равна нулю.</p>}
+        </Card>
+        <Card className={styles.card} aria-label="Календарь питания">
+          <h2>Тепловая карта дней</h2>
+          <HeatmapChart key={range.start+range.end} title="Фактические калории, ккал" days={analytics.days.map(d=>({date:d.date,...keyPoint(d.actual,'kcal')}))} onSelect={setDay}/>
+          {chosen&&result?.meals&&<DayDetails day={chosen} records={result.meals}/>}
+        </Card>
+        <Card className={styles.card} aria-label="Распределение питания">
+          <h2>Распределение за период</h2>
+          {metricChoices(distributionMetric,setDistributionMetric,'Показатель распределения')}
+          <p className={styles.muted}>Известные фактические итоги, не средние и не рекомендуемые нормы.</p>
+          <DistributionChart title="По дням недели" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.weekdays,distributionMetric)}/>
+          <DistributionChart title="По приёмам пищи" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.slots,distributionMetric)}/>
+          <DistributionChart title="По категориям блюд" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.categories,distributionMetric)}/>
+        </Card>
+        <TopFoods analytics={analytics} metric={distributionMetric}/>
+        <Completion analytics={analytics}/>
+        <Completeness analytics={analytics}/>
+      </>}
+    </>}
+  </section>
+}
