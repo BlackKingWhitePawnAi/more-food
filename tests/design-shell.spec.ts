@@ -42,8 +42,13 @@ test('reduced motion and keyboard focus remain accessible',async({page})=>{
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   const first=nav.getByRole('button',{name:'Рацион'})
+  const skip=page.getByRole('link',{name:'Перейти к содержимому'})
+  // Vite's load event may precede React's initial shell commit.
+  // Wait for the real initial controls, without moving keyboard focus.
+  await expect(skip).toBeVisible()
+  await expect(first).toHaveAttribute('aria-current','page')
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('link',{name:'Перейти к содержимому'})).toBeFocused()
+  await expect(skip).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(first).toBeFocused()
   const focus=await first.evaluate(e=>({outline:getComputedStyle(e).outlineWidth,transition:getComputedStyle(e).transitionDuration}))
