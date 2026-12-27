@@ -102,7 +102,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await page.getByRole('button',{name:/^(Корректировать|Коррекция остатка)$/}).click()
   const correction=page.getByRole('button',{name:/^(Подтвердить коррекцию|Сохранить коррекцию остатка)$/})
-  await inspect('stock-correction',page.locator('main'),correction.locator('..'))
+  await inspect('stock-correction',page.getByRole('dialog',{name:'Коррекция остатка'}),correction.locator('..'))
   await page.getByRole('button',{name:'Отмена',exact:true}).click()
   await page.getByRole('button',{name:'Настройки',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Настройки'})
