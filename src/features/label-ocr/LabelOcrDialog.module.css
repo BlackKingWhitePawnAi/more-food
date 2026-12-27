@@ -1,5 +1,5 @@
 .dialog,.form,.step{display:grid;gap:var(--space-4);min-width:0}
-.dialog{padding:0;background:transparent}
+.dialog{padding:0;background:transparent;grid-template-columns:minmax(0,1fr)}
 .header,.stepTitle,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
 .header{justify-content:space-between}.header h3{font-size:1.25rem}.header p,.dialog p{font-size:.875rem;line-height:1.5;color:var(--on-surface-variant)}
 .stepTitle h3{font-size:1rem}

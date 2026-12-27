@@ -74,3 +74,28 @@ for (const width of [320, 360, 393, 430]) {
     }
   })
 }
+
+for (const width of [320, 360]) {
+  test('inline OCR fits '+width+'px at 200% text size', async ({page, isMobile},testInfo) => {
+    test.skip(!isMobile)
+    await page.setViewportSize({width,height:800})
+    await page.goto('./')
+    await page.evaluate(() => {document.documentElement.style.fontSize='200%'})
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    const ocr = page.getByRole('region',{name:'Распознавание этикетки'})
+    await ocr.getByLabel('Текст лицевой стороны').fill('Наименование: Тест\nМасса нетто: 250 г')
+    await ocr.getByRole('button',{name:'Извлечь поля из текста'}).click()
+    await expect(ocr.getByLabel('Название товара')).toHaveValue('Тест')
+    await checkAlignment(ocr)
+    expect(await ocr.evaluate(el => {
+      const outer=el.getBoundingClientRect()
+      return [...el.children].every(child=>{
+        const rect=child.getBoundingClientRect()
+        return rect.left>=outer.left-1 && rect.right<=outer.right+1
+      }) && document.documentElement.scrollWidth<=document.documentElement.clientWidth+1
+    })).toBe(true)
+    await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).scrollIntoViewIfNeeded()
+    await page.screenshot({path:testInfo.outputPath('ocr-200%.png')})
+  })
+}
