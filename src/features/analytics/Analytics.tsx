@@ -27,6 +27,7 @@ const dateLabel=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',yea
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',timeZone:'UTC'})
 const periodText=(p:Period)=>dateLabel.format(new Date(p.start+'T00:00:00Z'))+' — '+dateLabel.format(new Date(p.end+'T00:00:00Z'))
 const dateShort=(day:string)=>shortDate.format(new Date(day+'T00:00:00Z'))
+const chartDate=(day:string,range:Period)=>range.start.slice(0,4)!==range.end.slice(0,4)?day.split('-').reverse().join('.'):dateShort(day)
 function getPreset(today:string,kind:Exclude<PeriodKind,'custom'>):Period{
   if(kind==='90')return presetPeriod(today,90)
   const {start,end}=calendarSpan(today,kind)
@@ -209,9 +210,9 @@ export function Analytics(){
       {noRecords?<Card className={styles.card}><h2>Пока нет данных</h2><p className={styles.muted}>В выбранном периоде нет планов и подтверждённых событий. Добавьте рацион или выберите другой период. Неизвестное количество не показывается как ноль.</p></Card>:<>
         <Card className={styles.card} aria-label="Энергия по дням">
           <h2>Калории · план и факт</h2>
-          <TrendChart title="Калории по дням" unit="ккал" points={analytics.days.map(d=>{
+          <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" points={analytics.days.map(d=>{
             const p=keyPoint(d.planned,'kcal'),a=keyPoint(d.actual,'kcal')
-            return {label:dateShort(d.date),planned:p.value,actual:a.value,plannedPartial:p.partial,actualPartial:a.partial,plannedEstimated:p.estimated,actualEstimated:a.estimated,plannedEmpty:p.empty,actualEmpty:a.empty}
+            return {label:chartDate(d.date,range),planned:p.value,actual:a.value,plannedPartial:p.partial,actualPartial:a.partial,plannedEstimated:p.estimated,actualEstimated:a.estimated,plannedEmpty:p.empty,actualEmpty:a.empty}
           })}/>
           <p className={styles.muted}>Дни без записей и неизвестное значение — не нулевые калории. Для точных значений отдельных дат используйте выбор даты или таблицу.</p>
         </Card>
@@ -221,10 +222,10 @@ export function Analytics(){
           <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>{setRolling(false);setTrendSelection(undefined)}}>По дням</Chip><Chip selected={rolling} onClick={()=>{setRolling(true);setTrendSelection(undefined)}}>Среднее 7 дней</Chip></div>
           <TrendChart key={range.start+range.end+metric+String(rolling)} onSelect={index=>setTrendSelection({start:range.start,end:range.end,metric,index})} title={labels[metric].name+(rolling?' · среднее за 7 дней':' · по дням')} unit={labels[metric].unit} mode="lines" points={analytics.days.map(d=>{
             const p=keyPoint(d.planned,metric),a=keyPoint(d.actual,metric),rp=d.rolling7.planned[metric],ra=d.rolling7.actual[metric]
-            return {label:dateShort(d.date),planned:rolling?rp.average:p.value,actual:rolling?ra.average:a.value,plannedPartial:!rolling&&p.partial,actualPartial:!rolling&&a.partial,plannedEstimated:rolling?rp.estimatedCompleteDays>0:p.estimated,actualEstimated:rolling?ra.estimatedCompleteDays>0:a.estimated,plannedEmpty:rolling?rp.recordedDays===0:p.empty,actualEmpty:rolling?ra.recordedDays===0:a.empty}
+            return {label:chartDate(d.date,range),planned:rolling?rp.average:p.value,actual:rolling?ra.average:a.value,plannedPartial:!rolling&&p.partial,actualPartial:!rolling&&a.partial,plannedEstimated:rolling?rp.estimatedCompleteDays>0:p.estimated,actualEstimated:rolling?ra.estimatedCompleteDays>0:a.estimated,plannedEmpty:rolling?rp.recordedDays===0:p.empty,actualEmpty:rolling?ra.recordedDays===0:a.empty}
           })}/>
           {rolling&&<div className={styles.rollCoverage}><p className={styles.muted}>Скользящее среднее по датам с полными записями за последние 7 дней включительно; пропуски не добавляют нули.</p>
-            {rollingDay&&<><strong>{dateShort(rollingDay.date)} · данные для среднего</strong>
+            {rollingDay&&<><strong>{chartDate(rollingDay.date,range)} · данные для среднего</strong>
               {(['planned','actual'] as const).map(kind=>{const coverage=rollingDay.rolling7[kind][metric];return <small key={kind}>{kind==='planned'?'План':'Факт'}: полных {coverage.completeDays}/7, неполных {coverage.partialDays}, неизвестно {coverage.unknownDays}, без записей {coverage.emptyDays}</small>})}
             </>}
           </div>}
