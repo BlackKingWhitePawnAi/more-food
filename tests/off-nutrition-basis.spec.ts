@@ -44,7 +44,7 @@ async function openScanner(page:Page,body:unknown){
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(normalized)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   expect(network).toBe(0)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const preview=scanner.getByRole('region',{name:'Черновик Open Food Facts'})

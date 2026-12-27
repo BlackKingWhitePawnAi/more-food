@@ -28,9 +28,9 @@ async function openScanner(page:Page) {
 }
 async function localMiss(scanner:Locator, code=gtin) {
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
-  await expect(result).toContainText('Товар не найден в локальном каталоге')
+  await expect(result).toContainText('Товар не найден в каталоге')
   return result
 }
 async function counts(page:Page) {
@@ -102,7 +102,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   expect(requests).toEqual([])
   expect(external).toEqual([])
   await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveValue('')
-  await expect(scanner.getByText(/Только по вашему нажатию/)).toContainText(shownGtin)
+  await expect(scanner.getByText(/По нажатию отправим в Open Food Facts только штрихкод/)).toContainText(shownGtin)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await expect(draft).toContainText('Тестовое пюре')
@@ -153,7 +153,7 @@ test('local match never offers OFF search or overwrites existing data',async({pa
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(gtin)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Мой локальный товар')
   await expect(result).toContainText('Источник: Ручной ввод')

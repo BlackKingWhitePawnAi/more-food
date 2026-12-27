@@ -333,7 +333,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       {provenance.source==='label'&&<p className={styles.note}>Источник карточки: этикетка товара.</p>}
       <Button variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
       <small>Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</small>
-      {lastLabel&&<details><summary>Текст OCR (только для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
+      {lastLabel&&<details><summary>Распознанный текст (для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
       {conflicts.length>0&&<section aria-label="Расхождения с этикеткой" className={styles.sourceNotice}>
         <h4>Расхождения с этикеткой</h4><p>Текущие значения сохранены. Примените значение с этикетки только если вы его проверили.</p>
         {conflicts.map(conflict=><div key={conflict.field} className={styles.conflict}>
@@ -371,20 +371,20 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
         <p>Фото OFF уже выбрано. Фото этикетки не заменит его без вашего решения.</p>
         <div className={styles.actions}><Button variant="tonal" disabled={busy} onClick={()=>{
-          setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Выбрано локальное фото этикетки.')
+          setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Выбрано фото этикетки.')
         }}>Использовать фото этикетки вместо OFF</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote('Сохранён выбор фото Open Food Facts.')}}>Оставить фото OFF</Button></div>
       </section>}
-      <label>Фото этикетки (локально, до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
+      <label>Фото этикетки (до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
         onChange={event=>{
           const chosen=Boolean(event.currentTarget.files?.length)
           setManualPhotoChosen(chosen)
-          if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Локальное фото заменяет выбранное фото Open Food Facts.')}}
+          if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Ваше фото заменит фото Open Food Facts.')}}
         }}/></label>
       {manualPhotoChosen&&<Button variant="secondary" disabled={busy} onClick={()=>{
         const file=formRef.current?.querySelector<HTMLInputElement>('input[name=photo]')
         if(file)file.value=''
         setManualPhotoChosen(false);setPhotoNote('')
-      }}>Убрать выбранный локальный файл</Button>}
+      }}>Убрать выбранное фото</Button>}
       {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>Не сохранять выбранное фото этикетки</span></label>}
       {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>Убрать сохранённое фото</span></label>}
       {unconfirmedNutrition&&<section className={styles.sourceNotice} aria-label="КБЖУ OFF без подтверждённой базы">
@@ -495,7 +495,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   useEffect(() => {
     let stopped = false
     repository.initialize().then(() => { if (!stopped) setReady(true) })
-      .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : 'Не удалось открыть локальную базу.') })
+      .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : 'Не удалось открыть каталог.') })
     return () => { stopped = true }
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
@@ -506,7 +506,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
-    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2><Badge tone="success" icon="offline">Локально</Badge></div><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p></div>
+    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2></div><p className={styles.note}>Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</p></div>
     <div className={styles.toolbarActions}>
       <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</Button>
       <Button icon="add" disabled={!ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'product' })}>Добавить товар</Button>
@@ -527,11 +527,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
       onCreateLabel={gtin=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,startWithLabel:true})}} />}
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
-      <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из локальной базы.</p>
+      <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из каталога.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>Удалить</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>Отмена</Button></div>
     </dialog>}
-    {!ready || !ingredients || !products ? <p role="status">{error ? 'Локальная база недоступна.' : 'Загрузка каталога…'}</p> :
+    {!ready || !ingredients || !products ? <p role="status">{error ? 'Каталог недоступен.' : 'Загрузка каталога…'}</p> :
       <>
         <div className={styles.segmented} role="group" aria-label="Вид каталога">
           <Chip selected={view==='ingredient'} onClick={()=>setView('ingredient')}>Ингредиенты ({visibleIngredients.length})</Chip>

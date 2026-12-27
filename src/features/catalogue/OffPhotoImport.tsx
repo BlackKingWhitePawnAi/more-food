@@ -64,7 +64,7 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
       }
     }catch{
       if(controller.current!==request||request.signal.aborted)return
-      const failure='Не удалось загрузить фото Open Food Facts. Можно сохранить товар без него или выбрать локальное фото.'
+      const failure='Не удалось загрузить фото Open Food Facts. Можно сохранить товар без него или выбрать своё фото.'
       setMessage(failure);notify(failure,'error')
     }finally{
       if(controller.current===request){controller.current=null;setLoading(false)}
@@ -79,8 +79,8 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
   }
   return <section className={styles.panel} aria-label="Фото из Open Food Facts">
     <h4>Фото из Open Food Facts</h4>
-    {!draft.imageUrl?<p>В Open Food Facts нет доступного фото. Можно выбрать локальное фото ниже.</p>:<>
-      <p>Загрузим изображение только по вашему нажатию. Оно останется локальным после сохранения карточки.</p>
+    {!draft.imageUrl?<p>В Open Food Facts нет доступного фото. Можно выбрать своё фото ниже.</p>:<>
+      <p>Фото загрузится по вашему нажатию. Оно сохранится вместе с товаром после подтверждения.</p>
       {!preview&&<div className={styles.actions}>
         <Button variant="tonal" icon="download" disabled={disabled||loading} onClick={()=>void download()}>Загрузить фото OFF</Button>
         {loading&&<Button variant="secondary" onClick={cancelDownload}>Отменить загрузку фото</Button>}
@@ -90,13 +90,13 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
       {preview&&<>
         <LocalPhotoPreview photo={preview} onReady={()=>setImageReady(true)} onInvalid={()=>{
           clearPreview()
-          const failure='Фото не удалось открыть или оно слишком велико. Выберите локальное фото или сохраните товар без фотографии.'
+          const failure='Фото не удалось открыть или оно слишком велико. Выберите своё фото или сохраните товар без фотографии.'
           setMessage(failure);notify(failure,'error')
         }}/>
         <OffPhotoCredit photo={preview}/>
         {selectedPreview?<p role="status">Фото выбрано и будет сохранено вместе с товаром.</p>:
           <p>Это только предпросмотр. Выберите фото, чтобы сохранить его вместе с товаром.</p>}
-        {manualPhotoChosen&&<p>Выбранный локальный файл имеет приоритет. Для использования фото OFF сначала уберите локальный файл.</p>}
+        {manualPhotoChosen&&<p>У вас выбрано своё фото. Чтобы использовать фото OFF, сначала уберите выбранное фото.</p>}
         <div className={styles.actions}>
           {!selectedPreview&&<Button variant="tonal" icon="check" disabled={disabled||manualPhotoChosen||!imageReady} onClick={()=>onSelect({...preview,id:crypto.randomUUID()})}>Использовать фото OFF</Button>}
           <Button variant="secondary" disabled={disabled} onClick={clearPreview}>Не использовать фото OFF</Button>

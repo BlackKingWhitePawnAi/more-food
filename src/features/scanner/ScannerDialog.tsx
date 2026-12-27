@@ -156,7 +156,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       setCandidate({ gtin, ...(product ? { product } : {}) })
       notify(product ? 'Товар найден в каталоге.' : 'Код распознан. Добавьте карточку товара.', product ? 'success' : 'info')
     } catch {
-      if (token === generation.current) reportAsyncError('Не удалось открыть локальный каталог. Повторите попытку или введите товар вручную.')
+      if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
   }
 
@@ -386,7 +386,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault(); close() }}>
     <header className={styles.header}><h2>Сканер товара</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
-    <div className={styles.badges}><Badge icon="offline" tone="success">Локальное сканирование</Badge><Badge tone="info">EAN/UPC · Data Matrix</Badge></div><p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
+    <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
     <Card className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
         ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
@@ -422,18 +422,18 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <Field label="Формат ручного ввода"><select value={mode} onChange={event => { begin(); setMode(event.target.value === 'upce' ? 'upce' : 'gtin') }}>
         <option value="gtin">GTIN / GS1</option><option value="upce">UPC-E (8 цифр)</option>
       </select></Field>
-      <Field label="Штрихкод" hint="GTIN или GS1 с префиксом ]d2 / полем (01)."><input value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManual(event.target.value) }} onKeyDown={event => {
+      <Field label="Штрихкод" hint="Введите штрихкод или код маркировки (GS1)."><input value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManual(event.target.value) }} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (manual.trim()) void submitManual() }
       }} /></Field>
-      <Button icon="search" variant="secondary" disabled={!manual.trim() || busy} onClick={() => void submitManual()}>Найти в каталоге</Button>
+      <Button icon="search" variant="secondary" disabled={!manual.trim() || busy} onClick={() => void submitManual()}>Искать в каталоге</Button>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>
     {busy && <p role="status">Распознавание или поиск…</p>}
-    <p className={styles.hint}>При первом сканировании или после обновления могут потребоваться локальные файлы по сети. Если они ещё не сохранены для офлайн-доступа, введите код вручную.</p>
+    <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, введите код вручную.</p>
     {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card className={styles.result} aria-label="Результат сканирования">
-      <h3>{candidate.product ? 'Товар найден' : 'Товар не найден в локальном каталоге'}</h3>
+      <h3>{candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
       <Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>
       {candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
@@ -444,7 +444,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
       </> : <>
         {onCreate && <Card className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
-          <p className={styles.hint}>Только по вашему нажатию отправим в Open Food Facts проверенный GTIN {displayGTIN(candidate.gtin)} (в формате Open Food Facts). Фото, полный код маркировки и данные каталога не отправляются.</p>
+          <p className={styles.hint}>По нажатию отправим в Open Food Facts только штрихкод {displayGTIN(candidate.gtin)}. Фото, полный код маркировки и данные каталога не отправляются.</p>
           {offLoading ? <>
             <p role="status">Поиск в Open Food Facts…</p>
             <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:'Поиск отменён. Можно продолжить вручную.'})}}>Отменить онлайн-поиск</Button>
