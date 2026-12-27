@@ -19,14 +19,15 @@ export async function presentBarcode(page:Page,code:string){
       ctx.imageSmoothingEnabled=false
       ctx.drawImage(img,(960-img.width*scale)/2,(500-img.height*scale)/2,img.width*scale,img.height*scale)
     }else{
-      if(!/^\d{13}$/.test(digits))throw new Error('Test camera supports EAN-13/UPC-A or named fixture')
+      if(!/^(\d{8}|\d{13})$/.test(digits))throw new Error('Test camera supports EAN-13/UPC-A or named fixture')
       const L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011']
       const G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111']
       const parity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'][Number(digits[0])]!
       let bits='101'
-      for(let i=1;i<=6;i++)bits+=(parity[i-1]==='L'?L:G)[Number(digits[i])]
+      const short=digits.length===8
+      for(let i=short?0:1;i<(short?4:7);i++)bits+=(short||parity[i-1]==='L'?L:G)[Number(digits[i])]
       bits+='01010'
-      for(let i=7;i<=12;i++)bits+=L[Number(digits[i])]!.replace(/[01]/g,bit=>bit==='0'?'1':'0')
+      for(let i=short?4:7;i<digits.length;i++)bits+=L[Number(digits[i])]!.replace(/[01]/g,bit=>bit==='0'?'1':'0')
       bits+='101'
       ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(100+i*8,80,8,340)
     }
