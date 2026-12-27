@@ -147,6 +147,8 @@ for(const width of [320,390]){
     const normal=await metrics()
     expect(normal.rows).toEqual([5])
     for(const b of normal.buttonBounds){expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48);expect(b.lines).toBe(1)}
+    await nav.getByRole('button',{name:'Продукты',exact:true}).click()
+    expect((await metrics()).buttonBounds.every(b=>b.lines===1)).toBe(true)
     await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
     await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
     const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
