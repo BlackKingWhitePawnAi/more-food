@@ -10,6 +10,7 @@ import { recipes, type RecipeRepository } from '../../infrastructure/recipes/rep
 import { isPackageUnit, previewCatalogueItem, resolveCatalogueRecipe } from '../../infrastructure/recipes/resolve'
 import type { StoredRecipe } from '../../infrastructure/recipes/types'
 import styles from './Recipes.module.css'
+import { RecipeImport } from './RecipeImport'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -140,19 +141,20 @@ function RecipeRow({ row, index, ingredients, products, savedRows, refresh, chan
 
 interface RecipeFormProps {
   initial?: StoredRecipe
+  imported?: RecipeDraft
   ingredients: Ingredient[]
   products: Product[]
   repository: RecipeRepository
   onFinish: () => void
 }
 
-function RecipeForm({ initial, ingredients, products, repository, onFinish }: RecipeFormProps) {
-  const [id] = useState(() => initial?.id ?? crypto.randomUUID())
-  const [title, setTitle] = useState(initial?.title ?? '')
-  const [servings, setServings] = useState(String(initial?.servings ?? 1))
-  const [instructions, setInstructions] = useState(initial?.instructions ?? '')
+function RecipeForm({ initial, imported, ingredients, products, repository, onFinish }: RecipeFormProps) {
+  const [id] = useState(() => initial?.id ?? imported?.id ?? crypto.randomUUID())
+  const [title, setTitle] = useState(initial?.title ?? imported?.title ?? '')
+  const [servings, setServings] = useState(String(initial?.servings ?? imported?.servings ?? 1))
+  const [instructions, setInstructions] = useState(initial?.instructions ?? imported?.instructions ?? '')
   const [cookedYield, setCookedYield] = useState(initial?.cookedYield ? String(initial.cookedYield.milli / 1000) : '')
-  const [rows, setRows] = useState(() => initial?.items.map(itemDraft) ?? [newItem()])
+  const [rows, setRows] = useState(() => initial?.items.map(itemDraft) ?? imported?.items.map(row => ({ ...row })) ?? [newItem()])
   const [refreshIds, setRefreshIds] = useState<string[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -245,7 +247,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove }: {
   </article>
 }
 
-type FormState = { kind: 'new' } | { kind: 'edit'; initial: StoredRecipe } | null
+type FormState = { kind: 'new'; imported?: RecipeDraft } | { kind: 'import' } | { kind: 'edit'; initial: StoredRecipe } | null
 
 export function Recipes({ repository = recipes, catalogueRepository = catalogue }: {
   repository?: RecipeRepository
@@ -263,11 +265,24 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   }, [catalogueRepository])
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><div><h2>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
-      {!form && <button type="button" className={styles.primary} disabled={!ingredients || !products || !saved} onClick={() => setForm({ kind: 'new' })}>Добавить рецепт</button>}
+      {!form && <div className={styles.actions}>
+        <button type="button" className={styles.secondary} disabled={!ingredients || !products || !saved} onClick={() => setForm({ kind: 'import' })}>Импорт из текста</button>
+        <button type="button" className={styles.primary} disabled={!ingredients || !products || !saved} onClick={() => setForm({ kind: 'new' })}>Добавить рецепт</button>
+      </div>}
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {!ingredients || !products || !saved ? <p role="status">Загрузка рецептов и каталога…</p> : (
-      form ? <RecipeForm key={form.kind === 'edit' ? form.initial.id : 'new'} initial={form.kind === 'edit' ? form.initial : undefined}
+      form?.kind === 'import' ? <RecipeImport ingredients={ingredients} products={products}
+        onCancel={() => setForm(null)} onAccept={recipe => {
+          // The parser IDs identify text fragments only. New persisted recipe
+          // rows get globally unique IDs to avoid conflicts with another import.
+          setForm({ kind: 'new', imported: {
+            id: recipe.id, title: recipe.title, servings: recipe.servings, instructions: recipe.instructions,
+            items: recipe.items.map(item => ({ ...itemDraft(item), id: crypto.randomUUID() })),
+          } })
+        }} />
+      : form ? <RecipeForm key={form.kind === 'edit' ? form.initial.id : form.imported?.id ?? 'new'}
+        initial={form.kind === 'edit' ? form.initial : undefined} imported={form.kind === 'new' ? form.imported : undefined}
         repository={repository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} />
       : saved.length ? <div className={styles.cards}>{saved.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
