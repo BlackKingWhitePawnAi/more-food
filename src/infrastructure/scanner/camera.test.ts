@@ -1,0 +1,62 @@
+import { describe, expect, it, vi } from 'vitest'
+import { listCameras, preferredRearCamera, rearMainRank, requestOneX } from './camera'
+
+const choices = [
+  {deviceId:'ultra',label:'Back Ultra Wide Camera'},
+  {deviceId:'main',label:'Back Wide Angle Camera'},
+  {deviceId:'tele',label:'Back Telephoto Camera'},
+  {deviceId:'front',label:'Front Camera'},
+]
+
+describe('camera preference',()=>{
+  it('prefers one unambiguous labelled main rear device rather than ultrawide',()=>{
+    expect(preferredRearCamera(choices,'ultra',choices[0]!.label)).toBe('main')
+    expect(preferredRearCamera(choices,'main',choices[1]!.label)).toBeUndefined()
+    expect(preferredRearCamera([...choices,{deviceId:'main2',label:'Rear Main Camera'}],'ultra','')).toBe('main2')
+    expect(rearMainRank('Задняя основная камера')).toBe(2)
+    expect(rearMainRank('Rear Standard 1x Camera')).toBe(2)
+    expect(rearMainRank('Rear camera 1.0x')).toBe(2)
+    expect(rearMainRank('Rear main 1,0х')).toBe(2)
+    expect(rearMainRank('Rear standard 1×')).toBe(2)
+    for(const label of ['Rear 0.5x Wide Camera','Rear 0.6x Wide Camera','Rear 0,7х Wide Camera','Rear Wide 0.7×','Rear 2x Wide Camera','Rear Wide 3×','Rear Fisheye Camera','Rear Fish-eye Wide Camera','Задняя сверх-широкоугольная камера','Back Ultra-Wide Camera','Back macro camera','Rear Telephoto Camera','Front Main Camera','Back Triple Camera','Back Dual Wide Camera','Задняя сверхширокоугольная камера','Camera 0 facing back']) {
+      expect(rearMainRank(label)).toBe(0)
+    }
+  })
+  it('does not guess from generic labels, order, duplicate rankings or already selected device',()=>{
+    expect(preferredRearCamera([{deviceId:'0',label:'Camera 0 facing back'},{deviceId:'1',label:'Camera 1 facing back'}],'0','')).toBeUndefined()
+    expect(preferredRearCamera([...choices,{deviceId:'duplicate',label:'Rear Wide Camera'}],'ultra','')).toBeUndefined()
+    expect(preferredRearCamera(choices,'',choices[1]!.label)).toBeUndefined()
+    expect(preferredRearCamera(choices,'main','')).toBeUndefined()
+  })
+  it('enumerates only distinct available video inputs and tolerates failure',async()=>{
+    const media = {enumerateDevices:vi.fn().mockResolvedValue([
+      {kind:'audioinput',deviceId:'mic',label:'Mic'},
+      {kind:'videoinput',deviceId:'',label:''},
+      {kind:'videoinput',...choices[0]},
+      {kind:'videoinput',...choices[0]},
+      {kind:'videoinput',...choices[1]},
+    ])}
+    expect(await listCameras(media as unknown as MediaDevices)).toEqual(choices.slice(0,2))
+    media.enumerateDevices.mockRejectedValue(new Error('denied'))
+    expect(await listCameras(media as unknown as MediaDevices)).toEqual([])
+  })
+  it('requests 1x only inside reported zoom range; unsupported or denied zoom is harmless',async()=>{
+    const applyConstraints=vi.fn().mockResolvedValue(undefined)
+    const track={getCapabilities:vi.fn().mockReturnValue({zoom:{min:0.5,max:4}}),getSettings:vi.fn().mockReturnValue({zoom:0.5}),applyConstraints}
+    await requestOneX(track as unknown as MediaStreamTrack)
+    expect(applyConstraints).toHaveBeenCalledWith({advanced:[{zoom:1}]})
+    applyConstraints.mockClear()
+    track.getSettings.mockReturnValue({zoom:1})
+    await requestOneX(track as unknown as MediaStreamTrack)
+    expect(applyConstraints).not.toHaveBeenCalled()
+    track.getSettings.mockReturnValue({zoom:0.5})
+    for(const caps of [{},{zoom:{min:2,max:4}},{zoom:{min:0.1,max:0.9}}]) {
+      track.getCapabilities.mockReturnValue(caps)
+      await requestOneX(track as unknown as MediaStreamTrack)
+    }
+    expect(applyConstraints).not.toHaveBeenCalled()
+    track.getCapabilities.mockReturnValue({zoom:{min:0.5,max:4}})
+    applyConstraints.mockRejectedValue(new Error('unsupported'))
+    await expect(requestOneX(track as unknown as MediaStreamTrack)).resolves.toBeUndefined()
+  })
+})
