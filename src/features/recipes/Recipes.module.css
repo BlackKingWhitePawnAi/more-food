@@ -45,3 +45,5 @@ button:disabled { opacity: .6; }
 
 .productDialog { width: calc(100% - 1.5rem); max-width: 640px; max-height: 90dvh; overflow-y: auto; padding: 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
 .productDialog::backdrop { background: rgb(35 49 41 / 52%); }
+.form :is(input,select)[aria-invalid=true] { border-color: #922e27; }
+.savedNotice { padding: .75rem 1rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); color: var(--accent); overflow-wrap: anywhere; }
