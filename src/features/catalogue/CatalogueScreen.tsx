@@ -17,7 +17,7 @@ import { ingredientOptions } from './ingredientOptions'
 import { ingredientCopyDraft, type IngredientCopyDraft } from './ingredientCopyDraft'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
-import { initialProductState, mergeLabel, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
+import { initialProductState, mergeLabel, applyUnconfirmedOffNutrition, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
@@ -174,6 +174,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [conflicts,setConflicts]=useState<LabelConflict[]>([])
   const [unitChosen,setUnitChosen]=useState(Boolean(initial?.packageQty||initialLabel||initialOffDraft?.packageQty))
   const [basisChosen,setBasisChosen]=useState(Boolean(initial?.nutrition||initialLabel?.nutrition||initialOffDraft?.nutrition))
+  const [offBasis,setOffBasis]=useState<Nutrition['basis']>()
+  const [unconfirmedDismissed,setUnconfirmedDismissed]=useState(false)
   const [error,setError]=useState('')
   const [validationError,setValidationError]=useState('')
   const [gtinConfirmed,setGtinConfirmed]=useState(false)
@@ -232,6 +234,27 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       else {setLabelPhoto(label.primaryPhoto);setPhotoNote('')}
     }
     if(mode==='loose')setPhotoNote(previous=>[previous,'Режим покупки на развес сохранён; фасовка этикетки не применена.'].filter(Boolean).join(' '))
+  }
+  const unconfirmedNutrition=!unconfirmedDismissed?initialOffDraft?.unconfirmedNutrition:undefined
+  const hasNutrition=productNutrientKeys.some(key=>values[key].trim())
+  const needsBasisReplacement=Boolean(offBasis&&hasNutrition&&values.basis!==offBasis)
+  function applyOffNutrition(replace=false){
+    if(!unconfirmedNutrition||!offBasis)return
+    const next=applyUnconfirmedOffNutrition(draftState,unconfirmedNutrition,offBasis,replace)
+    if(!next)return
+    setDraftState(next);setBasisChosen(true);setUnconfirmedDismissed(true);setGtinConfirmed(false)
+    // Existing OCR suggestions for unchanged values remain available. A
+    // deliberate whole-set or basis replacement supersedes stale nutrition
+    // comparisons, while any unrelated name/brand/package conflict survives.
+    const basisChanged=values.basis!==next.values.basis
+    setConflicts(old=>old.flatMap(item=>{
+      const nutrient=productNutrientKeys.some(key=>key===item.field)
+      if(item.field!=='basis'&&!nutrient)return [item]
+      if(replace||basisChanged)return []
+      if(item.field==='basis'&&lastLabel)return mergeLabel(next,lastLabel,mode,unitChosen,true).conflicts.filter(conflict=>conflict.field==='basis')
+      return [item]
+    }))
+    setValidationError('')
   }
   function applyConflict(conflict:LabelConflict){
     setDraftState(old=>conflict.apply(old))
@@ -305,7 +328,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
       {initialOffDraft&&<div className={styles.sourceNotice}><p>Сведения из Open Food Facts требуют проверки по упаковке. Укажите ингредиент и проверьте фасовку перед сохранением.</p>
         {initialOffDraft.missing.length>0&&<p>Не найдено: {initialOffDraft.missing.join(', ')}.</p>}
-        {initialOffDraft.ambiguous.length>0&&<p>Требует уточнения: {initialOffDraft.ambiguous.join(', ')}.</p>}
+        {initialOffDraft.ambiguous.length>0&&<p>Требует уточнения по исходному ответу: {initialOffDraft.ambiguous.join(', ')}.</p>}
       </div>}
       {provenance.source==='label'&&<p className={styles.note}>Источник карточки: этикетка товара.</p>}
       <Button variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
@@ -364,6 +387,22 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       }}>Убрать выбранный локальный файл</Button>}
       {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>Не сохранять выбранное фото этикетки</span></label>}
       {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>Убрать сохранённое фото</span></label>}
+      {unconfirmedNutrition&&<section className={styles.sourceNotice} aria-label="КБЖУ OFF без подтверждённой базы">
+        <h4>КБЖУ · база не подтверждена</h4>
+        <p>Open Food Facts вернул числа без надёжной базы. Сверьте их с этикеткой и выберите, на 100 г или 100 мл они указаны. Пока вы не подтвердите перенос, эти числа не попадут в КБЖУ товара.</p>
+        <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{unconfirmedNutrition[key]===null?'Неизвестно':unconfirmedNutrition[key].toLocaleString('ru-RU')}</dd></div>)}</dl>
+        <div className={styles.actions} role="group" aria-label="Подтверждённая база OFF">
+          <Chip selected={offBasis==='per100g'} onClick={()=>setOffBasis('per100g')}>На 100 г</Chip>
+          <Chip selected={offBasis==='per100ml'} onClick={()=>setOffBasis('per100ml')}>На 100 мл</Chip>
+        </div>
+        {needsBasisReplacement?<p>Текущие КБЖУ используют другую базу ({values.basis==='per100g'?'100 г':'100 мл'}). Смешивать их нельзя. Можно оставить текущие значения или явно заменить весь набор; неизвестные числа останутся пустыми.</p>:
+          <p>Уже заполненные значения останутся без изменения; перенесём только известные числа в пустые поля.</p>}
+        <div className={styles.actions}>
+          {needsBasisReplacement?<Button variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>Подтвердить базу и заменить КБЖУ</Button>:
+            <Button variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>Подтвердить базу и перенести КБЖУ OFF</Button>}
+          <Button variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>Не переносить КБЖУ OFF</Button>
+        </div>
+      </section>}
       <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
         <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} value={values.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
         <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" value={values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>

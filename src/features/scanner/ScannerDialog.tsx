@@ -32,13 +32,17 @@ const unitLabels = { g: 'г', ml: 'мл', pcs: 'шт.' } as const
 
 const sourceLabels: Record<Provenance['source'],string> = {seed:'Справочные данные',manual:'Ручной ввод',label:'Этикетка',off:'Open Food Facts'}
 
-function NutritionPreview({nutrition}: {nutrition?: Nutrition}) {
-  if (!nutrition) return <p className={styles.hint}>КБЖУ не указаны.</p>
+function NutritionPreview({nutrition,unconfirmedNutrition}: {nutrition?: Nutrition;unconfirmedNutrition?:OffDraft['unconfirmedNutrition']}) {
+  const candidate=nutrition??unconfirmedNutrition
+  if(!candidate)return <p className={styles.hint}>КБЖУ не указаны.</p>
   const values = [
-    ['Ккал',nutrition.kcal],['Белки, г',nutrition.proteinG],['Жиры, г',nutrition.fatG],['Углеводы, г',nutrition.carbsG],
+    ['Ккал',candidate.kcal],['Белки, г',candidate.proteinG],['Жиры, г',candidate.fatG],['Углеводы, г',candidate.carbsG],
   ] as const
   return <div className={styles.nutrition}>
-    <p>КБЖУ на {nutrition.basis === 'per100g' ? '100 г' : '100 мл'}</p>
+    {nutrition?<p>КБЖУ на {nutrition.basis === 'per100g' ? '100 г' : '100 мл'}</p>:<>
+      <p><strong>КБЖУ · база не подтверждена</strong></p>
+      <p className={styles.hint}>Числа найдены, но неизвестно, на 100 г или 100 мл они рассчитаны. Подтвердите базу по этикетке в карточке товара; автоматически значения не будут перенесены.</p>
+    </>}
     <dl>{values.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value === null ? 'Нет данных' : value.toLocaleString('ru-RU')}</dd></div>)}</dl>
   </div>
 }
@@ -454,7 +458,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             <strong>{offResult.draft.name ?? 'Название не указано'}</strong>
             <p>Бренд: {offResult.draft.brand ?? 'не указан'}</p>
             <p>Масса / объём: {offResult.draft.packageQty !== undefined && offResult.draft.packageUnit ? `${offResult.draft.packageQty/1000} ${unitLabels[offResult.draft.packageUnit]}` : 'не указаны'}</p>
-            <NutritionPreview nutrition={offResult.draft.nutrition} />
+            <NutritionPreview nutrition={offResult.draft.nutrition} unconfirmedNutrition={offResult.draft.unconfirmedNutrition} />
             <p className={styles.detailText}>Состав: {offResult.draft.composition ?? 'не указан'}</p>
             <SourcePreview provenance={offResult.draft.provenance} />
             {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>Не заполнено</strong><ul>{offResult.draft.missing.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
