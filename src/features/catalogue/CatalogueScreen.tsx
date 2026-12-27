@@ -13,6 +13,7 @@ import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { ingredientOptions } from './ingredientOptions'
+import { ingredientCopyDraft, type IngredientCopyDraft } from './ingredientCopyDraft'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
 import { initialProductState, mergeLabel, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
@@ -88,9 +89,12 @@ function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutriti
 function UnitOptions() {
   return <>{Object.entries(unitLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}</>
 }
-function IngredientForm({ initial, save, cancel }: {
-  initial?: Ingredient; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
+function IngredientForm({ initial, copy, save, cancel }: {
+  initial?: Ingredient; copy?: IngredientCopyDraft; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
 }) {
+  const defaults = initial ?? copy
+  const nameInput = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
   const [error, setError] = useState('')
   const [validationError,setValidationError]=useState('')
   const validationId=useId()
@@ -107,7 +111,7 @@ function IngredientForm({ initial, save, cancel }: {
     setBusy(true)
     try {
       const data = new FormData(event.currentTarget)
-      const nutrition = nutritionFromForm(data)
+      const nutrition = nutritionFromForm(data) ?? (copy?.defaultNutrition ? { ...defaultNutrition, basis: value(data, 'basis') === 'per100ml' ? 'per100ml' : 'per100g' } : undefined)
       const density = numeric(data, 'density')
       const weight = numeric(data, 'weight')
       const category = value(data, 'category')
@@ -115,11 +119,11 @@ function IngredientForm({ initial, save, cancel }: {
         id: initial?.id ?? crypto.randomUUID(), name: value(data, 'name'),
         aliases: value(data, 'aliases').split(',').map(alias => alias.trim()).filter(Boolean),
         baseUnit: initial?.baseUnit ?? value(data, 'unit') as BaseUnit,
-        source: initial?.source ?? 'manual',
-        ...(initial?.sourceId ? { sourceId: initial.sourceId } : {}),
-        ...(initial?.sourceUrl ? { sourceUrl: initial.sourceUrl } : {}),
-        ...(initial?.retrievedAt ? { retrievedAt: initial.retrievedAt } : {}),
-        ...(initial?.license ? { license: initial.license } : {}),
+        source: defaults?.source ?? 'manual',
+        ...(defaults?.sourceId ? { sourceId: defaults.sourceId } : {}),
+        ...(defaults?.sourceUrl ? { sourceUrl: defaults.sourceUrl } : {}),
+        ...(defaults?.retrievedAt ? { retrievedAt: defaults.retrievedAt } : {}),
+        ...(defaults?.license ? { license: defaults.license } : {}),
         ...(category ? { category } : {}),
         ...(density !== undefined ? { densityGPerMl: density } : {}),
         ...(weight !== undefined ? { pieceWeightG: weight } : {}),
@@ -130,16 +134,17 @@ function IngredientForm({ initial, save, cancel }: {
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>{removeFieldError(event.currentTarget);setValidationError('')}}>
-    <h3>{initial ? 'Редактировать ингредиент' : 'Новый ингредиент'}</h3>
-    <label>Название <input name="name" required defaultValue={initial?.name ?? ''} /></label>
-    <label>Синонимы через запятую <input name="aliases" defaultValue={initial?.aliases.join(', ') ?? ''} /></label>
+    <h3>{initial ? 'Редактировать ингредиент' : copy ? 'Копия ингредиента' : 'Новый ингредиент'}</h3>
+    {copy && <p className={styles.note}>Сохранится новый независимый ингредиент. Синонимы и связи с товарами не копируются; при необходимости добавьте свои синонимы. Исходный справочный источник сохраняется, но ваши изменения им не проверены.</p>}
+    <label>Название <input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></label>
+    <label>Синонимы через запятую <input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></label>
     <div className={styles.grid}>
-      <label>Категория <input name="category" defaultValue={initial?.category ?? ''} /></label>
-      <label>Базовая единица <select name="unit" disabled={Boolean(initial)} defaultValue={initial?.baseUnit ?? 'g'}><UnitOptions /></select></label>
-      <label>Плотность, г/мл (необязательно) <input name="density" type="number" step="any" min="0" defaultValue={initial?.densityGPerMl ?? ''} /></label>
-      <label>Вес съедобной части штуки, г <input name="weight" type="number" step="any" min="0" defaultValue={initial?.pieceWeightG ?? ''} /></label>
+      <label>Категория <input name="category" defaultValue={defaults?.category ?? ''} /></label>
+      <label>Базовая единица <select name="unit" disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></label>
+      <label>Плотность, г/мл (необязательно) <input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></label>
+      <label>Вес съедобной части штуки, г <input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></label>
     </div>
-    <NutritionFields nutrition={initial?.defaultNutrition ?? defaultNutrition} />
+    <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
     {validationError&&<p id={validationId} role="alert" className={styles.error}>{validationError}</p>}
     {error && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
@@ -408,7 +413,7 @@ function NutritionBadge({nutrition}:{nutrition?:Nutrition}) {
   return <Badge tone={count===4?'success':'info'}>{count===4?'КБЖУ: 4/4':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
 }
 
-type FormState = { kind: 'ingredient'; initial?: Ingredient } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean } | null
+type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
@@ -425,6 +430,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [removeError,setRemoveError]=useState('')
   const confirm=useRef<HTMLDialogElement>(null)
   const deleteTrigger=useRef<HTMLButtonElement|null>(null)
+  const copyTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
   const notify=useNotify()
   useEffect(()=>{
@@ -467,7 +473,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     </div>
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
-    {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? 'new'} {...(form.initial ? { initial: form.initial } : {})} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setQuery(''); setForm(null);notify('Ингредиент сохранён.') }} cancel={() => setForm(null)} />}
+    {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} initial={form.initial} copy={form.copy} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setQuery(''); setForm(null);notify('Ингредиент сохранён.') }} cancel={() => { setForm(null); if(form.copy) requestAnimationFrame(()=>copyTrigger.current?.focus()) }} />}
     {form?.kind === 'product' && <ProductForm key={form.initial?.id??'new-product'} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
@@ -495,7 +501,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list}>{visibleIngredients.map(item => <li key={item.id}>
           <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div>
           <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/></div></div>
-          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
+          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{copyTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
         </li>)}</ul>
         </> : <>
         <h3>Товары</h3>
