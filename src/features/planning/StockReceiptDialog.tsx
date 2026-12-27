@@ -3,7 +3,6 @@ import {useLiveQuery} from 'dexie-react-hooks'
 import {catalogue} from '../../infrastructure/catalogue/repository'
 import {planning} from '../../infrastructure/planning/repository'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
-import type {StockLotRecord} from '../../infrastructure/planning/types'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
@@ -20,7 +19,7 @@ type FocusRef={readonly current:HTMLElement|null}
 interface Props {
   initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
   fixedProduct?:boolean;allowKindChange?:boolean;hintQuantity?:number;
-  returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lot:StockLotRecord)=>void
+  returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
   const today=useCurrentLocalDate(),a=useAction(),notify=useNotify()
@@ -57,17 +56,17 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
       catch(error){a.fail(error instanceof Error?error.message:'Проверьте количество.',form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined}
-        if(kind==='purchase')await planning.purchase(receipt);else await planning.addExistingStock(receipt)
-        const lot=(await planning.stock()).find(l=>l.id==='purchase:'+key)
-        if(!lot)throw new Error('Запись запаса не найдена.')
-        onSaved(lot)
+        // The receipt transaction returns the actual committed lot ID.
+        // Never report a failed save merely because a subsequent read fails.
+        const lotId=kind==='purchase'?await planning.purchase(receipt):await planning.addExistingStock(receipt)
+        onSaved(lotId)
       },kind==='purchase'?'Покупка внесена в фактические остатки.':'Запас дома добавлен.',message=>{
         const field=/срок/i.test(message)?'expires':/дат|будущ/i.test(message)?'purchased':/количество/i.test(message)?'quantity':undefined
         const target=field?form.elements.namedItem(field):undefined
         if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
       })
     }}>
-      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip selected={kind==='purchase'} onClick={()=>{if(kind!=='purchase'){setKind('purchase');setQty(onePurchaseUnit(product,ingredient))}}}>Покупка</Chip><Chip selected={kind==='home'} onClick={()=>{if(kind!=='home'){setKind('home');setQty('')}}}>Запас дома</Chip></div>}
+      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip disabled={a.busy} selected={kind==='purchase'} onClick={()=>{if(kind!=='purchase'){setKind('purchase');setQty(onePurchaseUnit(product,ingredient))}}}>Покупка</Chip><Chip disabled={a.busy} selected={kind==='home'} onClick={()=>{if(kind!=='home'){setKind('home');setQty('')}}}>Запас дома</Chip></div>}
       <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
       {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
       <div className={styles.grid}><label><RequiredText>{kind==='home'?'Фактическое количество'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText><input name="quantity" required inputMode="decimal" value={quantityValue} onChange={e=>setQty(e.target.value)} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/></label>

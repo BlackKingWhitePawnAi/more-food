@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
+import {holdIngredientWrite} from './idb-write-lock'
 async function data(page:Page){
  return page.evaluate(()=>new Promise<Record<'ingredients'|'products'|'recipes'|'mealPlans'|'cookedBatches'|'stockLots'|'stockOperations',Record<string,unknown>[]>>((resolve,reject)=>{
   const request=indexedDB.open('more-food');request.onerror=()=>reject(request.error)
@@ -119,7 +120,16 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(product).toHaveCount(0)
  await receipt.getByLabel(/^Фактическое количество/).fill('100')
- await receipt.getByRole('button',{name:'Подтвердить запас дома'}).click()
+ // The real receipt transaction shares the ingredients table. While it is
+ // waiting for that write lock, changing kind or submitting again is unsafe.
+ const release=await holdIngredientWrite(page)
+ try{
+  const confirm=receipt.getByRole('button',{name:'Подтвердить запас дома'})
+  await confirm.click()
+  await expect(receipt.getByRole('button',{name:'Запас дома',exact:true})).toBeDisabled()
+  await expect(receipt.getByRole('button',{name:'Покупка',exact:true})).toBeDisabled()
+  await expect(confirm).toBeDisabled()
+ }finally{await release()}
  await expect(receipt).toHaveCount(0)
  await expect(eating.getByRole('combobox',{name:'Партия товара',exact:true})).toHaveValue(/Готовый продукт/)
  await expect(eating.getByLabel('Количество товара, г')).toHaveValue('')

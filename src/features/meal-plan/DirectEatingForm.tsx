@@ -63,11 +63,11 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       <label>Приём пищи (необязательно)<input value={slot} onChange={event=>setSlot(event.target.value)}/></label>
     </div>
     <Button icon="add" type="submit" disabled={busy||loading}>Добавить употребление товара</Button>
-  </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lot=>{
+  </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lotId=>{
     setCreate(false)
     void (async()=>{try{
-      const eligible=(await planning.directStock(date)).find(option=>option.lot.id===lot.id)
-      if(eligible){clearLotError();setLotId(lot.id);setAmount('')}
+      const eligible=(await planning.directStock(date)).find(option=>option.lot.id===lotId)
+      if(eligible){clearLotError();setLotId(lotId);setAmount('')}
       else notify('Запас добавлен, но на выбранную дату эта партия недоступна.','info')
     }catch{notify('Запас добавлен. Выберите доступную партию.','info')}})()
   }}/>}</>
