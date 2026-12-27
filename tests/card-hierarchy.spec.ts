@@ -29,6 +29,14 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await page.getByRole('button',{name:'Добавить рецепт'}).click()
   const recipe=page.getByRole('heading',{name:'Новый рецепт'}).locator('..')
   await page.getByRole('textbox',{name:'Название рецепта',exact:true}).fill('Блюдо и вложенные карточки')
+  const selector=page.getByRole('combobox',{name:'Ингредиент 1',exact:true})
+  await selector.click()
+  const menu=page.getByRole('listbox',{name:'Ингредиент 1',exact:true}).locator('..')
+  await expect(menu).toBeVisible()
+  // The searchable menu is no longer an inline nested card; it really
+  // overlays adjacent controls and must retain its own elevation.
+  const overlay=await menu.evaluate(el=>({shadow:getComputedStyle(el).boxShadow,position:getComputedStyle(el).position}))
+  expect(overlay.shadow).not.toBe('none');expect(overlay.position).toBe('fixed')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('200')
   await raised(recipe)
