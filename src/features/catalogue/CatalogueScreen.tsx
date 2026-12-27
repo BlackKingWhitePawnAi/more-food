@@ -241,7 +241,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     setConflicts(old=>[...old.filter(item=>!comparisonChanged(item.field,draftState.values,result.state.values)),...result.conflicts])
     if(result.state.sources.package==='off')setUnitChosen(true)
     if(result.state.sources.basis==='off')setBasisChosen(true)
-    setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setError('');setValidationError('')
+    setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setValidationError('');if(formRef.current)clearFieldError(formRef.current)
   }
   const unconfirmedNutrition=!unconfirmedDismissed?offDraft?.unconfirmedNutrition:undefined
   const hasNutrition=productNutrientKeys.some(key=>values[key].trim())
@@ -374,7 +374,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin}
           aria-describedby={offGtinMismatch?gtinWarningId:undefined} onChange={event=>update('gtin',event.target.value)} /></label>
         {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy}
-          onApply={acceptOffDraft} onInvalidBarcode={()=>formRef.current?.querySelector<HTMLInputElement>('input[name=gtin]')?.focus()} />}
+          onApply={acceptOffDraft} onInvalidBarcode={()=>{const form=formRef.current;const field=form?.querySelector<HTMLInputElement>('input[name=gtin]');if(form&&field)markFieldError(form,field,'Проверьте штрихкод: нужен правильный код из 8, 12, 13 или 14 цифр.')}} />}
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
           <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). {offPhoto?'Выбранное фото относится к исходной карточке. ':''}Проверьте оставшиеся данные Open Food Facts по упаковке. Исторический источник этих данных сохранится.</p>
           <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}

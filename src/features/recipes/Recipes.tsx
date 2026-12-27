@@ -1,6 +1,6 @@
 import { RequiredText } from '../../ui/RequiredText'
 import { focusField } from '../../ui/formValidation'
-import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
+import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
