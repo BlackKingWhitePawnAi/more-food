@@ -53,7 +53,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   }
   await cook('Пропустить готовку')
   await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
-  await page.getByRole('combobox',{name:'Партия',exact:true}).click();await page.getByRole('option').first().click()
+  await page.getByRole('combobox',{name:'Партия',exact:true}).click();await expect(page.getByRole('listbox',{name:'Партия'}).getByRole('option')).toHaveCount(1);await page.getByRole('listbox',{name:'Партия'}).getByRole('option').click()
   await page.getByLabel('Порций',{exact:true}).fill('1')
   await page.getByRole('button',{name:'Добавить употребление',exact:true}).click()
   await expect(day.getByRole('button',{name:'Съедено',exact:true})).toHaveCount(1);await dismiss()
