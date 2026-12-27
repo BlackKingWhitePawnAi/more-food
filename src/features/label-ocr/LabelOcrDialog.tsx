@@ -174,7 +174,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     } catch(e) {setError(e instanceof Error?e.message:'Проверьте черновик.')}
   }
 
-  return <section className={styles.dialog} aria-label="Распознавание этикетки">
+  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
     <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div><Badge tone="success" icon="offline">Локально</Badge></header>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
     <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются. При первом OCR могут понадобиться локальные модели по сети.</p>

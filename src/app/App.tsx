@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
+import { adjacentSection, installSectionSwipe } from './sectionSwipe'
 import { Icon } from './Icon'
 import { MealPlan } from '../features/meal-plan/MealPlan'
 import { Shopping } from '../features/shopping/Shopping'
@@ -24,7 +25,15 @@ export default function App() { return <NotifyProvider><AppShell /></NotifyProvi
 
 function AppShell() {
   const pwa = usePwa()
-  const [activeSection, setActiveSection] = useState<SectionId>(defaultSection)
+  const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
+  const mainRef=useRef<HTMLElement>(null)
+  const navigate=useCallback((next:SectionId,swiped=false)=>{
+    if(next===activeSection)return
+    const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
+    setNavigation({id:next,motion:forward?'forward':'backward'})
+    window.scrollTo(0,0)
+    if(swiped)mainRef.current?.focus({preventScroll:true})
+  },[activeSection])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
@@ -36,6 +45,14 @@ function AppShell() {
     })
     return () => { stopped = true }
   }, [])
+  useEffect(()=>{
+    const main=mainRef.current
+    if(!main||!database.ready)return
+    return installSectionSwipe(main,direction=>{
+      const next=adjacentSection(activeSection,direction)
+      if(next)navigate(next,true)
+    })
+  },[activeSection,database.ready,navigate])
   const section = getSection(activeSection)
   const Screen = screens[activeSection]
   return (
@@ -50,7 +67,7 @@ function AppShell() {
           {sections.map(({ id, label }) => (
             <button type="button" className={styles.navItem} key={id}
               aria-current={activeSection === id ? 'page' : undefined}
-              onClick={() => setActiveSection(id)}>
+              onClick={() => navigate(id)}>
               <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{label}</span>
             </button>
           ))}
@@ -60,7 +77,7 @@ function AppShell() {
         </button>
       </aside>
 
-      <main className={styles.main} id="main-content" tabIndex={-1}>
+      <main ref={mainRef} className={styles.main} id="main-content" tabIndex={-1}>
         <header className={styles.header}>
           <div>
             <p className={styles.eyebrow}>More Food</p>
@@ -75,7 +92,7 @@ function AppShell() {
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</Badge>
         </div>
         {pwa.state==='waiting' && <p className={styles.update} aria-live="polite">Доступно обновление. Сохраните незавершённые формы, закройте все окна и вкладки More Food, затем откройте приложение снова. Автоматической перезагрузки нет.</p>}
-        {database.ready ? <Screen key={revision} /> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
+        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
 
