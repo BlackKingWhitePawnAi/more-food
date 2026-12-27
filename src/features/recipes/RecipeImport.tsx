@@ -115,7 +115,7 @@ function ReviewRow({
     </ul>}
     <label className={styles.check}>
       <input type="checkbox" checked={row.excluded} onChange={event => edit({ excluded: event.target.checked })} />
-      Исключить строку {number} из количественного рецепта
+      <span>Исключить строку {number} из количественного рецепта</span>
     </label>
     {row.excluded
       ? <label>Причина исключения {number}
@@ -157,12 +157,12 @@ function ReviewRow({
         {packageMode && selectedProduct && source.packageSize && <label className={styles.check}>
           <input type="checkbox" checked={row.confirmPackageSizeCorrection}
             onChange={event => edit({ confirmPackageSizeCorrection: event.target.checked })} />
-          Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике
+          <span>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</span>
         </label>}
       </>}
     <label className={styles.check}>
       <input type="checkbox" checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
-      {row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}
+      <span>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</span>
     </label>
   </fieldset>
 }

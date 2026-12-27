@@ -225,3 +225,32 @@ test('ingredient autocomplete searches grouped local catalog without changing th
   await expect(card.getByText('Гречневая каша варёная',{exact:true})).toBeVisible()
   expect(await recipeCount(page)).toBe(1)
 })
+
+test('import review checkbox labels and autocomplete fit 320 px at 200 percent text',async({page,isMobile})=>{
+  await page.setViewportSize({width:320,height:740})
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+  await page.getByRole('button',{name:'Импорт из текста'}).click()
+  await page.getByLabel('Текст рецепта').fill('Гарнир (2 порции)\nГречка — 160 г\nТемпература: 230')
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await page.getByRole('button',{name:'Распознать текст'}).click()
+  const assertFits=async()=>{
+    const size=await page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:innerWidth,mainScroll:document.querySelector('main')!.scrollWidth,mainClient:document.querySelector('main')!.clientWidth}))
+    expect(size.document).toBeLessThanOrEqual(size.viewport+1)
+    expect(size.mainScroll).toBeLessThanOrEqual(size.mainClient+1)
+    const labels=await page.locator('label').filter({has:page.locator('input[type=checkbox]')}).evaluateAll(elements=>elements.map(element=>({scroll:element.scrollWidth,client:element.clientWidth,height:element.getBoundingClientRect().height})))
+    expect(labels.length).toBeGreaterThanOrEqual(4)
+    for(const label of labels){expect(label.scroll).toBeLessThanOrEqual(label.client+1);expect(label.height).toBeGreaterThanOrEqual(48)}
+  }
+  await assertFits()
+  const trigger=ingredientTrigger(page,'Ингредиент строки 1')
+  if(isMobile)await trigger.tap();else await trigger.click()
+  await page.getByRole('combobox',{name:'Поиск: Ингредиент строки 1',exact:true}).fill('греч')
+  await expect(page.getByRole('option',{name:'Гречневая крупа сухая',exact:true})).toBeVisible()
+  await assertFits()
+  await page.getByRole('combobox',{name:'Поиск: Ингредиент строки 1',exact:true}).press('Escape')
+  const excluded=page.getByLabel('Исключить строку 2 из количественного рецепта')
+  await excluded.check()
+  await expect(page.getByLabel('Причина исключения 2')).toBeVisible()
+  await assertFits()
+})

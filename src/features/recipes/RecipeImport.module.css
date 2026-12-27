@@ -31,7 +31,8 @@
 .rowGrid > label { align-self:end; }
 .panel label,.raw,.match,.hint,.issues,.error { overflow-wrap:break-word; word-break:normal; }
 .panel :is(input:not([type="checkbox"]),select,textarea) { font-size:max(16px,1rem); max-inline-size:100%; }
-.panel .check { align-items:flex-start; }
+.panel .check { align-items:flex-start; overflow-wrap:anywhere; }
+.check > span { min-inline-size:0; }
 .check input { flex:none; margin-block-start:.15em; }
 .actions { align-items:center; min-inline-size:0; }
 .actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
