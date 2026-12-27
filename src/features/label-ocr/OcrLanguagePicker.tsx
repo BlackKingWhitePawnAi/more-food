@@ -17,13 +17,13 @@ export function OcrLanguagePicker({languages,onChange,disabled=false}:{languages
       <SearchSelect label="Язык текста" required options={options} value={primary??''} disabled={disabled} onChange={value=>{
         if(isOcrLanguage(value))onChange(secondary&&secondary!==value?[value,secondary]:[value])
       }}/>
-      <SearchSelect label="Ещё один язык (необязательно)" options={extraOptions} value={secondary??''} disabled={disabled} onChange={value=>{
+      <SearchSelect label="Второй язык (необязательно)" options={extraOptions} value={secondary??''} disabled={disabled} onChange={value=>{
         if(!primary)return
         if(!value)onChange([primary])
         else if(isOcrLanguage(value)&&value!==primary)onChange([primary,value])
       }}/>
     </div>
-    <p>Выберите язык на упаковке; второй добавляйте только для смешанного текста. При первом использовании выбранного языка может понадобиться интернет.</p>
-    <p>Автоматическое заполнение полей рассчитано прежде всего на русский и английский текст. На других языках проверьте текст и заполните данные вручную.</p>
+    <p>Второй язык — только для смешанного текста. При первом использовании языка может понадобиться интернет.</p>
+    <p>Поля лучше заполняются на русском и английском. Для других языков проверьте текст и заполните поля вручную.</p>
   </div>
 }

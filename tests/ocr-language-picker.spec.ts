@@ -9,10 +9,10 @@ async function openOcr(page:Page,nested=false){
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 const primary=(dialog:Locator)=>dialog.getByRole('button',{name:/^Язык текста /})
-const secondary=(dialog:Locator)=>dialog.getByRole('button',{name:/^Ещё один язык /})
+const secondary=(dialog:Locator)=>dialog.getByRole('button',{name:/^Второй язык /})
 async function choose(dialog:Locator,extra:boolean,query:string,option:RegExp){
   await (extra?secondary(dialog):primary(dialog)).click()
-  const search=dialog.getByRole('combobox',{name:'Поиск: '+(extra?'Ещё один язык (необязательно)':'Язык текста')})
+  const search=dialog.getByRole('combobox',{name:'Поиск: '+(extra?'Второй язык (необязательно)':'Язык текста')})
   await search.fill(query)
   await dialog.getByRole('option',{name:option}).click()
 }
