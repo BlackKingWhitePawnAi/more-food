@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
 import { blocksAppUpdate, hasBusyAppOperation } from './updateGuard'
@@ -13,6 +14,8 @@ import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
 import { Badge, Button, Card, IconButton } from '../ui/components'
+import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations } from './operations'
+import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
 
 const screens = {
@@ -22,23 +25,34 @@ const screens = {
   products: Products,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><AppShell /></NotifyProvider> }
+export default function App() { return <NotifyProvider><OperationProvider><AppShell /></OperationProvider></NotifyProvider> }
 
 function AppShell() {
+  const operations=useOperationStore()
   const pwa = usePwa()
   const notify = useNotify()
   const [backupBusy,setBackupBusy] = useState(false)
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
+  const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const mainRef=useRef<HTMLElement>(null)
+  const unfinished=useHasUnfinishedOperations()
+  useEffect(()=>{
+    if(!unfinished)return
+    const prevent=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=""}
+    window.addEventListener("beforeunload",prevent)
+    return ()=>window.removeEventListener("beforeunload",prevent)
+  },[unfinished])
   const navigate=useCallback((next:SectionId,swiped=false)=>{
     if(next===activeSection||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
+    operations.suspendSection(activeSection)
+    setVisited(old=>old.includes(next)?old:[...old,next])
     setNavigation({id:next,motion:forward?'forward':'backward'})
     window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,pwa.updating,notify])
+  },[activeSection,pwa.updating,notify,operations])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const openSettings=()=>{
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
@@ -63,7 +77,13 @@ function AppShell() {
     })
   },[activeSection,database.ready,navigate,pwa.updating])
   const section = getSection(activeSection)
-  const Screen = screens[activeSection]
+  function resume(sectionId:SectionId,id:string){
+    if(hasBusyAppOperation()||pwa.updating){notify("Дождитесь завершения текущей операции.","info");return}
+    // Commit the active section before opening native top layers; do not queue
+    // a stale resume behind a second navigation event.
+    flushSync(()=>navigate(sectionId))
+    operations.resume(id)
+  }
   return (
     <div className={styles.shell}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
@@ -102,13 +122,14 @@ function AppShell() {
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{
-            if(!database.ready||!mainRef.current||blocksAppUpdate(mainRef.current)){setUpdateBlocked(true);return}
+            if(!database.ready||!mainRef.current||(operations.hasUnfinished()||blocksAppUpdate(mainRef.current))){setUpdateBlocked(true);return}
             setUpdateBlocked(false);void pwa.update()
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-no-swipe={pwa.updating||undefined} inert={pwa.updating} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
       </main>
+      <OperationFab onResume={resume} disabled={pwa.updating}/>
 
       <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
@@ -125,7 +146,7 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
-        {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} onRestored={() => setRevision(value => value + 1)} />}
+        {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
       </dialog>

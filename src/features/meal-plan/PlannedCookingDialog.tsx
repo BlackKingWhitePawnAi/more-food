@@ -25,6 +25,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  const [created,setCreated]=useState<StoredRecipe>()
  const list=created&&!liveList.some(r=>r.id===created.id)?[...liveList,created]:liveList
  const [recipeId,setRecipeId]=useState(''),[date,setDate]=useState(initialDate),[cook,setCook]=useState('2'),[eat,setEat]=useState(forBatch?'0':'2'),[slot,setSlot]=useState(''),[repeat,setRepeat]=useState(false),[repeatEnd,setRepeatEnd]=useState(addDays(initialDate,6)),[repeatDays,setRepeatDays]=useState<Weekday[]>([1,2,3,4,5,6,7])
+ const [cookEdited,setCookEdited]=useState(false),[eatEdited,setEatEdited]=useState(false)
  const [creating,setCreating]=useState(false),createTrigger=useRef<HTMLButtonElement|null>(null),formRef=useRef<HTMLFormElement>(null)
  const recipeControl=useId(),daysId=useId(),recipe=list.find(r=>r.id===recipeId)
  const ingredientMap=new Map(ingredients.map(i=>[i.id,i]))
@@ -32,10 +33,10 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  function choose(id:string,servings:number){
   const target=document.getElementById(recipeControl)
   if(target&&formRef.current)clearFieldError(formRef.current,target)
-  if(id!==recipeId){setRecipeId(id);setCook(String(servings));setEat(forBatch?'0':String(servings))}
+  if(id!==recipeId){setRecipeId(id);if(!cookEdited)setCook(String(servings));if(!eatEdited)setEat(forBatch?'0':String(servings))}
  }
- return <><EntityDialogShell title={forBatch?'Запланировать готовую партию':'Новое приготовление'} closeLabel="Закрыть форму приготовления" returnFocusRef={returnFocusRef} onCancel={onCancel}>
- {close=><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+ return <EntityDialogShell title={forBatch?'Запланировать готовую партию':'Новое приготовление'} closeLabel="Закрыть форму приготовления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+ {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
   e.preventDefault();const form=e.currentTarget
   if(!recipe){validateRequiredFields(form,{names,focus:false});a.fail('Выберите рецепт.',form,document.getElementById(recipeControl)??undefined);return}
   if(!a.validate(form,names))return
@@ -52,13 +53,13 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
    error={recipeId&&!recipe?'Рецепт больше недоступен. Выберите другой рецепт.':undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings)}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel="Создать рецепт"/>
   {recipe?.category&&<Badge icon={recipeCategoryIcons[recipe.category]}>{recipeCategoryLabels[recipe.category]}</Badge>}
   <div className={styles.grid}><label><RequiredText>Дата</RequiredText><input name="date" required type="date" max={forBatch?initialDate:undefined} value={date} onChange={e=>setDate(e.target.value)}/></label>
-   <label><RequiredText>Приготовить порций</RequiredText><input name="cookServings" required type="number" min="0.001" step="0.001" value={cook} onChange={e=>setCook(e.target.value)}/></label>
-   <label><RequiredText>Съесть в этот день</RequiredText><input name="eatServings" required type="number" min="0" step="0.001" value={eat} onChange={e=>setEat(e.target.value)}/></label>
+   <label><RequiredText>Приготовить порций</RequiredText><input name="cookServings" required type="number" min="0.001" step="0.001" value={cook} onChange={e=>{setCook(e.target.value);setCookEdited(true)}}/></label>
+   <label><RequiredText>Съесть в этот день</RequiredText><input name="eatServings" required type="number" min="0" step="0.001" value={eat} onChange={e=>{setEat(e.target.value);setEatEdited(true)}}/></label>
    <label>Приём пищи (необязательно)<input value={slot} onChange={e=>setSlot(e.target.value)}/></label></div>
   {!forBatch&&<label className={styles.check}><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> Повторять как новое приготовление</label>}
   {repeat&&<fieldset><legend>Повторение до даты</legend><label><RequiredText>Последняя дата</RequiredText><input name="repeatEnd" type="date" min={date} max={isLocalDate(date)?addDays(date,30):undefined} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></label><RequiredText>Дни повторения</RequiredText><div id={daysId} role="group" aria-label="Дни повторения" className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" checked={repeatDays.includes(d.id)} onChange={e=>setRepeatDays(old=>e.target.checked?[...old,d.id]:old.filter(x=>x!==d.id))}/>{d.label}</label>)}</div></fieldset>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
   <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">Добавить приготовление</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
- </form>}
- </EntityDialogShell>{creating&&<RecipeFormDialog returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={saved=>{setCreated(saved);choose(saved.id,saved.servings);setCreating(false)}}/>}</>
+ </form>{creating&&<RecipeFormDialog returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={saved=>{setCreated(saved);choose(saved.id,saved.servings);setCreating(false)}}/>}</>}
+ </EntityDialogShell>
 }

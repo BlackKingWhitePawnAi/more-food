@@ -20,8 +20,21 @@ test('cook plan, shortage, actual purchase, cook and leftover; forecast never sp
   const shift=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)
   const copyDestination=shift(sourceDay,1),browsedDay=shift(sourceDay,2);
   const sourceDateLabel=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(sourceDay+'T00:00:00Z'))
-  await page.getByRole('button',{name:'Копировать',exact:true}).click();
-  await page.getByLabel('Дата копии').fill(copyDestination);await page.getByLabel('Выбранная дата').fill(browsedDay)
+  const minimizeAndBrowse=async(title:string)=>{
+    const dialog=page.getByRole('dialog',{name:title,exact:true})
+    await dialog.getByRole('button',{name:'Свернуть',exact:true}).click()
+    await expect(dialog).not.toBeVisible()
+    await page.getByLabel('Выбранная дата').fill(browsedDay)
+    await expect(page.getByLabel('Выбранная дата')).toHaveValue(browsedDay)
+    await page.getByRole('button',{name:'Незавершённые операции: 1',exact:true}).click()
+    const operations=page.getByRole('region',{name:'Незавершённые операции',exact:true})
+    await expect(operations).toContainText(title)
+    await operations.getByRole('button',{name:'Продолжить',exact:true}).click()
+    await expect(dialog).toBeVisible()
+  }
+  await page.getByRole('button',{name:'Копировать',exact:true}).click()
+  await page.getByLabel('Дата копии').fill(copyDestination)
+  await minimizeAndBrowse('Копировать событие')
   const copyPanel=page.getByRole('form',{name:'Копировать событие'})
   await expect(copyPanel.getByTestId('event-source')).toContainText('Гречка на два дня')
   await expect(copyPanel.getByTestId('event-source')).toContainText(sourceDateLabel)
@@ -29,7 +42,8 @@ test('cook plan, shortage, actual purchase, cook and leftover; forecast never sp
   await expect(copyPanel.getByLabel('Дата копии')).toHaveValue(copyDestination)
   await copyPanel.getByRole('button',{name:'Создать копию'}).click();await success('Копия добавлена в календарь.');await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(1);await page.getByRole('button',{name:'Пропустить',exact:true}).click();await success('Событие пропущено.');await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(0);await page.getByRole('button',{name:'Сегодня',exact:true}).click();await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(1);
   await page.getByRole('button',{name:'Перенести',exact:true}).click()
-  await page.getByLabel('Новая дата').fill(copyDestination);await page.getByLabel('Выбранная дата').fill(browsedDay)
+  await page.getByLabel('Новая дата').fill(copyDestination)
+  await minimizeAndBrowse('Перенести событие')
   const movePanel=page.getByRole('form',{name:'Перенести событие'})
   await expect(movePanel.getByTestId('event-source')).toContainText('Гречка на два дня')
   await expect(movePanel.getByTestId('event-source')).toContainText(sourceDateLabel)

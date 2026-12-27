@@ -11,6 +11,7 @@ import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { OcrLanguagePicker } from './OcrLanguagePicker'
 import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLanguagePreference'
 import { PhotoInput } from '../../ui/PhotoInput'
+import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -36,6 +37,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
 }) {
   const notify = useNotify()
+  const visible=useOperationVisibilityCheck()
   const [languages,setLanguages]=useState(()=>readOcrLanguagePreference())
   const [pictures, setPictures] = useState<Pictures>({front:null,back:null})
   const [rawFront, setRawFront] = useState('')
@@ -46,11 +48,12 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
-  function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notify(message, 'error') }
+  function reportAsyncError(message: string) { const announce=visible()&&!document.hidden;setAnnouncedError(announce);setErrorState(message);if(announce)notify(message,'error') }
   const [requirements,setRequirements]=useState({hasNutrition:false,needsServing:false})
   const [validationWarnings, setValidationWarnings] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RecognitionProgress>()
+  useOperationReport({label:'Распознавание этикетки',status:busy?'running':error?'error':rawFront.trim()||rawBack.trim()?'ready':'draft',progress:busy?progress?.fraction:undefined,dirty:true})
   const controller = useRef<AbortController | null>(null)
   const reviewFormRef = useRef<HTMLFormElement>(null)
   const frontUrl = pictures.front?.url
@@ -125,7 +128,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       setRawFront(next.front);setRawBack(next.back)
       extract(next.front,next.back)
       if (!texts.some(value=>value.trim())) reportAsyncError('Текст не распознан. Проверьте освещение/кадрирование или введите текст.')
-      else notify('Текст распознан. Проверьте черновик по этикетке.')
+      else if(visible()&&!document.hidden)notify('Текст распознан. Проверьте черновик по этикетке.')
     } catch(e) {
       if (!abort.signal.aborted) reportAsyncError(e instanceof Error ? e.message : 'Распознавание недоступно. Введите текст вручную.')
     } finally {
@@ -170,7 +173,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   }
 
   function confirm(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();event.stopPropagation()
     const form=event.currentTarget
     clearFieldError(form)
     setError('')

@@ -1,6 +1,7 @@
 import { RequiredText } from '../../ui/RequiredText'
 import { focusField } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
+import { useOperationReport } from '../../app/operations'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
@@ -247,6 +248,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const [refreshIds, setRefreshIds] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [saveFailure,setSaveFailure]=useState(false)
   const saving = useRef(false)
   const notify = useNotify()
   const savedRows = initial?.items ?? []
@@ -271,10 +273,14 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const validationError = titleError || servingsError || yieldError || (!rows.length ? 'Добавьте хотя бы один ингредиент.' : '') ||
     (rowErrors[0] ? 'Позиция ' + (rowErrors[0].index + 1) + ': ' + rowErrors[0].message : '') ||
     (resolved.ok ? '' : resolved.error.message)
+  useOperationReport({
+    label:title.trim()?'Рецепт: '+title.trim().slice(0,100):(initial?'Редактирование рецепта':'Новый рецепт'),
+    dirty:true,status:busy?'running':saveFailure||submitted&&validationError?'error':!validationError?'ready':'draft',
+  })
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); event.stopPropagation()
     if (saving.current) return
-    setSubmitted(true)
+    setSubmitted(true);setSaveFailure(false)
     if (validationError) {
       const first = rowErrors[0]?.row
       const rowField = first ? invalidRecipeControl(first,ingredients,products,rowErrors[0]?.code) : ''
@@ -289,10 +295,10 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
     try {
       const saved = await trackAppOperation(()=>repository.save(draft, options))
       onSaved(saved)
-    } catch (e) { const message=errorMessage(e);notify('Рецепт не сохранён. '+message,'error') }
+    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notify('Рецепт не сохранён. '+message,'error') }
     finally { saving.current=false; setBusy(false) }
   }
-  return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} noValidate aria-busy={busy}>
+  return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} onChange={()=>{if(saveFailure)setSaveFailure(false)}} noValidate aria-busy={busy}>
     <fieldset className={styles.fields} disabled={busy}>
       <legend className={styles.visuallyHidden}>Данные рецепта</legend>
       <div className={styles.metaGrid}>
@@ -359,13 +365,14 @@ export function RecipeFormDialog({initial,imported,startWithImport=false,returnF
   </EntityDialogShell>
 }
 
-function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: {
+function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted, blocked=false }: {
   recipe: StoredRecipe
   ingredients: Ingredient[]
   products: Product[]
   edit: (trigger:HTMLButtonElement) => void
   remove: () => Promise<void>
   onDeleted: () => void
+  blocked?:boolean
 }) {
   const [confirm, setConfirm] = useState(false)
   const confirmation = useRef<HTMLDialogElement>(null)
@@ -411,7 +418,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
     {recipe.instructions && <details><summary>Приготовление</summary><p className={styles.instructions}>{recipe.instructions}</p></details>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" onClick={event=>edit(event.currentTarget)}/><IconButton icon="delete" label="Удалить рецепт" onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
@@ -433,6 +440,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   const formTrigger=useRef<HTMLButtonElement|null>(null)
   const [awaitingSelection,setAwaitingSelection]=useState<string>()
   const [error, setError] = useState('')
+  const notify=useNotify()
   const ingredients = useLiveQuery(() => catalogueRepository.ingredients(), [catalogueRepository])
   const products = useLiveQuery(() => catalogueRepository.products(), [catalogueRepository])
   const saved = useLiveQuery(() => repository.list(), [repository])
@@ -448,6 +456,10 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
   const visible=(saved??[]).filter(recipe=>!activeId||recipe.id===activeId)
   const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
+  function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement){
+    if(form){notify('Продолжите или отмените открытый черновик рецепта в списке операций.','info');return}
+    formTrigger.current=trigger;setNotice('');setForm(next)
+  }
   const recipeOptions=[{value:'',label:'Все рецепты'},...(saved??[]).map(recipe=>({
     value:recipe.id,label:recipe.title,
     keywords:recipe.items.flatMap(item=>{
@@ -458,21 +470,22 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2></div>
       <div className={styles.toolbarActions}>
-        <Button variant="secondary" icon="upload" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>{formTrigger.current=event.currentTarget;setNotice('');setForm({kind:'import'})}}>Импорт из текста</Button>
-        <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>{formTrigger.current=event.currentTarget;setNotice('');setForm({kind:'new'})}}>Добавить рецепт</Button>
+        <Button variant="secondary" icon="upload" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'import'},event.currentTarget)}>Импорт из текста</Button>
+        <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
       </div>
     </header>
+    {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
     {saved&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
-        disabled={Boolean(form)} createDisabled={!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>{formTrigger.current=trigger;setNotice('');setForm({kind:'new',selectAfter:true})}}/>
+        createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
       <Badge>Найдено: {visible.length}</Badge>
     </div>}
     {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          edit={trigger=>{formTrigger.current=trigger;setNotice('');setForm({kind:'edit',initial:recipe})}}
+          blocked={Boolean(form)} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)}
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
       )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}

@@ -88,3 +88,5 @@
 .cameraChoice>span{gap:4px}
 .cameraChoice svg{width:18px;height:18px}
 .cameraChoice[aria-disabled=true]{opacity:.6;cursor:wait}
+
+.headerActions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--space-1);min-inline-size:0}

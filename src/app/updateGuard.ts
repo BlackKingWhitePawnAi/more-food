@@ -10,6 +10,8 @@ function visible(el: Element): boolean {
   return !el.closest('[hidden], [inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
 }
 
+export function hasPendingAppOperation():boolean { return pending > 0 }
+
 export function hasBusyAppOperation(root: ParentNode = document): boolean {
   return pending > 0 || Array.from(root.querySelectorAll('[aria-busy="true"]')).some(visible)
 }

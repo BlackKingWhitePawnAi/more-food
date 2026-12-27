@@ -3,6 +3,7 @@ import type { Product } from '../../domain/catalogue/types'
 import { displayGTIN, normalizeGTIN } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Badge, Button } from '../../ui/components'
+import { useOperationReport, useOperationVisibility, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import { safeOffProductLink } from './productDraftMerge'
 import styles from './ProductOffLookup.module.css'
@@ -11,10 +12,10 @@ type Result = {kind:'found';draft:OffDraft;requestedGtin:string} | {kind:'messag
 
 /** The parent keys this preview by the current barcode. Editing the barcode,
  * closing the draft or switching source unmounts and cancels the request. */
-export function ProductOffLookup({barcode,lookupLocal,disabled,onApply,onInvalidBarcode}:{
+export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApply,onInvalidBarcode}:{
   barcode:string
   lookupLocal:(gtin:string)=>Promise<Product|undefined>
-  disabled?:boolean
+  disabled?:boolean;active?:boolean
   onApply:(draft:OffDraft,requestedGtin:string)=>string|undefined
   onInvalidBarcode:()=>void
 }){
@@ -22,6 +23,18 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,onApply,onInvalid
   const [loading,setLoading]=useState(false)
   const controller=useRef<AbortController|null>(null)
   const notify=useNotify()
+  const visible=useOperationVisibility()
+  const canNotify=useOperationVisibilityCheck()
+  useOperationReport({label:'Поиск Open Food Facts',status:loading?'running':result?.kind==='found'?'ready':'draft',dirty:true},active&&(loading||result?.kind==='found'))
+  // A minimized product draft never starts an external request again on its
+  // own. Cancel the in-flight lookup, keeping any completed preview intact.
+  useEffect(()=>{
+    if((!visible||!active)&&controller.current){
+      controller.current.abort();controller.current=null;setLoading(false)
+      setResult({kind:'message',message:'Поиск приостановлен. При необходимости повторите его.'})
+    }
+  },[visible,active])
+  const notifyVisible=(message:string,tone:'success'|'info'|'error'='success')=>{if(canNotify()&&!document.hidden)notify(message,tone)}
   useEffect(()=>()=>{controller.current?.abort();controller.current=null},[])
   async function search(){
     if(controller.current||disabled)return
@@ -29,17 +42,17 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,onApply,onInvalid
     try{gtin=normalizeGTIN(barcode)}
     catch{
       const message='Проверьте штрихкод: нужен правильный код из 8, 12, 13 или 14 цифр.'
-      setResult({kind:'message',message});notify(message,'error');onInvalidBarcode();return
+      setResult({kind:'message',message});notifyVisible(message,'error');onInvalidBarcode();return
     }
     const request=new AbortController()
     controller.current=request;setLoading(true);setResult(undefined)
-    const isCurrent=()=>controller.current===request&&!request.signal.aborted
+    const isCurrent=()=>controller.current===request&&!request.signal.aborted&&canNotify()
     try{
       const existing=await lookupLocal(gtin)
       if(!isCurrent())return
       if(existing){
         const message='Товар уже есть в каталоге: '+[existing.brand,existing.name].filter(Boolean).join(' · ')+'. Откройте сохранённую карточку, чтобы изменить её.'
-        setResult({kind:'message',message});notify(message,'info');return
+        setResult({kind:'message',message});notifyVisible(message,'info');return
       }
       const {lookupOffProduct}=await import('../../infrastructure/scanner/off')
       if(!isCurrent())return
@@ -51,11 +64,11 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,onApply,onInvalid
       }
       const message=found.status==='found'?'Получены сведения о другом товаре. Проверьте штрихкод.':found.reason+(found.retryAfterSeconds!==undefined?' Повторите не раньше чем через '+found.retryAfterSeconds+' сек.':'')
       setResult({kind:'message',message})
-      if(found.status!=='cancelled')notify(message,found.status==='not_found'?'info':'error')
+      if(found.status!=='cancelled')notifyVisible(message,found.status==='not_found'?'info':'error')
     }catch{
       if(!isCurrent())return
       const message='Не удалось проверить товар. Повторите попытку или заполните карточку вручную.'
-      setResult({kind:'message',message});notify(message,'error')
+      setResult({kind:'message',message});notifyVisible(message,'error')
     }finally{if(controller.current===request){controller.current=null;setLoading(false)}}
   }
   function cancel(){
@@ -93,7 +106,7 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,onApply,onInvalid
       <p>Заполненные поля не заменятся без вашего решения. Товар сохранится только после отдельного нажатия «Сохранить».</p>
       <div className={styles.actions}><Button icon="check" disabled={disabled} onClick={()=>{
         const error=onApply(draft,result.requestedGtin)
-        if(error){setResult({kind:'message',message:error});notify(error,'error')}
+        if(error){setResult({kind:'message',message:error});notifyVisible(error,'error')}
       }}>Перенести найденные данные</Button><Button variant="secondary" onClick={()=>setResult(undefined)}>Не переносить</Button></div>
     </section>}
   </section>

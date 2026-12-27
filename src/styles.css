@@ -101,3 +101,10 @@ a { color: var(--primary); text-underline-offset: 3px; }
 }
 .mf-field-error{display:block;margin:0;min-inline-size:0;color:var(--error);font-weight:500;font-size:.85rem;line-height:1.35;overflow-wrap:anywhere}
 .mf-required-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* A native modal makes the page inert, but does not lock its scrolling.
+   Keep the root's scrollbar space stable and leave the modal itself scrollable.
+   :modal follows the actual top layer, including nested dialogs and FAB resume. */
+:root { scrollbar-gutter:stable; }
+:root:has(dialog:modal) { overflow:hidden; overscroll-behavior:none; }
+dialog:modal { overscroll-behavior:contain; }

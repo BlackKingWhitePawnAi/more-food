@@ -35,3 +35,13 @@ dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width
    but don't block the underlying action; dismissal stays interactive. */
 dialog [data-notification-target] .notice{pointer-events:none;}
 dialog [data-notification-target] .dismiss{pointer-events:auto;}
+
+/* An unfinished-operation FAB owns the bottom-right corner. Keep the global
+   notice reachable without covering its trigger; modal notices stay in-flow. */
+@media(min-width:600px){
+  body:has([data-operation-fab]) > [data-notification-target] .host{
+    inset:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) auto auto;
+  }
+  body:has([data-operation-fab]) > [data-notification-target] .notice{pointer-events:none;}
+  body:has([data-operation-fab]) > [data-notification-target] .dismiss{pointer-events:auto;}
+}

@@ -1,6 +1,7 @@
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, focusField, markFieldError } from '../../ui/formValidation'
 import { useNotify } from '../../ui/notify'
+import { useOperationReport } from '../../app/operations'
 import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
 import { productSizeMatches } from '../../infrastructure/import/matching'
 import { useEffect, useRef, useState } from 'react'
@@ -214,14 +215,18 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
   const scope=useRef<HTMLElement>(null)
   const notify=useNotify()
   const [notice, setNotice] = useState('')
+  const [reviewError,setReviewError]=useState(false)
+  useOperationReport({label:title.trim()?'Импорт: '+title.trim().slice(0,100):'Импорт рецепта из текста',
+    dirty:true,status:reviewError?'error':draft?'ready':'draft'})
 
   function parse() {
+    setReviewError(false)
     if(scope.current)clearFieldError(scope.current)
     if(!text.trim()){
       const message='Введите текст рецепта.'
       const target=scope.current?.querySelector<HTMLElement>('#import-text')
       if(scope.current&&target)markFieldError(scope.current,target,message)
-      notify(message,'error');return
+      setReviewError(true);notify(message,'error');return
     }
     const next = parseRecipeText(text, { ingredients, products })
     setDraft(next)
@@ -279,16 +284,16 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       }
       if(!row.confirmed)invalid(field('confirm'),'Подтвердите данные или исключение строки '+number+'.')
     }
-    if(first){focusField(first.target);notify(first.message,'error');return}
+    if(first){setReviewError(true);focusField(first.target);notify(first.message,'error');return}
     const reviewed = reviewImportedDraft(draft, {
       recipeId: crypto.randomUUID(), title, servings: parsePositive(servings),
       instructions, rows: decisions,
     }, { ingredients, products })
-    if (!reviewed.ok) { notify(reviewed.error.message,'error'); return }
+    if (!reviewed.ok) { setReviewError(true);notify(reviewed.error.message,'error'); return }
     onAccept(reviewed.value)
   }
 
-  return <section ref={scope} className={`${styles.panel} ${hideTitle?styles.dialogPanel:''}`} aria-label={hideTitle?'Импорт рецепта из текста':undefined} aria-labelledby={hideTitle?undefined:'recipe-import-title'} data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement)queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}>
+  return <section ref={scope} className={`${styles.panel} ${hideTitle?styles.dialogPanel:''}`} aria-label={hideTitle?'Импорт рецепта из текста':undefined} aria-labelledby={hideTitle?undefined:'recipe-import-title'} data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement&&panel.contains(target)){setReviewError(false);queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}}>
     {!hideTitle&&<h2 id="recipe-import-title">Импорт рецепта из текста</h2>}
     <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт». Новые ингредиенты и товары сохраняются отдельно при подтверждении их карточек.</p>
     <label><RequiredText>Текст рецепта</RequiredText>
@@ -315,6 +320,7 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
         const row = rows[index]
         return row && <ReviewRow key={source.id} source={source} row={row} index={index} ingredients={ingredients}
           products={products} catalogueRepository={catalogueRepository} change={next => {
+            setReviewError(false)
             const previous=rows[index]
             if(scope.current&&previous){
               const panel=scope.current

@@ -1,5 +1,5 @@
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
@@ -7,6 +7,7 @@ import { cameraChoiceLabels, listCameras, preferredRearCamera, requestOneX, type
 import { ScannerError } from '../../infrastructure/scanner/gtin'
 import styles from './ScannerDialog.module.css'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
+import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -66,6 +67,8 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
 
 export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onBarcode, onClose }: ScannerDialogProps) {
   const notify = useNotify()
+  const shown=useRef(true)
+  function notifyVisible(message:string,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(message,tone)}
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const media = useRef<MediaStream | null>(null)
@@ -85,7 +88,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
-  function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notify(message, 'error') }
+  function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notifyVisible(message, 'error') }
 
   function stopMedia() {
     if (timer.current !== null) clearTimeout(timer.current)
@@ -96,11 +99,39 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if (video.current) video.current.srcObject = null
   }
 
+  /** Pause hardware synchronously, even while permission is pending. Keep
+   * an already decoded candidate/confirmed preview, but abort pending OFF. */
+  function pauseScanner(){
+    generation.current++
+    accepted.current=null
+    stopMedia()
+    if(offController.current){
+      offController.current.abort();offController.current=null
+      setOffResult({status:'cancelled',reason:'Поиск приостановлен. При необходимости повторите его.'})
+      setOffConfirmed(false)
+    }
+    setOffLoading(false);setBusy(false)
+    setCamera('off');setCameraChoices([]);setActiveCameraId('');setCameraWarning('')
+  }
+  const registration=useInlineOperation({
+    label:'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate?'ready':'draft',
+    dirty:true,onCancel:close,
+    onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
+    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
+  })
+  const initialVisible=useRef(registration.visible)
+  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner()})
+  useEffect(()=>{
+    document.addEventListener('visibilitychange',onVisibilityChange)
+    return ()=>document.removeEventListener('visibilitychange',onVisibilityChange)
+  },[])
   useEffect(() => {
     const element = dialog.current
     const operationRef = generation
-    if (element && !element.open) element.showModal()
+    shown.current=initialVisible.current
+    if (element && !element.open && initialVisible.current) element.showModal()
     return () => {
+      shown.current=false
       operationRef.current++
       offController.current?.abort()
       offController.current = null
@@ -154,7 +185,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       const product = onBarcode?undefined:await lookup(gtin)
       if (token !== generation.current) return
       setCandidate({ gtin, ...(product ? { product } : {}) })
-      notify(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
+      notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
@@ -182,14 +213,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         ? {status:'invalid_response',reason:'Ответ относится к другому товару.'}
         : result
       setOffResult(checked)
-      if (checked.status === 'found') notify('Данные Open Food Facts получены. Сверьте их с этикеткой.')
-      else if (checked.status === 'not_found') notify('В Open Food Facts товар не найден.', 'info')
-      else if (checked.status !== 'cancelled') notify(checked.reason, 'error')
+      if (checked.status === 'found') notifyVisible('Данные Open Food Facts получены. Сверьте их с этикеткой.')
+      else if (checked.status === 'not_found') notifyVisible('В Open Food Facts товар не найден.', 'info')
+      else if (checked.status !== 'cancelled') notifyVisible(checked.reason, 'error')
     } catch {
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
       const reason = 'Не удалось выполнить онлайн-поиск. Используйте ручной ввод или фото этикетки.'
       setOffResult({status:'unavailable',reason})
-      notify(reason,'error')
+      notifyVisible(reason,'error')
     } finally {
       if (offController.current === controller) {
         offController.current = null
@@ -217,6 +248,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   async function startCamera(requestedId?: string) {
+    if(!shown.current||document.hidden||!dialog.current?.open)return
     if (requestedId && requestedId === activeCameraId) return
     const previousId = activeCameraId
     const previousChoices = cameraChoices
@@ -310,7 +342,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (failedSwitch) {
         const message = 'Выбранная камера недоступна. Открыта доступная камера; можно выбрать другую.'
         setCameraWarning(message)
-        notify(message, 'error')
+        notifyVisible(message, 'error')
       }
       const decoder = await import('../../infrastructure/scanner/decoder')
       if (token !== generation.current) return
@@ -354,7 +386,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
-    <header className={styles.header}><h2>Сканер товара</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
+    <header className={styles.header}><h2>Сканер товара</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
     <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
