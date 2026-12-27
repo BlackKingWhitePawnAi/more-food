@@ -6,6 +6,7 @@ import { searchIngredients, searchProducts } from '../../domain/catalogue/search
 import { CatalogueError, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
+import { ScannerDialog } from '../scanner/ScannerDialog'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
@@ -93,17 +94,18 @@ function IngredientForm({ initial, save, cancel }: {
   </form>
 }
 
-function ProductForm({ initial, ingredients, save, cancel }: {
-  initial?: Product; ingredients: Ingredient[];
+export function ProductForm({ initial, initialGtin, initialIngredientId, ingredients, save, cancel }: {
+  initial?: Product; initialGtin?: string; initialIngredientId?: string; ingredients: Ingredient[];
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }) {
-  const [ingredientId, setIngredientId] = useState(initial?.ingredientId ?? ingredients[0]?.id ?? '')
+  const [ingredientId, setIngredientId] = useState(initial?.ingredientId ?? ingredients.find(item => item.id === initialIngredientId)?.id ?? ingredients[0]?.id ?? '')
   const [mode, setMode] = useState<Product['purchaseMode']>(initial?.purchaseMode ?? 'packaged')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const ingredient = ingredients.find(item => item.id === ingredientId)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    event.stopPropagation()
     if (busy) return
     setBusy(true); setError('')
     try {
@@ -152,7 +154,7 @@ function ProductForm({ initial, ingredients, save, cancel }: {
     <div className={styles.grid}>
       <label>Название <input name="name" defaultValue={initial?.name ?? ''} required /></label>
       <label>Бренд <input name="brand" defaultValue={initial?.brand ?? ''} /></label>
-      <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" defaultValue={initial?.gtin14 ?? ''} /></label>
+      <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" defaultValue={initial?.gtin14 ?? initialGtin ?? ''} /></label>
       <label>Режим покупки <select value={mode} onChange={event => setMode(event.target.value as Product['purchaseMode'])}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
       {mode === 'packaged' ? <><label>Размер упаковки <input name="qty" type="number" min="0.001" step="0.001" required defaultValue={initial?.packageQty !== undefined ? initial.packageQty / 1000 : ''} /></label>
         <label>Единица фасовки <select key={ingredientId} name="unit" defaultValue={initial?.packageUnit ?? ingredient?.baseUnit ?? 'g'}><UnitOptions /></select></label></> :
@@ -168,7 +170,7 @@ function ProductForm({ initial, ingredients, save, cancel }: {
   </form>
 }
 
-type FormState = { kind: 'ingredient'; initial?: Ingredient } | { kind: 'product'; initial?: Product } | null
+type FormState = { kind: 'ingredient'; initial?: Ingredient } | { kind: 'product'; initial?: Product; initialGtin?: string } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
@@ -176,6 +178,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'ingredient' | 'product'>('ingredient')
   const [form, setForm] = useState<FormState>(null)
+  const [scannerOpen, setScannerOpen] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
@@ -196,11 +199,16 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     <div className={styles.actions}>
       <button type="button" onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</button>
       <button type="button" disabled={!ingredients?.length} onClick={() => setForm({ kind: 'product' })}>Добавить товар</button>
+      <button type="button" disabled={!ready || !ingredients?.length || Boolean(form)} onClick={() => setScannerOpen(true)}>Сканировать товар</button>
     </div>
     <label>Поиск по названию, синониму, бренду или GTIN <input value={query} onChange={event => setQuery(event.target.value)} type="search" /></label>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? 'new'} {...(form.initial ? { initial: form.initial } : {})} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setForm(null) }} cancel={() => setForm(null)} />}
-    {form?.kind === 'product' && <ProductForm key={form.initial?.id ?? 'new'} {...(form.initial ? { initial: form.initial } : {})} ingredients={ingredients ?? []} save={async (draft, photo) => { await repository.saveProduct(draft, photo); setView('product'); setForm(null) }} cancel={() => setForm(null)} />}
+    {form?.kind === 'product' && <ProductForm key={form.initial?.id ?? form.initialGtin ?? 'new'} initialGtin={form.initialGtin} {...(form.initial ? { initial: form.initial } : {})} ingredients={ingredients ?? []} save={async (draft, photo) => { await repository.saveProduct(draft, photo); setView('product'); setForm(null) }} cancel={() => setForm(null)} />}
+    {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
+      onClose={() => setScannerOpen(false)}
+      onSelect={product => { setScannerOpen(false); setForm({ kind: 'product', initial: product }) }}
+      onCreate={gtin => { setScannerOpen(false); setForm({ kind: 'product', initialGtin: gtin }) }} />}
     {remove && <div role="alert" className={styles.form}><p>Удалить «{remove.name}»?</p><div className={styles.actions}>
       <button type="button" onClick={() => { void act(async () => { if (remove.kind === 'ingredient') await repository.deleteIngredient(remove.id); else await repository.deleteProduct(remove.id); setRemove(null) }) }}>Удалить</button>
       <button type="button" onClick={() => setRemove(null)}>Отмена</button>
