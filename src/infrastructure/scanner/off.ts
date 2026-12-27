@@ -1,15 +1,15 @@
 import type { Nutrition, Provenance } from '../../domain/catalogue/types'
-import { normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
+import { isSafeOffImageUrl, normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
 
 const ORIGIN='https://world.openfoodfacts.org'
 export const OFF_IDENTITY='MoreFood/0.1 (https://github.com/BlackKingWhitePawnAi/more-food)'
 export const OFF_LICENSE='ODbL 1.0 / DbCL 1.0'
-// Request only the fields needed for a user-reviewed local draft, never images.
+// Request only draft fields and optional image URLs; no image bytes here.
 export const OFF_FIELDS=[
   'code','product_name_ru','product_name_en','product_name','brands',
   'quantity','product_quantity','product_quantity_unit',
   'ingredients_text_ru','ingredients_text_en','ingredients_text',
-  'nutrition_data_per','no_nutrition_data','nutriments',
+  'nutrition_data_per','no_nutrition_data','nutriments','image_front_url','image_url',
 ].join(',')
 
 type Package={packageQty:number;packageUnit:'g'|'ml'}
@@ -22,6 +22,8 @@ export interface OffDraft {
   packageUnit?:'g'|'ml'
   composition?:string
   nutrition?:Nutrition
+  /** Validated OFF pointer only; download requires a separate explicit action. */
+  imageUrl?:string
   provenance:OffProvenance
   /** Human-readable fields to complete/verify on the local form. */
   missing:string[]
@@ -143,9 +145,10 @@ export function mapOffProduct(body:unknown,gtin14:string,retrievedAt:string):Off
   const pkg=packageFields(product,missing,ambiguous)
   const nutrition=nutritionFields(product,pkg,missing,ambiguous)
   const code=product.code as string
+  const imageUrl=[product.image_front_url,product.image_url].find((url):url is string=>isSafeOffImageUrl(url,code))
   return {status:'found',draft:{gtin14:expected,
     ...(name?{name}:{}),...(brand?{brand}:{}),...(composition?{composition}:{}),
-    ...pkg,...(nutrition?{nutrition}:{}),missing,ambiguous,
+    ...pkg,...(nutrition?{nutrition}:{}),...(imageUrl?{imageUrl}:{}),missing,ambiguous,
     provenance:{source:'off',sourceId:code,sourceUrl:ORIGIN+'/product/'+code,retrievedAt,license:OFF_LICENSE},
   }}
 }
