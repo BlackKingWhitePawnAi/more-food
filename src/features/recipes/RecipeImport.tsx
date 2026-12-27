@@ -1,3 +1,8 @@
+import { RequiredText } from '../../ui/RequiredText'
+import { clearFieldError, focusField, markFieldError } from '../../ui/formValidation'
+import { useNotify } from '../../ui/notify'
+import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
+import { productSizeMatches } from '../../infrastructure/import/matching'
 import { useEffect, useRef, useState } from 'react'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { InputUnit } from '../../domain/quantities'
@@ -80,6 +85,8 @@ function ReviewRow({
   const packageMode = row.unit === 'package' || row.unit === 'percent'
   const selectedProduct = applicableProducts.find(product => product.id === row.productId)
   const hasPackage = selectedProduct?.purchaseMode === 'packaged' && selectedProduct.packageQty !== undefined
+  const mismatch=Boolean(packageMode&&selectedProduct&&source.packageSize&&!productSizeMatches(selectedProduct,source.packageSize))
+  const field=(name:string)=>'import-row-'+number+'-'+name
   function edit(patch: Partial<RowState>) {
     change({ ...row, ...patch, confirmed: false })
   }
@@ -118,18 +125,18 @@ function ReviewRow({
       <span>Исключить строку {number} из количественного рецепта</span>
     </label>
     {row.excluded
-      ? <label>Причина исключения {number}
-        <input value={row.reason} onChange={event => edit({ reason: event.target.value })} placeholder="Например, по вкусу" />
+      ? <label><RequiredText>Причина исключения {number}</RequiredText>
+        <input id={field('reason')} required value={row.reason} onChange={event => edit({ reason: event.target.value })} placeholder="Например, по вкусу" />
       </label>
       : <>
         <div className={styles.rowGrid}>
-          <SearchSelect label={'Ингредиент строки '+number} value={row.ingredientId}
+          <SearchSelect id={field('ingredient')} label={'Ингредиент строки '+number} required value={row.ingredientId}
             options={ingredientOptions(ingredients,source.candidateIds)} placeholder="Выберите ингредиент"
             onChange={ingredientId => {
               if(ingredientId!==row.ingredientId) edit({ingredientId,productId:'',confirmPackageSizeCorrection:false})
             }} />
-          <label>Товар строки {number}
-            <select disabled={!row.ingredientId} value={row.productId} onChange={event => edit({
+          <label>{packageMode&&row.ingredientId?<RequiredText>Товар строки {number}</RequiredText>:<>Товар строки {number}</>}
+            <select id={field('product')} required={packageMode} disabled={!row.ingredientId} value={row.productId} onChange={event => edit({
               productId: event.target.value, confirmPackageSizeCorrection: false,
             })}>
               <option value="">Без конкретного товара</option>
@@ -141,11 +148,11 @@ function ReviewRow({
               </optgroup>
             </select>
           </label>
-          <label>Количество строки {number}
-            <input value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
+          <label><RequiredText>Количество строки {number}</RequiredText>
+            <input id={field('amount')} required value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
           </label>
-          <label>Единица строки {number}
-            <select value={row.unit} onChange={event => edit({ unit: event.target.value as InputUnit | '', confirmPackageSizeCorrection: false })}>
+          <label><RequiredText>Единица строки {number}</RequiredText>
+            <select id={field('unit')} required value={row.unit} onChange={event => edit({ unit: event.target.value as InputUnit | '', confirmPackageSizeCorrection: false })}>
               <option value="">Уточните единицу</option>
               {Object.entries(units).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
@@ -155,14 +162,14 @@ function ReviewRow({
           ? <p className={styles.hint}>Введите подтверждённый итоговый объём в мл или массу в граммах; ложка/стакан не переводятся автоматически.</p> : null}
         {packageMode && !hasPackage && <p className={styles.hint}>Для доли упаковки необходимо выбрать товар с заданной фасовкой.</p>}
         {packageMode && selectedProduct && source.packageSize && <label className={styles.check}>
-          <input type="checkbox" checked={row.confirmPackageSizeCorrection}
+          <input id={field('package')} type="checkbox" required={mismatch} checked={row.confirmPackageSizeCorrection}
             onChange={event => edit({ confirmPackageSizeCorrection: event.target.checked })} />
-          <span>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</span>
+          {mismatch?<RequiredText>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</RequiredText>:<span>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</span>}
         </label>}
       </>}
     <label className={styles.check}>
-      <input type="checkbox" checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
-      <span>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</span>
+      <input id={field('confirm')} type="checkbox" required checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
+      <RequiredText>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</RequiredText>
     </label>
   </fieldset>
 }
@@ -179,66 +186,95 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
   const [servings, setServings] = useState('')
   const [instructions, setInstructions] = useState('')
   const [rows, setRows] = useState<RowState[]>([])
-  const [error, setError] = useState('')
+  const scope=useRef<HTMLElement>(null)
+  const notify=useNotify()
   const [notice, setNotice] = useState('')
 
   function parse() {
+    if(scope.current)clearFieldError(scope.current)
+    if(!text.trim()){
+      const message='Введите текст рецепта.'
+      const target=scope.current?.querySelector<HTMLElement>('#import-text')
+      if(scope.current&&target)markFieldError(scope.current,target,message)
+      notify(message,'error');return
+    }
     const next = parseRecipeText(text, { ingredients, products })
     setDraft(next)
     setTitle(next.title ?? '')
     setServings(next.servings === null ? '' : String(next.servings))
     setInstructions([next.instructions, next.notes].filter(Boolean).join('\n\n'))
     setRows(next.items.map(initialRow))
-    setError('')
     setNotice(`Распознано строк: ${next.items.length}. Проверьте ингредиенты; ошибочные строки можно удалить одним нажатием.`)
   }
 
   function accept() {
-    if (!draft) return
-    setError('')
+    if(!draft||!scope.current)return
+    const panel=scope.current
+    clearFieldError(panel)
+    let first:{target:HTMLElement;message:string}|undefined
+    function invalid(id:string,message:string){
+      const target=panel.querySelector<HTMLElement>('#'+CSS.escape(id))
+      if(!target)return
+      markFieldError(panel,target,message,{focus:false})
+      first??={target,message}
+    }
+    if(!title.trim())invalid('import-title','Укажите название рецепта.')
+    if(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)invalid('import-servings','Укажите положительное число порций.')
+    if(!rows.length)invalid('import-text','В тексте нет строк ингредиентов.')
     const decisions: ImportedRowDecision[] = []
     for (const [index, row] of rows.entries()) {
-      const rowId = draft.items[index]?.id
-      if (!rowId || !row.confirmed) {
-        setError('Подтвердите каждую строку или явно исключите её.')
-        return
-      }
-      if (row.excluded) {
-        decisions.push({ rowId, confirmed: true, excluded: true, reason: row.reason })
-      } else {
-        if (!row.ingredientId || !row.unit || !row.amount.trim()) {
-          setError(`Строка ${index + 1}: заполните ингредиент, количество и единицу.`)
-          return
+      const source=draft.items[index]
+      if(!source)continue
+      const number=index+1
+      const field=(name:string)=>'import-row-'+number+'-'+name
+      if(row.excluded){
+        if(!row.reason.trim())invalid(field('reason'),'Строка '+number+': укажите причину исключения.')
+        decisions.push({rowId:source.id,confirmed:true,excluded:true,reason:row.reason})
+      }else{
+        const ingredient=ingredients.find(item=>item.id===row.ingredientId)
+        const product=products.find(item=>item.id===row.productId)
+        const packageMode=row.unit==='package'||row.unit==='percent'
+        if(!ingredient)invalid(field('ingredient'),'Строка '+number+': выберите ингредиент.')
+        if((packageMode&&!product)||(row.productId&&(!product||product.ingredientId!==row.ingredientId)))invalid(field('product'),'Строка '+number+': выберите подходящий товар.')
+        if(!row.amount.trim())invalid(field('amount'),'Строка '+number+': заполните ингредиент, количество и единицу.')
+        if(!row.unit)invalid(field('unit'),'Строка '+number+': укажите единицу.')
+        if(ingredient&&row.unit&&row.amount.trim()&&(!packageMode||product)&&(!row.productId||product?.ingredientId===ingredient.id)){
+          const result=previewCatalogueItem({id:source.id,ingredientId:row.ingredientId,productId:row.productId||undefined,inputAmount:row.amount,inputUnit:row.unit},ingredients,products)
+          if(!result.ok){
+            const name=result.error.code==='MISSING_PACKAGE'||result.error.code==='INVALID_PACKAGE'?'product':
+              ['MISSING_CONVERSION','INVALID_FACTOR','INVALID_UNIT'].includes(result.error.code)?'unit':'amount'
+            invalid(field(name),result.error.message)
+          }
+          if(packageMode&&product&&source.packageSize&&!productSizeMatches(product,source.packageSize)&&!row.confirmPackageSizeCorrection)
+            invalid(field('package'),'Подтвердите исправление фасовки, указанной в исходном тексте.')
         }
-        decisions.push({
-          rowId, confirmed: true, ingredientId: row.ingredientId,
-          ...(row.productId ? { productId: row.productId } : {}),
-          amount: row.amount, unit: row.unit,
-          ...(row.confirmPackageSizeCorrection ? { confirmPackageSizeCorrection: true } : {}),
-        })
+        if(row.unit)decisions.push({rowId:source.id,confirmed:true,ingredientId:row.ingredientId,
+          ...(row.productId?{productId:row.productId}:{}),amount:row.amount,unit:row.unit,
+          ...(row.confirmPackageSizeCorrection?{confirmPackageSizeCorrection:true}:{})})
       }
+      if(!row.confirmed)invalid(field('confirm'),'Подтвердите данные или исключение строки '+number+'.')
     }
+    if(first){focusField(first.target);notify(first.message,'error');return}
     const reviewed = reviewImportedDraft(draft, {
       recipeId: crypto.randomUUID(), title, servings: parsePositive(servings),
       instructions, rows: decisions,
     }, { ingredients, products })
-    if (!reviewed.ok) { setError(reviewed.error.message); return }
+    if (!reviewed.ok) { notify(reviewed.error.message,'error'); return }
     onAccept(reviewed.value)
   }
 
-  return <section className={styles.panel} aria-labelledby="recipe-import-title" data-no-swipe>
+  return <section ref={scope} className={styles.panel} aria-labelledby="recipe-import-title" data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement)queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}>
     <h2 id="recipe-import-title">Импорт рецепта из текста</h2>
     <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт».</p>
-    <label>Текст рецепта
-      <textarea rows={7} value={text} onChange={event => {
+    <label><RequiredText>Текст рецепта</RequiredText>
+      <textarea id="import-text" required rows={7} value={text} onChange={event => {
         setText(event.target.value)
         setDraft(null)
         setNotice('')
-        setError('')
-      }} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'} />
+          }} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'} />
     </label>
     <div className={styles.actions}>
-      <button type="button" className={styles.primary} onClick={parse} disabled={!text.trim()}>Распознать текст</button>
+      <button type="button" className={styles.primary} onClick={parse}>Распознать текст</button>
       <button type="button" className={styles.secondary} onClick={onCancel}>Отмена импорта</button>
     </div>
     {notice && <p role="status" className={styles.hint}>{notice}</p>}
@@ -247,22 +283,26 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
         {draft.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
       </ul>}
       <div className={styles.rowGrid}>
-        <label>Название из текста<input value={title} onChange={event => setTitle(event.target.value)} /></label>
-        <label>Порции из текста<input value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></label>
+        <label><RequiredText>Название из текста</RequiredText><input id="import-title" required value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label><RequiredText>Порции из текста</RequiredText><input id="import-servings" required value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></label>
       </div>
       {draft.items.map((source, index) => {
         const row = rows[index]
         return row && <ReviewRow key={source.id} source={source} row={row} index={index} ingredients={ingredients}
           products={products} change={next => {
+            const previous=rows[index]
+            if(scope.current&&previous&&previous.ingredientId!==next.ingredientId){
+              const panel=scope.current
+              const target=panel.querySelector<HTMLElement>('#import-row-'+(index+1)+'-ingredient')
+              if(target)clearFieldError(panel,target)
+            }
             setRows(current => current.map((entry, i) => i === index ? next : entry))
-            setError('')
-          }} />
+                  }} />
       })}
       <label>Приготовление из текста<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
       <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. Подтверждено строк: {rows.filter(row => row.confirmed).length} из {rows.length}. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
-      {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={accept} disabled={rows.length === 0 || !rows.every(row => row.confirmed)}>Перенести в форму рецепта</button>
+        <button type="button" className={styles.primary} onClick={accept}>Перенести в форму рецепта</button>
       </div>
     </>}
   </section>

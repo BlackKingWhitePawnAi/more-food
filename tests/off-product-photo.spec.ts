@@ -225,7 +225,7 @@ test('OFF image alone requires acknowledgement when user corrects GTIN',async({p
   const acknowledgement=form.getByLabel('Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.')
   await expect(acknowledgement).toBeVisible()
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()
-  await expect(form.getByRole('alert')).toContainText('Подтвердите новый GTIN')
+  await expect(page.getByRole('alert')).toContainText('Подтвердите новый GTIN')
   expect((await data(page)).photos).toHaveLength(0)
   await acknowledgement.check()
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()

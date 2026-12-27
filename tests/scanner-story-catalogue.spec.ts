@@ -195,7 +195,7 @@ test('changing an OFF GTIN requires explicit renewed confirmation and keeps hist
   await expect(form.getByText(/Новый GTIN отличается от исходного кода Open Food Facts/)).toBeVisible()
   await expect(confirmation).not.toBeChecked()
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()
-  await expect(form.getByRole('alert')).toContainText('Подтвердите новый GTIN')
+  await expect(page.getByRole('alert')).toContainText('Подтвердите новый GTIN')
   await expect(confirmation).toBeFocused()
   expect(await tables(page)).toEqual(original)
   await confirmation.check()

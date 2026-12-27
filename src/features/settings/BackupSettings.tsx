@@ -1,9 +1,10 @@
-import { useState, type ChangeEvent } from 'react'
+import { useId, useState, type ChangeEvent } from 'react'
 import type Dexie from 'dexie'
 import { MAX_BACKUP_BYTES, BackupError } from '../../infrastructure/backup/format'
 import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } from '../../infrastructure/backup/planningBackup'
 import styles from './BackupSettings.module.css'
 import { Badge, Button, Card } from '../../ui/components'
+import { RequiredText } from '../../ui/RequiredText'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useNotify } from '../../ui/notify'
 
@@ -41,6 +42,8 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
   function setBusy(value: boolean) { setBusyState(value); onBusyChange?.(value) }
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [fileError,setFileError]=useState('')
+  const fileErrorId=useId()
   
   async function exportFile() {
     setBusy(true)
@@ -63,6 +66,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     setConfirmed(false)
     setNotice('')
     setError('')
+    setFileError('')
     if (!file) return
     setBusy(true)
     try {
@@ -86,7 +90,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
       })
     } catch (cause) {
       const message = 'Файл не принят: ' + getErrorMessage(cause) + ' Данные приложения не изменены.'
-      setError(message); notify(message, 'error')
+      setFileError(message); notify(message, 'error')
     } finally { setBusy(false) }
   }
   
@@ -125,7 +129,8 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
     <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию</Button>
     <label className={styles.fileLabel}>
       Выбрать резервную копию для восстановления
-      <input type="file" accept=".json,application/json" disabled={busy} onChange={event => void selectFile(event)} />
+      <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
+      {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{fileError}</small>}
     </label>
     {preview && <div className={styles.preview}>
       <Badge tone="success" icon="check">Файл проверен</Badge><strong>Проверенный файл: {preview.name}</strong>
@@ -136,8 +141,8 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
       {preview.sourceVersion < 3 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
       <p className={styles.warning}>Восстановление заменит все текущие данные, включая фото и историю. Сначала скачайте резервную копию, если хотите их сохранить.</p>
       <label className={styles.confirm}>
-        <input type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
-        Подтверждаю замену всех данных
+        <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <RequiredText>Подтверждаю замену всех данных</RequiredText>
       </label>
       <div className={styles.actions}>
         <Button variant="danger" icon="upload" disabled={!confirmed || busy} onClick={() => void restore()}>Заменить данные</Button>

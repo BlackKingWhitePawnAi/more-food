@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
+import { RequiredText } from '../../ui/RequiredText'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
@@ -80,6 +81,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [cameraWarning, setCameraWarning] = useState('')
   const [busy, setBusy] = useState(false)
   const [manual, setManual] = useState('')
+  const [manualError,setManualError]=useState('')
+  const manualInput=useRef<HTMLInputElement>(null)
+  const [fileError,setFileError]=useState('')
+  const fileErrorId=useId()
   const [mode, setMode] = useState<'gtin' | 'upce'>('gtin')
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [error, setErrorState] = useState('')
@@ -136,6 +141,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function begin(): number {
     cancelOperation()
     setError('')
+    setManualError('');setFileError('')
     setCandidate(null)
     return generation.current
   }
@@ -223,7 +229,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       // Do not retain an uploaded/pasted GS1 marking or its serial after parsing.
       setManual('')
       await accept(code, token)
-    } catch (e) { setError(e instanceof ScannerError ? e.message : 'Не удалось прочитать код.') }
+    } catch (e) {
+      const message=e instanceof ScannerError?e.message:'Не удалось прочитать код.'
+      setManualError(message);manualInput.current?.focus({preventScroll:true});manualInput.current?.scrollIntoView({block:'center'})
+      notify(message,'error')
+    }
   }
 
   async function readPhoto(event: ChangeEvent<HTMLInputElement>) {
@@ -232,7 +242,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if (!file) return
     const token = begin()
     if (file.size === 0 || file.size > 15 * 1024 * 1024 || (file.type && !file.type.startsWith('image/'))) {
-      setError('Выберите непустое изображение размером до 15 МБ.'); return
+      const message='Выберите непустое изображение размером до 15 МБ.'
+      setFileError(message);notify(message,'error');return
     }
     setBusy(true)
     try {
@@ -391,7 +402,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {camera === 'off'
         ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
         : <Button icon="close" variant="tonal" onClick={cancelOperation}>Остановить камеру</Button>}
-      <label className={styles.file}>Фото штрихкода<input type="file" accept="image/*" onChange={event => void readPhoto(event)} /></label>
+      <label className={styles.file}>Фото штрихкода<input type="file" accept="image/*" aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void readPhoto(event)} />{fileError&&<small id={fileErrorId} aria-hidden="true" className="mf-field-error">{fileError}</small>}</label>
     </div>
     <div className={styles.previewFrame} hidden={camera === 'off'}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
@@ -422,10 +433,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <Field label="Формат ручного ввода"><select value={mode} onChange={event => { begin(); setMode(event.target.value === 'upce' ? 'upce' : 'gtin') }}>
         <option value="gtin">GTIN / GS1</option><option value="upce">UPC-E (8 цифр)</option>
       </select></Field>
-      <Field label="Штрихкод" hint="Введите штрихкод или код маркировки (GS1)."><input value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManual(event.target.value) }} onKeyDown={event => {
-        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (manual.trim()) void submitManual() }
+      <Field label="Штрихкод" error={manualError||undefined} hint="Введите штрихкод или код маркировки (GS1)."><input ref={manualInput} required value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManualError('');setManual(event.target.value) }} onKeyDown={event => {
+        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if(!busy)void submitManual() }
       }} /></Field>
-      <Button icon="search" variant="secondary" disabled={!manual.trim() || busy} onClick={() => void submitManual()}>Искать в каталоге</Button>
+      <Button icon="search" variant="secondary" disabled={busy} onClick={() => void submitManual()}>Искать в каталоге</Button>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>
@@ -464,7 +475,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>Не заполнено</strong><ul>{offResult.draft.missing.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
             {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>Требует уточнения</strong><ul>{offResult.draft.ambiguous.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
             <p className={styles.hint}>Карточка останется редактируемой. Неизвестные данные не заменяются догадками; товар ещё не сохранён.</p>
-            <label className={styles.confirm}><input type="checkbox" checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} />Хочу перенести эти данные в черновик и проверить их по упаковке.</label>
+            <label className={styles.confirm}><input type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>Хочу перенести эти данные в черновик и проверить их по упаковке.</RequiredText></label>
             <Button icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>Открыть черновик с данными OFF</Button>
           </div>}
         </Card>}

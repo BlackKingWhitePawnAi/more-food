@@ -79,7 +79,7 @@ test('keyboard navigation, explicit clearing, disabled and empty options',async(
   await search.press('ArrowUp')
   await search.press('Enter')
   await expect(trigger).toHaveAttribute('aria-invalid','true')
-  await expect(trigger).toHaveAccessibleDescription('Выберите ингредиент.')
+  await expect(trigger).toHaveAccessibleDescription('Обязательное поле Выберите ингредиент.')
   await expect(page.getByTestId('current')).toHaveText('')
   await page.getByRole('button',{name:'Переключить доступность'}).click()
   await expect(trigger).toBeDisabled()
