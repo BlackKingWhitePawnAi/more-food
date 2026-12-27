@@ -5,3 +5,4 @@
 .header button { justify-self:end; }
 .header h2:focus:not(:focus-visible) { outline:none; }
 @media(max-width:430px){.dialog { padding:var(--space-3); }}
+.headerActions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:4px; min-inline-size:0; }

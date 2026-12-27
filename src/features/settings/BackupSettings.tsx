@@ -34,7 +34,7 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Неизвестная ошибка резервного копирования.'
 }
 
-export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void }) {
+export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,canRestore }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void; restoreBlocked?:boolean; canRestore?:()=>boolean }) {
   const notify = useNotify()
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
@@ -96,6 +96,7 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
   
   async function restore() {
     if (!preview || !confirmed || busy) return
+    if(restoreBlocked||canRestore?.()===false){notify("Сначала завершите незавершённые операции.","info");return}
     setBusy(true)
     setError('')
     setNotice('')
@@ -144,8 +145,9 @@ export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; on
         <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
         <RequiredText>Подтверждаю замену всех данных</RequiredText>
       </label>
+      {restoreBlocked&&<p role="status">Сначала завершите или отмените незавершённые операции.</p>}
       <div className={styles.actions}>
-        <Button variant="danger" icon="upload" disabled={!confirmed || busy} onClick={() => void restore()}>Заменить данные</Button>
+        <Button variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>Заменить данные</Button>
         <Button variant="text" disabled={busy} onClick={cancelPreview}>Отмена</Button>
       </div>
     </div>}

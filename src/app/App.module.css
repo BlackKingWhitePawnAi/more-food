@@ -86,3 +86,5 @@
 
 .update > p { margin:0; min-inline-size:0; }
 .update > button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+
+.screenTransition[hidden]{display:none}
