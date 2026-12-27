@@ -75,3 +75,4 @@ button:disabled { opacity: .6; }
 .confirm h3 { font-size:1.25rem; }
 @media(max-width:900px){.cards{grid-template-columns:1fr}}
 @media(max-width:380px){.card{padding:var(--space-3)}.card .nutritionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.nutritionLegend { margin-top:4px; font-size:.72rem; line-height:1.3; color:var(--on-surface-variant); }

@@ -55,12 +55,13 @@ function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: str
       {NUTRIENT_KEYS.map(key => {
         const value = totals[key]
         return <div key={key}><dt>{nutrientLabels[key]}</dt><dd>
+          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Ориентировочно: </span><span aria-hidden="true">≈</span></>}
           {value.status === 'unknown' ? 'Неизвестно' : numberFormat.format(value.known)}
           {value.status === 'partial' && <small>Неполные данные</small>}
-          {value.estimated && <small>Ориентировочно</small>}
         </dd></div>
       })}
     </dl>
+    {NUTRIENT_KEYS.some(key=>totals[key].estimated&&totals[key].status!=='unknown')&&<p className={styles.nutritionLegend}>≈ Ориентировочно</p>}
   </section>
 }
 
