@@ -106,10 +106,17 @@ self.addEventListener('fetch', event => {
   if (!optionalURLs.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(optionalCache);
-    const stored = await cache.match(request);
-    if (stored) return stored;
+    const modelBase=absolute('ocr/lang/');
+    // Only an exact allowlisted OCR model may ask for a fresh download
+    // after its independent raw-hash verifier rejected cached bytes.
+    const reloadModel=request.cache==='reload'&&url.href.startsWith(modelBase)&&
+      /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length));
+    if(!reloadModel){
+      const stored = await cache.match(request);
+      if (stored) return stored;
+    }
     try {
-      const response = await fetch(new Request(request,{redirect:'error'}));
+      const response = await fetch(new Request(request,{redirect:'error',...(reloadModel?{cache:'reload'}:{})}));
       // Match the exact expected distribution. Gzip models may arrive raw or
       // already decoded by HTTP Content-Encoding; both digests are build-pinned.
       if (!response.ok || response.status !== 200 || response.type !== 'basic' || response.redirected ||

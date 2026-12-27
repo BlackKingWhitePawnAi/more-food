@@ -1,5 +1,6 @@
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js'
 import type { RecognitionInput, RecognitionMessage } from './recognition-types'
+import { validateOcrLanguages } from './languages'
 
 function send(message: RecognitionMessage): void { self.postMessage(message) }
 
@@ -13,14 +14,19 @@ async function run(input: RecognitionInput): Promise<void> {
   try {
     const base = new URL(input.assetBase)
     // Refuse remote/CDN paths even if an unexpected caller passes one.
-    if (base.origin !== self.location.origin) throw new Error('OCR requires same-origin assets.')
-    worker = await createWorker('rus+eng', OEM.LSTM_ONLY, {
-      workerPath: new URL('worker.min.js', base).href,
+    if (base.origin !== self.location.origin||base.username||base.password||base.search||base.hash||
+        !base.pathname.endsWith('/ocr/')||
+        (import.meta.env.PROD&&base.href!==new URL('../ocr/',self.location.href).href))throw new Error('OCR requires same-origin scoped assets.')
+    const languages=validateOcrLanguages(input.languages)
+    if(!languages)throw new Error('Invalid OCR language selection.')
+    worker = await createWorker(languages.join('+'), OEM.LSTM_ONLY, {
+      workerPath: new URL('verified-worker.js', base).href,
       corePath: new URL('core/', base).href,
       langPath: new URL('lang/', base).href,
       workerBlobURL: false, legacyCore: false, legacyLang: false, gzip: true,
-      // Model cache is browser-local and contains only models, not package photos.
-      cacheMethod: 'write',
+      // The same-origin worker wrapper verifies raw model bytes and owns the
+      // versioned model-only cache. Never trust or reuse vendor IDB cache.
+      cacheMethod: 'none',
       logger: message => send({
         kind: 'progress', status: message.status,
         progress: Number.isFinite(message.progress) ? message.progress : 0,

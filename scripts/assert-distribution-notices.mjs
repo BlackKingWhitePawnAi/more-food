@@ -1,3 +1,4 @@
+import { readModelManifest, assertModelDirectory } from './ocr-model-manifest.mjs'
 /** Post-build distribution invariant; no downloads or writes outside dist. */
 import { copyFile, readFile, readdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -12,7 +13,7 @@ const native = [
   'libtiff-LICENSE.txt', 'libwebp-COPYING.txt', 'libwebp-PATENTS.txt', 'musl-COPYRIGHT.txt',
   'openlibm-LICENSE.md', 'tesseract-LICENSE.txt', 'zlib-LICENSE.txt',
 ]
-const notices = [...native, 'native-sha256.txt', 'native-sources.tsv', 'OCR-NATIVE-NOTICES.md', 'naptha-tessdata-LICENSE', 'tessdata-best-LICENSE']
+const notices = [...native, 'native-sha256.txt', 'native-sources.tsv', 'OCR-NATIVE-NOTICES.md', 'naptha-tessdata-LICENSE', 'tessdata-best-LICENSE', 'tessdata-fast-LICENSE']
 const zxing = [
   'README.md', 'compiler-rt.txt', 'emscripten.txt', 'libcxx.txt', 'libcxxabi.txt', 'libzueci-BSD-3-Clause.txt',
   'libzueci-utf8-hoehrmann.txt', 'musl.txt', 'stb.txt', 'wrapper-MIT.txt', 'wrapper-cpp-Apache-2.0.txt',
@@ -69,6 +70,13 @@ for (const [name, expected] of Object.entries({
 })) {
   if (digest(await nonempty(join(dist, 'ocr/lang', name))) !== expected) throw new Error('OCR model hash mismatch: ' + name)
 }
+const modelManifest=await readModelManifest()
+await assertModelDirectory(join(dist,'ocr/lang'),modelManifest)
+await same('src/infrastructure/ocr/model-manifest.json','ocr/licenses/model-manifest.json')
+const modelConfig={version:modelManifest.cacheVersion,models:Object.fromEntries(modelManifest.models.map(model=>[model.id,{rawBytes:model.rawBytes,sha256:model.sha256}]))}
+const modelTemplate=(await nonempty(join(root,'scripts/verified-ocr-worker.template.js'))).toString()
+const expectedWorker='const OCR_MODELS = '+JSON.stringify(modelConfig)+';\n'+modelTemplate
+if((await nonempty(join(dist,'ocr/verified-worker.js'))).toString()!==expectedWorker)throw new Error('OCR verification worker differs from pinned manifest')
 const readers = (await readdir(join(dist, 'assets'))).filter(name => /^zxing_reader-.*\.wasm$/.test(name))
 if (readers.length !== 1 || digest(await nonempty(join(dist, 'assets', readers[0]))) !== '98354cd653ca45dd875673c34ab4b0e995672f3eda758d6ab79a1ed8b77811f1') {
   throw new Error('ZXing reader asset missing or hash mismatch.')
@@ -90,6 +98,6 @@ for (const [, href] of index.matchAll(/href="([^"]+)"/g)) {
 const requiredLinks = ['LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
   ...notices.map(name => 'ocr/licenses/' + name),
   ...ocrFiles.filter(([, target]) => target.startsWith('licenses/')).map(([,target]) => 'ocr/' + target),
-  'ocr/licenses/OCR-NOTICES.md', ...zxing.map(name => 'licenses/zxing-wasm/' + name)]
+  'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name)]
 for (const link of requiredLinks) if (!destinations.has(link)) throw new Error('License index omits ' + link)
 console.log('Distribution notices, native hashes, model/worker and ZXing assets verified.')

@@ -8,6 +8,8 @@ import { clearFieldError, markFieldError, focusField } from '../../ui/formValida
 import { RequiredText, RequiredMark } from '../../ui/RequiredText'
 import { readReviewForm, reviewRequirements, reviewText, type ReviewErrors } from './reviewForm'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
+import { OcrLanguagePicker } from './OcrLanguagePicker'
+import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLanguagePreference'
 import { PhotoInput } from '../../ui/PhotoInput'
 import { useNotify } from '../../ui/notify'
 
@@ -34,6 +36,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
 }) {
   const notify = useNotify()
+  const [languages,setLanguages]=useState(()=>readOcrLanguagePreference())
   const [pictures, setPictures] = useState<Pictures>({front:null,back:null})
   const [rawFront, setRawFront] = useState('')
   const [rawBack, setRawBack] = useState('')
@@ -115,7 +118,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
         if (controller.current === abort && !abort.signal.aborted) {
           setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
         }
-      },abort.signal)
+      },abort.signal,languages)
       if (abort.signal.aborted || controller.current !== abort) return
       const next = { front: rawFront, back: rawBack }
       chosen.forEach((side,index)=>{next[side] = texts[index] ?? ''})
@@ -192,7 +195,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
     <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div></header>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
-    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются. При первом распознавании может понадобиться интернет.</p>
+    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются.</p>
     <div className={styles.pictures}>
       {sides.map(side => {
         const picture = pictures[side]
@@ -211,6 +214,9 @@ export function LabelOcrDialog({ onApply, onCancel }: {
         </fieldset>
       })}
     </div>
+    <OcrLanguagePicker languages={languages} disabled={busy} onChange={next=>{
+      setLanguages(next);saveOcrLanguagePreference(next)
+    }} />
     <div className={styles.actions}>
       <Button icon="scanner" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст</Button>
       {busy&&<Button icon="close" variant="tonal" aria-label="Отменить распознавание" onClick={stopRecognition}>Отменить</Button>}

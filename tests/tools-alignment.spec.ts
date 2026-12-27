@@ -15,7 +15,16 @@ async function checkAlignment(scope: Locator) {
         const contents = item.firstElementChild
         if (contents instanceof HTMLElement) {
           const rect = contents.getBoundingClientRect()
-          if (Math.abs(box.x + box.width / 2 - rect.x - rect.width / 2) > 2 ||
+          if(item.getAttribute('aria-haspopup')==='listbox'){
+            // A searchable select intentionally has a left-aligned value and
+            // trailing arrow, unlike a centered action button.
+            const arrow=item.lastElementChild?.getBoundingClientRect()
+            if(!arrow||rect.left<box.left-1||arrow.right>box.right+1||rect.right>arrow.left+1||
+                Math.abs(box.y+box.height/2-rect.y-rect.height/2)>2||
+                Math.abs(box.y+box.height/2-arrow.y-arrow.height/2)>2){
+              errors.push('Select alignment: '+item.textContent)
+            }
+          } else if (Math.abs(box.x + box.width / 2 - rect.x - rect.width / 2) > 2 ||
               Math.abs(box.y + box.height / 2 - rect.y - rect.height / 2) > 2) {
             errors.push('Off-center: ' + item.textContent)
           }
