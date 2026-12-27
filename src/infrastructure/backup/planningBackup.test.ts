@@ -529,6 +529,30 @@ describe('direct-stock eating and existing inventory backup',()=>{
     expect(await exportPlanningBackup(target,now)).toBe(legacy.backup)
     expect((await restored.meals()).every(m=>!m.directProduct)).toBe(true)
   })
+  it('rejects noncanonical or damaged home receipt tags and a recipe consume relabelled as direct eating',async()=>{
+    const {db,backup}=await directExample()
+    const receipt=(e:Envelope)=>e.tables.stockOperations!.find(o=>o.id==='purchase:home')!
+    const cooking=(e:Envelope)=>e.tables.stockOperations!.find(o=>o.id==='cook:cook1')!
+    const expected=JSON.stringify(['existing-stock','p1',600_000,'g',date,next])
+    const mutations:Array<(e:Envelope)=>void>=[
+      e=>{receipt(e).intent=' '+expected}, // parses as the same tag but violates canonical intent
+      e=>{receipt(e).intent='[  '+expected.slice(1);receipt(e).note='Покупка'},
+      e=>{receipt(e).intent=expected.replace('existing-stock','existing\\u002dstock')},
+      e=>{receipt(e).intent=' [ "existing-stock",'},
+      e=>{receipt(e).intent=' [ "existing\\u002dstock",'},
+      e=>{receipt(e).intent=' '+expected.replace(next,date)},
+      e=>{const op=cooking(e),key='eat-stock:cook1';op.id=key;op.idempotencyKey=key;op.intent=key},
+    ]
+    for(const mutate of mutations){
+      const malformed=corrupt(backup,mutate)
+      expect(()=>inspectPlanningBackup(malformed)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,malformed)).rejects.toThrow(BackupError)
+    }
+    expect(await exportPlanningBackup(db,now)).toBe(backup)
+    const legacy=await example()
+    await restorePlanningBackup(db,legacy.backup)
+    expect(await exportPlanningBackup(db,now)).toBe(legacy.backup)
+  })
   it('rejects malformed direct markers, cross-lot substitutions, snapshot, dates, journal and receipt tampering before restore',async()=>{
     const {db,backup}=await directExample()
     const plan=(e:Envelope)=>e.tables.mealPlans!.find(m=>m.id==='direct-plan')!

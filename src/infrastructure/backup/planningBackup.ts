@@ -203,6 +203,21 @@ function journalLine(input: unknown, index: number, lots: Map<string, StockLotRe
   return { lotId, productId, unit: base, beforeQty, afterQty, consumedQty }
 }
 
+/** Recognize the same receipt tag as the ledger, even if its encoding is
+ * noncanonical. A damaged tagged array must not become a legacy purchase. */
+function hasExistingStockIntent(intent: unknown): boolean {
+  if (typeof intent !== 'string') return false
+  try {
+    const parsed: unknown = JSON.parse(intent)
+    return Array.isArray(parsed) && parsed[0] === 'existing-stock'
+  } catch {
+    const firstToken = /^\s*\[\s*("(?:[^"\\]|\\.)*")/.exec(intent)?.[1]
+    if (!firstToken) return false
+    try { return JSON.parse(firstToken) === 'existing-stock' }
+    catch { return false }
+  }
+}
+
 function operationRow(input: unknown, index: number, lots: Map<string, StockLotRecord>, meals: Map<string, MealPlanRecord>): StockOperationRecord {
   const path = 'stockOperations[' + index + ']'
   const row = asObject(input, path)
@@ -233,8 +248,12 @@ function operationRow(input: unknown, index: number, lots: Map<string, StockLotR
     const d=meal.directProduct,line=lines[0],key=`eat-stock:${meal.id}`
     if(lines.length!==1||line?.lotId!==d.lotId||line.productId!==d.productId||line.unit!==d.unit||line.consumedQty!==d.quantity||row.id!==key||row.idempotencyKey!==key||row.intent!==key)
       throw new BackupError(path+': списание товара не соответствует выбранной партии.')
+  } else if (kind === 'consume' && meal) {
+    const directKey = `eat-stock:${meal.id}`
+    if (row.id === directKey && row.idempotencyKey === directKey && row.intent === directKey)
+      throw new BackupError(path + ': списание приготовления не может быть отмечено как употребление товара.')
   }
-  if(kind==='purchase'&&typeof row.intent==='string'&&row.intent.startsWith('["existing-stock"')){
+  if(kind==='purchase'&&hasExistingStockIntent(row.intent)){
     const line=lines[0]!,lot=lots.get(line.lotId)!
     const expected=JSON.stringify(['existing-stock',lot.productId,lot.initialQty,lot.unit,lot.purchasedOn,lot.expiresOn??null])
     if(row.intent!==expected||row.note!=='Запас дома'||row.id!==`purchase:${row.idempotencyKey}`||row.id!==lot.id)throw new BackupError(path+': некорректная запись запаса дома.')
