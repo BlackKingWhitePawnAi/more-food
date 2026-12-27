@@ -1,0 +1,171 @@
+import type { MoreFoodDatabase } from '../catalogue/repository'
+import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
+import { normalizeQuantity, type ConversionFactors, type InputUnit, type PackageBasis, type Quantity } from '../../domain/quantities'
+import type { NutritionSources } from '../../domain/nutrition'
+import { type CatalogueBackupData, catalogueBackupCodec, decodeNutrition } from './catalogueBackup'
+import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
+import {
+  BackupError, type BackupCodec, asObject, exactKeys, stringField, finiteNumber,
+  rowsField, optionalString, requireUnique, isoTimestamp,
+} from './format'
+
+export interface RecipeBackupData extends CatalogueBackupData {
+  recipes: RecipeRecord[]
+  recipeItems: RecipeItemRecord[]
+}
+
+export const RECIPE_TABLES = ['ingredients', 'products', 'photos', 'catalogueMeta', 'recipes', 'recipeItems'] as const
+const INPUT_UNITS: readonly InputUnit[] = ['g', 'kg', 'ml', 'l', 'pcs', 'package', 'percent']
+
+export function readQuantity(input: unknown, path: string, allowZero = false): Quantity {
+  const row = asObject(input, path)
+  exactKeys(row, ['milli', 'unit'], path)
+  const milli = finiteNumber(row.milli, path + '.milli')
+  const unit = row.unit
+  if (!Number.isSafeInteger(milli) || milli < 0 || (!allowZero && milli === 0) ||
+      (unit !== 'g' && unit !== 'ml' && unit !== 'pcs')) {
+    throw new BackupError(path + ': некорректное количество.')
+  }
+  return { milli, unit }
+}
+
+export function readPositive(value: unknown, path: string): number {
+  const amount = finiteNumber(value, path)
+  if (amount <= 0) throw new BackupError(path + ': требуется положительное число.')
+  return amount
+}
+
+export function readFactors(input: unknown, path: string): ConversionFactors {
+  const row = asObject(input, path)
+  exactKeys(row, ['densityGPerMl', 'pieceWeightG'], path)
+  return {
+    ...(row.densityGPerMl === undefined ? {} : { densityGPerMl: readPositive(row.densityGPerMl, path + '.densityGPerMl') }),
+    ...(row.pieceWeightG === undefined ? {} : { pieceWeightG: readPositive(row.pieceWeightG, path + '.pieceWeightG') }),
+  }
+}
+export function readPackageBasis(input: unknown, path: string): PackageBasis {
+  const row = asObject(input, path)
+  exactKeys(row, ['productId', 'quantity'], path)
+  const quantity = readQuantity(row.quantity, path + '.quantity')
+  if (quantity.unit === 'pcs' && quantity.milli % 1000 !== 0) {
+    throw new BackupError(path + ': фасовка в штуках должна быть целой.')
+  }
+  return { productId: stringField(row.productId, path + '.productId', true), quantity }
+}
+
+export function readNutritionSources(input: unknown, path: string): NutritionSources {
+  const row = asObject(input, path)
+  exactKeys(row, ['label', 'product', 'ingredient'], path)
+  return {
+    ...(row.label === undefined ? {} : { label: decodeNutrition(row.label, path + '.label') }),
+    ...(row.product === undefined ? {} : { product: decodeNutrition(row.product, path + '.product') }),
+    ...(row.ingredient === undefined ? {} : { ingredient: decodeNutrition(row.ingredient, path + '.ingredient') }),
+  }
+}
+
+export function readCookedYield(input: unknown, path: string): Quantity {
+  const quantity = readQuantity(input, path)
+  if (quantity.unit !== 'g') throw new BackupError(path + ': масса готового блюда указывается в граммах.')
+  return quantity
+}
+
+function recipeRow(input: unknown, index: number): RecipeRecord {
+  const path = 'recipes[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'title', 'servings', 'instructions', 'cookedYield', 'createdAt', 'updatedAt'], path)
+  const title = stringField(row.title, path + '.title', true)
+  if (title !== title.trim()) throw new BackupError(path + ': лишние пробелы в названии.')
+  return {
+    id: stringField(row.id, path + '.id', true), title, servings: readPositive(row.servings, path + '.servings'),
+    ...optionalString(row, 'instructions', path),
+    ...(row.cookedYield === undefined ? {} : { cookedYield: readCookedYield(row.cookedYield, path + '.cookedYield') }),
+    createdAt: isoTimestamp(row.createdAt, path + '.createdAt'), updatedAt: isoTimestamp(row.updatedAt, path + '.updatedAt'),
+  }
+}
+
+function recipeItem(input: unknown, index: number, data: CatalogueBackupData, recipeIds: Set<string>): RecipeItemRecord {
+  const path = 'recipeItems[' + index + ']'
+  const row = asObject(input, path)
+  exactKeys(row, ['id', 'recipeId', 'order', 'ingredientId', 'productId', 'inputAmount', 'inputUnit', 'normalizedQty',
+    'packageBasis', 'rawText', 'conversionFactors', 'nutritionSources'], path)
+  const recipeId = stringField(row.recipeId, path + '.recipeId', true)
+  if (!recipeIds.has(recipeId)) throw new BackupError(path + ': рецепт не найден.')
+  const ingredientId = stringField(row.ingredientId, path + '.ingredientId', true)
+  const ingredient = data.ingredients.find(x => x.id === ingredientId)
+  if (!ingredient) throw new BackupError(path + ': ингредиент не найден.')
+  const productId = row.productId === undefined ? undefined : stringField(row.productId, path + '.productId', true)
+  if (productId && !data.products.some(x => x.id === productId && x.ingredientId === ingredientId)) {
+    throw new BackupError(path + ': товар не найден или не относится к ингредиенту.')
+  }
+  const inputUnit = row.inputUnit
+  if (typeof inputUnit !== 'string' || !INPUT_UNITS.includes(inputUnit as InputUnit)) {
+    throw new BackupError(path + ': неизвестная единица ввода.')
+  }
+  const amount = row.inputAmount
+  const inputAmount = typeof amount === 'number' ? finiteNumber(amount, path + '.inputAmount') :
+    stringField(amount, path + '.inputAmount', true)
+  const normalizedQty = readQuantity(row.normalizedQty, path + '.normalizedQty')
+  if (normalizedQty.unit !== ingredient.baseUnit) throw new BackupError(path + ': базовая единица не соответствует ингредиенту.')
+  const conversionFactors = readFactors(row.conversionFactors, path + '.conversionFactors')
+  const packageBasis = row.packageBasis === undefined ? undefined : readPackageBasis(row.packageBasis, path + '.packageBasis')
+  const isPackage = inputUnit === 'package' || inputUnit === 'percent'
+  if (isPackage ? (!productId || !packageBasis || packageBasis.productId !== productId) : packageBasis !== undefined) {
+    throw new BackupError(path + ': неверная ссылка на сохранённую фасовку.')
+  }
+  // Recompute from the saved factors and package snapshot, not mutable today’s catalog.
+  const recomputed = normalizeQuantity(
+    { amount: inputAmount, unit: inputUnit as InputUnit },
+    { baseUnit: ingredient.baseUnit, ...conversionFactors, ...(packageBasis ? { packageBasis } : {}) },
+  )
+  if (!recomputed.ok || recomputed.value.milli !== normalizedQty.milli || recomputed.value.unit !== normalizedQty.unit) {
+    throw new BackupError(path + ': сохранённое количество не соответствует вводу.')
+  }
+  const order = finiteNumber(row.order, path + '.order')
+  if (!Number.isSafeInteger(order) || order < 0) throw new BackupError(path + ': неверный порядок позиции.')
+  return {
+    id: stringField(row.id, path + '.id', true), recipeId, order, ingredientId, inputAmount,
+    inputUnit: inputUnit as InputUnit, normalizedQty, conversionFactors,
+    ...(productId === undefined ? {} : { productId }),
+    ...(packageBasis === undefined ? {} : { packageBasis }),
+    ...optionalString(row, 'rawText', path),
+    ...(row.nutritionSources === undefined ? {} : { nutritionSources: readNutritionSources(row.nutritionSources, path + '.nutritionSources') }),
+  }
+}
+
+export const recipeBackupCodec: BackupCodec<RecipeBackupData> = {
+  version: 2,
+  async encode(data) {
+    const { recipes, recipeItems, ...catalogue } = data
+    const base = asObject(await catalogueBackupCodec.encode(catalogue), 'tables')
+    return { ...base, recipes, recipeItems }
+  },
+  decode(input) {
+    const row = asObject(input, 'tables')
+    exactKeys(row, RECIPE_TABLES, 'tables')
+    const { recipes: rawRecipes, recipeItems: rawItems, ...base } = row
+    const catalogue = catalogueBackupCodec.decode(base)
+    const recipes = rowsField(rawRecipes, 'recipes').map(recipeRow)
+    requireUnique(recipes, x => x.id, 'recipes')
+    const recipeIds = new Set(recipes.map(x => x.id))
+    const recipeItems = rowsField(rawItems, 'recipeItems').map((x, i) => recipeItem(x, i, catalogue, recipeIds))
+    requireUnique(recipeItems, x => x.id, 'recipeItems')
+    const orders = new Map<string, number[]>()
+    for (const item of recipeItems) {
+      const values = orders.get(item.recipeId) ?? []
+      values.push(item.order)
+      orders.set(item.recipeId, values)
+    }
+    for (const recipe of recipes) {
+      const values = orders.get(recipe.id)
+      if (!values?.length || values.sort((a, b) => a - b).some((order, i) => order !== i)) {
+        throw new BackupError('Рецепт ' + recipe.id + ': отсутствуют позиции или нарушен их порядок.')
+      }
+    }
+    return { ...catalogue, recipes, recipeItems }
+  },
+}
+
+export const exportRecipeBackup = (db: MoreFoodDatabase, exportedAt?: string) =>
+  exportDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, exportedAt)
+export const restoreRecipeBackup = (db: MoreFoodDatabase, text: string) =>
+  restoreDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, text)

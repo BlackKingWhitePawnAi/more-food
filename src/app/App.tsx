@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
 import { Icon } from './Icon'
@@ -6,6 +6,8 @@ import { MealPlan } from '../features/meal-plan/MealPlan'
 import { Shopping } from '../features/shopping/Shopping'
 import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
+import { BackupSettings } from '../features/settings/BackupSettings'
+import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 
 const screens = {
@@ -18,6 +20,16 @@ const screens = {
 export default function App() {
   const [activeSection, setActiveSection] = useState<SectionId>(defaultSection)
   const settingsDialog = useRef<HTMLDialogElement>(null)
+  const [revision, setRevision] = useState(0)
+  const [backupSession, setBackupSession] = useState(0)
+  const [database, setDatabase] = useState<{ ready: boolean; error?: string }>({ ready: false })
+  useEffect(() => {
+    let stopped = false
+    void catalogue.initialize().then(() => { if (!stopped) setDatabase({ ready: true }) }).catch((error: unknown) => {
+      if (!stopped) setDatabase({ ready: false, error: error instanceof Error ? error.message : 'Не удалось открыть хранилище.' })
+    })
+    return () => { stopped = true }
+  }, [])
   const section = getSection(activeSection)
   const Screen = screens[activeSection]
   return (
@@ -58,18 +70,19 @@ export default function App() {
           <span className={styles.tag}>Локальная версия</span>
           <span>Рацион и закупки</span>
         </div>
-        <Screen />
+        {database.ready ? <Screen key={revision} /> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
 
-      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title">
+      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
           <h2 id="settings-title">Настройки</h2>
           <form method="dialog">
             <button type="submit" className={styles.iconButton} aria-label="Закрыть настройки"><Icon name="close" /></button>
           </form>
         </header>
-        <p>Приложение проектируется для хранения данных в браузере без аккаунта. Каталог продуктов сохраняется локально. Дни закупок и резервное копирование будут подключены на следующих этапах.</p>
+        <p>Приложение хранит данные в этом браузере без аккаунта. Дни закупок настраиваются в разделе «Закупки».</p>
+        {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
         <form method="dialog"><button className={styles.closeButton}>Готово</button></form>
       </dialog>
     </div>
