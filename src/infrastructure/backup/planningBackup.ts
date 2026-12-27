@@ -268,7 +268,8 @@ function validateMealRelations(mealPlans: MealPlanRecord[], cookedBatches: Cooke
       const cook = meal.batchId ? mealMap.get(meal.batchId) : undefined
       if (!cook || cook.cookServings <= 0 || cook.recipeId !== meal.recipeId || !sameSnapshot(cook.snapshot, meal.snapshot) ||
           (cook.status === 'skipped' && meal.status !== 'skipped') || (meal.status === 'cooked' &&
-            (!batchMap.has(cook.id) || !meal.actualDate || !cook.actualDate || meal.actualDate < cook.actualDate))) {
+            (!batchMap.has(cook.id) || !meal.actualDate || !cook.actualDate || meal.actualDate < cook.actualDate ||
+              (batchMap.get(cook.id)?.expiresOn !== undefined && meal.actualDate > batchMap.get(cook.id)!.expiresOn!)))) {
         throw new BackupError('Событие ' + meal.id + ': неверная связь употребления с партией.')
       }
     }
@@ -327,7 +328,8 @@ function validateJournal(
     unit: data.ingredients.find(x => x.id === product.ingredientId)!.baseUnit,
     purchaseMode: product.purchaseMode,
   }))
-  const opIds = new Set(operations.map(x => x.id))
+  const opIndex = new Map(operations.map(x => [x.id, x]))
+  const reversedTargets = new Set<string>()
   for (const op of operations) {
     if (op.kind === 'purchase' && op.referenceId) {
       purchaseCounts.set(op.referenceId, (purchaseCounts.get(op.referenceId) ?? 0) + 1)
@@ -349,9 +351,25 @@ function validateJournal(
           demand.demand.some(x => consumed.get(x.productId) !== BigInt(x.quantity))) {
         throw new BackupError('Событие ' + meal.id + ': списание не соответствует сохранённому рецепту.')
       }
-    } else if (op.kind === 'reversal' &&
-      (!op.referenceId || op.referenceId === op.id || !opIds.has(op.referenceId))) {
-      throw new BackupError('Операция ' + op.id + ': неверная ссылка на отменяемое движение.')
+    } else if (op.kind === 'reversal') {
+      const target = op.referenceId ? opIndex.get(op.referenceId) : undefined
+      const before = target?.lines[0], after = op.lines[0]
+      if (!target || !op.referenceId || reversedTargets.has(op.referenceId) ||
+          (target.kind !== 'purchase' && target.kind !== 'adjust' && target.kind !== 'discard') ||
+          target.lines.length !== 1 || op.lines.length !== 1 || !before || !after ||
+          before.lotId !== after.lotId || before.productId !== after.productId || before.unit !== after.unit ||
+          before.beforeQty !== after.afterQty || before.afterQty !== after.beforeQty ||
+          after.consumedQty !== Math.max(0, after.beforeQty - after.afterQty)) {
+        throw new BackupError('Операция ' + op.id + ': неверная или повторная отмена движения.')
+      }
+      reversedTargets.add(op.referenceId)
+      if (target.kind === 'purchase') {
+        const lot = stockLots.find(x => x.id === before.lotId)
+        const history = operations.filter(x => x.lines.some(line => line.lotId === before.lotId))
+        if (history.length !== 2 || lot?.state !== 'discarded' || lot.remainingQty !== 0) {
+          throw new BackupError('Операция ' + op.id + ': отмена покупки требует отсутствия других движений партии.')
+        }
+      }
     }
     for (const line of op.lines) {
       net.set(line.lotId, (net.get(line.lotId) ?? 0n) + BigInt(line.afterQty) - BigInt(line.beforeQty))
