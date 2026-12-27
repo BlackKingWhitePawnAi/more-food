@@ -59,3 +59,18 @@
 .confirm{display:flex;align-items:flex-start;min-height:48px;gap:8px;padding-block:8px;font-size:.875rem;line-height:1.5}
 .confirm input{width:20px;height:20px;flex:none;margin:2px 0 0;accent-color:var(--primary)}
 @media(max-width:430px){.offPanel{padding:var(--space-3)}}
+
+/* The single-line visual height is 38px, so a 20px radius is still a pill.
+   Multiline buttons must have bounded corners: a giant ellipse can leave
+   white text outside the painted green surface at 200% text size. */
+.dialog .action{border-radius:20px;padding-block:8px}
+.result{container-type:inline-size}
+@media(max-width:430px){
+  .dialog .result:has(.offPanel),.dialog .offPanel{padding:var(--space-2)}
+}
+/* When the result column is narrow relative to its actual text size, recover
+   the icon's inline space without reducing the user's chosen font size. */
+@container(max-width:11em){
+  .dialog .result .action{padding:12px 8px}
+  .result .action>span{flex-direction:column;gap:4px}
+}

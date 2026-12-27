@@ -47,6 +47,40 @@ async function counts(page:Page) {
   }))
 }
 
+/** Compare actual wrapped text rectangles with the painted rounded surface,
+ * not just the outer button box (a tall pill can expose white corner text). */
+async function checkPaintedButton(button:Locator) {
+  const visual=await button.evaluate(el=>{
+    const style=getComputedStyle(el),paint=getComputedStyle(el,'::before')
+    const box=el.getBoundingClientRect()
+    const l=box.left+parseFloat(paint.left),r=box.right-parseFloat(paint.right)
+    const t=box.top+parseFloat(paint.top),b=box.bottom-parseFloat(paint.bottom)
+    const radius=Math.min(parseFloat(paint.borderTopLeftRadius),(r-l)/2,(b-t)/2)
+    const label=el.querySelector('span > span')!
+    const range=document.createRange();range.selectNodeContents(label)
+    const inside=(x:number,y:number)=>{
+      if(x<l-.75||x>r+.75||y<t-.75||y>b+.75)return false
+      const dx=x-Math.max(l+radius,Math.min(x,r-radius))
+      const dy=y-Math.max(t+radius,Math.min(y,b-radius))
+      return Math.hypot(dx,dy)<=radius+.75
+    }
+    const rectangles=[...range.getClientRects(),...Array.from(el.querySelectorAll('svg'),icon=>icon.getBoundingClientRect())]
+    const labelPainted=rectangles.length>0&&rectangles.every(rect=>
+      inside(rect.left,rect.top)&&inside(rect.right,rect.top)&&inside(rect.left,rect.bottom)&&inside(rect.right,rect.bottom))
+    const luminance=(color:string)=>{
+      const values=color.match(/[\d.]+/g)!.slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+      return .2126*values[0]!+.7152*values[1]!+.0722*values[2]!
+    }
+    const foreground=luminance(style.color),background=luminance(paint.backgroundColor)
+    return {labelPainted,ratio:(Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05),
+      height:b-t,radius,lines:range.getClientRects().length,buttonHeight:box.height,painted:{l,r,t,b},textRects:rectangles.map(rect=>({left:rect.left,right:rect.right,top:rect.top,bottom:rect.bottom})),label:label.textContent}
+  })
+  expect(visual.labelPainted,JSON.stringify(visual)).toBe(true)
+  expect(visual.ratio).toBeGreaterThanOrEqual(4.5)
+  expect(visual.buttonHeight).toBeGreaterThanOrEqual(48)
+  return visual
+}
+
 test('explicit OFF search sends only normalized GTIN and offers confirmed editable draft without writes',async({page,isMobile},testInfo)=>{
   if(isMobile) await page.setViewportSize({width:320,height:800})
   const requests:string[]=[]
@@ -92,6 +126,12 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
   await confirm.scrollIntoViewIfNeeded()
   await page.screenshot({path:testInfo.outputPath('off-review.png')})
+  await checkPaintedButton(confirm)
+  await checkPaintedButton(scanner.getByRole('button',{name:'Создать карточку товара'}))
+  await page.evaluate(()=>{document.documentElement.style.fontSize='100%'})
+  const regular=await checkPaintedButton(scanner.getByRole('button',{name:'Создать карточку товара'}))
+  if(!isMobile)expect(regular.lines).toBe(1)
+  if(regular.lines===1)expect(regular.radius).toBeCloseTo(regular.height/2,0)
   await confirm.click()
   await expect(scanner).not.toBeVisible()
   await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(gtin)
