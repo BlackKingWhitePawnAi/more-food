@@ -1,4 +1,4 @@
-import {createContext,useContext,useId,useLayoutEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'react'
+import {createContext,useCallback,useContext,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from 'react'
 import type {SectionId} from './navigation'
 
 export interface OperationDetails {
@@ -17,7 +17,7 @@ interface Entry extends OperationDetails {
   cancel:()=>void
 }
 export function createOperationStore(){
-  const reports=new Map<string,OperationDetails>()
+  const reports=new Map<string,Map<string,OperationDetails>>()
   const entries=new Map<string,Entry>(), hidden=new Set<string>(), listeners=new Set<()=>void>()
   let version=0
   const emit=()=>{version++;listeners.forEach(listener=>listener())}
@@ -31,22 +31,23 @@ export function createOperationStore(){
     subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener)}},
     snapshot:()=>version,
     entries:()=>[...entries.values()],
-    details:(id:string)=>({...entries.get(id),...reports.get(id)}),
+    details:(id:string)=>({...entries.get(id),...[...(reports.get(id)?.values()??[])].at(-1)}),
     visible:(id:string)=>!hidden.has(root(id)),
     hasUnfinished:()=>entries.size>0,
-    register(entry:Entry){entries.set(entry.id,entry);emit();return ()=>{entries.delete(entry.id);hidden.delete(entry.id);emit()}},
+    register(entry:Entry,initiallyHidden=false){entries.set(entry.id,entry);if(initiallyHidden&&!entry.parent)hidden.add(entry.id);emit();return ()=>{entries.delete(entry.id);hidden.delete(entry.id);emit()}},
     update(id:string,details:OperationDetails){
       const old=entries.get(id)
       if(!old)return
       if(old.label===details.label&&old.status===details.status&&old.progress===details.progress&&old.dirty===details.dirty)return
       entries.set(id,{...old,label:details.label,status:details.status,progress:details.progress,dirty:details.dirty});emit()
     },
-    report(id:string,details:OperationDetails){
-      const old=reports.get(id)
+    report(id:string,details:OperationDetails,reporter=id){
+      const group=reports.get(id)??new Map<string,OperationDetails>()
+      const old=group.get(reporter)
       if(old&&old.label===details.label&&old.status===details.status&&old.progress===details.progress&&old.dirty===details.dirty)return
-      reports.set(id,details);emit()
+      group.set(reporter,details);reports.set(id,group);emit()
     },
-    clearReport(id:string){if(reports.delete(id))emit()},
+    clearReport(id:string,reporter=id){const group=reports.get(id);if(group?.delete(reporter)){if(!group.size)reports.delete(id);emit()}},
     root,stack,
     minimized(){return [...entries.values()].filter(entry=>root(entry.id)===entry.id&&hidden.has(entry.id))},
     minimize(id:string){
@@ -73,14 +74,15 @@ export function createOperationStore(){
 }
 type Store=ReturnType<typeof createOperationStore>
 const StoreContext=createContext<Store|null>(null)
-const SectionContext=createContext<SectionId|null>(null)
+const SectionContext=createContext<{section:SectionId;active:boolean}|null>(null)
 const ParentContext=createContext<string|undefined>(undefined)
 export function OperationProvider({children}:{children:ReactNode}){
   const [store]=useState(createOperationStore)
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
 }
-export function OperationScope({section,children}:{section:SectionId;children:ReactNode}){
-  return <SectionContext.Provider value={section}>{children}</SectionContext.Provider>
+export function OperationScope({section,active=true,children}:{section:SectionId;active?:boolean;children:ReactNode}){
+  const value=useMemo(()=>({section,active}),[section,active])
+  return <SectionContext.Provider value={value}>{children}</SectionContext.Provider>
 }
 export function OperationBoundary({id,children}:{id:string;children:ReactNode}){
   return <ParentContext.Provider value={id}>{children}</ParentContext.Provider>
@@ -94,15 +96,20 @@ const noopSubscribe=()=>()=>{}
 const zero=()=>0
 function useVersion(store:Store|null){useSyncExternalStore(store?.subscribe??noopSubscribe,store?.snapshot??zero)}
 export function useOperationSnapshot(){const store=useOperationStore();useVersion(store);return store}
+export function useHasUnfinishedOperations(){const store=useOperationStore();return useSyncExternalStore(store.subscribe,store.hasUnfinished)}
 export function useOperationVisibility(){
-  const store=useContext(StoreContext),id=useContext(ParentContext)
-  useVersion(store)
-  return !id||!store||store.visible(id)
+  const store=useContext(StoreContext),id=useContext(ParentContext),scope=useContext(SectionContext)
+  return useSyncExternalStore(store?.subscribe??noopSubscribe,()=>Boolean((scope?.active??true)&&(!id||!store||store.visible(id))))
 }
-export function useOperationReport(details:OperationDetails){
-  const store=useContext(StoreContext),id=useContext(ParentContext)
-  useLayoutEffect(()=>{if(id)store?.report(id,details)},[store,id,details])
-  useLayoutEffect(()=>()=>{if(id)store?.clearReport(id)},[store,id])
+/** Read registry state at callback time, before React commits visibility changes. */
+export function useOperationVisibilityCheck(){
+  const store=useContext(StoreContext),id=useContext(ParentContext),scope=useContext(SectionContext)
+  return useCallback(()=>Boolean((scope?.active??true)&&(!id||!store||store.visible(id))),[scope,store,id])
+}
+export function useOperationReport(details:OperationDetails,enabled=true){
+  const store=useContext(StoreContext),id=useContext(ParentContext),reporter=useId()
+  useLayoutEffect(()=>{if(id&&enabled)store?.report(id,details,reporter)},[store,id,details,reporter,enabled])
+  useLayoutEffect(()=>()=>{if(id&&enabled)store?.clearReport(id,reporter)},[store,id,reporter,enabled])
 }
 interface Registration extends OperationDetails {
   enabled?:boolean
@@ -110,16 +117,16 @@ interface Registration extends OperationDetails {
   onResume?:()=>void
 }
 export function useInlineOperation(details:Registration){
-  const store=useContext(StoreContext),section=useContext(SectionContext),parent=useContext(ParentContext),id=useId()
-  const latest=useRef(details)
-  useLayoutEffect(()=>{latest.current=details})
+  const store=useContext(StoreContext),scope=useContext(SectionContext),parent=useContext(ParentContext),id=useId()
+  const section=scope?.section,active=scope?.active??true
+  const latest=useRef({details,active})
+  useLayoutEffect(()=>{latest.current={details,active}})
   const enabled=details.enabled!==false
   useLayoutEffect(()=>{
     if(!store||!section||!enabled)return
-    return store.register({id,section,parent,...latest.current,suspend:()=>latest.current.onSuspend?.(),resume:()=>latest.current.onResume?.(),cancel:()=>latest.current.onCancel()})
+    return store.register({id,section,parent,...latest.current.details,suspend:()=>latest.current.details.onSuspend?.(),resume:()=>latest.current.details.onResume?.(),cancel:()=>latest.current.details.onCancel()},!latest.current.active)
   },[store,section,parent,id,enabled])
   useLayoutEffect(()=>{if(enabled)store?.update(id,details)},[store,id,enabled,details])
-  useVersion(store)
-  const visible=!store||store.visible(id)
+  const visible=useSyncExternalStore(store?.subscribe??noopSubscribe,()=>active&&(!store||((!parent||store.visible(parent))&&store.visible(id))))
   return {id,visible,managed:Boolean(store&&section&&enabled),minimize:()=>store?.minimize(id)}
 }

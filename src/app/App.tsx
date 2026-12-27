@@ -13,7 +13,7 @@ import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
 import { Badge, Button, Card, IconButton } from '../ui/components'
-import { OperationProvider, OperationScope, useOperationSnapshot } from './operations'
+import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations } from './operations'
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
 
@@ -27,7 +27,7 @@ const screens = {
 export default function App() { return <NotifyProvider><OperationProvider><AppShell /></OperationProvider></NotifyProvider> }
 
 function AppShell() {
-  const operations=useOperationSnapshot()
+  const operations=useOperationStore()
   const pwa = usePwa()
   const notify = useNotify()
   const [backupBusy,setBackupBusy] = useState(false)
@@ -35,7 +35,7 @@ function AppShell() {
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const mainRef=useRef<HTMLElement>(null)
-  const unfinished=operations.hasUnfinished()
+  const unfinished=useHasUnfinishedOperations()
   useEffect(()=>{
     if(!unfinished)return
     const prevent=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=""}
@@ -124,7 +124,7 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
 

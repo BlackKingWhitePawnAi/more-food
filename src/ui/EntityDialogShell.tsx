@@ -43,10 +43,10 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   useEffect(()=>{
     const dialog=dialogRef.current
     if(!dialog)return
-    if(!dialog.open)dialog.showModal()
+    if(registration.visible&&!dialog.open)dialog.showModal()
     const savedFocus=focus.current
     const initial=savedFocus.initialFocusSelector
-    ;(initial?dialog.querySelector<HTMLElement>(initial)??headingRef.current:headingRef.current)?.focus({preventScroll:true})
+    if(dialog.open)(initial?dialog.querySelector<HTMLElement>(initial)??headingRef.current:headingRef.current)?.focus({preventScroll:true})
     return ()=>{
       if(dialog.open)dialog.close()
       requestAnimationFrame(()=>{
@@ -56,6 +56,8 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
         if(target instanceof HTMLElement)target.focus({preventScroll:true})
       })
     }
+  // Presentation is controlled imperatively by the registered stack, not by rerenders.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   },[])
   useEffect(()=>{
     if(focusSelector&&dialogRef.current?.open)(dialogRef.current.querySelector<HTMLElement>(focusSelector)??headingRef.current)?.focus({preventScroll:true})

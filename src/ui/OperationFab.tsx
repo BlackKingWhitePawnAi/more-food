@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState} from 'react'
+import {useEffect,useId,useRef,useState,type CSSProperties} from 'react'
 import type {SectionId} from '../app/navigation'
 import {useOperationSnapshot} from '../app/operations'
 import {hasPendingAppOperation} from '../app/updateGuard'
@@ -29,7 +29,7 @@ export function OperationFab({onResume,disabled}:{onResume:(section:SectionId,id
   },[expanded])
   if(!items.length)return null
   function guard(){if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return false}return true}
-  return <div ref={host} className={styles.host} style={{bottom:`calc(var(--fab-bottom) + ${offset}px)`}} data-no-swipe>
+  return <div ref={host} className={styles.host} style={{"--fab-keyboard":`${offset}px`} as CSSProperties} data-no-swipe>
     {expanded&&<section id={panelId} className={styles.panel} aria-label="Незавершённые операции">
       <header><h2>Незавершённые операции</h2><IconButton icon="close" label="Скрыть список операций" onClick={()=>{setExpanded(false);setConfirm(undefined);trigger.current?.focus()}}/></header>
       <ul>{items.map(item=>{
