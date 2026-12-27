@@ -70,6 +70,11 @@
     .header .subtitle { grid-column:1/-1;grid-row:3; }
   }
 }
+/* Classic scrollbars may reserve 15px on a narrow desktop viewport.
+   Keep large-text titles readable without reducing their font size. */
+@media(max-width:340px) {
+  .main { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+}
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */
 @container (max-width:18.5rem) {
