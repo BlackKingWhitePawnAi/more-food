@@ -180,8 +180,13 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'left')
   await expectSection(page,'Рацион')
-  if(await search.isVisible())await search.press('Escape')
-  await chooseRecipe(page,'Рецепт','Проверка срока')
+  const cooking=page.getByRole('dialog',{name:'Новое приготовление'})
+  await expect(cooking).toBeVisible()
+  // Outside pointerdown may already dismiss search; Escape on a closed
+  // combobox would instead close the actual native dialog.
+  if(await search.getAttribute('aria-expanded')==='true')await search.press('Escape')
+  await expect(cooking).toBeVisible()
+  await chooseRecipe(cooking,'Рецепт','Проверка срока')
   await page.getByLabel('Приготовить порций').fill('2')
   await page.getByLabel('Съесть в этот день').fill('1')
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
