@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
 import { blocksAppUpdate, hasBusyAppOperation } from './updateGuard'
@@ -78,8 +79,10 @@ function AppShell() {
   const section = getSection(activeSection)
   function resume(sectionId:SectionId,id:string){
     if(hasBusyAppOperation()||pwa.updating){notify("Дождитесь завершения текущей операции.","info");return}
-    navigate(sectionId)
-    requestAnimationFrame(()=>operations.resume(id))
+    // Commit the active section before opening native top layers; do not queue
+    // a stale resume behind a second navigation event.
+    flushSync(()=>navigate(sectionId))
+    operations.resume(id)
   }
   return (
     <div className={styles.shell}>
