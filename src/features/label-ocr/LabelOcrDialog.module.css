@@ -27,3 +27,28 @@
 .dialog .action_text{color:var(--primary)}
 .dialog .action_danger{color:var(--on-error)}
 .dialog .iconAction{border:0;border-radius:var(--radius-pill);background:transparent;padding:4px;color:var(--primary)}
+
+/* Align step badges to their headings; move whole controls to another row
+   rather than compressing text into a narrow column. */
+.header>div{flex:1 1 14rem;min-width:0}
+.stepTitle>h3{flex:1 1 12rem;min-width:0}
+.header h3,.stepTitle h3{overflow-wrap:break-word;text-wrap:balance}
+.header>span,.stepTitle>span,.step>span{max-width:100%;width:fit-content;overflow-wrap:break-word}
+.dialog span>svg{flex:none}
+.dialog :is(.step,.form,.plainFields){grid-template-columns:minmax(0,1fr)}
+.actions{align-items:stretch}
+.actions>button{flex:1 1 auto}
+.dialog button{padding-block:8px;max-width:100%;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:break-word}
+.dialog button>span{min-width:0}
+.dialog :is(p,legend,label,summary,li){overflow-wrap:break-word}
+.dialog p{text-wrap:pretty}
+.dialog legend{max-width:100%}
+.dialog details{min-width:0}
+.dialog summary{min-height:48px;padding-block:12px;cursor:pointer}
+.dialog .check{align-items:flex-start;gap:8px;padding-block:12px}
+.check input{margin:0;align-self:flex-start}
+@media(max-width:430px){
+  .dialog .step,.dialog fieldset:not(.plainFields){padding:var(--space-3)}
+  .actions>button{flex-basis:100%}
+  .dialog button{padding-inline:12px}
+}
