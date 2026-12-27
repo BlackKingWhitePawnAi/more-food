@@ -8,6 +8,8 @@ import {
 } from '../../infrastructure/import'
 import styles from './RecipeImport.module.css'
 import { Badge, Button } from '../../ui/components'
+import { SearchSelect } from '../../ui/SearchSelect'
+import { ingredientOptions } from '../catalogue/ingredientOptions'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -72,8 +74,6 @@ function ReviewRow({
   useEffect(()=>{
     if(restoreFocus.current){restoreFocus.current=false;fieldset.current?.querySelector<HTMLButtonElement>('[data-quick-action]')?.focus({preventScroll:true})}
   },[removed])
-  const proposed = ingredients.filter(ingredient => source.candidateIds.includes(ingredient.id))
-  const other = ingredients.filter(ingredient => !source.candidateIds.includes(ingredient.id))
   const applicableProducts = products.filter(product => product.ingredientId === row.ingredientId)
   const proposedProducts = applicableProducts.filter(product => source.productCandidateIds.includes(product.id))
   const otherProducts = applicableProducts.filter(product => !source.productCandidateIds.includes(product.id))
@@ -115,7 +115,7 @@ function ReviewRow({
     </ul>}
     <label className={styles.check}>
       <input type="checkbox" checked={row.excluded} onChange={event => edit({ excluded: event.target.checked })} />
-      Исключить строку {number} из количественного рецепта
+      <span>Исключить строку {number} из количественного рецепта</span>
     </label>
     {row.excluded
       ? <label>Причина исключения {number}
@@ -123,19 +123,11 @@ function ReviewRow({
       </label>
       : <>
         <div className={styles.rowGrid}>
-          <label>Ингредиент строки {number}
-            <select value={row.ingredientId} onChange={event => edit({
-              ingredientId: event.target.value, productId: '', confirmPackageSizeCorrection: false,
-            })}>
-              <option value="">Выберите ингредиент</option>
-              {proposed.length > 0 && <optgroup label="Кандидаты из текста">
-                {proposed.map(ingredient => <option key={ingredient.id} value={ingredient.id}>{ingredient.name}</option>)}
-              </optgroup>}
-              <optgroup label="Остальной каталог">
-                {other.map(ingredient => <option key={ingredient.id} value={ingredient.id}>{ingredient.name}</option>)}
-              </optgroup>
-            </select>
-          </label>
+          <SearchSelect label={'Ингредиент строки '+number} value={row.ingredientId}
+            options={ingredientOptions(ingredients,source.candidateIds)} placeholder="Выберите ингредиент"
+            onChange={ingredientId => {
+              if(ingredientId!==row.ingredientId) edit({ingredientId,productId:'',confirmPackageSizeCorrection:false})
+            }} />
           <label>Товар строки {number}
             <select disabled={!row.ingredientId} value={row.productId} onChange={event => edit({
               productId: event.target.value, confirmPackageSizeCorrection: false,
@@ -165,12 +157,12 @@ function ReviewRow({
         {packageMode && selectedProduct && source.packageSize && <label className={styles.check}>
           <input type="checkbox" checked={row.confirmPackageSizeCorrection}
             onChange={event => edit({ confirmPackageSizeCorrection: event.target.checked })} />
-          Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике
+          <span>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</span>
         </label>}
       </>}
     <label className={styles.check}>
       <input type="checkbox" checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
-      {row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}
+      <span>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</span>
     </label>
   </fieldset>
 }

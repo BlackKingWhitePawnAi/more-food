@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 
 test('creates a recipe from a real catalogue entry, persists fraction basis, edits and deletes', async ({ page }) => {
@@ -5,7 +6,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('button', { name: 'Добавить товар' }).click()
-  await page.getByRole('combobox', { name: 'Ингредиент', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая')
   await page.getByLabel('Размер упаковки').fill('800')
   await page.getByLabel('ккал', { exact: true }).fill('100')
@@ -16,8 +17,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.getByRole('button', { name: 'Добавить рецепт' }).click()
   await page.getByLabel('Название рецепта').fill('Тестовый рецепт')
   await page.getByLabel('Порции').fill('2')
-  await page.getByLabel('Поиск ингредиента 1').fill('гречка')
-  await page.getByRole('combobox', { name: 'Ингредиент 1', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
   await page.getByRole('combobox', { name: 'Товар 1', exact: true }).selectOption({ label: 'Гречка тестовая · 800 г' })
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('package')
   await page.getByLabel('Количество 1').fill('1/2')
@@ -72,8 +72,7 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
   await page.getByRole('button', { name: 'Добавить рецепт' }).click()
   await page.getByLabel('Название рецепта').fill('Без выдуманных КБЖУ')
-  await page.getByLabel('Поиск ингредиента 1').fill('Неизвестный тестовый ингредиент')
-  await page.getByRole('combobox', { name: 'Ингредиент 1', exact: true }).selectOption({ label: 'Неизвестный тестовый ингредиент' })
+  await chooseIngredient(page,'Ингредиент 1','Неизвестный тестовый ингредиент','Неизвестный тестовый ингредиент')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('ml')
   await page.getByLabel('Количество 1').fill('100')
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()

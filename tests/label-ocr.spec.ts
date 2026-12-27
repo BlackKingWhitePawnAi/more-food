@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openOcr(page: Page) {
@@ -64,7 +65,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await expect(screen.getByLabel('Размер упаковки')).toHaveValue('500')
   expect(await counts(page)).toEqual(baseline)
   // User confirms mapping and final product save separately.
-  await screen.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(screen,'Ингредиент','Гречневая крупа сухая')
   await screen.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(screen.getByText('Тест · Тестовый продукт',{exact:true})).toBeVisible()
   expect(await counts(page)).toEqual({...baseline,products:baseline['products']!+1,photos:baseline['photos']!+1})

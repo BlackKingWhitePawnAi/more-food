@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -29,7 +30,7 @@ test('manual lookup validates, opens editable local draft, never saves automatic
   await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill('4006381333931')
   await scanner.getByRole('button', { name: 'Найти в каталоге' }).click()
   await scanner.getByRole('button', { name: 'Создать карточку товара' }).click()
-  await page.getByRole('combobox', { name: 'Ингредиент', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Тестовый товар')
   await page.getByLabel('Размер упаковки').fill('500')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
@@ -125,7 +126,7 @@ test('unknown scanned SKU can be confirmed in a recipe without saving the recipe
   await scanner.getByRole('button', { name: 'Создать карточку товара' }).click()
   const draft = page.getByRole('dialog', { name: 'Добавить товар в рецепт' })
   await expect(draft.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(code)
-  await draft.getByRole('combobox', { name: 'Ингредиент', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(draft,'Ингредиент','Гречневая крупа сухая')
   await draft.getByLabel('Название', { exact: true }).fill('Сканированная гречка')
   await draft.getByLabel('Размер упаковки').fill('800')
   await draft.getByRole('button', { name: 'Сохранить', exact: true }).click()

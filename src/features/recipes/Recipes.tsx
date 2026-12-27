@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
-import { searchIngredients } from '../../domain/catalogue/search'
+import { SearchSelect } from '../../ui/SearchSelect'
+import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionResult, type NutritionTotals } from '../../domain/nutrition'
 import { normalizeQuantity, type InputUnit, type Quantity } from '../../domain/quantities'
 import type { RecipeDraft, RecipeItemDraft, ResolvedRecipeItem } from '../../domain/recipes'
@@ -106,7 +107,6 @@ interface RowProps {
 }
 
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, submitted, change, remove, refreshPackage }: RowProps) {
-  const [query, setQuery] = useState('')
   const [quantityReset, setQuantityReset] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [createCode, setCreateCode] = useState<string | null>(null)
@@ -121,9 +121,6 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   }
   const ingredient = ingredients.find(entry => entry.id === row.ingredientId)
   const product = products.find(entry => entry.id === row.productId)
-  const found = searchIngredients(ingredients, query)
-  // Keep the selected item visible while filtering to avoid an invisible selection.
-  const ingredientOptions = ingredient && !found.some(item => item.id === ingredient.id) ? [ingredient, ...found] : found
   const productOptions = products.filter(entry => entry.ingredientId === row.ingredientId)
     .sort((a, b) => productLabel(a).localeCompare(productLabel(b), 'ru'))
   const old = savedRows.find(item => item.id === row.id && item.ingredientId === row.ingredientId && item.productId === row.productId)
@@ -141,18 +138,15 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   return <fieldset className={styles.row}>
     <legend>Ингредиент {number}</legend>
     <div className={styles.rowGrid}>
-      <label>Поиск ингредиента {number}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Название или синоним" aria-describedby={'recipe-search-hint-'+row.id} /></label>
-      <label>Ингредиент {number}<select data-recipe-field={'row-'+row.id+'-ingredient'} aria-invalid={Boolean(rowError && invalidControl === 'ingredient')} aria-describedby={rowError && invalidControl === 'ingredient' ? errorId : undefined} value={row.ingredientId} onChange={event => {
-        const nextId = event.target.value
+      <SearchSelect label={'Ингредиент '+number} id={'row-'+row.id+'-ingredient'} required
+        value={row.ingredientId} options={ingredientOptions(ingredients)} placeholder="Выберите ингредиент"
+        error={rowError && invalidControl === 'ingredient' ? rowError : undefined} onChange={nextId => {
         if (nextId === row.ingredientId) return
         const nextUnit = ingredients.find(entry => entry.id === nextId)?.baseUnit ?? 'g'
         const canKeepAmount = Boolean(nextId && row.inputUnit === nextUnit)
         setQuantityReset(!canKeepAmount && Boolean(String(row.inputAmount).trim()))
         change({ ...row, ingredientId: nextId, productId: undefined, inputUnit: nextUnit, inputAmount: canKeepAmount ? row.inputAmount : '' })
-      }}>
-        <option value="">Выберите ингредиент</option>
-        {ingredientOptions.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
-      </select></label>
+      }} />
       <label>Товар {number}<select data-recipe-field={'row-'+row.id+'-product'} aria-invalid={Boolean(rowError && invalidControl === 'product')} aria-describedby={rowError && invalidControl === 'product' ? errorId : undefined} value={row.productId ?? ''} disabled={!ingredient} onChange={event => {
         const productId = event.target.value || undefined
         const nextProduct = products.find(entry => entry.id === productId)
@@ -169,7 +163,6 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
       </select></label>
     </div>
-    <p className={styles.hint} id={'recipe-search-hint-'+row.id}>Поиск только фильтрует список; выберите ингредиент ниже.</p>
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
       {(pinned || packaging) && <p>Основа фасовки: {formatQuantity(pinned?.quantity ?? packaging!)}</p>}
       {currentDiffers && <p>Сохранённая фасовка отличается от текущей{packaging ? ` (${formatQuantity(packaging)})` : ' (упаковка больше не задана)'}.</p>}
@@ -177,7 +170,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       <p className={styles.hint}>Доля 1/2 означает половину упаковки; 50% — тот же расход.</p>
     </div>}
     {quantityReset && <p className={styles.hint}>Единица ингредиента изменилась. Введите количество заново.</p>}
-    {rowError && <p id={errorId} className={styles.error}>{rowError}</p>}
+    {rowError && invalidControl !== 'ingredient' && <p id={errorId} className={styles.error}>{rowError}</p>}
     {row.ingredientId && String(row.inputAmount).trim() && (
       preview.ok
         ? <p className={styles.normalized}>Нормализовано: {formatQuantity(preview.value.normalizedQty)}</p>
@@ -251,6 +244,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
         first.productId && !products.some(item => item.id === first.productId) ? 'product' : 'amount') : ''
       const field = titleError ? 'title' : servingsError ? 'servings' : yieldError ? 'yield' : !rows.length ? 'add' : first ? 'row-'+first.id+'-'+rowField : ''
       const target = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-recipe-field]')].find(element => element.dataset.recipeField === field)
+        ?? event.currentTarget.querySelector<HTMLElement>('#'+CSS.escape(field || 'missing-field'))
       if (target) { target.focus({preventScroll:true}); target.scrollIntoView({block:'center'}) }
       return
     }
