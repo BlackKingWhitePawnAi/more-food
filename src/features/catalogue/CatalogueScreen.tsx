@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
@@ -35,6 +35,40 @@ function nutritionFromForm(form: FormData): Nutrition | undefined {
   }
   return nutrientKeys.some(key => nutrition[key] !== null) ? nutrition : undefined
 }
+type CatalogueControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+const fieldNames:Record<string,string> = {
+  name:'название',ingredientId:'ингредиент',qty:'размер упаковки',unit:'единицу',
+  density:'плотность',weight:'вес штуки',step:'шаг покупки',shelfLife:'срок хранения',
+  kcal:'калорийность',proteinG:'белки',fatG:'жиры',carbsG:'углеводы',
+}
+function removeFieldError(form:HTMLFormElement) {
+  for (const control of form.querySelectorAll<HTMLElement>('[data-catalogue-invalid]')) {
+    control.removeAttribute('aria-invalid')
+    control.removeAttribute('aria-describedby')
+    control.removeAttribute('data-catalogue-invalid')
+  }
+}
+function validateCatalogueForm(form: HTMLFormElement, summaryId:string): string {
+  removeFieldError(form)
+  // Respect document order; whitespace passes required but is not a valid domain name.
+  const invalid=Array.from(form.querySelectorAll<CatalogueControl>('input, select, textarea')).find(control=>
+    control.willValidate&&(!control.validity.valid||(control.name==='name'&&!control.value.trim())))
+  if(!invalid)return ''
+  const label=fieldNames[invalid.name]??'значение поля'
+  const validity=invalid.validity
+  const message=invalid.name==='name'&&!invalid.value.trim()||validity.valueMissing
+    ? 'Заполните '+label+'.'
+    : validity.badInput || validity.typeMismatch ? 'Введите корректное значение: '+label+'.'
+    : validity.rangeUnderflow || validity.rangeOverflow ? 'Проверьте допустимый диапазон: '+label+'.'
+    : validity.stepMismatch ? 'Проверьте точность числа: '+label+'.'
+    : 'Проверьте '+label+'.'
+  invalid.setAttribute('aria-invalid','true')
+  invalid.setAttribute('aria-describedby',summaryId)
+  invalid.setAttribute('data-catalogue-invalid','')
+  invalid.focus({preventScroll:true});invalid.scrollIntoView({block:'center'})
+  return message
+}
+
 function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutrition }) {
   return <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
     <label>На <select name="basis" defaultValue={nutrition.basis}>
@@ -53,12 +87,19 @@ function IngredientForm({ initial, save, cancel }: {
   initial?: Ingredient; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
 }) {
   const [error, setError] = useState('')
+  const [validationError,setValidationError]=useState('')
+  const validationId=useId()
+  const saving=useRef(false)
   const [busy, setBusy] = useState(false)
   const notify=useNotify()
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (busy) return
-    setBusy(true); setError('')
+    if (saving.current) return
+    const invalid=validateCatalogueForm(event.currentTarget,validationId)
+    setValidationError(invalid);setError('')
+    if(invalid)return
+    saving.current=true
+    setBusy(true)
     try {
       const data = new FormData(event.currentTarget)
       const nutrition = nutritionFromForm(data)
@@ -81,9 +122,9 @@ function IngredientForm({ initial, save, cancel }: {
       }
       await save(draft)
     } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';setError(message);notify(message,'error') }
-    finally { setBusy(false) }
+    finally { saving.current=false;setBusy(false) }
   }
-  return <form onSubmit={submit} className={styles.form}>
+  return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>{removeFieldError(event.currentTarget);setValidationError('')}}>
     <h3>{initial ? 'Редактировать ингредиент' : 'Новый ингредиент'}</h3>
     <label>Название <input name="name" required defaultValue={initial?.name ?? ''} /></label>
     <label>Синонимы через запятую <input name="aliases" defaultValue={initial?.aliases.join(', ') ?? ''} /></label>
@@ -94,6 +135,7 @@ function IngredientForm({ initial, save, cancel }: {
       <label>Вес съедобной части штуки, г <input name="weight" type="number" step="any" min="0" defaultValue={initial?.pieceWeightG ?? ''} /></label>
     </div>
     <NutritionFields nutrition={initial?.defaultNutrition ?? defaultNutrition} />
+    {validationError&&<p id={validationId} role="alert" className={styles.error}>{validationError}</p>}
     {error && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
   </form>
@@ -106,14 +148,21 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [ingredientId, setIngredientId] = useState(initial?.ingredientId ?? ingredients.find(item => item.id === initialIngredientId)?.id ?? (initialLabel ? '' : ingredients[0]?.id ?? ''))
   const [mode, setMode] = useState<Product['purchaseMode']>(initial?.purchaseMode ?? 'packaged')
   const [error, setError] = useState('')
+  const [validationError,setValidationError]=useState('')
+  const validationId=useId()
+  const saving=useRef(false)
   const [busy, setBusy] = useState(false)
   const notify=useNotify()
   const ingredient = ingredients.find(item => item.id === ingredientId)
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     event.stopPropagation()
-    if (busy) return
-    setBusy(true); setError('')
+    if (saving.current) return
+    const invalid=validateCatalogueForm(event.currentTarget,validationId)
+    setValidationError(invalid);setError('')
+    if(invalid)return
+    saving.current=true
+    setBusy(true)
     try {
       const data = new FormData(event.currentTarget)
       if (!ingredient) throw new CatalogueError('Выберите ингредиент.')
@@ -152,13 +201,13 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       await save(draft, photo)
     } catch (e) {
       const message=e instanceof Error?e.message:'Не удалось сохранить товар.';setError(message);notify(message,'error')
-    } finally { setBusy(false) }
+    } finally { saving.current=false;setBusy(false) }
   }
-  return <form onSubmit={submit} className={styles.form}>
+  return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>{removeFieldError(event.currentTarget);setValidationError('')}}>
     <h3>{initial ? 'Редактировать товар' : 'Новый товар'}</h3>
     {!initial && openLabel && <><Button variant="tonal" icon="camera" onClick={openLabel}>Распознать фото этикетки</Button><small>Применение черновика заменит незаписанные поля карточки; уже отсканированный GTIN сохранится.</small></>}
     {initialLabel && <details><summary>Текст OCR (только для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[initialLabel.rawFront,initialLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
-    <label>Ингредиент <select value={ingredientId} disabled={Boolean(initial)} onChange={event => setIngredientId(event.target.value)} required>
+    <label>Ингредиент <select name="ingredientId" value={ingredientId} disabled={Boolean(initial)} onChange={event => setIngredientId(event.target.value)} required>
       <option value="">Выберите ингредиент</option>
       {ingredients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
@@ -177,8 +226,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     {initialLabel?.primaryPhoto && <label className={styles.check}><input type="checkbox" name="removeLabelPhoto" /> Не сохранять выбранное фото этикетки</label>}
     {initial?.photoId && <label className={styles.check}><input type="checkbox" name="removePhoto" /> Убрать сохранённое фото</label>}
     <NutritionFields nutrition={initial?.nutrition ?? initialLabel?.nutrition ?? defaultNutrition} />
+    {validationError&&<p id={validationId} role="alert" className={styles.error}>{validationError}</p>}
     {error && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy || !ingredient}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
+    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
   </form>
 }
 
