@@ -1,6 +1,11 @@
 import type { SectionId } from './navigation'
+import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat'
+export type IconName = SectionId | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack'
+
+export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
+  breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
+}
 
 interface IconProps {
   name: IconName
@@ -30,6 +35,11 @@ export function Icon({ name, size = 24 }: IconProps) {
     camera: <><path d="M3 7h5l2-3h4l2 3h5v13H3Z" /><circle cx="12" cy="13" r="4" /></>,
     chevron: <path d="m9 5 7 7-7 7" />,
     repeat: <><path d="M4 9h13l-3-3m3 3-3 3M20 15H7l3 3m-3-3 3-3" /></>,
+    breakfast: <><path d="M5 15h14M3 19h18M7 15a5 5 0 0 1 10 0M12 3v3M4.2 7.2l2.2 2.2m13.4-2.2-2.2 2.2M2 13h3m14 0h3" /></>,
+    lunch: <><path d="M3 12h18c0 4.5-3.2 8-9 8s-9-3.5-9-8ZM9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5M9 20h6" /></>,
+    dinner: <><path d="M17.7 15.8A8 8 0 0 1 8.2 6.3 8.5 8.5 0 1 0 17.7 15.8ZM18 3v5m-2.5-2.5h5" /></>,
+    dessert: <><path d="M5 11h14l-3 9H8l-3-9Zm1.5 0a4 4 0 0 1 2.7-5.2L12 3l2.8 2.8a4 4 0 0 1 2.7 5.2M10 14l1 4m3-4-1 4" /></>,
+    snack: <><path d="M12 8C9 5 4 7 4 12c0 4 2.5 8 5.5 8 1 0 1.8-.5 2.5-.5s1.5.5 2.5.5c3 0 5.5-4 5.5-8 0-5-5-7-8-4Zm0 0c0-3 1.8-5 4.5-5-.3 2.5-1.5 4-4.5 5Z" /></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,
   } as const
   return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
