@@ -13,8 +13,10 @@ import {
 } from '../../infrastructure/import'
 import styles from './RecipeImport.module.css'
 import { Badge, Button } from '../../ui/components'
-import { SearchSelect } from '../../ui/SearchSelect'
+import { SearchSelect, type SearchOption } from '../../ui/SearchSelect'
 import { ingredientOptions } from '../catalogue/ingredientOptions'
+import { IngredientFormDialog, ProductFormDialog } from '../catalogue/CatalogueScreen'
+import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -63,25 +65,39 @@ function parsePositive(value: string): number {
 }
 
 function ReviewRow({
-  source, row, index, ingredients, products, change,
+  source, row, index, ingredients, products, catalogueRepository, change,
 }: {
   source: ExtractedItem
   row: RowState
   index: number
   ingredients: readonly Ingredient[]
   products: readonly Product[]
+  catalogueRepository: CatalogueRepository
   change: (row: RowState) => void
 }) {
   const number = index + 1
   const fieldset=useRef<HTMLFieldSetElement>(null)
   const restoreFocus=useRef(false)
+  const entityTrigger=useRef<HTMLButtonElement|null>(null)
+  const [createEntity,setCreateEntity]=useState<'ingredient'|'product'|null>(null)
+  const notify=useNotify()
   const removed=Boolean(row.quickRemoval)
   useEffect(()=>{
     if(restoreFocus.current){restoreFocus.current=false;fieldset.current?.querySelector<HTMLButtonElement>('[data-quick-action]')?.focus({preventScroll:true})}
   },[removed])
-  const applicableProducts = products.filter(product => product.ingredientId === row.ingredientId)
-  const proposedProducts = applicableProducts.filter(product => source.productCandidateIds.includes(product.id))
-  const otherProducts = applicableProducts.filter(product => !source.productCandidateIds.includes(product.id))
+  const applicableProducts=products.filter(product=>product.ingredientId===row.ingredientId)
+  const linkedIngredients=new Map(ingredients.map(item=>[item.id,item]))
+  const ranked=products.filter(product=>linkedIngredients.has(product.ingredientId)).sort((a,b)=>{
+    const rank=(p:Product)=>p.ingredientId===row.ingredientId?(source.productCandidateIds.includes(p.id)?0:1):2
+    return rank(a)-rank(b)||productLabel(a).localeCompare(productLabel(b),'ru')
+  })
+  const productOptions:SearchOption[]=[{value:'',label:'Без конкретного товара'},...ranked.map(product=>{
+    const linked=linkedIngredients.get(product.ingredientId)!
+    const matching=product.ingredientId===row.ingredientId
+    return {value:product.id,label:productLabel(product)+(matching?'':' · Ингредиент: '+linked.name),
+      keywords:[product.name,product.brand??'',product.gtin14??'',linked.name,...linked.aliases],
+      group:matching?(source.productCandidateIds.includes(product.id)?'Кандидаты из текста':'Другие товары этого ингредиента'):'Другие товары каталога'}
+  })]
   const packageMode = row.unit === 'package' || row.unit === 'percent'
   const selectedProduct = applicableProducts.find(product => product.id === row.productId)
   const hasPackage = selectedProduct?.purchaseMode === 'packaged' && selectedProduct.packageQty !== undefined
@@ -89,6 +105,9 @@ function ReviewRow({
   const field=(name:string)=>'import-row-'+number+'-'+name
   function edit(patch: Partial<RowState>) {
     change({ ...row, ...patch, confirmed: false })
+  }
+  function useProduct(product:Product){
+    edit({ingredientId:product.ingredientId,productId:product.id,confirmPackageSizeCorrection:false})
   }
   function removeRow() {
     restoreFocus.current=true
@@ -132,22 +151,18 @@ function ReviewRow({
         <div className={styles.rowGrid}>
           <SearchSelect id={field('ingredient')} label={'Ингредиент строки '+number} required value={row.ingredientId}
             options={ingredientOptions(ingredients,source.candidateIds)} placeholder="Выберите ингредиент"
-            onChange={ingredientId => {
-              if(ingredientId!==row.ingredientId) edit({ingredientId,productId:'',confirmPackageSizeCorrection:false})
-            }} />
-          <label>{packageMode&&row.ingredientId?<RequiredText>Товар строки {number}</RequiredText>:<>Товар строки {number}</>}
-            <select id={field('product')} required={packageMode} disabled={!row.ingredientId} value={row.productId} onChange={event => edit({
-              productId: event.target.value, confirmPackageSizeCorrection: false,
-            })}>
-              <option value="">Без конкретного товара</option>
-              {proposedProducts.length > 0 && <optgroup label="Кандидаты из текста">
-                {proposedProducts.map(product => <option key={product.id} value={product.id}>{productLabel(product)}</option>)}
-              </optgroup>}
-              <optgroup label="Другие товары этого ингредиента">
-                {otherProducts.map(product => <option key={product.id} value={product.id}>{productLabel(product)}</option>)}
-              </optgroup>
-            </select>
-          </label>
+            createLabel={'Создать ингредиент строки '+number} onCreate={trigger=>{entityTrigger.current=trigger;setCreateEntity('ingredient')}}
+            onChange={ingredientId=>{
+              if(ingredientId!==row.ingredientId)edit({ingredientId,productId:'',confirmPackageSizeCorrection:false})
+            }}/>
+          <SearchSelect id={field('product')} label={'Товар строки '+number} required={packageMode}
+            options={productOptions} value={row.productId} placeholder="Без конкретного товара"
+            createLabel={'Создать товар строки '+number} onCreate={trigger=>{entityTrigger.current=trigger;setCreateEntity('product')}}
+            onChange={id=>{
+              if(!id){edit({productId:'',confirmPackageSizeCorrection:false});return}
+              const product=products.find(item=>item.id===id)
+              if(product)useProduct(product)
+            }}/>
           <label><RequiredText>Количество строки {number}</RequiredText>
             <input id={field('amount')} required value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
           </label>
@@ -167,6 +182,14 @@ function ReviewRow({
           {mismatch?<RequiredText>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</RequiredText>:<span>Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике</span>}
         </label>}
       </>}
+    {createEntity==='ingredient'&&<IngredientFormDialog title="Новый ингредиент" repository={catalogueRepository}
+      returnFocusRef={entityTrigger} cancel={()=>setCreateEntity(null)} onSaved={saved=>{
+        edit({ingredientId:saved.id,productId:'',confirmPackageSizeCorrection:false});setCreateEntity(null)
+      }}/>}
+    {createEntity==='product'&&<ProductFormDialog portal title="Добавить товар в рецепт" repository={catalogueRepository}
+      returnFocusRef={entityTrigger} initialIngredientId={row.ingredientId} ingredients={[...ingredients]}
+      lookupLocal={code=>catalogueRepository.findByBarcode(code)} cancel={()=>setCreateEntity(null)}
+      save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);useProduct(saved);setCreateEntity(null);notify('Товар сохранён.')}}/>}
     <label className={styles.check}>
       <input id={field('confirm')} type="checkbox" required checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
       <RequiredText>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</RequiredText>
@@ -174,9 +197,11 @@ function ReviewRow({
   </fieldset>
 }
 
-export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
+export function RecipeImport({ ingredients, products, catalogueRepository=catalogue, hideTitle=false, onAccept, onCancel }: {
   ingredients: readonly Ingredient[]
   products: readonly Product[]
+  catalogueRepository?:CatalogueRepository
+  hideTitle?:boolean
   onAccept: (recipe: ResolvedRecipe) => void
   onCancel: () => void
 }) {
@@ -263,9 +288,9 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
     onAccept(reviewed.value)
   }
 
-  return <section ref={scope} className={styles.panel} aria-labelledby="recipe-import-title" data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement)queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}>
-    <h2 id="recipe-import-title">Импорт рецепта из текста</h2>
-    <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт».</p>
+  return <section ref={scope} className={`${styles.panel} ${hideTitle?styles.dialogPanel:''}`} aria-label={hideTitle?'Импорт рецепта из текста':undefined} aria-labelledby={hideTitle?undefined:'recipe-import-title'} data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement)queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}>
+    {!hideTitle&&<h2 id="recipe-import-title">Импорт рецепта из текста</h2>}
+    <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт». Новые ингредиенты и товары сохраняются отдельно при подтверждении их карточек.</p>
     <label><RequiredText>Текст рецепта</RequiredText>
       <textarea id="import-text" required rows={7} value={text} onChange={event => {
         setText(event.target.value)
@@ -289,12 +314,16 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
       {draft.items.map((source, index) => {
         const row = rows[index]
         return row && <ReviewRow key={source.id} source={source} row={row} index={index} ingredients={ingredients}
-          products={products} change={next => {
+          products={products} catalogueRepository={catalogueRepository} change={next => {
             const previous=rows[index]
-            if(scope.current&&previous&&previous.ingredientId!==next.ingredientId){
+            if(scope.current&&previous){
               const panel=scope.current
-              const target=panel.querySelector<HTMLElement>('#import-row-'+(index+1)+'-ingredient')
-              if(target)clearFieldError(panel,target)
+              for(const [key,field] of [['ingredientId','ingredient'],['productId','product']] as const){
+                if(previous[key]!==next[key]){
+                  const target=panel.querySelector<HTMLElement>('#import-row-'+(index+1)+'-'+field)
+                  if(target)clearFieldError(panel,target)
+                }
+              }
             }
             setRows(current => current.map((entry, i) => i === index ? next : entry))
                   }} />

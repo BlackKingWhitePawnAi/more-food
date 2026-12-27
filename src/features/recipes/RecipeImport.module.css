@@ -49,3 +49,4 @@
 
 /* Required markers remain inline with custom selector labels. */
 .panel label[for] { display:block; }
+.panel.dialogPanel{padding:0;background:transparent;border:0;box-shadow:none;min-inline-size:0}
