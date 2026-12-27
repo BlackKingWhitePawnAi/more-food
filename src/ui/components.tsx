@@ -6,7 +6,7 @@ export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'text' | 'danger
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: IconName }
 export function Button({ variant='primary', icon, type='button', children, className='', ...props }: ButtonProps) {
   return <button type={type} className={`${styles.button} ${styles[variant]} ${className}`} {...props}>
-    <span className={styles.buttonContents}>{icon && <Icon name={icon} size={20} />}{children}</span>
+    <span className={styles.buttonContents}>{icon && <Icon name={icon} size={20} />}<span className={styles.buttonLabel}>{children}</span></span>
   </button>
 }
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & {
@@ -22,7 +22,7 @@ export function Card({ className='', children, ...props }: HTMLAttributes<HTMLEl
 }
 export type BadgeTone = 'neutral' | 'success' | 'info' | 'error'
 export function Badge({ tone='neutral', icon, children, className='', ...props }: HTMLAttributes<HTMLSpanElement> & {tone?:BadgeTone;icon?:IconName}) {
-  return <span className={`${styles.badge} ${styles[tone]} ${className}`} {...props}>{icon && <Icon name={icon} size={16}/>} {children}</span>
+  return <span className={`${styles.badge} ${styles[tone]} ${className}`} {...props}>{icon && <Icon name={icon} size={16}/>}<span className={styles.badgeLabel}>{children}</span></span>
 }
 export function Chip({ children, selected=false, ...props }: ButtonProps & {selected?:boolean}) {
   return <Button variant={selected?'tonal':'text'} aria-pressed={selected} {...props}>{children}</Button>
