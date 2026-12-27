@@ -31,4 +31,3 @@
 .field small { font-weight:400; }
 .fieldError { color:var(--error); }
 .button:active:not(:disabled)::before { filter:brightness(.85); }
-.field :is(input,select,textarea)[aria-invalid="true"] { border-color:var(--error); border-width:2px; }

@@ -2,7 +2,6 @@
 .panel h2 { font-size: 1.3rem; }
 .panel label { display: grid; gap: .35rem; min-width: 0; font-size: .87rem; color: var(--muted); font-weight: 600; }
 .panel :is(input:not([type="checkbox"]), select, textarea) { color: var(--ink); width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); padding: .65rem .7rem; font-weight: 400; min-height: 44px; }
-.panel :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .panel textarea { resize: vertical; }
 .row { display: grid; min-width: 0; gap: .7rem; margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
 .row legend { padding-inline: .35rem; font-size: .88rem; font-weight: 650; color: var(--muted); }

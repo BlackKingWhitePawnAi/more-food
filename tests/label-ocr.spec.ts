@@ -277,6 +277,12 @@ test('review uses single-choice radios, marks required and conditional fields, a
   await confirm.click()
   await expect(basis).toHaveAttribute('aria-invalid','true')
   await expect(basis.getByRole('radio',{name:'Не определена',exact:true})).toBeFocused()
+  const focusedChoice=basis.getByRole('radio',{name:'Не определена',exact:true}).locator('xpath=following-sibling::span[1]')
+  const focusedContour=await focusedChoice.evaluate(element=>{
+    const paint=getComputedStyle(element)
+    return {border:paint.borderTopColor,outline:paint.outlineColor,width:paint.outlineWidth,offset:paint.outlineOffset}
+  })
+  expect(focusedContour).toEqual({border:'rgb(186, 26, 26)',outline:'rgb(186, 26, 26)',width:'3px',offset:'-3px'})
   await expect(page.locator('[data-live-assertive]')).not.toBeEmpty()
   // Arrow navigation changes one radio at a time, then visible labels allow touch.
   await page.keyboard.press('ArrowRight')

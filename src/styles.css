@@ -68,13 +68,31 @@ a { color: var(--primary); text-underline-offset: 3px; }
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
 
-/* Required controls are distinct from invalid controls. Never paint :invalid
-   on a pristine form; error highlighting is driven by explicit validation. */
+/* Required is communicated by the label marker and native accessibility,
+   not a second painted stripe. An active field has one continuous contour:
+   the outline overlaps its existing border instead of floating outside it.
+   No border-width or padding changes, including on error. */
 .mf-required-mark{color:var(--primary);font-weight:750}
 .mf-required-mark::after{content:" *"}
-:where(input,select,textarea):required:not(:disabled):not([aria-invalid=true]):not([type=checkbox]):not([type=radio]){box-shadow:inset 3px 0 0 var(--primary)}
-:where(input[type=checkbox],input[type=radio]):required:not(:disabled):not([aria-invalid=true]){outline:1px solid var(--primary);outline-offset:2px}
-:where(input,select,textarea,button,fieldset,[role=group],[role=radiogroup])[aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--error)}
-:where(input[type=checkbox],input[type=radio])[aria-invalid=true]{outline:2px solid var(--error);outline-offset:2px}
+:root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox]):focus{
+  border-color:var(--focus);
+  outline:2px solid var(--focus);
+  outline-offset:-2px;
+}
+:root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox])[aria-invalid=true]{
+  border-color:var(--error);
+  outline:2px solid var(--error);
+  outline-offset:-2px;
+}
+:root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox])[aria-invalid=true]:focus{
+  outline-width:3px;
+  outline-offset:-3px;
+}
+:where(button:not([aria-haspopup=listbox]),fieldset,[role=group],[role=radiogroup])[aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--error)}
+:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]{outline:2px solid var(--error);outline-offset:2px}
+:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]:focus-visible{outline-width:3px}
+@media(forced-colors:active){
+  :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox]):focus{outline-color:Highlight}
+}
 .mf-field-error{display:block;margin:0;min-inline-size:0;color:var(--error);font-weight:500;font-size:.85rem;line-height:1.35;overflow-wrap:anywhere}
 .mf-required-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
