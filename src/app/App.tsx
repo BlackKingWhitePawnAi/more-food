@@ -9,6 +9,7 @@ import { MealPlan } from '../features/meal-plan/MealPlan'
 import { Shopping } from '../features/shopping/Shopping'
 import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
+import { Analytics } from '../features/analytics/Analytics'
 import { BackupSettings } from '../features/settings/BackupSettings'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
@@ -23,6 +24,7 @@ const screens = {
   shopping: Shopping,
   recipes: Recipes,
   products: Products,
+  analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
 export default function App() { return <NotifyProvider><OperationProvider><AppShell /></OperationProvider></NotifyProvider> }
@@ -36,6 +38,22 @@ function AppShell() {
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const mainRef=useRef<HTMLElement>(null)
+  const shellRef=useRef<HTMLDivElement>(null)
+  const sidebarRef=useRef<HTMLElement>(null)
+  useEffect(()=>{
+    const shell=shellRef.current,sidebar=sidebarRef.current
+    if(!shell||!sidebar)return
+    const mobile=window.matchMedia('(max-width:599px)')
+    // Enlarged labels can need two rows. Measure actual navigation height so
+    // main content and the operation FAB clear the rail, including safe area.
+    const measure=()=>{
+      if(mobile.matches)shell.style.setProperty('--mobile-nav-clearance',`max(96px,6rem,calc(${Math.ceil(sidebar.getBoundingClientRect().height)+8}px - env(safe-area-inset-bottom)))`)
+      else shell.style.removeProperty('--mobile-nav-clearance')
+    }
+    const observer=new ResizeObserver(measure)
+    observer.observe(sidebar);mobile.addEventListener('change',measure);measure()
+    return ()=>{observer.disconnect();mobile.removeEventListener('change',measure);shell.style.removeProperty('--mobile-nav-clearance')}
+  },[])
   const unfinished=useHasUnfinishedOperations()
   useEffect(()=>{
     if(!unfinished)return
@@ -85,9 +103,9 @@ function AppShell() {
     operations.resume(id)
   }
   return (
-    <div className={styles.shell}>
+    <div ref={shellRef} className={styles.shell}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
-      <aside className={styles.sidebar} inert={pwa.updating}>
+      <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
           <div><strong>More Food</strong><small>Питание без лишнего</small></div>
@@ -144,7 +162,7 @@ function AppShell() {
             {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
             <details><summary>Как установить на телефон</summary><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></details>
           </>}
-          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>

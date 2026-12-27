@@ -18,6 +18,7 @@ export function Icon({ name, size = 24 }: IconProps) {
     shopping: <><path d="M3 4h2l2.4 11h11.3l2.2-8H6" /><circle cx="9" cy="20" r="1" /><circle cx="18" cy="20" r="1" /></>,
     recipes: <><path d="M5 4h11a3 3 0 0 1 3 3v13H7a2 2 0 0 1-2-2V4Zm0 13h14M9 8h6m-6 4h5" /></>,
     products: <><path d="m3 8 9-5 9 5-9 5-9-5Zm0 0v9l9 5 9-5V8m-9 5v9M7.5 5.5l9 5" /></>,
+    analytics: <><path d="M4 3v17h17M8 16v-4m5 4V8m5 8V5" /></>,
     settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2m0-14-2 2M7 17l-2 2" /><circle cx="12" cy="12" r="7" /></>,
     brand: <><path d="M4 13h16c0 5-3 8-8 8s-8-3-8-8Zm8 0V4m0 5C7 9 5 6 5 3c4 0 7 2 7 6Zm0 0c5 0 7-3 7-6-4 0-7 2-7 6Z" /></>,
     add: <path d="M12 5v14M5 12h14" />,

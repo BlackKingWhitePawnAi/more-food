@@ -1,12 +1,12 @@
 import { expect,test } from '@playwright/test'
 
-for(const width of [320,360,393,768,1024]) {
+for(const width of [320,360,390,393,768,1024]) {
   test(`Material shell at ${width}px stays navigable and fits viewport`,async ({page})=>{
     await page.setViewportSize({width,height:800})
     await page.goto('./')
     const nav=page.getByRole('navigation',{name:'Основная навигация'})
-    await expect(nav.getByRole('button')).toHaveCount(4)
-    for(const name of ['Рацион','Закупки','Рецепты','Продукты']){
+    await expect(nav.getByRole('button')).toHaveCount(5)
+    for(const name of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
       const destination=nav.getByRole('button',{name,exact:true})
       await expect(destination).toBeInViewport()
       const box=await destination.boundingBox()
@@ -79,15 +79,15 @@ test('PWA retains cold offline navigation after shell redesign',async({page,cont
   const reopened=await context.newPage()
   await reopened.goto('./')
   await expect(reopened.getByTestId('pwa-status')).toContainText('Без сети')
-  await reopened.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты'}).click()
-  await expect(reopened.getByRole('heading',{name:'Рецепты',exact:true})).toBeVisible()
+  await reopened.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Графики'}).click()
+  await expect(reopened.getByRole('heading',{name:'Графики',exact:true,level:1})).toBeVisible()
 })
 
 test('short landscape rail scrolls independently so every destination and settings remain reachable',async({page})=>{
   await page.setViewportSize({width:768,height:320})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
-  for(const name of ['Рацион','Закупки','Рецепты','Продукты']){
+  for(const name of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
     const button=nav.getByRole('button',{name,exact:true})
     await button.scrollIntoViewIfNeeded()
     await expect(button).toBeInViewport()
@@ -119,3 +119,62 @@ test('shell removes repetitive technical badges but keeps offline and backup gui
   await expect(dialog.getByText(/распознавании этикетки.*может понадобиться интернет/)).toBeVisible()
   await expect(dialog.getByRole('link',{name:'Лицензии и источники'})).toBeVisible()
 })
+
+for(const width of [320,390]){
+  test(`five navigation destinations reflow at ${width}px and 200% without obscuring the FAB`,async({page})=>{
+    await page.setViewportSize({width,height:760})
+    await page.goto('./')
+    const nav=page.getByRole('navigation',{name:'Основная навигация'})
+    const buttons=nav.getByRole('button')
+    await expect(buttons).toHaveCount(5)
+    const metrics=()=>nav.evaluate(element=>{
+      const sidebar=element.parentElement!,rail=sidebar.getBoundingClientRect()
+      const rows=new Map<number,number>()
+      const buttonBounds=[...element.querySelectorAll('button')].map(button=>{
+        const b=button.getBoundingClientRect()
+        const y=Math.round(b.top)
+        rows.set(y,(rows.get(y)??0)+1)
+        const label=button.lastElementChild!
+        const range=document.createRange()
+        range.selectNodeContents(label)
+        return {width:b.width,height:b.height,left:b.left,right:b.right,lines:range.getClientRects().length}
+      })
+      const main=document.querySelector('main')!,fab=document.querySelector('[data-operation-fab-trigger]')
+      return {rows:[...rows.values()],buttonBounds,railHeight:rail.height,railTop:rail.top,railBottom:rail.bottom,
+        mainClearance:parseFloat(getComputedStyle(main).paddingBottom),fabBottom:fab?.getBoundingClientRect().bottom,
+        docWidth:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth}
+    })
+    const normal=await metrics()
+    expect(normal.rows).toEqual([5])
+    for(const b of normal.buttonBounds){expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48);expect(b.lines).toBe(1)}
+    await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
+    await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+    const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+    await recipe.getByLabel('Название рецепта').fill('Черновик при увеличении шрифта')
+    await recipe.getByRole('button',{name:'Свернуть',exact:true}).click()
+    const fab=page.getByRole('button',{name:'Незавершённые операции: 1',exact:true})
+    await expect(fab).toBeVisible()
+    await nav.getByRole('button',{name:'Графики',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'Графики',exact:true,level:1})).toBeVisible()
+    await page.addStyleTag({content:'html{font-size:200%}'})
+    await expect.poll(async()=>(await metrics()).rows).toEqual([3,2])
+    await expect.poll(async()=>{const m=await metrics();return m.mainClearance>=m.railHeight+7}).toBe(true)
+    await expect.poll(async()=>{const m=await metrics();return m.fabBottom!==undefined&&m.fabBottom<=m.railTop-7}).toBe(true)
+    const enlarged=await metrics()
+    expect(enlarged.railBottom).toBe(760)
+    expect(enlarged.docWidth).toBeLessThanOrEqual(enlarged.viewport)
+    for(const b of enlarged.buttonBounds){
+      expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48)
+      expect(b.left).toBeGreaterThanOrEqual(0);expect(b.right).toBeLessThanOrEqual(enlarged.viewport)
+      expect(b.lines).toBe(1)
+    }
+    await fab.click()
+    const panel=page.getByRole('region',{name:'Незавершённые операции'})
+    await expect(panel).toBeVisible()
+    await expect(panel).toBeInViewport()
+    await panel.getByRole('button',{name:'Продолжить',exact:true}).click()
+    await expect(recipe.getByLabel('Название рецепта')).toHaveValue('Черновик при увеличении шрифта')
+    await recipe.getByRole('button',{name:'Отмена',exact:true}).click()
+    await expect(fab).toHaveCount(0)
+  })
+}

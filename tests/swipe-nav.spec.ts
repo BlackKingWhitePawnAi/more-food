@@ -40,7 +40,7 @@ test('touch gestures navigate in order both ways, animate actual changes and nev
   await expect(screen(page)).toHaveAttribute('data-section-motion','none')
   await swipe(page,'right')
   await expectSection(page,'Рацион')
-  for(const name of ['Закупки','Рецепты','Продукты']){
+  for(const name of ['Закупки','Рецепты','Продукты','Графики']){
     await swipe(page,'left')
     await expectSection(page,name)
     await expect(screen(page)).toHaveAttribute('data-section-motion','forward')
@@ -48,8 +48,8 @@ test('touch gestures navigate in order both ways, animate actual changes and nev
     await expect(page.locator('main')).toBeFocused()
   }
   await swipe(page,'left')
-  await expectSection(page,'Продукты')
-  for(const name of ['Рецепты','Закупки','Рацион']){
+  await expectSection(page,'Графики')
+  for(const name of ['Продукты','Рецепты','Закупки','Рацион']){
     await swipe(page,'right')
     await expectSection(page,name)
     await expect(screen(page)).toHaveAttribute('data-section-motion','backward')

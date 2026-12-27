@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test'
 
-test('all four sections are reachable and settings is separate', async ({ page }) => {
+test('all five sections are reachable and settings is separate', async ({ page }) => {
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await expect(page.getByRole('heading', { name: 'Рацион', exact: true })).toBeVisible()
-  await expect(navigation.getByRole('button')).toHaveCount(4)
-  for (const name of ['Закупки', 'Рецепты', 'Продукты', 'Рацион']) {
+  await expect(navigation.getByRole('button')).toHaveCount(5)
+  for (const name of ['Закупки', 'Рецепты', 'Продукты', 'Графики', 'Рацион']) {
     await navigation.getByRole('button', { name, exact: true }).click()
     await expect(page.getByRole('heading', { name, exact: true })).toBeVisible()
     await expect(navigation.getByRole('button', { name, exact: true })).toHaveAttribute('aria-current', 'page')

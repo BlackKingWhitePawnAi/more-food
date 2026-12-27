@@ -46,8 +46,8 @@
 }
 @media (max-width:599px) {
   .shell { display:block; }
-  .sidebar { position:fixed; inset:auto 0 0; height:auto; z-index:10; padding:6px max(4px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left)); border:0; border-top:1px solid var(--outline-variant); box-shadow:0 -2px 12px rgb(24 43 27 / 5%); }
-  .navigation { grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px; }
+  .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:6px max(4px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left)); border:0; border-top:1px solid var(--outline-variant); box-shadow:0 -2px 12px rgb(24 43 27 / 5%); }
+  .navigation { grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px; }
   .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:4px; padding:4px 2px; min-height:64px; font-size:clamp(.67rem,2.8vw,.78rem); line-height:1.2; text-align:center; border-radius:16px; }
   .navIcon { flex:0 0 32px; width:min(64px,100%); }
   .navLabel { width:100%; text-wrap:balance; }
@@ -57,6 +57,13 @@
   .main { min-height:100dvh; padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left)); gap:16px; }
   .emptyCard { min-height:320px; }
   .dialog { padding:16px; }
+}
+/* Use five tabs on one line at ordinary phone sizes. With enlarged
+   text and insufficient inline space, keep readable labels in a 3+2 grid. */
+@container (max-width:18.5rem) {
+  .navigation { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .navItem { grid-column:span 2; }
+  .navItem:nth-last-child(-n+2) { grid-column:span 3; }
 }
 /* The rail is independently scrollable on short landscape/tablet viewports. */
 @media (min-width:600px) {

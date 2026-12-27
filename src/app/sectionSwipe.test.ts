@@ -7,7 +7,9 @@ describe('section swipe direction',()=>{
     expect(adjacentSection('meal-plan',1)).toBe('shopping')
     expect(adjacentSection('shopping',1)).toBe('recipes')
     expect(adjacentSection('recipes',1)).toBe('products')
-    expect(adjacentSection('products',1)).toBeUndefined()
+    expect(adjacentSection('products',1)).toBe('analytics')
+    expect(adjacentSection('analytics',1)).toBeUndefined()
+    expect(adjacentSection('analytics',-1)).toBe('products')
     expect(adjacentSection('products',-1)).toBe('recipes')
   })
   it('requires sufficient horizontal distance, dominance and duration',()=>{
