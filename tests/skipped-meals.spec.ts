@@ -62,7 +62,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
     const source=page.getByRole('group',{name:'Источник употребления'})
     const stock=source.getByRole('button',{name:'Товар из запасов'})
     if(await stock.getAttribute('aria-pressed')!=='true')await stock.click()
-    await page.getByRole('button',{name:/^Партия товара/}).click()
+    await page.getByRole('combobox',{name:'Партия товара',exact:true}).click()
     await page.getByRole('listbox').getByRole('option',{name:/Йогурт для пропуска/}).click()
     await page.getByRole('spinbutton',{name:'Количество товара, г'}).fill(quantity)
     await page.getByLabel('Приём пищи (необязательно)').fill(slot)
