@@ -1,15 +1,15 @@
 import type { Locator, Page } from '@playwright/test'
 
 type Scope = Page | Locator
-const escape = (value:string)=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
 
 export function ingredientTrigger(scope:Scope,label:string):Locator {
-  return scope.getByRole('button',{name:new RegExp('^'+escape(label)+'(?: |$)')})
+  return scope.getByRole('combobox',{name:label,exact:true})
 }
 
 export async function openIngredient(scope:Scope,label:string) {
-  await ingredientTrigger(scope,label).click()
-  return scope.getByRole('combobox',{name:'Поиск: '+label,exact:true})
+  const field=ingredientTrigger(scope,label)
+  if(await field.getAttribute('aria-expanded')!=='true')await field.click()
+  return field
 }
 
 export async function chooseIngredient(scope:Scope,label:string,option:string,query=option) {
@@ -18,7 +18,6 @@ export async function chooseIngredient(scope:Scope,label:string,option:string,qu
   await scope.getByRole('option',{name:option,exact:true}).click()
 }
 
-// Same controlled selector interaction for planner recipes.
 export const recipeTrigger=ingredientTrigger
 export const openRecipe=openIngredient
 export const chooseRecipe=chooseIngredient
