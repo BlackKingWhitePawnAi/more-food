@@ -8,6 +8,7 @@ import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
 import {Button,Chip} from '../../ui/components'
+import {useNotify} from '../../ui/notify'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {amountInput,unitLabel,useAction,useCurrentLocalDate} from './common'
@@ -22,7 +23,7 @@ interface Props {
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lot:StockLotRecord)=>void
 }
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
-  const today=useCurrentLocalDate(),a=useAction()
+  const today=useCurrentLocalDate(),a=useAction(),notify=useNotify()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}>()
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
@@ -41,7 +42,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   function select(id:string,fromSaved?:{product:typeof product;ingredient:typeof ingredient}){
     if(id===productId)return
     const next=fromSaved?.product??products.find(p=>p.id===id),linked=fromSaved?.ingredient??ingredients.find(i=>i.id===next?.ingredientId)
-    setProductId(id);setQty(kind==='purchase'?onePurchaseUnit(next,linked):'')
+    setProductId(id);setQty(kind==='purchase'?(linked?onePurchaseUnit(next,linked):undefined):'')
     const target=document.getElementById(controlId);if(target&&formRef.current)clearFieldError(formRef.current,target)
   }
   const names={quantity:kind==='home'?'фактическое количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
@@ -78,7 +79,9 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   </EntityDialogShell>
   {create&&<ProductFormDialog portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
     const saved=await catalogue.saveProduct(draft,photo)
-    const linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)
+    let linked=ingredients.find(i=>i.id===saved.ingredientId)
+    if(!linked)try{linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)}catch{/* product already saved; live query can refresh the linked ingredient */}
     setCreated({product:saved,ingredient:linked});select(saved.id,{product:saved,ingredient:linked});setCreate(false)
+    notify('Товар сохранён.')
   }}/>}</>
 }

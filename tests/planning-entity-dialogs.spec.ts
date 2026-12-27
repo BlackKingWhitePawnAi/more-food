@@ -131,3 +131,37 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  const saved=await data(page)
  expect(saved.mealPlans).toHaveLength(3);expect(saved.stockLots[0]).toMatchObject({remainingQty:100000});expect(saved.stockOperations).toHaveLength(1)
 })
+
+test('one litre and one piece are actual quantity defaults in base units after nested entity creation',async({page,isMobile})=>{
+ await page.goto('./');await go(page,'Закупки')
+ const open=page.getByRole('button',{name:'Добавить покупку',exact:true})
+ for(const fixture of [
+  {ingredient:'Напиток для покупки',product:'Один литр',unit:'ml',amount:'1000',milli:1000000},
+  {ingredient:'Штучный компонент',product:'Одна штука',unit:'pcs',amount:'1',milli:1000},
+ ] as const){
+  await open.click()
+  const receipt=page.getByRole('dialog',{name:'Фактическая покупка'})
+  await receipt.getByRole('button',{name:'Создать товар'}).click()
+  const product=page.getByRole('dialog',{name:'Новый товар'})
+  await product.getByRole('button',{name:'Создать ингредиент'}).click()
+  const ingredient=page.getByRole('dialog',{name:'Новый ингредиент'})
+  await ingredient.getByLabel('Название',{exact:true}).fill(fixture.ingredient)
+  await ingredient.getByLabel('Базовая единица').selectOption(fixture.unit)
+  await ingredient.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(product.getByRole('combobox',{name:'Ингредиент',exact:true})).toHaveValue(fixture.ingredient)
+  await product.getByLabel('Название',{exact:true}).fill(fixture.product)
+  await product.getByLabel('Единица фасовки').selectOption(fixture.unit)
+  await product.getByLabel('Размер упаковки').fill(fixture.amount)
+  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(receipt.getByRole('combobox',{name:'Товар',exact:true})).toHaveValue(fixture.product)
+  await expect(receipt.getByLabel(/^Количество/)).toHaveValue(fixture.amount)
+  const before=await data(page)
+  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'});expect(await receipt.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
+  await receipt.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(receipt).toHaveCount(0)
+  const after=await data(page)
+  expect(after.stockOperations).toHaveLength(before.stockOperations.length+1)
+  expect(after.stockLots.some(l=>l.unit===fixture.unit&&l.initialQty===fixture.milli)).toBe(true)
+  await dismiss(page)
+ }
+})
