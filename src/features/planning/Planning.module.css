@@ -15,8 +15,8 @@
 .actions>button{max-width:100%}
 .check{display:flex!important;flex-direction:row;align-items:center;gap:5px;min-height:48px;cursor:pointer}
 .check input{accent-color:var(--primary);width:18px;height:18px;flex:none;margin:0}
-.weekdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.weekdays .check{position:relative;justify-content:center;gap:2px;min-width:0;border-radius:14px;border:1px solid var(--outline-variant);font-size:.8rem}
+.weekdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:4px}
+.weekdays .check{position:relative;justify-content:center;gap:2px;min-width:50px;min-height:50px;border-radius:14px;border:1px solid var(--outline-variant);font-size:.8rem}
 .weekdays .check:has(input:checked){background:var(--primary-container);color:var(--on-primary-container);border-color:var(--primary)}
 .weekdays .check input{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
 .weekdays .check:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
