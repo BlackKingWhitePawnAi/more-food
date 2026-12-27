@@ -1,0 +1,54 @@
+import {expect,type Locator,type Page} from '@playwright/test'
+import {readFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+
+/** The only mocked piece is the camera hardware. A real canvas MediaStream
+ * supplies barcode pixels to video; the production decoder reads the frame. */
+export async function presentBarcode(page:Page,code:string){
+  const fixture=['gs1.png','upce.png','plain-qr.png','ean13.png'].includes(code)
+    ?'data:image/png;base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+code,import.meta.url))).toString('base64'):undefined
+  let digits=code
+  if(digits.length===14&&digits.startsWith('0'))digits=digits.slice(1)
+  if(digits.length===12)digits='0'+digits
+  await page.evaluate(async({fixture,digits})=>{
+    const canvas=document.createElement('canvas');canvas.width=960;canvas.height=500
+    const ctx=canvas.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,960,500)
+    if(fixture){
+      const img=new Image();img.src=fixture;await img.decode()
+      const scale=Math.min(900/img.width,440/img.height)
+      ctx.imageSmoothingEnabled=false
+      ctx.drawImage(img,(960-img.width*scale)/2,(500-img.height*scale)/2,img.width*scale,img.height*scale)
+    }else{
+      if(!/^\d{13}$/.test(digits))throw new Error('Test camera supports EAN-13/UPC-A or named fixture')
+      const L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011']
+      const G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111']
+      const parity=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'][Number(digits[0])]!
+      let bits='101'
+      for(let i=1;i<=6;i++)bits+=(parity[i-1]==='L'?L:G)[Number(digits[i])]
+      bits+='01010'
+      for(let i=7;i<=12;i++)bits+=L[Number(digits[i])]!.replace(/[01]/g,bit=>bit==='0'?'1':'0')
+      bits+='101'
+      ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(100+i*8,80,8,340)
+    }
+    Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
+    Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+      const stream=canvas.captureStream(12)
+      const interval=window.setInterval(()=>{ctx.fillStyle='white';ctx.fillRect(0,0,1,1)},70)
+      const track=stream.getVideoTracks()[0]!,stop=track.stop.bind(track)
+      track.stop=()=>{clearInterval(interval);stop()}
+      return stream
+    }})
+  },{fixture,digits})
+}
+export async function scanCamera(page:Page,code:string,scanner:Locator=page.getByRole('dialog',{name:'Сканировать товар'})){
+  await presentBarcode(page,code)
+  await scanner.getByRole('button',{name:'Включить камеру',exact:true}).click()
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
+}
+export async function scanProductBarcode(page:Page,code:string,scope:Locator=page.getByRole('dialog',{name:/товар/i})){
+  await scope.getByRole('button',{name:/^(Сканировать штрихкод|Сканировать заново)$/}).click()
+  const scanner=page.getByRole('dialog',{name:'Сканировать товар',exact:true})
+  await scanCamera(page,code,scanner)
+  await scanner.getByRole('button',{name:'Использовать штрихкод'}).click()
+  await expect(scanner).toHaveCount(0)
+}
