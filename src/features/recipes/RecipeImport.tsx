@@ -226,7 +226,7 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
     onAccept(reviewed.value)
   }
 
-  return <section className={styles.panel} aria-labelledby="recipe-import-title">
+  return <section className={styles.panel} aria-labelledby="recipe-import-title" data-no-swipe>
     <h2 id="recipe-import-title">Импорт рецепта из текста</h2>
     <p className={styles.hint}>Вставьте русский текст рецепта. Распознавание выполняется на устройстве, без сервера. Ничего не сохраняется автоматически.</p>
     <label>Текст рецепта

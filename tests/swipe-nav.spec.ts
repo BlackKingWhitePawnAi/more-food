@@ -1,0 +1,214 @@
+import { expect, test, type Page } from '@playwright/test'
+import { chooseIngredient, chooseRecipe } from './search-select-helper'
+
+type Point={x:number;y:number;id?:number}
+async function touchSwipe(page:Page, start:Point, end:Point, mode:'normal'|'multitouch'|'cancel'|'vertical-first'='normal'){
+  const cdp=await page.context().newCDPSession(page)
+  try{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0}]})
+    if(mode==='multitouch'){
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0},{x:start.x-12,y:start.y+20,id:1}]})
+    }
+    if(mode==='vertical-first'){
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x,y:start.y+85,id:0}]})
+    }
+    for(const fraction of [.25,.5,.75,1]){
+      const point={x:start.x+(end.x-start.x)*fraction,y:start.y+(end.y-start.y)*fraction,id:0}
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:mode==='multitouch'?[point,{x:point.x-12,y:point.y+20,id:1}]:[point]})
+    }
+    await cdp.send('Input.dispatchTouchEvent',{type:mode==='cancel'?'touchCancel':'touchEnd',touchPoints:[]})
+  } finally {await cdp.detach()}
+}
+const nav=(page:Page)=>page.getByRole('navigation',{name:'Основная навигация'})
+const screen=(page:Page)=>page.locator('[data-section-motion]')
+async function expectSection(page:Page,name:string){
+  await expect(nav(page).getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','page')
+  await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()
+}
+async function swipe(page:Page,direction:'left'|'right',mode:'normal'|'multitouch'|'cancel'|'vertical-first'='normal'){
+  const width=page.viewportSize()!.width
+  const [x1,x2]=direction==='left'?[width-38,45]:[45,width-38]
+  await touchSwipe(page,{x:x1,y:25},{x:x2,y:25},mode)
+}
+
+test('touch gestures navigate in order both ways, animate actual changes and never wrap',async({page,isMobile})=>{
+  test.skip(!isMobile)
+  await page.setViewportSize({width:393,height:800})
+  await page.goto('./')
+  await expect(screen(page)).toBeVisible()
+  await expectSection(page,'Рацион')
+  await expect(screen(page)).toHaveAttribute('data-section-motion','none')
+  await swipe(page,'right')
+  await expectSection(page,'Рацион')
+  for(const name of ['Закупки','Рецепты','Продукты']){
+    await swipe(page,'left')
+    await expectSection(page,name)
+    await expect(screen(page)).toHaveAttribute('data-section-motion','forward')
+    expect(await screen(page).evaluate(el=>getComputedStyle(el).animationDuration)).toBe('0.18s')
+    await expect(page.locator('main')).toBeFocused()
+  }
+  await swipe(page,'left')
+  await expectSection(page,'Продукты')
+  for(const name of ['Рецепты','Закупки','Рацион']){
+    await swipe(page,'right')
+    await expectSection(page,name)
+    await expect(screen(page)).toHaveAttribute('data-section-motion','backward')
+  }
+  await nav(page).getByRole('button',{name:'Рецепты'}).click()
+  await expectSection(page,'Рецепты')
+  await expect(nav(page).getByRole('button',{name:'Рецепты'})).toBeFocused()
+})
+
+test('vertical, multitouch, cancel, system edge and interactive starts never navigate',async({page,isMobile})=>{
+  test.skip(!isMobile)
+  await page.setViewportSize({width:393,height:800})
+  await page.goto('./')
+  await expect(screen(page)).toBeVisible()
+  await touchSwipe(page,{x:150,y:550},{x:145,y:180})
+  await expectSection(page,'Рацион')
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0)
+  await page.evaluate(()=>window.scrollTo(0,0))
+  for(const mode of ['multitouch','cancel','vertical-first'] as const){
+    await swipe(page,'left',mode)
+    await expectSection(page,'Рацион')
+    await page.evaluate(()=>window.scrollTo(0,0))
+  }
+  await touchSwipe(page,{x:385,y:25},{x:100,y:25})
+  await expectSection(page,'Рацион')
+  const day=page.locator('[data-calendar-day][aria-pressed=true]')
+  await day.scrollIntoViewIfNeeded()
+  const dayBox=await day.boundingBox()
+  const dayX=dayBox!.x+dayBox!.width/2
+  await touchSwipe(page,{x:dayX,y:dayBox!.y+dayBox!.height/2},{x:dayX>190?24:365,y:dayBox!.y+dayBox!.height/2})
+  await expectSection(page,'Рацион')
+  await page.evaluate(()=>window.scrollTo(0,0))
+  const cook=await page.getByRole('button',{name:'Запланировать приготовление'}).boundingBox()
+  await touchSwipe(page,{x:cook!.x+cook!.width/2,y:cook!.y+cook!.height/2},{x:24,y:cook!.y+cook!.height/2})
+  await expectSection(page,'Рацион')
+  await expect(page.getByRole('heading',{name:'Новое приготовление'})).toHaveCount(0)
+  await page.getByRole('button',{name:'Настройки',exact:true}).click()
+  await expect(page.getByRole('dialog',{name:'Настройки'})).toBeVisible()
+  await swipe(page,'left')
+  await expectSection(page,'Рацион')
+  await expect(page.getByRole('dialog',{name:'Настройки'})).toBeVisible()
+  await page.keyboard.press('Escape')
+  await swipe(page,'left')
+  await expectSection(page,'Закупки')
+})
+
+test('swipe cannot discard meal, recipe/import or inline OCR drafts',async({page,isMobile})=>{
+  test.skip(!isMobile)
+  await page.setViewportSize({width:393,height:800})
+  await page.goto('./')
+  await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+  await page.getByLabel('Приготовить порций').fill('3')
+  await page.getByRole('heading',{name:'Новое приготовление'}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Рацион')
+  await expect(page.getByLabel('Приготовить порций')).toHaveValue('3')
+  await page.getByRole('button',{name:'Закрыть форму приготовления'}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Закупки')
+  await swipe(page,'left')
+  await expectSection(page,'Рецепты')
+  await page.getByRole('button',{name:/Импорт/}).click()
+  const text=page.getByLabel('Текст рецепта')
+  await text.fill('Черновик супа')
+  await page.getByRole('heading',{name:'Импорт рецепта из текста'}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Рецепты')
+  await expect(text).toHaveValue('Черновик супа')
+  await page.getByRole('button',{name:'Отмена импорта'}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Продукты')
+  await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByLabel('Текст лицевой стороны').fill('Черновик упаковки')
+  await page.getByRole('heading',{name:'Распознавание этикетки',exact:true}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'right')
+  await expectSection(page,'Продукты')
+  await expect(page.getByLabel('Текст лицевой стороны')).toHaveValue('Черновик упаковки')
+})
+
+test('no horizontal overflow or animation in reduced motion at 320px and 200% text',async({page,isMobile})=>{
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('./')
+  await page.locator('html').evaluate(el=>el.style.fontSize='200%')
+  for(const name of ['Закупки','Рецепты','Продукты','Рацион']){
+    await nav(page).getByRole('button',{name,exact:true}).click()
+    await expectSection(page,name)
+    expect(await screen(page).evaluate(el=>getComputedStyle(el).animationName)).toBe('none')
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
+  }
+  if(!isMobile){
+    await page.mouse.move(260,25);await page.mouse.down();await page.mouse.move(40,25,{steps:5});await page.mouse.up()
+    await expectSection(page,'Рацион')
+  }
+})
+
+test('unsaved expiry date blocks swipes even outside the active day; clearing it enables navigation',async({page,isMobile})=>{
+  test.skip(!isMobile)
+  await page.setViewportSize({width:393,height:800})
+  await page.goto('./')
+  await nav(page).getByRole('button',{name:'Рецепты'}).click()
+  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await page.getByLabel('Название рецепта').fill('Проверка срока')
+  await page.getByLabel('Порции').fill('2')
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
+  await page.getByLabel('Количество 1').fill('100')
+  await page.getByRole('button',{name:'Сохранить рецепт'}).click()
+  await expect(page.getByRole('heading',{name:'Проверка срока'})).toBeVisible()
+  await nav(page).getByRole('button',{name:'Рацион'}).click()
+  await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+  const trigger=page.getByRole('button',{name:/Рецепт Выберите/})
+  await trigger.click()
+  const search=page.getByRole('combobox',{name:'Поиск: Рецепт'})
+  await search.fill('срок')
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Рацион')
+  if(await search.isVisible())await search.press('Escape')
+  await chooseRecipe(page,'Рецепт','Проверка срока')
+  await page.getByLabel('Приготовить порций').fill('2')
+  await page.getByLabel('Съесть в этот день').fill('1')
+  await page.getByRole('button',{name:'Добавить приготовление'}).click()
+  const expiry=page.getByLabel(/Годен до для Проверка срока/)
+  await expect(expiry).toBeVisible()
+  const today=await page.getByLabel('Выбранная дата').inputValue()
+  const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10)
+  await expiry.fill(tomorrow)
+  await page.getByLabel('Выбранная дата').fill(tomorrow)
+  await page.getByRole('heading',{name:'Рацион',exact:true}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Рацион')
+  await page.getByLabel('Выбранная дата').fill(today)
+  await expect(expiry).toHaveValue(tomorrow)
+  await expiry.fill('')
+  await page.getByRole('heading',{name:'Рацион',exact:true}).click()
+  await page.evaluate(()=>window.scrollTo(0,0))
+  await swipe(page,'left')
+  await expectSection(page,'Закупки')
+})
+
+test('animated transition remains inside viewport at 320px and enlarged text',async({page,isMobile})=>{
+  test.skip(!isMobile)
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('./')
+  await expect(screen(page)).toBeVisible()
+  await page.locator('html').evaluate(el=>el.style.fontSize='200%')
+  await page.evaluate(()=>{
+    document.addEventListener('animationstart',event=>{
+      if(!(event.target instanceof HTMLElement)||!event.target.hasAttribute('data-section-motion'))return
+      const target=event.target
+      target.dataset.testOverflow=String(document.documentElement.scrollWidth>document.documentElement.clientWidth+1)
+    },{once:true})
+  })
+  await nav(page).getByRole('button',{name:'Закупки'}).click()
+  await expect(screen(page)).toHaveAttribute('data-test-overflow','false')
+})

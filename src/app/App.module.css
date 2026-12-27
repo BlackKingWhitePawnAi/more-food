@@ -75,3 +75,11 @@
 .settingsCard{display:grid;gap:8px;margin-block:12px}.settingsHeading>*{min-width:0;overflow-wrap:anywhere}.settingsHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.dialog .settingsCard h3,.dialog .settingsCard p{margin:0}.dialog .settingsCard p{font-size:.875rem;line-height:1.5}
 
 .settingsCard summary{min-height:40px;display:flex;align-items:center;color:var(--primary);font-weight:600;font-size:.875rem;cursor:pointer}.settingsCard summary::after{content:"›";margin-left:auto;font-size:1.3rem;padding-left:8px}.settingsCard details[open] summary::after{transform:rotate(90deg)}.settingsCard details p{padding-top:6px}
+
+/* Keep travel inside main's inline padding; no clipping of cards or focus rings. */
+.screenTransition { min-width:0; }
+.screenTransition[data-section-motion="forward"] { animation: sectionForward 180ms ease-out; }
+.screenTransition[data-section-motion="backward"] { animation: sectionBackward 180ms ease-out; }
+@keyframes sectionForward { from { transform:translateX(12px); opacity:.55; } to { transform:none; opacity:1; } }
+@keyframes sectionBackward { from { transform:translateX(-12px); opacity:.55; } to { transform:none; opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .screenTransition[data-section-motion] { animation:none; } }
