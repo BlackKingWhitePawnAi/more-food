@@ -102,12 +102,19 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
   .dateMarks{font-size:min(.64rem,6vw);font-size:min(.64rem,52cqi)}
   .calendarDate{padding-inline:0}
 }
-/* Material surfaces are separated by gentle depth and fills, not hard frames. */
-.screen .card{border:0;box-shadow:var(--shadow-1)}
-.panel,.list li,.emptyDay,.nutritionDetails{border:0;box-shadow:var(--shadow-1)}
-.screen fieldset{border:0;background:var(--surface-container-low);box-shadow:0 1px 3px rgb(24 43 27 / 7%)}
-.emptyState{border:0;background:var(--surface-container)}
-.screen .today{box-shadow:var(--shadow-1)}
+/* Major planning sections are raised. Meals, lots, lists, form groups and
+   expandable details inside them are flat outlined regions, never raised. */
+.screen > .card{border:0;box-shadow:var(--card-elevation)}
+.panel,.list > li,.nutritionDetails{border:1px solid var(--card-outline);box-shadow:none;background:var(--card-flat-surface)}
+/* Standalone move/copy editor is a major section, unlike nested corrections. */
+.screen > .panel{border:0;box-shadow:var(--card-elevation)}
+.screen fieldset{border:1px solid var(--card-outline);background:var(--card-flat-surface);box-shadow:none}
+/* A third-level subform/row is content within its outlined parent, not
+   another card: keep a quiet divider and ordinary labels/data. */
+.panel .panel,.panel .list > li { border:0; border-block-start:1px solid var(--card-outline); border-radius:0; background:transparent; padding:var(--space-2) 0; }
+.panel fieldset{border:0;background:transparent;padding:0}
+.emptyState,.emptyDay{border:0;background:transparent;box-shadow:none;padding:var(--space-2) 0}
+.screen .today{box-shadow:var(--card-elevation);border-color:transparent}
 .calendarDate{border:1px solid transparent;background:var(--surface-container);box-shadow:none}
 .calendarDate:hover{background:var(--surface-container-low)}
 .calendarDate[aria-current="date"]{border:2px solid var(--primary)}
@@ -115,3 +122,15 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 
 .categoryRow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}
 .weekdays>:global(.mf-field-error){grid-column:1/-1}
+/* Skipped events remain in the calendar/history, but never crowd active cards.
+   Native disclosure resets on date change and works with keyboard/touch. */
+.skippedDetails{min-width:0;background:var(--surface-container-low);border-radius:12px;padding:0 10px;overflow-wrap:anywhere}
+.skippedDetails summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:48px;cursor:pointer;list-style:none;font-weight:650}
+.skippedDetails summary::-webkit-details-marker{display:none}
+.skippedDetails summary::before{content:"›";color:var(--primary);font-size:1.3em}
+.skippedDetails[open] summary::before{transform:rotate(90deg)}
+.skippedShow,.skippedHide{font-size:.84em;font-weight:500;color:var(--on-surface-variant)}
+.skippedHide,.skippedDetails[open] .skippedShow{display:none}
+.skippedDetails[open] .skippedHide{display:inline}
+.skippedList{list-style:none;margin:0;padding:0 0 10px;display:grid;gap:8px;min-width:0}
+.skippedList li{display:grid;gap:4px;min-width:0;padding:8px;border-radius:8px;background:var(--surface);overflow-wrap:anywhere}

@@ -465,7 +465,9 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
     const {returnFocusRef,fallbackFocusRef}=focusTarget.current
     if(dialog&&!dialog.open)dialog.showModal()
     const initial=initialFocus.current
-    const target=initial.label?titleRef.current:initial.edit?dialog?.querySelector<HTMLElement>('input[name=name]'):dialog?.querySelector<HTMLElement>('button[aria-haspopup=listbox]:not(:disabled)')
+    // SearchSelect is now editable. Focus the title for a new draft so the
+    // mobile keyboard/menu appears only when the user chooses a field.
+    const target=!initial.label&&initial.edit?dialog?.querySelector<HTMLElement>('input[name=name]'):titleRef.current
     ;(target??titleRef.current)?.focus({preventScroll:true})
     return ()=>{
       if(dialog?.open)dialog.close()

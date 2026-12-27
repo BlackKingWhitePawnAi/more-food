@@ -117,7 +117,7 @@ function AppShell() {
             <IconButton type="submit" icon="close" label="Закрыть настройки" disabled={backupBusy} />
           </form>
         </header>
-        <Card className={styles.settingsCard} aria-label="Установка и офлайн-доступ">
+        <Card variant="outlined" className={styles.settingsCard} aria-label="Установка и офлайн-доступ">
           <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "В браузере"}</Badge></div>
           {!pwa.installed && <>
             {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
@@ -126,7 +126,7 @@ function AppShell() {
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} onRestored={() => setRevision(value => value + 1)} />}
-        <Card className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
+        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
       </dialog>
     </div>

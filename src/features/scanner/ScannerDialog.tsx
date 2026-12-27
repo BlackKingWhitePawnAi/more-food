@@ -356,7 +356,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
     <header className={styles.header}><h2>Сканер товара</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
     <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
-    <Card className={styles.capture}><div className={styles.controls}>
+    <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
         ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
         : <Button icon="close" variant="tonal" onClick={cancelOperation}>Остановить камеру</Button>}
@@ -387,14 +387,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
       <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge><p className={styles.hint}>Рамка помогает навести камеру; распознаётся весь кадр.</p>
     </>}</Card>
-    {(onCreateManual||onCreateLabel)&&<Card className={styles.manual}>
+    {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
     {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
-    {candidate && <Card className={styles.result} aria-label="Результат сканирования">
+    {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
       <Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>
       {onBarcode?<Button icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>Использовать штрихкод</Button>:candidate.product ? <>
@@ -405,7 +405,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <SourcePreview provenance={candidate.product} />
         <Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
       </> : <>
-        {onCreate && <Card className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
+        {onCreate && <Card variant="outlined" className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
           <p className={styles.hint}>По нажатию отправим в Open Food Facts только штрихкод {displayGTIN(candidate.gtin)}. Фото, полный код маркировки и данные каталога не отправляются.</p>
           {offLoading ? <>
             <p role="status">Поиск в Open Food Facts…</p>

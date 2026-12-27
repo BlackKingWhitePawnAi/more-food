@@ -10,13 +10,13 @@
 .check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--accent); margin: .1rem 0 0; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .primary, .secondary { min-height: 44px; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
-.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+.primary { background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); }
 .secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
 .primary:disabled { opacity: .6; }
 .raw { font-weight: 650; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
 .match, .hint { color: var(--muted); line-height: 1.5; font-size: .88rem; overflow-wrap: anywhere; }
-.issues { margin: 0; padding-left: 1.2rem; color: #79500d; line-height: 1.5; font-size: .86rem; }
-.error { color: #922e27; font-size: .9rem; line-height: 1.5; }
+.issues { margin: 0; padding-left: 1.2rem; color: var(--on-secondary-container); line-height: 1.5; font-size: .86rem; }
+.error { color: var(--error); font-size: .9rem; line-height: 1.5; }
 .panel { background:var(--surface-container-low); border-color:var(--outline-variant); border-radius:var(--radius-card); box-shadow:var(--shadow-1); }
 .row { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); }
 .panel :is(input:not([type="checkbox"]),select,textarea) { min-height:var(--target); font-size:16px; }
@@ -37,12 +37,13 @@
 .actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
 @media(max-width:430px){.panel{padding:var(--space-3)}.rowGrid{grid-template-columns:minmax(0,1fr)}}
 
-/* Soft elevation separates cards without hard outlines. */
-.panel,.row { border:0; box-shadow:var(--shadow-1); }
+/* The import panel is one raised section; proposed/excluded rows stay flat. */
+.panel { border:0; box-shadow:var(--card-elevation); }
+.row { border:1px solid var(--card-outline); background:var(--card-flat-surface); box-shadow:none; }
 .rowHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-inline-size:0; }
 .rowHeader .raw { flex:1 1 10rem; min-inline-size:0; }
 .removeRow { color:var(--error); margin-inline-start:auto; min-block-size:var(--target); }
-.removedRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:0; padding:var(--space-3); margin:0; border:0; border-radius:var(--radius-card); background:var(--surface-container); box-shadow:var(--shadow-1); }
+.removedRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:0; padding:var(--space-3); margin:0; border:1px solid var(--card-outline); border-radius:var(--radius-card); background:var(--surface-container); box-shadow:none; }
 .removedRow legend { padding-inline:.35rem; font-size:.88rem; color:var(--on-surface-variant); font-weight:650; }
 .removedContent { flex:1 1 12rem; min-width:0; display:grid; gap:var(--space-1); justify-items:start; }
 

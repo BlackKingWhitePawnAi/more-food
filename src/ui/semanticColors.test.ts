@@ -1,0 +1,27 @@
+import {expect,it} from 'vitest'
+import {readFileSync} from 'node:fs'
+const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8')
+type Rgb=[number,number,number]
+function rgb(role:string):Rgb {
+  const hex=new RegExp('--'+role+':\\s*#([0-9a-f]{6})\\b','i').exec(css)?.[1]
+  if(!hex)throw Error('Missing color role '+role)
+  return [0,2,4].map(i=>Number.parseInt(hex.slice(i,i+2),16)) as Rgb
+}
+function luminance(color:Rgb){
+  const channels=color.map(c=>c/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4)
+  return channels[0]!*.2126+channels[1]!*.7152+channels[2]!*.0722
+}
+function contrast(a:Rgb,b:Rgb){const x=luminance(a),y=luminance(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
+function blend(bg:Rgb,fg:Rgb,alpha:number):Rgb{return bg.map((x,i)=>Math.round(x*(1-alpha)+fg[i]!*alpha)) as Rgb}
+it('semantic paired on-colors meet normal text contrast, interactive outlines contrast with surface',()=>{
+  for(const [bg,fg] of [['primary','on-primary'],['primary-container','on-primary-container'],['secondary','on-secondary'],['secondary-container','on-secondary-container'],
+    ['surface','on-surface'],['surface-container','on-surface-variant'],['surface-container-low','on-surface-variant'],['error','on-error'],['error-container','on-error-container'],
+    ['inverse-surface','inverse-on-surface'],['inverse-surface','inverse-primary']] as const)expect(contrast(rgb(bg),rgb(fg)),bg+'/'+fg).toBeGreaterThanOrEqual(4.5)
+  for(const role of ['outline','primary','error'])expect(contrast(rgb(role),rgb('surface')),role).toBeGreaterThanOrEqual(3)
+})
+it('snackbar standard icon state layers keep icon contrast in inverse and error containers',()=>{
+  for(const [surface,on] of [['inverse-surface','inverse-on-surface'],['error-container','on-error-container']] as const){
+    const bg=rgb(surface),fg=rgb(on)
+    for(const alpha of [0,.12,.18])expect(contrast(blend(bg,fg,alpha),fg)).toBeGreaterThanOrEqual(7)
+  }
+})

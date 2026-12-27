@@ -18,8 +18,9 @@ export function IconButton({ icon, label, variant='text', type='button', classNa
     <span className={styles.buttonContents}><Icon name={icon} size={24} /></span>
   </button>
 }
-export function Card({ className='', children, ...props }: HTMLAttributes<HTMLElement>){
-  return <section className={`${styles.card} ${className}`} {...props}>{children}</section>
+export type CardVariant = 'elevated' | 'outlined'
+export function Card({ variant='elevated', className='', children, ...props }: HTMLAttributes<HTMLElement> & {variant?:CardVariant}){
+  return <section className={`${styles.card} ${variant==='outlined'?styles.outlinedCard:styles.elevatedCard} ${className}`} {...props}>{children}</section>
 }
 export type BadgeTone = 'neutral' | 'success' | 'info' | 'error'
 export function Badge({ tone='neutral', icon, children, className='', ...props }: HTMLAttributes<HTMLSpanElement> & {tone?:BadgeTone;icon?:IconName}) {

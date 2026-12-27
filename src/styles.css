@@ -1,13 +1,13 @@
 :root {
   font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
-  color: #182b1b;
-  background: #fffdf5;
+  color: var(--on-surface);
+  background: var(--surface);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   color-scheme: light;
 
   --primary: #2d7a40;
-  --on-primary: #fff;
+  --on-primary: #ffffff;
   --primary-container: #d8f5c2;
   --on-primary-container: #182b1b;
   --secondary: #ffd747;
@@ -22,12 +22,14 @@
   --outline: #73836b;
   --outline-variant: #d5ddce;
   --error: #ba1a1a;
-  --on-error: #fff;
+  --on-error: #ffffff;
   --error-container: #ffdad6;
   --on-error-container: #410002;
   --inverse-surface: #253629;
   --inverse-on-surface: #fffdf5;
-  --focus: #2d7a40;
+  --inverse-primary: #d8f5c2;
+  --focus: var(--primary);
+  --scrim: rgb(24 43 27 / 52%);
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -39,9 +41,12 @@
   --radius-pill: 999px;
   --target: 48px;
   --mobile-nav-clearance: max(96px,6rem);
-  /* Raised cards use soft elevation; outlines are reserved for controls and states. */
+  /* Depth separates major regions; nested cards use a quiet outline. */
   --shadow-1: 0 2px 5px rgb(24 43 27 / 9%), 0 6px 18px rgb(24 43 27 / 7%);
   --shadow-2: 0 4px 12px rgb(24 43 27 / 14%), 0 18px 42px rgb(24 43 27 / 16%);
+  --card-elevation: var(--shadow-1);
+  --card-outline: var(--outline-variant);
+  --card-flat-surface: var(--surface-container-low);
 
   /* Transitional aliases keep existing screens functional while their PRs migrate. */
   --canvas: var(--surface-container-low);

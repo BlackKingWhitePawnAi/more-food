@@ -10,15 +10,21 @@ async function expectRaised(card: Locator) {
   expect(surface.shadow).not.toBe('none')
 }
 
+async function expectOutlined(card: Locator) {
+  await expect(card).toBeVisible()
+  const surface=await card.evaluate(el=>{const css=getComputedStyle(el);return {border:css.borderTopColor,width:css.borderTopWidth,shadow:css.boxShadow}})
+  expect(surface).toEqual({border:'rgb(213, 221, 206)',width:'1px',shadow:'none'})
+}
+
 for (const width of [320,393]) {
-  test(`soft card elevation and visible form controls at ${width}px`, async ({page}, info) => {
+  test(`major elevation, nested outlined cards and visible form controls at ${width}px`, async ({page}, info) => {
     await page.setViewportSize({width,height:800})
     await page.goto('./')
     await page.getByRole('button',{name:'Настройки',exact:true}).click()
     const settings=page.getByRole('dialog',{name:'Настройки'})
     await expectRaised(settings)
-    await expectRaised(settings.getByRole('region',{name:'Установка и офлайн-доступ'}))
-    await expectRaised(settings.getByRole('region',{name:'Резервная копия'}))
+    await expectOutlined(settings.getByRole('region',{name:'Установка и офлайн-доступ'}))
+    await expectOutlined(settings.getByRole('region',{name:'Резервная копия'}))
     await page.screenshot({path:info.outputPath(`settings-${width}.png`)})
     await page.keyboard.press('Escape')
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
@@ -26,7 +32,9 @@ for (const width of [320,393]) {
     const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
     await expectRaised(scanner)
     const field=scanner.getByRole('button',{name:'Включить камеру',exact:true})
-    await expectRaised(field.locator('../..'))
+    await expectOutlined(field.locator('../..'))
+    await expectOutlined(scanner.getByRole('button',{name:'Без штрихкода'}).locator('..'))
+    await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveCount(0)
     await page.keyboard.press('Tab')
     await field.focus()
     await expect(field).toBeFocused()

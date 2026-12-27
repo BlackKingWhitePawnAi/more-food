@@ -74,7 +74,7 @@ test('direct barcode lookup in product modal merges only empty fields and preser
   await expect(dialog.getByLabel('Белки, г',{exact:true})).toHaveValue('12')
   await expect(dialog.getByLabel('Жиры, г',{exact:true})).toHaveValue('0')
   await expect(dialog.getByLabel('Углеводы, г',{exact:true})).toHaveValue('')
-  await expect(ingredientTrigger(dialog,'Ингредиент')).toContainText('Гречневая крупа сухая')
+  await expect(ingredientTrigger(dialog,'Ингредиент')).toHaveValue(/Гречневая крупа сухая/)
   expect(await dialog.getByLabel('Фото этикетки (до 10 МБ)').evaluate((input:HTMLInputElement)=>input.files?.[0]?.name)).toBe('manual.png')
   const conflicts=dialog.getByRole('region',{name:'Расхождения с Open Food Facts'})
   await expect(conflicts.getByText('Текущее: Моё название',{exact:true})).toBeVisible()

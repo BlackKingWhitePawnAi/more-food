@@ -34,7 +34,7 @@
 .check input { width:20px;height:20px;accent-color:var(--primary); }
 .deleteDialog { max-width:min(420px,calc(100vw - 32px)); padding:var(--space-6); border:1px solid var(--outline-variant); border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); background:var(--surface); color:var(--on-surface); }
 .deleteDialog > :not(:last-child) { margin-bottom:var(--space-3); }
-.deleteDialog::backdrop { background:rgb(35 49 41 / 52%); }
+.deleteDialog::backdrop { background:var(--scrim); }
 @media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.nutrientGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.segmented{width:100%}.segmented > button{font-size:.78rem;padding-inline:5px}}
 
 /* Align controls on their input baselines even when labels take two lines. */
@@ -87,8 +87,10 @@
   .toolbarActions > button { padding-inline:8px; min-inline-size:0; }
 }
 
-/* Card sections use tonal surfaces and soft elevation; inputs retain outlines. */
-.form,.form fieldset,.list > li { border:0; box-shadow:var(--shadow-1); }
+/* Top-level catalogue cards/editors are raised, inner field groups are flat. */
+.form,.list > li { border:0; box-shadow:var(--card-elevation); }
+.form fieldset { border:1px solid var(--card-outline); background:var(--card-flat-surface); box-shadow:none; }
+:where(dialog) .form { border:0; background:transparent; box-shadow:none; }
 
 /* Keep intrinsic text and select sizes from widening the catalogue at large text. */
 .rowText,.form,.form fieldset,.form label,.catalogIntro {
@@ -150,7 +152,7 @@
 
 /* Product editor is a native modal, not an expanded card in the list. */
 .productDialog { width:min(640px,calc(100% - 24px)); max-width:calc(100% - 24px); max-height:calc(100dvh - 24px); overflow:auto; border:0; border-radius:var(--radius-dialog); padding:var(--space-4); background:var(--surface); color:var(--on-surface); box-shadow:var(--shadow-2); }
-.productDialog::backdrop { background:rgb(35 49 41 / 52%); }
+.productDialog::backdrop { background:var(--scrim); }
 .productDialogHeader { display:flex; flex-wrap:wrap-reverse; align-items:center; justify-content:space-between; gap:var(--space-2); margin-block-end:var(--space-3); min-inline-size:0; }
 .productDialogHeader h2 { flex:1 1 12rem; min-inline-size:0; margin:0; font-size:1.25rem; overflow-wrap:anywhere; }
 .productDialogHeader button { margin-inline-start:auto; }

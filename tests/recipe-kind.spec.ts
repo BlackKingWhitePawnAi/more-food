@@ -36,8 +36,8 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   await page.reload()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
   await expect(card('Утренняя каша').getByText('Завтрак',{exact:true})).toBeVisible()
-  const trigger=page.getByRole('button',{name:/^Поиск рецептов/})
-  const open=async()=>{await trigger.click();return page.getByRole('combobox',{name:'Поиск: Поиск рецептов',exact:true})}
+  const trigger=page.getByRole('combobox',{name:'Поиск рецептов',exact:true})
+  const open=async()=>{await trigger.click();return page.getByRole('combobox',{name:'Поиск рецептов',exact:true})}
   let search=await open()
   await search.fill('гречка')
   await expect(page.getByRole('option',{name:'Утренняя каша',exact:true})).toBeVisible()
@@ -89,5 +89,5 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   await card('Утренняя каша').getByRole('button',{name:'Удалить рецепт'}).click()
   await page.getByRole('dialog',{name:'Удаление рецепта'}).getByRole('button',{name:'Да, удалить рецепт'}).click()
   await expect(card('Овощная закуска')).toBeVisible()
-  await expect(trigger).toContainText('Все рецепты')
+  await expect(trigger).toHaveAttribute('placeholder','Все рецепты')
 })
