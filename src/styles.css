@@ -38,8 +38,10 @@
   --radius-dialog: 28px;
   --radius-pill: 999px;
   --target: 48px;
-  --shadow-1: 0 1px 2px rgb(24 43 27 / 8%), 0 4px 14px rgb(24 43 27 / 5%);
-  --shadow-2: 0 3px 8px rgb(24 43 27 / 11%), 0 16px 36px rgb(24 43 27 / 10%);
+  --mobile-nav-clearance: max(96px,6rem);
+  /* Raised cards use soft elevation; outlines are reserved for controls and states. */
+  --shadow-1: 0 2px 5px rgb(24 43 27 / 9%), 0 6px 18px rgb(24 43 27 / 7%);
+  --shadow-2: 0 4px 12px rgb(24 43 27 / 14%), 0 18px 42px rgb(24 43 27 / 16%);
 
   /* Transitional aliases keep existing screens functional while their PRs migrate. */
   --canvas: var(--surface-container-low);
@@ -60,7 +62,7 @@ button:disabled { cursor: not-allowed; opacity: .6; }
   outline-offset: 2px;
 }
 input, select, textarea { font-size: max(16px, 1em); }
-h1, h2, h3, h4, p { margin: 0; }
+h1, h2, h3, h4, p { margin: 0; overflow-wrap:anywhere; }
 a { color: var(--primary); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }

@@ -35,7 +35,7 @@
 .metric strong{font-size:1rem;line-height:1.35}
 .metricLabel{font-size:.78rem;font-weight:650}
 .day{display:grid;gap:8px;min-width:0}
-.day h3{text-transform:capitalize}
+.day h3::first-letter{text-transform:uppercase}
 .dayGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
 .emptyDay{background:var(--surface-container-low);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:10px 12px;border-radius:14px;border:1px solid var(--outline-variant);min-width:0}
 .today{border-color:var(--primary);box-shadow:inset 3px 0 var(--primary)}
@@ -57,3 +57,51 @@
 .groupList{display:grid;gap:10px;min-width:0}
 @media(min-width:900px){.dayGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.day:has(.list){grid-column:span 1}.toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.toolbarActions{grid-column:auto;justify-content:flex-end}}
 @media(max-width:359px){.card{gap:8px;padding:12px!important}.toolbar{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.toolbarActions{grid-column:1/-1}.metricLabel{font-size:.72rem}.metric small{font-size:.72rem}.weekdays{gap:2px}.weekdays .check{font-size:.75rem}.screen :is(input:not([type=checkbox]),select){padding-inline:6px}.actions{gap:2px}}
+/* A true calendar: 7 equal columns, padded only with non-interactive blanks.
+   The narrowest 320px screens necessarily have <44px width per date; preserve
+   the full grid, 52px height, and provide a normal-size native date picker. */
+.monthNav{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;justify-items:center;gap:4px}
+.monthNav h3{text-align:center;font-size:1.08rem;overflow-wrap:normal}
+.monthNav h3::first-letter{text-transform:uppercase}
+.calendarTools{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) auto;align-items:end;gap:8px}
+.todayButton{justify-self:center;white-space:nowrap}
+.calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;min-width:0;margin-inline:-4px}
+.calendarWeekday{display:flex;justify-content:center;align-items:center;min-height:24px;color:var(--on-surface-variant);font-size:.77rem;font-weight:650}
+.calendarBlank{min-height:52px}
+.calendarDate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;min-height:52px;padding:5px 1px 3px;border:1px solid var(--outline-variant);border-radius:11px;background:var(--surface-container-low);color:var(--on-surface);font-size:.92rem;font-weight:700;line-height:1.2;touch-action:manipulation}
+.calendarDate:hover{background:var(--surface-container)}
+.calendarDate[aria-current="date"]{border:2px solid var(--primary)}
+.calendarDate[aria-current="date"] .dateNumber{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
+.calendarDate[aria-pressed="true"]{background:var(--primary-container);color:var(--on-primary-container);box-shadow:inset 0 0 0 2px var(--primary);border-color:var(--primary)}
+.calendarDate:focus-visible{outline:2px solid var(--focus);outline-offset:1px;z-index:1}
+.dateNumber{font-variant-numeric:tabular-nums}
+.dateMarks{display:flex;flex-wrap:wrap;gap:1px 2px;align-items:center;justify-content:center;min-width:0;max-width:100%;font-size:.68rem;font-weight:700;line-height:1.15}
+.dateMarks>span{white-space:nowrap}
+.plannedMark{color:var(--on-secondary-container)}
+.cookedMark{color:var(--primary)}
+.skippedMark{color:var(--on-surface-variant)}
+.calendarLegend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 10px;font-size:.72rem;color:var(--on-surface-variant)}
+.composerActions{justify-content:center;align-items:stretch;gap:6px}
+.composerActions>button{flex:1 1 max-content;white-space:normal;min-width:0;max-width:100%;padding-inline:10px!important;overflow-wrap:anywhere}
+.composerActions>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:599px){
+  .calendarTools{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+  .todayButton{grid-column:1/-1}
+  .calendarGrid{margin-inline:-12px;gap:1px}
+  .calendarDate{min-height:52px;border-radius:9px}
+}
+@media(max-width:359px){
+  .calendarGrid{gap:1px}
+  .dateMarks{font-size:.64rem}
+  .calendarDate{padding-inline:0}
+}
+/* Material surfaces are separated by gentle depth and fills, not hard frames. */
+.screen .card{border:0;box-shadow:var(--shadow-1)}
+.panel,.list li,.emptyDay,.nutritionDetails{border:0;box-shadow:var(--shadow-1)}
+.screen fieldset{border:0;background:var(--surface-container-low);box-shadow:0 1px 3px rgb(24 43 27 / 7%)}
+.emptyState{border:0;background:var(--surface-container)}
+.screen .today{box-shadow:var(--shadow-1)}
+.calendarDate{border:1px solid transparent;background:var(--surface-container);box-shadow:none}
+.calendarDate:hover{background:var(--surface-container-low)}
+.calendarDate[aria-current="date"]{border:2px solid var(--primary)}
+.calendarDate[aria-pressed="true"]{background:var(--primary-container);border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}

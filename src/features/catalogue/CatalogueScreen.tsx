@@ -306,8 +306,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов">
-    <div className={styles.catalogIntro}><div><h2>Ваш каталог</h2><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p></div><Badge tone="success" icon="offline">Локально</Badge></div>
-    <div className={styles.actions}>
+    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2><Badge tone="success" icon="offline">Локально</Badge></div><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p></div>
+    <div className={styles.toolbarActions}>
       <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</Button>
       <Button icon="add" disabled={!ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'product' })}>Добавить товар</Button>
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={() => setScannerOpen(true)}>Сканировать товар</Button>

@@ -1,10 +1,10 @@
 .dialog,.form,.step{display:grid;gap:var(--space-4);min-width:0}
-.dialog{padding:0;background:transparent}
+.dialog{padding:0;background:transparent;grid-template-columns:minmax(0,1fr)}
 .header,.stepTitle,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
 .header{justify-content:space-between}.header h3{font-size:1.25rem}.header p,.dialog p{font-size:.875rem;line-height:1.5;color:var(--on-surface-variant)}
 .stepTitle h3{font-size:1rem}
 .pictures,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:var(--space-3)}
-.dialog fieldset{display:grid;gap:var(--space-3);min-width:0;margin:0;background:var(--surface-container-low);border:1px solid var(--outline-variant);border-radius:12px;padding:var(--space-3)}
+.dialog fieldset{display:grid;gap:var(--space-3);min-width:0;margin:0;background:var(--surface-container);border:1px solid transparent;border-radius:12px;padding:var(--space-3)}
 .dialog .plainFields{background:transparent;border:0;padding:0}
 .dialog legend{font-size:.9rem;font-weight:650;color:var(--on-surface-variant)}
 .dialog label{display:grid;min-width:0;gap:4px;font-size:.875rem;color:var(--on-surface-variant);font-weight:600}
@@ -27,3 +27,28 @@
 .dialog .action_text{color:var(--primary)}
 .dialog .action_danger{color:var(--on-error)}
 .dialog .iconAction{border:0;border-radius:var(--radius-pill);background:transparent;padding:4px;color:var(--primary)}
+
+/* Align step badges to their headings; move whole controls to another row
+   rather than compressing text into a narrow column. */
+.header>div{flex:1 1 14rem;min-width:0}
+.stepTitle>h3{flex:1 1 12rem;min-width:0}
+.header h3,.stepTitle h3{overflow-wrap:break-word;text-wrap:balance}
+.header>span,.stepTitle>span,.step>span{max-width:100%;width:fit-content;overflow-wrap:break-word}
+.dialog span>svg{flex:none}
+.dialog :is(.step,.form,.plainFields){grid-template-columns:minmax(0,1fr)}
+.actions{align-items:stretch}
+.actions>button{flex:1 1 auto}
+.dialog button{padding-block:8px;max-width:100%;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:break-word}
+.dialog button>span{min-width:0}
+.dialog :is(p,legend,label,summary,li){overflow-wrap:break-word}
+.dialog p{text-wrap:pretty}
+.dialog legend{max-width:100%}
+.dialog details{min-width:0}
+.dialog summary{min-height:48px;padding-block:12px;cursor:pointer}
+.dialog .check{align-items:flex-start;gap:8px;padding-block:12px}
+.check input{margin:0;align-self:flex-start}
+@media(max-width:430px){
+  .dialog .step,.dialog fieldset:not(.plainFields){padding:var(--space-3)}
+  .actions>button{flex-basis:100%}
+  .dialog button{padding-inline:12px}
+}

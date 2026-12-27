@@ -37,3 +37,69 @@
 .deleteDialog::backdrop { background:rgb(35 49 41 / 52%); }
 @media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.nutrientGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.segmented{width:100%}.segmented > button{font-size:.78rem;padding-inline:5px}}
 .form :is(input,select,textarea)[aria-invalid=true] { border-color:var(--error); }
+
+/* Align controls on their input baselines even when labels take two lines. */
+.grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items:end; min-inline-size:0; }
+.grid > label { align-self:end; }
+.form label,.rowText,.note,.detail,.error { overflow-wrap:break-word; word-break:normal; }
+.form :is(input:not([type=checkbox]),textarea,select) { font-size:max(16px,1rem); max-inline-size:100%; }
+.form textarea { resize:vertical; }
+.form pre { min-inline-size:0; max-inline-size:100%; overflow-wrap:break-word; }
+.form .check { align-items:flex-start; }
+.form .check input { margin-block-start:.15em; flex:none; }
+.actions,.rowActions,.badges { align-items:center; min-inline-size:0; }
+.actions > button,.rowActions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
+.segmented { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; min-inline-size:0; }
+.segmented > button { min-inline-size:0; min-block-size:var(--target); max-inline-size:100%; overflow-wrap:break-word; word-break:normal; white-space:normal; }
+.list { container-type:inline-size; container-name:catalogue-list; min-inline-size:0; }
+.list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; overflow-wrap:break-word; word-break:normal; }
+.rowIdentity { min-inline-size:0; }
+.rowText { flex:1 1 0%; min-inline-size:0; }
+.rowText > strong { overflow-wrap:break-word; word-break:normal; }
+.rowText > small { font-variant-numeric:tabular-nums; }
+.badges > * { max-inline-size:100%; overflow-wrap:break-word; word-break:normal; white-space:normal; }
+.badges svg { flex-shrink:0; }
+.rowActions { justify-self:end; justify-content:flex-end; max-inline-size:100%; }
+@container catalogue-list (max-width:32rem) {
+  .list li { grid-template-columns:minmax(0,1fr); }
+  .rowActions { width:auto; max-inline-size:100%; justify-self:end; }
+}
+.detail { container-type:inline-size; container-name:catalogue-metrics; }
+.nutrientGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+@container catalogue-metrics (min-width:24rem) {
+  .nutrientGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+.nutrientGrid :is(dt,dd) { overflow-wrap:break-word; word-break:normal; }
+.nutrientGrid dd { font-variant-numeric:tabular-nums; }
+@media(max-width:430px) {
+  .form { padding:var(--space-3); }
+  .grid { grid-template-columns:minmax(0,1fr); }
+  .rowIdentity { gap:var(--space-2); }
+  .segmented > button { font-size:.875rem; }
+}
+.catalogIntro { display:grid; gap:var(--space-1); }
+.catalogIntro > div:first-child { min-inline-size:0; }
+.introHeading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); }
+.introHeading h2 { margin:0; }
+.toolbarActions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
+.toolbarActions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
+@media(max-width:480px){
+  .toolbarActions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items:stretch; }
+  .toolbarActions > button { padding-inline:8px; min-inline-size:0; }
+}
+
+/* Card sections use tonal surfaces and soft elevation; inputs retain outlines. */
+.form,.form fieldset,.list li { border:0; box-shadow:var(--shadow-1); }
+
+/* Keep intrinsic text and select sizes from widening the catalogue at large text. */
+.rowText,.form,.form fieldset,.form label,.catalogIntro {
+  grid-template-columns:minmax(0,1fr);
+}
+.rowText > *,.form > *,.form fieldset > *,.form label > * {
+  min-inline-size:0;
+}
+.rowText,.rowText > strong,.detail,.form label,.form legend,.form small,.form details,.form h3,.form .error {
+  overflow-wrap:anywhere;
+}
+.form legend { max-inline-size:100%; }
+.segmented { grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr)); }

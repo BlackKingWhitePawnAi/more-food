@@ -76,3 +76,64 @@ button:disabled { opacity: .6; }
 @media(max-width:900px){.cards{grid-template-columns:1fr}}
 @media(max-width:380px){.card{padding:var(--space-3)}.card .nutritionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .nutritionLegend { margin-top:4px; font-size:.72rem; line-height:1.3; color:var(--on-surface-variant); }
+
+/* Use available component width, not only viewport size. Long labels stay
+   whole where possible and input bottoms line up when they wrap. */
+.screen, .cards, .card, .fields, .form, .nutrition, .nutritionBlock, .cardTitle {
+  min-inline-size: 0;
+}
+.cards { grid-template-columns: repeat(auto-fit,minmax(min(100%,24rem),1fr)); }
+.metaGrid, .rowGrid {
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr));
+  align-items: end;
+}
+.metaGrid > label, .rowGrid > label {
+  align-self: end;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.form :is(input,select,textarea) { font-size:max(16px,1rem); max-inline-size:100%; }
+.form textarea { resize: vertical; }
+.row legend,.card h3,.instructions,.savedNotice,.hint,.error { overflow-wrap:break-word; word-break:normal; }
+.cardHeader { align-items:start; }
+.cardTitle { flex:1 1 0%; }
+.badges { align-items:center; min-inline-size:0; }
+.badges > * { max-inline-size:100%; overflow-wrap:break-word; word-break:normal; white-space:normal; }
+.badges svg { flex-shrink:0; }
+.itemList li {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) fit-content(42%);
+  align-items:start;
+}
+.itemList li > div { min-inline-size:0; overflow-wrap:break-word; }
+.itemList li :is(strong,small,span) { overflow-wrap:break-word; word-break:normal; }
+.itemList li > span { text-align:end; font-variant-numeric:tabular-nums; }
+.nutritionBlock { container-type:inline-size; container-name:recipe-metrics; }
+.nutritionGrid,.card .nutritionGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
+@container recipe-metrics (min-width:24rem) {
+  .nutritionGrid,.card .nutritionGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+}
+.nutritionGrid div { min-inline-size:0; overflow-wrap:break-word; word-break:normal; }
+.nutritionGrid :is(dt,dd,small) { overflow-wrap:break-word; word-break:normal; }
+.nutritionGrid dd { font-variant-numeric:tabular-nums; }
+.actions { align-items:center; min-inline-size:0; }
+.actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
+.searchBar { align-items:end; min-inline-size:0; }
+.searchBar > :last-child { align-self:center; }
+@media(max-width:430px){
+  .form,.card { padding:var(--space-3); }
+  .rowGrid,.metaGrid { grid-template-columns:minmax(0,1fr); }
+  .cardHeader { gap:var(--space-2); }
+  .itemList li { grid-template-columns:minmax(0,1fr) fit-content(42%); }
+  .itemList li > span { max-inline-size:100%; }
+}
+.toolbarActions { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; min-inline-size:0; }
+.toolbarActions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; }
+@media(max-width:480px){
+  .toolbarActions { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items:stretch; }
+  .toolbarActions > button { padding-inline:8px; min-inline-size:0; }
+}
+.searchBar > :last-child { align-self:end; margin-block-end:8px; }
+
+/* Card boundaries are now elevation, not outlines. Form controls keep borders. */
+.form,.card,.empty,.form .row { border:0; box-shadow:var(--shadow-1); }

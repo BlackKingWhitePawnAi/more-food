@@ -141,7 +141,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   return <fieldset className={styles.row}>
     <legend>Ингредиент {number}</legend>
     <div className={styles.rowGrid}>
-      <label>Поиск ингредиента {number}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Название или синоним" /><small className={styles.hint}>Поиск только фильтрует список; выберите ингредиент ниже.</small></label>
+      <label>Поиск ингредиента {number}<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Название или синоним" aria-describedby={'recipe-search-hint-'+row.id} /></label>
       <label>Ингредиент {number}<select data-recipe-field={'row-'+row.id+'-ingredient'} aria-invalid={Boolean(rowError && invalidControl === 'ingredient')} aria-describedby={rowError && invalidControl === 'ingredient' ? errorId : undefined} value={row.ingredientId} onChange={event => {
         const nextId = event.target.value
         if (nextId === row.ingredientId) return
@@ -169,6 +169,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
       </select></label>
     </div>
+    <p className={styles.hint} id={'recipe-search-hint-'+row.id}>Поиск только фильтрует список; выберите ингредиент ниже.</p>
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
       {(pinned || packaging) && <p>Основа фасовки: {formatQuantity(pinned?.quantity ?? packaging!)}</p>}
       {currentDiffers && <p>Сохранённая фасовка отличается от текущей{packaging ? ` (${formatQuantity(packaging)})` : ' (упаковка больше не задана)'}.</p>}
@@ -373,7 +374,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   const visible=(saved??[]).filter(recipe=>!normalizedQuery||[recipe.title,...recipe.items.map(item=>ingredients?.find(i=>i.id===item.ingredientId)?.name??'')].some(value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е').includes(normalizedQuery)))
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
-      {!form && <div className={styles.actions}>
+      {!form && <div className={styles.toolbarActions}>
         <Button variant="secondary" icon="upload" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'import' })}}>Импорт из текста</Button>
         <Button icon="add" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'new' })}}>Добавить рецепт</Button>
       </div>}

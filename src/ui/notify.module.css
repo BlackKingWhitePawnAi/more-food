@@ -9,4 +9,4 @@ dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width
 .notice.error { background:var(--error-container); color:var(--on-error-container); }
 .icon { display:grid; place-items:center; }
 .dismiss { color:inherit!important; }
-@media(max-width:599px){body > [data-notification-target] .host{inset:auto 16px calc(84px + env(safe-area-inset-bottom)) 16px;width:auto;}}
+@media(max-width:599px){body > [data-notification-target] .host{inset:auto 16px calc(var(--mobile-nav-clearance) - 12px + env(safe-area-inset-bottom)) 16px;width:auto;}}
