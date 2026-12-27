@@ -96,7 +96,7 @@ test('vertical, multitouch, cancel, system edge and interactive starts never nav
   await expectSection(page,'Закупки')
 })
 
-test('swipe cannot discard meal, recipe/import or inline OCR drafts',async({page,isMobile})=>{
+test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page,isMobile})=>{
   test.skip(!isMobile)
   await page.setViewportSize({width:393,height:800})
   await page.goto('./')
@@ -127,11 +127,13 @@ test('swipe cannot discard meal, recipe/import or inline OCR drafts',async({page
   await expectSection(page,'Продукты')
   await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
   await page.getByLabel('Текст лицевой стороны').fill('Черновик упаковки')
-  await page.getByRole('heading',{name:'Распознавание этикетки',exact:true}).click()
+  const ocrDialog=page.getByRole('dialog',{name:'Распознавание этикетки'})
+  await ocrDialog.locator('header').getByRole('heading',{name:'Распознавание этикетки',exact:true}).click()
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'right')
   await expectSection(page,'Продукты')
-  await expect(page.getByLabel('Текст лицевой стороны')).toHaveValue('Черновик упаковки')
+  await expect(ocrDialog).toBeVisible()
+  await expect(ocrDialog.getByLabel('Текст лицевой стороны')).toHaveValue('Черновик упаковки')
 })
 
 test('no horizontal overflow or animation in reduced motion at 320px and 200% text',async({page,isMobile})=>{
