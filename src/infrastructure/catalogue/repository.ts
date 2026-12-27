@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
-import { starterIngredients } from './seed'
+import { initializeExpandedCatalogueSeed } from './seed-v2'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
 
 interface CatalogueMeta { key: string; value: string }
@@ -34,14 +34,7 @@ export class CatalogueRepository {
   constructor(public readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString()) {}
 
   async initialize(): Promise<void> {
-    await this.db.transaction('rw', [this.db.ingredients, this.db.catalogueMeta], async () => {
-      if (await this.db.catalogueMeta.get('seed:v1')) return
-      for (const ingredient of starterIngredients()) {
-        // Preserve existing records, including manual edits.
-        if (!(await this.db.ingredients.get(ingredient.id))) await this.db.ingredients.add(ingredient)
-      }
-      await this.db.catalogueMeta.add({ key: 'seed:v1', value: 'complete' })
-    })
+    await initializeExpandedCatalogueSeed(this.db)
   }
 
   ingredients(): Promise<Ingredient[]> { return this.db.ingredients.toArray() }

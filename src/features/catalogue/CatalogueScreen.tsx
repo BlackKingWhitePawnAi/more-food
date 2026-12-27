@@ -192,7 +192,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов">
-    <p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Каталог хранится в этом браузере; стартовые названия и синонимы не содержат вымышленных КБЖУ или штрихкодов.</p>
+    <p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Каталог хранится в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p>
     <div className={styles.actions}>
       <button type="button" onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</button>
       <button type="button" disabled={!ingredients?.length} onClick={() => setForm({ kind: 'product' })}>Добавить товар</button>
@@ -215,7 +215,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <h3>Ингредиенты</h3>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
         <ul className={styles.list}>{visibleIngredients.map(item => <li key={item.id}>
-          <div><strong>{item.name}</strong><p>{item.category ? item.category + ' · ' : ''}{unitLabels[item.baseUnit]}</p>{item.aliases.length > 0 && <small>{item.aliases.join(', ')}</small>}</div>
+          <div><strong>{item.name}</strong><p>{item.category ? item.category + ' · ' : ''}{unitLabels[item.baseUnit]}</p>{item.sourceUrl && <p><a href={item.sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({item.sourceId})</a></p>}{item.aliases.length > 0 && <small>{item.aliases.join(', ')}</small>}</div>
           <div className={styles.actions}><button type="button" onClick={() => setForm({kind: 'ingredient', initial: item})}>Изменить</button><button type="button" onClick={() => setRemove({kind: 'ingredient', id: item.id, name: item.name})}>Удалить</button></div>
         </li>)}</ul>
         </> : <>
