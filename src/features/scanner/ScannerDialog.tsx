@@ -114,7 +114,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setCamera('off');setCameraChoices([]);setActiveCameraId('');setCameraWarning('')
   }
   const registration=useInlineOperation({
-    label:'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error?'error':candidate?'ready':'draft',
+    label:'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate?'ready':'draft',
     dirty:true,onCancel:close,
     onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
