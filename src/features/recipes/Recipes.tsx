@@ -431,7 +431,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   const [selectedId,setSelectedId]=useState('')
   const heading=useRef<HTMLHeadingElement>(null)
   const formTrigger=useRef<HTMLButtonElement|null>(null)
-  const awaitingSelection=useRef<string|undefined>(undefined)
+  const [awaitingSelection,setAwaitingSelection]=useState<string>()
   const [error, setError] = useState('')
   const ingredients = useLiveQuery(() => catalogueRepository.ingredients(), [catalogueRepository])
   const products = useLiveQuery(() => catalogueRepository.products(), [catalogueRepository])
@@ -443,8 +443,8 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   }, [catalogueRepository])
   // A search is a local lookup; only an explicit option chooses a card.
   // If a selected recipe is deleted or disappears on a restore, show all.
-  if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId)&&awaitingSelection.current!==selectedId)setSelectedId('')
-  if(saved?.some(recipe=>recipe.id===awaitingSelection.current))awaitingSelection.current=undefined
+  if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId))setSelectedId('')
+  if(awaitingSelection&&saved?.some(recipe=>recipe.id===awaitingSelection)){setSelectedId(awaitingSelection);setAwaitingSelection(undefined)}
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
   const visible=(saved??[]).filter(recipe=>!activeId||recipe.id===activeId)
   const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
@@ -465,7 +465,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
     {saved&&<div className={styles.searchBar}>
-      <SearchSelect label="Поиск рецептов" value={activeId} onChange={setSelectedId} options={recipeOptions} placeholder="Все рецепты"
+      <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         disabled={Boolean(form)} createDisabled={!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>{formTrigger.current=trigger;setNotice('');setForm({kind:'new',selectAfter:true})}}/>
       <Badge>Найдено: {visible.length}</Badge>
     </div>}
@@ -480,7 +480,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
       initial={form.kind==='edit'?form.initial:undefined} startWithImport={form.kind==='import'} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       repository={repository} catalogueRepository={catalogueRepository}
       onCancel={()=>setForm(null)} onSaved={recipe=>{
-        if(form.kind==='new'&&form.selectAfter){awaitingSelection.current=recipe.id;setSelectedId(recipe.id)}
+        if(form.kind==='new'&&form.selectAfter){setAwaitingSelection(recipe.id)}
         else setSelectedId('')
         setForm(null);setNotice('Рецепт «'+recipe.title+'» сохранён.')
       }}/>}

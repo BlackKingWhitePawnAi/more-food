@@ -106,7 +106,7 @@ function ReviewRow({
   function edit(patch: Partial<RowState>) {
     change({ ...row, ...patch, confirmed: false })
   }
-  function useProduct(product:Product){
+  function selectProduct(product:Product){
     edit({ingredientId:product.ingredientId,productId:product.id,confirmPackageSizeCorrection:false})
   }
   function removeRow() {
@@ -161,7 +161,7 @@ function ReviewRow({
             onChange={id=>{
               if(!id){edit({productId:'',confirmPackageSizeCorrection:false});return}
               const product=products.find(item=>item.id===id)
-              if(product)useProduct(product)
+              if(product)selectProduct(product)
             }}/>
           <label><RequiredText>Количество строки {number}</RequiredText>
             <input id={field('amount')} required value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
@@ -189,7 +189,7 @@ function ReviewRow({
     {createEntity==='product'&&<ProductFormDialog portal title="Добавить товар в рецепт" repository={catalogueRepository}
       returnFocusRef={entityTrigger} initialIngredientId={row.ingredientId} ingredients={[...ingredients]}
       lookupLocal={code=>catalogueRepository.findByBarcode(code)} cancel={()=>setCreateEntity(null)}
-      save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);useProduct(saved);setCreateEntity(null);notify('Товар сохранён.')}}/>}
+      save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);selectProduct(saved);setCreateEntity(null);notify('Товар сохранён.')}}/>}
     <label className={styles.check}>
       <input id={field('confirm')} type="checkbox" required checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
       <RequiredText>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</RequiredText>
