@@ -407,7 +407,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
             {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>Удалить штрихкод</Button>}
           </div>
         </div>
-        {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy}
+        {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy} active={!labelOpen}
           onApply={acceptOffDraft} onInvalidBarcode={()=>scanTrigger()?.focus()} />}
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
           <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). {offPhoto?'Выбранное фото относится к исходной карточке. ':''}Проверьте оставшиеся данные Open Food Facts по упаковке. Исторический источник этих данных сохранится.</p>
@@ -421,7 +421,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
       </div>
       <label>Состав <textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</label>
-      {offDraft&&<OffPhotoImport draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy}
+      {offDraft&&<OffPhotoImport draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote('')}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
         <p>Фото OFF уже выбрано. Фото этикетки не заменит его без вашего решения.</p>
@@ -602,6 +602,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
       <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>
+    {(form||labelOpen||scannerOpen)&&<p className={styles.note}>Продолжите незавершённую карточку или сканирование через список операций.</p>}
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}
@@ -610,7 +611,9 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
-    {labelOpen && <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>}
+    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
+      <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>
+    </EntityDialogShell>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
       onClose={()=>setScannerOpen(false)}
       onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}

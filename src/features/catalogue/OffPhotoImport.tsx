@@ -3,6 +3,7 @@ import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Button } from '../../ui/components'
+import { useOperationReport, useOperationVisibility, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import { safeOffProductLink } from './productDraftMerge'
 import styles from './OffPhotoImport.module.css'
@@ -30,11 +31,11 @@ function LocalPhotoPreview({photo,onReady,onInvalid}:{photo:ImportedPhoto;onRead
   return <img ref={ref} className={styles.image} alt="Предпросмотр фотографии товара Open Food Facts" onLoad={event=>{const img=event.currentTarget;if(img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=25_000_000)onReady();else onInvalid()}} onError={onInvalid} />
 }
 
-export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSelect}:{
+export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active=true,onSelect}:{
   draft:OffDraft
   selected?:Photo
   manualPhotoChosen:boolean
-  disabled?:boolean
+  disabled?:boolean;active?:boolean
   onSelect:(photo:Photo|undefined)=>void
 }){
   const [preview,setPreview]=useState<ImportedPhoto>()
@@ -43,6 +44,15 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
   const [message,setMessage]=useState('')
   const controller=useRef<AbortController|null>(null)
   const notify=useNotify()
+  const visible=useOperationVisibility()
+  const canNotify=useOperationVisibilityCheck()
+  useOperationReport({label:'Фото Open Food Facts',status:loading?'running':'ready',dirty:true},active&&(loading||Boolean(preview)))
+  useEffect(()=>{
+    if((!visible||!active)&&controller.current){
+      controller.current.abort();controller.current=null;setLoading(false);setMessage('Загрузка фото приостановлена.')
+    }
+  },[visible,active])
+  const notifyVisible=(message:string)=>{if(canNotify()&&!document.hidden)notify(message,'error')}
   useEffect(()=>()=>{controller.current?.abort();controller.current=null},[])
   const selectedPreview=Boolean(preview&&selected?.blob===preview.blob)
   async function download(){
@@ -54,18 +64,18 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
       // No third-party image URL is ever attached to an img element. Fetch
       // only after this explicit click, then display a local Blob URL.
       const {downloadOffImage}=await import('../../infrastructure/scanner/offImage')
-      if(request.signal.aborted)return
+      if(request.signal.aborted||!canNotify())return
       const result=await downloadOffImage(draft,{signal:request.signal})
-      if(controller.current!==request||request.signal.aborted)return
+      if(controller.current!==request||request.signal.aborted||!canNotify())return
       if(result.status==='downloaded'){setImageReady(false);setPreview(result.photo)}
       else {
         setMessage(result.reason)
-        if(result.status!=='cancelled')notify(result.reason,'error')
+        if(result.status!=='cancelled')notifyVisible(result.reason)
       }
     }catch{
-      if(controller.current!==request||request.signal.aborted)return
+      if(controller.current!==request||request.signal.aborted||!canNotify())return
       const failure='Не удалось загрузить фото Open Food Facts. Можно сохранить товар без него или выбрать своё фото.'
-      setMessage(failure);notify(failure,'error')
+      setMessage(failure);notifyVisible(failure)
     }finally{
       if(controller.current===request){controller.current=null;setLoading(false)}
     }
@@ -91,7 +101,7 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
         <LocalPhotoPreview photo={preview} onReady={()=>setImageReady(true)} onInvalid={()=>{
           clearPreview()
           const failure='Фото не удалось открыть или оно слишком велико. Выберите своё фото или сохраните товар без фотографии.'
-          setMessage(failure);notify(failure,'error')
+          setMessage(failure);notifyVisible(failure)
         }}/>
         <OffPhotoCredit photo={preview}/>
         {selectedPreview?<p role="status">Фото выбрано и будет сохранено вместе с товаром.</p>:
