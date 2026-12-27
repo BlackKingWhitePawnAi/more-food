@@ -187,6 +187,44 @@ describe('full local-first backup', () => {
     })
     expect(() => deserializeBackup(planningBackupCodec, bad)).toThrow(/последовательность движений/)
   })
+  it('round-trips actual adjustment and untouched purchase reversals', async () => {
+    const { db } = await example()
+    const planning = new PlanningRepository(db, () => now, () => next)
+    await planning.reverseOperation({ key: 'undo-adjust', operationId: 'adjust:adjust1' })
+    await planning.purchase({ key: 'extra', productId: 'p1', quantity: 900_000, unit: 'g', purchasedOn: date })
+    await planning.reverseOperation({ key: 'undo-extra', operationId: 'purchase:extra' })
+    await planning.setBatchExpiry({ batchId: 'cook1', expiresOn: next })
+    const text = await exportPlanningBackup(db, now)
+    const parsed = deserializeBackup(planningBackupCodec, text)
+    expect(parsed.stockLots.find(x => x.id === 'purchase:purchase1')?.remainingQty).toBe(500_000)
+    expect(parsed.stockLots.find(x => x.id === 'purchase:extra')).toMatchObject({ remainingQty: 0, state: 'discarded' })
+    expect(parsed.stockOperations.filter(x => x.kind === 'reversal')).toHaveLength(2)
+    const target = new TestDatabase()
+    await restorePlanningBackup(target, text)
+    expect(await exportPlanningBackup(target, now)).toEqual(text)
+    // An exact inverse must reference its original adjustment, never a cook.
+    for (const mutate of [
+      (x: Envelope) => { x.tables.stockOperations!.find(op => op.id === 'reverse:undo-adjust')!.referenceId = 'cook:cook1' },
+      (x: Envelope) => {
+        const original = x.tables.stockOperations!.find(op => op.id === 'reverse:undo-adjust')!
+        x.tables.stockOperations!.push({ ...original, id: 'repeat-reversal', idempotencyKey: 'repeat-reversal' })
+      },
+      (x: Envelope) => {
+        const original = x.tables.stockOperations!.find(op => op.id === 'reverse:undo-adjust')!
+        original.lines = [{ lotId: 'purchase:purchase1', productId: 'p1', unit: 'g', beforeQty: 450_000, afterQty: 499_999, consumedQty: 0 }]
+      },
+      (x: Envelope) => {
+        x.tables.stockLots!.find(lot => lot.id === 'purchase:extra')!.state = 'active'
+      },
+    ]) {
+      expect(() => deserializeBackup(planningBackupCodec, corrupt(text, mutate))).toThrow(BackupError)
+    }
+  })
+  it('rejects a cooked batch whose expiry predates actual eating', async () => {
+    const { backup } = await example()
+    const invalid = corrupt(backup, x => { x.tables.cookedBatches![0]!.expiresOn = date })
+    expect(() => deserializeBackup(planningBackupCodec, invalid)).toThrow(/связь употребления/)
+  })
   it('rolls back all earlier table changes if final settings write fails', async () => {
     const { db, backup } = await example()
     const replacement = corrupt(backup, x => { x.tables.settings![0]!.horizonDays = 7 })
