@@ -1,12 +1,12 @@
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
+import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
 import { cameraChoiceLabels, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
-import { manualGTIN, ScannerError } from '../../infrastructure/scanner/gtin'
+import { ScannerError } from '../../infrastructure/scanner/gtin'
 import styles from './ScannerDialog.module.css'
-import { Badge, Button as M3Button, Card, Field, IconButton } from '../../ui/components'
+import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -24,6 +24,7 @@ interface ScannerDialogProps {
   onCreate?: (gtin: string, offDraft?: OffDraft) => void
   onCreateManual?: () => void
   onCreateLabel?: (gtin?: string) => void
+  onBarcode?: (gtin:string) => void
   onClose: () => void
 }
 
@@ -63,7 +64,7 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
   </p>
 }
 
-export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onClose }: ScannerDialogProps) {
+export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onBarcode, onClose }: ScannerDialogProps) {
   const notify = useNotify()
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -80,12 +81,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameraWarning, setCameraWarning] = useState('')
   const [busy, setBusy] = useState(false)
-  const [manual, setManual] = useState('')
-  const [manualError,setManualError]=useState('')
-  const manualInput=useRef<HTMLInputElement>(null)
-  const [fileError,setFileError]=useState('')
-  const fileErrorId=useId()
-  const [mode, setMode] = useState<'gtin' | 'upce'>('gtin')
   const [candidate, setCandidate] = useState<Candidate | null>(null)
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
@@ -141,7 +136,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function begin(): number {
     cancelOperation()
     setError('')
-    setManualError('');setFileError('')
     setCandidate(null)
     return generation.current
   }
@@ -157,10 +151,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setCameraWarning('')
     setBusy(true)
     try {
-      const product = await lookup(gtin)
+      const product = onBarcode?undefined:await lookup(gtin)
       if (token !== generation.current) return
       setCandidate({ gtin, ...(product ? { product } : {}) })
-      notify(product ? 'Товар найден в каталоге.' : 'Код распознан. Добавьте карточку товара.', product ? 'success' : 'info')
+      notify(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
@@ -222,49 +216,13 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     onClose()
   }
 
-  async function submitManual() {
-    const token = begin()
-    try {
-      const code = manualGTIN(manual, mode)
-      // Do not retain an uploaded/pasted GS1 marking or its serial after parsing.
-      setManual('')
-      await accept(code, token)
-    } catch (e) {
-      const message=e instanceof ScannerError?e.message:'Не удалось прочитать код.'
-      setManualError(message);manualInput.current?.focus({preventScroll:true});manualInput.current?.scrollIntoView({block:'center'})
-      notify(message,'error')
-    }
-  }
-
-  async function readPhoto(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.currentTarget.files?.[0]
-    event.currentTarget.value = ''
-    if (!file) return
-    const token = begin()
-    if (file.size === 0 || file.size > 15 * 1024 * 1024 || (file.type && !file.type.startsWith('image/'))) {
-      const message='Выберите непустое изображение размером до 15 МБ.'
-      setFileError(message);notify(message,'error');return
-    }
-    setBusy(true)
-    try {
-      const decoder = await import('../../infrastructure/scanner/decoder')
-      if (token !== generation.current) return
-      const code = await decoder.decodeImage(file)
-      if (token !== generation.current) return
-      if (!code) reportAsyncError('На фото не найден корректный товарный штрихкод. Попробуйте JPEG/PNG с одним хорошо различимым кодом или ручной ввод.')
-      else await accept(code, token)
-    } catch (e) {
-      if (token === generation.current) reportAsyncError(e instanceof ScannerError ? e.message : 'Не удалось прочитать фото. Попробуйте JPEG/PNG или ручной ввод.')
-    } finally { if (token === generation.current) setBusy(false) }
-  }
-
   async function startCamera(requestedId?: string) {
     if (requestedId && requestedId === activeCameraId) return
     const previousId = activeCameraId
     const previousChoices = cameraChoices
     const token = begin()
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Используйте фото или ручной ввод.')
+      setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
       return
     }
     setCamera('requesting')
@@ -293,7 +251,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           track.addEventListener('ended', () => {
             if (token !== generation.current || accepted.current === token || media.current !== stream) return
             cancelOperation()
-            reportAsyncError('Камера отключена. Попробуйте фото или ручной ввод.')
+            reportAsyncError('Камера отключена. Повторите попытку.')
           }, { once:true })
         }
         return stream
@@ -350,7 +308,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current) return
       setCamera('active')
       if (failedSwitch) {
-        const message = 'Выбранная камера недоступна. Открыта доступная камера; можно выбрать другую или использовать фото.'
+        const message = 'Выбранная камера недоступна. Открыта доступная камера; можно выбрать другую.'
         setCameraWarning(message)
         notify(message, 'error')
       }
@@ -380,7 +338,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             setError(e.message)
           } else {
             cancelOperation()
-            reportAsyncError('Не удалось распознать кадр камеры. Попробуйте фото или ручной ввод.')
+            reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')
             return
           }
         }
@@ -390,19 +348,19 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     } catch {
       if (token === generation.current) {
         cancelOperation()
-        reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, выберите фото или введите код.')
+        reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, затем повторите попытку.')
       }
     }
   }
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault(); close() }}>
+  return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
     <header className={styles.header}><h2>Сканер товара</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
     <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
     <Card className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
         ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
         : <Button icon="close" variant="tonal" onClick={cancelOperation}>Остановить камеру</Button>}
-      <label className={styles.file}>Фото штрихкода<input type="file" accept="image/*" aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void readPhoto(event)} />{fileError&&<small id={fileErrorId} aria-hidden="true" className="mf-field-error">{fileError}</small>}</label>
+
     </div>
     <div className={styles.previewFrame} hidden={camera === 'off'}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
@@ -425,28 +383,21 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <p className={styles.hint}>Выберите заднюю камеру с подходящим изображением. По номеру камеры нельзя надёжно определить объектив. Не все браузеры показывают объективы отдельно.</p>
     </div>}
     {camera === 'active' && <>
-      {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, используйте фото или ручной ввод.</p>}
+      {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, попробуйте другую камеру.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
       <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge><p className={styles.hint}>Рамка помогает навести камеру; распознаётся весь кадр.</p>
     </>}</Card>
-    <Card className={styles.manual}><h3>Ввод вручную</h3>
-      <Field label="Формат ручного ввода"><select value={mode} onChange={event => { begin(); setMode(event.target.value === 'upce' ? 'upce' : 'gtin') }}>
-        <option value="gtin">GTIN / GS1</option><option value="upce">UPC-E (8 цифр)</option>
-      </select></Field>
-      <Field label="Штрихкод" error={manualError||undefined} hint="Введите штрихкод или код маркировки (GS1)."><input ref={manualInput} required value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManualError('');setManual(event.target.value) }} onKeyDown={event => {
-        if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if(!busy)void submitManual() }
-      }} /></Field>
-      <Button icon="search" variant="secondary" disabled={busy} onClick={() => void submitManual()}>Искать в каталоге</Button>
+    {(onCreateManual||onCreateLabel)&&<Card className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
-    </Card>
+    </Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
-    <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, введите код вручную.</p>
+    <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
     {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card className={styles.result} aria-label="Результат сканирования">
-      <h3>{candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
+      <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
       <Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>
-      {candidate.product ? <>
+      {onBarcode?<Button icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>Использовать штрихкод</Button>:candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
         <p>{candidate.product.packageQty ? `${candidate.product.packageQty / 1000} ${unitLabels[candidate.product.packageUnit]}` : 'На развес / поштучно'}</p>
         <NutritionPreview nutrition={candidate.product.nutrition} />
@@ -483,7 +434,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         {onCreateLabel && <Button icon="camera" variant="tonal" onClick={()=>openLabel(candidate.gtin)}>Распознать фото этикетки</Button>}
       </>}
       <p className={styles.hint}>Сканирование не проверяет подлинность маркировки и не добавляет товар в запасы автоматически.</p>
-      <Button icon="repeat" variant="tonal" onClick={() => { begin(); setManual('') }}>Сканировать другой код</Button>
+      <Button icon="repeat" variant="tonal" onClick={()=>{begin()}}>Сканировать другой код</Button>
     </Card>}
   </dialog>
 }

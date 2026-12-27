@@ -59,7 +59,7 @@ function highlightCatalogueError(form:HTMLFormElement,message:string) {
     /фото|изображен/i.test(message)?'photo':/фасовк/i.test(message)?'qty':
     /единиц.*перевод|перевод.*единиц/i.test(message)?'unit':
     /плотност/i.test(message)&&!message.includes('вес')?'density':/вес штуки/i.test(message)&&!message.includes('плотность')?'weight':undefined
-  const target=targetName?form.elements.namedItem(targetName):undefined
+  const target=targetName==='gtin'?form.querySelector('[data-scan-gtin]'):targetName?form.elements.namedItem(targetName):undefined
   if(target instanceof HTMLElement&&!target.matches(':disabled'))markFieldError(form,target,message)
 }
 function refreshCatalogueError(form:HTMLFormElement,target:EventTarget) {
@@ -152,6 +152,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     return !state.values.name&&initialName?{values:{...state.values,name:initialName},sources:{...state.sources,name:'manual' as const}}:state
   })
   const {values,sources}=draftState
+  const [barcodeOpen,setBarcodeOpen]=useState(false)
+  const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')
+  function closeBarcode(){setBarcodeOpen(false);requestAnimationFrame(()=>scanTrigger()?.focus({preventScroll:true}))}
   const [offDraft,setOffDraft]=useState(initialOffDraft)
   const [offWarnings,setOffWarnings]=useState<string[]>([])
   const [localLabelOpen,setLocalLabelOpen]=useState(startWithLabel)
@@ -196,7 +199,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
     if(key==='unit')setUnitChosen(true)
     if(key==='basis')setBasisChosen(true)
-    if(key==='gtin'){setGtinConfirmed(false);setConflicts(old=>old.filter(item=>item.source!=='off'))}
+    if(key==='gtin'){if(formRef.current&&scanTrigger())clearFieldError(formRef.current,scanTrigger());setGtinConfirmed(false);setConflicts(old=>old.filter(item=>item.source!=='off'))}
     setDraftState(old=>{
       const sources={...old.sources}
       const values={...old.values,[key]:next}
@@ -286,7 +289,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
 
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();event.stopPropagation()
-    if(saving.current||labelOpen)return
+    if(saving.current||labelOpen||barcodeOpen)return
     if(hasBusyAppOperation(event.currentTarget)){notify('Дождитесь завершения операции или отмените её.','info');return}
     const form=event.currentTarget
     const invalid=validateRequiredFields(form,{names:fieldNames,focus:Boolean(ingredient)})
@@ -374,10 +377,16 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <div className={styles.grid}>
         <label><RequiredText>Название</RequiredText><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</label>
         <label>Бренд <input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</label>
-        <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin}
-          aria-describedby={offGtinMismatch?gtinWarningId:undefined} onChange={event=>update('gtin',event.target.value)} /></label>
+        <div className={styles.sourceNotice} role="group" aria-label="Штрихкод GTIN (необязательно)">
+          <span>Штрихкод{values.gtin?' · '+displayGTIN(values.gtin):' не указан'}</span>
+          <input type="hidden" name="gtin" value={values.gtin}/>
+          <div className={styles.actions}>
+            <Button data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?'Сканировать заново':'Сканировать штрихкод'}</Button>
+            {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>Удалить штрихкод</Button>}
+          </div>
+        </div>
         {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy}
-          onApply={acceptOffDraft} onInvalidBarcode={()=>{const form=formRef.current;const field=form?.querySelector<HTMLInputElement>('input[name=gtin]');if(form&&field)markFieldError(form,field,'Проверьте штрихкод: нужен правильный код из 8, 12, 13 или 14 цифр.')}} />}
+          onApply={acceptOffDraft} onInvalidBarcode={()=>scanTrigger()?.focus()} />}
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
           <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). {offPhoto?'Выбранное фото относится к исходной карточке. ':''}Проверьте оставшиеся данные Open Food Facts по упаковке. Исторический источник этих данных сохранится.</p>
           <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}
@@ -433,6 +442,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
     </form>
+    {barcodeOpen&&createPortal(<ScannerDialog lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
     {labelOpen&&<LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)}/>}
   </>
 }
