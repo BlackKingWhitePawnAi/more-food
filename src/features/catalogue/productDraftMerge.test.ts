@@ -11,6 +11,14 @@ const off:OffDraft={
 }
 const label:LabelReviewDraft={name:'Этикетка',brand:'Марка',net:{value:750,unit:'g'},warnings:[],rawFront:'',rawBack:'',composition:'Состав',nutrition:{basis:'per100g',kcal:350,proteinG:12,fatG:4,carbsG:null}}
 describe('reviewed label merge',()=>{
+  it('prefills a readable equivalent GTIN without changing OFF provenance or stored input',()=>{
+    const state=initialProductState(undefined,off)
+    expect(state.values.gtin).toBe('4006381333931')
+    expect(off.gtin14).toBe('04006381333931')
+    expect(off.provenance.sourceId).toBe('4006381333931')
+    expect(initialProductState(undefined,undefined,undefined,'00036000291452').values.gtin).toBe('036000291452')
+    expect(initialProductState().values.gtin).toBe('')
+  })
   it('fills only missing values, preserves zero and records source of explicit choices',()=>{
     const initial=initialProductState(undefined,off)
     const result=mergeLabel(initial,label,'packaged',true,true)

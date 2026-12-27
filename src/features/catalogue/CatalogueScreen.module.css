@@ -14,7 +14,7 @@
 .segmented { display:flex; gap:4px; padding:4px; border:1px solid var(--outline-variant); border-radius:var(--radius-pill); background:var(--surface-container); width:fit-content; max-width:100%; }
 .segmented > button { flex:1 1 auto; min-width:0; padding-inline:12px; }
 .list { display:grid; gap:var(--space-2); list-style:none; margin:0; padding:0; }
-.list li { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:flex-start; justify-content:space-between; border:1px solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface-container-low); box-shadow:var(--shadow-1); padding:var(--space-3); min-width:0; overflow-wrap:anywhere; }
+.list > li { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:flex-start; justify-content:space-between; border:1px solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface-container-low); box-shadow:var(--shadow-1); padding:var(--space-3); min-width:0; overflow-wrap:anywhere; }
 .rowIdentity { display:flex; flex:1 1 220px; align-items:flex-start; min-width:0; gap:var(--space-3); }
 .rowText { display:grid; gap:var(--space-1); flex:1; min-width:0; font-size:.94rem; }
 .rowText > p,.rowText small { color:var(--on-surface-variant); font-size:.8rem; }
@@ -52,7 +52,7 @@
 .segmented { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; min-inline-size:0; }
 .segmented > button { min-inline-size:0; min-block-size:var(--target); max-inline-size:100%; overflow-wrap:break-word; word-break:normal; white-space:normal; }
 .list { container-type:inline-size; container-name:catalogue-list; min-inline-size:0; }
-.list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; overflow-wrap:break-word; word-break:normal; }
+.list > li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; overflow-wrap:break-word; word-break:normal; }
 .rowIdentity { min-inline-size:0; }
 .rowText { flex:1 1 0%; min-inline-size:0; }
 .rowText > strong { overflow-wrap:break-word; word-break:normal; }
@@ -61,7 +61,7 @@
 .badges svg { flex-shrink:0; }
 .rowActions { justify-self:end; justify-content:flex-end; max-inline-size:100%; }
 @container catalogue-list (max-width:32rem) {
-  .list li { grid-template-columns:minmax(0,1fr); }
+  .list > li { grid-template-columns:minmax(0,1fr); }
   .rowActions { width:auto; max-inline-size:100%; justify-self:end; }
 }
 .detail { container-type:inline-size; container-name:catalogue-metrics; }
@@ -89,7 +89,7 @@
 }
 
 /* Card sections use tonal surfaces and soft elevation; inputs retain outlines. */
-.form,.form fieldset,.list li { border:0; box-shadow:var(--shadow-1); }
+.form,.form fieldset,.list > li { border:0; box-shadow:var(--shadow-1); }
 
 /* Keep intrinsic text and select sizes from widening the catalogue at large text. */
 .rowText,.form,.form fieldset,.form label,.catalogIntro {
@@ -110,3 +110,37 @@
 .fieldSource { font-size:.75rem; font-weight:400; color:var(--on-surface-variant); overflow-wrap:anywhere; }
 .fieldOrigins { margin:.5rem 0; padding-inline-start:1.25rem; overflow-wrap:anywhere; }
 .form .check > span { min-inline-size:0; overflow-wrap:anywhere; }
+
+/* Pair compact detail and row actions instead of reserving a mostly empty
+   separate action row. Nested source lists are content, not catalogue cards. */
+.list > li {
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"identity actions" "detail actions";
+  gap:var(--space-1) var(--space-2);
+}
+.rowIdentity { grid-area:identity; }
+.list > li > .detail { grid-area:detail; align-self:center; }
+.rowActions { grid-area:actions; align-self:center; gap:var(--space-2); margin:0; }
+.list > li:has(> .detail[open]) { grid-template-areas:"identity actions" "detail detail"; }
+.list > li > .detail[open] { padding-bottom:0; }
+.list > li > .detail summary { padding-block:12px; overflow-wrap:anywhere; }
+@container catalogue-list (max-width:32rem) {
+  .list > li { grid-template-areas:"identity identity" "detail actions"; }
+  .list > li:has(> .detail[open]),.list > .productCard {
+    grid-template-areas:"identity identity" "detail detail" "actions actions";
+  }
+  .productCard .rowActions { width:100%; justify-content:flex-end; justify-self:stretch; }
+  .productCard .rowActions > button:first-child { margin-inline-end:auto; }
+}
+@container catalogue-list (min-width:21rem) and (max-width:32rem) {
+  .list > .productCard:not(:has(> .detail[open])) { grid-template-areas:"identity identity" "detail actions"; }
+  .productCard:not(:has(> .detail[open])) .rowActions { width:auto; }
+}
+@container catalogue-list (max-width:12rem) {
+  .list > li { grid-template-columns:minmax(0,1fr); grid-template-areas:"identity" "detail" "actions"; }
+  .list > li:has(> .detail[open]),.list > .productCard { grid-template-areas:"identity" "detail" "actions"; }
+  .rowActions { justify-self:end; }
+}
+.fieldOrigins { list-style:disc; margin:var(--space-2) 0; padding-inline-start:1.25em; }
+.form label[for] { display:block; }
+.form :is(input:not([type=checkbox]),textarea,select) { font-weight:400; line-height:1.35; }

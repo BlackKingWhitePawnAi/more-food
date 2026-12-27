@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page, type Locator } from '@playwright/test'
 
 interface MockState {
   requests: string[]
@@ -11,15 +11,17 @@ interface MockState {
   delayed?: string
   release?: () => void
   endActive?: () => void
+  hideBrowserDeviceId?: boolean
 }
 declare global { interface Window { testCamera: MockState } }
 
 async function mockCameras(page: Page, generic = false) {
   await page.addInitScript(({ generic }) => {
     const choices = generic ? [
-      {deviceId:'ultra',label:'Camera 0 facing back'},
-      {deviceId:'main',label:'Camera 1 facing back'},
-      {deviceId:'front',label:'Camera 2'},
+      {deviceId:'front',label:'camera 1 facing front'},
+      {deviceId:'extra',label:'camera 3 facing back'},
+      {deviceId:'main',label:'camera 2 facing back'},
+      {deviceId:'ultra',label:'camera 0 facing back'},
     ] : [
       {deviceId:'ultra',label:'Back Ultra Wide Camera'},
       {deviceId:'main',label:'Back Wide Angle Camera'},
@@ -46,7 +48,7 @@ async function mockCameras(page: Page, generic = false) {
       const track=stream.getVideoTracks()[0]!
       state.active++;state.peak=Math.max(state.peak,state.active)
       Object.defineProperty(track,'label',{value:choices.find(choice=>choice.deviceId===id)?.label??''})
-      track.getSettings=()=>({deviceId:id,zoom:0.5} as MediaTrackSettings)
+      track.getSettings=()=>({...(state.hideBrowserDeviceId&&typeof exact!=='string'?{}:{deviceId:id}),zoom:0.5} as MediaTrackSettings)
       track.getCapabilities=()=>id==='main'?({zoom:{min:0.5,max:4}} as MediaTrackCapabilities):({})
       track.applyConstraints=async constraints=>{
         if ((constraints?.advanced?.[0] as {zoom?:number}|undefined)?.zoom===1) state.zooms.push(id)
@@ -77,17 +79,20 @@ test('auto prefers clearly labelled rear normal lens, requests 1x, allows manual
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual([])
   expect(await page.evaluate(()=>window.testCamera.enumerations)).toBe(0)
   await scanner.getByRole('button',{name:'Включить камеру'}).click()
-  const select=scanner.getByRole('combobox',{name:'Камера / объектив'})
-  await expect(select).toHaveValue('main')
+  const choices=scanner.getByRole('group',{name:'Камера / объектив'})
+  await expect(choices.getByRole('button',{name:'Back Wide Angle Camera'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
   await expect(scanner.getByTestId('scanner-reticle')).toHaveAttribute('aria-hidden','true')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main'])
   expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra'])
   expect(await page.evaluate(()=>window.testCamera.zooms)).toEqual(['main'])
-  await select.selectOption('main')
+  await choices.getByRole('button',{name:'Back Wide Angle Camera'}).click()
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main'])
-  await select.selectOption('front')
-  await expect(select).toHaveValue('front')
+  const front=choices.getByRole('button',{name:'Передняя камера'})
+  await front.focus()
+  await front.press('Enter')
+  await expect(front).toHaveAttribute('aria-pressed','true')
+  await expect(front).toBeFocused()
   expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','main'])
   expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
   await page.evaluate(()=>window.testCamera.endActive?.())
@@ -101,13 +106,13 @@ test('generic labels retain browser choice and unavailable manual camera restore
   await mockCameras(page,true)
   const scanner=await openScanner(page)
   await scanner.getByRole('button',{name:'Включить камеру'}).click()
-  const select=scanner.getByRole('combobox',{name:'Камера / объектив'})
-  await expect(select).toHaveValue('ultra')
+  const choices=scanner.getByRole('group',{name:'Камера / объектив'})
+  await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment'])
   expect(await page.evaluate(()=>window.testCamera.zooms)).toEqual([])
   await page.evaluate(()=>{window.testCamera.unavailable='main'})
-  await select.selectOption('main')
-  await expect(select).toHaveValue('ultra')
+  await choices.getByRole('button',{name:'Задняя №2'}).click()
+  await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByTestId('scanner-camera-warning')).toContainText('Выбранная камера недоступна. Открыта доступная камера')
   await expect(scanner.getByRole('alert')).toContainText('Выбранная камера недоступна')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main','ultra'])
@@ -115,17 +120,18 @@ test('generic labels retain browser choice and unavailable manual camera restore
   expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
   await scanner.getByRole('button',{name:'Остановить камеру'}).click()
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
-  await expect(select).not.toBeVisible()
+  await expect(choices).not.toBeVisible()
 })
 
 test('closing during pending exact-device switch stops the old and late streams',async({page})=>{
   await mockCameras(page)
   const scanner=await openScanner(page)
   await scanner.getByRole('button',{name:'Включить камеру'}).click()
-  const select=scanner.getByRole('combobox',{name:'Камера / объектив'})
-  await expect(select).toHaveValue('main')
+  const choices=scanner.getByRole('group',{name:'Камера / объектив'})
+  await expect(choices.getByRole('button',{name:'Back Wide Angle Camera'})).toHaveAttribute('aria-pressed','true')
   await page.evaluate(()=>{window.testCamera.delayed='front'})
-  await select.selectOption('front')
+  await choices.getByRole('button',{name:'Передняя камера'}).click()
+  await expect(choices.getByRole('button',{name:'Передняя камера'})).toHaveAttribute('aria-disabled','true')
   await expect.poll(()=>page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main','front'])
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
   await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
@@ -140,7 +146,7 @@ test('unavailable automatic main-lens switch reopens browser-selected lens witho
   const scanner=await openScanner(page)
   await page.evaluate(()=>{window.testCamera.unavailable='main'})
   await scanner.getByRole('button',{name:'Включить камеру'}).click()
-  await expect(scanner.getByRole('combobox',{name:'Камера / объектив'})).toHaveValue('ultra')
+  await expect(scanner.getByRole('group',{name:'Камера / объектив'}).getByRole('button',{name:'Back Ultra Wide Camera'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByTestId('scanner-camera-warning')).toContainText('Выбранная камера недоступна')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main','ultra'])
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(1)
@@ -148,3 +154,84 @@ test('unavailable automatic main-lens switch reopens browser-selected lens witho
   await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
 })
+
+async function unbrokenWord(item:Locator,word:string){
+  return item.evaluate((element,word)=>{
+    const walker=document.createTreeWalker(element,NodeFilter.SHOW_TEXT)
+    for(let node=walker.nextNode();node;node=walker.nextNode()){
+      const offset=node.textContent?.indexOf(word)??-1
+      if(offset<0)continue
+      const range=document.createRange()
+      range.setStart(node,offset);range.setEnd(node,offset+word.length)
+      return range.getClientRects().length===1
+    }
+    return false
+  },word)
+}
+
+test('unknown active camera ID keeps browser-choice status and allows direct manual selection',async({page})=>{
+  await mockCameras(page,true)
+  const scanner=await openScanner(page)
+  await page.evaluate(()=>{window.testCamera.hideBrowserDeviceId=true})
+  await scanner.getByRole('button',{name:'Включить камеру'}).click()
+  const choices=scanner.getByRole('group',{name:'Камера / объектив'})
+  await expect(scanner.getByText('Текущая камера выбрана браузером.')).toBeVisible()
+  await expect(choices.locator('button[aria-pressed=true]')).toHaveCount(0)
+  expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment'])
+  await choices.getByRole('button',{name:'Задняя №2'}).click()
+  await expect(choices.getByRole('button',{name:'Задняя №2'})).toHaveAttribute('aria-pressed','true')
+  await expect(scanner.getByText('Текущая камера выбрана браузером.')).toHaveCount(0)
+  await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+  expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+})
+
+for(const width of [320,393]){
+  test('in-app camera switcher fits '+width+'px at 200% text and uses actual camera numbers',async({page,isMobile},testInfo)=>{
+    test.skip(!isMobile)
+    await page.setViewportSize({width,height:800})
+    await mockCameras(page,true)
+    const scanner=await openScanner(page)
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+    const title=scanner.getByRole('heading',{name:'Сканер товара'})
+    const start=scanner.getByRole('button',{name:'Включить камеру'})
+    expect(await unbrokenWord(title,'Сканер')).toBe(true)
+    expect(await unbrokenWord(title,'товара')).toBe(true)
+    expect(await unbrokenWord(start,'Включить')).toBe(true)
+    await scanner.screenshot({path:testInfo.outputPath('scanner-200-'+width+'.png')})
+    // Host and Android can resolve system-ui to different metrics. Exercise
+    // common Linux fallback fonts without replacing the default-font checks.
+    for(const font of ['Arial, sans-serif','DejaVu Sans, sans-serif']){
+      await page.evaluate(font=>{document.documentElement.style.fontFamily=font},font)
+      expect(await unbrokenWord(title,'Сканер')).toBe(true)
+      expect(await unbrokenWord(title,'товара')).toBe(true)
+      expect(await unbrokenWord(start,'Включить')).toBe(true)
+      expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    }
+    await page.evaluate(()=>{document.documentElement.style.fontFamily='';document.documentElement.style.fontSize='100%'})
+    await start.click()
+    const choices=scanner.getByRole('group',{name:'Камера / объектив'})
+    await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
+    expect(await unbrokenWord(choices.getByRole('button',{name:'Задняя №0'}),'Задняя №0')).toBe(true)
+    await choices.screenshot({path:testInfo.outputPath('camera-switcher-100-'+width+'.png')})
+    await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+    await expect(choices.getByRole('button')).toHaveCount(4)
+    await expect(choices.getByRole('combobox')).toHaveCount(0)
+    expect(await choices.evaluate(el=>[...el.querySelectorAll('button')].every(button=>{
+      const box=button.getBoundingClientRect()
+      return box.width>=48&&box.height>=48&&button.scrollWidth<=button.clientWidth+1
+    }))).toBe(true)
+    expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    await choices.screenshot({path:testInfo.outputPath('camera-switcher-'+width+'.png')})
+    await choices.getByRole('button',{name:'Задняя №3'}).click()
+    await expect(choices.getByRole('button',{name:'Задняя №3'})).toHaveAttribute('aria-pressed','true')
+    await choices.getByRole('button',{name:'Передняя №1'}).click()
+    await expect(choices.getByRole('button',{name:'Передняя №1'})).toHaveAttribute('aria-pressed','true')
+    expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','extra','front'])
+    expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','extra'])
+    expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
+    await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+    expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','extra','front'])
+    expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+    await expect(choices).not.toBeVisible()
+  })
+}

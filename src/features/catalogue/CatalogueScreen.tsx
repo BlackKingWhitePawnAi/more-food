@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
-import { CatalogueError, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
+import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
@@ -501,9 +501,9 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         {view === 'ingredient' ? <>
         <h3>Ингредиенты</h3>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list}>{visibleIngredients.map(item => <li key={item.id}>
-          <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div>
-          <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/></div></div>
+        <ul className={styles.list}>{visibleIngredients.map(item => <li className={styles.ingredientCard} key={item.id}>
+          <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div></div></div>
+          <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/>
           <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{copyTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
         </li>)}</ul>
         </> : <>
@@ -512,9 +512,10 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list}>{visibleProducts.map(item => {
           const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
           const preferred = ingredient?.preferredProductId === item.id
-          return <li key={item.id}>
+          return <li className={styles.productCard} key={item.id}>
             <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={item.nutrition}/></div>
-            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/><NutritionDetails nutrition={item.nutrition} product={item}/></div></div>
+            {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
+            <NutritionDetails nutrition={item.nutrition} product={item}/>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>setForm({kind:'product',initial:item})}/>

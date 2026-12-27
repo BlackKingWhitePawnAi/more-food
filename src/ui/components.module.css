@@ -1,5 +1,8 @@
-.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: 8px clamp(8px,3vw,16px); border: 0; border-radius: var(--radius-pill); background: transparent; font-size: .875rem; font-weight: 650; color: var(--primary); line-height: 1.3; text-align:center; }
-.button::before { content:""; position:absolute; z-index:-1; inset:5px 0; border-radius:inherit; background:transparent; border:1px solid transparent; transition:filter .15s ease; }
+/* Fixed corner bounds preserve a capsule for a single-line 38px button,
+   but avoid an ellipse cutting wrapped text. Extra block padding scales only
+   for large text; icon buttons retain their 48px/40px touch/paint circles. */
+.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(8px,.4em) clamp(8px,3vw,16px); border: 0; border-radius: 24px; background: transparent; font-size: .875rem; font-weight: 650; color: var(--primary); line-height: 1.3; text-align:center; }
+.button::before { content:""; position:absolute; z-index:-1; inset:5px 0; border-radius:20px; background:transparent; border:1px solid transparent; transition:filter .15s ease; }
 .button:hover:not(:disabled)::before { filter:brightness(.93); }
 .buttonContents { display:flex; align-items:center; justify-content:center; gap:6px; min-height:32px; min-width:0; max-width:100%; }
 .buttonContents svg, .badge svg { flex:none; display:block; }
@@ -18,7 +21,7 @@
 .iconButton .buttonContents { min-height:40px; }
 .iconButton::before { inset:4px; }
 .card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:1px solid transparent; padding:var(--space-4); box-shadow:var(--shadow-1); }
-.badge { display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:var(--radius-pill); padding:5px 10px; font-size:.75rem; font-weight:650; line-height:1.25; max-width:100%; min-width:0; }
+.badge { display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:14px; padding:5px 10px; font-size:.75rem; font-weight:650; line-height:1.25; max-width:100%; min-width:0; }
 .neutral { background:var(--surface-container); color:var(--on-surface-variant); }
 .success { background:var(--primary-container); color:var(--on-primary-container); }
 .info { background:var(--secondary-container); color:var(--on-secondary-container); }

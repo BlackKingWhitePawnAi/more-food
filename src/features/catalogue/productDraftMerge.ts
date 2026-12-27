@@ -1,5 +1,5 @@
 import type { BaseUnit, Nutrition, Product, ProductField, FieldSource } from '../../domain/catalogue/types'
-import { normalizeGTIN } from '../../domain/catalogue/validation'
+import { displayGTIN, normalizeGTIN } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
 
@@ -26,12 +26,13 @@ export function initialProductState(initial?:Product,off?:OffDraft,label?:LabelR
   const source=off?'off':label?'label':'manual'
   const nutrition=initial?.nutrition??off?.nutrition??label?.nutrition
   const packageQty=initial?.packageQty??off?.packageQty
+  const barcode=initial?.gtin14??off?.gtin14??gtin
   const values:ProductValues={
     name:initial?.name??off?.name??label?.name??'',brand:initial?.brand??off?.brand??label?.brand??'',
     composition:initial?.composition??off?.composition??label?.composition??'',
     qty:packageQty!==undefined?String(packageQty/1000):text(label?.net.value),
     unit:initial?.packageUnit??off?.packageUnit??label?.net.unit??unit,
-    gtin:initial?.gtin14??off?.gtin14??gtin,step:initial?.purchaseStep!==undefined?String(initial.purchaseStep/1000):'',
+    gtin:barcode?displayGTIN(barcode):'',step:initial?.purchaseStep!==undefined?String(initial.purchaseStep/1000):'',
     shelfLife:text(initial?.shelfLifeDays),basis:nutrition?.basis??'per100g',
     kcal:text(nutrition?.kcal),proteinG:text(nutrition?.proteinG),fatG:text(nutrition?.fatG),carbsG:text(nutrition?.carbsG),
   }

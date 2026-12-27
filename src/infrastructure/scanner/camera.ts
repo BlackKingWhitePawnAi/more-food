@@ -3,6 +3,24 @@ export interface CameraChoice {
   label: string
 }
 
+/** Localize only documented generic label wording. Numbers are the actual
+ * label's numbers, not device IDs or guessed focal lengths. Unknown vendor
+ * descriptions stay unchanged so the user can recognize their own device. */
+export function cameraChoiceLabels(choices: readonly CameraChoice[]): string[] {
+  const labels=choices.map((choice,index)=>{
+    const original=choice.label.trim()
+    const generic=/^camera(?:2)?\s+(\d+)\s*,?\s*facing\s+(front|back)$/i.exec(original)
+    if(generic)return (generic[2]!.toLowerCase()==='front'?'Передняя':'Задняя')+' №'+generic[1]
+    const numbered=/^camera\s+(\d+)$/i.exec(original)
+    if(numbered)return 'Камера №'+numbered[1]
+    if(/^front camera$/i.test(original))return 'Передняя камера'
+    if(/^(?:back|rear) camera$/i.test(original))return 'Задняя камера'
+    return original||'Вариант камеры '+(index+1)
+  })
+  return labels.map((label,index)=>labels.filter(other=>other===label).length===1
+    ? label : label+' (вариант '+(index+1)+')')
+}
+
 /** Only explicit, unambiguous rear-main labels outrank browser selection.
  * Never infer focal length from device IDs, enumeration order or resolution. */
 export function rearMainRank(label: string): number {
