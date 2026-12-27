@@ -48,7 +48,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await dialog.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
   await (await picker).setFiles({name:'synthetic-label.png',mimeType:'image/png',buffer:Buffer.from(encoded,'base64')})
   await dialog.getByRole('button',{name:'Распознать текст'}).click()
-  await expect(dialog.getByLabel('Нетто',{exact:true})).toHaveValue('500',{timeout:120000})
+  await expect(dialog.getByRole('textbox',{name:'Нетто',exact:true})).toHaveValue('500',{timeout:120000})
   await expect(dialog.getByLabel('Энергия, ккал')).toHaveValue('350')
   await expect(dialog.getByRole('group',{name:'База КБЖУ'}).getByRole('radio',{name:'На 100 г',exact:true})).toBeChecked()
   // New Worker on second recognition, with network disabled after local assets
@@ -57,7 +57,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await dialog.getByLabel('Текст лицевой стороны').fill('')
   await dialog.getByRole('button',{name:'Распознать текст'}).click()
   await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue(/500/,{timeout:120000})
-  await expect(dialog.getByLabel('Нетто',{exact:true})).toHaveValue('500')
+  await expect(dialog.getByRole('textbox',{name:'Нетто',exact:true})).toHaveValue('500')
   await context.setOffline(false)
   // Real OCR can recognize printed zero as letter О. Correction is explicit.
   await dialog.getByLabel('Жиры, г').fill('0')
