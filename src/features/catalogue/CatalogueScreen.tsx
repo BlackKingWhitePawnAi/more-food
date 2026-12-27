@@ -3,7 +3,7 @@ import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
-import { CatalogueError, toMilliQuantity } from '../../domain/catalogue/validation'
+import { CatalogueError, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
@@ -166,6 +166,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [basisChosen,setBasisChosen]=useState(Boolean(initial?.nutrition||initialLabel?.nutrition||initialOffDraft?.nutrition))
   const [error,setError]=useState('')
   const [validationError,setValidationError]=useState('')
+  const [gtinConfirmed,setGtinConfirmed]=useState(false)
+  const gtinConfirmation=useRef<HTMLInputElement>(null)
+  const gtinWarningId=useId()
   const validationId=useId()
   const ingredientControlId=useId()
   const sourceId=useId()
@@ -179,9 +182,19 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     ...(initial.retrievedAt?{retrievedAt:initial.retrievedAt}:{}),...(initial.license?{license:initial.license}:{}),
   }:{source:lastLabel?'label':'manual'})
 
+  // Row-level provenance is historical. Only a valid original GTIN and
+  // fields that still carry OFF values warrant a new confirmation.
+  let offGtinMismatch=false
+  if(hasValidOffFieldProvenance(provenance)&&provenance.sourceId&&values.gtin.trim()&&
+      Object.entries(sources).some(([field,source])=>source==='off'&&(field!=='package'||(mode==='packaged'&&values.qty.trim())))){
+    try{offGtinMismatch=normalizeGTIN(values.gtin)!==normalizeGTIN(provenance.sourceId)}
+    catch{/* Invalid codes are handled by the ordinary product validator. */}
+  }
+
   function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
     if(key==='unit')setUnitChosen(true)
     if(key==='basis')setBasisChosen(true)
+    if(key==='gtin')setGtinConfirmed(false)
     setDraftState(old=>{
       const sources={...old.sources}
       const values={...old.values,[key]:next}
@@ -235,6 +248,12 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     const invalid=validateCatalogueForm(event.currentTarget,validationId)
     setValidationError(invalid);setError('')
     if(invalid)return
+    if(offGtinMismatch&&!gtinConfirmed){
+      setValidationError('Подтвердите новый GTIN для данных из Open Food Facts.')
+      gtinConfirmation.current?.focus({preventScroll:true})
+      gtinConfirmation.current?.scrollIntoView({block:'center'})
+      return
+    }
     saving.current=true;setBusy(true)
     try {
       const data=new FormData(event.currentTarget)
@@ -299,7 +318,13 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <div className={styles.grid}>
         <label>Название <input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</label>
         <label>Бренд <input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</label>
-        <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin} onChange={event=>update('gtin',event.target.value)} /></label>
+        <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin}
+          aria-describedby={offGtinMismatch?gtinWarningId:undefined} onChange={event=>update('gtin',event.target.value)} /></label>
+        {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
+          <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). Некоторые поля всё ещё взяты из исходной карточки. Сверьте товар с упаковкой. Исторический источник этих данных сохранится.</p>
+          <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" checked={gtinConfirmed}
+            aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><span>Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.</span></label>
+        </div>}
         <label>Режим покупки <select value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
         {mode==='packaged'?<><label>Размер упаковки <input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</label>
           <label>Единица фасовки <select name="unit" value={values.unit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:

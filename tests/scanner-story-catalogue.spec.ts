@@ -1,4 +1,5 @@
 import {expect,test,type Page,type Locator} from '@playwright/test'
+import {readFile} from 'node:fs/promises'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
 
 const code='4006381333931'
@@ -97,6 +98,39 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await card.getByText('КБЖУ и источники',{exact:true}).click()
   await expect(card.getByRole('link',{name:'Open Food Facts'})).toBeVisible()
   await expect(card.getByText('Название: Введено вручную',{exact:true})).toBeVisible()
+  // Independent backup boundary: export mixed field origins plus local photo,
+  // intentionally change the record then restore and compare all tables.
+  const beforeBackup=await tables(page)
+  const settingsButton=page.getByRole('button',{name:'Настройки',exact:true})
+  await settingsButton.click()
+  const settings=page.getByRole('dialog',{name:'Настройки'})
+  const downloaded=page.waitForEvent('download')
+  await settings.getByRole('button',{name:'Скачать копию (JSON)'}).click()
+  const file=await downloaded
+  const path=await file.path()
+  expect(path).toBeTruthy()
+  const backup=await readFile(path!)
+  const decoded=JSON.parse(backup.toString())
+  expect(decoded.tables.products[0]).toMatchObject({
+    gtin14,source:'off',sourceId:code,name:'Проверенное название',
+    fieldSources:{name:'manual',brand:'label',package:'off',composition:'label',carbsG:'label'},
+  })
+  expect(decoded.tables.photos[0]).toMatchObject({source:'manual',dataBase64:expect.any(String)})
+  expect(decoded.tables.stockLots).toEqual([])
+  expect(decoded.tables.stockOperations).toEqual([])
+  await settings.getByRole('button',{name:'Готово'}).click()
+  await card.getByRole('button',{name:'Изменить'}).click()
+  await screen.getByLabel('Название',{exact:true}).fill('Изменено после копии')
+  await screen.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(screen.getByRole('listitem').filter({hasText:'Изменено после копии'})).toBeVisible()
+  await settingsButton.click()
+  await settings.getByLabel('Выбрать резервную копию для восстановления').setInputFiles({name:'off-review.json',mimeType:'application/json',buffer:backup})
+  await expect(settings.getByText('Проверенный файл:',{exact:false})).toBeVisible()
+  await settings.getByRole('checkbox',{name:'Подтверждаю замену всех локальных данных'}).check()
+  await settings.getByRole('button',{name:'Заменить данные'}).click()
+  await expect(settings.getByTestId('backup-outcome')).toContainText('Резервная копия восстановлена')
+  expect(await tables(page)).toEqual(beforeBackup)
+  await settings.getByRole('button',{name:'Готово'}).click()
 })
 
 test('recipe scanner direct OCR and no-barcode manual drafts never submit the parent recipe',async({page})=>{
@@ -132,4 +166,57 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
   const data=await tables(page)
   expect(data.products).toHaveLength(1);expect(data.recipes).toEqual(baseline.recipes)
   expect(data.products?.[0]).toMatchObject({source:'label',gtin14,fieldSources:{name:'label',package:'label',proteinG:'label'}})
+})
+
+test('changing an OFF GTIN requires explicit renewed confirmation and keeps historic attribution',async({page,context})=>{
+  await context.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-user-agent','access-control-allow-methods':'GET'}})
+    await route.fulfill({status:200,json:fixture,headers:{'access-control-allow-origin':'*'}})
+  })
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
+  const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
+  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
+  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
+  const review=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
+  await review.getByRole('checkbox').check()
+  await review.getByRole('button',{name:'Открыть черновик с данными OFF'}).click()
+  const screen=page.getByRole('region',{name:'Каталог продуктов'})
+  const form=screen.locator('form')
+  await chooseIngredient(form,'Ингредиент','Гречневая крупа сухая')
+  const gtin=form.getByLabel('Штрихкод GTIN (необязательно)')
+  const confirmation=form.getByRole('checkbox',{name:'Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.'})
+  const original=await tables(page)
+  await gtin.fill(code) // 13 and zero-prefixed 14 are the same GTIN.
+  await expect(confirmation).toHaveCount(0)
+  await gtin.fill('96385074')
+  await expect(form.getByText(/Новый GTIN отличается от исходного кода Open Food Facts/)).toBeVisible()
+  await expect(confirmation).not.toBeChecked()
+  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(form.getByRole('alert')).toContainText('Подтвердите новый GTIN')
+  await expect(confirmation).toBeFocused()
+  expect(await tables(page)).toEqual(original)
+  await confirmation.check()
+  await gtin.fill('036000291452')
+  await expect(confirmation).not.toBeChecked()
+  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+  expect(await tables(page)).toEqual(original)
+  await confirmation.check()
+  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+  const card=screen.getByRole('listitem').filter({hasText:'Гречка OFF'})
+  await expect(card).toBeVisible()
+  const after=await tables(page)
+  expect(after.products).toHaveLength(1)
+  expect(after.products?.[0]).toMatchObject({gtin14:'00036000291452',source:'off',sourceId:code,fieldSources:{name:'off',package:'off'}})
+  expect(after.stockLots).toEqual(original.stockLots)
+  expect(after.stockOperations).toEqual(original.stockOperations)
+  await card.getByRole('button',{name:'Изменить'}).click()
+  await expect(confirmation).toBeVisible()
+  await expect(confirmation).not.toBeChecked()
+  await gtin.fill(code)
+  await expect(confirmation).toHaveCount(0)
+  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(card.getByText('GTIN: '+gtin14)).toBeVisible()
 })
