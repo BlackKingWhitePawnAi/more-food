@@ -1,3 +1,4 @@
+import { chooseIngredient, ingredientTrigger, openIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openForm(page: Page) {
@@ -31,13 +32,13 @@ test('manual save gives explicit validation, focuses missing field, preserves an
   await expect(page.getByRole('alert')).toContainText('число порций')
   await expect(page.getByLabel('Порции')).toBeFocused()
   await page.getByLabel('Порции').fill('2')
-  await page.getByLabel('Поиск ингредиента 1').fill('гречка')
+  await (await openIngredient(page,'Ингредиент 1')).fill('гречка')
   await page.getByLabel('Количество 1').fill('125')
   await press()
   await expect(page.getByRole('alert')).toContainText('Выберите ингредиент')
-  await expect(page.getByRole('combobox',{name:'Ингредиент 1',exact:true})).toBeFocused()
+  await expect(ingredientTrigger(page,'Ингредиент 1')).toBeFocused()
   await expect(page.getByLabel('Название рецепта')).toHaveValue('Рецепт после исправления')
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await expect(page.getByLabel('Количество 1')).toHaveValue('125')
   await page.getByLabel('Количество 1').fill('')
   await press()
@@ -62,7 +63,7 @@ test('manual save gives explicit validation, focuses missing field, preserves an
 test('storage failure preserves draft and retry double-submit records only one recipe',async({page})=>{
   await openForm(page)
   await page.getByLabel('Название рецепта').fill('Повторная попытка')
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('100')
   await page.evaluate(()=>{
     const original=IDBObjectStore.prototype.put

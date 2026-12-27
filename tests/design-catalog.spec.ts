@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import {expect,test} from '@playwright/test'
 
 test('catalogue and recipe views are compact, searchable and preserve explicit confirmation',async({page,isMobile})=>{
@@ -42,7 +43,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
   await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill('Дизайн тест')
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('100')
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()
   const recipe=page.getByRole('article').filter({hasText:'Дизайн тест'})

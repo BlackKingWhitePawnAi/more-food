@@ -1,3 +1,4 @@
+import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import {expect,test} from '@playwright/test'
 
 test('catalogue invalid forms give visible feedback, focus and preserve values', async({page,isMobile})=>{
@@ -24,12 +25,12 @@ test('catalogue invalid forms give visible feedback, focus and preserve values',
   await press()
   await expect(screen.getByText('Новый ингредиент',{exact:true})).toBeVisible()
   await screen.getByRole('button',{name:'Добавить товар'}).click()
-  await screen.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption('')
+  await chooseIngredient(screen,'Ингредиент','Выберите ингредиент','')
   await screen.getByLabel('Бренд',{exact:true}).fill('Тестовый бренд')
   await press()
   await expect(screen.getByRole('alert')).toContainText('ингредиент')
-  await expect(screen.getByRole('combobox',{name:'Ингредиент',exact:true})).toBeFocused()
-  await screen.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Новый ингредиент'})
+  await expect(ingredientTrigger(screen,'Ингредиент')).toBeFocused()
+  await chooseIngredient(screen,'Ингредиент','Новый ингредиент')
   await press()
   await expect(screen.getByRole('alert')).toContainText('название')
   await expect(screen.getByLabel('Название',{exact:true})).toBeFocused()

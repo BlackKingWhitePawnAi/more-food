@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 
 test('catalogue searches, persists individual products and rejects duplicate GTINs', async ({ page }) => {
@@ -10,7 +11,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await expect(page.getByText('Гречневая мука', { exact: true })).not.toBeVisible()
   await search.clear()
   await page.getByRole('button', { name: 'Добавить товар' }).click()
-  await page.getByRole('combobox', { name: 'Ингредиент', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка 800 г (тест)')
   await page.getByLabel('Размер упаковки').fill('800')
   await page.getByLabel('Штрихкод GTIN (необязательно)').fill('4006381333931')
@@ -25,7 +26,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await expect(page.getByText('Гречка 800 г (тест)', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Любимый ★' })).toBeVisible()
   await page.getByRole('button', { name: 'Добавить товар' }).click()
-  await page.getByRole('combobox', { name: 'Ингредиент', exact: true }).selectOption({ label: 'Гречневая крупа сухая' })
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Дубликат')
   await page.getByLabel('Размер упаковки').fill('900')
   await page.getByLabel('Штрихкод GTIN (необязательно)').fill('04006381333931')

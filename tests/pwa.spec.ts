@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -11,7 +12,7 @@ async function ready(page: Page) {
 async function addProduct(page:Page,name:string) {
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await page.getByRole('button',{name:'Добавить товар'}).click()
-  await page.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill(name)
   await page.getByLabel('Размер упаковки').fill('800')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()

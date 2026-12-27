@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 
 test('core local data operations work after disconnecting an already loaded app', async ({ page, context }) => {
@@ -13,8 +14,7 @@ test('core local data operations work after disconnecting an already loaded app'
   await nav.getByRole('button', { name: 'Рецепты', exact: true }).click()
   await page.getByRole('button', { name: 'Добавить рецепт' }).click()
   await page.getByLabel('Название рецепта').fill('Офлайн рецепт')
-  await page.getByLabel('Поиск ингредиента 1').fill('Офлайн ингредиент')
-  await page.getByRole('combobox', { name: 'Ингредиент 1', exact: true }).selectOption({ label: 'Офлайн ингредиент' })
+  await chooseIngredient(page,'Ингредиент 1','Офлайн ингредиент','Офлайн ингредиент')
   await page.getByLabel('Количество 1').fill('100')
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
   await expect(page.getByRole('heading', { name: 'Офлайн рецепт', exact: true })).toBeVisible()

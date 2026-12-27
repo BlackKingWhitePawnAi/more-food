@@ -1,3 +1,4 @@
+import { chooseIngredient } from './search-select-helper'
 import { expect,test } from '@playwright/test'
 
 for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los_Angeles','2024-02-29']]){
@@ -86,7 +87,7 @@ test('monthly nutrition uses actual date once and selected day shows scheduled h
   const notice=async(message:string)=>{await expect(page.locator('[data-notification-host]').getByText(message,{exact:true})).toBeVisible();await dismissAll()}
   await go('Продукты')
   await page.getByRole('button',{name:'Добавить товар'}).click()
-  await page.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Месячный продукт')
   await page.getByLabel('Размер упаковки').fill('800')
   await page.getByLabel('ккал',{exact:true}).fill('100')
@@ -95,8 +96,7 @@ test('monthly nutrition uses actual date once and selected day shows scheduled h
   await dismissAll()
   await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill('Месячный рацион');await page.getByLabel('Порции').fill('2')
-  await page.getByLabel('Поиск ингредиента 1').fill('гречка')
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
   await page.getByRole('combobox',{name:'Товар 1',exact:true}).selectOption({label:'Месячный продукт · 800 г'})
   await page.getByRole('combobox',{name:'Единица 1',exact:true}).selectOption('package');await page.getByLabel('Количество 1').fill('1/2')
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()

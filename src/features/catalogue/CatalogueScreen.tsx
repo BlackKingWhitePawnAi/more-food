@@ -11,6 +11,8 @@ import { LabelOcrDialog, type LabelReviewDraft } from '../label-ocr/LabelOcrDial
 import { Badge, Button, IconButton, Field, Chip } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
+import { SearchSelect } from '../../ui/SearchSelect'
+import { ingredientOptions } from './ingredientOptions'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
@@ -150,6 +152,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [error, setError] = useState('')
   const [validationError,setValidationError]=useState('')
   const validationId=useId()
+  const ingredientControlId=useId()
   const saving=useRef(false)
   const [busy, setBusy] = useState(false)
   const notify=useNotify()
@@ -158,6 +161,13 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     event.preventDefault()
     event.stopPropagation()
     if (saving.current) return
+    if(!ingredient){
+      removeFieldError(event.currentTarget)
+      setValidationError('Выберите ингредиент.');setError('')
+      const target=document.getElementById(ingredientControlId)
+      target?.focus({preventScroll:true});target?.scrollIntoView({block:'center'})
+      return
+    }
     const invalid=validateCatalogueForm(event.currentTarget,validationId)
     setValidationError(invalid);setError('')
     if(invalid)return
@@ -207,10 +217,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     <h3>{initial ? 'Редактировать товар' : 'Новый товар'}</h3>
     {!initial && openLabel && <><Button variant="tonal" icon="camera" onClick={openLabel}>Распознать фото этикетки</Button><small>Применение черновика заменит незаписанные поля карточки; уже отсканированный GTIN сохранится.</small></>}
     {initialLabel && <details><summary>Текст OCR (только для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[initialLabel.rawFront,initialLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
-    <label>Ингредиент <select name="ingredientId" value={ingredientId} disabled={Boolean(initial)} onChange={event => setIngredientId(event.target.value)} required>
-      <option value="">Выберите ингредиент</option>
-      {ingredients.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
+    <SearchSelect label="Ингредиент" id={ingredientControlId} name="ingredientId" required
+      value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients)}
+      placeholder="Выберите ингредиент" error={validationError==='Выберите ингредиент.'?validationError:undefined}
+      onChange={nextId=>{setIngredientId(nextId);setValidationError('')}} />
     <div className={styles.grid}>
       <label>Название <input name="name" defaultValue={initial?.name ?? initialLabel?.name ?? ''} required /></label>
       <label>Бренд <input name="brand" defaultValue={initial?.brand ?? initialLabel?.brand ?? ''} /></label>

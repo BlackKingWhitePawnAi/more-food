@@ -1,3 +1,4 @@
+import { chooseIngredient, openIngredient } from './search-select-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 const longTitle='Длинное название домашнего блюда с запечёнными овощами и ароматными специями для всей семьи'
@@ -23,7 +24,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
   await page.getByRole('button',{name:'Добавить товар'}).click()
-  await page.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill(longProduct)
   await page.getByLabel('Бренд',{exact:true}).fill('Марка с длинным названием')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -43,7 +44,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
   await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill(longTitle)
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Гречневая крупа сухая'})
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('1234')
   for(const width of widths)await resize(page,width)
   // Check adjacent input bottom edges on the wide editor row.
@@ -89,9 +90,18 @@ test('catalogue list and product editor fit narrow screens at 200 percent text',
     const form=page.locator('main form')
     const metrics=await form.evaluate(element=>({
       scroll:element.scrollWidth,client:element.clientWidth,
-      minControl:Math.min(...Array.from(element.querySelectorAll('button,input:not([type=checkbox]),select,textarea')).map(control=>control.getBoundingClientRect().height))
+      minControl:Math.min(...Array.from(element.querySelectorAll('button,input:not([type=checkbox]):not([type=hidden]),select,textarea')).map(control=>control.getBoundingClientRect().height))
     }))
     expect(metrics.scroll).toBeLessThanOrEqual(metrics.client+1)
     expect(metrics.minControl).toBeGreaterThanOrEqual(48)
+    const search=await openIngredient(page,'Ингредиент')
+    await search.fill('капуста краснокочанная')
+    const option=page.getByRole('option',{name:'Капуста краснокочанная сырая',exact:true})
+    await expect(option).toBeVisible()
+    await noOverflow(page)
+    const size=await option.evaluate(element=>({scroll:element.scrollWidth,client:element.clientWidth,height:element.getBoundingClientRect().height}))
+    expect(size.scroll).toBeLessThanOrEqual(size.client+1)
+    expect(size.height).toBeGreaterThanOrEqual(48)
+    await search.press('Escape')
   }
 })
