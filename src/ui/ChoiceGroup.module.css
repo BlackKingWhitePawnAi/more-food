@@ -25,7 +25,7 @@
 .option input:focus-visible + .surface { outline:2px solid var(--primary); outline-offset:2px; }
 .option input:disabled + .surface { opacity:.55; cursor:not-allowed; }
 
-.group[aria-invalid=true] .surface { border-color:var(--error); }
+.group[aria-invalid=true] .option .surface { border-color:var(--error); }
 /* Keep the existing keyboard indication for valid choices. On an invalid
    group the focused option strengthens its own red contour, not a green
    ring around an already red border. */
