@@ -74,6 +74,8 @@ test('storage failure preserves draft and retry double-submit records only one r
   })
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(page.getByRole('alert')).toContainText('Рецепт не сохранён')
+  await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  await expect(page.locator('form').getByText('Рецепт не сохранён.',{exact:false})).toBeVisible()
   await expect(page.getByLabel('Название рецепта')).toHaveValue('Повторная попытка')
   await expect(page.getByLabel('Количество 1')).toHaveValue('100')
   expect(await countRecipes(page)).toBe(0)
