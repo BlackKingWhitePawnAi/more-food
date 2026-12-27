@@ -31,6 +31,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   const requests:string[]=[]
   context.on('request',request=>requests.push(request.url()))
   const dialog=await openOcr(page)
+  await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
   const baseline=await counts(page)
   // Generated fixture; no real user/brand information, deterministic high contrast.
   const encoded = await page.evaluate(() => {
@@ -47,6 +48,14 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await expect(dialog.getByLabel('Нетто',{exact:true})).toHaveValue('500',{timeout:120000})
   await expect(dialog.getByLabel('Энергия, ккал')).toHaveValue('350')
   await expect(dialog.getByLabel('База КБЖУ')).toHaveValue('per100g')
+  // New Worker on second recognition, with network disabled after local assets
+  // have been cached by the active service worker.
+  await context.setOffline(true)
+  await dialog.getByLabel('Текст лицевой стороны').fill('')
+  await dialog.getByRole('button',{name:'Распознать текст локально'}).click()
+  await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue(/500/,{timeout:120000})
+  await expect(dialog.getByLabel('Нетто',{exact:true})).toHaveValue('500')
+  await context.setOffline(false)
   // Real OCR can recognize printed zero as letter О. Correction is explicit.
   await dialog.getByLabel('Жиры, г').fill('0')
   await dialog.getByLabel(/Я проверил название/).check()
@@ -80,5 +89,5 @@ test('manual label review works without OCR or automatic writes',async ({page,co
   expect(await counts(page)).toEqual(baseline)
   await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click()
   expect(await counts(page)).toEqual(baseline)
-  expect(requests.some(url=>url.includes('/ocr/'))).toBeFalsy()
+  expect(requests.some(url=>url.includes('/ocr/')&&!url.includes('/ocr/licenses/'))).toBeFalsy()
 })

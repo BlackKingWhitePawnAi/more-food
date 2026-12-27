@@ -1,0 +1,94 @@
+/* Generated configuration is prepended at build time. No external requests/data. */
+const scope = self.registration.scope;
+const prefix = 'more-food:' + scope + ':';
+const coreCache = prefix + BUILD.version + ':core';
+const optionalCache = prefix + BUILD.version + ':optional';
+const absolute = path => new URL(path, scope).href;
+const coreURLs = new Map(Object.entries(BUILD.core).map(([path, hash]) => [absolute(path), hash]));
+const optionalURLs = new Map(Object.entries(BUILD.lazy).map(([path, hashes]) => [absolute(path), hashes]));
+const indexURL = absolute('index.html');
+async function responseHash(response) {
+  const digest=await crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+async function verifiedCore(url) {
+  const response = await fetch(new Request(url,{cache:'reload',redirect:'error'}));
+  if (!response.ok || response.status !== 200 || response.type !== 'basic' || response.redirected) throw new Error('Invalid core response');
+  const actual=await responseHash(response);
+  if(actual!==coreURLs.get(url)) throw new Error('Core digest mismatch: '+url);
+  return response;
+}
+async function coreResponse(url) {
+  const cache=await caches.open(coreCache);
+  const stored=await cache.match(url);
+  if(stored) return stored;
+  try {
+    const response=await verifiedCore(url);
+    try {await cache.put(url,response.clone());}catch{/* quota */}
+    return response;
+  } catch {return new Response('Ресурс офлайн-версии недоступен. Откройте приложение после восстановления сети.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});}
+}
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(coreCache);
+    try {
+      // Cache the complete shell or refuse to install. Force fresh HTTP responses.
+      const urls=[...coreURLs.keys()];
+      for(let i=0;i<urls.length;i+=6){
+        const results=await Promise.allSettled(urls.slice(i,i+6).map(async url=>cache.put(url,await verifiedCore(url))));
+        const failed=results.find(result=>result.status==='rejected');
+        if(failed)throw failed.reason;
+      }
+    } catch (error) {
+      await caches.delete(coreCache);
+      throw error;
+    }
+    // Deliberately no skipWaiting. The previous shell remains active until every
+    // controlled client closes; we never interrupt unsaved forms or DB writes.
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const name of await caches.keys()) {
+      if (name.startsWith(prefix) && name !== coreCache && name !== optionalCache) await caches.delete(name);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || !url.href.startsWith(scope)) return;
+  // Only the app entry point gets the SPA shell; other navigation, e.g. legal
+  // documents or unrelated sites, is not rewritten into the app.
+  if (request.mode === 'navigate' && (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexURL).pathname)) {
+    event.respondWith(coreResponse(indexURL));
+    return;
+  }
+  if (coreURLs.has(url.href)) {
+    event.respondWith(coreResponse(url.href));
+    return;
+  }
+  if (!optionalURLs.has(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(optionalCache);
+    const stored = await cache.match(request);
+    if (stored) return stored;
+    try {
+      const response = await fetch(new Request(request,{redirect:'error'}));
+      // Match the exact expected distribution. Gzip models may arrive raw or
+      // already decoded by HTTP Content-Encoding; both digests are build-pinned.
+      if (!response.ok || response.status !== 200 || response.type !== 'basic' || response.redirected ||
+          response.headers.get('content-type')?.toLowerCase().includes('text/html') ||
+          !optionalURLs.get(url.href).includes(await responseHash(response))) {
+        throw new Error('Invalid optional resource');
+      }
+      try { await cache.put(request, response.clone()); } catch { /* quota: online use still works */ }
+      return response;
+    } catch { return new Response('Локальный модуль не загружен. Подключитесь к сети или используйте ручной ввод.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}}); }
+  })());
+});

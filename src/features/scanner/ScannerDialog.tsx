@@ -218,6 +218,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
       <button type="button" className={styles.secondary} disabled={!manual.trim() || busy} onClick={() => void submitManual()}>Найти в каталоге</button>
     </div>
     {busy && <p role="status">Распознавание или поиск…</p>}
+    <p className={styles.hint}>При первом сканировании или после обновления могут потребоваться локальные файлы по сети. Если они ещё не сохранены для офлайн-доступа, введите код вручную.</p>
     {error && <p className={styles.error} role="alert">{error}</p>}
     {candidate && <section className={styles.result} aria-label="Результат сканирования">
       <h3>{candidate.product ? 'Товар найден' : 'Товар не найден в локальном каталоге'}</h3>
