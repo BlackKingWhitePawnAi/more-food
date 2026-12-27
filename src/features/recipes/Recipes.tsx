@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { searchIngredients } from '../../domain/catalogue/search'
@@ -11,6 +12,8 @@ import { isPackageUnit, previewCatalogueItem, resolveCatalogueRecipe } from '../
 import type { StoredRecipe } from '../../infrastructure/recipes/types'
 import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
+import { ScannerDialog } from '../scanner/ScannerDialog'
+import { ProductForm } from '../catalogue/CatalogueScreen'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -67,11 +70,29 @@ function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
   </div>
 }
 
+function NewScannedProduct({ gtin, initialIngredientId, ingredients, repository, onSelect, onClose }: {
+  gtin: string; initialIngredientId: string; ingredients: Ingredient[]; repository: CatalogueRepository;
+  onSelect: (product: Product) => void; onClose: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = ref.current
+    if (element && !element.open) element.showModal()
+    return () => { if (element?.open) element.close() }
+  }, [])
+  return createPortal(<dialog ref={ref} aria-label="Добавить товар в рецепт" className={styles.productDialog}
+    onCancel={event => { event.preventDefault(); onClose() }}>
+    <ProductForm initialGtin={gtin} initialIngredientId={initialIngredientId} ingredients={ingredients}
+      save={async (draft, photo) => { onSelect(await repository.saveProduct(draft, photo)) }} cancel={onClose} />
+  </dialog>, document.body)
+}
+
 interface RowProps {
   row: RecipeItemDraft
   index: number
-  ingredients: readonly Ingredient[]
+  ingredients: Ingredient[]
   products: readonly Product[]
+  catalogueRepository: CatalogueRepository
   savedRows: readonly ResolvedRecipeItem[]
   refresh: boolean
   change: (row: RecipeItemDraft) => void
@@ -79,8 +100,19 @@ interface RowProps {
   refreshPackage: () => void
 }
 
-function RecipeRow({ row, index, ingredients, products, savedRows, refresh, change, remove, refreshPackage }: RowProps) {
+function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, change, remove, refreshPackage }: RowProps) {
   const [query, setQuery] = useState('')
+  const [scannerOpen, setScannerOpen] = useState(false)
+  const [createCode, setCreateCode] = useState<string | null>(null)
+  function selectScannedProduct(product: Product) {
+    setScannerOpen(false)
+    setCreateCode(null)
+    const nextIngredient = ingredients.find(item => item.id === product.ingredientId)
+    const ingredientChanged = product.ingredientId !== row.ingredientId
+    const resetUnit = ingredientChanged || (isPackageUnit(row.inputUnit) && product.purchaseMode !== 'packaged')
+    change({ ...row, ingredientId: product.ingredientId, productId: product.id,
+      ...(resetUnit ? { inputUnit: nextIngredient?.baseUnit ?? 'g', inputAmount: '' } : {}) })
+  }
   const ingredient = ingredients.find(entry => entry.id === row.ingredientId)
   const product = products.find(entry => entry.id === row.productId)
   const found = searchIngredients(ingredients, query)
@@ -135,7 +167,15 @@ function RecipeRow({ row, index, ingredients, products, savedRows, refresh, chan
         ? <p className={styles.normalized}>Нормализовано: {formatQuantity(preview.value.normalizedQty)}</p>
         : <p className={styles.error}>{preview.error.message}</p>
     )}
-    <button className={styles.textDanger} type="button" onClick={remove}>Убрать ингредиент {number}</button>
+    <div className={styles.actions}>
+      <button className={styles.secondary} type="button" onClick={() => setScannerOpen(true)}>Сканировать товар {number}</button>
+      <button className={styles.textDanger} type="button" onClick={remove}>Убрать ингредиент {number}</button>
+    </div>
+    {scannerOpen && <ScannerDialog lookup={gtin => catalogueRepository.findByBarcode(gtin)}
+      onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
+      onCreate={gtin => { setScannerOpen(false); setCreateCode(gtin) }} />}
+    {createCode && <NewScannedProduct gtin={createCode} initialIngredientId={row.ingredientId}
+      ingredients={ingredients} repository={catalogueRepository} onSelect={selectScannedProduct} onClose={() => setCreateCode(null)} />}
   </fieldset>
 }
 
@@ -145,10 +185,11 @@ interface RecipeFormProps {
   ingredients: Ingredient[]
   products: Product[]
   repository: RecipeRepository
+  catalogueRepository: CatalogueRepository
   onFinish: () => void
 }
 
-function RecipeForm({ initial, imported, ingredients, products, repository, onFinish }: RecipeFormProps) {
+function RecipeForm({ initial, imported, ingredients, products, repository, catalogueRepository, onFinish }: RecipeFormProps) {
   const [id] = useState(() => initial?.id ?? imported?.id ?? crypto.randomUUID())
   const [title, setTitle] = useState(initial?.title ?? imported?.title ?? '')
   const [servings, setServings] = useState(String(initial?.servings ?? imported?.servings ?? 1))
@@ -187,7 +228,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, onFi
         <label>Порции<input value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required /></label>
         <label>Масса готового блюда, г (необязательно)<input value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" /></label>
       </div>
-      {rows.map((row, index) => <RecipeRow key={row.id} row={row} index={index} ingredients={ingredients} products={products} savedRows={savedRows}
+      {rows.map((row, index) => <RecipeRow key={row.id} row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
         refresh={refreshIds.includes(row.id)}
         refreshPackage={() => setRefreshIds(ids => [...new Set([...ids, row.id])])}
         change={next => setRows(current => current.map(item => item.id === row.id ? next : item))}
@@ -283,7 +324,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
         }} />
       : form ? <RecipeForm key={form.kind === 'edit' ? form.initial.id : form.imported?.id ?? 'new'}
         initial={form.kind === 'edit' ? form.initial : undefined} imported={form.kind === 'new' ? form.imported : undefined}
-        repository={repository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} />
+        repository={repository} catalogueRepository={catalogueRepository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} />
       : saved.length ? <div className={styles.cards}>{saved.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
           edit={() => setForm({ kind: 'edit', initial: recipe })} remove={() => repository.delete(recipe.id)} />)}
