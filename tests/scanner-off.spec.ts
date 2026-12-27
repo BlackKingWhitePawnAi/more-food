@@ -1,9 +1,10 @@
+import {scanCamera} from './barcode-camera-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test'
 
 const gtin='04006381333931'
 const shownGtin='4006381333931'
-const serial='SYNTHETIC_SERIAL_NO_UPLOAD'
+const serial='TESTSERIAL'
 const api='https://world.openfoodfacts.org/api/v3.6/product/**'
 const source='https://world.openfoodfacts.org/product/4006381333931'
 const found={status:'success',result:{id:'product_found'},product:{
@@ -27,8 +28,7 @@ async function openScanner(page:Page) {
   return page.getByRole('dialog',{name:'Сканировать товар'})
 }
 async function localMiss(scanner:Locator, code=gtin) {
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(scanner.page(),code.startsWith('(01)')?'gs1.png':code,scanner)
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Товар не найден в каталоге')
   return result
@@ -101,7 +101,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   await localMiss(scanner,`(01)${gtin}(21)${serial}`)
   expect(requests).toEqual([])
   expect(external).toEqual([])
-  await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveValue('')
+  await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveCount(0)
   await expect(scanner.getByText(/По нажатию отправим в Open Food Facts только штрихкод/)).toContainText(shownGtin)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
@@ -135,7 +135,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   if(regular.lines===1)expect(regular.radius).toBeCloseTo(regular.height/2,0)
   await confirm.click()
   await expect(scanner).not.toBeVisible()
-  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownGtin)
+  await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(shownGtin)
   expect(await counts(page)).toEqual(before)
 })
 
@@ -152,8 +152,7 @@ test('local match never offers OFF search or overwrites existing data',async({pa
   await expect(page.getByText('Мой локальный товар',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(gtin)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(page,gtin,scanner)
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Мой локальный товар')
   await expect(result).toContainText('Источник: Ручной ввод')
@@ -178,12 +177,12 @@ for(const fixture of [
     await expect(scanner.getByRole('button',{name:'Создать карточку товара'})).toBeEnabled()
     await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toHaveCount(0)
     await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
-    await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownGtin)
+    await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(shownGtin)
     expect(await counts(page)).toEqual([0,0,0,0])
   })
 }
 
-for(const action of ['cancel','rescan','mode','close'] as const){
+for(const action of ['cancel','rescan','close'] as const){
   test('OFF pending request is discarded on '+action,async({page})=>{
     let release!:()=>void
     const gate=new Promise<void>(resolve=>{release=resolve})
@@ -205,14 +204,13 @@ for(const action of ['cancel','rescan','mode','close'] as const){
     await expect(scanner.getByRole('button',{name:'Найти в Open Food Facts'})).toHaveCount(0)
     if(action==='cancel') await scanner.getByRole('button',{name:'Отменить онлайн-поиск'}).click()
     if(action==='rescan') await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
-    if(action==='mode') await scanner.getByRole('combobox',{name:'Формат ручного ввода'}).selectOption('upce')
     if(action==='close') await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
     release()
     await responded
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
     await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toHaveCount(0)
     if(action==='cancel') await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('Поиск отменён')
-    if(action==='rescan'||action==='mode') await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)
+    if(action==='rescan') await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)
     if(action==='close') {
       await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
       await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)

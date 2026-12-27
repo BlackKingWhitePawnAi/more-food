@@ -1,3 +1,4 @@
+import { scanCamera,presentBarcode } from './barcode-camera-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -8,28 +9,25 @@ const code = '04006381333931'
 const shownCode = '4006381333931'
 const scannerName = 'Сканировать товар'
 
-test('manual lookup validates, opens editable local draft, never saves automatically', async ({ page }) => {
+test('camera lookup validates, opens editable local draft, never saves automatically', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('button', { name: scannerName, exact: true }).click()
   let scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill('4006381333932')
-  await scanner.getByRole('button', { name: 'Искать в каталоге' }).click()
-  await expect(scanner.getByRole('alert')).toContainText('контрольный')
-  await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill('4006381333931')
-  await scanner.getByRole('button', { name: 'Искать в каталоге' }).click()
+  await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveCount(0)
+  await expect(scanner.locator('input[type=file]')).toHaveCount(0)
+  await scanCamera(page,shownCode,scanner)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode)
   await expect(scanner.getByRole('heading', { name: 'Товар не найден в каталоге' })).toBeVisible()
   await scanner.getByRole('button', { name: 'Создать карточку товара' }).click()
-  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownCode)
+  await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(shownCode)
   await page.getByRole('button', { name: 'Отмена', exact: true }).click()
   await page.getByRole('button', { name: /^Товары \(/ }).click()
   await expect(page.getByText('Добавьте свою первую товарную карточку.')).toBeVisible()
 
   await page.getByRole('button', { name: scannerName, exact: true }).click()
   scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill('4006381333931')
-  await scanner.getByRole('button', { name: 'Искать в каталоге' }).click()
+  await scanCamera(page,'4006381333931',scanner)
   await scanner.getByRole('button', { name: 'Создать карточку товара' }).click()
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Тестовый товар')
@@ -39,14 +37,13 @@ test('manual lookup validates, opens editable local draft, never saves automatic
 
   await page.getByRole('button', { name: scannerName, exact: true }).click()
   scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill(code)
-  await scanner.getByRole('button', { name: 'Искать в каталоге' }).click()
+  await scanCamera(page,code,scanner)
   await expect(scanner.getByRole('heading', { name: 'Товар найден', exact: true })).toBeVisible()
   await scanner.getByRole('button', { name: 'Выбрать найденный товар' }).click()
   await expect(page.getByLabel('Название', { exact: true })).toHaveValue('Тестовый товар')
 })
 
-test('real local WASM decodes GS1/UPC-E photos and ignores QR; no remote requests or serial disclosure', async ({ page }) => {
+test('real local WASM decodes GS1/UPC-E camera frames and ignores QR; no remote requests or serial disclosure', async ({ page }) => {
   const requests: string[] = []
   page.on('request', request => requests.push(request.url()))
   await page.goto('./')
@@ -54,26 +51,26 @@ test('real local WASM decodes GS1/UPC-E photos and ignores QR; no remote request
   expect(requests.some(url => url.endsWith('.wasm'))).toBe(false)
   await page.getByRole('button', { name: scannerName, exact: true }).click()
   const scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByLabel('Фото штрихкода').setInputFiles(fixture('gs1'))
+  await scanCamera(page,'gs1.png',scanner)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode)
   await expect(scanner).not.toContainText('TESTSERIAL')
   expect(requests.some(url => new URL(url).pathname.endsWith('.wasm'))).toBe(true)
   expect(requests.filter(url => !url.startsWith('http://127.0.0.1:'))).toEqual([])
   if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
-  await scanner.getByLabel('Фото штрихкода').setInputFiles(fixture('upce'))
+  await scanCamera(page,'upce.png',scanner)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: 042100005264')
   if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
-  await scanner.getByLabel('Фото штрихкода').setInputFiles(fixture('plain-qr'))
-  await expect(scanner.getByTestId('scanner-error')).toContainText('не найден корректный товарный штрихкод')
-  await expect(scanner.getByRole('alert')).toHaveCount(1)
-  await expect(scanner.getByRole('alert')).toContainText('не найден корректный товарный штрихкод')
+  await presentBarcode(page,'plain-qr.png')
+  await scanner.getByRole('button',{name:'Включить камеру'}).click()
+  await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
+  await page.waitForTimeout(1200)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).not.toBeVisible()
   expect(requests.filter(url => !url.startsWith('http://127.0.0.1:'))).toEqual([])
 })
 
-test('camera denial has manual fallback and a fake camera stream stops after one accepted code', async ({ page }) => {
+test('camera denial allows retry and a fake camera stream stops after one accepted code', async ({ page }) => {
   const image = `data:image/png;base64,${readFileSync(fixture('ean13')).toString('base64')}`
   await page.addInitScript(async ({ imageUrl }) => {
     const state = window as Window & { scannerStops?: number; scannerRequests?: number }
@@ -107,7 +104,7 @@ test('camera denial has manual fallback and a fake camera stream stops after one
   await expect(scanner.getByRole('alert')).toHaveCount(1)
   await expect(scanner.getByRole('alert')).toContainText('Камера недоступна')
   await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
-  await expect(scanner.getByRole('textbox', { name: 'Штрихкод' })).toBeVisible()
+  await expect(scanner.getByRole('textbox', { name: 'Штрихкод' })).toHaveCount(0)
   await scanner.getByRole('button', { name: 'Включить камеру' }).click()
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode, { timeout: 15_000 })
   await expect.poll(() => page.evaluate(() => (window as Window & { scannerStops?: number }).scannerStops)).toBe(1)
@@ -122,11 +119,10 @@ test('unknown scanned SKU can be confirmed in a recipe without saving the recipe
   await page.getByLabel('Название рецепта').fill('Рецепт со сканером')
   await page.getByRole('button', { name: 'Сканировать товар 1' }).click()
   const scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByRole('textbox', { name: 'Штрихкод' }).fill(code)
-  await scanner.getByRole('button', { name: 'Искать в каталоге' }).click()
+  await scanCamera(page,code,scanner)
   await scanner.getByRole('button', { name: 'Создать карточку товара' }).click()
   const draft = page.getByRole('dialog', { name: 'Добавить товар в рецепт' })
-  await expect(draft.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownCode)
+  await expect(draft.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(shownCode)
   await chooseIngredient(draft,'Ингредиент','Гречневая крупа сухая')
   await draft.getByLabel('Название', { exact: true }).fill('Сканированная гречка')
   await draft.getByLabel('Размер упаковки').fill('800')
@@ -151,7 +147,7 @@ test('lazy decoder and reader WASM also resolve under a project subpath', async 
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('button', { name: scannerName, exact: true }).click()
   const scanner = page.getByRole('dialog', { name: scannerName })
-  await scanner.getByLabel('Фото штрихкода').setInputFiles(fixture('ean13'))
+  await scanCamera(page,'ean13.png',scanner)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode)
   expect(requests.some(url => url.startsWith(`${nested.origin}/more-food/assets/`) && url.endsWith('.wasm'))).toBe(true)
   expect(requests.filter(url => !url.startsWith(nested.origin))).toEqual([])
@@ -193,13 +189,12 @@ test('readable GTIN keeps required zeros and canonical identity in catalogue', a
   await page.getByRole('navigation', { name:'Основная навигация' }).getByRole('button',{name:'Продукты',exact:true}).click()
   await page.getByRole('button',{name:scannerName,exact:true}).click()
   let scanner=page.getByRole('dialog',{name:scannerName})
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(canonical)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(page,canonical,scanner)
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result.getByText('GTIN: '+readable,{exact:true})).toBeVisible()
   await expect(result).not.toContainText(canonical)
   await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
-  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(readable)
+  await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(readable)
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Проверка отображения GTIN')
   await page.getByLabel('Размер упаковки').fill('500')
@@ -220,9 +215,8 @@ test('readable GTIN keeps required zeros and canonical identity in catalogue', a
   expect(stored).toBe(canonical)
   await page.getByRole('button',{name:scannerName,exact:true}).click()
   scanner=page.getByRole('dialog',{name:scannerName})
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(readable)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(page,readable,scanner)
   await expect(scanner.getByRole('heading',{name:'Товар найден',exact:true})).toBeVisible()
   await scanner.getByRole('button',{name:'Выбрать найденный товар'}).click()
-  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(readable)
+  await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(readable)
 })

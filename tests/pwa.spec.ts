@@ -1,3 +1,4 @@
+import { presentBarcode, scanCamera } from './barcode-camera-helper'
 import { holdIngredientWrite } from './idb-write-lock'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
@@ -139,15 +140,16 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await context.setOffline(true)
-  await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/gs1.png')
-  await expect(scanner.getByTestId('scanner-error')).toContainText(/ручной ввод|не удалось/i)
-  await expect(scanner.getByRole('alert')).toContainText(/ручной ввод|не удалось/i)
+  await presentBarcode(page,'gs1.png')
+  await scanner.getByRole('button',{name:'Включить камеру',exact:true}).click()
+  await expect(scanner.getByTestId('scanner-error')).toContainText(/не удалось|недоступна|интернет/i)
+  await expect(scanner.getByRole('alert')).toContainText(/не удалось|недоступна|интернет/i)
   await context.setOffline(false)
-  await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/gs1.png')
+  await scanCamera(page,'gs1.png',scanner)
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4006381333931')
   await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
   await context.setOffline(true)
-  await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/upce.png')
+  await scanCamera(page,'upce.png',scanner)
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 042100005264')
   expect(requests.filter(url=>!url.startsWith('http://127.0.0.1:')&&!url.startsWith('blob:'))).toEqual([])
 })

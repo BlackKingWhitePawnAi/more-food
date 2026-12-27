@@ -1,3 +1,4 @@
+import { scanCamera } from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -43,8 +44,7 @@ async function openScanner(page:Page,body:unknown){
   await expect(screen.getByText('Шоколадное печенье (тест)',{exact:true})).toBeVisible()
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(normalized)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(page,normalized,scanner)
   expect(network).toBe(0)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const preview=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
@@ -56,7 +56,7 @@ async function transfer(screen:Locator,preview:Locator){
   await preview.getByRole('checkbox').check()
   await preview.getByRole('button',{name:'Открыть черновик с данными OFF'}).click()
   const form=screen.locator('form')
-  await expect(form.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(code)
+  await expect(form.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(code)
   await expect(form.getByLabel('Размер упаковки',{exact:true})).toHaveValue('')
   await chooseIngredient(form,'Ингредиент','Шоколадное печенье (тест)')
   await form.getByLabel('Размер упаковки',{exact:true}).fill('100')

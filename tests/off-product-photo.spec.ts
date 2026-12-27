@@ -1,3 +1,4 @@
+import { scanCamera, scanProductBarcode } from './barcode-camera-helper'
 import {expect,test,type Page,type Route} from '@playwright/test'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -48,8 +49,7 @@ async function openDraft(page:Page){
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(gtin)
-  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+  await scanCamera(page,gtin,scanner)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await draft.getByRole('checkbox').check()
@@ -219,7 +219,7 @@ test('OFF image alone requires acknowledgement when user corrects GTIN',async({p
   // All imported data fields are replaced manually; image is the only OFF data retained.
   await form.getByLabel('Название',{exact:true}).fill('Исправлено вручную')
   await form.getByLabel('Размер упаковки',{exact:true}).fill('600')
-  await form.getByLabel('Штрихкод GTIN (необязательно)').fill('4607047610733')
+  await scanProductBarcode(page,'4607047610733',form)
   await photo.getByRole('button',{name:'Загрузить фото OFF'}).click()
   await photo.getByRole('button',{name:'Использовать фото OFF',exact:true}).click()
   const acknowledgement=form.getByLabel('Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.')

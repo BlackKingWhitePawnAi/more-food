@@ -51,9 +51,13 @@ test('reduced motion and keyboard focus remain accessible',async({page})=>{
   await expect(skip).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(first).toBeFocused()
-  const focus=await first.evaluate(e=>({outline:getComputedStyle(e).outlineWidth,transition:getComputedStyle(e).transitionDuration}))
-  expect(focus.outline).toBe('2px')
-  expect(parseFloat(focus.transition)).toBeLessThanOrEqual(.00002)
+  // Focus can settle one animation/style frame after Tab in Chromium. Wait for
+  // the exact authored contour, rather than sampling the interim UA outline.
+  await expect(first).toHaveCSS('outline-width','2px')
+  await expect(first).toHaveCSS('outline-style','solid')
+  expect(await first.evaluate(e=>e.matches(':focus-visible'))).toBe(true)
+  const transition=await first.evaluate(e=>getComputedStyle(e).transitionDuration)
+  expect(parseFloat(transition)).toBeLessThanOrEqual(.00002)
 })
 test('skip link is hidden until keyboard focus even at 320px and 200% text',async({page})=>{
   await page.setViewportSize({width:320,height:800})

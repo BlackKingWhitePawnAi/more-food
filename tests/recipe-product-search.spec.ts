@@ -1,3 +1,4 @@
+import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger,openIngredient} from './search-select-helper'
 
@@ -11,7 +12,7 @@ test('recipe product search can select any local product and fills its linked in
     await chooseIngredient(page,'Ингредиент',ingredient)
     await page.getByLabel('Название',{exact:true}).fill(name)
     await page.getByLabel('Размер упаковки').fill('500')
-    if(barcode)await page.getByLabel('Штрихкод GTIN (необязательно)').fill(barcode)
+    if(barcode)await scanProductBarcode(page,barcode)
     await page.getByRole('button',{name:'Сохранить',exact:true}).click()
     await expect(page.getByText(name,{exact:true})).toBeVisible()
   }
