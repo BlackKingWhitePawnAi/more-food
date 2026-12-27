@@ -1,4 +1,4 @@
-import type { ResolvedRecipe, ResolvedRecipeItem } from '../../domain/recipes'
+import type { RecipeCategory, ResolvedRecipe, ResolvedRecipeItem } from '../../domain/recipes'
 import type { Quantity } from '../../domain/quantities'
 
 export interface RecipeRecord {
@@ -7,6 +7,7 @@ export interface RecipeRecord {
   servings: number
   instructions?: string
   cookedYield?: Quantity
+  category?: RecipeCategory
   createdAt: string
   updatedAt: string
 }

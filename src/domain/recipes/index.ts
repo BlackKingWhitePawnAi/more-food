@@ -11,6 +11,15 @@ import {
 import { err, ok, type Result } from '../quantities/result'
 import type { NutritionItem, NutritionSources } from '../nutrition'
 
+export const RECIPE_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'dessert', 'snack'] as const
+export type RecipeCategory = typeof RECIPE_CATEGORIES[number]
+export const recipeCategoryLabels: Readonly<Record<RecipeCategory, string>> = {
+  breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', dessert: 'Десерт', snack: 'Перекус',
+}
+export function isRecipeCategory(value: unknown): value is RecipeCategory {
+  return RECIPE_CATEGORIES.some(category => category === value)
+}
+
 export interface RecipeItemDraft {
   id: string
   ingredientId: string
@@ -39,6 +48,7 @@ export interface RecipeDraft {
   items: readonly RecipeItemDraft[]
   instructions?: string
   cookedYieldG?: number
+  category?: RecipeCategory
 }
 
 export interface ResolvedRecipe {
@@ -48,6 +58,7 @@ export interface ResolvedRecipe {
   items: readonly ResolvedRecipeItem[]
   instructions?: string
   cookedYield?: Quantity
+  category?: RecipeCategory
 }
 
 export interface ScaledRecipeItem extends NutritionItem {
@@ -64,6 +75,7 @@ export interface ScaledRecipe {
   servings: number
   items: readonly ScaledRecipeItem[]
   cookedYield?: Quantity
+  category?: RecipeCategory
 }
 
 function cloneNutritionSources(sources: NutritionSources | undefined): NutritionSources | undefined {
@@ -126,6 +138,9 @@ export function resolveRecipe(
   if (!draft.id || !draft.title.trim() || draft.items.length === 0) {
     return err('INVALID_RECIPE', 'Укажите название и хотя бы один ингредиент')
   }
+  if (draft.category !== undefined && !isRecipeCategory(draft.category)) {
+    return err('INVALID_RECIPE', 'Неизвестная категория рецепта')
+  }
   if (!Number.isFinite(draft.servings) || draft.servings <= 0) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
   }
@@ -154,10 +169,14 @@ export function resolveRecipe(
     items,
     ...(draft.instructions === undefined ? {} : { instructions: draft.instructions }),
     ...(cookedYield === undefined ? {} : { cookedYield }),
+    ...(draft.category === undefined ? {} : { category: draft.category }),
   })
 }
 
 export function scaleRecipe(recipe: ResolvedRecipe, servings: number): Result<ScaledRecipe> {
+  if (recipe.category !== undefined && !isRecipeCategory(recipe.category)) {
+    return err('INVALID_RECIPE', 'Неизвестная категория рецепта')
+  }
   if (!Number.isFinite(recipe.servings) || recipe.servings <= 0
     || !Number.isFinite(servings) || servings <= 0) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
@@ -190,5 +209,6 @@ export function scaleRecipe(recipe: ResolvedRecipe, servings: number): Result<Sc
     servings,
     items,
     ...(cookedYield === undefined ? {} : { cookedYield }),
+    ...(recipe.category === undefined ? {} : { category: recipe.category }),
   })
 }

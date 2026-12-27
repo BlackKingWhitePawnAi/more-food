@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { calculateNutrition } from '../../domain/nutrition'
-import type { RecipeDraft } from '../../domain/recipes'
+import type { RecipeCategory, RecipeDraft } from '../../domain/recipes'
 import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import { RecipeRepository } from './repository'
 
@@ -51,6 +51,20 @@ describe('recipe persistence', () => {
         expect(nutrition.value.whole.fatG.status).toBe('unknown')
       }
     } finally { anotherDb.close() }
+  })
+
+  it('persists optional category, edits it, removes the key and rolls back invalid edits',async()=>{
+    const first=await recipes.save({...draft,category:'breakfast'})
+    expect((await recipes.get(draft.id))?.category).toBe('breakfast')
+    expect((await recipes.list())[0]?.category).toBe('breakfast')
+    const second=await recipes.save({...draft,category:'dessert'})
+    expect(second.category).toBe('dessert')
+    expect(second.createdAt).toBe(first.createdAt)
+    await expect(recipes.save({...draft,category:'unknown' as RecipeCategory})).rejects.toThrow(/категория/)
+    expect(await recipes.get(draft.id)).toEqual(second)
+    await recipes.save({...draft,category:undefined})
+    expect(Object.hasOwn((await recipes.get(draft.id))!,'category')).toBe(false)
+    expect(Object.hasOwn((await db.recipes.get(draft.id))!,'category')).toBe(false)
   })
 
   it('retains a pinned basis during an ordinary edit and adopts current basis only explicitly', async () => {

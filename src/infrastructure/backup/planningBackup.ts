@@ -6,7 +6,7 @@ import type {
   StockOperationRecord, PlanningSettingsRecord, JournalLine,
 } from '../planning/types'
 import { catalogueBackupCodec } from './catalogueBackup'
-import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive } from './recipeBackup'
+import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive, readRecipeCategory } from './recipeBackup'
 import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
 import {
   BackupError, type BackupCodec, asObject, exactKeys, stringField, finiteNumber,
@@ -86,7 +86,7 @@ function nutritionTotals(input: unknown, path: string, count: number): Nutrition
 
 function snapshot(input: unknown, data: RecipeBackupData, path: string, requireProduct: boolean): PlanSnapshot {
   const row = asObject(input, path)
-  exactKeys(row, ['title', 'servings', 'items', 'perServing'], path)
+  exactKeys(row, ['title', 'servings', 'items', 'perServing', 'category'], path)
   const items = rowsField(row.items, path + '.items').map((input, i) => {
     const itemPath = path + '.items[' + i + ']'
     const item = asObject(input, itemPath)
@@ -107,6 +107,7 @@ function snapshot(input: unknown, data: RecipeBackupData, path: string, requireP
   return {
     title: stringField(row.title, path + '.title', true), servings: readPositive(row.servings, path + '.servings'), items,
     perServing: nutritionTotals(row.perServing, path + '.perServing', items.length),
+    ...readRecipeCategory(row.category, path + '.category'),
   }
 }
 
