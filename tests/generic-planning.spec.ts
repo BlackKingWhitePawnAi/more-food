@@ -1,4 +1,5 @@
 import { expect,test } from '@playwright/test'
+import { chooseIngredient } from './search-select-helper'
 
 test('generic ingredient plan and nutrition work before explicit later stock allocation',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:393,height:820})
@@ -17,8 +18,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill('План без SKU')
   await page.getByLabel('Порции').fill('2')
-  await page.getByLabel('Поиск ингредиента 1').fill('Ингредиент без товара')
-  await page.getByRole('combobox',{name:'Ингредиент 1',exact:true}).selectOption({label:'Ингредиент без товара'})
+  await chooseIngredient(page,'Ингредиент 1','Ингредиент без товара')
   await page.getByLabel('Количество 1').fill('200')
   await page.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(page.getByRole('heading',{name:'План без SKU'})).toBeVisible()
@@ -42,7 +42,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(page.getByText('Закупок в периоде нет.',{exact:false})).not.toBeVisible()
   await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
   await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
-  await page.getByRole('combobox',{name:'Ингредиент',exact:true}).selectOption({label:'Ингредиент без товара'})
+  await chooseIngredient(page,'Ингредиент','Ингредиент без товара')
   await page.getByLabel('Название',{exact:true}).fill('Новый конкретный товар')
   await page.getByLabel('Размер упаковки').fill('500')
   await page.getByLabel('ккал',{exact:true}).fill('300')
