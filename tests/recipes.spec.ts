@@ -86,12 +86,15 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   if(isMobile){
     await page.setViewportSize({width:320,height:760})
     await page.evaluate(()=>document.documentElement.style.fontSize='200%')
-    const host=page.locator('[data-notification-host]')
-    const geometry=await host.evaluate(el=>({top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,viewport:window.innerHeight,
-      bodyPointer:getComputedStyle(el.firstElementChild!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector('button')!).pointerEvents}))
-    expect(geometry.top).toBeGreaterThanOrEqual(12)
-    expect(geometry.top).toBeLessThan(100)
-    expect(geometry.bottom).toBeLessThan(geometry.viewport)
+    const host=page.getByRole('dialog',{name:'Новый рецепт'}).locator('[data-notification-host]')
+    // The editor is now a native scrolling dialog. Its notice stays with
+    // the dialog (not the fixed page header), including after a text resize.
+    await host.scrollIntoViewIfNeeded()
+    const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!.getBoundingClientRect()
+      return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,dialogTop:dialog.top,dialogBottom:dialog.bottom,
+      bodyPointer:getComputedStyle(el.firstElementChild!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector('button')!).pointerEvents}})
+    expect(geometry.top).toBeGreaterThanOrEqual(geometry.dialogTop-1)
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.dialogBottom+1)
     expect(geometry.bodyPointer).toBe('none')
     expect(geometry.dismissPointer).toBe('auto')
   }
