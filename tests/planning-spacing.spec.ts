@@ -113,7 +113,6 @@ test('planning and backup action groups use consistent touch spacing and stay wi
     expect(dayCard.shadow).not.toBe('none');expect(dayCard.border).toBe('0px')
     const mealCard=await selectedDay.getByRole('listitem').first().evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth,color:getComputedStyle(el).borderTopColor}))
     expect(mealCard).toEqual({shadow:'none',border:'1px',color:'rgb(213, 221, 206)'})
-    await selectedDay.screenshot({path:testInfo.outputPath('day-and-meal-'+width+'-'+scale+'.png')})
     await dateToolbar.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}))
     await dateToolbar.screenshot({path:testInfo.outputPath('date-toolbar-'+width+'-'+scale+'.png')})
     await calendar.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest'}))
