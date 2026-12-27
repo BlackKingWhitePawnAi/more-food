@@ -1,12 +1,16 @@
 import type { RecognitionInput, RecognitionMessage } from './recognition-types'
+import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
 export function recognizeLabelImages(
   images: Blob[], onProgress: (progress: Extract<RecognitionMessage, { kind:'progress' }>) => void,
   signal?: AbortSignal,
+  languages?: readonly OcrLanguage[],
 ): Promise<string[]> {
   if (images.length < 1 || images.length > 2 || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
     return Promise.reject(new Error('Выберите один или два изображения размером до 10 МБ.'))
   }
+  const chosen=validateOcrLanguages(languages??[defaultOcrLanguage()])
+  if(!chosen)return Promise.reject(new Error('Выберите один или два разных языка распознавания.'))
   if (signal?.aborted) return Promise.reject(new DOMException('Распознавание отменено.', 'AbortError'))
   const assets = new URL(import.meta.env.BASE_URL + 'ocr/', document.baseURI)
   const worker = new Worker(new URL('./recognition.worker.ts', import.meta.url), { type: 'module' })
@@ -32,7 +36,7 @@ export function recognizeLabelImages(
     }
     worker.onerror = () => finish(new Error('Распознавание недоступно. Введите текст вручную.'))
     worker.onmessageerror = () => finish(new Error('Не удалось получить распознанный текст.'))
-    const input: RecognitionInput = { images, assetBase: assets.href }
+    const input: RecognitionInput = { images, assetBase: assets.href, languages: chosen }
     try { worker.postMessage(input) } catch { finish(new Error('Не удалось подготовить кадр к распознаванию.')) }
   })
 }

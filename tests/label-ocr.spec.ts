@@ -1,8 +1,12 @@
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
+test.use({locale:'ru-RU'})
+
 async function openOcr(page: Page) {
-  await page.goto('http://127.0.0.1:4174/more-food/')
+  const nested=new URL(test.info().project.use.baseURL!)
+  nested.port=String(Number(nested.port)+1);nested.pathname='/more-food/'
+  await page.goto(nested.href)
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   const catalogue = page.getByRole('region', {name:'Каталог продуктов'})
   await catalogue.getByRole('button', {name:'Распознать фото этикетки',exact:true}).click()
@@ -72,7 +76,8 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await expect(screen.getByText('Тест · Тестовый продукт',{exact:true})).toBeVisible()
   expect(await counts(page)).toEqual({...baseline,products:baseline['products']!+1,photos:baseline['photos']!+1})
   expect(requests.some(url=>url.includes('/more-food/ocr/lang/rus.traineddata.gz'))).toBeTruthy()
-  expect(requests.every(url=>url.startsWith('http://127.0.0.1:4174/')||url.startsWith('blob:'))).toBeTruthy()
+  expect(requests.filter(url=>url.includes('/ocr/lang/')).every(url=>url.includes('/rus.traineddata.gz'))).toBeTruthy()
+  expect(requests.every(url=>url.startsWith(new URL(page.url()).origin+'/')||url.startsWith('blob:'))).toBeTruthy()
 })
 
 test('manual label review works without OCR or automatic writes',async ({page,context})=>{
@@ -181,7 +186,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await expect.poll(()=>page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),newUrl)).toBe(true)
   expect(await counts(page)).toEqual(baseline)
   expect(await page.evaluate(()=>(window as Window & {mediaCalls?:number}).mediaCalls)).toBe(0)
-  expect(requests.every(url=>url.startsWith('http://127.0.0.1:4174/')||url.startsWith('blob:'))).toBe(true)
+  expect(requests.every(url=>url.startsWith(new URL(page.url()).origin+'/')||url.startsWith('blob:'))).toBe(true)
 })
 
 test.describe('recognition progress fixture',()=>{

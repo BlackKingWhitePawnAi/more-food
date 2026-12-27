@@ -1,8 +1,9 @@
-/** Build-time only: copy lockfile-pinned OCR resources. No download or user/photo handling. */
-import { copyFile, mkdir, readdir, readFile } from 'node:fs/promises'
+/** Build-time only: pinned OCR resources. Never downloads photos or client data. */
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { prepareFastModels } from './prepare-ocr-languages.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const assets = join(root, 'public/ocr')
@@ -40,3 +41,8 @@ for (const name of await readdir(notices)) {
   await copyFile(join(notices, name), join(assets, relative))
 }
 await copyFile(join(root, 'OCR-NOTICES.md'), join(assets, 'licenses', 'OCR-NOTICES.md'))
+
+const manifest=await prepareFastModels(assets)
+const template=await readFile(join(root,'scripts/verified-ocr-worker.template.js'),'utf8')
+const workerConfig={version:manifest.cacheVersion,models:Object.fromEntries(manifest.models.map(model=>[model.id,{rawBytes:model.rawBytes,sha256:model.sha256}]))}
+await writeFile(join(assets,'verified-worker.js'),'const OCR_MODELS = '+JSON.stringify(workerConfig)+';\n'+template)

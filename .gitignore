@@ -10,3 +10,5 @@ coverage/
 !.env.example
 
 /public/ocr/
+
+/.cache/ocr-models/
