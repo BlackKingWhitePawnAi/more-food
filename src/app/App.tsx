@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
-import { blocksAppUpdate } from './updateGuard'
+import { blocksAppUpdate, hasBusyAppOperation } from './updateGuard'
 import { adjacentSection, installSectionSwipe } from './sectionSwipe'
 import { Icon } from './Icon'
 import { MealPlan } from '../features/meal-plan/MealPlan'
@@ -13,7 +13,7 @@ import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
 import { Badge, Button, Card, IconButton } from '../ui/components'
-import { NotifyProvider } from '../ui/notify'
+import { NotifyProvider, useNotify } from '../ui/notify'
 
 const screens = {
   'meal-plan': MealPlan,
@@ -26,17 +26,24 @@ export default function App() { return <NotifyProvider><AppShell /></NotifyProvi
 
 function AppShell() {
   const pwa = usePwa()
+  const notify = useNotify()
+  const [backupBusy,setBackupBusy] = useState(false)
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const mainRef=useRef<HTMLElement>(null)
   const navigate=useCallback((next:SectionId,swiped=false)=>{
     if(next===activeSection||pwa.updating)return
+    if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
     setNavigation({id:next,motion:forward?'forward':'backward'})
     window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,pwa.updating])
+  },[activeSection,pwa.updating,notify])
   const settingsDialog = useRef<HTMLDialogElement>(null)
+  const openSettings=()=>{
+    if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
+    settingsDialog.current?.showModal()
+  }
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
   const [database, setDatabase] = useState<{ ready: boolean; error?: string }>({ ready: false })
@@ -74,7 +81,7 @@ function AppShell() {
             </button>
           ))}
         </nav>
-        <button type="button" className={styles.desktopSettings} onClick={() => settingsDialog.current?.showModal()}>
+        <button type="button" className={styles.desktopSettings} onClick={openSettings}>
           <span className={styles.navIcon}><Icon name="settings" size={22} /></span><span className={styles.navLabel}>Настройки</span>
         </button>
       </aside>
@@ -87,7 +94,7 @@ function AppShell() {
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
           <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
-            onClick={() => settingsDialog.current?.showModal()} />
+            onClick={openSettings} />
         </header>
         <div className={styles.overview}>
           <Badge icon="check" tone="info">Локальная версия</Badge>
@@ -105,11 +112,11 @@ function AppShell() {
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
 
-      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onClose={() => setBackupSession(value => value + 1)}>
+      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
           <h2 id="settings-title">Настройки</h2>
           <form method="dialog">
-            <IconButton type="submit" icon="close" label="Закрыть настройки" />
+            <IconButton type="submit" icon="close" label="Закрыть настройки" disabled={backupBusy} />
           </form>
         </header>
         <Badge tone="success" icon="offline">Данные на устройстве</Badge>
@@ -121,9 +128,9 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Офлайн-запуск недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. Сканеру и OCR при первом запуске или после обновления может потребоваться сеть.</p></details>
         </Card>
-        {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
+        {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} onRestored={() => setRevision(value => value + 1)} />}
         <Card className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
-        <form method="dialog"><Button type="submit">Готово</Button></form>
+        <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
       </dialog>
     </div>
   )

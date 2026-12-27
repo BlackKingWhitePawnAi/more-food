@@ -4,6 +4,7 @@ import { MAX_BACKUP_BYTES, BackupError } from '../../infrastructure/backup/forma
 import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } from '../../infrastructure/backup/planningBackup'
 import styles from './BackupSettings.module.css'
 import { Badge, Button, Card } from '../../ui/components'
+import { trackAppOperation } from '../../app/updateGuard'
 import { useNotify } from '../../ui/notify'
 
 interface Preview {
@@ -32,11 +33,12 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Неизвестная ошибка резервного копирования.'
 }
 
-export function BackupSettings({ db, onRestored }: { db: Dexie; onRestored?: () => void }) {
+export function BackupSettings({ db, onRestored, onBusyChange }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void }) {
   const notify = useNotify()
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusyState] = useState(false)
+  function setBusy(value: boolean) { setBusyState(value); onBusyChange?.(value) }
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   
@@ -45,7 +47,7 @@ export function BackupSettings({ db, onRestored }: { db: Dexie; onRestored?: () 
     setNotice('')
     setError('')
     try {
-      downloadJson(await exportPlanningBackup(db))
+      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db)))
       setNotice('Резервная копия сформирована. Проверьте файл в загрузках браузера.')
       notify('Резервная копия сформирована. Проверьте загрузки.')
     } catch (cause) {
@@ -65,7 +67,7 @@ export function BackupSettings({ db, onRestored }: { db: Dexie; onRestored?: () 
     setBusy(true)
     try {
       if (file.size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
-      const text = await file.text()
+      const text = await trackAppOperation(()=>file.text())
       const { sourceVersion, exportedAt, data } = inspectPlanningBackup(text)
       setPreview({
         text, name: file.name, sourceVersion, exportedAt,
@@ -95,7 +97,7 @@ export function BackupSettings({ db, onRestored }: { db: Dexie; onRestored?: () 
     setNotice('')
     try {
       // The exact selected file is revalidated by restore before the IDB transaction.
-      await restorePlanningBackup(db, preview.text)
+      await trackAppOperation(()=>restorePlanningBackup(db, preview.text))
     } catch (cause) {
       const message = 'Восстановление не выполнено: ' + getErrorMessage(cause) + ' Предыдущие данные сохранены.'
       setError(message); notify(message, 'error')

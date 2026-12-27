@@ -1,3 +1,4 @@
+import { holdIngredientWrite } from './idb-write-lock'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
@@ -210,6 +211,23 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     // Save/cancel the second tab ourselves; the app never reloads it.
     await second.getByRole('button',{name:'Отмена',exact:true}).click()
     await second.close()
+    const releaseWrite=await holdIngredientWrite(page)
+    try{
+      const favorite=page.getByRole('button',{name:'Любимый ☆'})
+      await favorite.click()
+      await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','true')
+      const recipesNav=page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true})
+      await recipesNav.click()
+      await expect(page.getByRole('heading',{name:'Продукты',exact:true,level:1})).toBeVisible()
+      await expect(page.locator('[data-notification-host]')).toContainText('Дождитесь завершения текущей операции')
+      await update.click()
+      await expect(page.getByText('Сначала сохраните или отмените открытые формы',{exact:false})).toBeVisible()
+      expect(reloads).toBe(0)
+    }finally{await releaseWrite()}
+    await expect(page.getByRole('button',{name:'Любимый ★'})).toBeVisible()
+    await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','false')
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'Рецепты',exact:true,level:1})).toBeVisible()
     await page.setViewportSize({width:320,height:900})
     await page.addStyleTag({content:'html{font-size:200%}'})
     const geometry=await update.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}))
@@ -227,6 +245,7 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
     await page.getByRole('button',{name:/^Товары \(/}).click()
     await expect(page.getByText('Saved before explicit update',{exact:true})).toBeVisible()
+    await expect(page.getByRole('button',{name:'Любимый ★'})).toBeVisible()
     await addProduct(page,'Saved after explicit update offline')
   }finally{await new Promise<void>(r=>server.close(()=>r()))}
 })

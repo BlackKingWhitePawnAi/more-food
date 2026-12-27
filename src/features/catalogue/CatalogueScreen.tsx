@@ -1,3 +1,4 @@
+import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -129,7 +130,7 @@ function IngredientForm({ initial, copy, save, cancel }: {
         ...(weight !== undefined ? { pieceWeightG: weight } : {}),
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
-      await save(draft)
+      await trackAppOperation(()=>save(draft))
     } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';setError(message);notify(message,'error') }
     finally { saving.current=false;setBusy(false) }
   }
@@ -293,7 +294,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(packageQuantity!==undefined?{packageQty:toMilliQuantity(packageQuantity)}:{}),
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
-      await save(draft,photo)
+      await trackAppOperation(()=>save(draft,photo))
     }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';setError(message);notify(message,'error')}
     finally{saving.current=false;setBusy(false)}
   }
@@ -447,7 +448,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     if(!remove||removeBusy)return
     setRemoveBusy(true);setRemoveError('')
     try{
-      if(remove.kind==='ingredient')await repository.deleteIngredient(remove.id);else await repository.deleteProduct(remove.id)
+      await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
       confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
     }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notify(message,'error')}
     finally{setRemoveBusy(false)}
@@ -460,7 +461,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
     setError('');setActionCount(count=>count+1)
-    try { await action();if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
+    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
     finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
@@ -486,7 +487,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
       onCreateLabel={gtin=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,startWithLabel:true})}} />}
-    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
+    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из локальной базы.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>Удалить</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>Отмена</Button></div>

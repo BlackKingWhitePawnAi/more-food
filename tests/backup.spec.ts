@@ -1,3 +1,4 @@
+import { holdIngredientWrite } from './idb-write-lock'
 import { expect, test } from '@playwright/test'
 
 test('backs up local records, previews restore, and rejects a malformed file', async ({ page }) => {
@@ -42,7 +43,15 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await expect(restore).toBeDisabled()
   await dialog.getByRole('checkbox', { name: 'Подтверждаю замену всех локальных данных' }).check()
   await expect(restore).toBeEnabled()
-  await restore.click()
+  const releaseWrite=await holdIngredientWrite(page)
+  try {
+    await restore.click()
+    await expect(dialog.getByRole('button',{name:'Закрыть настройки'})).toBeDisabled()
+    await expect(dialog.getByRole('button',{name:'Готово'})).toBeDisabled()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByText('Обработка резервной копии…')).toBeVisible()
+  } finally { await releaseWrite() }
   await expect(dialog.getByTestId('backup-outcome')).toContainText('Резервная копия восстановлена')
   await expect(dialog.getByRole('status').filter({hasText:'Резервная копия восстановлена'})).toContainText('Резервная копия восстановлена')
   await expect(dialog.locator('[data-notification-host]')).toContainText('Резервная копия восстановлена')
