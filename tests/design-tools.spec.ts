@@ -9,7 +9,7 @@ test('compact settings, scanner and inline OCR stay within a 320px mobile viewpo
   const settings = page.getByRole('dialog', { name: 'Настройки' })
   expect(await settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   await expect(settings.getByRole('region', { name: 'Установка и офлайн-доступ' })).toBeVisible()
-  await expect(settings.getByRole('button', {name:'Скачать копию (JSON)'})).toBeEnabled()
+  await expect(settings.getByRole('button', {name:'Скачать копию'})).toBeEnabled()
   await page.screenshot({ path: testInfo.outputPath('settings-320.png') })
   await settings.getByRole('region',{name:'Резервная копия'}).screenshot({ path: testInfo.outputPath('backup-card-320.png') })
   await settings.getByRole('button', { name: 'Готово' }).tap()

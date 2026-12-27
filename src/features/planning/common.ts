@@ -12,7 +12,7 @@ export function amountInput(raw:string):number {const n=Number(raw.replace(',','
 export function useAction() {
   const [busy,setBusy]=useState(false), [error,setError]=useState('')
   const notify=useNotify(),lock=useRef(false)
-  const run=async(action:()=>Promise<unknown>,message='Сохранено локально.')=>{
+  const run=async(action:()=>Promise<unknown>,message='Сохранено.')=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success')}

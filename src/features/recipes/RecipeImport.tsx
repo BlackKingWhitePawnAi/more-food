@@ -228,7 +228,7 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
 
   return <section className={styles.panel} aria-labelledby="recipe-import-title" data-no-swipe>
     <h2 id="recipe-import-title">Импорт рецепта из текста</h2>
-    <p className={styles.hint}>Вставьте русский текст рецепта. Распознавание выполняется на устройстве, без сервера. Ничего не сохраняется автоматически.</p>
+    <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт».</p>
     <label>Текст рецепта
       <textarea rows={7} value={text} onChange={event => {
         setText(event.target.value)

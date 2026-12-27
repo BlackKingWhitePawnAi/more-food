@@ -105,7 +105,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await settingsButton.click()
   const settings=page.getByRole('dialog',{name:'Настройки'})
   const downloaded=page.waitForEvent('download')
-  await settings.getByRole('button',{name:'Скачать копию (JSON)'}).click()
+  await settings.getByRole('button',{name:'Скачать копию'}).click()
   const file=await downloaded
   const path=await file.path()
   expect(path).toBeTruthy()
@@ -126,7 +126,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await settingsButton.click()
   await settings.getByLabel('Выбрать резервную копию для восстановления').setInputFiles({name:'off-review.json',mimeType:'application/json',buffer:backup})
   await expect(settings.getByText('Проверенный файл:',{exact:false})).toBeVisible()
-  await settings.getByRole('checkbox',{name:'Подтверждаю замену всех локальных данных'}).check()
+  await settings.getByRole('checkbox',{name:'Подтверждаю замену всех данных'}).check()
   await settings.getByRole('button',{name:'Заменить данные'}).click()
   await expect(settings.getByTestId('backup-outcome')).toContainText('Резервная копия восстановлена')
   expect(await tables(page)).toEqual(beforeBackup)

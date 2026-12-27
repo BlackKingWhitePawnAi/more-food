@@ -146,7 +146,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await page.getByRole('button',{name:'Отмена',exact:true}).click()
   await page.getByRole('button',{name:'Настройки',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Настройки'}),download=page.waitForEvent('download')
-  await dialog.getByRole('button',{name:'Скачать копию (JSON)'}).click()
+  await dialog.getByRole('button',{name:'Скачать копию'}).click()
   const file=await (await download).path();expect(file).toBeTruthy();await dismiss()
   await dialog.getByLabel('Выбрать резервную копию для восстановления').setInputFiles(file!)
   await expect(dialog.getByText('Проверенный файл:',{exact:false})).toBeVisible()

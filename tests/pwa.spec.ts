@@ -7,7 +7,7 @@ import { resolve, extname } from 'node:path'
 import type { AddressInfo } from 'node:net'
 
 async function ready(page: Page) {
-  await expect(page.getByTestId('pwa-status')).toContainText(/Офлайн-доступ готов|Без сети · данные локально/,{timeout:30000})
+  await expect(page.getByTestId('pwa-status')).toContainText(/Офлайн-доступ готов|Без сети/,{timeout:30000})
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
 }
 async function addProduct(page:Page,name:string) {

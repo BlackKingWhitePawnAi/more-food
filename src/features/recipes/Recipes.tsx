@@ -30,7 +30,7 @@ function formatQuantity(quantity: Quantity): string {
   return `${numberFormat.format(quantity.milli / 1000)} ${units[quantity.unit]}`
 }
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Не удалось сохранить данные рецепта.'
+  return error instanceof Error ? error.message : 'Не удалось сохранить рецепт.'
 }
 function productLabel(product: Product): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
@@ -73,7 +73,7 @@ function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
     <NutritionBlock totals={nutrition.whole} title="КБЖУ всего блюда" />
     <NutritionBlock totals={nutrition.perServing} title="КБЖУ на порцию" />
     {nutrition.per100gCooked && <NutritionBlock totals={nutrition.per100gCooked} title="КБЖУ на 100 г готового блюда" />}
-    {nutrition.warnings.length > 0 && <p className={styles.hint}>Некоторые данные о составе или коэффициентах пересчёта отсутствуют. Неизвестные значения не учитываются как ноль.</p>}
+    {nutrition.warnings.length > 0 && <p className={styles.hint}>Для части ингредиентов не хватает данных для расчёта КБЖУ. Неизвестные значения не считаются нулём.</p>}
   </div>
 }
 
@@ -354,7 +354,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
     {error && !confirm && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" onClick={edit}/><IconButton icon="delete" label="Удалить рецепт" onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
-      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён из локальной базы.</p>
+      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</Button>
       <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>Отмена</Button></div></div></dialog>}
@@ -395,7 +395,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     }).concat(recipe.category?[recipeCategoryLabels[recipe.category]]:[])
   }))]
   return <section className={styles.screen} aria-label="Ваши рецепты">
-    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
+    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2></div>
       {!form && <div className={styles.toolbarActions}>
         <Button variant="secondary" icon="upload" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'import' })}}>Импорт из текста</Button>
         <Button icon="add" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'new' })}}>Добавить рецепт</Button>
@@ -424,7 +424,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
       : saved.length ? (visible.length ? <div className={styles.cards}>{visible.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
           edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}} />)}
-      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
+      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>
     )}
   </section>
 }

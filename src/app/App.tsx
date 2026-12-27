@@ -50,7 +50,7 @@ function AppShell() {
   useEffect(() => {
     let stopped = false
     void catalogue.initialize().then(() => { if (!stopped) setDatabase({ ready: true }) }).catch((error: unknown) => {
-      if (!stopped) setDatabase({ ready: false, error: error instanceof Error ? error.message : 'Не удалось открыть хранилище.' })
+      if (!stopped) setDatabase({ ready: false, error: error instanceof Error ? error.message : 'Не удалось загрузить данные.' })
     })
     return () => { stopped = true }
   }, [])
@@ -97,8 +97,7 @@ function AppShell() {
             onClick={openSettings} />
         </header>
         <div className={styles.overview}>
-          <Badge icon="check" tone="info">Локальная версия</Badge>
-          <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</Badge>
+          <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
@@ -108,8 +107,7 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-no-swipe={pwa.updating||undefined} inert={pwa.updating} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
-        <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
+        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-no-swipe={pwa.updating||undefined} inert={pwa.updating} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
       </main>
 
       <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
@@ -119,14 +117,13 @@ function AppShell() {
             <IconButton type="submit" icon="close" label="Закрыть настройки" disabled={backupBusy} />
           </form>
         </header>
-        <Badge tone="success" icon="offline">Данные на устройстве</Badge>
         <Card className={styles.settingsCard} aria-label="Установка и офлайн-доступ">
-          <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "Веб-приложение"}</Badge></div>
-          {pwa.installed ? <p>More Food открыт как установленное приложение.</p> : <>
+          <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "В браузере"}</Badge></div>
+          {!pwa.installed && <>
             {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
             <details><summary>Как установить на телефон</summary><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></details>
           </>}
-          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Офлайн-запуск недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. Сканеру и OCR при первом запуске или после обновления может потребоваться сеть.</p></details>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} onRestored={() => setRevision(value => value + 1)} />}
         <Card className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
