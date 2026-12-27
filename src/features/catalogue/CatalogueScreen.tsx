@@ -222,14 +222,24 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [removeBusy,setRemoveBusy]=useState(false)
   const [removeError,setRemoveError]=useState('')
   const confirm=useRef<HTMLDialogElement>(null)
+  const deleteTrigger=useRef<HTMLButtonElement|null>(null)
+  const catalogueSearch=useRef<HTMLInputElement>(null)
   const notify=useNotify()
-  useEffect(()=>{if(remove&&!confirm.current?.open){confirm.current?.showModal()}},[remove])
+  useEffect(()=>{
+    const dialog=confirm.current
+    if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
+  },[remove])
+  function cancelDelete(){
+    confirm.current?.close()
+    setRemove(null)
+    deleteTrigger.current?.focus()
+  }
   async function confirmDelete(){
     if(!remove||removeBusy)return
     setRemoveBusy(true);setRemoveError('')
     try{
       if(remove.kind==='ingredient')await repository.deleteIngredient(remove.id);else await repository.deleteProduct(remove.id)
-      setRemove(null);notify('Запись удалена.')
+      confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
     }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notify(message,'error')}
     finally{setRemoveBusy(false)}
   }
@@ -246,14 +256,14 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов">
-    <div className={styles.catalogIntro}><div><h2>Ваш каталог</h2><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г.</p></div><Badge tone="success" icon="offline">Локально</Badge></div>
+    <div className={styles.catalogIntro}><div><h2>Ваш каталог</h2><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p></div><Badge tone="success" icon="offline">Локально</Badge></div>
     <div className={styles.actions}>
       <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</Button>
       <Button icon="add" disabled={!ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'product' })}>Добавить товар</Button>
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={() => setScannerOpen(true)}>Сканировать товар</Button>
       <Button variant="tonal" icon="camera" disabled={!ready || !ingredients?.length || scannerOpen || Boolean(form) || labelOpen} onClick={() => setLabelOpen(true)}>Распознать фото этикетки</Button>
     </div>
-    <Field label="Поиск по названию, синониму, бренду или GTIN"><input value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
+    <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? 'new'} {...(form.initial ? { initial: form.initial } : {})} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setQuery(''); setForm(null);notify('Ингредиент сохранён.') }} cancel={() => setForm(null)} />}
     {form?.kind === 'product' && <div hidden={labelOpen}><ProductForm key={form.initialLabel ? 'label-reviewed-' + labelRevision : form.initial?.id ?? form.initialGtin ?? 'new'} initialGtin={form.initialGtin} initialLabel={form.initialLabel} openLabel={() => setLabelOpen(true)} {...(form.initial ? { initial: form.initial } : {})} ingredients={ingredients ?? []} save={async (draft, photo) => { await repository.saveProduct(draft, photo); setView('product'); setQuery(''); setForm(null);notify('Товар сохранён.') }} cancel={() => setForm(null)} /></div>}
@@ -267,10 +277,10 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       onClose={() => setScannerOpen(false)}
       onSelect={product => { setScannerOpen(false); setForm({ kind: 'product', initial: product }) }}
       onCreate={gtin => { setScannerOpen(false); setForm({ kind: 'product', initialGtin: gtin }) }} />}
-    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" onCancel={event=>{event.preventDefault();if(!removeBusy)setRemove(null)}}>
+    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из локальной базы.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>Удалить</Button><Button variant="secondary" disabled={removeBusy} onClick={()=>setRemove(null)}>Отмена</Button></div>
+      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>Удалить</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>Отмена</Button></div>
     </dialog>}
     {!ready || !ingredients || !products ? <p role="status">{error ? 'Локальная база недоступна.' : 'Загрузка каталога…'}</p> :
       <>
@@ -284,7 +294,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list}>{visibleIngredients.map(item => <li key={item.id}>
           <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div>
           <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/></div></div>
-          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>{setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
+          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
         </li>)}</ul>
         </> : <>
         <h3>Товары</h3>
@@ -298,7 +308,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>setForm({kind:'product',initial:item})}/>
-              <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>{setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}}/>
+              <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}}/>
             </div>
           </li>
         })}</ul></>}
