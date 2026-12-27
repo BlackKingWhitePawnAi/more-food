@@ -153,7 +153,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   })
   const {values,sources}=draftState
   const [barcodeOpen,setBarcodeOpen]=useState(false)
-  const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')
+  const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')??undefined
   function closeBarcode(){setBarcodeOpen(false);requestAnimationFrame(()=>scanTrigger()?.focus({preventScroll:true}))}
   const [offDraft,setOffDraft]=useState(initialOffDraft)
   const [offWarnings,setOffWarnings]=useState<string[]>([])
