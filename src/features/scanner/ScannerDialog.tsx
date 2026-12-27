@@ -381,7 +381,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault(); close() }}>
-    <header className={styles.header}><h2>Сканировать товар</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
+    <header className={styles.header}><h2>Сканер товара</h2><IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></header>
     <div className={styles.badges}><Badge icon="offline" tone="success">Локальное сканирование</Badge><Badge tone="info">EAN/UPC · Data Matrix</Badge></div><p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
     <Card className={styles.capture}><div className={styles.controls}>
       {camera === 'off'

@@ -26,6 +26,7 @@
 /* Keep the title/close pair and control labels aligned at compact widths. */
 .header h2{min-width:0;text-wrap:balance;overflow-wrap:break-word}
 .controls{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
+.controls>button>span{flex-wrap:wrap}
 .dialog :is(.capture,.manual,.result){grid-template-columns:minmax(0,1fr)}
 .dialog button{padding-block:8px;max-width:100%;white-space:normal;text-wrap:balance;text-align:center;overflow-wrap:break-word}
 .dialog button>span{min-width:0}
@@ -37,7 +38,7 @@
 @media(max-width:430px){
   .dialog{padding:var(--space-3)}
   .header{flex-wrap:wrap-reverse}
-  .header h2{flex:1 1 10rem;font-size:1.2rem}
+  .header h2{flex:1 1 8rem}
   .header .iconAction{margin-inline-start:auto}
   .dialog :is(.capture,.manual,.result){padding:var(--space-3)}
   .dialog button{padding-inline:12px}

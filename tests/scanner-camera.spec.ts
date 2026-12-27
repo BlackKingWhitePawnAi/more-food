@@ -192,12 +192,22 @@ for(const width of [320,393]){
     await mockCameras(page,true)
     const scanner=await openScanner(page)
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
-    const title=scanner.getByRole('heading',{name:'Сканировать товар'})
+    const title=scanner.getByRole('heading',{name:'Сканер товара'})
     const start=scanner.getByRole('button',{name:'Включить камеру'})
-    expect(await unbrokenWord(title,'Сканировать')).toBe(true)
+    expect(await unbrokenWord(title,'Сканер')).toBe(true)
+    expect(await unbrokenWord(title,'товара')).toBe(true)
     expect(await unbrokenWord(start,'Включить')).toBe(true)
     await scanner.screenshot({path:testInfo.outputPath('scanner-200-'+width+'.png')})
-    await page.evaluate(()=>{document.documentElement.style.fontSize='100%'})
+    // Host and Android can resolve system-ui to different metrics. Exercise
+    // common Linux fallback fonts without replacing the default-font checks.
+    for(const font of ['Arial, sans-serif','DejaVu Sans, sans-serif']){
+      await page.evaluate(font=>{document.documentElement.style.fontFamily=font},font)
+      expect(await unbrokenWord(title,'Сканер')).toBe(true)
+      expect(await unbrokenWord(title,'товара')).toBe(true)
+      expect(await unbrokenWord(start,'Включить')).toBe(true)
+      expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    }
+    await page.evaluate(()=>{document.documentElement.style.fontFamily='';document.documentElement.style.fontSize='100%'})
     await start.click()
     const choices=scanner.getByRole('group',{name:'Камера / объектив'})
     await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
