@@ -1,0 +1,122 @@
+import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { calculateNutrition } from '../../domain/nutrition'
+import type { RecipeDraft } from '../../domain/recipes'
+import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
+import { RecipeRepository } from './repository'
+
+let db: MoreFoodDatabase
+let catalogue: CatalogueRepository
+let recipes: RecipeRepository
+let dbName: string
+
+const chicken = { id: 'chicken', name: 'Курица', aliases: [], baseUnit: 'g' as const, source: 'manual' as const }
+const buckwheat = { id: 'buckwheat', name: 'Гречка', aliases: [], baseUnit: 'g' as const, source: 'manual' as const }
+const pack = { id: 'pack', ingredientId: 'buckwheat', name: 'Тестовая упаковка', purchaseMode: 'packaged' as const, packageQty: 800_000, packageUnit: 'g' as const, source: 'label' as const, nutrition: { basis: 'per100g' as const, kcal: 100, proteinG: 4, fatG: null, carbsG: 20 } }
+
+const draft: RecipeDraft = { id: 'recipe', title: 'Гречка с курицей', servings: 2, items: [
+  { id: 'r1', ingredientId: 'buckwheat', productId: 'pack', inputAmount: '1/2', inputUnit: 'package' },
+  { id: 'r2', ingredientId: 'chicken', inputAmount: 500, inputUnit: 'g' },
+] }
+
+beforeEach(async () => {
+  dbName = `recipe-test-${crypto.randomUUID()}`
+  db = new MoreFoodDatabase(dbName)
+  catalogue = new CatalogueRepository(db)
+  recipes = new RecipeRepository(db, () => '2026-12-27T00:00:00.000Z')
+  await catalogue.saveIngredient(chicken)
+  await catalogue.saveIngredient(buckwheat)
+  await catalogue.saveProduct(pack)
+})
+afterEach(async () => { db.close(); await Dexie.delete(dbName) })
+
+describe('recipe persistence', () => {
+  it('normalizes and atomically saves ordered rows, reloads from another connection, preserves nutrition unknowns', async () => {
+    const saved = await recipes.save(draft)
+    expect(saved.items.map(item => item.normalizedQty)).toEqual([
+      { milli: 400_000, unit: 'g' }, { milli: 500_000, unit: 'g' },
+    ])
+    expect(saved.items[0]?.packageBasis?.quantity.milli).toBe(800_000)
+    const anotherDb = new MoreFoodDatabase(dbName)
+    try {
+      const loaded = await new RecipeRepository(anotherDb).get(saved.id)
+      expect(loaded).toEqual(saved)
+      expect(await new RecipeRepository(anotherDb).list()).toEqual([saved])
+      const nutrition = calculateNutrition(saved)
+      expect(nutrition.ok).toBe(true)
+      if (nutrition.ok) {
+        expect(nutrition.value.whole.kcal).toMatchObject({ known: 400, status: 'partial' })
+        expect(nutrition.value.perServing.kcal.known).toBe(200)
+        expect(nutrition.value.whole.fatG.status).toBe('unknown')
+      }
+    } finally { anotherDb.close() }
+  })
+
+  it('retains a pinned basis during an ordinary edit and adopts current basis only explicitly', async () => {
+    await recipes.save(draft)
+    await catalogue.saveProduct({ ...pack, packageQty: 900_000 })
+    const changed = await recipes.save({ ...draft, title: 'Новое название' })
+    expect(changed.items[0]?.normalizedQty.milli).toBe(400_000)
+    expect(changed.items[0]?.packageBasis?.quantity.milli).toBe(800_000)
+    const refreshed = await recipes.save(draft, { refreshPackageBasisFor: ['r1'] })
+    expect(refreshed.items[0]?.normalizedQty.milli).toBe(450_000)
+    expect(refreshed.items[0]?.packageBasis?.quantity.milli).toBe(900_000)
+  })
+
+  it('ignores a fabricated package basis supplied in a new draft and accepts percent and decimal comma', async () => {
+    const saved = await recipes.save({ ...draft, items: [{
+      id: 'r1', ingredientId: 'buckwheat', productId: 'pack', inputAmount: '12,5', inputUnit: 'percent',
+      packageBasis: { productId: 'pack', quantity: { milli: 2, unit: 'g' } },
+    }] })
+    expect(saved.items[0]?.normalizedQty.milli).toBe(100_000)
+    expect(saved.items[0]?.packageBasis?.quantity.milli).toBe(800_000)
+  })
+
+  it('rejects invalid ingredient, incompatible dimensions and package without SKU', async () => {
+    await expect(recipes.save({ ...draft, items: [{ id: 'x', ingredientId: 'unknown', inputAmount: 1, inputUnit: 'g' }] })).rejects.toThrow('Позиция 1')
+    await expect(recipes.save({ ...draft, items: [{ id: 'x', ingredientId: 'chicken', inputAmount: 100, inputUnit: 'ml' }] })).rejects.toThrow('плотность')
+    await expect(recipes.save({ ...draft, items: [{ id: 'x', ingredientId: 'chicken', inputAmount: 50, inputUnit: 'percent' }] })).rejects.toThrow('упаковку')
+    expect(await recipes.list()).toEqual([])
+  })
+
+  it('blocks catalog deletion while referenced, then deletes both recipe tables and permits catalog cleanup', async () => {
+    await recipes.save(draft)
+    await expect(catalogue.deleteIngredient('chicken')).rejects.toThrow('используется в рецепте')
+    await expect(catalogue.deleteProduct('pack')).rejects.toThrow('используется в рецепте')
+    await recipes.delete(draft.id)
+    expect(await db.recipeItems.count()).toBe(0)
+    expect(await recipes.list()).toEqual([])
+    await catalogue.deleteProduct('pack')
+    await catalogue.deleteIngredient('chicken')
+    expect(await db.products.get('pack')).toBeUndefined()
+    expect(await db.ingredients.get('chicken')).toBeUndefined()
+  })
+
+  it('rolls back edits if any row ID conflicts with another recipe', async () => {
+    const original = await recipes.save(draft)
+    const second = await recipes.save({ ...draft, id: 'recipe2', items: [{ ...draft.items[0]!, id: 'other-row' }] })
+    await expect(recipes.save({
+      ...draft, title: 'Несохранённое изменение',
+      items: [{ ...draft.items[0]!, id: 'other-row' }],
+    })).rejects.toThrow('конфликт идентификаторов')
+    expect(await recipes.get(draft.id)).toEqual(original)
+    expect(await recipes.get(second.id)).toEqual(second)
+  })
+})
+
+it('upgrades a version 1 database without deleting catalogue data', async () => {
+  const name = `recipe-migration-${crypto.randomUUID()}`
+  const old = new Dexie(name)
+  old.version(1).stores({ ingredients: 'id,nameNormalized,*aliases', products: 'id,ingredientId,&gtin14,photoId', photos: 'id', catalogueMeta: 'key' })
+  await old.table('ingredients').put({ ...chicken, nameNormalized: 'курица' })
+  await old.table('catalogueMeta').put({ key: 'seed:v1', value: 'complete' })
+  old.close()
+  const upgraded = new MoreFoodDatabase(name)
+  try {
+    expect(await upgraded.ingredients.get(chicken.id)).toMatchObject({ name: 'Курица' })
+    expect(await upgraded.catalogueMeta.get('seed:v1')).toEqual({ key: 'seed:v1', value: 'complete' })
+    expect(await upgraded.recipes.count()).toBe(0)
+    expect(await upgraded.recipeItems.count()).toBe(0)
+  } finally { upgraded.close(); await Dexie.delete(name) }
+})

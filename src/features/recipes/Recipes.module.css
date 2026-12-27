@@ -1,0 +1,44 @@
+.screen { display: grid; gap: 1rem; min-width: 0; }
+.toolbar { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .75rem; }
+.toolbar h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+.hint { color: var(--muted); line-height: 1.5; font-size: .88rem; }
+.toolbar .hint { margin-top: .35rem; }
+.form, .card, .empty { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1rem, 3vw, 1.5rem); min-width: 0; }
+.form, .card, .fields { display: grid; gap: 1rem; min-width: 0; }
+.form fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.form .row { border: 1px solid var(--line); padding: .8rem; border-radius: 12px; }
+.row legend { padding-inline: .35rem; font-weight: 650; color: var(--muted); }
+.form h2 { font-size: 1.3rem; }
+.form label { display: grid; gap: .35rem; color: var(--muted); font-size: .87rem; font-weight: 600; min-width: 0; }
+.form input, .form select, .form textarea { color: var(--ink); width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); padding: .65rem .7rem; font-weight: 400; min-height: 44px; }
+.form :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.metaGrid, .rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: .8rem; min-width: 0; }
+.packaging { display: grid; gap: .4rem; margin-block: .6rem; font-size: .87rem; }
+.normalized { margin-block: .6rem; color: var(--accent); font-weight: 650; font-size: .9rem; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.primary, .secondary, .danger, .textDanger { min-height: 42px; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
+.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+.secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
+.danger { background: #a63a34; color: #fff; border: 1px solid #a63a34; }
+.textDanger { color: #922e27; background: transparent; border: 1px solid transparent; }
+button:disabled { opacity: .6; }
+.cards { display: grid; gap: .9rem; }
+.card h3 { font-size: 1.2rem; overflow-wrap: anywhere; }
+.empty { display: grid; gap: .5rem; text-align: center; padding-block: 3rem; }
+.empty p { color: var(--muted); }
+.itemList { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.itemList li { display: flex; align-items: flex-start; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line); padding-bottom: .5rem; }
+.itemList li span { flex-shrink: 0; color: var(--accent); }
+.itemList strong, .itemList small { display: block; overflow-wrap: anywhere; }
+.itemList small { color: var(--muted); line-height: 1.5; }
+.nutrition { display: grid; gap: .75rem; }
+.nutritionBlock h4 { font-size: .9rem; margin: 0 0 .4rem; }
+.nutritionGrid { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 100px), 1fr)); gap: .4rem; }
+.nutritionGrid div { border-radius: 9px; background: var(--canvas); padding: .65rem; min-width: 0; overflow-wrap: anywhere; }
+.nutritionGrid dt { color: var(--muted); font-size: .75rem; }
+.nutritionGrid dd { margin: .25rem 0 0; font-size: .92rem; font-weight: 650; }
+.nutritionGrid small { display: block; margin-top: .25rem; color: var(--muted); font-size: .68rem; font-weight: 400; }
+.error { color: #922e27; font-size: .9rem; line-height: 1.5; }
+.confirm { display: grid; gap: .65rem; }
+.instructions { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .5rem; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
