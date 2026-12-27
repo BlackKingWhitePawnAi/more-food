@@ -1,4 +1,4 @@
-import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Product, ProductDraft, ProductField, ProductFieldSources, Provenance } from './types'
+import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, ProductFieldSources, Provenance } from './types'
 
 export const units: ReadonlyArray<BaseUnit> = ['g', 'ml', 'pcs']
 
@@ -94,7 +94,7 @@ export function validateFieldSources(value: unknown): ProductFieldSources | unde
  * attribution compatible; enforce this boundary for every claimed OFF field. */
 export function hasValidOffFieldProvenance(value: Provenance): boolean {
   const {source,sourceId,sourceUrl,retrievedAt,license}=value
-  if (source !== 'off' || typeof sourceId !== 'string' || !/^\d{8}$|^\d{12,14}$/.test(sourceId) ||
+  if (source !== 'off' || typeof sourceId !== 'string' || !/^(?:\d{8}|\d{12,14})$/.test(sourceId) ||
       sourceUrl !== 'https://world.openfoodfacts.org/product/' + sourceId ||
       typeof retrievedAt !== 'string' ||
       (license !== 'ODbL 1.0 / DbCL 1.0' && license !== 'ODbL-1.0')) return false
@@ -102,6 +102,38 @@ export function hasValidOffFieldProvenance(value: Provenance): boolean {
   if (!Number.isFinite(date.getTime()) || date.toISOString() !== retrievedAt) return false
   try { normalizeGTIN(sourceId); return true }
   catch { return false }
+}
+
+export const OFF_PHOTO_LICENSE = 'CC BY-SA 3.0'
+
+/** Accept only exact OFF product image paths for this validated barcode.
+ * Use a raw URL allowlist rather than a normalizing URL parser: credentials,
+ * ports, query strings, fragments, percent escapes and dot paths are rejected. */
+export function isSafeOffImageUrl(value: unknown, sourceId: string): value is string {
+  if (typeof value !== 'string' || typeof sourceId !== 'string' ||
+      !/^(?:\d{8}|\d{12,14})$/.test(sourceId) || sourceId !== sourceId.trim()) return false
+  const match = /^https:\/\/images\.openfoodfacts\.org\/images\/products\/((?:\d{3}\/){3}\d{4,5}|\d{8})\/(?:front(?:_[a-z]{2})?\.[1-9]\d*\.(?:100|200|400|full)|[1-9]\d*(?:\.(?:100|200|400))?)\.(?:jpg|jpeg|png|webp)$/.exec(value)
+  if (!match || match[0] !== value) return false
+  try { return normalizeGTIN(match[1]!.replaceAll('/', '')) === normalizeGTIN(sourceId) }
+  catch { return false }
+}
+
+/** Photo bytes remain local. OFF images need a distinct image licence and
+ * original product page; a database licence alone does not cover photographs. */
+export function validatePhotoProvenance(photo: Photo): void {
+  assertSource(photo)
+  if (photo.source !== 'off') {
+    if (photo.productSourceUrl !== undefined) throw new CatalogueError('Ссылка OFF на товар допустима только для фото из Open Food Facts.')
+    return
+  }
+  const {sourceId,sourceUrl,productSourceUrl,retrievedAt,license,attribution}=photo
+  const date = typeof retrievedAt === 'string' ? new Date(retrievedAt) : undefined
+  if (typeof sourceId !== 'string' || !isSafeOffImageUrl(sourceUrl,sourceId) ||
+      productSourceUrl !== 'https://world.openfoodfacts.org/product/' + sourceId ||
+      !date || !Number.isFinite(date.getTime()) || date.toISOString() !== retrievedAt ||
+      license !== OFF_PHOTO_LICENSE || typeof attribution !== 'string' || !/open food facts/i.test(attribution)) {
+    throw new CatalogueError('Для фото Open Food Facts нужны корректные исходный GTIN, ссылка на фото и товар, дата, авторство и лицензия CC BY-SA 3.0.')
+  }
 }
 
 function assertFieldSourceSemantics(draft: ProductDraft, fieldSources: ProductFieldSources | undefined): void {

@@ -14,6 +14,7 @@ import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { ingredientOptions } from './ingredientOptions'
 import type { OffDraft } from '../../infrastructure/scanner/off'
+import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
 import { initialProductState, mergeLabel, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
@@ -160,6 +161,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const setLabelOpen=onLabelOpenChange??setLocalLabelOpen
   const [lastLabel,setLastLabel]=useState(initialLabel)
   const [labelPhoto,setLabelPhoto]=useState(initialLabel?.primaryPhoto)
+  const [offPhoto,setOffPhoto]=useState<Photo>()
+  const [pendingLabelPhoto,setPendingLabelPhoto]=useState<File>()
+  const [manualPhotoChosen,setManualPhotoChosen]=useState(false)
   const [photoNote,setPhotoNote]=useState('')
   const [conflicts,setConflicts]=useState<LabelConflict[]>([])
   const [unitChosen,setUnitChosen]=useState(Boolean(initial?.packageQty||initialLabel||initialOffDraft?.packageQty))
@@ -183,10 +187,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   }:{source:lastLabel?'label':'manual'})
 
   // Row-level provenance is historical. Only a valid original GTIN and
-  // fields that still carry OFF values warrant a new confirmation.
+  // fields or a selected image that still originate from OFF warrant a new confirmation.
   let offGtinMismatch=false
   if(hasValidOffFieldProvenance(provenance)&&provenance.sourceId&&values.gtin.trim()&&
-      Object.entries(sources).some(([field,source])=>source==='off'&&(field!=='package'||(mode==='packaged'&&values.qty.trim())))){
+      (offPhoto||Object.entries(sources).some(([field,source])=>source==='off'&&(field!=='package'||(mode==='packaged'&&values.qty.trim()))))){
     try{offGtinMismatch=normalizeGTIN(values.gtin)!==normalizeGTIN(provenance.sourceId)}
     catch{/* Invalid codes are handled by the ordinary product validator. */}
   }
@@ -218,6 +222,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       const form=formRef.current
       const chosen=form?.querySelector<HTMLInputElement>('input[name=photo]')?.files?.[0]
       if(chosen||labelPhoto||initial?.photoId)setPhotoNote('Существующее фото сохранено; новое фото не заменено автоматически. Выберите нужный файл в карточке.')
+      else if(offPhoto){setPendingLabelPhoto(label.primaryPhoto);setPhotoNote('Фото Open Food Facts сохранено. Выберите, нужно ли заменить его фото этикетки.')}
       else {setLabelPhoto(label.primaryPhoto);setPhotoNote('')}
     }
     if(mode==='loose')setPhotoNote(previous=>[previous,'Режим покупки на развес сохранён; фасовка этикетки не применена.'].filter(Boolean).join(' '))
@@ -265,7 +270,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       const photoFile=data.get('photo')
       const manualPhoto=photoFile instanceof File&&photoFile.size>0?photoFile:undefined
       const selectedPhoto=manualPhoto??(!data.has('removeLabelPhoto')?labelPhoto:undefined)
-      const photo:Photo|undefined=selectedPhoto?{id:crypto.randomUUID(),blob:selectedPhoto,mimeType:selectedPhoto.type,source:manualPhoto?'manual':'label'}:undefined
+      const photo:Photo|undefined=selectedPhoto?{id:crypto.randomUUID(),blob:selectedPhoto,mimeType:selectedPhoto.type,source:manualPhoto?'manual':'label'}:offPhoto
       const photoId=photo?.id??(data.has('removePhoto')?undefined:initial?.photoId)
       // Drop provenance for unknown/empty values; a basis is meaningful only with nutrition.
       const fieldSources:ProductFieldSources={...sources}
@@ -321,7 +326,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <label>Штрихкод GTIN (необязательно) <input name="gtin" inputMode="numeric" value={values.gtin}
           aria-describedby={offGtinMismatch?gtinWarningId:undefined} onChange={event=>update('gtin',event.target.value)} /></label>
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
-          <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). Некоторые поля всё ещё взяты из исходной карточки. Сверьте товар с упаковкой. Исторический источник этих данных сохранится.</p>
+          <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). {offPhoto?'Выбранное фото относится к исходной карточке. ':''}Проверьте оставшиеся данные Open Food Facts по упаковке. Исторический источник этих данных сохранится.</p>
           <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" checked={gtinConfirmed}
             aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><span>Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.</span></label>
         </div>}
@@ -332,7 +337,25 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
       </div>
       <label>Состав <textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</label>
-      <label>Фото этикетки (локально, до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      {initialOffDraft&&<OffPhotoImport draft={initialOffDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy}
+        onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote('')}}}/>}
+      {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
+        <p>Фото OFF уже выбрано. Фото этикетки не заменит его без вашего решения.</p>
+        <div className={styles.actions}><Button variant="tonal" disabled={busy} onClick={()=>{
+          setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Выбрано локальное фото этикетки.')
+        }}>Использовать фото этикетки вместо OFF</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote('Сохранён выбор фото Open Food Facts.')}}>Оставить фото OFF</Button></div>
+      </section>}
+      <label>Фото этикетки (локально, до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
+        onChange={event=>{
+          const chosen=Boolean(event.currentTarget.files?.length)
+          setManualPhotoChosen(chosen)
+          if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Локальное фото заменяет выбранное фото Open Food Facts.')}}
+        }}/></label>
+      {manualPhotoChosen&&<Button variant="secondary" disabled={busy} onClick={()=>{
+        const file=formRef.current?.querySelector<HTMLInputElement>('input[name=photo]')
+        if(file)file.value=''
+        setManualPhotoChosen(false);setPhotoNote('')
+      }}>Убрать выбранный локальный файл</Button>}
       {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>Не сохранять выбранное фото этикетки</span></label>}
       {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>Убрать сохранённое фото</span></label>}
       <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
@@ -364,6 +387,10 @@ function ProductThumbnail({photoId,repository}:{photoId?:string;repository:Catal
     return ()=>{target.removeAttribute('src');URL.revokeObjectURL(url)}
   },[photo])
   return <div className={styles.thumbnail}>{photo?<img ref={image} alt="Фото товара"/>:<Icon name="products" size={25}/>}</div>
+}
+function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:CatalogueRepository}) {
+  const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
+  return photo?.source==='off'?<OffPhotoCredit photo={photo}/>:null
 }
 function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product}) {
   return <details className={styles.detail}><summary>КБЖУ и источники</summary>
@@ -478,7 +505,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           const preferred = ingredient?.preferredProductId === item.id
           return <li key={item.id}>
             <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={item.nutrition}/></div>
-            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<NutritionDetails nutrition={item.nutrition} product={item}/></div></div>
+            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/><NutritionDetails nutrition={item.nutrition} product={item}/></div></div>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={()=>setForm({kind:'product',initial:item})}/>

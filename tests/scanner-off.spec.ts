@@ -115,7 +115,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   expect(requests).toHaveLength(1)
   const url=new URL(requests[0]!)
   expect(url.pathname).toBe('/api/v3/product/4006381333931.json')
-  expect(url.searchParams.get('fields')).not.toContain('image')
+  expect(url.searchParams.get('fields')?.split(',').filter(field=>field.includes('image')).sort()).toEqual(['image_front_url','image_url'])
   expect(requests.join()).not.toContain(serial)
   expect(external.every(url=>url.startsWith('https://world.openfoodfacts.org/api/v3/product/'))).toBe(true)
   expect(await counts(page)).toEqual(before)

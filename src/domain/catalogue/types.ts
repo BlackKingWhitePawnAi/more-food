@@ -60,6 +60,9 @@ export interface Photo extends Provenance {
   blob: Blob
   mimeType: string
   attribution?: string
+  /** Inert attribution link to the original OFF product page, separate
+   * from sourceUrl (the actual downloaded image URL). No remote rendering. */
+  productSourceUrl?: string
 }
 
 export type IngredientDraft = Omit<Ingredient, 'nameNormalized' | 'preferredProductId'>

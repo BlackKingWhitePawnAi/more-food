@@ -91,6 +91,32 @@ describe('catalogue IndexedDB', () => {
     await expect(repo.saveIngredient({...ingredientDraft,baseUnit:'ml'})).rejects.toThrow()
     await expect(repo.saveProduct({...draft,photoId:'not-there'})).rejects.toThrow()
   })
+
+  it('saves a local OFF image atomically with attribution, rejects invalid replacement and preserves exact bytes after reopen',async()=>{
+    await repo.saveIngredient(ingredientDraft)
+    const first:Photo={...photo('off-image',42),source:'off',sourceId:'4607047610733',
+      sourceUrl:'https://images.openfoodfacts.org/images/products/460/704/761/0733/front_ru.6.400.png',
+      productSourceUrl:'https://world.openfoodfacts.org/product/4607047610733',
+      retrievedAt:now,license:'CC BY-SA 3.0',attribution:'Open Food Facts contributors'}
+    await repo.saveProduct({...draft,photoId:first.id},first)
+    const dbName=db.name
+    db.close();db=new MoreFoodDatabase(dbName);repo=new CatalogueRepository(db,()=>now)
+    const loaded=await repo.getPhoto(first.id)
+    expect(loaded).toMatchObject({source:'off',sourceId:first.sourceId,sourceUrl:first.sourceUrl,productSourceUrl:first.productSourceUrl,
+      retrievedAt:now,license:first.license,attribution:first.attribution})
+    expect(new Uint8Array(await loaded!.blob.arrayBuffer())).toEqual(Uint8Array.of(42))
+    for(const patch of [{sourceUrl:'https://evil.test/img.png'},{productSourceUrl:undefined},{license:'ODbL-1.0'},{attribution:''}]){
+      const bad={...first,...patch,id:'bad-off-image'}
+      await expect(repo.saveProduct({...draft,photoId:bad.id},bad)).rejects.toThrow()
+      expect(await repo.getPhoto(bad.id)).toBeUndefined()
+      expect((await db.products.get(draft.id))?.photoId).toBe(first.id)
+      expect(await repo.getPhoto(first.id)).toBeDefined()
+    }
+    const own=photo('replacement-local',3)
+    await repo.saveProduct({...draft,photoId:own.id},own)
+    expect(await repo.getPhoto(first.id)).toBeUndefined()
+    expect((await repo.getPhoto(own.id))?.source).toBe('manual')
+  })
   it('atomically stores local photo blobs, replaces them, removes them and deletes them', async () => {
     await repo.saveIngredient(ingredientDraft)
     const first = photo('pic1', 1)

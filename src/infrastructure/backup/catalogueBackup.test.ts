@@ -135,6 +135,41 @@ describe('versioned catalogue backup', () => {
       expect(await exportCatalogueBackup(db,now)).toBe(before)
     }
   })
+
+  it('round-trips local OFF photo attribution and rejects corrupted metadata transactionally',async()=>{
+    const data=fixture()
+    data.photos[0]={...data.photos[0]!,source:'off',sourceId:'4607047610733',
+      sourceUrl:'https://images.openfoodfacts.org/images/products/460/704/761/0733/front_ru.6.400.png',
+      productSourceUrl:'https://world.openfoodfacts.org/product/4607047610733',
+      retrievedAt:now,license:'CC BY-SA 3.0',attribution:'Open Food Facts contributors'}
+    const text=await serializeBackup(catalogueBackupCodec,data,now)
+    const db=database()
+    await restoreCatalogueBackup(db,text)
+    expect(await exportCatalogueBackup(db,now)).toBe(text)
+    const restored=await db.photos.get(photo.id)
+    expect(restored?.productSourceUrl).toBe(data.photos[0]!.productSourceUrl)
+    expect(restored?.sourceUrl).toBe(data.photos[0]!.sourceUrl)
+    expect(new Uint8Array(await restored!.blob.arrayBuffer())).toEqual(new Uint8Array([0,1,200,255]))
+    const mutations:Array<(row:Record<string,unknown>)=>void>=[
+      r=>{delete r.productSourceUrl},r=>{r.sourceId='96385074'},
+      r=>{r.sourceUrl='https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.415.400.jpg'},
+      r=>{r.sourceUrl=String(r.sourceUrl)+'?x=1'},r=>{r.sourceUrl='https://evil.test/img.png'},
+      r=>{r.license='ODbL-1.0'},r=>{r.attribution='Unknown'},r=>{r.retrievedAt='2026-12-27'},
+      r=>{r.source='manual'},
+    ]
+    for(const mutate of mutations){
+      const envelope=JSON.parse(text) as MutableEnvelope
+      mutate(envelope.tables.photos[0]!)
+      await expect(restoreCatalogueBackup(db,JSON.stringify(envelope))).rejects.toThrow(BackupError)
+      expect(await exportCatalogueBackup(db,now)).toBe(text)
+    }
+    const malformed=fixture()
+    malformed.photos[0]={...data.photos[0]!,productSourceUrl:undefined}
+    await expect(serializeBackup(catalogueBackupCodec,malformed,now)).rejects.toThrow(BackupError)
+    // Old local photographs carry no newly fabricated link.
+    await restoreCatalogueBackup(db,await serializeBackup(catalogueBackupCodec,fixture(),now))
+    expect(Object.hasOwn((await db.photos.get(photo.id))!,'productSourceUrl')).toBe(false)
+  })
   it('allows empty tables', async () => {
     const data: CatalogueBackupData = { ingredients: [], products: [], photos: [], catalogueMeta: [] }
     expect(deserializeBackup(catalogueBackupCodec, await serializeBackup(catalogueBackupCodec, data, now))).toEqual(data)

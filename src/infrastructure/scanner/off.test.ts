@@ -16,14 +16,23 @@ function mapped(fields:Record<string,unknown>=base,gtin=canonical){
 }
 const json=(payload:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(payload),{status,headers:{'Content-Type':'application/json',...headers}})
 describe('OFF mapping of bounded, validated draft',()=>{
-  it('keeps Russian fields, exact zero/null and provenance; whitelists no photo',()=>{
+  it('keeps Russian fields, exact zero/null and provenance; rejects unsafe photo pointer',()=>{
     const d=mapped({...base,image_url:'https://example.invalid/pic',url:'https://example.invalid',photoId:'wrong'})
     expect(d).toMatchObject({gtin14:canonical,name:'Товар',brand:'Бренд',composition:'Состав',packageQty:500000,packageUnit:'g',
       nutrition:{basis:'per100g',kcal:0,proteinG:0,fatG:2.5,carbsG:null},
       provenance:{source:'off',sourceId:code,sourceUrl:'https://world.openfoodfacts.org/product/'+code,retrievedAt:timestamp,license:OFF_LICENSE}})
     expect(d.missing).toEqual(['Углеводы'])
     expect(d.ambiguous).toEqual([])
-    expect(d).not.toHaveProperty('image_url');expect(d).not.toHaveProperty('photoId')
+    expect(d).not.toHaveProperty('image_url');expect(d).not.toHaveProperty('imageUrl');expect(d).not.toHaveProperty('photoId')
+  })
+  it('keeps an OFF image URL pointer only when matched to product GTIN, prefers front image',()=>{
+    const code='4607047610733',canonical='04607047610733'
+    const front='https://images.openfoodfacts.org/images/products/460/704/761/0733/front_ru.6.400.jpg'
+    const fallback='https://images.openfoodfacts.org/images/products/460/704/761/0733/1.400.jpg'
+    expect(mapped({code,image_front_url:front,image_url:fallback},canonical).imageUrl).toBe(front)
+    expect(mapped({code,image_front_url:'https://evil.example/'+code+'.jpg',image_url:fallback},canonical).imageUrl).toBe(fallback)
+    expect(mapped({code,image_front_url:front.replace('/0733/','/0734/')},canonical).imageUrl).toBeUndefined()
+    expect(mapped({code,image_front_url:front+'?track=1'},canonical).imageUrl).toBeUndefined()
   })
   it('uses explicit English then main-language fallback, no arbitrary generic name',()=>{
     expect(mapped({...base,product_name_ru:' ',ingredients_text_ru:undefined})).toMatchObject({name:'Product',composition:'Ingredients'})
@@ -95,16 +104,17 @@ describe('OFF mapping of bounded, validated draft',()=>{
 })
 
 describe('OFF request policy and local fallback',()=>{
-  it('requests only fixed HTTPS fields, no cookies, tracking referrer, redirects, images or retries',async()=>{
-    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(json(body()))
+  it('requests only fixed HTTPS metadata fields, no cookies, tracking referrer, redirects, image bytes or retries',async()=>{
+    const imageUrl='https://images.openfoodfacts.org/images/products/400/638/133/3931/front_en.4.400.jpg'
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(json(body({...base,image_url:imageUrl})))
     const lookup=createOffClient({fetcher,now:()=>Date.parse(timestamp)})
-    expect((await lookup(canonical)).status).toBe('found')
+    expect(await lookup(canonical)).toMatchObject({status:'found',draft:{imageUrl}})
     expect(fetcher).toHaveBeenCalledTimes(1)
     const [url,init]=fetcher.mock.calls[0]!
     const parsed=new URL(String(url))
     expect(parsed.origin+parsed.pathname).toBe('https://world.openfoodfacts.org/api/v3/product/'+code+'.json')
     expect(parsed.searchParams.get('fields')).toBe(OFF_FIELDS)
-    expect(OFF_FIELDS).not.toMatch(/image|photo/)
+    expect(OFF_FIELDS.split(',').filter(field=>/image|photo/.test(field))).toEqual(['image_front_url','image_url'])
     expect(init).toMatchObject({method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json','X-User-Agent':OFF_IDENTITY}})
     expect(init?.signal?.aborted).toBe(false)
   })
