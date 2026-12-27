@@ -1,0 +1,22 @@
+import type { ForecastMeal, ForecastStockLot, RecipeSnapshot, StockChange, Weekday } from '../../domain/forecast'
+import type { NutritionTotals } from '../../domain/nutrition'
+
+export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing: NutritionTotals }
+export interface MealPlanRecord extends ForecastMeal { snapshot: PlanSnapshot; slot?: string; actualDate?: string }
+export interface CookedBatchRecord {
+  id: string; mealPlanId: string; recipeId: string; snapshot: PlanSnapshot;
+  producedServings: number; remainingServings: number; cookedDate: string; expiresOn?: string;
+}
+export interface StockLotRecord extends ForecastStockLot { initialQty: number; openedOn?: string }
+export type JournalLine = StockChange
+export interface StockOperationRecord {
+  id: string; kind: 'purchase'|'consume'|'adjust'|'discard'|'reversal'; occurredAt: string;
+  referenceId?: string; idempotencyKey: string; lines: JournalLine[]; note?: string;
+  /** Persisted canonical intent to reject reuse of an idempotency key with different values. */
+  intent: string;
+}
+export interface PlanningSettingsRecord { id: 'planning'; shoppingWeekdays: Weekday[]; horizonDays: number }
+export const PLANNING_SCHEMA = {
+  mealPlans:'id,date,status,recipeId,batchId', cookedBatches:'id,mealPlanId,recipeId,cookedDate',
+  stockLots:'id,productId,expiresOn,state', stockOperations:'id,&idempotencyKey,referenceId,occurredAt,kind', settings:'id',
+} as const

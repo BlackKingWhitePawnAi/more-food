@@ -159,3 +159,10 @@ describe('reviewed shared quantity and shelf-life edge cases',()=>{
     expect(r.purchases).toHaveLength(1);expect(r.warnings).toContainEqual({code:'unknown-shelf-life',date:MON,productId:'x'});
   });
 });
+
+
+it('buys whole packages even when confirmed conversion yields fractional piece equivalents',()=>{
+  const p:ForecastProduct={id:'x',ingredientId:'x',unit:'pcs',purchaseMode:'packaged',packageQty:q(2.5)};
+  const r=planPurchases({...fixture,products:[p],stock:[],meals:[meal(MON,'x',{}, {snapshot:{servings:2,items:[{ingredientId:'x',productId:'x',normalizedQty:q(3),normalizedUnit:'pcs'}]}})]});
+  expect(r.purchases[0]?.packCount).toBe(2);expect(r.days[0]?.remaining.x).toBe(q(2));
+});

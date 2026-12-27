@@ -56,7 +56,7 @@ export default function App() {
         </header>
         <div className={styles.overview}>
           <span className={styles.tag}>Локальная версия</span>
-          <span>Каталог и рецепты</span>
+          <span>Рацион и закупки</span>
         </div>
         <Screen />
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
