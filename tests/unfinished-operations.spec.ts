@@ -30,6 +30,9 @@ test('nested product draft survives switching sections, resumes in order, then s
   await panel.getByRole('button',{name:'Продолжить'}).click()
   await expect(child).toBeVisible()
   expect(await page.locator('dialog[open]').count()).toBe(2)
+  // A second navigation cannot escape the resumed native modal stack.
+  await expect(nav.getByRole('button',{name:'Рацион',exact:true}).click({trial:true,timeout:600})).rejects.toThrow()
+  await expect(child).toBeVisible()
   await expect(child.getByLabel('Название',{exact:true})).toHaveValue('Новый черновик')
   await child.getByRole('button',{name:'Отмена',exact:true}).click()
   await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Товар из черновика')
