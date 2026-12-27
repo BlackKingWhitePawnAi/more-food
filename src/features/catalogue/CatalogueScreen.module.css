@@ -36,7 +36,6 @@
 .deleteDialog > :not(:last-child) { margin-bottom:var(--space-3); }
 .deleteDialog::backdrop { background:rgb(35 49 41 / 52%); }
 @media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.nutrientGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.segmented{width:100%}.segmented > button{font-size:.78rem;padding-inline:5px}}
-.form :is(input,select,textarea)[aria-invalid=true] { border-color:var(--error); }
 
 /* Align controls on their input baselines even when labels take two lines. */
 .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr)); align-items:end; min-inline-size:0; }

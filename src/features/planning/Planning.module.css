@@ -8,7 +8,6 @@
 .screen label{display:grid;gap:4px;min-width:0;font-size:.82rem;font-weight:600;color:var(--on-surface-variant)}
 .screen :is(input,select){font:inherit;font-size:max(16px,.875rem);max-width:100%;min-width:0}
 .screen :is(input:not([type=checkbox]),select){width:100%;padding:9px 10px;border:1px solid var(--outline);border-radius:12px;color:var(--on-surface);background:var(--surface);min-height:48px;box-sizing:border-box;font-weight:400}
-.screen :is(button,input,select):focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .screen fieldset{margin:0;min-width:0;border:1px solid var(--outline-variant);border-radius:12px;padding:8px 10px;display:grid;gap:8px}
 .screen legend{font-size:.82rem;color:var(--on-surface-variant);font-weight:600;padding:0 4px}
 .actions,.composerActions{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:stretch;min-width:0}
