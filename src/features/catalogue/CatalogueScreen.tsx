@@ -479,7 +479,7 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   const [focusSelector,setFocusSelector]=useState<string>()
   function changeLabel(open:boolean){setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
-    initialFocusSelector={props.startWithLabel?'header h2':props.initial?'input[name=name]':'[role=combobox]:not(:disabled)'}
+    initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
     beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
     {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} cancel={close}/></div>}
