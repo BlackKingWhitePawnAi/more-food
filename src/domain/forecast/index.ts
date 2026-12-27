@@ -238,7 +238,7 @@ function initialLots(input: PlanningInput, products: Map<string, ForecastProduct
 }
 function purchaseStep(product: ForecastProduct): Milli | undefined {
   const step = product.purchaseMode === 'packaged' ? product.packageQty : product.purchaseStep ?? (product.unit === 'pcs' ? 1000 : 1);
-  return validQty(step) && step > 0 && (product.unit !== 'pcs' || step % 1000 === 0) ? step : undefined;
+  return validQty(step) && step > 0 && (product.purchaseMode === 'packaged' || product.unit !== 'pcs' || step % 1000 === 0) ? step : undefined;
 }
 function consume(lots: Lot[], needed: Milli, date: LocalDate): Milli {
   let remainder = needed;

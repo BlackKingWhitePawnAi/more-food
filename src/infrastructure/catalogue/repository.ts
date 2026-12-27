@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import { PLANNING_SCHEMA, type MealPlanRecord, type CookedBatchRecord, type PlanningSettingsRecord, type StockLotRecord, type StockOperationRecord } from '../planning/types'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
 import { initializeExpandedCatalogueSeed } from './seed-v2'
@@ -14,6 +15,11 @@ export class MoreFoodDatabase extends Dexie {
   declare catalogueMeta: Table<CatalogueMeta, string>
   declare recipes: Table<RecipeRecord, string>
   declare recipeItems: Table<RecipeItemRecord, string>
+  declare mealPlans: Table<MealPlanRecord, string>
+  declare cookedBatches: Table<CookedBatchRecord, string>
+  declare stockLots: Table<StockLotRecord, string>
+  declare stockOperations: Table<StockOperationRecord, string>
+  declare settings: Table<PlanningSettingsRecord, string>
 
   constructor(name = 'more-food') {
     super(name)
@@ -27,6 +33,7 @@ export class MoreFoodDatabase extends Dexie {
       recipes: 'id,title',
       recipeItems: 'id,recipeId,ingredientId,productId',
     })
+    this.version(3).stores(PLANNING_SCHEMA)
   }
 }
 
@@ -114,7 +121,10 @@ export class CatalogueRepository {
   }
 
   async deleteIngredient(id: string): Promise<void> {
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems], async () => {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches], async () => {
+      if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.ingredientId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
+        throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.')
+      }
       if (await this.db.recipeItems.where('ingredientId').equals(id).count()) {
         throw new CatalogueError('Ингредиент используется в рецепте. Сначала измените или удалите рецепт.')
       }
@@ -125,7 +135,10 @@ export class CatalogueRepository {
     })
   }
   async deleteProduct(id: string): Promise<void> {
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems], async () => {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations], async () => {
+      if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.productId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.productId===id)).count() || await this.db.stockLots.where('productId').equals(id).count() || await this.db.stockOperations.filter(o=>o.lines.some(l=>l.productId===id)).count()) {
+        throw new CatalogueError('Товар используется в календаре, запасах или истории операций.')
+      }
       if (await this.db.recipeItems.where('productId').equals(id).count()) {
         throw new CatalogueError('Товар используется в рецепте. Сначала измените или удалите рецепт.')
       }
