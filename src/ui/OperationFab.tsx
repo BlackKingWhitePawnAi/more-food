@@ -29,7 +29,7 @@ export function OperationFab({onResume,disabled}:{onResume:(section:SectionId,id
   },[expanded])
   if(!items.length)return null
   function guard(){if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return false}return true}
-  return <div ref={host} className={styles.host} style={{"--fab-keyboard":`${offset}px`} as CSSProperties} data-no-swipe>
+  return <div ref={host} data-operation-fab className={styles.host} style={{"--fab-keyboard":`${offset}px`} as CSSProperties} data-no-swipe>
     {expanded&&<section id={panelId} className={styles.panel} aria-label="Незавершённые операции">
       <header><h2>Незавершённые операции</h2><IconButton icon="close" label="Скрыть список операций" onClick={()=>{setExpanded(false);setConfirm(undefined);trigger.current?.focus()}}/></header>
       <ul>{items.map(item=>{
@@ -46,7 +46,7 @@ export function OperationFab({onResume,disabled}:{onResume:(section:SectionId,id
       })}</ul>
       <small>Черновики сохраняются, пока приложение открыто. Перед закрытием или обновлением завершите их.</small>
     </section>}
-    <button ref={trigger} type="button" className={styles.fab} aria-label={`Незавершённые операции: ${items.length}`} aria-expanded={expanded} aria-controls={expanded?panelId:undefined} disabled={disabled} onClick={()=>{setExpanded(!expanded);setConfirm(undefined)}}>
+    <button ref={trigger} data-operation-fab-trigger type="button" className={styles.fab} aria-label={`Незавершённые операции: ${items.length}`} aria-expanded={expanded} aria-controls={expanded?panelId:undefined} disabled={disabled} onClick={()=>{setExpanded(!expanded);setConfirm(undefined)}}>
       <Icon name="operations" size={24}/><strong>{items.length}</strong>
     </button>
   </div>
