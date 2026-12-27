@@ -18,3 +18,10 @@
 .match, .hint { color: var(--muted); line-height: 1.5; font-size: .88rem; overflow-wrap: anywhere; }
 .issues { margin: 0; padding-left: 1.2rem; color: #79500d; line-height: 1.5; font-size: .86rem; }
 .error { color: #922e27; font-size: .9rem; line-height: 1.5; }
+.panel { background:var(--surface-container-low); border-color:var(--outline-variant); border-radius:var(--radius-card); box-shadow:var(--shadow-1); }
+.row { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); }
+.panel :is(input:not([type="checkbox"]),select,textarea) { min-height:var(--target); font-size:16px; }
+.panel .check { min-height:var(--target); align-items:center; }
+.primary,.secondary { min-height:var(--target); border-radius:var(--radius-pill); }
+.error { color:var(--error); }
+.issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:12px; padding:.75rem .75rem .75rem 1.8rem; }

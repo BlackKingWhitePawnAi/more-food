@@ -1,20 +1,39 @@
-.screen { display: grid; gap: 1rem; min-width: 0; }
-.screen :is(h3,p) { margin: 0; }
-.note { max-width: 72ch; font-size: .9rem; }
-.form { border: 1px solid currentColor; border-radius: .75rem; padding: 1rem; display: grid; gap: .75rem; min-width: 0; }
-.screen label { display: grid; gap: .35rem; min-width: 0; font-size: .9rem; }
-.screen :is(input,textarea,select,button) { font: inherit; max-width: 100%; }
-.screen :is(input:not([type=checkbox]),textarea,select) { width: 100%; padding: .6rem; border: 1px solid #9aada2; border-radius: .4rem; color: inherit; background: transparent; box-sizing: border-box; }
-.screen input[type=file] { min-width: 0; }
-.screen button { border: 1px solid #8a9b91; border-radius: .45rem; color: inherit; padding: .45rem .7rem; background: transparent; min-height: 44px; cursor: pointer; }
-.screen button:disabled { opacity: .5; cursor: not-allowed; }
-.screen button[aria-pressed=true] { border-color: #256c3e; background: #d3efdc; color: #174e29; }
-.screen :is(button,input,textarea,select):focus-visible { outline: 2px solid #24844c; outline-offset: 2px; }
-.screen fieldset { display: grid; gap: .5rem; border: 1px solid #aeb8b0; border-radius: .5rem; min-width: 0; padding: .75rem; }
-.grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: .75rem; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.list { display: grid; gap: .5rem; list-style: none; margin: 0; padding: 0; }
-.list li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; border: 1px solid #b1bdb5; border-radius: .75rem; padding: .75rem; min-width: 0; overflow-wrap: anywhere; }
-.list small { opacity: .85; }
-.error { color: #b3261e; }
-.check { display: flex !important; align-items: center; gap: .4rem; }
+.screen { display:grid; gap:var(--space-3); min-width:0; }
+.screen :is(h3,p) { margin:0; }
+.catalogIntro { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); }
+.catalogIntro > div:first-child { flex:1 1 220px; min-width:0; }
+.catalogIntro h2 { font-size:1.35rem; margin-bottom:var(--space-1); }
+.note { max-width:72ch; font-size:.875rem; color:var(--on-surface-variant); line-height:1.5; }
+.form { border:1px solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface-container-low); box-shadow:var(--shadow-1); padding:var(--space-4); display:grid; gap:var(--space-3); min-width:0; }
+.form label { display:grid; gap:var(--space-1); min-width:0; font-size:.875rem; color:var(--on-surface-variant); font-weight:600; }
+.form :is(input:not([type=checkbox]),textarea,select) { width:100%; padding:10px 12px; min-height:var(--target); border:1px solid var(--outline); border-radius:12px; color:var(--on-surface); background:var(--surface); box-sizing:border-box; font-size:16px; }
+.form input[type=file] { min-width:0; }
+.form fieldset { display:grid; gap:var(--space-2); border:1px solid var(--outline-variant); background:var(--surface); border-radius:12px; min-width:0; padding:var(--space-3); margin:0; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:var(--space-3); }
+.actions { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; }
+.segmented { display:flex; gap:4px; padding:4px; border:1px solid var(--outline-variant); border-radius:var(--radius-pill); background:var(--surface-container); width:fit-content; max-width:100%; }
+.segmented > button { flex:1 1 auto; min-width:0; padding-inline:12px; }
+.list { display:grid; gap:var(--space-2); list-style:none; margin:0; padding:0; }
+.list li { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:flex-start; justify-content:space-between; border:1px solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface-container-low); box-shadow:var(--shadow-1); padding:var(--space-3); min-width:0; overflow-wrap:anywhere; }
+.rowIdentity { display:flex; flex:1 1 220px; align-items:flex-start; min-width:0; gap:var(--space-3); }
+.rowText { display:grid; gap:var(--space-1); flex:1; min-width:0; font-size:.94rem; }
+.rowText > p,.rowText small { color:var(--on-surface-variant); font-size:.8rem; }
+.thumbnail { width:44px; height:44px; display:grid; place-items:center; background:var(--primary-container); color:var(--on-primary-container); border-radius:13px; flex:none; overflow:hidden; }
+.thumbnail img { width:100%; height:100%; object-fit:cover; }
+.badges { display:flex; gap:var(--space-1); flex-wrap:wrap; }
+.rowActions { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-1); margin-left:auto; }
+.detail { font-size:.8rem; color:var(--on-surface-variant); min-width:0; }
+.detail summary { cursor:pointer; min-height:var(--target); display:list-item; padding-block:12px; font-weight:600; }
+.detail[open] { padding-bottom:var(--space-2); }
+.nutrientGrid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:6px 0; }
+.nutrientGrid div { padding:6px 4px; background:var(--surface-container); border-radius:8px; min-width:0; }
+.nutrientGrid dt { font-size:.65rem; }
+.nutrientGrid dd { font-weight:650; color:var(--on-surface); margin:.25rem 0 0; overflow-wrap:anywhere; }
+.error { color:var(--error); }
+.check { display:flex !important; align-items:center; gap:var(--space-2); min-height:var(--target); }
+.check input { width:20px;height:20px;accent-color:var(--primary); }
+.deleteDialog { max-width:min(420px,calc(100vw - 32px)); padding:var(--space-6); border:1px solid var(--outline-variant); border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); background:var(--surface); color:var(--on-surface); }
+.deleteDialog > :not(:last-child) { margin-bottom:var(--space-3); }
+.deleteDialog::backdrop { background:rgb(35 49 41 / 52%); }
+@media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.nutrientGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.segmented{width:100%}.segmented > button{font-size:.78rem;padding-inline:5px}}
+.form :is(input,select,textarea)[aria-invalid=true] { border-color:var(--error); }

@@ -16,7 +16,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   const download = await downloadPromise
   const backupPath = await download.path()
   expect(backupPath).toBeTruthy()
-  await expect(dialog.getByRole('status')).toContainText('Резервная копия сформирована')
+  await expect(dialog.getByRole('status').filter({hasText:'Резервная копия сформирована'})).toContainText('Резервная копия сформирована')
   await dialog.getByRole('button', { name: 'Готово' }).click()
   await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
   await page.getByLabel('Название', { exact: true }).fill('После бэкапа')
@@ -33,7 +33,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await dialog.getByRole('checkbox', { name: 'Подтверждаю замену всех локальных данных' }).check()
   await expect(restore).toBeEnabled()
   await restore.click()
-  await expect(dialog.getByRole('status')).toContainText('Резервная копия восстановлена')
+  await expect(dialog.getByRole('status').filter({hasText:'Резервная копия восстановлена'})).toContainText('Резервная копия восстановлена')
   await dialog.getByRole('button', { name: 'Готово' }).click()
   await expect(page.getByText('Сохранённый ингредиент', { exact: true })).toBeVisible()
   await expect(page.getByText('После бэкапа', { exact: true })).not.toBeVisible()

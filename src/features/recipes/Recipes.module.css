@@ -47,3 +47,32 @@ button:disabled { opacity: .6; }
 .productDialog::backdrop { background: rgb(35 49 41 / 52%); }
 .form :is(input,select)[aria-invalid=true] { border-color: #922e27; }
 .savedNotice { padding: .75rem 1rem; border-radius: 10px; background: var(--surface); border: 1px solid var(--accent); color: var(--accent); overflow-wrap: anywhere; }
+/* Material 3 compact recipe cards and editor */
+.screen { gap: var(--space-3); }
+.toolbar { padding: var(--space-3) 0; }
+.form,.card,.empty { border-color: var(--outline-variant); border-radius: var(--radius-card); background: var(--surface-container-low); box-shadow: var(--shadow-1); }
+.card { gap: var(--space-3); padding: var(--space-4); align-content: start; }
+.cardHeader { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
+.recipeEmblem { display:grid; place-items:center; background:var(--primary-container); color:var(--on-primary-container); width:44px; height:44px; border-radius:14px; flex:none; }
+.cardTitle { display:grid; gap:var(--space-2); min-width:0; }
+.badges { display:flex; flex-wrap:wrap; gap:var(--space-1); }
+.card h3 { font-size: 1.15rem; }
+.cards { grid-template-columns: repeat(2,minmax(0,1fr)); align-items:start; gap: var(--space-3); }
+.card .nutritionGrid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+.card .nutritionGrid div { padding: .5rem .35rem; background: var(--surface-container); }
+.card .nutritionGrid dt { font-size:.68rem; }
+.card .nutritionGrid dd { font-size:.85rem; line-height:1.3; }
+.card .nutritionGrid small { font-size:.64rem; }
+.card .itemList { gap: .4rem; }
+.card .itemList li { font-size:.9rem; }
+.form .row { border-color:var(--outline-variant); background:var(--surface); border-radius:var(--radius-card); }
+.form :is(input,select,textarea) { min-height:var(--target); font-size:16px; }
+.primary,.secondary,.danger,.textDanger { min-height:var(--target); border-radius:var(--radius-pill); }
+.error { color:var(--error); }
+.searchBar { display:flex; gap:var(--space-2); align-items:center; flex-wrap:wrap; }
+.searchBar > :first-child { flex:1 1 220px; min-width:0; }
+.productDialog { border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); }
+.confirm h3 { font-size:1.25rem; }
+@media(max-width:900px){.cards{grid-template-columns:1fr}}
+@media(max-width:380px){.card{padding:var(--space-3)}.card .nutritionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.nutritionLegend { margin-top:4px; font-size:.72rem; line-height:1.3; color:var(--on-surface-variant); }

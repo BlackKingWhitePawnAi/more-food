@@ -14,6 +14,9 @@ import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import { ProductForm } from '../catalogue/CatalogueScreen'
+import { Icon } from '../../app/Icon'
+import { Badge, Button, IconButton, Field } from '../../ui/components'
+import { useNotify } from '../../ui/notify'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -52,12 +55,13 @@ function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: str
       {NUTRIENT_KEYS.map(key => {
         const value = totals[key]
         return <div key={key}><dt>{nutrientLabels[key]}</dt><dd>
+          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Ориентировочно: </span><span aria-hidden="true">≈</span></>}
           {value.status === 'unknown' ? 'Неизвестно' : numberFormat.format(value.known)}
           {value.status === 'partial' && <small>Неполные данные</small>}
-          {value.estimated && <small>Ориентировочно</small>}
         </dd></div>
       })}
     </dl>
+    {NUTRIENT_KEYS.some(key=>totals[key].estimated&&totals[key].status!=='unknown')&&<p className={styles.nutritionLegend}>≈ Ориентировочно</p>}
   </section>
 }
 
@@ -213,6 +217,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const [busy, setBusy] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const saving = useRef(false)
+  const notify = useNotify()
   const savedRows = initial?.items ?? []
   const draft: RecipeDraft = {
     id, title, servings: positiveNumber(servings), items: rows,
@@ -253,7 +258,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
     try {
       const saved = await repository.save(draft, options)
       onSaved(saved.title)
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { const message=errorMessage(e);setError(message);notify('Рецепт не сохранён. '+message,'error') }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={styles.form} onSubmit={submit} noValidate aria-busy={busy}>
@@ -278,32 +283,48 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
         {nutrition?.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.hint}>КБЖУ появятся после заполнения допустимых количеств и числа порций.</p>}
       </div>
     </fieldset>
-    {(error || submitted && validationError) && <p role="alert" className={styles.error}>{error ? 'Рецепт не сохранён. ' + error : 'Рецепт не сохранён. ' + validationError}</p>}
+    {(error || submitted && validationError) && <p role={error?undefined:"alert"} className={styles.error}>{error ? 'Рецепт не сохранён. ' + error : 'Рецепт не сохранён. ' + validationError}</p>}
     {busy && <p role="status" className={styles.hint}>Сохранение рецепта…</p>}
-    <div className={styles.actions}><button type="submit" className={styles.primary} disabled={busy}>{busy ? 'Сохранение…' : 'Сохранить рецепт'}</button><button type="button" className={styles.secondary} disabled={busy} onClick={onFinish}>Отмена</button></div>
+    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy ? 'Сохранение…' : 'Сохранить рецепт'}</Button><Button variant="secondary" disabled={busy} onClick={onFinish}>Отмена</Button></div>
   </form>
 }
 
-function RecipeCard({ recipe, ingredients, products, edit, remove }: {
+function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: {
   recipe: StoredRecipe
   ingredients: Ingredient[]
   products: Product[]
   edit: () => void
   remove: () => Promise<void>
+  onDeleted: () => void
 }) {
   const [confirm, setConfirm] = useState(false)
+  const confirmation = useRef<HTMLDialogElement>(null)
+  const trigger = useRef<HTMLButtonElement|null>(null)
+  const notify = useNotify()
+  useEffect(() => {
+    const dialog=confirmation.current
+    if(confirm&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
+  },[confirm])
+  function cancelDelete() {
+    confirmation.current?.close()
+    setConfirm(false)
+    trigger.current?.focus()
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const nutrition = calculateNutrition(recipe)
   async function deleteRecipe() {
     setBusy(true)
     setError('')
-    try { await remove() }
-    catch (e) { setError(errorMessage(e)); setBusy(false) }
+    try { await remove();confirmation.current?.close();onDeleted();notify('Рецепт удалён.') }
+    catch (e) { const message=errorMessage(e);setError(message);notify(message,'error');setBusy(false) }
   }
+  const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>
-    <h3>{recipe.title}</h3>
-    <p className={styles.hint}>Порции: {numberFormat.format(recipe.servings)}</p>
+    <div className={styles.cardHeader}><div className={styles.recipeEmblem}><Icon name="recipes" size={24} /></div><div className={styles.cardTitle}><h3>{recipe.title}</h3><div className={styles.badges}>
+      <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
+      <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
+    </div></div></div>
     <ul className={styles.itemList}>
       {recipe.items.map(item => {
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
@@ -318,11 +339,13 @@ function RecipeCard({ recipe, ingredients, products, edit, remove }: {
     </ul>
     {recipe.instructions && <details><summary>Приготовление</summary><p className={styles.instructions}>{recipe.instructions}</p></details>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
-    {error && <p role="alert" className={styles.error}>{error}</p>}
-    {confirm ? <div className={styles.confirm}><p>Удалить рецепт «{recipe.title}»?</p>
-      <div className={styles.actions}><button type="button" className={styles.danger} disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</button>
-        <button type="button" className={styles.secondary} disabled={busy} onClick={() => setConfirm(false)}>Отмена</button></div></div>
-      : <div className={styles.actions}><button className={styles.secondary} type="button" onClick={edit}>Редактировать рецепт</button><button className={styles.textDanger} type="button" onClick={() => setConfirm(true)}>Удалить рецепт</button></div>}
+    {error && !confirm && <p className={styles.error}>{error}</p>}
+    <div className={styles.actions}><IconButton icon="edit" variant="tonal" label="Редактировать рецепт" onClick={edit}/><IconButton icon="delete" label="Удалить рецепт" onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
+      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён из локальной базы.</p>
+      {error && <p className={styles.error}>{error}</p>}
+      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</Button>
+      <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>Отмена</Button></div></div></dialog>}
   </article>
 }
 
@@ -334,6 +357,9 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
 } = {}) {
   const [form, setForm] = useState<FormState>(null)
   const [notice, setNotice] = useState('')
+  const [query, setQuery] = useState('')
+  const heading=useRef<HTMLHeadingElement>(null)
+  const notify = useNotify()
   const [error, setError] = useState('')
   const ingredients = useLiveQuery(() => catalogueRepository.ingredients(), [catalogueRepository])
   const products = useLiveQuery(() => catalogueRepository.products(), [catalogueRepository])
@@ -343,15 +369,18 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     catalogueRepository.initialize().catch(e => { if (active) setError(errorMessage(e)) })
     return () => { active = false }
   }, [catalogueRepository])
+  const normalizedQuery=query.trim().toLocaleLowerCase('ru').replace(/ё/g,'е')
+  const visible=(saved??[]).filter(recipe=>!normalizedQuery||[recipe.title,...recipe.items.map(item=>ingredients?.find(i=>i.id===item.ingredientId)?.name??'')].some(value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е').includes(normalizedQuery)))
   return <section className={styles.screen} aria-label="Ваши рецепты">
-    <header className={styles.toolbar}><div><h2>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
+    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
       {!form && <div className={styles.actions}>
-        <button type="button" className={styles.secondary} disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'import' })}}>Импорт из текста</button>
-        <button type="button" className={styles.primary} disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'new' })}}>Добавить рецепт</button>
+        <Button variant="secondary" icon="upload" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'import' })}}>Импорт из текста</Button>
+        <Button icon="add" disabled={!ingredients || !products || !saved} onClick={() => {setNotice('');setForm({ kind: 'new' })}}>Добавить рецепт</Button>
       </div>}
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {notice && <p role="status" className={styles.savedNotice}>{notice}</p>}
+    {notice && <p className={styles.savedNotice}>{notice}</p>}
+    {!form && saved && saved.length>0 && <div className={styles.searchBar}><Field label="Поиск рецептов"><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Название или ингредиент"/></Field><Badge>Найдено: {visible.length}</Badge></div>}
     {!ingredients || !products || !saved ? <p role="status">Загрузка рецептов и каталога…</p> : (
       form?.kind === 'import' ? <RecipeImport ingredients={ingredients} products={products}
         onCancel={() => setForm(null)} onAccept={recipe => {
@@ -364,11 +393,11 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
         }} />
       : form ? <RecipeForm key={form.kind === 'edit' ? form.initial.id : form.imported?.id ?? 'new'}
         initial={form.kind === 'edit' ? form.initial : undefined} imported={form.kind === 'new' ? form.imported : undefined}
-        repository={repository} catalogueRepository={catalogueRepository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} onSaved={title => {setForm(null);setNotice('Рецепт «'+title+'» сохранён.')}} />
-      : saved.length ? <div className={styles.cards}>{saved.map(recipe =>
+        repository={repository} catalogueRepository={catalogueRepository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} onSaved={title => {setForm(null);setQuery('');const message='Рецепт «'+title+'» сохранён.';setNotice(message);notify(message)}} />
+      : saved.length ? (visible.length ? <div className={styles.cards}>{visible.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} />)}
-      </div> : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
+          edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} onDeleted={()=>requestAnimationFrame(()=>heading.current?.focus())} />)}
+      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setQuery('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
     )}
   </section>
 }
