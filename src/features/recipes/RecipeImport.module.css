@@ -25,3 +25,14 @@
 .primary,.secondary { min-height:var(--target); border-radius:var(--radius-pill); }
 .error { color:var(--error); }
 .issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:12px; padding:.75rem .75rem .75rem 1.8rem; }
+
+/* Form rows align at the controls, and text naturally wraps at word boundaries. */
+.rowGrid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); align-items:end; min-inline-size:0; }
+.rowGrid > label { align-self:end; }
+.panel label,.raw,.match,.hint,.issues,.error { overflow-wrap:break-word; word-break:normal; }
+.panel :is(input:not([type="checkbox"]),select,textarea) { font-size:max(16px,1rem); max-inline-size:100%; }
+.panel .check { align-items:flex-start; }
+.check input { flex:none; margin-block-start:.15em; }
+.actions { align-items:center; min-inline-size:0; }
+.actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
+@media(max-width:430px){.panel{padding:var(--space-3)}.rowGrid{grid-template-columns:minmax(0,1fr)}}
