@@ -9,4 +9,15 @@ dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width
 .notice.error { background:var(--error-container); color:var(--on-error-container); }
 .icon { display:grid; place-items:center; }
 .dismiss { color:inherit!important; }
-@media(max-width:599px){body > [data-notification-target] .host{inset:auto 16px calc(var(--mobile-nav-clearance) - 12px + env(safe-area-inset-bottom)) 16px;width:auto;}}
+/* Global mobile notices are transient overlays, not a second bottom bar.
+   Keep persistent errors visible without intercepting form controls below
+   the message; its explicit dismiss button remains fully interactive. Modal
+   notices stay in the scrolling dialog flow above. */
+@media(max-width:599px){
+  body > [data-notification-target] .host{
+    inset:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) auto max(16px,env(safe-area-inset-left));
+    width:auto;
+  }
+  body > [data-notification-target] .notice{pointer-events:none;}
+  body > [data-notification-target] .dismiss{pointer-events:auto;}
+}
