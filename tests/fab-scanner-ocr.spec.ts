@@ -68,6 +68,48 @@ test.describe('OCR retained while minimized',()=>{
     expect(await counts(page)).toEqual(baseline)
     expect(urls.every(url=>url.startsWith(new URL(page.url()).origin+'/')||url.startsWith('blob:'))).toBe(true)
   })
+  test('cancel minimized OCR terminates the worker and revokes draft image URL',async({page,context})=>{
+    test.setTimeout(90000)
+    await page.addInitScript(()=>{
+      const urls:string[]=[]
+      Object.defineProperty(window,'revokedOcrUrls',{value:urls})
+      const revoke=URL.revokeObjectURL.bind(URL)
+      URL.revokeObjectURL=url=>{urls.push(url);revoke(url)}
+    })
+    let arrived!:()=>void,release!:()=>void
+    const requested=new Promise<void>(resolve=>arrived=resolve),gate=new Promise<void>(resolve=>release=resolve)
+    await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.abort().catch(()=>{})})
+    await page.goto('./');await navigate(page,'Продукты')
+    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
+    const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})
+    const bytes=Buffer.from(await page.evaluate(()=>{
+      const c=document.createElement('canvas');c.width=900;c.height=300
+      const ctx=c.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,900,300);ctx.fillStyle='black';ctx.font='bold 60px Arial';ctx.fillText('MILK',50,120)
+      return c.toDataURL('image/png').split(',')[1]!
+    }),'base64')
+    const picker=page.waitForEvent('filechooser')
+    await ocr.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
+    await (await picker).setFiles({name:'synthetic-cancel.png',mimeType:'image/png',buffer:bytes})
+    const source=await ocr.getByRole('img',{name:'Фото: Лицевая сторона'}).getAttribute('src')
+    expect(source).toMatch(/^blob:/)
+    const baseline=await counts(page)
+    const workerEvent=page.waitForEvent('worker')
+    await ocr.getByRole('button',{name:'Распознать текст',exact:true}).click()
+    const worker=await workerEvent,closed=worker.waitForEvent('close')
+    await requested
+    await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
+    await navigate(page,'Рацион')
+    await fab(page).click()
+    await panel(page).getByRole('button',{name:'Отменить',exact:true}).click()
+    await panel(page).getByRole('button',{name:'Отменить операцию'}).click()
+    release()
+    await closed
+    await expect.poll(()=>page.evaluate(()=>((window as unknown as {revokedOcrUrls:string[]}).revokedOcrUrls))).toContain(source)
+    await expect(fab(page)).toHaveCount(0)
+    expect(await counts(page)).toEqual(baseline)
+  })
+
 })
 
 test('scanner minimizes without keeping permission, camera or auto-resume; visibility hidden stops the stream',async({page})=>{
