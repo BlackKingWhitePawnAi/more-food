@@ -12,7 +12,8 @@ import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { amountInput, quantityText, unitLabel } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
-type RunAction=(action:()=>Promise<unknown>,message?:string)=>Promise<void>
+type RunAction=(action:()=>Promise<unknown>,message?:string,onFailure?:(message:string)=>boolean|void)=>Promise<void>
+type FailAction=(message:string,scope?:HTMLElement,target?:HTMLElement)=>void
 
 export function UnallocatedIngredients({meal,ingredients,products,busy,onAssign}:{
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];busy:boolean;
@@ -66,9 +67,9 @@ export function UnallocatedIngredients({meal,ingredients,products,busy,onAssign}
   </>
 }
 
-export function CookingStockReceipts({meal,ingredients,products,stock,today,busy,run}:{
+export function CookingStockReceipts({meal,ingredients,products,stock,held,today,busy,run,fail}:{
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];stock:readonly StockLotRecord[];
-  today:string;busy:boolean;run:RunAction
+  held:ReadonlyMap<string,number>;today:string;busy:boolean;run:RunAction;fail:FailAction
 }){
   const [openProduct,setOpenProduct]=useState<string>()
   const [qty,setQty]=useState('')
@@ -91,18 +92,19 @@ export function CookingStockReceipts({meal,ingredients,products,stock,today,busy
     {needs.map(need=>{
       const product=products.find(item=>item.id===need.productId)
       if(!product)return null
-      const atHome=stock.filter(lot=>lot.productId===product.id&&lot.unit===need.unit&&lot.state==='active'&&lot.purchasedOn<=today&&(!lot.expiresOn||lot.expiresOn>=today)).reduce((sum,lot)=>sum+lot.remainingQty,0)
+      const active=stock.filter(lot=>lot.productId===product.id&&lot.unit===need.unit&&lot.state==='active'&&lot.purchasedOn<=today&&(!lot.expiresOn||lot.expiresOn>=today))
+      const atHome=active.reduce((sum,lot)=>sum+lot.remainingQty,0),reserved=active.reduce((sum,lot)=>sum+(held.get(lot.id)??0),0)
       return <div className={styles.panel} key={product.id}>
-        <strong>{product.name}</strong><small>Нужно: {quantityText(need.quantity,need.unit)} · в запасах сегодня: {quantityText(atHome,need.unit)}</small>
+        <strong>{product.name}</strong><small>Нужно: {quantityText(need.quantity,need.unit)} · в запасах сегодня: {quantityText(atHome,need.unit)}{reserved>0?' · свободно: '+quantityText(atHome-reserved,need.unit):''}</small>
         {openProduct===product.id?<form className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
           event.preventDefault()
           if(busy)return
           const invalid=validateRequiredFields(event.currentTarget,{names})
-          if(invalid){void run(async()=>{throw new Error(invalid)});return}
+          if(invalid){fail(invalid);return}
           let quantity:number
           try{quantity=amountInput(qty);if(quantity<=0)throw new Error('Введите фактическое количество больше нуля.')}
-          catch(error){const message=error instanceof Error?error.message:'Проверьте количество.';if(qtyInput.current)markFieldError(event.currentTarget,qtyInput.current,message);void run(async()=>{throw new Error(message)});return}
-          if(expiry&&(!isLocalDate(expiry)||expiry<today)){const message='Срок хранения не может быть раньше даты добавления запаса.';if(expiryInput.current)markFieldError(event.currentTarget,expiryInput.current,message);void run(async()=>{throw new Error(message)});return}
+          catch(error){const message=error instanceof Error?error.message:'Проверьте количество.';fail(message,event.currentTarget,qtyInput.current??undefined);return}
+          if(expiry&&(!isLocalDate(expiry)||expiry<today)){const message='Срок хранения не может быть раньше даты добавления запаса.';fail(message,event.currentTarget,expiryInput.current??undefined);return}
           void run(async()=>{
             await planning.addExistingStock({key,productId:product.id,quantity,unit:need.unit,purchasedOn:today,expiresOn:expiry||undefined})
             setOpenProduct(undefined);setQty('');setExpiry('')

@@ -58,12 +58,18 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await expect(page.getByText(/Нет доступных товаров на выбранную дату/)).toBeVisible()
   await page.getByLabel('Дата',{exact:true}).fill(today)
   const lotTrigger=page.getByRole('button',{name:/^Партия товара/})
+  await page.getByRole('button',{name:'Добавить употребление товара'}).click()
+  await expect(lotTrigger).toHaveAttribute('aria-invalid','true')
+  await expect(lotTrigger).toBeFocused()
+  expect(await snapshots(page)).toEqual(before)
+  await dismiss(page)
   await lotTrigger.click()
   await page.getByRole('combobox',{name:'Поиск: Партия товара',exact:true}).fill('йогурт')
   const option=page.getByRole('option',{name:/Готовый йогурт тест/})
   await expect(option).toContainText('500 г')
   await expect(option).toContainText('годен до')
   await option.click()
+  await expect(lotTrigger).not.toHaveAttribute('aria-invalid','true')
   await expect(page.getByText('Доступно: 500 г',{exact:true})).toBeVisible()
   const qty=page.getByRole('spinbutton',{name:'Количество товара, г',exact:true})
   await qty.fill('501')
@@ -93,6 +99,28 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   expect(after.stockOperations).toHaveLength(2)
   expect(after.stockOperations.find(op=>op.kind==='consume')).toMatchObject({referenceId:planned.mealPlans[0]?.id,lines:[{consumedQty:150000,beforeQty:500000,afterQty:350000}]})
   expect(after.cookedBatches).toHaveLength(0);expect(after.recipes).toEqual(before.recipes)
+  // Two valid reservations become jointly short after an actual correction.
+  // Each individual quantity still fits the 200g lot, so checking only the
+  // raw quantity would incorrectly show no warning.
+  await dismiss(page)
+  if(isMobile)await page.addStyleTag({content:'html{font-size:100%}'})
+  for(const quantity of ['150','200']){
+    await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+    await lotTrigger.click()
+    await page.getByRole('option',{name:/Готовый йогурт тест/}).click()
+    await qty.fill(quantity)
+    await page.getByRole('button',{name:'Добавить употребление товара'}).click()
+    await expect(page.getByRole('button',{name:'Добавить употребление товара'})).toHaveCount(0)
+    await dismiss(page)
+  }
+  await go(page,'Закупки')
+  await page.getByRole('button',{name:'Коррекция остатка'}).click()
+  await page.getByRole('textbox',{name:'Новый остаток',exact:true}).fill('200')
+  await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
+  await expect(page.getByText('Готовый йогурт тест · 200 г',{exact:true})).toBeVisible()
+  await dismiss(page)
+  await go(page,'Рацион')
+  await expect(day.getByText('Запас недоступен или просрочен. Проверьте количество и дату.')).toHaveCount(1)
 })
 
 test('unbound recipe ingredient can create its own product then explicitly enter home stock and cook',async({page,isMobile})=>{
