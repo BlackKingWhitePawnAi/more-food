@@ -1,4 +1,4 @@
-import { chooseIngredient } from './search-select-helper'
+import { chooseIngredient, chooseRecipe } from './search-select-helper'
 import { expect,test } from '@playwright/test'
 
 for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los_Angeles','2024-02-29']]){
@@ -105,7 +105,7 @@ test('monthly nutrition uses actual date once and selected day shows scheduled h
   const selected=page.getByLabel('Выбранная дата')
   const add=async(day:string)=>{
     await selected.fill(day);await page.getByRole('button',{name:'Запланировать приготовление'}).click()
-    await page.getByRole('combobox',{name:'Рецепт',exact:true}).selectOption({label:'Месячный рацион'})
+    await chooseRecipe(page,'Рецепт','Месячный рацион')
     await page.getByLabel('Съесть в этот день').fill('1')
     await page.getByRole('button',{name:'Добавить приготовление'}).click()
     await notice('Приготовление добавлено в календарь.')

@@ -3,7 +3,7 @@ import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { addDays, allocateActualStock, buildDemand, expandRepeat, isLocalDate, planPurchases, type BaseUnit, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
 import { calculateNutrition } from '../../domain/nutrition'
 import { convertQuantity } from '../../domain/quantities'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import { isRecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
 import { catalogue } from '../catalogue/repository'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
@@ -23,6 +23,7 @@ export function forecastProduct(product:Product, ingredient:Ingredient): Forecas
     packageQty:convert(product.packageQty),purchaseStep:convert(product.purchaseStep),shelfLifeDays:product.shelfLifeDays}
 }
 export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingredient[],products:readonly Product[]):PlanSnapshot {
+  if(recipe.category!==undefined&&!isRecipeCategory(recipe.category))throw new Error('Неизвестная категория рецепта.')
   const enriched=recipe.items.map(item=>{
     const ingredient=ingredients.find(x=>x.id===item.ingredientId)
     if(!ingredient) throw new Error('Ингредиент рецепта не найден.')
@@ -40,7 +41,7 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
   const nutrition=calculateNutrition({...recipe,items:enriched});if(!nutrition.ok) throw new Error(nutrition.error.message)
   const items=enriched.map(item=>({ingredientId:item.ingredientId,...(item.productId?{productId:item.productId}:{}),normalizedQty:item.normalizedQty.milli,normalizedUnit:item.normalizedQty.unit}))
 
-  return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing}
+  return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing,...(recipe.category===undefined?{}:{category:recipe.category})}
 }
 /** Conservative, clock-independent reversal eligibility. Never infer ordering from equal or changed timestamps. */
 export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {

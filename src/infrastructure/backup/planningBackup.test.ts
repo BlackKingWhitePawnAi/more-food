@@ -4,7 +4,7 @@ import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import type { MealPlanRecord, PlanSnapshot } from '../planning/types'
 import { calculateNutrition } from '../../domain/nutrition'
 import { PlanningRepository } from '../planning/repository'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 import { normalizeRecipeItem } from '../../domain/recipes'
 import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
 import { planningBackupCodec, exportPlanningBackup, restorePlanningBackup, inspectPlanningBackup } from './planningBackup'
@@ -30,7 +30,7 @@ afterEach(async () => {
   }
 })
 
-async function populate(db: TestDatabase) {
+async function populate(db: TestDatabase,category?:RecipeCategory) {
   const ingredient = validateIngredient({ id: 'i1', name: 'Гречка', aliases: [], baseUnit: 'g', source: 'manual' })
   const product = validateProduct({
     id: 'p1', ingredientId: 'i1', name: 'Крупа', packageUnit: 'g', packageQty: 900_000,
@@ -48,7 +48,7 @@ async function populate(db: TestDatabase) {
     nutritionSources: { ingredient: { basis: 'per100g', kcal: 340, proteinG: null, fatG: null, carbsG: null } },
   })
   if (!item.ok) throw new Error(item.error.message)
-  const recipe: ResolvedRecipe = { id: 'r1', title: 'Гречка', servings: 2, items: [item.value] }
+  const recipe: ResolvedRecipe = { id: 'r1', title: 'Гречка', servings: 2, items: [item.value], ...(category===undefined?{}:{category}) }
   const { items, ...record } = recipe
   await db.recipes.add({ ...record, createdAt: now, updatedAt: now })
   await db.recipeItems.add({ ...items[0]!, recipeId: recipe.id, order: 0 })
@@ -398,5 +398,44 @@ describe('full local-first backup', () => {
     try { await expect(restorePlanningBackup(db, replacement)).rejects.toThrow('forced settings write failure') }
     finally { table.hook('creating').unsubscribe(reject) }
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
+  })
+})
+
+describe('optional recipe category backup',()=>{
+  it('round-trips category on current recipe and different frozen category on actual plan/batch',async()=>{
+    const db=new TestDatabase()
+    await populate(db,'breakfast')
+    await db.recipes.update('r1',{category:'dinner'})
+    const backup=await exportPlanningBackup(db,now)
+    const preview=inspectPlanningBackup(backup)
+    expect(preview.data.recipes[0]?.category).toBe('dinner')
+    expect(preview.data.mealPlans.map(row=>row.snapshot.category)).toEqual(['breakfast','breakfast'])
+    expect(preview.data.cookedBatches[0]?.snapshot.category).toBe('breakfast')
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const {recipes,recipeItems,ingredients,products,photos,catalogueMeta}=preview.data
+    const v2={recipes,recipeItems,ingredients,products,photos,catalogueMeta}
+    const v2text=await serializeBackup(recipeBackupCodec,v2,now)
+    expect(inspectPlanningBackup(v2text).data.recipes[0]?.category).toBe('dinner')
+    for(const mutate of [
+      (x:Envelope)=>{x.tables.recipes![0]!.category='unknown'},
+      (x:Envelope)=>{x.tables.recipes![0]!.category=null},
+      (x:Envelope)=>{(x.tables.mealPlans![0]!.snapshot as TableRow).category=42},
+      (x:Envelope)=>{(x.tables.cookedBatches![0]!.snapshot as TableRow).category='snack'},
+      (x:Envelope)=>{delete (x.tables.mealPlans!.find(row=>row.id==='eat1')!.snapshot as TableRow).category},
+    ]) {
+      const malformed=corrupt(backup,mutate)
+      expect(()=>inspectPlanningBackup(malformed)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,malformed)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(db,now)).toBe(backup)
+    }
+  })
+  it('legacy recipe and snapshot data stay uncategorized without invented properties',async()=>{
+    const {backup}=await example()
+    const old=inspectPlanningBackup(backup).data
+    expect(old.recipes.every(row=>!Object.hasOwn(row,'category'))).toBe(true)
+    expect(old.mealPlans.every(row=>!Object.hasOwn(row.snapshot,'category'))).toBe(true)
+    expect(old.cookedBatches.every(row=>!Object.hasOwn(row.snapshot,'category'))).toBe(true)
   })
 })

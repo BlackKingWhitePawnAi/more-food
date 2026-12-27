@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it} from 'vitest'
 import {CatalogueRepository,MoreFoodDatabase} from '../catalogue/repository'
 import {PlanningRepository,frozenSnapshot,forecastProduct} from './repository'
 import {RecipeRepository} from '../recipes/repository'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 const MON='2026-12-28',TUE='2026-12-29',FRI='2027-01-01',THU='2026-12-31',SAT='2027-01-02',SUN='2027-01-03'
 const q=(n:number)=>n*1000
 let db:MoreFoodDatabase, cat:CatalogueRepository, repo:PlanningRepository
@@ -110,10 +110,10 @@ describe('safe journal reversals, never deleting history',()=>{
 });
 
 describe('generic ingredients and explicit later SKU allocation',()=>{
-  const genericRecipe=async()=>{
+  const genericRecipe=async(category?:RecipeCategory)=>{
     await cat.setPreferredProduct('i',undefined)
     await cat.saveIngredient({id:'grain',name:'Крупа',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:100,proteinG:4,fatG:2,carbsG:20}})
-    return new RecipeRepository(db).save({id:'generic',title:'Крупа и курица',servings:2,items:[
+    return new RecipeRepository(db).save({id:'generic',title:'Крупа и курица',servings:2,category,items:[
       {id:'g1',ingredientId:'grain',inputAmount:100,inputUnit:'g'},
       {id:'g2',ingredientId:'grain',inputAmount:50,inputUnit:'g'},
       {id:'i1',ingredientId:'i',inputAmount:100,inputUnit:'g'},
@@ -130,9 +130,12 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect(await repo.operations()).toEqual([]);expect((await repo.mealsTable.get('solo'))?.status).toBe('planned')
   })
   it('binding is partial, preserves frozen nutrition, propagates dependents incl skipped, keeps copies independent and actual stock atomic',async()=>{
-    const recipe=await genericRecipe()
+    const recipe=await genericRecipe('lunch')
     const rows=await repo.scheduleCooking({id:'generic',recipe,date:MON,cookServings:4,eatServings:1,repeat:{end:TUE,days:[1,2]}})
     const source=rows[0]!,other=rows[1]!
+    expect(rows.map(row=>row.snapshot.category)).toEqual(['lunch','lunch'])
+    await new RecipeRepository(db).save({...recipe,category:'dinner'})
+    expect((await new RecipeRepository(db).get(recipe.id))?.category).toBe('dinner')
     await repo.scheduleEating({id:'planned-dep',batchId:source.id,date:TUE,servings:1})
     await repo.scheduleEating({id:'skipped-dep',batchId:source.id,date:TUE,servings:1});await repo.skipMeal('skipped-dep')
     await repo.copyMeal({sourceId:source.id,id:'copy',date:THU})
@@ -146,6 +149,7 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     let updated=(await repo.mealsTable.get(source.id))!
     expect(updated.snapshot.items.map(i=>i.productId)).toEqual(['grainSKU','grainSKU',undefined,'p'])
     expect(updated.snapshot.perServing).toEqual(nutrition)
+    expect(updated.snapshot.category).toBe('lunch')
     expect((await repo.mealsTable.get('planned-dep'))?.snapshot).toEqual(updated.snapshot)
     expect((await repo.mealsTable.get('skipped-dep'))?.snapshot).toEqual(updated.snapshot)
     expect((await repo.mealsTable.get(other.id))?.snapshot).toEqual(other.snapshot)
@@ -171,6 +175,7 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)
     await expect(repo.assignProduct({mealId:source.id,ingredientId:'grain',productId:'grainSKU'})).rejects.toThrow(/запланированное/)
     expect((await repo.batchesTable.get(source.id))?.snapshot.perServing).toEqual(nutrition)
+    expect((await repo.batchesTable.get(source.id))?.snapshot.category).toBe('lunch')
   })
   it('rejects invalid normalized unit and explicit/invalid preferred SKU without writes',async()=>{
     const recipe=await genericRecipe(),[m]=await repo.scheduleCooking({id:'bad',recipe,date:MON,cookServings:2,eatServings:2})

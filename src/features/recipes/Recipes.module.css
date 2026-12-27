@@ -137,3 +137,10 @@ button:disabled { opacity: .6; }
 
 /* Card boundaries are now elevation, not outlines. Form controls keep borders. */
 .form,.card,.empty,.form .row { border:0; box-shadow:var(--shadow-1); }
+
+/* Optional categories are compact labeled choices, never icon-only controls. */
+.categoryField { display:grid; gap:var(--space-2); }
+.categoryField legend { font-size:.875rem; font-weight:650; color:var(--on-surface-variant); max-inline-size:100%; overflow-wrap:anywhere; }
+.categoryChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr)); gap:var(--space-1); min-inline-size:0; }
+.categoryChoices > button { min-inline-size:0; min-block-size:var(--target); padding-inline:8px; overflow-wrap:anywhere; text-align:center; white-space:normal; }
+.searchBar > :first-child { width:auto; align-self:stretch; }

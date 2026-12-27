@@ -1,5 +1,5 @@
 import { expect,test } from '@playwright/test'
-import { chooseIngredient } from './search-select-helper'
+import { chooseIngredient, chooseRecipe } from './search-select-helper'
 
 test('generic ingredient plan and nutrition work before explicit later stock allocation',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:393,height:820})
@@ -24,7 +24,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(page.getByRole('heading',{name:'План без SKU'})).toBeVisible()
   await dismissAll()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление'}).click()
-  await page.getByRole('combobox',{name:'Рецепт',exact:true}).selectOption({label:'План без SKU'})
+  await chooseRecipe(page,'Рецепт','План без SKU')
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await notice('Приготовление добавлено в календарь.')
   const unresolved=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})

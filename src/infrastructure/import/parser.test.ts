@@ -81,6 +81,7 @@ describe('explicit review boundary', () => {
     const accepted = reviewImportedDraft(parsed, {
       ...review, rows: [{ ...row, confirmPackageSizeCorrection: true }],
     }, CORPUS_CATALOG)
+    expect(accepted.ok && Object.hasOwn(accepted.value, 'category')).toBe(false)
     expect(accepted).toMatchObject({
       ok: true, value: { items: [{ normalizedQty: { milli: 400_000, unit: 'g' }, packageBasis: { productId: 'buckwheat800', quantity: { milli: 800_000, unit: 'g' } } }] },
     })

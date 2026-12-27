@@ -6,7 +6,7 @@ import { SearchSelect } from '../../ui/SearchSelect'
 import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionResult, type NutritionTotals } from '../../domain/nutrition'
 import { normalizeQuantity, type InputUnit, type Quantity } from '../../domain/quantities'
-import type { RecipeDraft, RecipeItemDraft, ResolvedRecipeItem } from '../../domain/recipes'
+import { RECIPE_CATEGORIES, recipeCategoryLabels, type RecipeCategory, type RecipeDraft, type RecipeItemDraft, type ResolvedRecipeItem } from '../../domain/recipes'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import { recipes, type RecipeRepository } from '../../infrastructure/recipes/repository'
 import { isPackageUnit, previewCatalogueItem, resolveCatalogueRecipe } from '../../infrastructure/recipes/resolve'
@@ -15,8 +15,8 @@ import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import { ProductForm } from '../catalogue/CatalogueScreen'
-import { Icon } from '../../app/Icon'
-import { Badge, Button, IconButton, Field } from '../../ui/components'
+import { Icon, recipeCategoryIcons } from '../../app/Icon'
+import { Badge, Button, Chip, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 
 const units: Record<InputUnit, string> = {
@@ -202,6 +202,7 @@ interface RecipeFormProps {
 function RecipeForm({ initial, imported, ingredients, products, repository, catalogueRepository, onFinish, onSaved }: RecipeFormProps) {
   const [id] = useState(() => initial?.id ?? imported?.id ?? crypto.randomUUID())
   const [title, setTitle] = useState(initial?.title ?? imported?.title ?? '')
+  const [category,setCategory]=useState<RecipeCategory|undefined>(initial?.category ?? imported?.category)
   const [servings, setServings] = useState(String(initial?.servings ?? imported?.servings ?? 1))
   const [instructions, setInstructions] = useState(initial?.instructions ?? imported?.instructions ?? '')
   const [cookedYield, setCookedYield] = useState(initial?.cookedYield ? String(initial.cookedYield.milli / 1000) : '')
@@ -215,6 +216,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const savedRows = initial?.items ?? []
   const draft: RecipeDraft = {
     id, title, servings: positiveNumber(servings), items: rows,
+    ...(category ? {category} : {}),
     ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
     ...(cookedYield.trim() ? { cookedYieldG: positiveNumber(cookedYield) } : {}),
   }
@@ -265,6 +267,14 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
         <label>Порции<input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required />{submitted&&servingsError&&<span className={styles.error} id="recipe-servings-error">{servingsError}</span>}</label>
         <label>Масса готового блюда, г (необязательно)<input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span className={styles.error} id="recipe-yield-error">{yieldError}</span>}</label>
       </div>
+      <fieldset className={styles.categoryField}>
+        <legend>Категория (необязательно)</legend>
+        <div className={styles.categoryChoices}>
+          <Chip selected={!category} onClick={()=>setCategory(undefined)}>Без категории</Chip>
+          {RECIPE_CATEGORIES.map(option=><Chip key={option} selected={category===option} icon={recipeCategoryIcons[option]}
+            onClick={()=>setCategory(previous=>previous===option?undefined:option)}>{recipeCategoryLabels[option]}</Chip>)}
+        </div>
+      </fieldset>
       {rows.map((row, index) => <RecipeRow key={row.id} row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
         refresh={refreshIds.includes(row.id)} submitted={submitted}
         refreshPackage={() => setRefreshIds(ids => [...new Set([...ids, row.id])])}
@@ -316,7 +326,8 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
   }
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>
-    <div className={styles.cardHeader}><div className={styles.recipeEmblem}><Icon name="recipes" size={24} /></div><div className={styles.cardTitle}><h3>{recipe.title}</h3><div className={styles.badges}>
+    <div className={styles.cardHeader}><div className={styles.recipeEmblem}><Icon name={recipe.category ? recipeCategoryIcons[recipe.category] : "recipes"} size={24} /></div><div className={styles.cardTitle}><h3>{recipe.title}</h3><div className={styles.badges}>
+      {recipe.category&&<Badge>{recipeCategoryLabels[recipe.category]}</Badge>}
       <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
     </div></div></div>
@@ -352,7 +363,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
 } = {}) {
   const [form, setForm] = useState<FormState>(null)
   const [notice, setNotice] = useState('')
-  const [query, setQuery] = useState('')
+  const [selectedId,setSelectedId]=useState('')
   const heading=useRef<HTMLHeadingElement>(null)
   const notify = useNotify()
   const [error, setError] = useState('')
@@ -364,8 +375,19 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     catalogueRepository.initialize().catch(e => { if (active) setError(errorMessage(e)) })
     return () => { active = false }
   }, [catalogueRepository])
-  const normalizedQuery=query.trim().toLocaleLowerCase('ru').replace(/ё/g,'е')
-  const visible=(saved??[]).filter(recipe=>!normalizedQuery||[recipe.title,...recipe.items.map(item=>ingredients?.find(i=>i.id===item.ingredientId)?.name??'')].some(value=>value.toLocaleLowerCase('ru').replace(/ё/g,'е').includes(normalizedQuery)))
+  // A search is a local lookup; only an explicit option chooses a card.
+  // If a selected recipe is deleted or disappears on a restore, show all.
+  if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId))setSelectedId('')
+  const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
+  const visible=(saved??[]).filter(recipe=>!activeId||recipe.id===activeId)
+  const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
+  const recipeOptions=[{value:'',label:'Все рецепты'},...(saved??[]).map(recipe=>({
+    value:recipe.id,label:recipe.title,
+    keywords:recipe.items.flatMap(item=>{
+      const ingredient=byIngredient.get(item.ingredientId)
+      return ingredient?[ingredient.name,...ingredient.aliases]:[]
+    }).concat(recipe.category?[recipeCategoryLabels[recipe.category]]:[])
+  }))]
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2><p className={styles.hint}>Состав, порции и расчёт КБЖУ сохраняются в этом браузере.</p></div>
       {!form && <div className={styles.toolbarActions}>
@@ -375,7 +397,10 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
-    {!form && saved && saved.length>0 && <div className={styles.searchBar}><Field label="Поиск рецептов"><input type="search" value={query} onChange={event=>setQuery(event.target.value)} placeholder="Название или ингредиент"/></Field><Badge>Найдено: {visible.length}</Badge></div>}
+    {!form && saved && saved.length>0 && <div className={styles.searchBar}>
+      <SearchSelect label="Поиск рецептов" value={activeId} onChange={setSelectedId} options={recipeOptions} placeholder="Все рецепты"/>
+      <Badge>Найдено: {visible.length}</Badge>
+    </div>}
     {!ingredients || !products || !saved ? <p role="status">Загрузка рецептов и каталога…</p> : (
       form?.kind === 'import' ? <RecipeImport ingredients={ingredients} products={products}
         onCancel={() => setForm(null)} onAccept={recipe => {
@@ -383,16 +408,17 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
           // rows get globally unique IDs to avoid conflicts with another import.
           setForm({ kind: 'new', imported: {
             id: recipe.id, title: recipe.title, servings: recipe.servings, instructions: recipe.instructions,
+            ...(recipe.category ? {category:recipe.category} : {}),
             items: recipe.items.map(item => ({ ...itemDraft(item), id: crypto.randomUUID() })),
           } })
         }} />
       : form ? <RecipeForm key={form.kind === 'edit' ? form.initial.id : form.imported?.id ?? 'new'}
         initial={form.kind === 'edit' ? form.initial : undefined} imported={form.kind === 'new' ? form.imported : undefined}
-        repository={repository} catalogueRepository={catalogueRepository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} onSaved={title => {setForm(null);setQuery('');const message='Рецепт «'+title+'» сохранён.';setNotice(message);notify(message)}} />
+        repository={repository} catalogueRepository={catalogueRepository} ingredients={ingredients} products={products} onFinish={() => setForm(null)} onSaved={title => {setForm(null);setSelectedId('');const message='Рецепт «'+title+'» сохранён.';setNotice(message);notify(message)}} />
       : saved.length ? (visible.length ? <div className={styles.cards}>{visible.map(recipe =>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} onDeleted={()=>requestAnimationFrame(()=>heading.current?.focus())} />)}
-      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setQuery('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
+          edit={() => {setNotice('');setForm({ kind: 'edit', initial: recipe })}} remove={() => repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}} />)}
+      </div> : <div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>) : <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте своё первое блюдо с ингредиентами из локального каталога.</p></div>
     )}
   </section>
 }

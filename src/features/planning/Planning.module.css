@@ -105,3 +105,5 @@
 .calendarDate:hover{background:var(--surface-container-low)}
 .calendarDate[aria-current="date"]{border:2px solid var(--primary)}
 .calendarDate[aria-pressed="true"]{background:var(--primary-container);border-color:var(--primary);box-shadow:inset 0 0 0 1px var(--primary)}
+
+.categoryRow{display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}

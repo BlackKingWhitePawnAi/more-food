@@ -1,6 +1,7 @@
 import type { MoreFoodDatabase } from '../catalogue/repository'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
 import { normalizeQuantity, type ConversionFactors, type InputUnit, type PackageBasis, type Quantity } from '../../domain/quantities'
+import { isRecipeCategory, type RecipeCategory } from '../../domain/recipes'
 import type { NutritionSources } from '../../domain/nutrition'
 import { type CatalogueBackupData, catalogueBackupCodec, decodeNutrition } from './catalogueBackup'
 import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
@@ -69,16 +70,23 @@ export function readCookedYield(input: unknown, path: string): Quantity {
   return quantity
 }
 
+export function readRecipeCategory(value: unknown, path: string): { category?: RecipeCategory } {
+  if (value === undefined) return {}
+  if (!isRecipeCategory(value)) throw new BackupError(path + ': неизвестная категория рецепта.')
+  return { category: value }
+}
+
 function recipeRow(input: unknown, index: number): RecipeRecord {
   const path = 'recipes[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'title', 'servings', 'instructions', 'cookedYield', 'createdAt', 'updatedAt'], path)
+  exactKeys(row, ['id', 'title', 'servings', 'instructions', 'cookedYield', 'category', 'createdAt', 'updatedAt'], path)
   const title = stringField(row.title, path + '.title', true)
   if (title !== title.trim()) throw new BackupError(path + ': лишние пробелы в названии.')
   return {
     id: stringField(row.id, path + '.id', true), title, servings: readPositive(row.servings, path + '.servings'),
     ...optionalString(row, 'instructions', path),
     ...(row.cookedYield === undefined ? {} : { cookedYield: readCookedYield(row.cookedYield, path + '.cookedYield') }),
+    ...readRecipeCategory(row.category, path + '.category'),
     createdAt: isoTimestamp(row.createdAt, path + '.createdAt'), updatedAt: isoTimestamp(row.updatedAt, path + '.updatedAt'),
   }
 }

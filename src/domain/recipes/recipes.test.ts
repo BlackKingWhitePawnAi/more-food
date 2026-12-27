@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeRecipeItem, resolveRecipe, scaleRecipe, type RecipeDraft, type RecipeItemContext } from './index'
+import { normalizeRecipeItem, resolveRecipe, scaleRecipe, RECIPE_CATEGORIES, type RecipeCategory, type RecipeDraft, type RecipeItemContext } from './index'
 
 describe('recipe snapshots', () => {
   it('preserves the original 400 g when a selected 800 g package changes to 900 g', () => {
@@ -80,5 +80,27 @@ describe('recipe snapshots', () => {
     expect(resolveRecipe(draft, contexts)).toMatchObject({ ok: false, error: { code: 'INVALID_SERVINGS' } })
     expect(resolveRecipe({ ...draft, servings: 1, items: [draft.items[0]!, draft.items[0]!] }, contexts))
       .toMatchObject({ ok: false, error: { code: 'INVALID_RECIPE' } })
+  })
+})
+
+describe('optional recipe category', () => {
+  const draft: RecipeDraft = { id:'r', title:'Блюдо', servings:1, items:[{id:'i', ingredientId:'food',inputUnit:'g',inputAmount:100}] }
+  const contexts = new Map<string,RecipeItemContext>([['i',{ingredientId:'food',baseUnit:'g'}]])
+  it.each(RECIPE_CATEGORIES)('resolves and scales %s without changing quantities', category=>{
+    const result=resolveRecipe({...draft,category},contexts)
+    if(!result.ok)throw new Error(result.error.message)
+    expect(result.value.category).toBe(category)
+    expect(scaleRecipe(result.value,2)).toMatchObject({ok:true,value:{category,items:[{normalizedQty:{milli:200_000,unit:'g'}}]}})
+  })
+  it('omits absent category even when explicitly undefined',()=>{
+    const result=resolveRecipe({...draft,category:undefined},contexts)
+    if(!result.ok)throw new Error(result.error.message)
+    expect(Object.hasOwn(result.value,'category')).toBe(false)
+    const scaled=scaleRecipe(result.value,2)
+    if(!scaled.ok)throw new Error(scaled.error.message)
+    expect(Object.hasOwn(scaled.value,'category')).toBe(false)
+  })
+  it.each([null,'','Breakfast','supper',42,NaN,{}])('rejects invalid category %s', category=>{
+    expect(resolveRecipe({...draft,category:category as RecipeCategory},contexts)).toMatchObject({ok:false,error:{code:'INVALID_RECIPE'}})
   })
 })

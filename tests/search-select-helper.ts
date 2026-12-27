@@ -17,3 +17,8 @@ export async function chooseIngredient(scope:Scope,label:string,option:string,qu
   if(query) await search.fill(query)
   await scope.getByRole('option',{name:option,exact:true}).click()
 }
+
+// Same controlled selector interaction for planner recipes.
+export const recipeTrigger=ingredientTrigger
+export const openRecipe=openIngredient
+export const chooseRecipe=chooseIngredient
