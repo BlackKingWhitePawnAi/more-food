@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canConvertUnit, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct } from './validation'
+import { canConvertUnit, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct, validateFieldSources } from './validation'
 import { searchIngredients, searchProducts } from './search'
 import type { ProductDraft } from './types'
 import { starterIngredients } from '../../infrastructure/catalogue/seed'
@@ -49,6 +49,28 @@ describe('catalogue pure domain', () => {
     expect(canConvertUnit('ml','g',withDensity)).toBe(true)
     expect(canConvertUnit('pcs','ml',withDensity)).toBe(false)
     expect(canConvertUnit('pcs','ml',{...withDensity,pieceWeightG:50})).toBe(true)
+  })
+
+  it('validates and clones optional field provenance without inventing legacy sources', () => {
+    const origins = { name:'off', brand:'manual', package:'label', composition:'off', basis:'label', kcal:'manual', proteinG:'off', fatG:'label', carbsG:'off' } as const
+    const result = validateProduct({...productDraft, fieldSources:origins},ingredient,now)
+    expect(result.fieldSources).toEqual(origins)
+    expect(result.fieldSources).not.toBe(origins)
+    expect(Object.hasOwn(validateProduct(productDraft,ingredient,now),'fieldSources')).toBe(false)
+    expect(validateFieldSources({})).toEqual({})
+    expect(validateFieldSources(Object.assign(Object.create(null),{name:'label'}))).toEqual({name:'label'})
+  })
+  it('rejects malformed origins, inherited properties, symbols and accessors without executing them', () => {
+    let executed = false
+    const accessor = Object.defineProperty({}, 'name', {enumerable:true,get(){executed=true;return 'manual'}})
+    const invalid = [null, [], 'manual', {name:'seed'}, {name:undefined}, {brand:null}, {bogus:'off'},
+      JSON.parse('{"__proto__":"off"}'), {constructor:'label'}, Object.create({name:'off'}),
+      {[Symbol('name')]:'off'}, Object.defineProperty({},'name',{value:'off',enumerable:false}), accessor]
+    for (const value of invalid) {
+      expect(()=>validateFieldSources(value)).toThrow()
+      expect(()=>validateProduct({...productDraft,fieldSources:value} as ProductDraft,ingredient,now)).toThrow()
+    }
+    expect(executed).toBe(false)
   })
   it('validates loose and packaged invariant and nullable nutrition', () => {
     const noQuantity = {...productDraft}

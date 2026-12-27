@@ -1,4 +1,4 @@
-import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Product, ProductDraft, Provenance } from './types'
+import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Product, ProductDraft, ProductField, ProductFieldSources, Provenance } from './types'
 
 export const units: ReadonlyArray<BaseUnit> = ['g', 'ml', 'pcs']
 
@@ -64,6 +64,31 @@ function assertSource(value: Provenance): void {
     throw new CatalogueError('Для импортированного товара требуется источник, дата и лицензия.')
   }
 }
+const productFields: readonly ProductField[] = ['name', 'brand', 'package', 'composition', 'basis', 'kcal', 'proteinG', 'fatG', 'carbsG']
+
+/** Clone a plain, own-data-property map: do not trust imported keys,
+ * custom prototypes, accessors, symbols or arbitrary source strings. */
+export function validateFieldSources(value: unknown): ProductFieldSources | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== 'object' || value === null || Array.isArray(value) ||
+      (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
+    throw new CatalogueError('Источники полей товара должны быть объектом.')
+  }
+  const result: ProductFieldSources = {}
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== 'string' || !productFields.includes(key as ProductField)) {
+      throw new CatalogueError('Неизвестное поле источника товара.')
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(value, key)
+    const source: unknown = descriptor && 'value' in descriptor && descriptor.enumerable ? descriptor.value : undefined
+    if (source !== 'off' && source !== 'label' && source !== 'manual') {
+      throw new CatalogueError('Неизвестный источник поля товара.')
+    }
+    result[key as ProductField] = source
+  }
+  return result
+}
+
 function assertNutrition(value: Nutrition | undefined): void {
   if (!value) return
   if (value.basis !== 'per100g' && value.basis !== 'per100ml') {
@@ -96,7 +121,8 @@ export function validateIngredient(draft: IngredientDraft): Ingredient {
 }
 
 export function validateProduct(draft: ProductDraft, ingredient: Ingredient, updatedAt: string): Product {
-  const { gtin, ...rest } = draft
+  const { gtin, fieldSources: inputFieldSources, ...rest } = draft
+  const fieldSources = validateFieldSources(inputFieldSources)
   const name = assertName(draft.name, 'Товар')
   if (!draft.id.trim() || draft.ingredientId !== ingredient.id || !units.includes(draft.packageUnit)) {
     throw new CatalogueError('Товар должен быть связан с существующим ингредиентом.')
@@ -130,6 +156,7 @@ export function validateProduct(draft: ProductDraft, ingredient: Ingredient, upd
   assertNutrition(draft.nutrition)
   return {
     ...rest, name, updatedAt,
+    ...(fieldSources === undefined ? {} : { fieldSources }),
     ...(gtin && gtin.trim() ? { gtin14: normalizeGTIN(gtin) } : {}),
   }
 }
