@@ -9,6 +9,7 @@ import { Products } from '../features/products/Products'
 import { BackupSettings } from '../features/settings/BackupSettings'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
+import { usePwa } from '../infrastructure/pwa/usePwa'
 
 const screens = {
   'meal-plan': MealPlan,
@@ -18,6 +19,7 @@ const screens = {
 } satisfies Record<SectionId, () => React.JSX.Element>
 
 export default function App() {
+  const pwa = usePwa()
   const [activeSection, setActiveSection] = useState<SectionId>(defaultSection)
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const [revision, setRevision] = useState(0)
@@ -68,8 +70,9 @@ export default function App() {
         </header>
         <div className={styles.overview}>
           <span className={styles.tag}>Локальная версия</span>
-          <span>Рацион и закупки</span>
+          <span data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</span>
         </div>
+        {pwa.state==='waiting' && <p aria-live="polite">Доступно обновление. Сохраните незавершённые формы, закройте все окна и вкладки More Food, затем откройте приложение снова. Автоматической перезагрузки нет.</p>}
         {database.ready ? <Screen key={revision} /> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
@@ -82,6 +85,14 @@ export default function App() {
           </form>
         </header>
         <p>Приложение хранит данные в этом браузере без аккаунта. Дни закупок настраиваются в разделе «Закупки».</p>
+        <section aria-label="Установка и офлайн-доступ">
+          <h3>Установка приложения</h3>
+          {pwa.installed ? <p>More Food открыт как установленное приложение.</p> : <>
+            {pwa.canInstall && <button type="button" className={styles.closeButton} onClick={() => void pwa.install()}>Установить More Food</button>}
+            <p>Android: в меню Chrome выберите «Установить приложение» или «Добавить на главный экран». iPhone: Safari → Поделиться → На экран «Домой».</p>
+          </>}
+          <p>После статуса «Офлайн-доступ готов» каталог, рецепты, рацион, закупки и резервные копии работают без сети. Модели OCR и сканер загружаются при первом использовании и могут требовать сеть после обновления или очистки кеша. Браузер может удалить локальные данные; регулярно делайте резервную копию.</p>
+        </section>
         <p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></p>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
         <form method="dialog"><button className={styles.closeButton}>Готово</button></form>

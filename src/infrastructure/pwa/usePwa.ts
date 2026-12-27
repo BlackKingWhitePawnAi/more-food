@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+
+interface InstallPrompt extends Event {
+  prompt(): Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
+export type PwaState = 'checking' | 'ready' | 'unsupported' | 'unavailable' | 'waiting'
+export function usePwa() {
+  const [state, setState] = useState<PwaState>('checking')
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [invite, setInvite] = useState<InstallPrompt>()
+  const [installed, setInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches ||
+    (navigator as Navigator & {standalone?:boolean}).standalone === true)
+  useEffect(() => {
+    let stopped = false
+    let registration: ServiceWorkerRegistration | undefined
+    const watched = new Set<ServiceWorker>()
+    const refresh = () => {
+      if (stopped || !registration) return
+      if ((registration.waiting || registration.installing?.state==='installed') && navigator.serviceWorker.controller) setState('waiting')
+      else if (registration.active && navigator.serviceWorker.controller?.scriptURL === registration.active.scriptURL) setState('ready')
+      else setState('checking')
+    }
+    const workerChanged = () => {
+      if (!stopped && !registration?.active && [...watched].some(w=>w.state==='redundant')) setState('unavailable')
+      else refresh()
+    }
+    const checkWorker = () => {
+      if (registration?.installing && !watched.has(registration.installing)) {
+        watched.add(registration.installing)
+        registration.installing.addEventListener('statechange', workerChanged)
+      }
+      refresh()
+    }
+    const updateNetwork = () => setOnline(navigator.onLine)
+    const onPrompt = (event:Event) => { event.preventDefault(); setInvite(event as InstallPrompt) }
+    const onInstalled = () => { setInstalled(true); setInvite(undefined) }
+    window.addEventListener('online', updateNetwork)
+    window.addEventListener('offline', updateNetwork)
+    window.addEventListener('beforeinstallprompt',onPrompt)
+    window.addEventListener('appinstalled',onInstalled)
+    if (!import.meta.env.PROD || !('serviceWorker' in navigator) || !window.isSecureContext) {
+      // Async to obey effect/state lifecycle, not a build-time promise of installation.
+      queueMicrotask(() => { if (!stopped) setState('unsupported') })
+    } else {
+      const script = new URL('sw.js', document.baseURI)
+      navigator.serviceWorker.addEventListener('controllerchange', refresh)
+      const scope = new URL('./',document.baseURI).href
+      const observe = (result:ServiceWorkerRegistration) => {
+        if (stopped) return
+        if(registration!==result) registration?.removeEventListener('updatefound',checkWorker)
+        registration=result
+        result.addEventListener('updatefound',checkWorker)
+        checkWorker()
+      }
+      void (async()=>{
+        const existing=await navigator.serviceWorker.getRegistration(scope)
+        if (stopped) return
+        if(existing?.scope===scope) observe(existing)
+        if(existing?.scope===scope && existing.active && !navigator.onLine) return
+        observe(await navigator.serviceWorker.register(script.href,{scope,updateViaCache:'none'}))
+      })().catch(() => {
+        if (!stopped) {
+          if(registration?.active && navigator.serviceWorker.controller?.scriptURL===registration.active.scriptURL) refresh()
+          else setState('unavailable')
+        }
+      })
+    }
+    return () => {
+      stopped=true
+      registration?.removeEventListener('updatefound',checkWorker)
+      for(const worker of watched) worker.removeEventListener('statechange',workerChanged)
+      navigator.serviceWorker?.removeEventListener('controllerchange',refresh)
+      window.removeEventListener('online',updateNetwork)
+      window.removeEventListener('offline',updateNetwork)
+      window.removeEventListener('beforeinstallprompt',onPrompt)
+      window.removeEventListener('appinstalled',onInstalled)
+    }
+  },[])
+  async function install() {
+    if (!invite) return
+    setInvite(undefined)
+    try { await invite.prompt(); await invite.userChoice } catch { /* browser declined; manual instructions remain */ }
+  }
+  return {state,online,installed,canInstall:!installed&&!!invite,install}
+}
