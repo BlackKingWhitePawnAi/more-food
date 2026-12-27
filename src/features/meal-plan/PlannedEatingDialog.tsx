@@ -29,8 +29,8 @@ export function PlannedEatingDialog({initialDate,source,onSource,returnFocusRef,
  const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null),controlId=useId()
  const options=availableBatches(meals,batches,date),current=options.find(b=>b.value===batchId)
  function choose(id:string){const field=document.getElementById(controlId);if(field&&formRef.current)clearFieldError(formRef.current,field);setBatchId(id)}
- return <><EntityDialogShell title="Запланировать употребление" closeLabel="Закрыть форму употребления" returnFocusRef={returnFocusRef} onCancel={onCancel}>
- {close=><div className={styles.screen}><div className={styles.actions} role="group" aria-label="Источник употребления">
+ return <EntityDialogShell title="Запланировать употребление" closeLabel="Закрыть форму употребления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+ {close=><><div className={styles.screen}><div className={styles.actions} role="group" aria-label="Источник употребления">
    <Chip selected={source==='batch'} onClick={()=>{if(!a.busy)onSource('batch')}}>Готовое блюдо</Chip><Chip selected={source==='stock'} onClick={()=>{if(!a.busy)onSource('stock')}}>Товар из запасов</Chip>
  </div>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
    e.preventDefault();const form=e.currentTarget
@@ -50,12 +50,12 @@ export function PlannedEatingDialog({initialDate,source,onSource,returnFocusRef,
    <div className={styles.grid}><label><RequiredText>Дата</RequiredText><input name="eatDate" required type="date" value={date} onChange={e=>{setDate(e.target.value);choose('')}}/></label><label><RequiredText>Порций</RequiredText><input name="eatCount" required type="number" min="0.001" step="0.001" value={count} onChange={e=>setCount(e.target.value)}/></label></div>
    {a.error&&<p className={styles.error}>{a.error}</p>}
    <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">Добавить употребление</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
- </form>:<DirectEatingForm date={date} selected={initialDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div>}
- </EntityDialogShell>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
+ </form>:<DirectEatingForm date={date} selected={initialDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
    setCreating(false)
    void (async()=>{try{
      const eligible=availableBatches(await planning.meals(),await planning.batches(),date).find(b=>rows.some(r=>r.id===b.value)&&b.available>=Math.round(Number(count)*1000))
      if(eligible)choose(eligible.value);else notify('Приготовление сохранено, но свободных порций на выбранную дату недостаточно.','info')
    }catch{notify('Приготовление сохранено. Выберите партию из списка.','info')}})()
- }}/>}</>
+ }}/>}</>}
+ </EntityDialogShell>
 }

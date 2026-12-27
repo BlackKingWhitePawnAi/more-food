@@ -45,8 +45,8 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
     const target=document.getElementById(controlId);if(target&&formRef.current)clearFieldError(formRef.current,target)
   }
   const names={quantity:kind==='home'?'фактическое количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
-  return <><EntityDialogShell title={allowKindChange?'Добавить в запасы':kind==='purchase'?'Фактическая покупка':'Запас дома'} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel}>
-    {close=><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+  return <EntityDialogShell title={allowKindChange?'Добавить в запасы':kind==='purchase'?'Фактическая покупка':'Запас дома'} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+    {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
       const invalid=validateRequiredFields(form,{names,focus:Boolean(product&&ingredient)})
       if(!product||!ingredient){a.fail('Выберите товар.',form,document.getElementById(controlId)??undefined);return}
@@ -74,13 +74,13 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         <label>Годен до (необязательно)<input name="expires" type="date" min={date} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label></div>
       {a.error&&<p className={styles.error}>{a.error}</p>}
       <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?'Подтвердить покупку':'Подтвердить запас дома'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
-    </form>}
-  </EntityDialogShell>
+    </form>
   {create&&<ProductFormDialog portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
     const saved=await catalogue.saveProduct(draft,photo)
     let linked=ingredients.find(i=>i.id===saved.ingredientId)
     if(!linked)try{linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)}catch{/* product already saved; live query can refresh the linked ingredient */}
     setCreated({product:saved,ingredient:linked});select(saved.id,{product:saved,ingredient:linked});setCreate(false)
     notify('Товар сохранён.')
-  }}/>}</>
+  }}/>}</>}
+  </EntityDialogShell>
 }
