@@ -55,8 +55,8 @@ export default function App() {
           </button>
         </header>
         <div className={styles.overview}>
-          <span className={styles.tag}>Первый этап</span>
-          <span>Каркас приложения</span>
+          <span className={styles.tag}>Локальная версия</span>
+          <span>Каталог продуктов</span>
         </div>
         <Screen />
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
@@ -69,7 +69,7 @@ export default function App() {
             <button type="submit" className={styles.iconButton} aria-label="Закрыть настройки"><Icon name="close" /></button>
           </form>
         </header>
-        <p>Приложение проектируется для хранения данных в браузере без аккаунта. Хранилище, дни закупок и резервное копирование будут подключены на следующих этапах.</p>
+        <p>Приложение проектируется для хранения данных в браузере без аккаунта. Каталог продуктов сохраняется локально. Дни закупок и резервное копирование будут подключены на следующих этапах.</p>
         <form method="dialog"><button className={styles.closeButton}>Готово</button></form>
       </dialog>
     </div>

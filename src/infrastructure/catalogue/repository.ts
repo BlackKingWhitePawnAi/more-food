@@ -1,0 +1,161 @@
+import Dexie, { type Table } from 'dexie'
+import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
+import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
+import { starterIngredients } from './seed'
+
+interface CatalogueMeta { key: string; value: string }
+
+/** Stable DB name; later feature PRs should add versions, never recreate the database. */
+export class MoreFoodDatabase extends Dexie {
+  declare ingredients: Table<Ingredient, string>
+  declare products: Table<Product, string>
+  declare photos: Table<Photo, string>
+  declare catalogueMeta: Table<CatalogueMeta, string>
+
+  constructor(name = 'more-food') {
+    super(name)
+    this.version(1).stores({
+      ingredients: 'id,nameNormalized,*aliases',
+      products: 'id,ingredientId,&gtin14,photoId',
+      photos: 'id',
+      catalogueMeta: 'key',
+    })
+  }
+}
+
+export class CatalogueRepository {
+  constructor(public readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString()) {}
+
+  async initialize(): Promise<void> {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.catalogueMeta], async () => {
+      if (await this.db.catalogueMeta.get('seed:v1')) return
+      for (const ingredient of starterIngredients()) {
+        // Preserve existing records, including manual edits.
+        if (!(await this.db.ingredients.get(ingredient.id))) await this.db.ingredients.add(ingredient)
+      }
+      await this.db.catalogueMeta.add({ key: 'seed:v1', value: 'complete' })
+    })
+  }
+
+  ingredients(): Promise<Ingredient[]> { return this.db.ingredients.toArray() }
+  products(): Promise<Product[]> { return this.db.products.toArray() }
+
+  async findByBarcode(code: string): Promise<Product | undefined> {
+    return this.db.products.where('gtin14').equals(normalizeGTIN(code)).first()
+  }
+
+  async saveIngredient(draft: IngredientDraft): Promise<Ingredient> {
+    const next = validateIngredient(draft)
+    return this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+      const current = await this.db.ingredients.get(next.id)
+      if (current?.baseUnit !== undefined && current.baseUnit !== next.baseUnit) {
+        // Unit changes can invalidate future recipe/stock references: require a new entity.
+        throw new CatalogueError('Базовую единицу сохранённого ингредиента изменить нельзя.')
+      }
+      // A density/weight edit must not invalidate previously linked product packages.
+      const linked = await this.db.products.where('ingredientId').equals(next.id).toArray()
+      for (const product of linked) {
+        const { gtin14, updatedAt, ...fields } = product
+        validateProduct({ ...fields, ...(gtin14 ? {gtin: gtin14} : {}) }, next, updatedAt)
+      }
+      if (current?.preferredProductId) next.preferredProductId = current.preferredProductId
+      await this.db.ingredients.put(next)
+      return next
+    })
+  }
+
+  async saveProduct(draft: ProductDraft, photo?: Photo): Promise<Product> {
+    try {
+      return await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
+        const ingredient = await this.db.ingredients.get(draft.ingredientId)
+        if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
+        const existing = await this.db.products.get(draft.id)
+        if (existing && existing.ingredientId !== draft.ingredientId) {
+          throw new CatalogueError('Нельзя перенести сохранённый товар к другому ингредиенту.')
+        }
+        if (photo) {
+          this.validatePhoto(photo)
+          if (draft.photoId !== photo.id) throw new CatalogueError('Фото должно соответствовать карточке товара.')
+          // New immutable blob ID: do not overwrite a photo referenced by another product.
+          if (await this.db.photos.get(photo.id)) throw new CatalogueError('Фото с таким ID уже сохранено.')
+          await this.db.photos.add(photo)
+        }
+        if (draft.photoId && !(await this.db.photos.get(draft.photoId))) throw new CatalogueError('Фото не найдено.')
+        const next = validateProduct(draft, ingredient, this.clock())
+        if (next.gtin14) {
+          const duplicate = await this.db.products.where('gtin14').equals(next.gtin14).first()
+          if (duplicate && duplicate.id !== next.id) throw new CatalogueError('Товар с таким GTIN уже сохранён.')
+        }
+        await this.db.products.put(next)
+        if (existing?.photoId && existing.photoId !== next.photoId) {
+          await this.removeUnreferencedPhoto(existing.photoId)
+        }
+        return next
+      })
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ConstraintError') throw new CatalogueError('Товар с таким GTIN уже сохранён.')
+      throw error
+    }
+  }
+
+  async setPreferredProduct(ingredientId: string, productId?: string): Promise<void> {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+      const ingredient = await this.db.ingredients.get(ingredientId)
+      if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
+      if (productId) {
+        const product = await this.db.products.get(productId)
+        if (!product || product.ingredientId !== ingredient.id) throw new CatalogueError('Товар не относится к ингредиенту.')
+        ingredient.preferredProductId = product.id
+      } else {
+        delete ingredient.preferredProductId
+      }
+      await this.db.ingredients.put(ingredient)
+    })
+  }
+
+  async deleteIngredient(id: string): Promise<void> {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+      if (await this.db.products.where('ingredientId').equals(id).count()) {
+        throw new CatalogueError('Сначала удалите товары этого ингредиента.')
+      }
+      await this.db.ingredients.delete(id)
+    })
+  }
+  async deleteProduct(id: string): Promise<void> {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
+      const product = await this.db.products.get(id)
+      if (!product) return
+      const ingredient = await this.db.ingredients.get(product.ingredientId)
+      if (ingredient?.preferredProductId === id) {
+        delete ingredient.preferredProductId
+        await this.db.ingredients.put(ingredient)
+      }
+      await this.db.products.delete(id)
+      if (product.photoId) await this.removeUnreferencedPhoto(product.photoId)
+    })
+  }
+
+  private async removeUnreferencedPhoto(id: string): Promise<void> {
+    if (!(await this.db.products.where('photoId').equals(id).count())) {
+      await this.db.photos.delete(id)
+    }
+  }
+
+  private validatePhoto(photo: Photo): void {
+    if (!photo.id.trim() || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType) ||
+        photo.blob.type !== photo.mimeType || photo.blob.size <= 0 || photo.blob.size > 10 * 1024 * 1024) {
+      throw new CatalogueError('Допустимо непустое изображение JPEG, PNG или WebP размером до 10 МБ.')
+    }
+  }
+
+  getPhoto(id: string): Promise<Photo | undefined> { return this.db.photos.get(id) }
+
+  async deletePhoto(id: string): Promise<void> {
+    await this.db.transaction('rw', [this.db.photos, this.db.products], async () => {
+      if (await this.db.products.where('photoId').equals(id).count()) throw new CatalogueError('Фото используется в карточке товара.')
+      await this.db.photos.delete(id)
+    })
+  }
+}
+
+export const catalogue = new CatalogueRepository(new MoreFoodDatabase())

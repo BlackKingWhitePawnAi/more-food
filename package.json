@@ -4,7 +4,9 @@
   "private": true,
   "description": "Local-first meal planning and shopping",
   "type": "module",
-  "engines": { "node": ">=24 <25" },
+  "engines": {
+    "node": ">=24 <25"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
@@ -16,6 +18,8 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "dexie": "4.4.7",
+    "dexie-react-hooks": "4.4.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -28,6 +32,7 @@
     "@vitejs/plugin-react": "6.4.0",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
+    "fake-indexeddb": "6.2.9",
     "globals": "17.15.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0",

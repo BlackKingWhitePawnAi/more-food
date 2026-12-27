@@ -1,0 +1,135 @@
+import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Product, ProductDraft, Provenance } from './types'
+
+export const units: ReadonlyArray<BaseUnit> = ['g', 'ml', 'pcs']
+
+export class CatalogueError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CatalogueError'
+  }
+}
+
+export function normalizeSearch(text: string): string {
+  return text.toLocaleLowerCase('ru').replace(/ё/g, 'е').normalize('NFKC').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+}
+
+/** Validate GS1 check digit before padding; never coerce a barcode into a number. */
+export function normalizeGTIN(value: string): string {
+  const code = value.trim()
+  if (!/^\d+$/.test(code) || ![8, 12, 13, 14].includes(code.length) || !/[1-9]/.test(code)) {
+    throw new CatalogueError('Введите корректный GTIN из 8, 12, 13 или 14 цифр.')
+  }
+  let sum = 0
+  for (let i = code.length - 2, position = 1; i >= 0; i--, position++) {
+    sum += Number(code.charAt(i)) * (position % 2 === 1 ? 3 : 1)
+  }
+  if ((10 - sum % 10) % 10 !== Number(code.at(-1))) {
+    throw new CatalogueError('Контрольная цифра GTIN неверна.')
+  }
+  return code.padStart(14, '0')
+}
+
+export function toMilliQuantity(value: number): number {
+  const milli = Math.round(value * 1000)
+  if (!Number.isFinite(value) || !Number.isSafeInteger(milli) || milli <= 0 ||
+      Math.abs(value * 1000 - milli) > Math.max(1e-8, Math.abs(value * 1000) * Number.EPSILON)) {
+    throw new CatalogueError('Количество должно быть положительным, не более трёх знаков после запятой.')
+  }
+  return milli
+}
+
+function assertQuantity(value: number | undefined, field: string): asserts value is number {
+  if (value === undefined || !Number.isSafeInteger(value) || value <= 0) {
+    throw new CatalogueError(field + ': требуется положительное количество в тысячных долях.')
+  }
+}
+
+function assertPositive(value: number | undefined, field: string): void {
+  if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+    throw new CatalogueError(field + ': требуется положительное число.')
+  }
+}
+
+function assertName(value: string, field: string): string {
+  const trimmed = value.trim()
+  if (!normalizeSearch(trimmed)) throw new CatalogueError(field + ': введите название.')
+  return trimmed
+}
+
+function assertSource(value: Provenance): void {
+  if (!['seed', 'manual', 'label', 'off'].includes(value.source)) {
+    throw new CatalogueError('Неизвестный источник данных.')
+  }
+  if (value.source === 'off' && !(value.sourceId && value.sourceUrl && value.retrievedAt && value.license)) {
+    throw new CatalogueError('Для импортированного товара требуется источник, дата и лицензия.')
+  }
+}
+function assertNutrition(value: Nutrition | undefined): void {
+  if (!value) return
+  if (value.basis !== 'per100g' && value.basis !== 'per100ml') {
+    throw new CatalogueError('Укажите базу пищевой ценности.')
+  }
+  if ([value.kcal, value.proteinG, value.fatG, value.carbsG].some(n => n !== null && (!Number.isFinite(n) || n < 0))) {
+    throw new CatalogueError('Пищевая ценность не может быть отрицательной; неизвестное значение оставьте пустым.')
+  }
+}
+
+export function canConvertUnit(from: BaseUnit, to: BaseUnit, ingredient: Ingredient): boolean {
+  if (from === to) return true
+  const required = new Set([from, to])
+  if (required.has('ml') && !(ingredient.densityGPerMl && ingredient.densityGPerMl > 0)) return false
+  if (required.has('pcs') && !(ingredient.pieceWeightG && ingredient.pieceWeightG > 0)) return false
+  return true
+}
+
+export function validateIngredient(draft: IngredientDraft): Ingredient {
+  const name = assertName(draft.name, 'Ингредиент')
+  if (!draft.id.trim() || !units.includes(draft.baseUnit)) throw new CatalogueError('Неверные ID или единица ингредиента.')
+  assertPositive(draft.densityGPerMl, 'Плотность')
+  assertPositive(draft.pieceWeightG, 'Вес штуки')
+  assertNutrition(draft.defaultNutrition)
+  assertSource(draft)
+  const aliases = [...new Map(draft.aliases.map(alias => [normalizeSearch(alias), alias.trim()])).entries()]
+    .filter(([key]) => key !== '' && key !== normalizeSearch(name))
+    .map(([, alias]) => alias)
+  return { ...draft, name, nameNormalized: normalizeSearch(name), aliases }
+}
+
+export function validateProduct(draft: ProductDraft, ingredient: Ingredient, updatedAt: string): Product {
+  const { gtin, ...rest } = draft
+  const name = assertName(draft.name, 'Товар')
+  if (!draft.id.trim() || draft.ingredientId !== ingredient.id || !units.includes(draft.packageUnit)) {
+    throw new CatalogueError('Товар должен быть связан с существующим ингредиентом.')
+  }
+  if (!canConvertUnit(draft.packageUnit, ingredient.baseUnit, ingredient)) {
+    throw new CatalogueError('Для перевода единиц укажите подтверждённую плотность или вес штуки в ингредиенте.')
+  }
+  if (draft.purchaseMode === 'packaged') {
+    assertQuantity(draft.packageQty, 'Фасовка')
+    if (draft.packageUnit === 'pcs' && draft.packageQty % 1000 !== 0) {
+      throw new CatalogueError('Фасовка в штуках должна быть целой.')
+    }
+    if (draft.purchaseStep !== undefined) throw new CatalogueError('Шаг покупки используется только для развесных товаров.')
+  } else if (draft.purchaseMode === 'loose') {
+    if (draft.packageQty !== undefined || draft.packageUnit !== ingredient.baseUnit) {
+      throw new CatalogueError('Развесный товар без фасовки хранится в базовой единице ингредиента.')
+    }
+    if (draft.purchaseStep !== undefined) {
+      assertQuantity(draft.purchaseStep, 'Шаг покупки')
+      if (draft.packageUnit === 'pcs' && draft.purchaseStep % 1000 !== 0) {
+        throw new CatalogueError('Шаг штучной покупки должен быть целым.')
+      }
+    }
+  } else {
+    throw new CatalogueError('Неверный режим покупки.')
+  }
+  if (draft.shelfLifeDays !== undefined && (!Number.isSafeInteger(draft.shelfLifeDays) || draft.shelfLifeDays < 0)) {
+    throw new CatalogueError('Срок хранения указывается целым неотрицательным числом дней.')
+  }
+  assertSource(draft)
+  assertNutrition(draft.nutrition)
+  return {
+    ...rest, name, updatedAt,
+    ...(gtin && gtin.trim() ? { gtin14: normalizeGTIN(gtin) } : {}),
+  }
+}
