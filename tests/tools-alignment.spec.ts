@@ -1,3 +1,4 @@
+import { scanCamera } from './barcode-camera-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
@@ -62,8 +63,7 @@ for (const width of [320, 360, 393, 430]) {
       await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
       await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
       const scanner = page.getByRole('dialog',{name:'Сканировать товар'})
-      await scanner.getByRole('textbox',{name:'Штрихкод'}).fill('4006381333931')
-      await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
+      await scanCamera(page,'4006381333931',scanner)
       const result = scanner.getByRole('region',{name:'Результат сканирования'})
       await expect(result).toContainText('GTIN: 4006381333931')
       await checkAlignment(scanner)

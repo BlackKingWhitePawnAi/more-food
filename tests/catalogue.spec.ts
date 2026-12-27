@@ -1,3 +1,4 @@
+import { scanProductBarcode } from './barcode-camera-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 
@@ -14,7 +15,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка 800 г (тест)')
   await page.getByLabel('Размер упаковки').fill('800')
-  await page.getByLabel('Штрихкод GTIN (необязательно)').fill('4006381333931')
+  await scanProductBarcode(page,'4006381333931')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Гречка 800 г (тест)', { exact: true })).toBeVisible()
   await expect(page.getByText('GTIN: 4006381333931', { exact: true })).toBeVisible()
@@ -29,7 +30,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Дубликат')
   await page.getByLabel('Размер упаковки').fill('900')
-  await page.getByLabel('Штрихкод GTIN (необязательно)').fill('04006381333931')
+  await scanProductBarcode(page,'04006381333931')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('GTIN')
   await expect(page.getByText('Дубликат', { exact: true })).not.toBeVisible()
