@@ -134,3 +134,8 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .skippedDetails[open] .skippedHide{display:inline}
 .skippedList{list-style:none;margin:0;padding:0 0 10px;display:grid;gap:8px;min-width:0}
 .skippedList li{display:grid;gap:4px;min-width:0;padding:8px;border-radius:8px;background:var(--surface);overflow-wrap:anywhere}
+
+/* A shared modal owns the elevation; content cards or panels inside it are flat. */
+:where(dialog) .screen > :is(.card,.panel),:where(dialog) .screen .today {
+  border:1px solid var(--card-outline);background:var(--card-flat-surface);box-shadow:none;
+}
