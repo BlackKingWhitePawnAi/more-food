@@ -82,6 +82,7 @@ export default function App() {
           </form>
         </header>
         <p>Приложение хранит данные в этом браузере без аккаунта. Дни закупок настраиваются в разделе «Закупки».</p>
+        <p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></p>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
         <form method="dialog"><button className={styles.closeButton}>Готово</button></form>
       </dialog>
