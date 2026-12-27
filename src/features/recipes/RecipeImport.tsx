@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { InputUnit } from '../../domain/quantities'
 import type { ResolvedRecipe } from '../../domain/recipes'
@@ -7,6 +7,7 @@ import {
   type ExtractedItem, type ImportedRecipeDraft, type ImportedRowDecision,
 } from '../../infrastructure/import'
 import styles from './RecipeImport.module.css'
+import { Badge, Button } from '../../ui/components'
 
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
@@ -21,6 +22,8 @@ interface RowState {
   excluded: boolean
   reason: string
   confirmPackageSizeCorrection: boolean
+  /** Only the decision fields are changed by one-tap removal; undo restores them. */
+  quickRemoval?: Pick<RowState,'confirmed'|'excluded'|'reason'>
 }
 
 function initialRow(source: ExtractedItem): RowState {
@@ -63,6 +66,12 @@ function ReviewRow({
   change: (row: RowState) => void
 }) {
   const number = index + 1
+  const fieldset=useRef<HTMLFieldSetElement>(null)
+  const restoreFocus=useRef(false)
+  const removed=Boolean(row.quickRemoval)
+  useEffect(()=>{
+    if(restoreFocus.current){restoreFocus.current=false;fieldset.current?.querySelector<HTMLButtonElement>('[data-quick-action]')?.focus({preventScroll:true})}
+  },[removed])
   const proposed = ingredients.filter(ingredient => source.candidateIds.includes(ingredient.id))
   const other = ingredients.filter(ingredient => !source.candidateIds.includes(ingredient.id))
   const applicableProducts = products.filter(product => product.ingredientId === row.ingredientId)
@@ -74,9 +83,25 @@ function ReviewRow({
   function edit(patch: Partial<RowState>) {
     change({ ...row, ...patch, confirmed: false })
   }
-  return <fieldset className={styles.row}>
+  function removeRow() {
+    restoreFocus.current=true
+    change({...row,quickRemoval:{confirmed:row.confirmed,excluded:row.excluded,reason:row.reason},
+      excluded:true,confirmed:true,reason:'Неверно распознано'})
+  }
+  function restoreRow() {
+    const {quickRemoval,...previous}=row
+    if(quickRemoval){restoreFocus.current=true;change({...previous,...quickRemoval})}
+  }
+  if(row.quickRemoval) return <fieldset ref={fieldset} className={styles.removedRow}>
+    <legend>Строка {number}</legend>
+    <div className={styles.removedContent}><Badge tone="info">Исключено</Badge><p className={styles.raw}>{source.rawText}</p><p className={styles.hint}>Неверно распознано · останется в заметках, не в ингредиентах.</p></div>
+    <Button data-quick-action variant="tonal" icon="repeat" onClick={restoreRow} aria-label={'Вернуть строку '+number}>Вернуть</Button>
+  </fieldset>
+  return <fieldset ref={fieldset} className={styles.row}>
     <legend>Строка {number} · исходник</legend>
-    <p className={styles.raw}>{source.rawText}</p>
+    <div className={styles.rowHeader}><p className={styles.raw}>{source.rawText}</p>
+      <Button data-quick-action variant="text" icon="delete" className={styles.removeRow} onClick={removeRow}>Удалить строку {number}</Button>
+    </div>
     <p className={styles.match}>
       {source.matchStatus === 'exact' ? 'Найден ингредиент' : source.matchStatus === 'suggested'
         ? 'Предложено соответствие' : source.matchStatus === 'ambiguous'
@@ -173,7 +198,7 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
     setInstructions([next.instructions, next.notes].filter(Boolean).join('\n\n'))
     setRows(next.items.map(initialRow))
     setError('')
-    setNotice(`Распознано строк: ${next.items.length}. Проверьте каждую перед переносом.`)
+    setNotice(`Распознано строк: ${next.items.length}. Проверьте ингредиенты; ошибочные строки можно удалить одним нажатием.`)
   }
 
   function accept() {
@@ -242,7 +267,7 @@ export function RecipeImport({ ingredients, products, onAccept, onCancel }: {
           }} />
       })}
       <label>Приготовление из текста<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
-      <p className={styles.hint}>Подтверждено строк: {rows.filter(row => row.confirmed).length} из {rows.length}. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
+      <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. Подтверждено строк: {rows.filter(row => row.confirmed).length} из {rows.length}. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
         <button type="button" className={styles.primary} onClick={accept} disabled={rows.length === 0 || !rows.every(row => row.confirmed)}>Перенести в форму рецепта</button>

@@ -87,3 +87,6 @@
   .toolbarActions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); align-items:stretch; }
   .toolbarActions > button { padding-inline:8px; min-inline-size:0; }
 }
+
+/* Card sections use tonal surfaces and soft elevation; inputs retain outlines. */
+.form,.form fieldset,.list li { border:0; box-shadow:var(--shadow-1); }

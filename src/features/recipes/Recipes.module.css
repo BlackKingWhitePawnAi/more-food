@@ -134,3 +134,6 @@ button:disabled { opacity: .6; }
   .toolbarActions > button { padding-inline:8px; min-inline-size:0; }
 }
 .searchBar > :last-child { align-self:end; margin-block-end:8px; }
+
+/* Card boundaries are now elevation, not outlines. Form controls keep borders. */
+.form,.card,.empty,.form .row { border:0; box-shadow:var(--shadow-1); }
