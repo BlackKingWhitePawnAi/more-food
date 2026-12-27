@@ -77,7 +77,7 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,onSele
   function clearPreview(){
     setPreview(undefined);setImageReady(false);setMessage('');onSelect(undefined)
   }
-  return <section className={styles.panel} aria-label="Фото из Open Food Facts">
+  return <section className={styles.panel} aria-label="Фото из Open Food Facts" aria-busy={loading}>
     <h4>Фото из Open Food Facts</h4>
     {!draft.imageUrl?<p>В Open Food Facts нет доступного фото. Можно выбрать своё фото ниже.</p>:<>
       <p>Фото загрузится по вашему нажатию. Оно сохранится вместе с товаром после подтверждения.</p>
