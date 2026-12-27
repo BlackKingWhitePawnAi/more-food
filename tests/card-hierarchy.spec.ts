@@ -27,7 +27,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await page.goto('./')
   await go('Рецепты')
   await page.getByRole('button',{name:'Добавить рецепт'}).click()
-  const recipe=page.getByRole('heading',{name:'Новый рецепт'}).locator('..')
+  const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
   await page.getByRole('textbox',{name:'Название рецепта',exact:true}).fill('Блюдо и вложенные карточки')
   const selector=page.getByRole('combobox',{name:'Ингредиент 1',exact:true})
   await selector.click()
