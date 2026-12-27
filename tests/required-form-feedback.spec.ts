@@ -71,7 +71,7 @@ test('required planner and stock fields identify errors without writing until co
   await expect(product).toHaveAttribute('aria-invalid','true')
   await expect(qty).toHaveAttribute('aria-invalid','true')
   expect(await count('stockOperations')).toBe(0)
-  await product.selectOption({label:'Тестовая крупа'})
+  await chooseIngredient(page,'Товар','Тестовая крупа')
   await qty.fill('0');await dismiss();await purchase.click()
   await error(/положительное количество/)
   await expect(qty).toBeFocused()

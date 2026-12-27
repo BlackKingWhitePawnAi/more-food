@@ -96,7 +96,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await expect(page.getByText('Продукт проверки формы кнопок',{exact:true})).toBeVisible()
   await go('Закупки')
   await page.getByRole('button',{name:'Добавить покупку'}).click()
-  await page.getByRole('combobox',{name:'Товар',exact:true}).selectOption({label:'Продукт проверки формы кнопок'})
+  await chooseIngredient(page,'Товар','Продукт проверки формы кнопок')
   await page.getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await page.getByRole('button',{name:/^(Корректировать|Коррекция остатка)$/}).click()
