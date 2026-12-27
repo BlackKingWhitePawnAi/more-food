@@ -4,7 +4,7 @@ import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
-import { CatalogueError, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
+import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
@@ -514,7 +514,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           const preferred = ingredient?.preferredProductId === item.id
           return <li className={styles.productCard} key={item.id}>
             <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={item.nutrition}/></div>
-            {item.gtin14 && <small>GTIN: {item.gtin14}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
+            {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
             <NutritionDetails nutrition={item.nutrition} product={item}/>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>

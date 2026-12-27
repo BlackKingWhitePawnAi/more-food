@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
+import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
 import { cameraChoiceLabels, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
@@ -429,7 +430,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card className={styles.result} aria-label="Результат сканирования">
       <h3>{candidate.product ? 'Товар найден' : 'Товар не найден в локальном каталоге'}</h3>
-      <Badge tone={candidate.product ? "success" : "info"}>GTIN: {candidate.gtin}</Badge>
+      <Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>
       {candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
         <p>{candidate.product.packageQty ? `${candidate.product.packageQty / 1000} ${unitLabels[candidate.product.packageUnit]}` : 'На развес / поштучно'}</p>
@@ -439,7 +440,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
       </> : <>
         {onCreate && <Card className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
-          <p className={styles.hint}>Только по вашему нажатию отправим в Open Food Facts проверенный GTIN {candidate.gtin}. Фото, полный код маркировки и данные каталога не отправляются.</p>
+          <p className={styles.hint}>Только по вашему нажатию отправим в Open Food Facts проверенный GTIN {displayGTIN(candidate.gtin)} (в формате Open Food Facts). Фото, полный код маркировки и данные каталога не отправляются.</p>
           {offLoading ? <>
             <p role="status">Поиск в Open Food Facts…</p>
             <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:'Поиск отменён. Можно продолжить вручную.'})}}>Отменить онлайн-поиск</Button>

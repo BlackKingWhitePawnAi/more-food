@@ -144,11 +144,11 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
   await expect(scanner.getByRole('alert')).toContainText(/ручной ввод|не удалось/i)
   await context.setOffline(false)
   await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/gs1.png')
-  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('04006381333931')
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4006381333931')
   await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
   await context.setOffline(true)
   await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/upce.png')
-  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('00042100005264')
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 042100005264')
   expect(requests.filter(url=>!url.startsWith('http://127.0.0.1:')&&!url.startsWith('blob:'))).toEqual([])
 })
 

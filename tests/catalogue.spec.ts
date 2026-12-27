@@ -17,7 +17,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await page.getByLabel('Штрихкод GTIN (необязательно)').fill('4006381333931')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Гречка 800 г (тест)', { exact: true })).toBeVisible()
-  await expect(page.getByText('GTIN: 04006381333931', { exact: true })).toBeVisible()
+  await expect(page.getByText('GTIN: 4006381333931', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Любимый ☆' }).click()
   await expect(page.getByRole('button', { name: 'Любимый ★' })).toBeVisible()
   await page.reload()

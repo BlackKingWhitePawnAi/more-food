@@ -2,6 +2,7 @@ import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test'
 
 const gtin='04006381333931'
+const shownGtin='4006381333931'
 const serial='SYNTHETIC_SERIAL_NO_UPLOAD'
 const api='https://world.openfoodfacts.org/api/v3/product/**'
 const source='https://world.openfoodfacts.org/product/4006381333931'
@@ -101,7 +102,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   expect(requests).toEqual([])
   expect(external).toEqual([])
   await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveValue('')
-  await expect(scanner.getByText(/Только по вашему нажатию/)).toContainText(gtin)
+  await expect(scanner.getByText(/Только по вашему нажатию/)).toContainText(shownGtin)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await expect(draft).toContainText('Тестовое пюре')
@@ -134,7 +135,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   if(regular.lines===1)expect(regular.radius).toBeCloseTo(regular.height/2,0)
   await confirm.click()
   await expect(scanner).not.toBeVisible()
-  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(gtin)
+  await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownGtin)
   expect(await counts(page)).toEqual(before)
 })
 
@@ -177,7 +178,7 @@ for(const fixture of [
     await expect(scanner.getByRole('button',{name:'Создать карточку товара'})).toBeEnabled()
     await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toHaveCount(0)
     await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
-    await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(gtin)
+    await expect(page.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(shownGtin)
     expect(await counts(page)).toEqual([0,0,0,0])
   })
 }

@@ -29,6 +29,17 @@ export function normalizeGTIN(value: string): string {
   return code.padStart(14, '0')
 }
 
+/** Display an equivalent human-readable code, never change stored identity.
+ * With only the padded GTIN-14, the original symbology/length is unknowable.
+ * Prefer the shortest supported length that removes only zero padding. */
+export function displayGTIN(value: string): string {
+  const canonical = normalizeGTIN(value)
+  for (const length of [8, 12, 13]) {
+    if (/^0*$/.test(canonical.slice(0, -length))) return canonical.slice(-length)
+  }
+  return canonical
+}
+
 export function toMilliQuantity(value: number): number {
   const milli = Math.round(value * 1000)
   if (!Number.isFinite(value) || !Number.isSafeInteger(milli) || milli <= 0 ||

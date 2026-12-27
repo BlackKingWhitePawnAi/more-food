@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canConvertUnit, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct, validateFieldSources, isSafeOffImageUrl, validatePhotoProvenance, OFF_PHOTO_LICENSE } from './validation'
+import { canConvertUnit, displayGTIN, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct, validateFieldSources, isSafeOffImageUrl, validatePhotoProvenance, OFF_PHOTO_LICENSE } from './validation'
 import { searchIngredients, searchProducts } from './search'
 import type { Photo, ProductDraft } from './types'
 import { starterIngredients } from '../../infrastructure/catalogue/seed'
@@ -13,6 +13,23 @@ describe('catalogue pure domain', () => {
     ['96385074','00000096385074'], ['036000291452','00036000291452'], ['4006381333931','04006381333931'],
     ['04006381333931','04006381333931'], ['10012345678902','10012345678902'],
   ])('normalizes valid GTIN %s', (code, expected) => { expect(normalizeGTIN(code)).toBe(expected) })
+  it.each([
+    ['04607047610733','4607047610733'],
+    ['04006381333931','4006381333931'],
+    ['00036000291452','036000291452'],
+    ['00042100005264','042100005264'],
+    ['00000096385074','96385074'],
+    ['00000000000017','00000017'],
+    ['10012345678902','10012345678902'],
+    ['0036000291452','036000291452'],
+  ])('shows shortest supported equivalent GTIN %s', (input, expected) => {
+    const display = displayGTIN(input)
+    expect(display).toBe(expected)
+    expect(normalizeGTIN(display)).toBe(normalizeGTIN(input))
+  })
+  it('rejects malformed display input instead of blindly removing zeros', () => {
+    for (const code of ['', '00000000', '00000000000018', 'GTIN 04607047610733', '(01)04607047610733(21)SERIAL']) expect(()=>displayGTIN(code)).toThrow()
+  })
   it.each(['4006381333932','123','123456789012345','GTIN 036000291452','00000000','400638133393l','40 06381333931'])('rejects invalid barcode %s', code => {
     expect(() => normalizeGTIN(code)).toThrow()
   })
