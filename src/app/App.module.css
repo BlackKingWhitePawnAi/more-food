@@ -58,6 +58,18 @@
   .emptyCard { min-height:320px; }
   .dialog { padding:16px; }
 }
+/* At enlarged text, keep the page heading full-width; Settings can sit
+   beside the eyebrow instead of splitting a Russian title mid-word. */
+@media(max-width:599px) {
+  .header { display:grid; grid-template-columns:minmax(0,1fr) auto;container:page-header / inline-size; }
+  @container page-header (max-width:14rem) {
+    .header>div { display:contents; }
+    .header .eyebrow { grid-column:1;grid-row:1;align-self:center; }
+    .header .mobileSettings { grid-column:2;grid-row:1;justify-self:end; }
+    .header h1 { grid-column:1/-1;grid-row:2; }
+    .header .subtitle { grid-column:1/-1;grid-row:3; }
+  }
+}
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */
 @container (max-width:18.5rem) {
