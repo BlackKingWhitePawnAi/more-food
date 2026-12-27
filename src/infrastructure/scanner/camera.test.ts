@@ -16,7 +16,9 @@ describe('camera preference',()=>{
     expect(rearMainRank('Задняя основная камера')).toBe(2)
     expect(rearMainRank('Rear Standard 1x Camera')).toBe(2)
     expect(rearMainRank('Rear camera 1.0x')).toBe(2)
-    for(const label of ['Rear 0.5x Wide Camera','Back Ultra-Wide Camera','Back macro camera','Rear Telephoto Camera','Front Main Camera','Back Triple Camera','Back Dual Wide Camera','Задняя сверхширокоугольная камера','Camera 0 facing back']) {
+    expect(rearMainRank('Rear main 1,0х')).toBe(2)
+    expect(rearMainRank('Rear standard 1×')).toBe(2)
+    for(const label of ['Rear 0.5x Wide Camera','Rear 0.6x Wide Camera','Rear 0,7х Wide Camera','Rear Wide 0.7×','Rear 2x Wide Camera','Rear Wide 3×','Rear Fisheye Camera','Rear Fish-eye Wide Camera','Задняя сверх-широкоугольная камера','Back Ultra-Wide Camera','Back macro camera','Rear Telephoto Camera','Front Main Camera','Back Triple Camera','Back Dual Wide Camera','Задняя сверхширокоугольная камера','Camera 0 facing back']) {
       expect(rearMainRank(label)).toBe(0)
     }
   })

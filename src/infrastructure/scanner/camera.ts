@@ -7,7 +7,11 @@ export interface CameraChoice {
  * Never infer focal length from device IDs, enumeration order or resolution. */
 export function rearMainRank(label: string): number {
   const text = label.toLowerCase().replace(/[_–—-]/g, ' ')
-  if (/ultra\s*wide|ultraweit|ультра|сверхшир|сверх широк|\b0[.,]5\s*[xх×]?\b|\btele|телеоб|\bmacro|макро|\bfront|\bselfie|\buser\b|фронт|передн|\bdual\b|\btriple\b|\bvirtual\b|двойн|тройн|виртуальн/.test(text)) return 0
+  // A stated magnification other than 1x is explicit evidence that this
+  // label is not a standard view, regardless of other words in the label.
+  const magnifications = [...text.matchAll(/(?:^|[^\d.,])(\d+(?:[.,]\d+)?)\s*[xх×](?![\p{L}\d])/gu)]
+  if (magnifications.some(match => Number(match[1]!.replace(',', '.')) !== 1)) return 0
+  if (/ultra\s*wide|ultraweit|ультра|сверхшир|сверх\s*широк|fisheye|fish\s*eye|рыбий глаз|\b0[.,]5\s*[xх×]?\b|\btele|телеоб|\bmacro|макро|\bfront|\bselfie|\buser\b|фронт|передн|\bdual\b|\btriple\b|\bvirtual\b|двойн|тройн|виртуальн/.test(text)) return 0
   if (!/\b(back|rear|environment)\b|задн|тылов/.test(text)) return 0
   if (/\b(main|standard|primary)\b|основн|стандартн|\b1[.,]0\s*[xх×]|\b1\s*[xх×]/.test(text)) return 2
   if (/\bwide\b|широкоугольн/.test(text)) return 1
