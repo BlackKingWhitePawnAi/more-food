@@ -599,8 +599,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     <div className={styles.toolbarActions}>
       <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
       <Button icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
-      <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
-      <Button variant="tonal" icon="camera" disabled={!ready || !ingredients?.length || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
+      <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
+      <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
