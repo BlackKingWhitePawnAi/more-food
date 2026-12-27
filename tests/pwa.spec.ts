@@ -138,6 +138,7 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await context.setOffline(true)
   await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/gs1.png')
+  await expect(scanner.getByTestId('scanner-error')).toContainText(/ручной ввод|не удалось/i)
   await expect(scanner.getByRole('alert')).toContainText(/ручной ввод|не удалось/i)
   await context.setOffline(false)
   await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/gs1.png')
