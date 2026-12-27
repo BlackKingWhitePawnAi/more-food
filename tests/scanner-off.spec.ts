@@ -4,7 +4,7 @@ import { expect, test, type Page, type Locator, type Route } from '@playwright/t
 const gtin='04006381333931'
 const shownGtin='4006381333931'
 const serial='SYNTHETIC_SERIAL_NO_UPLOAD'
-const api='https://world.openfoodfacts.org/api/v3/product/**'
+const api='https://world.openfoodfacts.org/api/v3.6/product/**'
 const source='https://world.openfoodfacts.org/product/4006381333931'
 const found={status:'success',result:{id:'product_found'},product:{
   code:'4006381333931',product_name_ru:'Тестовое пюре',product_quantity:500,product_quantity_unit:'g',
@@ -115,10 +115,10 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   await expect(draft.getByRole('link',{name:'Open Food Facts (открыть источник)'})).toHaveAttribute('href',source)
   expect(requests).toHaveLength(1)
   const url=new URL(requests[0]!)
-  expect(url.pathname).toBe('/api/v3/product/4006381333931.json')
+  expect(url.pathname).toBe('/api/v3.6/product/4006381333931.json')
   expect(url.searchParams.get('fields')?.split(',').filter(field=>field.includes('image')).sort()).toEqual(['image_front_url','image_url'])
   expect(requests.join()).not.toContain(serial)
-  expect(external.every(url=>url.startsWith('https://world.openfoodfacts.org/api/v3/product/'))).toBe(true)
+  expect(external.every(url=>url.startsWith('https://world.openfoodfacts.org/api/v3.6/product/'))).toBe(true)
   expect(await counts(page)).toEqual(before)
   const confirm=draft.getByRole('button',{name:'Открыть черновик с данными OFF'})
   await expect(confirm).toBeDisabled()

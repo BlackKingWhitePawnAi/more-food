@@ -24,7 +24,7 @@ async function data(page:Page){
 
 async function mockOff(page:Page,image:'ok'|'fail'|'missing'|'corrupt'='ok'){
   let imageRequests=0,requestCount=0
-  await page.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
     requestCount++
     await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({

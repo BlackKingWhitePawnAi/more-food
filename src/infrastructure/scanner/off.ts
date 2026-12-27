@@ -1,7 +1,9 @@
 import type { Nutrition, Provenance } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
+import { mapOffNutrition, type OffNutritionValues } from './offNutrition'
 
 const ORIGIN='https://world.openfoodfacts.org'
+export const OFF_API_VERSION='v3.6'
 export const OFF_IDENTITY='MoreFood/0.1 (https://github.com/BlackKingWhitePawnAi/more-food)'
 export const OFF_LICENSE='ODbL 1.0 / DbCL 1.0'
 // Request only draft fields and optional image URLs; no image bytes here.
@@ -9,7 +11,7 @@ export const OFF_FIELDS=[
   'code','product_name_ru','product_name_en','product_name','brands',
   'quantity','product_quantity','product_quantity_unit',
   'ingredients_text_ru','ingredients_text_en','ingredients_text',
-  'nutrition_data_per','no_nutrition_data','nutriments','image_front_url','image_url',
+  'nutrition','nutrition_data_per','no_nutrition_data','nutriments','image_front_url','image_url',
 ].join(',')
 
 type Package={packageQty:number;packageUnit:'g'|'ml'}
@@ -22,6 +24,8 @@ export interface OffDraft {
   packageUnit?:'g'|'ml'
   composition?:string
   nutrition?:Nutrition
+  /** Legacy values without confirmed basis; never used as Nutrition before user review. */
+  unconfirmedNutrition?:OffNutritionValues
   /** Validated OFF pointer only; download requires a separate explicit action. */
   imageUrl?:string
   provenance:OffProvenance
@@ -95,34 +99,6 @@ function preferredText(product:Dict,keys:string[],max:number,requireName=false):
   }
   return undefined
 }
-function nutritionFields(product:Dict,pkg:Package|undefined,missing:string[],ambiguous:string[]):Nutrition|undefined{
-  const n=record(product.nutriments)
-  if(product.no_nutrition_data==='on'||!n){
-    missing.push('КБЖУ')
-    return undefined
-  }
-  // In legacy OFF v3, "100g" metadata and *_100g keys may also denote
-  // per 100 ml for liquids. Only accept that legacy basis with confirmed
-  // mass units; never infer a volume basis from bottle size or product name.
-  const basis=product.nutrition_data_per==='100ml'?'per100ml':
-    product.nutrition_data_per==='100g'&&pkg?.packageUnit==='g'?'per100g':undefined
-  if(!basis){
-    ambiguous.push('КБЖУ: не подтверждена база на 100 г или 100 мл; данные порций и готового продукта не подставлены.')
-    return undefined
-  }
-  const number=(key:string):number|null=>decimal(n[key])??null
-  let kcal=number('energy-kcal_100g')
-  if(kcal===null){
-    // The standard unit of the named energy-kj_100g field is kJ.
-    const kj=number('energy-kj_100g')
-    if(kj!==null)kcal=kj/4.184
-  }
-  const nutrition:Nutrition={basis,kcal,proteinG:number('proteins_100g'),fatG:number('fat_100g'),carbsG:number('carbohydrates_100g')}
-  const labels=[['kcal','Калорийность'],['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']] as const
-  for(const [key,label] of labels)if(nutrition[key]===null)missing.push(label)
-  return labels.some(([key])=>nutrition[key]!==null)?nutrition:undefined
-}
-
 /** Pure mapper: accept v3 read responses only, not a guessed remote model. */
 export function mapOffProduct(body:unknown,gtin14:string,retrievedAt:string):OffLookupResult{
   const expected=validCode(gtin14)
@@ -143,12 +119,12 @@ export function mapOffProduct(body:unknown,gtin14:string,retrievedAt:string):Off
   if(!brand)missing.push('Бренд')
   if(!composition)missing.push('Состав')
   const pkg=packageFields(product,missing,ambiguous)
-  const nutrition=nutritionFields(product,pkg,missing,ambiguous)
+  const nutrition=mapOffNutrition(product,pkg?.packageUnit,missing,ambiguous)
   const code=product.code as string
   const imageUrl=[product.image_front_url,product.image_url].find((url):url is string=>isSafeOffImageUrl(url,code))
   return {status:'found',draft:{gtin14:expected,
     ...(name?{name}:{}),...(brand?{brand}:{}),...(composition?{composition}:{}),
-    ...pkg,...(nutrition?{nutrition}:{}),...(imageUrl?{imageUrl}:{}),missing,ambiguous,
+    ...pkg,...nutrition,...(imageUrl?{imageUrl}:{}),missing,ambiguous,
     provenance:{source:'off',sourceId:code,sourceUrl:ORIGIN+'/product/'+code,retrievedAt,license:OFF_LICENSE},
   }}
 }
@@ -196,7 +172,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
     const abort=()=>controller.abort()
     signal?.addEventListener('abort',abort,{once:true})
     const timeout=setTimeout(abort,timeoutMs)
-    const url=new URL(ORIGIN+'/api/v3/product/'+offBarcode(gtin14)+'.json')
+    const url=new URL(ORIGIN+'/api/'+OFF_API_VERSION+'/product/'+offBarcode(gtin14)+'.json')
     url.searchParams.set('fields',OFF_FIELDS)
     try{
       const response=await fetcher(url.toString(),{

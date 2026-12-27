@@ -27,7 +27,7 @@ async function fillReview(region:Locator,front:string,back:string){
 }
 test('explicit OFF draft keeps user fields, GTIN and file through OCR review and persists sources without stock',async({page,context})=>{
   let calls=0
-  await context.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await context.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-user-agent','access-control-allow-methods':'GET'}})
     calls++
     await route.fulfill({status:200,json:fixture,headers:{'access-control-allow-origin':'*'}})
@@ -169,7 +169,7 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
 })
 
 test('changing an OFF GTIN requires explicit renewed confirmation and keeps historic attribution',async({page,context})=>{
-  await context.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await context.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-user-agent','access-control-allow-methods':'GET'}})
     await route.fulfill({status:200,json:fixture,headers:{'access-control-allow-origin':'*'}})
   })
