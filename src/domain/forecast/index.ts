@@ -77,6 +77,15 @@ export interface Demand {
   recipeIds: readonly string[];
   mealIds: readonly string[];
 }
+/** Gross recipe need with no SKU allocation. Not a stock shortage or purchase. */
+export interface IngredientDemand {
+  date: LocalDate;
+  ingredientId: string;
+  unit: BaseUnit;
+  quantity: Milli;
+  recipeIds: readonly string[];
+  mealIds: readonly string[];
+}
 export interface Purchase {
   date: LocalDate;
   productId: string;
@@ -106,6 +115,7 @@ export interface ProjectedDay {
 }
 export interface PlanningResult {
   demand: readonly Demand[];
+  ingredientDemand: readonly IngredientDemand[];
   purchases: readonly Purchase[];
   days: readonly ProjectedDay[];
   warnings: readonly PlanningWarning[];
@@ -173,12 +183,13 @@ function scaleQty(q: Milli, unit: BaseUnit, from: number, to: number): Milli | u
 function uniqueSorted(values: Iterable<string>): string[] { return [...new Set(values)].sort(compare); }
 function demandKey(date: string, product: string): string { return JSON.stringify([date, product]); }
 
-export function buildDemand(input: PlanningInput): { demand: Demand[]; warnings: PlanningWarning[] } {
+export function buildDemand(input: PlanningInput): { demand: Demand[]; ingredientDemand: IngredientDemand[]; warnings: PlanningWarning[] } {
   const dates = dateRange(input.start, input.end);
   const inRange = new Set(dates);
   const products = productMap(input.products);
   const warnings: PlanningWarning[] = [];
   const byKey = new Map<string, Demand>();
+  const byIngredient = new Map<string, IngredientDemand>();
   const ids = new Set<string>();
   for (const meal of [...input.meals].sort((a,b) => compare(a.date,b.date)||compare(a.id,b.id))) {
     assertDate(meal.date);
@@ -188,7 +199,17 @@ export function buildDemand(input: PlanningInput): { demand: Demand[]; warnings:
     if (meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
     for (const item of meal.snapshot.items) {
       const context = {date: meal.date, mealId: meal.id, ingredientId: item.ingredientId};
-      if (!item.productId) {warnings.push({...context, code:'select-product'}); continue;}
+      if (!item.productId) {
+        const unit=item.normalizedUnit;
+        if(unit!=='g'&&unit!=='ml'&&unit!=='pcs'){warnings.push({...context,code:'incompatible-unit'});continue;}
+        const qty=item.normalizedQty===undefined?undefined:scaleQty(item.normalizedQty,unit,meal.snapshot.servings,meal.cookServings);
+        if(qty===undefined||qty===0){warnings.push({...context,code:'invalid-quantity'});continue;}
+        const key=JSON.stringify([meal.date,item.ingredientId,unit]),prior=byIngredient.get(key);
+        byIngredient.set(key,{date:meal.date,ingredientId:item.ingredientId,unit,quantity:addQty(prior?.quantity??0,qty),
+          recipeIds:uniqueSorted([...(prior?.recipeIds??[]),meal.recipeId]),mealIds:uniqueSorted([...(prior?.mealIds??[]),meal.id])});
+        warnings.push({...context,code:'select-product'});
+        continue;
+      }
       const product = products.get(item.productId);
       if (!product) { warnings.push({...context, productId:item.productId, code:'unknown-product'}); continue; }
       if (product.ingredientId !== item.ingredientId) {warnings.push({...context, productId:product.id,code:'ingredient-mismatch'});continue;}
@@ -202,7 +223,8 @@ export function buildDemand(input: PlanningInput): { demand: Demand[]; warnings:
     }
   }
   const demand = [...byKey.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId));
-  return {demand,warnings};
+  const ingredientDemand=[...byIngredient.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.ingredientId,b.ingredientId)||compare(a.unit,b.unit));
+  return {demand,ingredientDemand,warnings};
 }
 function productMap(products: readonly ForecastProduct[]): Map<string, ForecastProduct> {
   const out = new Map<string, ForecastProduct>();
@@ -353,7 +375,7 @@ export function planPurchases(input: PlanningInput): PlanningResult {
       days.push({date,remaining,expired,coverage});
     }
   }
-  return {demand:built.demand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
+  return {demand:built.demand,ingredientDemand:built.ingredientDemand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
 }
 
 /** Actual stock use case can apply these changes inside a single IndexedDB transaction. */

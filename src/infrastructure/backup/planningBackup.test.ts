@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MoreFoodDatabase } from '../catalogue/repository'
+import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
+import type { MealPlanRecord, PlanSnapshot } from '../planning/types'
+import { calculateNutrition } from '../../domain/nutrition'
 import { PlanningRepository } from '../planning/repository'
 import type { ResolvedRecipe } from '../../domain/recipes'
 import { normalizeRecipeItem } from '../../domain/recipes'
@@ -75,6 +77,168 @@ function corrupt(text: string, mutate: (envelope: Envelope) => void): string {
   mutate(parsed)
   return JSON.stringify(parsed)
 }
+
+// Seed the new wire format independently of the scheduling writer, which is tested separately.
+async function mixedPlan() {
+  const db = new TestDatabase()
+  await populate(db)
+  const ingredient = validateIngredient({ id:'i2', name:'Вода', aliases:[], baseUnit:'ml', source:'manual' })
+  await db.ingredients.add(ingredient)
+  const generic = normalizeRecipeItem({
+    id:'ri2', ingredientId:ingredient.id, inputAmount:'250', inputUnit:'ml',
+  }, { ingredientId:ingredient.id, baseUnit:'ml' })
+  if (!generic.ok) throw new Error(generic.error.message)
+  const pinned = (await db.recipeItems.get('ri1'))!
+  const { recipeId: _recipeId, order: _order, ...pinnedItem } = pinned
+  void _recipeId; void _order
+  const recipe: ResolvedRecipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
+    items:[{...pinnedItem,id:'ri-mixed-pinned'}, generic.value] }
+  const nutrition=calculateNutrition(recipe)
+  if (!nutrition.ok) throw new Error(nutrition.error.message)
+  const snapshot:PlanSnapshot = { title:recipe.title, servings:recipe.servings,
+    items: recipe.items.map(item=>({ ingredientId:item.ingredientId,
+      ...(item.productId ? {productId:item.productId} : {}), normalizedQty:item.normalizedQty.milli, normalizedUnit:item.normalizedQty.unit })),
+    perServing:nutrition.value.perServing }
+  const { items, ...record } = recipe
+  await db.recipes.add({...record,createdAt:now,updatedAt:now})
+  await db.recipeItems.bulkAdd(items.map((item,order)=>({...item,recipeId:recipe.id,order})))
+  const dates=[date,next]
+  // Two independent occurrences model a repeated schedule. Actual copy/eat APIs
+  // exercise persisted snapshot preservation without relying on the new writer.
+  const rows:MealPlanRecord[]=dates.map((day,index)=>({id:'mixed-'+index,batchId:'mixed-'+index,
+    date:day,recipeId:recipe.id,cookServings:3,eatServings:1,status:'planned',snapshot:structuredClone(snapshot)}))
+  await db.mealPlans.bulkAdd(rows)
+  const planning = new PlanningRepository(db,()=>now,()=>next)
+  await planning.copyMeal({sourceId:'mixed-0',id:'mixed-copy',date:next})
+  await planning.scheduleEating({id:'mixed-eat',batchId:'mixed-0',date:next,servings:1})
+  await planning.copyMeal({sourceId:'mixed-eat',id:'mixed-eat-copy',date:next})
+  await planning.skipMeal('mixed-1')
+  return {db,backup:await exportPlanningBackup(db,now),snapshot}
+}
+
+function snapshotItems(row:TableRow): TableRow[] {
+  return (row.snapshot as {items:TableRow[]}).items
+}
+
+describe('generic ingredient snapshots', () => {
+  it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
+    const {backup,snapshot}=await mixedPlan()
+    const preview=inspectPlanningBackup(backup)
+    expect(preview.sourceVersion).toBe(3)
+    const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
+    expect(mixed).toHaveLength(5)
+    for (const event of mixed) {
+      expect(event.snapshot).toEqual(snapshot)
+      expect(event.snapshot.items[1]).toEqual({ingredientId:'i2',normalizedQty:250_000,normalizedUnit:'ml'})
+      expect(Object.hasOwn(event.snapshot.items[1]!, 'productId')).toBe(false)
+    }
+    expect(mixed.find(event=>event.id==='mixed-1')?.status).toBe('skipped')
+    expect(mixed.find(event=>event.id==='mixed-eat-copy')?.batchId).toBe('mixed-0')
+    expect(preview.data.cookedBatches).toHaveLength(1)
+    expect(preview.data.stockOperations).toHaveLength(3)
+    expect(preview.data.products.map(x=>x.id)).toEqual(['p1'])
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+  })
+  it('rejects malformed generic rows and mismatched dependent snapshots without changing existing data', async () => {
+    const {db,backup}=await mixedPlan()
+    const mutations:Array<(item:TableRow)=>void>=[
+      item=>{item.ingredientId='missing'},
+      item=>{item.normalizedUnit='g'},
+      item=>{item.normalizedQty=0},
+      item=>{item.normalizedQty=1.5},
+      item=>{delete item.normalizedQty},
+      item=>{item.productId='missing'},
+      item=>{item.productId='p1'}, // wrong ingredient
+      item=>{item.productId=null},
+      item=>{item.productId=''},
+      item=>{item.fakeField='unknown'},
+      item=>{item.normalizedQty=249_999}, // valid quantity, but disagrees with parent's frozen snapshot
+    ]
+    for(const mutate of mutations) {
+      const invalid=corrupt(backup, x=>mutate(snapshotItems(x.tables.mealPlans!.find(m=>m.id==='mixed-eat')!)[1]!))
+      expect(()=>inspectPlanningBackup(invalid)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,invalid)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(db,now)).toBe(backup)
+    }
+  })
+  it('rejects an unassigned row in actual cooking, actual eating or a cooked batch', async () => {
+    const {db,backup}=await mixedPlan()
+    for(const [table,id] of [['mealPlans','cook1'],['mealPlans','eat1'],['cookedBatches','cook1']] as const) {
+      const invalid=corrupt(backup,x=>{delete snapshotItems(x.tables[table]!.find(row=>row.id===id)!)[0]!.productId})
+      expect(()=>inspectPlanningBackup(invalid)).toThrow(/фактическое приготовление требует выбранного товара/)
+      await expect(restorePlanningBackup(db,invalid)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(db,now)).toBe(backup)
+    }
+  })
+  it('round-trips both skipped and planned dependents before and after binding and rejects differing snapshots', async () => {
+    const {db,snapshot}=await mixedPlan()
+    const planning=new PlanningRepository(db,()=>now,()=>next)
+    await planning.skipMeal('mixed-eat-copy')
+    const unbound=await exportPlanningBackup(db,now)
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,unbound)
+    expect(await exportPlanningBackup(target,now)).toBe(unbound)
+    expect((await target.mealPlans.get('mixed-eat-copy'))?.snapshot.items[1]?.productId).toBeUndefined()
+    const catalogue=new CatalogueRepository(db,()=>now)
+    for(const id of ['water','other-water']) {
+      await catalogue.saveProduct({id,ingredientId:'i2',name:id,packageUnit:'ml',packageQty:1_000_000,purchaseMode:'packaged',source:'manual'})
+    }
+    // Exact wire state after atomic late binding; every nonactual dependent shares the cook snapshot.
+    const bound={...snapshot,items:snapshot.items.map(item=>item.ingredientId==='i2'?{...item,productId:'water'}:item)}
+    await db.transaction('rw',db.mealPlans,async()=>{
+      await db.mealPlans.update('mixed-0',{snapshot:bound})
+      await db.mealPlans.update('mixed-eat',{snapshot:bound})
+      await db.mealPlans.update('mixed-eat-copy',{snapshot:bound})
+    })
+    const text=await exportPlanningBackup(db,now)
+    await restorePlanningBackup(target,text)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
+    expect((await target.mealPlans.get('mixed-eat-copy'))?.snapshot.items[1]?.productId).toBe('water')
+    expect((await target.mealPlans.get('mixed-eat'))?.snapshot.items[1]?.productId).toBe('water')
+    for(const [id,mutate] of [
+      ['mixed-eat', (item:TableRow)=>{delete item.productId}],
+      ['mixed-eat-copy',(item:TableRow)=>{delete item.productId}],
+      ['mixed-eat-copy',(item:TableRow)=>{item.productId='other-water'}],
+      ['mixed-eat-copy',(item:TableRow)=>{item.normalizedQty=249_999}],
+    ] as const) {
+      const bad=corrupt(text,x=>mutate(snapshotItems(x.tables.mealPlans!.find(m=>m.id===id)!)[1]!))
+      expect(()=>inspectPlanningBackup(bad)).toThrow(BackupError)
+      await expect(restorePlanningBackup(target,bad)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(target,now)).toBe(text)
+    }
+    await planning.purchase({key:'bound-rice',productId:'p1',quantity:900_000,unit:'g',purchasedOn:date})
+    await planning.purchase({key:'bound-water',productId:'water',quantity:1_000_000,unit:'ml',purchasedOn:date})
+    await planning.markCooked('mixed-0',date)
+    await planning.markCooked('mixed-eat',next)
+    const cooked=await exportPlanningBackup(db,now)
+    const actual=inspectPlanningBackup(cooked).data
+    expect(actual.cookedBatches.find(batch=>batch.id==='mixed-0')?.remainingServings).toBe(1)
+    const consumed=actual.stockOperations.find(op=>op.referenceId==='mixed-0'&&op.kind==='consume')
+    expect(consumed?.lines.filter(line=>line.productId==='water').reduce((sum,line)=>sum+line.consumedQty,0)).toBe(375_000)
+    await restorePlanningBackup(target,cooked)
+    expect(await exportPlanningBackup(target,now)).toBe(cooked)
+  })
+  it('retains frozen ingredient references without treating unassigned rows as references to candidate products', async () => {
+    const {backup}=await mixedPlan()
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    const catalogue=new CatalogueRepository(target,()=>now)
+    // This ingredient is frozen in historical plans even after the live recipe is edited.
+    await target.recipeItems.delete('ri2')
+    await catalogue.saveProduct({id:'water',ingredientId:'i2',name:'Вода 1 л',packageUnit:'ml',packageQty:1_000_000,purchaseMode:'packaged',source:'manual'})
+    await catalogue.setPreferredProduct('i2','water')
+    await catalogue.deleteProduct('water')
+    expect(await target.products.get('water')).toBeUndefined()
+    expect((await target.ingredients.get('i2'))?.preferredProductId).toBeUndefined()
+    await expect(catalogue.deleteIngredient('i2')).rejects.toThrow(/календаре/)
+    expect(await target.ingredients.get('i2')).toBeDefined()
+    await expect(catalogue.deleteProduct('p1')).rejects.toThrow(/календаре/)
+    expect(await target.products.get('p1')).toBeDefined()
+    expect(inspectPlanningBackup(await exportPlanningBackup(target,now)).data.mealPlans).toHaveLength(7)
+  })
+})
 
 describe('full local-first backup', () => {
   it('exports every v3 table from the actual planning writer and restores identical bytes', async () => {

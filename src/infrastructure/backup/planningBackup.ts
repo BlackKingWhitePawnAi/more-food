@@ -84,7 +84,7 @@ function nutritionTotals(input: unknown, path: string, count: number): Nutrition
   }
 }
 
-function snapshot(input: unknown, data: RecipeBackupData, path: string): PlanSnapshot {
+function snapshot(input: unknown, data: RecipeBackupData, path: string, requireProduct: boolean): PlanSnapshot {
   const row = asObject(input, path)
   exactKeys(row, ['title', 'servings', 'items', 'perServing'], path)
   const items = rowsField(row.items, path + '.items').map((input, i) => {
@@ -92,10 +92,15 @@ function snapshot(input: unknown, data: RecipeBackupData, path: string): PlanSna
     const item = asObject(input, itemPath)
     exactKeys(item, ['ingredientId', 'productId', 'normalizedQty', 'normalizedUnit'], itemPath)
     const ingredientId = stringField(item.ingredientId, itemPath + '.ingredientId', true)
-    const productId = stringField(item.productId, itemPath + '.productId', true)
+    const productId = item.productId === undefined ? undefined : stringField(item.productId, itemPath + '.productId', true)
     const normalizedUnit = unit(item.normalizedUnit, itemPath + '.normalizedUnit')
-    assertProduct(data, productId, normalizedUnit, itemPath, ingredientId)
-    return { ingredientId, productId, normalizedUnit, normalizedQty: milli(item.normalizedQty, itemPath + '.normalizedQty') }
+    const ingredient = data.ingredients.find(x => x.id === ingredientId)
+    if (!ingredient || ingredient.baseUnit !== normalizedUnit) {
+      throw new BackupError(itemPath + ': ингредиент или единица не соответствует каталогу.')
+    }
+    if (productId !== undefined) assertProduct(data, productId, normalizedUnit, itemPath, ingredientId)
+    else if (requireProduct) throw new BackupError(itemPath + ': фактическое приготовление требует выбранного товара.')
+    return { ingredientId, ...(productId === undefined ? {} : { productId }), normalizedUnit, normalizedQty: milli(item.normalizedQty, itemPath + '.normalizedQty') }
   })
   if (!items.length) throw new BackupError(path + ': пустой снимок рецепта.')
   // Original recipe servings need not be rounded to thousandths; preserve the exact saved value.
@@ -124,7 +129,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
   if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': фактическая дата не соответствует статусу.')
   return {
     id, recipeId, date: localDate(row.date, path + '.date'), cookServings, eatServings, status, batchId,
-    snapshot: snapshot(row.snapshot, data, path + '.snapshot'), ...optionalString(row, 'slot', path),
+    snapshot: snapshot(row.snapshot, data, path + '.snapshot', status === 'cooked'), ...optionalString(row, 'slot', path),
     ...(actualDate === undefined ? {} : { actualDate }),
   }
 }
@@ -144,7 +149,7 @@ function batchRow(input: unknown, index: number, data: RecipeBackupData): Cooked
       (expiresOn !== undefined && expiresOn < cookedDate)) throw new BackupError(path + ': некорректная партия готовой еды.')
   return {
     id, mealPlanId, recipeId, producedServings, remainingServings, cookedDate,
-    snapshot: snapshot(row.snapshot, data, path + '.snapshot'),
+    snapshot: snapshot(row.snapshot, data, path + '.snapshot', true),
     ...(expiresOn === undefined ? {} : { expiresOn }),
   }
 }

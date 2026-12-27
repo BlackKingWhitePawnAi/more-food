@@ -166,3 +166,29 @@ it('buys whole packages even when confirmed conversion yields fractional piece e
   const r=planPurchases({...fixture,products:[p],stock:[],meals:[meal(MON,'x',{}, {snapshot:{servings:2,items:[{ingredientId:'x',productId:'x',normalizedQty:q(3),normalizedUnit:'pcs'}]}})]});
   expect(r.purchases[0]?.packCount).toBe(2);expect(r.days[0]?.remaining.x).toBe(q(2));
 });
+
+describe('generic ingredient demand without a concrete SKU',()=>{
+  it('aggregates scaled gross need by date, ingredient and unit, separate from SKU purchases',()=>{
+    const generic={ingredientId:'buckwheat',normalizedQty:q(80),normalizedUnit:'g' as const}
+    const events=[
+      meal(MON,'mix',{},{cookServings:4,eatServings:1,snapshot:{servings:2,items:[generic,{...generic,normalizedQty:q(10)},{ingredientId:'chicken',productId:'chicken',normalizedQty:q(500),normalizedUnit:'g'}]}}),
+      meal(MON,'shared',{},{cookServings:1,snapshot:{servings:2,items:[generic]}}),
+      meal(TUE,'other',{},{snapshot:{servings:1,items:[generic,{...generic,normalizedUnit:'ml'}]}}),
+      meal(TUE,'left',{},{cookServings:0,eatServings:1,snapshot:{servings:2,items:[generic]}}),
+      meal(WED,'skip',{},{status:'skipped',snapshot:{servings:2,items:[generic]}})]
+    const result=planPurchases({...fixture,stock:[lot('existing-grain','buckwheat',1000)],meals:events})
+    expect(result.ingredientDemand.map(row=>[row.date,row.ingredientId,row.unit,row.quantity,row.mealIds])).toEqual([
+      [MON,'buckwheat','g',q(220),['mix','shared']],[TUE,'buckwheat','g',q(160),['other']],[TUE,'buckwheat','ml',q(160),['other']]])
+    expect(result.demand.map(row=>[row.productId,row.quantity])).toEqual([['chicken',q(1000)]])
+    expect(result.purchases.every(row=>row.productId==='chicken')).toBe(true)
+    expect(result.days.at(-1)?.remaining.buckwheat).toBe(q(1000))
+    expect(result.warnings.some(w=>w.code==='shortage'&&w.productId==='buckwheat')).toBe(false)
+  })
+  it('does not invent a SKU with no catalog and warns on invalid quantity or unit',()=>{
+    const m=meal(MON,'generic',{},{snapshot:{servings:2,items:[{ingredientId:'grain',normalizedQty:q(100),normalizedUnit:'g'},{ingredientId:'missing',normalizedUnit:'g'},{ingredientId:'badunit',normalizedQty:q(100)},{ingredientId:'tiny',normalizedQty:0,normalizedUnit:'g'}]}})
+    const r=planPurchases({...fixture,products:[],stock:[],meals:[m]})
+    expect(r.ingredientDemand).toMatchObject([{ingredientId:'grain',quantity:q(100),unit:'g',mealIds:['generic']}])
+    expect(r.purchases).toEqual([]);expect(r.demand).toEqual([]);expect(r.days.every(d=>d.coverage.length===0)).toBe(true)
+    expect(r.warnings.map(w=>w.code).sort()).toEqual(['incompatible-unit','invalid-quantity','invalid-quantity','select-product'])
+  })
+})
