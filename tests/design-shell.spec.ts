@@ -55,6 +55,18 @@ test('reduced motion and keyboard focus remain accessible',async({page})=>{
   expect(focus.outline).toBe('2px')
   expect(parseFloat(focus.transition)).toBeLessThanOrEqual(.00002)
 })
+test('skip link is hidden until keyboard focus even at 320px and 200% text',async({page})=>{
+  await page.setViewportSize({width:320,height:800})
+  await page.goto('./')
+  const skip=page.getByRole('link',{name:'Перейти к содержимому'})
+  await expect(skip).toBeVisible()
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await expect.poll(()=>skip.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(0)
+  await page.keyboard.press('Tab')
+  await expect(skip).toBeFocused()
+  await expect(skip).toBeInViewport()
+  expect(await skip.evaluate(el=>el.getBoundingClientRect().right<=document.documentElement.clientWidth+0.001)).toBe(true)
+})
 test('PWA retains cold offline navigation after shell redesign',async({page,context})=>{
   await page.goto('./')
   await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
