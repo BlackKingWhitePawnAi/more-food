@@ -20,7 +20,7 @@ export function Shopping(){
   const remainingWarnings=forecast?.value?.warnings.filter(w=>w.code!=='select-product')??[]
   const purchaseDates=[...new Set(forecast?.value?.purchases.map(p=>p.date)??[])]
   const activeStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!l.expiresOn||l.expiresOn>=today))
-  return <section className={styles.screen} aria-label="Закупки и фактические запасы">
+  return <section className={styles.screen} aria-label="Закупки и фактические запасы" aria-busy={a.busy}>
     <div className={styles.summary}><div className={styles.metric}><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'} поз.</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{genericNeeds.length>0&&<small>Без товара: {genericNeeds.length} поз.</small>}</div><div className={styles.metric}><span className={styles.metricLabel}>Доступные партии</span><strong>{activeStock.length}</strong><small>Не просрочены</small></div></div>
 
     <Card className={styles.card}><div className={styles.headerRow}><div className={styles.headingGroup}><Icon name="shopping"/><h2>План закупок</h2></div><Button variant="tonal" icon="settings" aria-expanded={settingsOpen} onClick={()=>setSettingsOpen(!settingsOpen)}>Дни покупок</Button></div><p className={styles.muted}>Прогноз не меняет запас. Внесите покупку после её совершения.</p>

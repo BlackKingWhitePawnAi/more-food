@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
+import { blocksAppUpdate } from './updateGuard'
 import { adjacentSection, installSectionSwipe } from './sectionSwipe'
 import { Icon } from './Icon'
 import { MealPlan } from '../features/meal-plan/MealPlan'
@@ -25,15 +26,16 @@ export default function App() { return <NotifyProvider><AppShell /></NotifyProvi
 
 function AppShell() {
   const pwa = usePwa()
+  const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const mainRef=useRef<HTMLElement>(null)
   const navigate=useCallback((next:SectionId,swiped=false)=>{
-    if(next===activeSection)return
+    if(next===activeSection||pwa.updating)return
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
     setNavigation({id:next,motion:forward?'forward':'backward'})
     window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection])
+  },[activeSection,pwa.updating])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
@@ -47,18 +49,18 @@ function AppShell() {
   }, [])
   useEffect(()=>{
     const main=mainRef.current
-    if(!main||!database.ready)return
+    if(!main||!database.ready||pwa.updating)return
     return installSectionSwipe(main,direction=>{
       const next=adjacentSection(activeSection,direction)
       if(next)navigate(next,true)
     })
-  },[activeSection,database.ready,navigate])
+  },[activeSection,database.ready,navigate,pwa.updating])
   const section = getSection(activeSection)
   const Screen = screens[activeSection]
   return (
     <div className={styles.shell}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
-      <aside className={styles.sidebar}>
+      <aside className={styles.sidebar} inert={pwa.updating}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
           <div><strong>More Food</strong><small>Питание без лишнего</small></div>
@@ -78,7 +80,7 @@ function AppShell() {
       </aside>
 
       <main ref={mainRef} className={styles.main} id="main-content" tabIndex={-1}>
-        <header className={styles.header}>
+        <header className={styles.header} inert={pwa.updating}>
           <div>
             <p className={styles.eyebrow}>More Food</p>
             <h1>{section.label}</h1>
@@ -91,8 +93,15 @@ function AppShell() {
           <Badge icon="check" tone="info">Локальная версия</Badge>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети · данные локально') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Офлайн-запуск недоступен в этом режиме':'Не удалось подготовить офлайн-запуск'}</Badge>
         </div>
-        {pwa.state==='waiting' && <p className={styles.update} aria-live="polite">Доступно обновление. Сохраните незавершённые формы, закройте все окна и вкладки More Food, затем откройте приложение снова. Автоматической перезагрузки нет.</p>}
-        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
+        {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
+          <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
+          <Button icon="download" disabled={pwa.updating} onClick={()=>{
+            if(!database.ready||!mainRef.current||blocksAppUpdate(mainRef.current)){setUpdateBlocked(true);return}
+            setUpdateBlocked(false);void pwa.update()
+          }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
+          <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
+        </section>}
+        {database.ready ? <div key={activeSection} className={styles.screenTransition} data-no-swipe={pwa.updating||undefined} inert={pwa.updating} data-section-motion={motion}><Screen key={revision} /></div> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка локального хранилища…'}</p>}
         <footer className={styles.footer}>More Food — личное планирование без аккаунта и обязательного сервера.</footer>
       </main>
 

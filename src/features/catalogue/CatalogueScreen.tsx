@@ -425,6 +425,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [labelOpen, setLabelOpen] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const [actionCount,setActionCount] = useState(0)
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
   const [removeError,setRemoveError]=useState('')
@@ -458,12 +459,13 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     return () => { stopped = true }
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
-    setError('')
+    setError('');setActionCount(count=>count+1)
     try { await action();if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
+    finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
-  return <section className={styles.screen} aria-label="Каталог продуктов">
+  return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
     <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2><Badge tone="success" icon="offline">Локально</Badge></div><p className={styles.note}>Ингредиенты отличаются от конкретных товаров и фасовок. Данные хранятся в этом браузере; часть КБЖУ — справочные данные USDA на 100 г; этикетка имеет приоритет, непроверенные значения могут быть пустыми.</p></div>
     <div className={styles.toolbarActions}>
       <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</Button>

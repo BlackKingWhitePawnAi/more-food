@@ -1,11 +1,52 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 interface InstallPrompt extends Event {
   prompt(): Promise<void>
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 export type PwaState = 'checking' | 'ready' | 'unsupported' | 'unavailable' | 'waiting'
+const manualUpdate = 'Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.'
+
+// Wait for both the worker's acknowledgement and the exact requested controller.
+// The service worker script URL stays identical between releases.
+function activateWaitingWorker(waiting: ServiceWorker): Promise<string | undefined> {
+  return new Promise(resolve => {
+    const channel = new MessageChannel()
+    let accepted = false, changed = false, finished = false
+    function finish(message?: string) {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('controllerchange', controllerChanged)
+      channel.port1.close()
+      resolve(message)
+    }
+    function maybeDone() { if (accepted && changed) finish() }
+    function controllerChanged() {
+      changed = navigator.serviceWorker.controller === waiting
+      maybeDone()
+    }
+    const timer = window.setTimeout(() => finish('Не удалось подтвердить обновление. ' + manualUpdate), 12000)
+    navigator.serviceWorker.addEventListener('controllerchange', controllerChanged)
+    channel.port1.onmessage = event => {
+      const data = event.data
+      if (data?.status === 'blocked' && Number.isSafeInteger(data.count) && data.count > 1) {
+        finish('Открыто окон и вкладок More Food: ' + data.count + '. Сохраните изменения в остальных окнах и закройте их, затем повторите обновление.')
+      } else if (data?.status === 'accepted') {
+        accepted = true
+        controllerChanged()
+      } else finish('Эта версия не поддерживает безопасное обновление из окна. ' + manualUpdate)
+    }
+    try { waiting.postMessage({type:'MORE_FOOD_ACTIVATE_SINGLE_CLIENT_V1'}, [channel.port2]) }
+    catch { finish('Не удалось запустить обновление. ' + manualUpdate) }
+  })
+}
+
 export function usePwa() {
+  const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined)
+  const updatingRef = useRef(false)
+  const [updating, setUpdating] = useState(false)
+  const [updateMessage, setUpdateMessage] = useState('')
   const [state, setState] = useState<PwaState>('checking')
   const [online, setOnline] = useState(() => navigator.onLine)
   const [invite, setInvite] = useState<InstallPrompt>()
@@ -50,6 +91,7 @@ export function usePwa() {
         if (stopped) return
         if(registration!==result) registration?.removeEventListener('updatefound',checkWorker)
         registration=result
+        registrationRef.current=result
         result.addEventListener('updatefound',checkWorker)
         checkWorker()
       }
@@ -68,6 +110,7 @@ export function usePwa() {
     }
     return () => {
       stopped=true
+      registrationRef.current=undefined
       registration?.removeEventListener('updatefound',checkWorker)
       for(const worker of watched) worker.removeEventListener('statechange',workerChanged)
       navigator.serviceWorker?.removeEventListener('controllerchange',refresh)
@@ -82,5 +125,28 @@ export function usePwa() {
     setInvite(undefined)
     try { await invite.prompt(); await invite.userChoice } catch { /* browser declined; manual instructions remain */ }
   }
-  return {state,online,installed,canInstall:!installed&&!!invite,install}
+  async function update() {
+    if (updatingRef.current) return
+    const registration = registrationRef.current
+    const waiting = registration?.waiting
+    const expectedScope = new URL('./', document.baseURI).href
+    if (!waiting || registration.scope !== expectedScope ||
+        navigator.serviceWorker.controller !== registration.active || waiting.state !== 'installed') {
+      setUpdateMessage('Обновление пока недоступно. ' + manualUpdate)
+      return
+    }
+    updatingRef.current = true
+    setUpdating(true)
+    setUpdateMessage('')
+    const message = await activateWaitingWorker(waiting)
+    if (message === undefined) {
+      // Only this explicitly consenting, still locked window reloads.
+      window.location.reload()
+      return
+    }
+    updatingRef.current = false
+    setUpdating(false)
+    setUpdateMessage(message)
+  }
+  return {state,online,installed,canInstall:!installed&&!!invite,install,update,updating,updateMessage}
 }

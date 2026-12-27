@@ -44,8 +44,38 @@ self.addEventListener('install', event => {
       await caches.delete(coreCache);
       throw error;
     }
-    // Deliberately no skipWaiting. The previous shell remains active until every
-    // controlled client closes; we never interrupt unsaved forms or DB writes.
+    // No automatic skipWaiting. A verified release waits for ordinary closure
+    // or an explicit single-client update request (below).
+  })());
+});
+
+// A waiting worker cannot infer whether another window has an unsaved draft.
+// Refuse even clean-looking peers, including older/nonresponsive application UI.
+// Count the exact entry routes, not the independent nested/root installation.
+function appWindow(client) {
+  if (client?.type !== 'window') return false;
+  const url = new URL(client.url);
+  return url.origin === self.location.origin &&
+    (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexURL).pathname);
+}
+self.addEventListener('message', event => {
+  if (event.data?.type !== 'MORE_FOOD_ACTIVATE_SINGLE_CLIENT_V1' || event.ports.length !== 1) return;
+  const reply = result => event.ports[0].postMessage(result);
+  event.waitUntil((async () => {
+    try {
+      if (!appWindow(event.source) || self.registration.waiting?.state !== 'installed') {
+        reply({status:'unavailable'}); return;
+      }
+      const windows = (await self.clients.matchAll({type:'window',includeUncontrolled:true})).filter(appWindow);
+      if (!windows.some(client => client.id === event.source.id)) {
+        reply({status:'unavailable'}); return;
+      }
+      if (windows.length !== 1) {
+        reply({status:'blocked',count:windows.length}); return;
+      }
+      await self.skipWaiting();
+      reply({status:'accepted'});
+    } catch { reply({status:'unavailable'}); }
   })());
 });
 
