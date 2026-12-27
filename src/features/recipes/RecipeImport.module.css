@@ -1,0 +1,20 @@
+.panel { display: grid; min-width: 0; gap: .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1rem, 3vw, 1.5rem); }
+.panel h2 { font-size: 1.3rem; }
+.panel label { display: grid; gap: .35rem; min-width: 0; font-size: .87rem; color: var(--muted); font-weight: 600; }
+.panel :is(input:not([type="checkbox"]), select, textarea) { color: var(--ink); width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); padding: .65rem .7rem; font-weight: 400; min-height: 44px; }
+.panel :is(input, select, textarea, button):focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.panel textarea { resize: vertical; }
+.row { display: grid; min-width: 0; gap: .7rem; margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
+.row legend { padding-inline: .35rem; font-size: .88rem; font-weight: 650; color: var(--muted); }
+.rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: .8rem; min-width: 0; }
+.panel .check { display: flex; align-items: flex-start; gap: .5rem; color: var(--ink); min-height: 28px; }
+.check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--accent); margin: .1rem 0 0; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.primary, .secondary { min-height: 44px; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
+.primary { background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+.secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
+.primary:disabled { opacity: .6; }
+.raw { font-weight: 650; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.match, .hint { color: var(--muted); line-height: 1.5; font-size: .88rem; overflow-wrap: anywhere; }
+.issues { margin: 0; padding-left: 1.2rem; color: #79500d; line-height: 1.5; font-size: .86rem; }
+.error { color: #922e27; font-size: .9rem; line-height: 1.5; }
