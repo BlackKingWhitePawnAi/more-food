@@ -128,7 +128,7 @@ test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page
   await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
   await page.getByLabel('Текст лицевой стороны').fill('Черновик упаковки')
   const ocrDialog=page.getByRole('dialog',{name:'Распознавание этикетки'})
-  await ocrDialog.locator('header').getByRole('heading',{name:'Распознавание этикетки',exact:true}).click()
+  await ocrDialog.getByRole('heading',{name:'Распознавание этикетки',level:2,exact:true}).click()
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'right')
   await expectSection(page,'Продукты')
