@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { canConvertUnit, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct, validateFieldSources } from './validation'
+import { canConvertUnit, normalizeGTIN, normalizeSearch, toMilliQuantity, validateIngredient, validateProduct, validateFieldSources, isSafeOffImageUrl, validatePhotoProvenance, OFF_PHOTO_LICENSE } from './validation'
 import { searchIngredients, searchProducts } from './search'
-import type { ProductDraft } from './types'
+import type { Photo, ProductDraft } from './types'
 import { starterIngredients } from '../../infrastructure/catalogue/seed'
 
 const ingredient = validateIngredient({id:'i', name:'Гречневая крупа', aliases:['гречка','ГРЕЧКА','', '  ядрица  '], baseUnit:'g', source:'manual'})
@@ -117,5 +117,46 @@ describe('catalogue pure domain', () => {
     const nutrition = {basis:'per100g' as const,kcal:null,proteinG:0,fatG:null,carbsG:80}
     expect(validateProduct({...productDraft,nutrition},ingredient,now).nutrition).toEqual(nutrition)
     expect(()=>validateProduct({...productDraft,nutrition:{...nutrition, proteinG:-1}},ingredient,now)).toThrow()
+  })
+})
+
+
+describe('locally downloaded OFF photo provenance',()=>{
+  const image='https://images.openfoodfacts.org/images/products/460/704/761/0733/front_ru.6.400.jpg'
+  const valid:Photo={id:'p-off',blob:new Blob([Uint8Array.of(1)],{type:'image/jpeg'}),mimeType:'image/jpeg',
+    source:'off',sourceId:'4607047610733',sourceUrl:image,productSourceUrl:'https://world.openfoodfacts.org/product/4607047610733',
+    retrievedAt:now,license:OFF_PHOTO_LICENSE,attribution:'Open Food Facts contributors'}
+  it('accepts exact safe image paths including equivalent padded code and a flat GTIN8',()=>{
+    expect(isSafeOffImageUrl(image,valid.sourceId!)).toBe(true)
+    expect(isSafeOffImageUrl(image,'04607047610733')).toBe(true)
+    expect(isSafeOffImageUrl('https://images.openfoodfacts.org/images/products/046/070/476/10733/6.jpg','4607047610733')).toBe(true)
+    expect(isSafeOffImageUrl('https://images.openfoodfacts.org/images/products/96385074/front.1.200.jpg','96385074')).toBe(true)
+    expect(isSafeOffImageUrl('https://images.openfoodfacts.org/images/products/000/009/638/5074/front_en.7.full.jpg','96385074')).toBe(true)
+    expect(()=>validatePhotoProvenance(valid)).not.toThrow()
+  })
+  it('rejects noncanonical URL, mismatched code and unsupported image names without a fetch',()=>{
+    for(const url of [
+      image+'?x=1',image+'#x',image+'\n',image.replace('https:','http:'),
+      image.replace('images.openfoodfacts.org','images.openfoodfacts.org.evil.test'),
+      image.replace('images.openfoodfacts.org','evil.test@images.openfoodfacts.org'),
+      image.replace('images.openfoodfacts.org','images.openfoodfacts.org:443'),
+      image.replace('/460/','/../460/'),image.replace('/460/','/%34%36%30/'),
+      image.replace('0733','0734'),image.replace('front_ru','ingredients_ru'),
+      image.replace('.400.jpg','.800.jpg'),image.replace('.jpg','.svg'),image.replace('front_ru.6','file'),
+      'https://images.openfoodfacts.org/images/products/301/762/042/2003/front_fr.415.400.jpg',
+    ])expect(isSafeOffImageUrl(url,valid.sourceId!)).toBe(false)
+    expect(isSafeOffImageUrl(image,'4607047610734')).toBe(false)
+    expect(isSafeOffImageUrl(image,'4607047610733\n')).toBe(false)
+    expect(isSafeOffImageUrl(null,valid.sourceId!)).toBe(false)
+  })
+  it('requires original product link, date, photo licence and attribution only for OFF photos',()=>{
+    for(const patch of [{sourceId:undefined},{sourceUrl:'https://evil.test/image.jpg'},
+      {productSourceUrl:undefined},{productSourceUrl:'https://world.openfoodfacts.org/product/96385074'},
+      {retrievedAt:'2026-12-27'},{license:'ODbL-1.0'},{attribution:''},{attribution:'Unknown'}]){
+      expect(()=>validatePhotoProvenance({...valid,...patch})).toThrow()
+    }
+    const local:Photo={id:'legacy',blob:valid.blob,mimeType:valid.mimeType,source:'label'}
+    expect(()=>validatePhotoProvenance(local)).not.toThrow()
+    expect(()=>validatePhotoProvenance({...local,productSourceUrl:valid.productSourceUrl})).toThrow()
   })
 })

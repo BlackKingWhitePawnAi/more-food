@@ -1,7 +1,7 @@
 import Dexie, { type Table } from 'dexie'
 import { PLANNING_SCHEMA, type MealPlanRecord, type CookedBatchRecord, type PlanningSettingsRecord, type StockLotRecord, type StockOperationRecord } from '../planning/types'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
-import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
+import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct, validatePhotoProvenance } from '../../domain/catalogue/validation'
 import { initializeExpandedCatalogueSeed } from './seed-v2'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
 
@@ -161,10 +161,11 @@ export class CatalogueRepository {
   }
 
   private validatePhoto(photo: Photo): void {
-    if (!photo.id.trim() || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType) ||
+    if (!photo.id.trim() || !(photo.blob instanceof Blob) || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType) ||
         photo.blob.type !== photo.mimeType || photo.blob.size <= 0 || photo.blob.size > 10 * 1024 * 1024) {
       throw new CatalogueError('Допустимо непустое изображение JPEG, PNG или WebP размером до 10 МБ.')
     }
+    validatePhotoProvenance(photo)
   }
 
   getPhoto(id: string): Promise<Photo | undefined> { return this.db.photos.get(id) }

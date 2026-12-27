@@ -469,3 +469,27 @@ describe('product field provenance across backup versions',()=>{
     expect(Object.hasOwn((await target.products.get(imported.id))!,'fieldSources')).toBe(false)
   })
 })
+
+
+describe('local OFF photo through full backup',()=>{
+  it('preserves photo blob and independent image attribution through user export/restore',async()=>{
+    const {db}=await example()
+    const image={id:'off-image',blob:new Blob([Uint8Array.of(1,2,3)],{type:'image/jpeg'}),mimeType:'image/jpeg',source:'off' as const,
+      sourceId:'4607047610733',sourceUrl:'https://images.openfoodfacts.org/images/products/460/704/761/0733/front_ru.6.400.jpg',
+      productSourceUrl:'https://world.openfoodfacts.org/product/4607047610733',retrievedAt:now,license:'CC BY-SA 3.0',
+      attribution:'Open Food Facts contributors'}
+    const catalogue=new CatalogueRepository(db,()=>now)
+    const existing=(await db.products.get('p1'))!
+    const {updatedAt: _updatedAt,gtin14: _gtin14,...draft}=existing
+    void _updatedAt;void _gtin14
+    await catalogue.saveProduct({...draft,photoId:image.id},image)
+    const backup=await exportPlanningBackup(db,now),target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    expect((await target.photos.get(image.id))?.productSourceUrl).toBe(image.productSourceUrl)
+    expect(new Uint8Array(await (await target.photos.get(image.id))!.blob.arrayBuffer())).toEqual(Uint8Array.of(1,2,3))
+    const bad=corrupt(backup,e=>{e.tables.photos![0]!.productSourceUrl='https://evil.test'})
+    await expect(restorePlanningBackup(target,bad)).rejects.toThrow(BackupError)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+  })
+})

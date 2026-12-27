@@ -1,5 +1,5 @@
 import type { Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, Provenance, BaseUnit } from '../../domain/catalogue/types'
-import { normalizeGTIN, normalizeSearch, validateIngredient, validateProduct, validateFieldSources } from '../../domain/catalogue/validation'
+import { normalizeGTIN, normalizeSearch, validateIngredient, validateProduct, validateFieldSources, validatePhotoProvenance } from '../../domain/catalogue/validation'
 import type Dexie from 'dexie'
 import type { Table } from 'dexie'
 import {
@@ -136,14 +136,17 @@ function productRow(input: unknown, index: number, ingredients: Map<string, Ingr
 function photoRow(input: unknown, index: number): Photo {
   const path = 'photos[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'mimeType', 'dataBase64', 'attribution', ...provenanceFields], path)
+  exactKeys(row, ['id', 'mimeType', 'dataBase64', 'attribution', 'productSourceUrl', ...provenanceFields], path)
   const mimeType = stringField(row.mimeType, path + '.mimeType', true)
   if (!ALLOWED_PHOTOS.includes(mimeType)) throw new BackupError(path + ': неподдерживаемый тип фото.')
-  return {
+  const photo: Photo = {
     id: stringField(row.id, path + '.id', true), mimeType,
     blob: base64ToBlob(row.dataBase64, mimeType, PHOTO_LIMIT, path + '.dataBase64'),
-    ...optionalString(row, 'attribution', path), ...provenance(row, path),
+    ...optionalString(row, 'attribution', path), ...optionalString(row, 'productSourceUrl', path),
+    ...provenance(row, path),
   }
+  validatePhotoProvenance(photo)
+  return photo
 }
 
 function metaRow(input: unknown, index: number): CatalogueMeta {
@@ -190,7 +193,10 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
     for (const [index, product] of data.products.entries()) fieldSources(product.fieldSources, 'products[' + index + '].fieldSources')
     const photos = []
     let encodedBytes = 0
-    for (const { blob, ...fields } of data.photos) {
+    for (const photo of data.photos) {
+      try { validatePhotoProvenance(photo) }
+      catch (error) { throw new BackupError(error instanceof Error ? error.message : 'Некорректный источник фото.') }
+      const { blob, ...fields } = photo
       if (!(blob instanceof Blob) || blob.type !== fields.mimeType || blob.size <= 0 || blob.size > PHOTO_LIMIT) {
         throw new BackupError('Недопустимый размер или тип фото ' + fields.id + '.')
       }
