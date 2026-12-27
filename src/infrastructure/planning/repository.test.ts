@@ -108,3 +108,79 @@ describe('safe journal reversals, never deleting history',()=>{
     await repo.purchase({key:'receipt',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON});await repo.scheduleCooking({id:'cook',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:2});const result=await Promise.allSettled([repo.reverseOperation({key:'undo',operationId:'purchase:receipt'}),repo.markCooked('cook',MON)]);expect(result.filter(x=>x.status==='fulfilled')).toHaveLength(1);const ops=await repo.operations();expect(ops).toHaveLength(2);expect((await repo.stock())[0]?.remainingQty).toBe(0);expect(ops.some(o=>o.kind==='consume')).not.toBe(ops.some(o=>o.kind==='reversal'))
   });
 });
+
+describe('generic ingredients and explicit later SKU allocation',()=>{
+  const genericRecipe=async()=>{
+    await cat.setPreferredProduct('i',undefined)
+    await cat.saveIngredient({id:'grain',name:'Крупа',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:100,proteinG:4,fatG:2,carbsG:20}})
+    return new RecipeRepository(db).save({id:'generic',title:'Крупа и курица',servings:2,items:[
+      {id:'g1',ingredientId:'grain',inputAmount:100,inputUnit:'g'},
+      {id:'g2',ingredientId:'grain',inputAmount:50,inputUnit:'g'},
+      {id:'i1',ingredientId:'i',inputAmount:100,inputUnit:'g'},
+      {id:'pinned',ingredientId:'i',productId:'p',inputAmount:50,inputUnit:'g'}]})
+  }
+  it('schedules generic-only item with no catalog SKU and freezes ingredient nutrition',async()=>{
+    await cat.saveIngredient({id:'solo',name:'Крупа',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:100,proteinG:4,fatG:2,carbsG:20}})
+    const recipe=await new RecipeRepository(db).save({id:'solo',title:'Крупа',servings:2,items:[{id:'solo-row',ingredientId:'solo',inputAmount:200,inputUnit:'g'}]})
+    const [m]=await repo.scheduleCooking({id:'solo',recipe,date:MON,cookServings:2,eatServings:2})
+    expect(m!.snapshot.items).toEqual([{ingredientId:'solo',normalizedQty:q(200),normalizedUnit:'g'}])
+    expect(m!.snapshot.perServing.kcal.known).toBe(100)
+    const r=await repo.forecast(MON);expect(r.ingredientDemand).toMatchObject([{ingredientId:'solo',quantity:q(200)}]);expect(r.purchases).toEqual([])
+    await expect(repo.markCooked('solo',MON)).rejects.toThrow(/Выберите товары для списания ингредиентов/)
+    expect(await repo.operations()).toEqual([]);expect((await repo.mealsTable.get('solo'))?.status).toBe('planned')
+  })
+  it('binding is partial, preserves frozen nutrition, propagates dependents incl skipped, keeps copies independent and actual stock atomic',async()=>{
+    const recipe=await genericRecipe()
+    const rows=await repo.scheduleCooking({id:'generic',recipe,date:MON,cookServings:4,eatServings:1,repeat:{end:TUE,days:[1,2]}})
+    const source=rows[0]!,other=rows[1]!
+    await repo.scheduleEating({id:'planned-dep',batchId:source.id,date:TUE,servings:1})
+    await repo.scheduleEating({id:'skipped-dep',batchId:source.id,date:TUE,servings:1});await repo.skipMeal('skipped-dep')
+    await repo.copyMeal({sourceId:source.id,id:'copy',date:THU})
+    const nutrition=source.snapshot.perServing
+    const sourceBefore=await repo.mealsTable.get(source.id)
+    await cat.saveProduct({id:'grainSKU',ingredientId:'grain',name:'Крупа 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'label',nutrition:{basis:'per100g',kcal:300,proteinG:0,fatG:0,carbsG:0}})
+    await cat.saveProduct({id:'p2',ingredientId:'i',name:'Курица другая',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'})
+    await expect(repo.assignProduct({mealId:source.id,ingredientId:'grain',productId:'p2'})).rejects.toThrow(/не соответствует/)
+    expect(await repo.mealsTable.get(source.id)).toEqual(sourceBefore)
+    await repo.assignProduct({mealId:source.id,ingredientId:'grain',productId:'grainSKU'})
+    let updated=(await repo.mealsTable.get(source.id))!
+    expect(updated.snapshot.items.map(i=>i.productId)).toEqual(['grainSKU','grainSKU',undefined,'p'])
+    expect(updated.snapshot.perServing).toEqual(nutrition)
+    expect((await repo.mealsTable.get('planned-dep'))?.snapshot).toEqual(updated.snapshot)
+    expect((await repo.mealsTable.get('skipped-dep'))?.snapshot).toEqual(updated.snapshot)
+    expect((await repo.mealsTable.get(other.id))?.snapshot).toEqual(other.snapshot)
+    expect((await repo.mealsTable.get('copy'))?.snapshot).toEqual(source.snapshot)
+    expect((await new RecipeRepository(db).get('generic'))?.items.map(i=>i.productId)).toEqual([undefined,undefined,undefined,'p'])
+    expect((await db.ingredients.get('grain'))?.preferredProductId).toBeUndefined()
+    await repo.purchase({key:'grain',productId:'grainSKU',quantity:q(500),unit:'g',purchasedOn:MON})
+    await repo.purchase({key:'pinned',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+    const lots=await repo.stock();const ops=await repo.operations()
+    await expect(repo.markCooked(source.id,MON)).rejects.toThrow(/Курица/)
+    expect(await repo.stock()).toEqual(lots);expect(await repo.operations()).toEqual(ops);expect((await repo.mealsTable.get(source.id))?.status).toBe('planned')
+    await repo.assignProduct({mealId:source.id,ingredientId:'i',productId:'p2'})
+    updated=(await repo.mealsTable.get(source.id))!
+    expect(updated.snapshot.items.map(i=>i.productId)).toEqual(['grainSKU','grainSKU','p2','p'])
+    expect(updated.snapshot.perServing).toEqual(nutrition)
+    await expect(repo.assignProduct({mealId:source.id,ingredientId:'i',productId:'p'})).rejects.toThrow(/уже распределён/)
+    expect(await repo.stock()).toEqual(lots);expect(await repo.operations()).toEqual(ops)
+    await repo.purchase({key:'other',productId:'p2',quantity:q(500),unit:'g',purchasedOn:MON})
+    await Promise.all([repo.markCooked(source.id,MON),repo.markCooked(source.id,MON)])
+    expect((await repo.stock()).find(x=>x.productId==='grainSKU')?.remainingQty).toBe(q(200))
+    expect((await repo.stock()).find(x=>x.productId==='p2')?.remainingQty).toBe(q(300))
+    expect((await repo.stock()).find(x=>x.productId==='p')?.remainingQty).toBe(q(400))
+    expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)
+    await expect(repo.assignProduct({mealId:source.id,ingredientId:'grain',productId:'grainSKU'})).rejects.toThrow(/запланированное/)
+    expect((await repo.batchesTable.get(source.id))?.snapshot.perServing).toEqual(nutrition)
+  })
+  it('rejects invalid normalized unit and explicit/invalid preferred SKU without writes',async()=>{
+    const recipe=await genericRecipe(),[m]=await repo.scheduleCooking({id:'bad',recipe,date:MON,cookServings:2,eatServings:2})
+    await cat.saveProduct({id:'grainSKU',ingredientId:'grain',name:'Крупа',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'})
+    const broken={...m!.snapshot,items:m!.snapshot.items.map((item,index)=>index===0?{...item,normalizedUnit:'ml' as const}:item)}
+    await repo.mealsTable.update(m!.id,{snapshot:broken})
+    await expect(repo.assignProduct({mealId:m!.id,ingredientId:'grain',productId:'grainSKU'})).rejects.toThrow(/Единицы/)
+    expect((await repo.mealsTable.get(m!.id))?.snapshot).toEqual(broken)
+    const ingredients=await cat.ingredients(),products=await cat.products()
+    expect(()=>frozenSnapshot(recipe,ingredients.map(i=>i.id==='grain'?{...i,preferredProductId:'missing'}:i),products)).toThrow(/Товар/)
+    expect(()=>frozenSnapshot({...recipe,items:recipe.items.map((i,index)=>index===0?{...i,productId:'missing'}:i)},ingredients,products)).toThrow(/Товар/)
+  })
+})

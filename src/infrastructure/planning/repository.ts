@@ -27,15 +27,18 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
     const ingredient=ingredients.find(x=>x.id===item.ingredientId)
     if(!ingredient) throw new Error('Ингредиент рецепта не найден.')
     const productId=item.productId??ingredient.preferredProductId,product=products.find(p=>p.id===productId&&p.ingredientId===ingredient.id)
-    if(!product) throw new Error(`Для ингредиента «${ingredient.name}» выберите товар в рецепте или назначьте любимый товар в каталоге.`)
     if(item.normalizedQty.unit!==ingredient.baseUnit) throw new Error('Единицы рецепта не совпадают с каталогом.')
-    if(item.productId) return item
+    if(productId&&!product)throw new Error(`Товар ингредиента «${ingredient.name}» не найден или не соответствует рецепту.`)
+    if(item.productId)return item
+    // A generic ingredient is a complete recipe/meal need. Preserve its frozen
+    // quantity and nutrition without selecting an arbitrary SKU from catalogue.
+    if(!product)return item
     const context=recipeItemContext(ingredient,product)
     if(!context.ok)throw new Error(context.error.message)
     return {...item,productId:product.id,nutritionSources:context.value.nutritionSources}
   })
   const nutrition=calculateNutrition({...recipe,items:enriched});if(!nutrition.ok) throw new Error(nutrition.error.message)
-  const items=enriched.map(item=>({ingredientId:item.ingredientId,productId:item.productId,normalizedQty:item.normalizedQty.milli,normalizedUnit:item.normalizedQty.unit}))
+  const items=enriched.map(item=>({ingredientId:item.ingredientId,...(item.productId?{productId:item.productId}:{}),normalizedQty:item.normalizedQty.milli,normalizedUnit:item.normalizedQty.unit}))
 
   return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing}
 }
@@ -149,6 +152,26 @@ export class PlanningRepository {
     else if(meal.batchId){const batch=await this.batchesTable.get(meal.batchId),cook=await this.mealsTable.get(meal.batchId);if(date<(batch?.cookedDate??cook?.date??date)||(batch?.expiresOn&&date>batch.expiresOn))throw new Error('Дата вне срока партии.')}
     await this.mealsTable.update(id,{date})
   })}
+  /** Allocate every still-generic row for this ingredient in one planned cook.
+   *  Nutrition/quantities remain frozen, explicit rows and other meals are untouched. */
+  async assignProduct(input:{mealId:string;ingredientId:string;productId:string}):Promise<void>{
+    await this.db.transaction('rw',[this.mealsTable,this.ingredientsTable,this.productsTable],async()=>{
+      const meal=await this.mealsTable.get(input.mealId)
+      if(!meal||meal.status!=='planned'||meal.cookServings<=0)throw new Error('Выберите запланированное приготовление.')
+      const ingredient=await this.ingredientsTable.get(input.ingredientId),product=await this.productsTable.get(input.productId)
+      if(!ingredient||!product||product.ingredientId!==ingredient.id)throw new Error('Выбранный товар не соответствует ингредиенту.')
+      const unresolved=meal.snapshot.items.filter(item=>item.ingredientId===ingredient.id&&!item.productId)
+      if(!unresolved.length)throw new Error('Этот ингредиент уже распределён на товары.')
+      if(unresolved.some(item=>item.normalizedUnit!==ingredient.baseUnit||item.normalizedQty===undefined||!validQty(item.normalizedQty)))throw new Error('Единицы или количество ингредиента не соответствуют товару.')
+      const snapshot:PlanSnapshot={...meal.snapshot,items:meal.snapshot.items.map(item=>item.ingredientId===ingredient.id&&!item.productId?{...item,productId:product.id}:item)}
+      const dependents=await this.mealsTable.where('batchId').equals(meal.id).toArray()
+      if(dependents.some(m=>m.id!==meal.id&&m.cookServings===0&&m.status==='cooked'))throw new Error('У партии уже есть подтверждённое употребление.')
+      await this.mealsTable.update(meal.id,{snapshot})
+      for(const dependent of dependents){
+        if(dependent.id!==meal.id&&dependent.cookServings===0&&dependent.status!=='cooked')await this.mealsTable.update(dependent.id,{snapshot})
+      }
+    })
+  }
   async markCooked(id:string,actualDate=this.today(),expiresOn?:string):Promise<void>{
     dateCheck(actualDate);if(actualDate>this.today())throw new Error('Фактическое событие не может быть в будущем.');if(expiresOn){dateCheck(expiresOn);if(expiresOn<actualDate)throw new Error('Срок хранения не может быть раньше приготовления.')}
     await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable],async()=>{
@@ -160,7 +183,10 @@ export class PlanningRepository {
         if(!batch||batch.cookedDate>actualDate||(batch.expiresOn&&batch.expiresOn<actualDate)||servingMilli(batch.remainingServings)<servingMilli(meal.eatServings))throw new Error('Партия ещё не готова, закончилась или просрочена.')
         await this.batchesTable.update(batch.id,{remainingServings:(servingMilli(batch.remainingServings)-servingMilli(meal.eatServings))/1000})
       } else {
-        const {forecast,products}=await this.catalog();const built=buildDemand({start:meal.date,end:meal.date,meals:[meal],products:forecast,stock:[]})
+        const {forecast,products,ingredients}=await this.catalog()
+        const unresolved=meal.snapshot.items.filter(item=>!item.productId)
+        if(unresolved.length)throw new Error('Выберите товары для списания ингредиентов в плане: '+[...new Set(unresolved.map(item=>ingredients.find(i=>i.id===item.ingredientId)?.name??item.ingredientId))].join(', ')+'. Остатки не изменены.')
+        const built=buildDemand({start:meal.date,end:meal.date,meals:[meal],products:forecast,stock:[]})
         if(built.warnings.length||!built.demand.length)throw new Error('Снимок рецепта неполон; фактическое списание недоступно.')
         const allocation=allocateActualStock({date:actualDate,products:forecast,stock:await this.stock(),requirements:built.demand.map(x=>({productId:x.productId,unit:x.unit,quantity:x.quantity}))})
         if(!allocation.ok)throw new Error('Не хватает фактических продуктов: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
