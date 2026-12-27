@@ -493,3 +493,84 @@ describe('local OFF photo through full backup',()=>{
     expect(await exportPlanningBackup(target,now)).toBe(backup)
   })
 })
+
+describe('direct-stock eating and existing inventory backup',()=>{
+  async function directExample(){
+    const {db}=await example(),repo=new PlanningRepository(db,()=>now,()=>next)
+    await repo.addExistingStock({key:'home',productId:'p1',quantity:600_000,unit:'g',purchasedOn:date,expiresOn:next})
+    await repo.scheduleDirectEating({id:'direct-actual',lotId:'purchase:home',date,quantity:200_000,unit:'g'})
+    await repo.scheduleDirectEating({id:'direct-plan',lotId:'purchase:home',date:next,quantity:300_000,unit:'g',slot:'Перекус'})
+    await repo.markCooked('direct-actual',date)
+    return {db,repo,backup:await exportPlanningBackup(db,now)}
+  }
+  it('round trips direct plan and actual, existing stock note and exact consume, without recipe or cooked batch links',async()=>{
+    const {backup}=await directExample(),data=inspectPlanningBackup(backup).data
+    expect(data.cookedBatches).toHaveLength(1)
+    const plan=data.mealPlans.find(m=>m.id==='direct-plan')!
+    expect(plan).toMatchObject({status:'planned',directProduct:{lotId:'purchase:home',productId:'p1',ingredientId:'i1',quantity:300_000,unit:'g'},cookServings:0,eatServings:1,slot:'Перекус'})
+    expect(Object.hasOwn(plan,'recipeId')).toBe(false);expect(Object.hasOwn(plan,'batchId')).toBe(false)
+    expect(data.stockOperations.find(o=>o.id==='purchase:home')).toMatchObject({kind:'purchase',note:'Запас дома'})
+    expect(data.stockOperations.find(o=>o.id==='eat-stock:direct-actual')).toMatchObject({kind:'consume',referenceId:'direct-actual',lines:[{lotId:'purchase:home',beforeQty:600_000,afterQty:400_000,consumedQty:200_000}]})
+    const target=new TestDatabase();await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const repo=new PlanningRepository(target,()=>now,()=>next)
+    await repo.markCooked('direct-plan',next)
+    expect((await repo.stock()).find(l=>l.id==='purchase:home')?.remainingQty).toBe(100_000)
+    expect(await repo.batches()).toHaveLength(1)
+  })
+  it('accepts real stock correction after planning (deficit stays actionable); legacy v3 remains unchanged',async()=>{
+    const {db,repo}=await directExample()
+    await repo.adjust({key:'discard-home',lotId:'purchase:home',discard:true,remainingQty:0})
+    const backup=await exportPlanningBackup(db,now),target=new TestDatabase()
+    await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const restored=new PlanningRepository(target,()=>now,()=>next)
+    await expect(restored.markCooked('direct-plan',next)).rejects.toThrow()
+    const legacy=await example();await restorePlanningBackup(target,legacy.backup)
+    expect(await exportPlanningBackup(target,now)).toBe(legacy.backup)
+    expect((await restored.meals()).every(m=>!m.directProduct)).toBe(true)
+  })
+  it('rejects malformed direct markers, cross-lot substitutions, snapshot, dates, journal and receipt tampering before restore',async()=>{
+    const {db,backup}=await directExample()
+    const plan=(e:Envelope)=>e.tables.mealPlans!.find(m=>m.id==='direct-plan')!
+    const actual=(e:Envelope)=>e.tables.mealPlans!.find(m=>m.id==='direct-actual')!
+    const d=(m:TableRow)=>m.directProduct as TableRow
+    const snap=(m:TableRow)=>m.snapshot as TableRow
+    const consume=(e:Envelope)=>e.tables.stockOperations!.find(o=>o.id==='eat-stock:direct-actual')!
+    const receipt=(e:Envelope)=>e.tables.stockOperations!.find(o=>o.id==='purchase:home')!
+    const mutations:Array<(e:Envelope)=>void>=[
+      e=>{plan(e).directProduct=null},
+      e=>{d(plan(e)).unexpected=true},
+      e=>{d(plan(e)).lotId='unknown'},
+      e=>{d(plan(e)).productId='unknown'},
+      e=>{d(plan(e)).ingredientId='unknown'},
+      e=>{d(plan(e)).unit='ml'},
+      e=>{d(plan(e)).quantity=0},
+      e=>{d(plan(e)).quantity=300_000.5},
+      e=>{plan(e).recipeId='r1'},
+      e=>{plan(e).batchId='cook1'},
+      e=>{plan(e).cookServings=1},
+      e=>{plan(e).eatServings=2},
+      e=>{plan(e).date='2026-12-26'},
+      e=>{plan(e).date='2026-12-29'},
+      e=>{actual(e).actualDate='2026-12-29'},
+      e=>{snap(plan(e)).category='snack'},
+      e=>{snap(plan(e)).servings=2},
+      e=>{(snap(plan(e)).items as TableRow[])[0]!.normalizedQty=250_000},
+      e=>{(snap(plan(e)).items as TableRow[])[0]!.productId=undefined},
+      e=>{d(actual(e)).lotId='purchase:purchase1'},
+      e=>{consume(e).intent='cook:direct-actual'},
+      e=>{consume(e).idempotencyKey='another'},
+      e=>{(consume(e).lines as TableRow[])[0]!.consumedQty=199_000},
+      e=>{e.tables.stockOperations!.push({...consume(e),id:'duplicate',idempotencyKey:'duplicate'})},
+      e=>{e.tables.stockOperations=e.tables.stockOperations!.filter(o=>o.id!=='eat-stock:direct-actual')},
+      e=>{receipt(e).note='Покупка'},
+      e=>{receipt(e).intent=JSON.stringify(['existing-stock','p1',1,'g',date,next])},
+    ]
+    for(const mutate of mutations){
+      const malformed=corrupt(backup,mutate)
+      expect(()=>inspectPlanningBackup(malformed)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,malformed)).rejects.toThrow(BackupError)
+    }
+    expect(await exportPlanningBackup(db,now)).toBe(backup)
+  })
+})

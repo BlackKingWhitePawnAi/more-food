@@ -1,9 +1,9 @@
 import {describe, expect, it} from 'vitest';
-import {addDays, allocateActualStock, buildDemand, expandRepeat, planPurchases, weekday, type ForecastMeal, type ForecastProduct, type ForecastStockLot, type PlanningInput} from './index';
+import {addDays, allocateActualStock, buildDemand, expandRepeat, planPurchases, weekday, type RecipeForecastMeal, type ForecastProduct, type ForecastStockLot, type PlanningInput} from './index';
 const q=(units:number)=>units*1000;
 const MON='2026-12-28', TUE='2026-12-29', WED='2026-12-30', THU='2026-12-31', FRI='2027-01-01', SAT='2027-01-02', SUN='2027-01-03';
 const product=(id:string, packageQty:number, shelfLifeDays?:number):ForecastProduct => ({id,ingredientId:id,unit:'g',purchaseMode:'packaged',packageQty:q(packageQty),...(shelfLifeDays===undefined?{}:{shelfLifeDays})});
-const meal=(date:string,id:string,ingredients:Record<string,number>,overrides:Partial<ForecastMeal>={}):ForecastMeal=>({id,date,recipeId:'r-'+id,cookServings:2,eatServings:2,status:'planned',snapshot:{servings:2,items:Object.entries(ingredients).map(([id,qty])=>({ingredientId:id,productId:id,normalizedQty:q(qty),normalizedUnit:'g'}))},...overrides});
+const meal=(date:string,id:string,ingredients:Record<string,number>,overrides:Partial<RecipeForecastMeal>={}):RecipeForecastMeal=>({id,date,recipeId:'r-'+id,cookServings:2,eatServings:2,status:'planned',snapshot:{servings:2,items:Object.entries(ingredients).map(([id,qty])=>({ingredientId:id,productId:id,normalizedQty:q(qty),normalizedUnit:'g'}))},...overrides});
 const lot=(id:string, productId:string, qty:number,purchasedOn=MON,expiresOn?:string):ForecastStockLot=>({id,productId,remainingQty:q(qty),unit:'g',purchasedOn,...(expiresOn?{expiresOn}:{}),state:'active'});
 const fixture:PlanningInput={start:MON,end:SUN,products:[product('chicken',500,7),product('buckwheat',800,90),product('oil',460,90),product('salt',500,365)],stock:[],meals:[MON,TUE,FRI,SAT].map((date,i)=>meal(date,`m${i}`,{chicken:500,buckwheat:80,oil:10,salt:5}))};
 const final=(input:PlanningInput)=>planPurchases(input).days.at(-1)!;
@@ -16,6 +16,7 @@ describe('local dates and demand',()=>{
   });
   it('expands four distinct independent planned meals and copies snapshots',()=>{
     const source=fixture.meals[0]!;
+    if(source.directProduct)throw new Error("Expected recipe fixture");
     const template={recipeId:source.recipeId,cookServings:source.cookServings,eatServings:source.eatServings,snapshot:source.snapshot};
     const events=expandRepeat({start:MON,end:SUN,weekdays:[1,2,5,6],template,idPrefix:'x'});
     expect(events.map(e=>e.date)).toEqual([MON,TUE,FRI,SAT]);expect(new Set(events.map(e=>e.id)).size).toBe(4);
@@ -190,5 +191,33 @@ describe('generic ingredient demand without a concrete SKU',()=>{
     expect(r.ingredientDemand).toMatchObject([{ingredientId:'grain',quantity:q(100),unit:'g',mealIds:['generic']}])
     expect(r.purchases).toEqual([]);expect(r.demand).toEqual([]);expect(r.days.every(d=>d.coverage.length===0)).toBe(true)
     expect(r.warnings.map(w=>w.code).sort()).toEqual(['incompatible-unit','invalid-quantity','invalid-quantity','select-product'])
+  })
+})
+
+describe('exact-stock direct reservations in cooking forecast',()=>{
+  const direct=(date:string,id:string,quantity:number,lotId='actual')=>({id,date,status:'planned' as const,cookServings:0,eatServings:1,directProduct:{lotId,productId:'chicken',ingredientId:'chicken',quantity:q(quantity),unit:'g' as const},snapshot:{servings:1,items:[{ingredientId:'chicken',productId:'chicken',normalizedQty:q(quantity),normalizedUnit:'g' as const}]}})
+  it('protects future direct lot outside horizon; shows reserved physical amount until consumed on exact date',()=>{
+    const input:PlanningInput={start:MON,end:TUE,products:[product('chicken',500)],stock:[lot('actual','chicken',800)],meals:[meal(MON,'cook',{chicken:500}),direct(FRI,'eat',500)]}
+    const shortHorizon=planPurchases(input)
+    expect(shortHorizon.purchases).toMatchObject([{neededQty:q(200),purchaseQty:q(500)}])
+    expect(shortHorizon.days.at(-1)?.remaining.chicken).toBe(q(800))
+    const longHorizon=planPurchases({...input,end:FRI})
+    expect(longHorizon.purchases).toEqual(shortHorizon.purchases)
+    expect(longHorizon.days.at(-1)?.remaining.chicken).toBe(q(300))
+    expect(longHorizon.days.at(-1)?.coverage).toMatchObject([{needed:q(500),covered:q(500),short:0}])
+  })
+  it('combines same day cook and direct gross demand without double consumption or invented recipe IDs',()=>{
+    const input:PlanningInput={start:MON,end:MON,products:[product('chicken',500)],stock:[lot('actual','chicken',800)],meals:[meal(MON,'cook',{chicken:500}),direct(MON,'eat',300)]}
+    const result=planPurchases(input)
+    expect(result.demand).toMatchObject([{quantity:q(800),recipeIds:['r-cook'],mealIds:['cook','eat']}])
+    expect(result.purchases).toEqual([]);expect(result.days[0]?.remaining.chicken).toBe(0)
+    expect(result.days[0]?.coverage).toMatchObject([{needed:q(800),covered:q(800),short:0}])
+  })
+  it('discarded or expired reserved lot cannot be covered by other stock or new virtual purchase',()=>{
+    const input:PlanningInput={start:MON,end:TUE,products:[product('chicken',500)],stock:[{...lot('actual','chicken',300),remainingQty:0,state:'discarded'},lot('other','chicken',800)],meals:[direct(TUE,'eat',300)]}
+    const result=planPurchases(input)
+    expect(result.purchases).toEqual([]);expect(result.days.at(-1)?.remaining.chicken).toBe(q(800));expect(result.warnings).toMatchObject([{code:'shortage',mealId:'eat',qty:q(300)}])
+    const expired=planPurchases({...input,stock:[lot('actual','chicken',300,MON,MON),lot('other','chicken',800)]})
+    expect(expired.purchases).toEqual([]);expect(expired.days.at(-1)?.remaining.chicken).toBe(q(800));expect(expired.days.at(-1)?.expired.chicken).toBe(q(300))
   })
 })

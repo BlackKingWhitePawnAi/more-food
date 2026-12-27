@@ -37,16 +37,18 @@ export interface RecipeSnapshot {
   servings: number;
   items: readonly SnapshotItem[];
 }
-export interface ForecastMeal {
+export interface DirectProduct { lotId: string; productId: string; ingredientId: string; quantity: Milli; unit: BaseUnit }
+interface ForecastMealBase {
   id: string;
   date: LocalDate;
-  recipeId: string;
   cookServings: number;
   eatServings: number;
   status: 'planned' | 'cooked' | 'skipped';
   snapshot: RecipeSnapshot;
-  batchId?: string;
 }
+export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never }
+export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never }
+export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal;
 export interface PlanningInput {
   start: LocalDate;
   end: LocalDate;
@@ -124,7 +126,7 @@ export interface RepeatInput {
   start: LocalDate;
   end: LocalDate;
   weekdays: readonly Weekday[];
-  template: Omit<ForecastMeal, 'id' | 'date' | 'status'>;
+  template: Omit<RecipeForecastMeal, 'id' | 'date' | 'status'>;
   idPrefix: string;
 }
 const ALL_WEEKDAYS: readonly Weekday[] = [1, 2, 3, 4, 5, 6, 7];
@@ -163,7 +165,7 @@ function validateWeekdays(values: readonly Weekday[]): Set<Weekday> {
   return new Set(values);
 }
 /** Each repeated entry represents its own cooking event, never an inferred leftover. */
-export function expandRepeat(input: RepeatInput): ForecastMeal[] {
+export function expandRepeat(input: RepeatInput): RecipeForecastMeal[] {
   const weekdays = validateWeekdays(input.weekdays);
   return dateRange(input.start, input.end).filter(d => weekdays.has(weekday(d))).map(date => ({
     ...input.template, snapshot: {...input.template.snapshot, items: input.template.snapshot.items.map(i => ({...i}))},
@@ -196,7 +198,7 @@ export function buildDemand(input: PlanningInput): { demand: Demand[]; ingredien
     if (ids.has(meal.id)) throw new RangeError(`Duplicate meal ID: ${meal.id}`);
     ids.add(meal.id);
     if (!inRange.has(meal.date) || meal.status !== 'planned') continue;
-    if (meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
+    if (meal.directProduct || meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
     for (const item of meal.snapshot.items) {
       const context = {date: meal.date, mealId: meal.id, ingredientId: item.ingredientId};
       if (!item.productId) {
@@ -303,6 +305,26 @@ function windows(days: readonly LocalDate[], shopping: Set<Weekday>): {days: Loc
 }
 function makeRecord(): Record<string,Milli> { return Object.create(null) as Record<string,Milli>; }
 
+/** Reservations are exact-lot, not transferable SKU demand. Keep feasible
+ * promises outside the shopping horizon too; old outstanding plans remain
+ * reserved until confirmed, moved or skipped. Stock corrections can leave
+ * an otherwise valid plan short, reported rather than inventing purchases. */
+export function directReservations(stock: readonly ForecastStockLot[], meals: readonly ForecastMeal[]) {
+  const lots = new Map(stock.map(lot=>[lot.id,lot]));
+  const held = new Map<string,Milli>();
+  const claims: {meal: DirectForecastMeal; covered: Milli}[] = [];
+  for (const meal of [...meals].sort((a,b)=>compare(a.date,b.date)||compare(a.id,b.id))) {
+    if (!meal.directProduct || meal.status !== 'planned') continue;
+    const d=meal.directProduct, lot=lots.get(d.lotId);
+    const compatible=lot?.state==='active' && lot.productId===d.productId && lot.unit===d.unit &&
+      lot.purchasedOn<=meal.date && (!lot.expiresOn || lot.expiresOn>=meal.date);
+    const covered=compatible && validQty(d.quantity) ? Math.min(d.quantity,Math.max(0,lot.remainingQty-(held.get(lot.id)??0))) : 0;
+    if(covered>0)held.set(d.lotId,addQty(held.get(d.lotId)??0,covered));
+    claims.push({meal,covered});
+  }
+  return {held,claims};
+}
+
 /**
  * Simulate each permitted shopping window independently, revisiting its lots with candidate virtual buys.
  * Purchases are minimal step multiples attaining the maximum possible fulfilled demand in that window.
@@ -313,10 +335,18 @@ export function planPurchases(input: PlanningInput): PlanningResult {
   const dates = dateRange(input.start,input.end);
   const shopping = validateWeekdays(input.shoppingWeekdays??ALL_WEEKDAYS);
   const products = productMap(input.products), ids=[...products.keys()].sort(compare);
-  const openingLots=initialLots(input,products);
+  const reservations=directReservations(input.stock,input.meals);
+  const openingLots=initialLots(input,products).map(lot=>({...lot,remainingQty:lot.remainingQty-(reservations.held.get(lot.id)??0)}));
   const lotsByProduct=new Map(ids.map(id=>[id,openingLots.filter(l=>l.productId===id).sort(fefo)]));
   const built=buildDemand(input), warnings=[...built.warnings];
   const demandByDay=new Map(built.demand.map(d=>[demandKey(d.date,d.productId),d]));
+  const directDemand=new Map<string,Demand>();
+  for(const {meal,covered} of reservations.claims){
+    if(meal.date<input.start||meal.date>input.end)continue;
+    const d=meal.directProduct, key=demandKey(meal.date,d.productId),prior=directDemand.get(key);
+    directDemand.set(key,{date:meal.date,productId:d.productId,unit:d.unit,quantity:addQty(prior?.quantity??0,d.quantity),recipeIds:[],mealIds:[...(prior?.mealIds??[]),meal.id]});
+    if(covered<d.quantity)warnings.push({code:'shortage',date:meal.date,productId:d.productId,ingredientId:d.ingredientId,mealId:meal.id,qty:d.quantity-covered});
+  }
   const purchases: Purchase[]=[];
   const days: ProjectedDay[]=[];
   for(const window of windows(dates,shopping)) {
@@ -363,6 +393,15 @@ export function planPurchases(input: PlanningInput): PlanningResult {
             else if(!warnings.some(w=>w.code==='expiry-shortage' && w.productId===productId && w.date===date)) warnings.push({code:'shortage',date,productId,qty:short,suggestedShoppingDate:date});
           }
         }
+        // Direct consumption only uses its reserved actual lot; never a
+        // virtual purchase or a different lot of the same product.
+        const direct=directDemand.get(demandKey(date,productId));
+        if(direct){
+          const covered=reservations.claims.filter(c=>c.meal.date===date&&c.meal.directProduct.productId===productId).reduce((sum,c)=>addQty(sum,c.covered),0);
+          const prior=coverage.find(c=>c.productId===productId);
+          if(prior){prior.needed=addQty(prior.needed,direct.quantity);prior.covered=addQty(prior.covered,covered);prior.short=addQty(prior.short,direct.quantity-covered);}
+          else coverage.push({productId,date,needed:direct.quantity,covered,short:direct.quantity-covered,recipeIds:[]});
+        }
         let usable=0, expiredQty=0;
         for(const lot of lots) {
           if(lot.expiresOn!==undefined && lot.expiresOn<date) {
@@ -370,12 +409,30 @@ export function planPurchases(input: PlanningInput): PlanningResult {
             if(lot.remainingQty>0 && (date===input.start || addDays(lot.expiresOn,1)===date)) warnings.push({code:'expired-stock',date,productId,qty:lot.remainingQty});
           } else if(lot.purchasedOn<=date) usable=addQty(usable,lot.remainingQty);
         }
+        for(const claim of reservations.claims){
+          const d=claim.meal.directProduct;
+          if(d.productId!==productId||claim.covered===0)continue;
+          // Past outstanding events still hold physical stock; in-range events
+          // leave the projection after their scheduled date.
+          if(claim.meal.date>=input.start&&claim.meal.date<=date)continue;
+          const lot=input.stock.find(l=>l.id===d.lotId)!;
+          if(lot.expiresOn&&lot.expiresOn<date){
+            expiredQty=addQty(expiredQty,claim.covered);
+            if(date===input.start||addDays(lot.expiresOn,1)===date)warnings.push({code:'expired-stock',date,productId,qty:claim.covered});
+          }
+          else usable=addQty(usable,claim.covered);
+        }
         remaining[productId]=usable; expired[productId]=expiredQty;
       }
       days.push({date,remaining,expired,coverage});
     }
   }
-  return {demand:built.demand,ingredientDemand:built.ingredientDemand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
+  const gross=new Map(demandByDay);
+  for(const [key,direct] of directDemand){
+    const prior=gross.get(key);
+    gross.set(key,prior?{...prior,quantity:addQty(prior.quantity,direct.quantity),mealIds:uniqueSorted([...prior.mealIds,...direct.mealIds])}:direct);
+  }
+  return {demand:[...gross.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId)),ingredientDemand:built.ingredientDemand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
 }
 
 /** Actual stock use case can apply these changes inside a single IndexedDB transaction. */
