@@ -24,7 +24,7 @@ async function data(page:Page){
 
 async function mockOff(page:Page,image:'ok'|'fail'|'missing'|'corrupt'='ok'){
   let imageRequests=0,requestCount=0
-  await page.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
     requestCount++
     await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({
@@ -49,7 +49,7 @@ async function openDraft(page:Page){
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(gtin)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await draft.getByRole('checkbox').check()
@@ -113,7 +113,7 @@ test('OFF photo is requested and selected explicitly, stored locally with credit
   // only after the product transaction commits.
   await context.setOffline(false)
   await card.getByRole('button',{name:'Изменить',exact:true}).click()
-  await screen.locator('form').getByLabel('Фото этикетки (локально, до 10 МБ)').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:imageBytes})
+  await screen.locator('form').getByLabel('Фото этикетки (до 10 МБ)').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:imageBytes})
   await screen.locator('form').getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(card.getByRole('link',{name:'CC BY-SA 3.0'})).toHaveCount(0)
   const replaced=await data(page)
@@ -128,12 +128,12 @@ test('manual replacement of selected OFF photo takes precedence and clears image
   const {screen,form,photo}=await openDraft(page)
   await photo.getByRole('button',{name:'Загрузить фото OFF'}).click()
   await photo.getByRole('button',{name:'Использовать фото OFF',exact:true}).click()
-  await form.getByLabel('Фото этикетки (локально, до 10 МБ)').setInputFiles({name:'manual.png',mimeType:'image/png',buffer:imageBytes})
+  await form.getByLabel('Фото этикетки (до 10 МБ)').setInputFiles({name:'manual.png',mimeType:'image/png',buffer:imageBytes})
   await expect(photo.getByRole('button',{name:'Использовать фото OFF',exact:true})).toBeDisabled()
-  await form.getByRole('button',{name:'Убрать выбранный локальный файл'}).click()
+  await form.getByRole('button',{name:'Убрать выбранное фото'}).click()
   await expect(photo.getByRole('button',{name:'Использовать фото OFF',exact:true})).toBeEnabled()
   await photo.getByRole('button',{name:'Использовать фото OFF',exact:true}).click()
-  await form.getByLabel('Фото этикетки (локально, до 10 МБ)').setInputFiles({name:'manual.png',mimeType:'image/png',buffer:imageBytes})
+  await form.getByLabel('Фото этикетки (до 10 МБ)').setInputFiles({name:'manual.png',mimeType:'image/png',buffer:imageBytes})
   expect((await data(page)).photos).toHaveLength(0)
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()
   const card=screen.getByRole('listitem').filter({hasText:'Фото тест OFF'})
@@ -209,7 +209,7 @@ test('missing OFF image allows local photo without an image network request',asy
   const {form,photo}=await openDraft(page)
   await expect(photo.getByText(/В Open Food Facts нет доступного фото/)).toBeVisible()
   await expect(photo.getByRole('button',{name:'Загрузить фото OFF'})).toHaveCount(0)
-  await expect(form.getByLabel('Фото этикетки (локально, до 10 МБ)')).toBeVisible()
+  await expect(form.getByLabel('Фото этикетки (до 10 МБ)')).toBeVisible()
   expect(mock.images).toBe(0)
 })
 

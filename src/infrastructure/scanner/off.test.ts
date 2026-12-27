@@ -112,7 +112,7 @@ describe('OFF request policy and local fallback',()=>{
     expect(fetcher).toHaveBeenCalledTimes(1)
     const [url,init]=fetcher.mock.calls[0]!
     const parsed=new URL(String(url))
-    expect(parsed.origin+parsed.pathname).toBe('https://world.openfoodfacts.org/api/v3/product/'+code+'.json')
+    expect(parsed.origin+parsed.pathname).toBe('https://world.openfoodfacts.org/api/v3.6/product/'+code+'.json')
     expect(parsed.searchParams.get('fields')).toBe(OFF_FIELDS)
     expect(OFF_FIELDS.split(',').filter(field=>/image|photo/.test(field))).toEqual(['image_front_url','image_url'])
     expect(init).toMatchObject({method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json','X-User-Agent':OFF_IDENTITY}})
@@ -124,7 +124,7 @@ describe('OFF request policy and local fallback',()=>{
     const lookup=createOffClient({fetcher,now:()=>Date.parse(timestamp)})
     const result=await lookup(raw)
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(new URL(String(fetcher.mock.calls[0]?.[0])).pathname).toBe('/api/v3/product/4607047610733.json')
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).pathname).toBe('/api/v3.6/product/4607047610733.json')
     expect(result).toMatchObject({status:'found',draft:{gtin14:raw,provenance:{sourceId:ean13,sourceUrl:'https://world.openfoodfacts.org/product/'+ean13}}})
     expect((await lookup('04607047610734')).status).toBe('invalid_gtin')
     expect(fetcher).toHaveBeenCalledTimes(1)

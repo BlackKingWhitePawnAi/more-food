@@ -4,7 +4,7 @@ import { expect, test, type Page, type Locator, type Route } from '@playwright/t
 const gtin='04006381333931'
 const shownGtin='4006381333931'
 const serial='SYNTHETIC_SERIAL_NO_UPLOAD'
-const api='https://world.openfoodfacts.org/api/v3/product/**'
+const api='https://world.openfoodfacts.org/api/v3.6/product/**'
 const source='https://world.openfoodfacts.org/product/4006381333931'
 const found={status:'success',result:{id:'product_found'},product:{
   code:'4006381333931',product_name_ru:'Тестовое пюре',product_quantity:500,product_quantity_unit:'g',
@@ -28,9 +28,9 @@ async function openScanner(page:Page) {
 }
 async function localMiss(scanner:Locator, code=gtin) {
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
-  await expect(result).toContainText('Товар не найден в локальном каталоге')
+  await expect(result).toContainText('Товар не найден в каталоге')
   return result
 }
 async function counts(page:Page) {
@@ -102,7 +102,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   expect(requests).toEqual([])
   expect(external).toEqual([])
   await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveValue('')
-  await expect(scanner.getByText(/Только по вашему нажатию/)).toContainText(shownGtin)
+  await expect(scanner.getByText(/По нажатию отправим в Open Food Facts только штрихкод/)).toContainText(shownGtin)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await expect(draft).toContainText('Тестовое пюре')
@@ -115,10 +115,10 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   await expect(draft.getByRole('link',{name:'Open Food Facts (открыть источник)'})).toHaveAttribute('href',source)
   expect(requests).toHaveLength(1)
   const url=new URL(requests[0]!)
-  expect(url.pathname).toBe('/api/v3/product/4006381333931.json')
+  expect(url.pathname).toBe('/api/v3.6/product/4006381333931.json')
   expect(url.searchParams.get('fields')?.split(',').filter(field=>field.includes('image')).sort()).toEqual(['image_front_url','image_url'])
   expect(requests.join()).not.toContain(serial)
-  expect(external.every(url=>url.startsWith('https://world.openfoodfacts.org/api/v3/product/'))).toBe(true)
+  expect(external.every(url=>url.startsWith('https://world.openfoodfacts.org/api/v3.6/product/'))).toBe(true)
   expect(await counts(page)).toEqual(before)
   const confirm=draft.getByRole('button',{name:'Открыть черновик с данными OFF'})
   await expect(confirm).toBeDisabled()
@@ -153,7 +153,7 @@ test('local match never offers OFF search or overwrites existing data',async({pa
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(gtin)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Мой локальный товар')
   await expect(result).toContainText('Источник: Ручной ввод')
@@ -228,9 +228,21 @@ test('OFF conflicting package data remains visibly unconfirmed; nothing is infer
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await expect(draft).toContainText('Масса / объём: не указаны')
-  await expect(draft).toContainText('КБЖУ не указаны')
+  await expect(draft).toContainText('КБЖУ · база не подтверждена')
+  await expect(draft.getByText('0',{exact:true})).toBeVisible()
+  await expect(draft.getByText(/КБЖУ на 100/)).toHaveCount(0)
   await expect(draft).toContainText('Требует уточнения')
-  await expect(draft.getByRole('button',{name:'Открыть черновик с данными OFF'})).toBeDisabled()
+  const open=draft.getByRole('button',{name:'Открыть черновик с данными OFF'})
+  await expect(open).toBeDisabled()
+  expect(await counts(page)).toEqual([0,0,0,0])
+  await draft.getByRole('checkbox').check()
+  await open.click()
+  const form=page.getByRole('region',{name:'Каталог продуктов'}).locator('form')
+  await expect(form.getByLabel('Размер упаковки',{exact:true})).toHaveValue('')
+  for(const label of ['ккал','Белки, г','Жиры, г','Углеводы, г']){
+    await expect(form.getByLabel(label,{exact:true})).toHaveValue('')
+  }
+  await expect(form.getByRole('region',{name:'КБЖУ OFF без подтверждённой базы'})).toBeVisible()
   expect(await counts(page)).toEqual([0,0,0,0])
 })
 

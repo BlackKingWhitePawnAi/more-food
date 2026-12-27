@@ -45,6 +45,29 @@ export function initialProductState(initial?:Product,off?:OffDraft,label?:LabelR
   if(productNutrientKeys.some(key=>values[key].trim()))sources.basis=source
   return {values,sources}
 }
+/** Unconfirmed OFF numbers are never part of the form by default. Explicit
+ * basis verification can fill blank values, or replace the whole set only
+ * after the user chooses to do so. Never mix different bases. */
+export function applyUnconfirmedOffNutrition(
+  state:ProductDraftState,candidate:NonNullable<OffDraft['unconfirmedNutrition']>,
+  basis:Nutrition['basis'],replace=false,
+):ProductDraftState|undefined {
+  const hasCurrent=productNutrientKeys.some(key=>state.values[key].trim())
+  if(hasCurrent&&state.values.basis!==basis&&!replace)return undefined
+  const values={...state.values,basis}
+  const sources={...state.sources}
+  if(replace||!hasCurrent)sources.basis='manual'
+  else sources.basis??='manual'
+  for(const key of productNutrientKeys){
+    if(!replace&&values[key].trim())continue
+    const value=candidate[key]
+    if(typeof value==='number'&&Number.isFinite(value)&&value>=0){
+      values[key]=String(value);sources[key]='off'
+    }else {values[key]='';delete sources[key]}
+  }
+  if(!productNutrientKeys.some(key=>values[key].trim()))delete sources.basis
+  return {values,sources}
+}
 export interface LabelConflict {
   field:ProductField
   current:string

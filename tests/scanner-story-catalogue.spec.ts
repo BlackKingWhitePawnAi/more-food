@@ -27,7 +27,7 @@ async function fillReview(region:Locator,front:string,back:string){
 }
 test('explicit OFF draft keeps user fields, GTIN and file through OCR review and persists sources without stock',async({page,context})=>{
   let calls=0
-  await context.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await context.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-user-agent','access-control-allow-methods':'GET'}})
     calls++
     await route.fulfill({status:200,json:fixture,headers:{'access-control-allow-origin':'*'}})
@@ -39,7 +39,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   expect(calls).toBe(0)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const off=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
@@ -60,7 +60,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await chooseIngredient(form,'Ингредиент','Гречневая крупа сухая')
   await form.getByLabel('Название',{exact:true}).fill('Проверенное название')
   await form.getByLabel('Расчётный срок хранения, дней').fill('10')
-  await form.getByLabel('Фото этикетки (локально, до 10 МБ)').setInputFiles({
+  await form.getByLabel('Фото этикетки (до 10 МБ)').setInputFiles({
     name:'local-fixture.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a74kAAAAASUVORK5CYII=','base64'),
   })
   await form.getByRole('button',{name:'Распознать фото этикетки'}).click()
@@ -75,7 +75,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   await expect(form.getByLabel('Расчётный срок хранения, дней')).toHaveValue('10')
   await expect(form.getByLabel('Штрихкод GTIN (необязательно)')).toHaveValue(code)
   await expect(ingredientTrigger(form,'Ингредиент')).toContainText('Гречневая крупа сухая')
-  expect(await form.getByLabel('Фото этикетки (локально, до 10 МБ)').evaluate((input:HTMLInputElement)=>input.files?.[0]?.name)).toBe('local-fixture.png')
+  expect(await form.getByLabel('Фото этикетки (до 10 МБ)').evaluate((input:HTMLInputElement)=>input.files?.[0]?.name)).toBe('local-fixture.png')
   const conflicts=form.getByRole('region',{name:'Расхождения с этикеткой'})
   await expect(conflicts.getByText('Текущее: Проверенное название',{exact:true})).toBeVisible()
   await conflicts.getByRole('button',{name:'Применить: Бренд'}).click()
@@ -151,7 +151,7 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
   expect(await tables(page)).toEqual(baseline)
   await page.getByRole('button',{name:'Сканировать товар 1'}).click()
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   await scanner.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
   const ocr=draft.getByRole('region',{name:'Распознавание этикетки'})
   await fillReview(ocr,'Наименование: Проверенная гречка\nМасса нетто: 500 г','Пищевая ценность на 100 г\nБелки: 12 г')
@@ -169,7 +169,7 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
 })
 
 test('changing an OFF GTIN requires explicit renewed confirmation and keeps historic attribution',async({page,context})=>{
-  await context.route('https://world.openfoodfacts.org/api/v3/product/**',async route=>{
+  await context.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-user-agent','access-control-allow-methods':'GET'}})
     await route.fulfill({status:200,json:fixture,headers:{'access-control-allow-origin':'*'}})
   })
@@ -178,7 +178,7 @@ test('changing an OFF GTIN requires explicit renewed confirmation and keeps hist
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
   await scanner.getByRole('textbox',{name:'Штрихкод'}).fill(code)
-  await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+  await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const review=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await review.getByRole('checkbox').check()

@@ -19,7 +19,7 @@ export type OffImageResult={status:'downloaded';photo:DownloadedPhoto}
 
 const cancelled=():OffImageResult=>({status:'cancelled',reason:'Загрузка фото отменена.'})
 const invalidResponse=():OffImageResult=>({status:'invalid_response',reason:'Не удалось подтвердить формат или размер фотографии Open Food Facts. Выберите фото вручную.'})
-const unavailable=():OffImageResult=>({status:'unavailable',reason:'Фото Open Food Facts недоступно. Можно добавить локальное фото.'})
+const unavailable=():OffImageResult=>({status:'unavailable',reason:'Фото Open Food Facts недоступно. Можно добавить своё фото.'})
 
 function matchingSource(draft:OffDraft):draft is OffDraft&{imageUrl:string}{
   try{

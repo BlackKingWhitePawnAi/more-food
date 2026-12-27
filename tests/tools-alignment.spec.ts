@@ -54,7 +54,7 @@ for (const width of [320, 360, 393, 430]) {
       await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
       const scanner = page.getByRole('dialog',{name:'Сканировать товар'})
       await scanner.getByRole('textbox',{name:'Штрихкод'}).fill('4006381333931')
-      await scanner.getByRole('button',{name:'Найти в каталоге'}).click()
+      await scanner.getByRole('button',{name:'Искать в каталоге'}).click()
       const result = scanner.getByRole('region',{name:'Результат сканирования'})
       await expect(result).toContainText('GTIN: 4006381333931')
       await checkAlignment(scanner)
