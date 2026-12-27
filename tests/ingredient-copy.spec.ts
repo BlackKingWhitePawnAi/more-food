@@ -111,8 +111,10 @@ test('three ingredient actions and the copy editor fit 320 px at 200% text', asy
   }))
   expect(actions).toHaveLength(3)
   for (const action of actions) {
-    expect(action.width).toBeGreaterThanOrEqual(48)
-    expect(action.height).toBeGreaterThanOrEqual(48)
+    // DOMRect may report 47.99998474121094 for a CSS 48px target.
+    // Round at 0.001 CSS-pixel precision, not to an integer pixel.
+    expect(Math.round(action.width * 1000) / 1000).toBeGreaterThanOrEqual(48)
+    expect(Math.round(action.height * 1000) / 1000).toBeGreaterThanOrEqual(48)
     expect(action.left).toBeGreaterThanOrEqual(0)
     expect(action.right).toBeLessThanOrEqual(320)
   }
