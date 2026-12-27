@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
 import type { Product } from '../../domain/catalogue/types'
+import { listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
 import { manualGTIN, ScannerError } from '../../infrastructure/scanner/gtin'
 import styles from './ScannerDialog.module.css'
 import { Badge, Button as M3Button, Card, Field, IconButton } from '../../ui/components'
@@ -34,6 +35,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
   const [camera, setCamera] = useState<CameraState>('off')
+  const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
+  const [activeCameraId, setActiveCameraId] = useState('')
+  const [cameraWarning, setCameraWarning] = useState('')
   const [busy, setBusy] = useState(false)
   const [manual, setManual] = useState('')
   const [mode, setMode] = useState<'gtin' | 'upce'>('gtin')
@@ -46,10 +50,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
   function stopMedia() {
     if (timer.current !== null) clearTimeout(timer.current)
     timer.current = null
-    if (media.current) {
-      for (const track of media.current.getTracks()) track.stop()
-      media.current = null
-    }
+    const stream = media.current
+    media.current = null
+    if (stream) for (const track of stream.getTracks()) track.stop()
     if (video.current) video.current.srcObject = null
   }
 
@@ -73,6 +76,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     accepted.current = null
     stopMedia()
     setCamera('off')
+    setCameraChoices([])
+    setActiveCameraId('')
+    setCameraWarning('')
     setBusy(false)
   }
 
@@ -89,6 +95,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     setError('')
     stopMedia()
     setCamera('off')
+    setCameraChoices([])
+    setActiveCameraId('')
+    setCameraWarning('')
     setBusy(true)
     try {
       const product = await lookup(gtin)
@@ -136,7 +145,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     } finally { if (token === generation.current) setBusy(false) }
   }
 
-  async function startCamera() {
+  async function startCamera(requestedId?: string) {
+    if (requestedId && requestedId === activeCameraId) return
+    const previousId = activeCameraId
     const token = begin()
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Используйте фото или ручной ввод.')
@@ -144,27 +155,84 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     }
     setCamera('requesting')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } }, audio: false,
-      })
-      if (token !== generation.current) {
-        for (const track of stream.getTracks()) track.stop()
-        return
+      const devices = navigator.mediaDevices
+      // Adopt each stream immediately so Stop/Close can release it even while
+      // enumeration or optional zoom configuration is still pending.
+      async function open(deviceId?: string): Promise<MediaStream | undefined> {
+        if (token !== generation.current) return undefined
+        const stream = await devices.getUserMedia({
+          video: deviceId ? {deviceId:{exact:deviceId}} : {facingMode:{ideal:'environment'}}, audio:false,
+        })
+        if (token !== generation.current) {
+          for (const track of stream.getTracks()) track.stop()
+          return undefined
+        }
+        media.current = stream
+        for (const track of stream.getVideoTracks()) {
+          track.addEventListener('ended', () => {
+            if (token !== generation.current || accepted.current === token || media.current !== stream) return
+            cancelOperation()
+            reportAsyncError('Камера отключена. Попробуйте фото или ручной ввод.')
+          }, { once:true })
+        }
+        return stream
       }
-      media.current = stream
-      for (const track of stream.getVideoTracks()) {
-        track.addEventListener('ended', () => {
-          if (token !== generation.current || accepted.current === token) return
-          cancelOperation()
-          reportAsyncError('Камера отключена. Попробуйте фото или ручной ввод.')
-        }, { once: true })
+      async function fallback(deviceId?: string): Promise<MediaStream | undefined> {
+        if (deviceId && token === generation.current) {
+          try { return await open(deviceId) } catch { /* Fall back to browser selection once. */ }
+        }
+        return open()
       }
+      let stream: MediaStream | undefined
+      let failedSwitch = false
+      if (requestedId) {
+        try { stream = await open(requestedId) }
+        catch {
+          if (token !== generation.current) return
+          failedSwitch = true
+          stream = await fallback(previousId)
+        }
+      } else {
+        stream = await open()
+      }
+      if (!stream || token !== generation.current) return
+      let choices = await listCameras(devices)
+      if (token !== generation.current) return
+      const firstTrack = stream.getVideoTracks()[0]
+      if (!firstTrack) throw new Error('Camera track unavailable')
+      const currentId = firstTrack.getSettings?.().deviceId ?? ''
+      // Only an explicit, unique main lens label justifies one automatic switch.
+      const mainId = requestedId ? undefined : preferredRearCamera(choices,currentId,firstTrack.label)
+      if (mainId) {
+        stopMedia()
+        try { stream = await open(mainId) }
+        catch {
+          if (token !== generation.current) return
+          failedSwitch = true
+          stream = await fallback(currentId)
+        }
+        if (!stream || token !== generation.current) return
+        choices = await listCameras(devices)
+        if (token !== generation.current) return
+      }
+      const track = stream.getVideoTracks()[0]
+      if (!track || track.readyState === 'ended') throw new Error('Camera track unavailable')
+      await requestOneX(track)
+      if (token !== generation.current) return
+      if (track.readyState !== 'live') throw new Error('Camera track unavailable')
+      setCameraChoices(choices)
+      setActiveCameraId(track.getSettings?.().deviceId ?? '')
       const element = video.current
       if (!element) throw new Error('Video element unavailable')
       element.srcObject = stream
       await element.play()
       if (token !== generation.current) return
       setCamera('active')
+      if (failedSwitch) {
+        const message = 'Выбранная камера недоступна. Открыта доступная камера; можно выбрать другую или использовать фото.'
+        setCameraWarning(message)
+        notify(message, 'error')
+      }
       const decoder = await import('../../infrastructure/scanner/decoder')
       if (token !== generation.current) return
       const canvas = document.createElement('canvas')
@@ -190,7 +258,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
           if (e instanceof ScannerError) {
             setError(e.message)
           } else {
-            stopMedia(); setCamera('off')
+            cancelOperation()
             reportAsyncError('Не удалось распознать кадр камеры. Попробуйте фото или ручной ввод.')
             return
           }
@@ -200,7 +268,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
       void frame()
     } catch {
       if (token === generation.current) {
-        stopMedia(); setCamera('off')
+        cancelOperation()
         reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, выберите фото или введите код.')
       }
     }
@@ -217,7 +285,17 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     </div>
     <video ref={video} className={styles.video} hidden={camera === 'off'} playsInline muted autoPlay aria-label="Изображение с камеры" />
     {camera === 'requesting' && <p role="status">Ожидание разрешения камеры…</p>}
-    {camera === 'active' && <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge>}</Card>
+    {camera === 'active' && <>
+      {cameraChoices.length > 0 && <Field label="Камера / объектив" hint="Выберите основную заднюю камеру. Не все браузеры показывают объективы отдельно.">
+        <select value={cameraChoices.some(choice=>choice.deviceId===activeCameraId) ? activeCameraId : ''} onChange={event=>{ if(event.target.value) void startCamera(event.target.value) }}>
+          <option value="" disabled>Автоматический выбор браузера</option>
+          {cameraChoices.map((choice,index)=><option key={choice.deviceId} value={choice.deviceId}>{choice.label || 'Камера '+(index+1)}</option>)}
+        </select>
+      </Field>}
+      {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, используйте фото или ручной ввод.</p>}
+      {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
+      <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge>
+    </>}</Card>
     <Card className={styles.manual}><h3>Ввод вручную</h3>
       <Field label="Формат ручного ввода"><select value={mode} onChange={event => setMode(event.target.value === 'upce' ? 'upce' : 'gtin')}>
         <option value="gtin">GTIN / GS1</option><option value="upce">UPC-E (8 цифр)</option>

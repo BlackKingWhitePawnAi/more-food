@@ -1,0 +1,55 @@
+export interface CameraChoice {
+  deviceId: string
+  label: string
+}
+
+/** Only explicit, unambiguous rear-main labels outrank browser selection.
+ * Never infer focal length from device IDs, enumeration order or resolution. */
+export function rearMainRank(label: string): number {
+  const text = label.toLowerCase().replace(/[_–—-]/g, ' ')
+  if (/ultra\s*wide|ultraweit|ультра|сверхшир|сверх широк|\b0[.,]5\s*[xх×]?\b|\btele|телеоб|\bmacro|макро|\bfront|\bselfie|\buser\b|фронт|передн|\bdual\b|\btriple\b|\bvirtual\b|двойн|тройн|виртуальн/.test(text)) return 0
+  if (!/\b(back|rear|environment)\b|задн|тылов/.test(text)) return 0
+  if (/\b(main|standard|primary)\b|основн|стандартн|\b1[.,]0\s*[xх×]|\b1\s*[xх×]/.test(text)) return 2
+  if (/\bwide\b|широкоугольн/.test(text)) return 1
+  return 0
+}
+
+export function preferredRearCamera(
+  choices: readonly CameraChoice[], currentId: string, currentLabel: string,
+): string | undefined {
+  const currentRank = rearMainRank(currentLabel || choices.find(choice => choice.deviceId === currentId)?.label || '')
+  const ranked = choices.map(choice => ({ ...choice, rank: rearMainRank(choice.label) }))
+  const highest = Math.max(0, ...ranked.map(choice => choice.rank))
+  const best = ranked.filter(choice => choice.rank === highest)
+  if (highest <= currentRank || best.length !== 1 || best[0]!.deviceId === currentId) return undefined
+  // Missing device ID is common on privacy-restricted browsers. If the label
+  // is equal, avoid reopening what may already be the same camera.
+  if (!currentId && currentLabel === best[0]!.label) return undefined
+  return best[0]!.deviceId
+}
+
+export async function listCameras(mediaDevices: MediaDevices): Promise<CameraChoice[]> {
+  try {
+    const devices = await mediaDevices.enumerateDevices()
+    const unique = new Map<string, CameraChoice>()
+    for (const device of devices) {
+      if (device.kind === 'videoinput' && device.deviceId && !unique.has(device.deviceId)) {
+        unique.set(device.deviceId, { deviceId:device.deviceId, label:device.label })
+      }
+    }
+    return [...unique.values()]
+  } catch { return [] }
+}
+
+/** Optional browser control, not proof of a particular physical lens. */
+export async function requestOneX(track: MediaStreamTrack): Promise<void> {
+  try {
+    const caps = track.getCapabilities?.() as (MediaTrackCapabilities & {zoom?: {min:number;max:number}}) | undefined
+    const zoom = caps?.zoom
+    if (!zoom || !Number.isFinite(zoom.min) || !Number.isFinite(zoom.max) || zoom.min > 1 || zoom.max < 1) return
+    const settings = track.getSettings?.() as (MediaTrackSettings & {zoom?:number}) | undefined
+    if (settings?.zoom === 1) return
+    const constraint: MediaTrackConstraintSet & {zoom:number} = {zoom:1}
+    await track.applyConstraints({advanced:[constraint]})
+  } catch { /* A browser may expose zoom but refuse the optional request. */ }
+}
