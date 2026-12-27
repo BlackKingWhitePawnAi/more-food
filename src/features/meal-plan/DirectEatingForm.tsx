@@ -4,6 +4,8 @@ import { isLocalDate } from '../../domain/forecast'
 import { planning } from '../../infrastructure/planning/repository'
 import type { DirectStockOption } from '../../infrastructure/planning/types'
 import { Button } from '../../ui/components'
+import {useNotify} from '../../ui/notify'
+import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -19,6 +21,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
   const result=useLiveQuery(async()=>({date,options:isLocalDate(date)?await planning.directStock(date):[]}),[date])
   const options=result?.date===date?result.options:[]
   const loading=result?.date!==date
+  const notify=useNotify(),[create,setCreate]=useState(false),createTrigger=useRef<HTMLButtonElement|null>(null)
   const [lotId,setLotId]=useState('')
   const [amount,setAmount]=useState('')
   const [slot,setSlot]=useState('')
@@ -32,7 +35,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
     keywords:[ingredient.name,...ingredient.aliases],
   }))
   const names={date:'дату',quantity:'количество товара'}
-  return <form ref={formRef} className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
+  return <><form ref={formRef} className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
     event.preventDefault()
     if(busy)return
     const form=event.currentTarget
@@ -52,7 +55,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
     <label><RequiredText>Дата</RequiredText><input name="date" required type="date" value={date} onChange={event=>changeDate(event.target.value)}/></label>
     <SearchSelect id={lotControlId} label="Партия товара" required value={lotId} options={choices} disabled={busy}
       placeholder="Выберите партию товара" error={lotId&&!current?'Выбранный запас больше недоступен. Выберите другой.':undefined}
-      onChange={id=>{clearLotError();setLotId(id);setAmount('')}}/>
+      onChange={id=>{clearLotError();setLotId(id);setAmount('')}} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Добавить партию товара"/>
     {loading?<p role="status">Проверяем запасы…</p>:!choices.length&&<p className={styles.muted}>Нет доступных товаров на выбранную дату. Проверьте запасы, сроки хранения или выберите другую дату.</p>}
     {current&&<p className={styles.muted}>Доступно: {quantityText(current.availableQty,current.lot.unit)}</p>}
     <div className={styles.grid}>
@@ -60,5 +63,12 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       <label>Приём пищи (необязательно)<input value={slot} onChange={event=>setSlot(event.target.value)}/></label>
     </div>
     <Button icon="add" type="submit" disabled={busy||loading}>Добавить употребление товара</Button>
-  </form>
+  </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lotId=>{
+    setCreate(false)
+    void (async()=>{try{
+      const eligible=(await planning.directStock(date)).find(option=>option.lot.id===lotId)
+      if(eligible){clearLotError();setLotId(lotId);setAmount('')}
+      else notify('Запас добавлен, но на выбранную дату эта партия недоступна.','info')
+    }catch{notify('Запас добавлен. Выберите доступную партию.','info')}})()
+  }}/>}</>
 }

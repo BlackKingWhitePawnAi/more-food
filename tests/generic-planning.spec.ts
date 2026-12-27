@@ -50,7 +50,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(page.getByText('Новый конкретный товар',{exact:true})).toBeVisible();await dismissAll()
   await go('Рацион')
   await expect(unresolved).toContainText('Ингредиент без товара · 200 г')
-  await unresolved.getByRole('combobox',{name:'Товар для Ингредиент без товара'}).selectOption({label:'Новый конкретный товар · 500 г'})
+  await chooseIngredient(unresolved,'Товар для Ингредиент без товара','Новый конкретный товар · 500 г')
   await unresolved.getByRole('button',{name:'Выбрать товар',exact:true}).click()
   await notice('Товар выбран для приготовления. КБЖУ не изменены.')
   await expect(unresolved).not.toBeVisible()

@@ -28,7 +28,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(product).toHaveCount(0);await dismiss()
   await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
-  await page.getByRole('combobox',{name:'Товар',exact:true}).selectOption({label:'Йогурт для пропуска'})
+  await chooseIngredient(page,'Товар','Йогурт для пропуска')
   await page.getByLabel(/Количество/).fill('500')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(page.getByText('Йогурт для пропуска · 500 г',{exact:true})).toBeVisible();await dismiss()
@@ -53,7 +53,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   }
   await cook('Пропустить готовку')
   await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
-  await page.getByRole('combobox',{name:'Партия',exact:true}).selectOption({index:1})
+  await page.getByRole('combobox',{name:'Партия',exact:true}).click();await expect(page.getByRole('listbox',{name:'Партия'}).getByRole('option')).toHaveCount(1);await page.getByRole('listbox',{name:'Партия'}).getByRole('option').click()
   await page.getByLabel('Порций',{exact:true}).fill('1')
   await page.getByRole('button',{name:'Добавить употребление',exact:true}).click()
   await expect(day.getByRole('button',{name:'Съедено',exact:true})).toHaveCount(1);await dismiss()

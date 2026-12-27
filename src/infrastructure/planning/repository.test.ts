@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import {afterEach,beforeEach,describe,expect,it} from 'vitest'
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {CatalogueRepository,MoreFoodDatabase} from '../catalogue/repository'
 import {PlanningRepository,frozenSnapshot,forecastProduct} from './repository'
 import {RecipeRepository} from '../recipes/repository'
@@ -25,7 +25,22 @@ describe('planning persistence and transactions',()=>{
     const i=await cat.saveIngredient({id:'oil',name:'Масло',aliases:[],baseUnit:'g',densityGPerMl:.92,source:'manual'});const p=await cat.saveProduct({id:'oilp',ingredientId:i.id,name:'Масло',packageQty:q(500),packageUnit:'ml',purchaseMode:'packaged',source:'manual'});expect(forecastProduct(p,i).packageQty).toBe(q(460))
   })
   it('purchase is idempotent including concurrent duplicate; rejects key reuse with different intent',async()=>{
-    const input={key:'receipt',productId:'p',quantity:q(500),unit:'g' as const,purchasedOn:MON};await Promise.all([repo.purchase(input),repo.purchase(input)]);expect(await repo.stock()).toHaveLength(1);expect(await repo.operations()).toHaveLength(1);await expect(repo.purchase({...input,quantity:q(250)})).rejects.toThrow(/ключ/i)
+    const input={key:'receipt',productId:'p',quantity:q(500),unit:'g' as const,purchasedOn:MON};expect(await Promise.all([repo.purchase(input),repo.purchase(input)])).toEqual(['purchase:receipt','purchase:receipt']);expect(await repo.stock()).toHaveLength(1);expect(await repo.operations()).toHaveLength(1);await expect(repo.purchase({...input,quantity:q(250)})).rejects.toThrow(/ключ/i)
+  })
+  it('returns committed receipt IDs without requiring a subsequent stock list read',async()=>{
+    const receipt={key:'buy',productId:'p',quantity:q(500),unit:'g' as const,purchasedOn:MON}
+    // A later UI read can fail after the valid write. The caller can still
+    // close the receipt as committed and not invite a new duplicate purchase.
+    const listRead=vi.spyOn(repo,'stock').mockRejectedValueOnce(new Error('Read temporarily unavailable'))
+    expect(await repo.purchase(receipt)).toBe('purchase:buy')
+    expect(await repo.purchase(receipt)).toBe('purchase:buy')
+    expect(await repo.addExistingStock({...receipt,key:'home'})).toBe('purchase:home')
+    expect(await repo.addExistingStock({...receipt,key:'home'})).toBe('purchase:home')
+    expect(listRead).not.toHaveBeenCalled()
+    await expect(repo.stock()).rejects.toThrow('Read temporarily unavailable')
+    listRead.mockRestore()
+    expect((await repo.stock()).map(lot=>lot.id).sort()).toEqual(['purchase:buy','purchase:home'])
+    expect(await repo.operations()).toHaveLength(2)
   })
   it('one cook raw consume, leftover eat consumes no raw, duplicate confirms idempotently',async()=>{
     await repo.purchase({key:'receipt',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON});await repo.scheduleCooking({id:'cook',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:1});await repo.scheduleEating({id:'eat',batchId:'cook',date:TUE,servings:1});await expect(repo.scheduleEating({id:'too',batchId:'cook',date:TUE,servings:1})).rejects.toThrow(/недостаточно/);await expect(repo.markCooked('eat',TUE)).rejects.toThrow(/не готова/)
@@ -195,7 +210,7 @@ describe('direct eating of actual stock without a recipe or cooked batch',()=>{
   const receipt={key:'home',productId:'p',quantity:q(800),unit:'g' as const,purchasedOn:date,expiresOn:FRI}
   const schedule=(mealId:string,qty:number,day=MON,lotId=id)=>repo.scheduleDirectEating({id:mealId,lotId,date:day,quantity:q(qty),unit:'g'})
   it('records explicit existing stock once with distinct intent and returns exact viable lots',async()=>{
-    await Promise.all([repo.addExistingStock(receipt),repo.addExistingStock(receipt)])
+    expect(await Promise.all([repo.addExistingStock(receipt),repo.addExistingStock(receipt)])).toEqual([id,id])
     await expect(repo.purchase(receipt)).rejects.toThrow(/ключ/i)
     expect(await repo.stock()).toHaveLength(1);expect(await repo.operations()).toMatchObject([{kind:'purchase',note:'Запас дома',intent:JSON.stringify(['existing-stock','p',q(800),'g',MON,FRI])}])
     expect(await repo.directStock(MON)).toMatchObject([{lot:{id},product:{id:'p'},ingredient:{id:'i'},availableQty:q(800)}])

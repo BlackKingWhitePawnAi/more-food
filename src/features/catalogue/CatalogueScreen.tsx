@@ -1,5 +1,6 @@
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
+import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -80,8 +81,8 @@ function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutriti
 function UnitOptions() {
   return <>{Object.entries(unitLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}</>
 }
-function IngredientForm({ initial, copy, save, cancel }: {
-  initial?: Ingredient; copy?: IngredientCopyDraft; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
+function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
+  initial?: Ingredient; copy?: IngredientCopyDraft; hideTitle?:boolean; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
 }) {
   const defaults = initial ?? copy
   const nameInput = useRef<HTMLInputElement>(null)
@@ -90,7 +91,7 @@ function IngredientForm({ initial, copy, save, cancel }: {
   const [busy, setBusy] = useState(false)
   const notify=useNotify()
   const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
+    event.preventDefault();event.stopPropagation()
     if (saving.current) return
     const form=event.currentTarget
     const invalid=validateRequiredFields(form,{names:fieldNames})
@@ -122,7 +123,7 @@ function IngredientForm({ initial, copy, save, cancel }: {
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
-    <h3>{initial ? 'Редактировать ингредиент' : copy ? 'Копия ингредиента' : 'Новый ингредиент'}</h3>
+    {!hideTitle&&<h3>{initial ? 'Редактировать ингредиент' : copy ? 'Копия ингредиента' : 'Новый ингредиент'}</h3>}
     {copy && <p className={styles.note}>Сохранится новый независимый ингредиент. Синонимы и связи с товарами не копируются; при необходимости добавьте свои синонимы. Исходный справочный источник сохраняется, но ваши изменения им не проверены.</p>}
     <label><RequiredText>Название</RequiredText><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></label>
     <label>Синонимы через запятую <input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></label>
@@ -137,13 +138,32 @@ function IngredientForm({ initial, copy, save, cancel }: {
   </form>
 }
 
+export function IngredientFormDialog({title,repository=catalogue,initial,copy,onSaved,cancel,
+  returnFocusRef,fallbackFocusRef,portal=true}:{
+  title?:string;repository?:CatalogueRepository;initial?:Ingredient;copy?:IngredientCopyDraft;
+  onSaved:(ingredient:Ingredient)=>void;cancel:()=>void;portal?:boolean;
+  returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
+}){
+  const notify=useNotify()
+  return <EntityDialogShell title={title??(initial?'Редактировать ингредиент':copy?'Копия ингредиента':'Новый ингредиент')}
+    onCancel={cancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef} portal={portal}
+    initialFocusSelector="input[name=name]" closeLabel="Закрыть карточку ингредиента">
+    {close=><div className={styles.dialogBody}><IngredientForm hideTitle initial={initial} copy={copy}
+      save={async draft=>{const ingredient=await repository.saveIngredient(draft);notify('Ингредиент сохранён.');onSaved(ingredient)}} cancel={close}/></div>}
+  </EntityDialogShell>
+}
+
 interface ProductFormProps {
   initial?: Product; initialGtin?: string; initialIngredientId?: string; initialName?:string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
   startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; ingredients: Ingredient[];
-  lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean
+  lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean; repository?:CatalogueRepository; allowIngredientCreate?:boolean
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients, lookupLocal, hideTitle=false, save, cancel }:ProductFormProps) {
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
+  const [createdIngredient,setCreatedIngredient]=useState<Ingredient>()
+  const ingredients=createdIngredient&&!providedIngredients.some(item=>item.id===createdIngredient.id)?[...providedIngredients,createdIngredient]:providedIngredients
+  const [ingredientOpen,setIngredientOpen]=useState(false)
+  const ingredientCreateTrigger=useRef<HTMLButtonElement|null>(null)
   const [ingredientId,setIngredientId]=useState(initial?.ingredientId??ingredients.find(item=>item.id===initialIngredientId)?.id??'')
   const [mode,setMode]=useState<Product['purchaseMode']>(initial?.purchaseMode??'packaged')
   const [draftState,setDraftState]=useState(()=>{
@@ -196,6 +216,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     catch{/* Invalid codes are handled by the ordinary product validator. */}
   }
 
+  function selectIngredient(nextId:string,item:Ingredient|undefined){
+    setIngredientId(nextId);setValidationError('');setConflicts(old=>old.filter(conflict=>conflict.source!=='off'))
+    if(!unitChosen&&!values.qty.trim())setDraftState(old=>({...old,values:{...old.values,unit:item?.baseUnit??'g'}}))
+  }
   function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
     if(key==='unit')setUnitChosen(true)
     if(key==='basis')setBasisChosen(true)
@@ -289,7 +313,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
 
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();event.stopPropagation()
-    if(saving.current||labelOpen||barcodeOpen)return
+    if(saving.current||labelOpen||barcodeOpen||ingredientOpen)return
     if(hasBusyAppOperation(event.currentTarget)){notify('Дождитесь завершения операции или отмените её.','info');return}
     const form=event.currentTarget
     const invalid=validateRequiredFields(form,{names:fieldNames,focus:Boolean(ingredient)})
@@ -370,10 +394,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <SearchSelect label="Ингредиент" id={ingredientControlId} name="ingredientId" required
         value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients)}
         placeholder="Выберите ингредиент" error={validationError==='Выберите ингредиент.'?validationError:undefined}
-        onChange={nextId=>{
-          setIngredientId(nextId);setValidationError('');setConflicts(old=>old.filter(item=>item.source!=='off'))
-          if(!unitChosen&&!values.qty.trim())setDraftState(old=>({...old,values:{...old.values,unit:ingredients.find(item=>item.id===nextId)?.baseUnit??'g'}}))
-        }} />
+        createLabel="Создать ингредиент" onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
+        onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
         <label><RequiredText>Название</RequiredText><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</label>
         <label>Бренд <input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</label>
@@ -442,59 +464,26 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
     </form>
+    {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
+      onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
     {barcodeOpen&&createPortal(<ScannerDialog lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
     {labelOpen&&<LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)}/>}
   </>
 }
 
-/** Catalogue and recipe drafts use the same native dialog. Portal only when
- * the owner is inside a recipe form, to avoid nested HTML forms. */
+/** Single product editor for catalogue, recipe and planning creation. */
 export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFocusRef,...props}:ProductFormProps&{
   title:string;portal?:boolean;returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }) {
-  const ref=useRef<HTMLDialogElement>(null)
-  const titleRef=useRef<HTMLHeadingElement>(null)
-  const titleId=useId()
-  const focusTarget=useRef({returnFocusRef,fallbackFocusRef})
-  const initialFocus=useRef({label:Boolean(props.startWithLabel),edit:Boolean(props.initial)})
   const [labelOpen,setLabelOpen]=useState(Boolean(props.startWithLabel))
-  const wasLabelOpen=useRef(labelOpen)
-  const notify=useNotify()
-  useEffect(()=>{
-    const dialog=ref.current
-    const {returnFocusRef,fallbackFocusRef}=focusTarget.current
-    if(dialog&&!dialog.open)dialog.showModal()
-    const initial=initialFocus.current
-    // SearchSelect is now editable. Focus the title for a new draft so the
-    // mobile keyboard/menu appears only when the user chooses a field.
-    const target=!initial.label&&initial.edit?dialog?.querySelector<HTMLElement>('input[name=name]'):titleRef.current
-    ;(target??titleRef.current)?.focus({preventScroll:true})
-    return ()=>{
-      if(dialog?.open)dialog.close()
-      requestAnimationFrame(()=>{
-        const returnFocus=returnFocusRef?.current,fallbackFocus=fallbackFocusRef?.current
-        const target=returnFocus?.isConnected?returnFocus:fallbackFocus?.isConnected?fallbackFocus:undefined
-        target?.focus({preventScroll:true})
-      })
-    }
-  },[])
-  useEffect(()=>{
-    if(labelOpen&&!wasLabelOpen.current)titleRef.current?.focus({preventScroll:true})
-    if(!labelOpen&&wasLabelOpen.current)ref.current?.querySelector<HTMLElement>('[data-open-label]')?.focus({preventScroll:true})
-    wasLabelOpen.current=labelOpen
-  },[labelOpen])
-  function close(){
-    if(ref.current&&hasBusyAppOperation(ref.current)){notify('Дождитесь завершения операции или отмените её.','info');return}
-    if(labelOpen){setLabelOpen(false);return}
-    ref.current?.close();props.cancel()
-  }
-  const dialog=<dialog ref={ref} className={styles.productDialog} aria-labelledby={titleId}
-    onCancel={event=>{event.preventDefault();close()}} onSubmit={event=>event.stopPropagation()}>
-    <header className={styles.productDialogHeader}><h2 id={titleId} ref={titleRef} tabIndex={-1}>{title}</h2>
-      <IconButton icon="close" label={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'} onClick={close}/></header>
-    <ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={setLabelOpen} cancel={close}/>
-  </dialog>
-  return portal?createPortal(dialog,document.body):dialog
+  const [focusSelector,setFocusSelector]=useState<string>()
+  function changeLabel(open:boolean){setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
+  return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
+    initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
+    focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
+    beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
+    {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} cancel={close}/></div>}
+  </EntityDialogShell>
 }
 
 const sourceFieldsText=(fields:readonly ProductField[])=>fields.map(field=>fieldLabels[field]).join(' · ')
@@ -570,7 +559,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [removeError,setRemoveError]=useState('')
   const confirm=useRef<HTMLDialogElement>(null)
   const deleteTrigger=useRef<HTMLButtonElement|null>(null)
-  const copyTrigger=useRef<HTMLButtonElement|null>(null)
+  const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
   const notify=useNotify()
@@ -608,15 +597,17 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
     <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2></div><p className={styles.note}>Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</p></div>
     <div className={styles.toolbarActions}>
-      <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={() => setForm({ kind: 'ingredient' })}>Добавить ингредиент</Button>
-      <Button icon="add" disabled={!ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
-      <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients?.length || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
-      <Button variant="tonal" icon="camera" disabled={!ready || !ingredients?.length || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
+      <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
+      <Button icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
+      <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
+      <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
-    {form?.kind === 'ingredient' && <IngredientForm key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} initial={form.initial} copy={form.copy} save={async draft => { await repository.saveIngredient(draft); setView('ingredient'); setQuery(''); setForm(null);notify('Ингредиент сохранён.') }} cancel={() => { setForm(null); if(form.copy) requestAnimationFrame(()=>copyTrigger.current?.focus()) }} />}
-    {form?.kind === 'product' && <ProductFormDialog key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
+    {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}
+      repository={repository} returnFocusRef={ingredientTrigger} fallbackFocusRef={catalogueSearch} initial={form.initial} copy={form.copy}
+      onSaved={()=>{setView('ingredient');setQuery('');setForm(null)}} cancel={()=>setForm(null)}/>}
+    {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
     {labelOpen && <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>}
@@ -643,7 +634,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list}>{visibleIngredients.map(item => <li className={styles.ingredientCard} key={item.id}>
           <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div></div></div>
           <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/>
-          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={() => setForm({kind: 'ingredient', initial: item})}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{copyTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
+          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',initial:item})}}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
         </li>)}</ul>
         </> : <>
         <h3>Товары</h3>

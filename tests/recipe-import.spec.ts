@@ -38,7 +38,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
     await expect(page.getByLabel('Порции из текста')).toHaveValue('2')
     await expect(page.getByLabel('Количество строки 1')).toHaveValue('1/2')
     await expect(page.getByLabel('Единица строки 1')).toHaveValue('package')
-    await expect(page.getByLabel('Товар строки 1').locator('option:checked')).toContainText('Гречка тестовая для импорта')
+    await expect(page.getByRole('combobox',{name:'Товар строки 1',exact:true})).toHaveValue(/Гречка тестовая для импорта/)
     await expect(page.getByText('Соль — по вкусу', { exact: true })).toBeVisible()
     await expect(page.getByRole('button', { name: 'Сохранить рецепт' })).toHaveCount(0)
     const transfer = page.getByRole('button', { name: 'Перенести в форму рецепта' })
