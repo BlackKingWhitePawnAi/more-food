@@ -137,7 +137,8 @@ for(const width of [320,390]){
         const label=button.lastElementChild!
         const range=document.createRange()
         range.selectNodeContents(label)
-        return {width:b.width,height:b.height,left:b.left,right:b.right,lines:range.getClientRects().length}
+        const text=range.getBoundingClientRect(),icon=button.querySelector('svg')!.getBoundingClientRect()
+        return {width:b.width,height:b.height,left:b.left,right:b.right,textLeft:text.left,textRight:text.right,label:label.textContent,lines:range.getClientRects().length,fit:text.left>=b.left-.5&&text.right<=b.right+.5&&icon.bottom<=text.top+.5}
       })
       const main=document.querySelector('main')!,fab=document.querySelector('[data-operation-fab-trigger]')
       return {rows:[...rows.values()],buttonBounds,railHeight:rail.height,railTop:rail.top,railBottom:rail.bottom,
@@ -146,9 +147,16 @@ for(const width of [320,390]){
     })
     const normal=await metrics()
     expect(normal.rows).toEqual([5])
-    for(const b of normal.buttonBounds){expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48);expect(b.lines).toBe(1)}
+    for(const b of normal.buttonBounds){expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48);expect(b.lines).toBe(1);expect(b.fit,JSON.stringify(b)).toBe(true)}
     await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-    expect((await metrics()).buttonBounds.every(b=>b.lines===1)).toBe(true)
+    expect((await metrics()).buttonBounds.every(b=>b.lines===1&&b.fit)).toBe(true)
+    await page.addStyleTag({content:'nav[aria-label="Основная навигация"]{font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif}'})
+    for(const name of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
+      await nav.getByRole('button',{name,exact:true}).click()
+      const fallback=await metrics()
+      expect(fallback.rows).toEqual([5])
+      expect(fallback.buttonBounds.every(b=>b.lines===1&&b.fit&&b.width>=48)).toBe(true)
+    }
     await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
     await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
     const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
@@ -172,7 +180,7 @@ for(const width of [320,390]){
     for(const b of enlarged.buttonBounds){
       expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48)
       expect(b.left).toBeGreaterThanOrEqual(0);expect(b.right).toBeLessThanOrEqual(enlarged.viewport)
-      expect(b.lines).toBe(1)
+      expect(b.lines).toBe(1);expect(b.fit,JSON.stringify(b)).toBe(true)
     }
     await fab.click()
     const panel=page.getByRole('region',{name:'Незавершённые операции'})

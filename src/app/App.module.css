@@ -47,10 +47,10 @@
 @media (max-width:599px) {
   .shell { display:block; }
   .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:6px max(2px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(2px,env(safe-area-inset-left)); border:0; border-top:1px solid var(--outline-variant); box-shadow:0 -2px 12px rgb(24 43 27 / 5%); }
-  .navigation { grid-template-columns:repeat(5,minmax(0,1fr)); gap:1px; }
-  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:4px; padding:4px 0; min-height:64px; font-size:clamp(.67rem,2.8vw,.78rem); line-height:1.2; text-align:center; border-radius:16px; }
-  .navIcon { flex:0 0 32px; width:min(64px,100%); }
-  .navLabel { width:100%; text-wrap:balance; }
+  .navigation { grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:1px; }
+  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:4px; padding:4px 0; min-height:64px; min-inline-size:48px; font-size:clamp(.67rem,2.8vw,.78rem); line-height:1.2; text-align:center; border-radius:16px; }
+  .navIcon { flex:0 0 32px; width:100%; max-width:64px; min-width:0; }
+  .navLabel { width:auto; white-space:nowrap; overflow-wrap:normal; text-wrap:nowrap; }
   .navItem[aria-current="page"] { background:transparent; }
   .brand,.desktopSettings { display:none; }
   .mobileSettings { display:inline-flex!important; align-items:center; justify-content:center; }
@@ -77,10 +77,17 @@
 }
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */
-@container (max-width:18.5rem) {
-  .navigation { grid-template-columns:repeat(6,minmax(0,1fr)); }
-  .navItem { grid-column:span 2; }
-  .navItem:nth-last-child(-n+2) { grid-column:span 3; }
+@media(max-width:599px) {
+  @container (max-width:18.5rem) {
+    .navigation { grid-template-columns:repeat(6,minmax(max-content,1fr)); }
+    .navItem { grid-column:span 2; }
+    .navItem:nth-last-child(-n+2) { grid-column:span 3; }
+  }
+  @container (max-width:8rem) {
+    .navigation { grid-template-columns:repeat(2,minmax(max-content,1fr)); }
+    .navItem,.navItem:nth-last-child(-n+2) { grid-column:auto; }
+    .navItem:last-child { grid-column:1/-1; }
+  }
 }
 /* The rail is independently scrollable on short landscape/tablet viewports. */
 @media (min-width:600px) {
