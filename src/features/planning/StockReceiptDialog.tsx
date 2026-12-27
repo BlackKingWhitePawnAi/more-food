@@ -1,0 +1,84 @@
+import {useId,useRef,useState} from 'react'
+import {useLiveQuery} from 'dexie-react-hooks'
+import {catalogue} from '../../infrastructure/catalogue/repository'
+import {planning} from '../../infrastructure/planning/repository'
+import type {Ingredient,Product} from '../../domain/catalogue/types'
+import type {StockLotRecord} from '../../infrastructure/planning/types'
+import {EntityDialogShell} from '../../ui/EntityDialogShell'
+import {SearchSelect} from '../../ui/SearchSelect'
+import {RequiredText} from '../../ui/RequiredText'
+import {Button,Chip} from '../../ui/components'
+import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
+import {ProductFormDialog} from '../catalogue/CatalogueScreen'
+import {amountInput,unitLabel,useAction,useCurrentLocalDate} from './common'
+import {onePurchaseUnit} from './receiptQuantity'
+import styles from './Planning.module.css'
+
+export type ReceiptKind='purchase'|'home'
+type FocusRef={readonly current:HTMLElement|null}
+interface Props {
+  initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
+  fixedProduct?:boolean;allowKindChange?:boolean;hintQuantity?:number;
+  returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lot:StockLotRecord)=>void
+}
+export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
+  const today=useCurrentLocalDate(),a=useAction()
+  const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}>()
+  const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
+  const ingredients=created?.ingredient&&!liveIngredients.some(i=>i.id===created.ingredient!.id)?[...liveIngredients,created.ingredient]:liveIngredients
+  const [kind,setKind]=useState<ReceiptKind>(initialKind),[productId,setProductId]=useState(initialProductId)
+  const [qty,setQty]=useState<string|undefined>(initialQuantity===undefined?undefined:String(initialQuantity/1000))
+  const [date,setDate]=useState(today),[expiry,setExpiry]=useState(''),[create,setCreate]=useState(false)
+  const [key]=useState(()=>crypto.randomUUID())
+  const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null)
+  const controlId=useId()
+  const product=products.find(p=>p.id===productId),ingredient=ingredients.find(i=>i.id===product?.ingredientId)
+  // Initial forecast quantity is authoritative prefill; an explicit selection
+  // computes one unit. Never populate a home-stock amount.
+  const quantityValue=qty??(kind==='purchase'?onePurchaseUnit(product,ingredient):'')
+  const options=products.filter(p=>!fixedProduct||p.id===initialProductId).map(p=>({value:p.id,label:[p.name,p.brand].filter(Boolean).join(' · '),keywords:[p.gtin14??'',ingredients.find(i=>i.id===p.ingredientId)?.name??'']}))
+  function select(id:string,fromSaved?:{product:typeof product;ingredient:typeof ingredient}){
+    if(id===productId)return
+    const next=fromSaved?.product??products.find(p=>p.id===id),linked=fromSaved?.ingredient??ingredients.find(i=>i.id===next?.ingredientId)
+    setProductId(id);setQty(kind==='purchase'?onePurchaseUnit(next,linked):'')
+    const target=document.getElementById(controlId);if(target&&formRef.current)clearFieldError(formRef.current,target)
+  }
+  const names={quantity:kind==='home'?'фактическое количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
+  return <><EntityDialogShell title={allowKindChange?'Добавить в запасы':kind==='purchase'?'Фактическая покупка':'Запас дома'} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel}>
+    {close=><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+      e.preventDefault();const form=e.currentTarget
+      const invalid=validateRequiredFields(form,{names,focus:Boolean(product&&ingredient)})
+      if(!product||!ingredient){a.fail('Выберите товар.',form,document.getElementById(controlId)??undefined);return}
+      if(invalid){a.fail(invalid);return}
+      let quantity:number
+      try{quantity=amountInput(quantityValue);if(quantity<=0)throw new Error('Укажите положительное количество.')}
+      catch(error){a.fail(error instanceof Error?error.message:'Проверьте количество.',form,form.elements.namedItem('quantity') as HTMLElement);return}
+      void a.run(async()=>{
+        const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined}
+        if(kind==='purchase')await planning.purchase(receipt);else await planning.addExistingStock(receipt)
+        const lot=(await planning.stock()).find(l=>l.id==='purchase:'+key)
+        if(!lot)throw new Error('Запись запаса не найдена.')
+        onSaved(lot)
+      },kind==='purchase'?'Покупка внесена в фактические остатки.':'Запас дома добавлен.',message=>{
+        const field=/срок/i.test(message)?'expires':/дат|будущ/i.test(message)?'purchased':/количество/i.test(message)?'quantity':undefined
+        const target=field?form.elements.namedItem(field):undefined
+        if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
+      })
+    }}>
+      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip selected={kind==='purchase'} onClick={()=>{if(kind!=='purchase'){setKind('purchase');setQty(onePurchaseUnit(product,ingredient))}}}>Покупка</Chip><Chip selected={kind==='home'} onClick={()=>{if(kind!=='home'){setKind('home');setQty('')}}}>Запас дома</Chip></div>}
+      <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
+      {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
+      <div className={styles.grid}><label><RequiredText>{kind==='home'?'Фактическое количество'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText><input name="quantity" required inputMode="decimal" value={quantityValue} onChange={e=>setQty(e.target.value)} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/></label>
+        <label><RequiredText>{kind==='home'?'Дата добавления':'Дата покупки'}</RequiredText><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></label>
+        <label>Годен до (необязательно)<input name="expires" type="date" min={date} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label></div>
+      {a.error&&<p className={styles.error}>{a.error}</p>}
+      <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?'Подтвердить покупку':'Подтвердить запас дома'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
+    </form>}
+  </EntityDialogShell>
+  {create&&<ProductFormDialog portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
+    const saved=await catalogue.saveProduct(draft,photo)
+    const linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)
+    setCreated({product:saved,ingredient:linked});select(saved.id,{product:saved,ingredient:linked});setCreate(false)
+  }}/>}</>
+}

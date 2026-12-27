@@ -1,19 +1,17 @@
 import { useRef, useState } from 'react'
-import { buildDemand, isLocalDate, type IngredientDemand } from '../../domain/forecast'
+import { buildDemand, type IngredientDemand } from '../../domain/forecast'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { catalogue } from '../../infrastructure/catalogue/repository'
-import { forecastProduct, planning } from '../../infrastructure/planning/repository'
+import { forecastProduct } from '../../infrastructure/planning/repository'
 import type { MealPlanRecord, StockLotRecord } from '../../infrastructure/planning/types'
 import { Button, Badge } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
-import { RequiredText } from '../../ui/RequiredText'
-import { clearFieldError, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
+import { SearchSelect } from '../../ui/SearchSelect'
+import { clearFieldError, markFieldError } from '../../ui/formValidation'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
-import { amountInput, quantityText, unitLabel } from '../planning/common'
+import { quantityText } from '../planning/common'
 import styles from '../planning/Planning.module.css'
-
-type RunAction=(action:()=>Promise<unknown>,message?:string,onFailure?:(message:string)=>boolean|void)=>Promise<void>
-type FailAction=(message:string,scope?:HTMLElement,target?:HTMLElement)=>void
+import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 
 export function UnallocatedIngredients({meal,ingredients,products,busy,onAssign}:{
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];busy:boolean;
@@ -37,21 +35,24 @@ export function UnallocatedIngredients({meal,ingredients,products,busy,onAssign}
       const choice=choices[id]??''
       return <div className={styles.panel} key={id}>
         <strong>{name} · {qty}</strong>
-        {options.length>0?<><label><RequiredText>Товар для {name}</RequiredText><select required value={choice} onChange={e=>{const panel=e.currentTarget.closest('section');if(panel)clearFieldError(panel,e.currentTarget);setChoices(old=>({...old,[id]:e.target.value}))}}><option value="">Выберите товар</option>{options.map(p=><option key={p.id} value={p.id}>{[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(p.packageQty,p.packageUnit):''].filter(Boolean).join(' · ')}</option>)}</select></label>
-          <Button variant="tonal" icon="check" disabled={busy} onClick={event=>{
-            if(!options.some(p=>p.id===choice)){
-              const panel=event.currentTarget.parentElement,select=panel?.querySelector('select')
-              if(panel&&select)markFieldError(panel,select,'Выберите товар для ингредиента.')
-              notify('Выберите товар для ингредиента.','error');return
-            }
-            void onAssign(id,choice)
-          }}>Выбрать товар</Button></>:<p className={styles.muted}>В каталоге пока нет товаров для этого ингредиента.</p>}
-        <Button icon="add" variant="secondary" aria-label={'Создать товар для '+name} disabled={busy||!ingredient} onClick={event=>{createTrigger.current=event.currentTarget;setCreating(ingredient)}}>Создать товар</Button>
+        <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={'Товар для '+name} required value={choice} disabled={busy}
+          options={options.map(p=>({value:p.id,label:[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
+          placeholder="Выберите товар" onChange={value=>{const field=document.getElementById('meal-sku-'+meal.id+'-'+id),panel=field?.closest('section');if(panel&&field)clearFieldError(panel,field);setChoices(old=>({...old,[id]:value}))}}
+          onCreate={ingredient?trigger=>{createTrigger.current=trigger;setCreating(ingredient)}:undefined} createLabel={'Создать товар для '+name}/>
+        {!options.length&&<p className={styles.muted}>В каталоге пока нет товаров для этого ингредиента.</p>}
+        <Button variant="tonal" icon="check" disabled={busy} onClick={event=>{
+          if(!options.some(p=>p.id===choice)){
+            const panel=event.currentTarget.parentElement,field=document.getElementById('meal-sku-'+meal.id+'-'+id)
+            if(panel&&field)markFieldError(panel,field,'Выберите товар для ингредиента.')
+            notify('Выберите товар для ингредиента.','error');return
+          }
+          void onAssign(id,choice)
+        }}>Выбрать товар</Button>
       </div>
     })}
   </section>}
     {creating&&<ProductFormDialog portal title="Создать товар для приготовления" returnFocusRef={createTrigger}
-      initialIngredientId={creating.id} initialName={creating.name} ingredients={[creating]}
+      initialIngredientId={creating.id} initialName={creating.name} ingredients={[creating]} allowIngredientCreate={false}
       lookupLocal={code=>catalogue.findByBarcode(code)}
       save={async(draft,photo)=>{
         // Product creation and plan binding are distinct actions. If the plan
@@ -67,16 +68,12 @@ export function UnallocatedIngredients({meal,ingredients,products,busy,onAssign}
   </>
 }
 
-export function CookingStockReceipts({meal,ingredients,products,stock,held,today,busy,run,fail}:{
+export function CookingStockReceipts({meal,ingredients,products,stock,held,today,busy}:{
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];stock:readonly StockLotRecord[];
-  held:ReadonlyMap<string,number>;today:string;busy:boolean;run:RunAction;fail:FailAction
+  held:ReadonlyMap<string,number>;today:string;busy:boolean
 }){
   const [openProduct,setOpenProduct]=useState<string>()
-  const [qty,setQty]=useState('')
-  const [expiry,setExpiry]=useState('')
-  const [key,setKey]=useState('')
-  const qtyInput=useRef<HTMLInputElement>(null)
-  const expiryInput=useRef<HTMLInputElement>(null)
+  const receiptTrigger=useRef<HTMLButtonElement|null>(null)
   let needs:ReturnType<typeof buildDemand>['demand']=[]
   try{
     const forecasts=products.flatMap(product=>{
@@ -86,7 +83,6 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
     needs=buildDemand({start:meal.date,end:meal.date,products:forecasts,stock:[],meals:[meal]}).demand
   }catch{/* Do not invent a suggested quantity. */}
   if(!needs.length)return null
-  const names={quantity:'фактическое количество',expiresOn:'срок хранения'}
   return <section className={styles.panel} aria-label="Запасы для приготовления" data-no-swipe={Boolean(openProduct)||busy||undefined}>
     <h3>Запасы для приготовления</h3>
     {needs.map(need=>{
@@ -96,26 +92,10 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
       const atHome=active.reduce((sum,lot)=>sum+lot.remainingQty,0),reserved=active.reduce((sum,lot)=>sum+(held.get(lot.id)??0),0)
       return <div className={styles.panel} key={product.id}>
         <strong>{product.name}</strong><small>Нужно: {quantityText(need.quantity,need.unit)} · в запасах сегодня: {quantityText(atHome,need.unit)}{reserved>0?' · свободно: '+quantityText(atHome-reserved,need.unit):''}</small>
-        {openProduct===product.id?<form className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
-          event.preventDefault()
-          if(busy)return
-          const invalid=validateRequiredFields(event.currentTarget,{names})
-          if(invalid){fail(invalid);return}
-          let quantity:number
-          try{quantity=amountInput(qty);if(quantity<=0)throw new Error('Введите фактическое количество больше нуля.')}
-          catch(error){const message=error instanceof Error?error.message:'Проверьте количество.';fail(message,event.currentTarget,qtyInput.current??undefined);return}
-          if(expiry&&(!isLocalDate(expiry)||expiry<today)){const message='Срок хранения не может быть раньше даты добавления запаса.';fail(message,event.currentTarget,expiryInput.current??undefined);return}
-          void run(async()=>{
-            await planning.addExistingStock({key,productId:product.id,quantity,unit:need.unit,purchasedOn:today,expiresOn:expiry||undefined})
-            setOpenProduct(undefined);setQty('');setExpiry('')
-          },'Запас дома добавлен.')
-        }}>
-          <p className={styles.muted}>Укажите сколько товара действительно есть дома. Плановое количество — только подсказка.</p>
-          <label><RequiredText>Фактическое количество, {unitLabel(need.unit)}</RequiredText><input name="quantity" ref={qtyInput} required type="number" min="0.001" step="0.001" value={qty} placeholder={String(need.quantity/1000)} onChange={event=>setQty(event.target.value)}/></label>
-          <label>Годен до (необязательно)<input name="expiresOn" ref={expiryInput} type="date" min={today} value={expiry} onChange={event=>setExpiry(event.target.value)}/></label>
-          <div className={styles.actions}><Button icon="check" disabled={busy} type="submit">Подтвердить запас дома</Button><Button variant="text" disabled={busy} onClick={()=>{setOpenProduct(undefined);setQty('');setExpiry('')}}>Отмена</Button></div>
-        </form>:<Button id={'meal-receipt-'+meal.id+'-'+product.id} aria-label={'Есть дома · Добавить в запасы '+product.name} variant="tonal" icon="add" disabled={busy} onClick={()=>{setOpenProduct(product.id);setQty('');setExpiry('');setKey(crypto.randomUUID())}}>Есть дома · Добавить в запасы</Button>}
+        <Button id={'meal-receipt-'+meal.id+'-'+product.id} aria-label={'Есть дома · Добавить в запасы '+product.name} variant="tonal" icon="add" disabled={busy} onClick={event=>{receiptTrigger.current=event.currentTarget;setOpenProduct(product.id)}}>Есть дома · Добавить в запасы</Button>
       </div>
     })}
+    {openProduct&&<StockReceiptDialog initialKind="home" initialProductId={openProduct} fixedProduct hintQuantity={needs.find(n=>n.productId===openProduct)?.quantity}
+      returnFocusRef={receiptTrigger} onCancel={()=>setOpenProduct(undefined)} onSaved={()=>setOpenProduct(undefined)}/>}
   </section>
 }
