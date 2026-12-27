@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct } from '../../domain/catalogue/validation'
 import { starterIngredients } from './seed'
+import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
 
 interface CatalogueMeta { key: string; value: string }
 
@@ -11,6 +12,8 @@ export class MoreFoodDatabase extends Dexie {
   declare products: Table<Product, string>
   declare photos: Table<Photo, string>
   declare catalogueMeta: Table<CatalogueMeta, string>
+  declare recipes: Table<RecipeRecord, string>
+  declare recipeItems: Table<RecipeItemRecord, string>
 
   constructor(name = 'more-food') {
     super(name)
@@ -19,6 +22,10 @@ export class MoreFoodDatabase extends Dexie {
       products: 'id,ingredientId,&gtin14,photoId',
       photos: 'id',
       catalogueMeta: 'key',
+    })
+    this.version(2).stores({
+      recipes: 'id,title',
+      recipeItems: 'id,recipeId,ingredientId,productId',
     })
   }
 }
@@ -114,7 +121,10 @@ export class CatalogueRepository {
   }
 
   async deleteIngredient(id: string): Promise<void> {
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems], async () => {
+      if (await this.db.recipeItems.where('ingredientId').equals(id).count()) {
+        throw new CatalogueError('Ингредиент используется в рецепте. Сначала измените или удалите рецепт.')
+      }
       if (await this.db.products.where('ingredientId').equals(id).count()) {
         throw new CatalogueError('Сначала удалите товары этого ингредиента.')
       }
@@ -122,7 +132,10 @@ export class CatalogueRepository {
     })
   }
   async deleteProduct(id: string): Promise<void> {
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
+    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems], async () => {
+      if (await this.db.recipeItems.where('productId').equals(id).count()) {
+        throw new CatalogueError('Товар используется в рецепте. Сначала измените или удалите рецепт.')
+      }
       const product = await this.db.products.get(id)
       if (!product) return
       const ingredient = await this.db.ingredients.get(product.ingredientId)
