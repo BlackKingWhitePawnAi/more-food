@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent, type ComponentProps } from 'react'
-import type { Product } from '../../domain/catalogue/types'
+import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
+import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
 import { listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
 import { manualGTIN, ScannerError } from '../../infrastructure/scanner/gtin'
 import styles from './ScannerDialog.module.css'
@@ -18,7 +19,9 @@ interface Candidate {
 interface ScannerDialogProps {
   lookup: (gtin: string) => Promise<Product | undefined>
   onSelect: (product: Product) => void
-  onCreate?: (gtin: string) => void
+  onCreate?: (gtin: string, offDraft?: OffDraft) => void
+  onCreateManual?: () => void
+  onCreateLabel?: (gtin?: string) => void
   onClose: () => void
 }
 
@@ -26,7 +29,35 @@ type CameraState = 'off' | 'requesting' | 'active'
 
 const unitLabels = { g: 'г', ml: 'мл', pcs: 'шт.' } as const
 
-export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDialogProps) {
+const sourceLabels: Record<Provenance['source'],string> = {seed:'Справочные данные',manual:'Ручной ввод',label:'Этикетка',off:'Open Food Facts'}
+
+function NutritionPreview({nutrition}: {nutrition?: Nutrition}) {
+  if (!nutrition) return <p className={styles.hint}>КБЖУ не указаны.</p>
+  const values = [
+    ['Ккал',nutrition.kcal],['Белки, г',nutrition.proteinG],['Жиры, г',nutrition.fatG],['Углеводы, г',nutrition.carbsG],
+  ] as const
+  return <div className={styles.nutrition}>
+    <p>КБЖУ на {nutrition.basis === 'per100g' ? '100 г' : '100 мл'}</p>
+    <dl>{values.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value === null ? 'Нет данных' : value.toLocaleString('ru-RU')}</dd></div>)}</dl>
+  </div>
+}
+function safeOffLink(url: string | undefined): string | undefined {
+  if (!url) return undefined
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'https:' && parsed.hostname === 'world.openfoodfacts.org' &&
+      !parsed.username && !parsed.password && !parsed.port && !parsed.search && !parsed.hash &&
+      /^\/product\/\d{8,14}\/?$/.test(parsed.pathname) ? parsed.href : undefined
+  } catch { return undefined }
+}
+function SourcePreview({provenance}: {provenance: Provenance}) {
+  const link = provenance.source === 'off' ? safeOffLink(provenance.sourceUrl) : undefined
+  return <p className={styles.hint}>Источник: {link ? <a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts (открыть источник)</a> : sourceLabels[provenance.source]}
+    {provenance.license && <> · {provenance.license}</>}
+  </p>
+}
+
+export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onClose }: ScannerDialogProps) {
   const notify = useNotify()
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
@@ -34,6 +65,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
+  const offController = useRef<AbortController | null>(null)
+  const [offResult, setOffResult] = useState<OffLookupResult | null>(null)
+  const [offLoading, setOffLoading] = useState(false)
+  const [offConfirmed, setOffConfirmed] = useState(false)
   const [camera, setCamera] = useState<CameraState>('off')
   const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
   const [activeCameraId, setActiveCameraId] = useState('')
@@ -62,6 +97,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     if (element && !element.open) element.showModal()
     return () => {
       operationRef.current++
+      offController.current?.abort()
+      offController.current = null
       // Invalidate pending getUserMedia/decode/lookup; stop every track.
       if (timer.current !== null) clearTimeout(timer.current)
       timer.current = null
@@ -71,8 +108,17 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     }
   }, [])
 
+  function cancelOff() {
+    offController.current?.abort()
+    offController.current = null
+    setOffLoading(false)
+    setOffResult(null)
+    setOffConfirmed(false)
+  }
+
   function cancelOperation() {
     generation.current++
+    cancelOff()
     accepted.current = null
     stopMedia()
     setCamera('off')
@@ -107,6 +153,57 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть локальный каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
+  }
+
+  async function searchOff() {
+    // The only entry point for an external lookup is the explicitly labelled
+    // button on a validated local miss. No camera image or raw GS1 payload
+    // enters this function; only its normalized GTIN is sent.
+    if (!candidate || candidate.product || !onCreate || offController.current) return
+    const gtin = candidate.gtin
+    const token = generation.current
+    const controller = new AbortController()
+    offController.current = controller
+    setOffLoading(true)
+    setOffConfirmed(false)
+    setOffResult(null)
+    try {
+      const { lookupOffProduct } = await import('../../infrastructure/scanner/off')
+      if (controller.signal.aborted || token !== generation.current) return
+      const result = await lookupOffProduct(gtin,{signal:controller.signal})
+      if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
+      // Defend the UI handoff as well as relying on the response validator.
+      const checked:OffLookupResult = result.status === 'found' && result.draft.gtin14 !== gtin
+        ? {status:'invalid_response',reason:'Ответ относится к другому товару.'}
+        : result
+      setOffResult(checked)
+      if (checked.status === 'found') notify('Данные Open Food Facts получены. Сверьте их с этикеткой.')
+      else if (checked.status === 'not_found') notify('В Open Food Facts товар не найден.', 'info')
+      else if (checked.status !== 'cancelled') notify(checked.reason, 'error')
+    } catch {
+      if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
+      const reason = 'Не удалось выполнить онлайн-поиск. Используйте ручной ввод или фото этикетки.'
+      setOffResult({status:'unavailable',reason})
+      notify(reason,'error')
+    } finally {
+      if (offController.current === controller) {
+        offController.current = null
+        setOffLoading(false)
+      }
+    }
+  }
+
+  function openDraft(gtin: string, draft?: OffDraft) {
+    cancelOperation()
+    onCreate?.(gtin,draft)
+  }
+  function openLabel(gtin?: string) {
+    cancelOperation()
+    onCreateLabel?.(gtin)
+  }
+  function openManual() {
+    cancelOperation()
+    onCreateManual?.()
   }
 
   function close() {
@@ -283,7 +380,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
         : <Button icon="close" variant="tonal" onClick={cancelOperation}>Остановить камеру</Button>}
       <label className={styles.file}>Фото штрихкода<input type="file" accept="image/*" onChange={event => void readPhoto(event)} /></label>
     </div>
-    <video ref={video} className={styles.video} hidden={camera === 'off'} playsInline muted autoPlay aria-label="Изображение с камеры" />
+    <div className={styles.previewFrame} hidden={camera === 'off'}>
+      <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
+      {camera === 'active' && <div className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle" />}
+    </div>
     {camera === 'requesting' && <p role="status">Ожидание разрешения камеры…</p>}
     {camera === 'active' && <>
       {cameraChoices.length > 0 && <Field label="Камера / объектив" hint="Выберите основную заднюю камеру. Не все браузеры показывают объективы отдельно.">
@@ -294,16 +394,18 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
       </Field>}
       {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, используйте фото или ручной ввод.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
-      <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge>
+      <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge><p className={styles.hint}>Рамка помогает навести камеру; распознаётся весь кадр.</p>
     </>}</Card>
     <Card className={styles.manual}><h3>Ввод вручную</h3>
-      <Field label="Формат ручного ввода"><select value={mode} onChange={event => setMode(event.target.value === 'upce' ? 'upce' : 'gtin')}>
+      <Field label="Формат ручного ввода"><select value={mode} onChange={event => { begin(); setMode(event.target.value === 'upce' ? 'upce' : 'gtin') }}>
         <option value="gtin">GTIN / GS1</option><option value="upce">UPC-E (8 цифр)</option>
       </select></Field>
-      <Field label="Штрихкод" hint="GTIN или GS1 с префиксом ]d2 / полем (01)."><input value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => setManual(event.target.value)} onKeyDown={event => {
+      <Field label="Штрихкод" hint="GTIN или GS1 с префиксом ]d2 / полем (01)."><input value={manual} maxLength={4096} autoComplete="off" placeholder="Например, 4006381333931" onChange={event => { if(candidate) begin(); setManual(event.target.value) }} onKeyDown={event => {
         if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); if (manual.trim()) void submitManual() }
       }} /></Field>
       <Button icon="search" variant="secondary" disabled={!manual.trim() || busy} onClick={() => void submitManual()}>Найти в каталоге</Button>
+      {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
+      {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом сканировании или после обновления могут потребоваться локальные файлы по сети. Если они ещё не сохранены для офлайн-доступа, введите код вручную.</p>
@@ -314,10 +416,38 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
       {candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
         <p>{candidate.product.packageQty ? `${candidate.product.packageQty / 1000} ${unitLabels[candidate.product.packageUnit]}` : 'На развес / поштучно'}</p>
-        <Button icon="check" onClick={() => { stopMedia(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
+        <NutritionPreview nutrition={candidate.product.nutrition} />
+        <p className={styles.detailText}>Состав: {candidate.product.composition ?? 'не указан'}</p>
+        <SourcePreview provenance={candidate.product} />
+        <Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
       </> : <>
-        <p className={styles.hint}>Онлайн-поиск Open Food Facts пока не подключён: требуется подтверждение условий идентификации приложения. Создайте карточку товара, затем заполните её вручную или распознайте фото этикетки.</p>
-        {onCreate && <Button icon="add" onClick={() => { stopMedia(); onCreate(candidate.gtin) }}>Создать карточку товара</Button>}
+        {onCreate && <Card className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
+          <p className={styles.hint}>Только по вашему нажатию отправим в Open Food Facts проверенный GTIN {candidate.gtin}. Фото, полный код маркировки и данные каталога не отправляются.</p>
+          {offLoading ? <>
+            <p role="status">Поиск в Open Food Facts…</p>
+            <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:'Поиск отменён. Можно продолжить вручную.'})}}>Отменить онлайн-поиск</Button>
+          </> : offResult?.status !== 'found' && <Button icon="search" variant="secondary" onClick={()=>void searchOff()}>Найти в Open Food Facts</Button>}
+          {offResult && offResult.status !== 'found' && <p data-testid="scanner-off-outcome" className={offResult.status==='not_found'||offResult.status==='cancelled'?styles.hint:styles.error}>
+            {offResult.reason}
+            {offResult.retryAfterSeconds !== undefined && <> Повторите не ранее чем через {offResult.retryAfterSeconds} сек.</>}
+          </p>}
+          {offResult?.status === 'found' && <div className={styles.offDraft} aria-label="Черновик Open Food Facts" role="region">
+            <Badge tone="info">Данные сообщества · проверьте этикетку</Badge>
+            <strong>{offResult.draft.name ?? 'Название не указано'}</strong>
+            <p>Бренд: {offResult.draft.brand ?? 'не указан'}</p>
+            <p>Масса / объём: {offResult.draft.packageQty !== undefined && offResult.draft.packageUnit ? `${offResult.draft.packageQty/1000} ${unitLabels[offResult.draft.packageUnit]}` : 'не указаны'}</p>
+            <NutritionPreview nutrition={offResult.draft.nutrition} />
+            <p className={styles.detailText}>Состав: {offResult.draft.composition ?? 'не указан'}</p>
+            <SourcePreview provenance={offResult.draft.provenance} />
+            {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>Не заполнено</strong><ul>{offResult.draft.missing.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
+            {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>Требует уточнения</strong><ul>{offResult.draft.ambiguous.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
+            <p className={styles.hint}>Карточка останется редактируемой. Неизвестные данные не заменяются догадками; товар ещё не сохранён.</p>
+            <label className={styles.confirm}><input type="checkbox" checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} />Хочу перенести эти данные в черновик и проверить их по упаковке.</label>
+            <Button icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>Открыть черновик с данными OFF</Button>
+          </div>}
+        </Card>}
+        {onCreate && <Button icon="add" onClick={() => openDraft(candidate.gtin)}>Создать карточку товара</Button>}
+        {onCreateLabel && <Button icon="camera" variant="tonal" onClick={()=>openLabel(candidate.gtin)}>Распознать фото этикетки</Button>}
       </>}
       <p className={styles.hint}>Сканирование не проверяет подлинность маркировки и не добавляет товар в запасы автоматически.</p>
       <Button icon="repeat" variant="tonal" onClick={() => { begin(); setManual('') }}>Сканировать другой код</Button>

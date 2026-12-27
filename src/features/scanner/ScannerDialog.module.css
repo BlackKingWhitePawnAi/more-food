@@ -40,3 +40,22 @@
   .dialog button{padding-inline:12px}
   .dialog .iconAction{padding:4px}
 }
+
+.previewFrame{position:relative;display:grid;place-items:center;min-width:0;background:var(--inverse-surface);border-radius:12px}
+.previewFrame[hidden]{display:none}
+.video{display:block}
+.reticle{pointer-events:none;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(76%,240px);height:min(62%,130px);border:2px solid white;border-radius:12px;box-shadow:0 0 0 1px rgb(0 0 0 / 60%)}
+.offPanel,.offDraft,.nutrition{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-width:0}
+.offPanel{background:var(--surface-container-low);color:var(--on-surface)}
+.offDraft{border-top:1px solid var(--outline);padding-top:var(--space-3)}
+.offDraft>span{width:fit-content;max-width:100%}
+.nutrition dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:var(--space-1);margin:0}
+.nutrition dl>div{display:grid;gap:4px;min-width:0;padding:8px;background:var(--surface-container);color:var(--on-surface);border-radius:10px}
+.nutrition dt{font-size:.78rem;color:var(--on-surface-variant);overflow-wrap:break-word}
+.nutrition dd{margin:0;font-size:.9rem;font-weight:650;overflow-wrap:anywhere}
+.detailText{overflow-wrap:anywhere}
+.missing{font-size:.85rem;overflow-wrap:break-word}
+.missing ul{margin:4px 0 0;padding-inline-start:1.25em}
+.confirm{display:flex;align-items:flex-start;min-height:48px;gap:8px;padding-block:8px;font-size:.875rem;line-height:1.5}
+.confirm input{width:20px;height:20px;flex:none;margin:2px 0 0;accent-color:var(--primary)}
+@media(max-width:430px){.offPanel{padding:var(--space-3)}}
