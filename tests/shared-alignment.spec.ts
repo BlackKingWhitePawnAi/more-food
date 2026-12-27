@@ -29,7 +29,7 @@ for (const width of [320,360,393,430,768]) {
     await page.goto('./')
     const nav = page.getByRole('navigation',{name:'Основная навигация'})
     const cook = page.getByRole('button',{name:'Запланировать приготовление'})
-    const eat = page.getByRole('button',{name:'Запланировать съесть готовую порцию'})
+    const eat = page.getByRole('button',{name:'Запланировать съесть'})
     const badge = page.getByTestId('pwa-status')
     for (const fontSize of ['100%', '125%']) {
       await page.locator('html').evaluate((element, value) => { element.style.fontSize=value },fontSize)

@@ -43,7 +43,7 @@ for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los
       await expect(page.getByLabel('Дата',{exact:true})).toHaveValue('2027-01-13')
       await expect(page.getByLabel('Приготовить порций')).toHaveValue('7')
       await page.getByRole('button',{name:'Закрыть форму приготовления'}).click()
-      await page.getByRole('button',{name:'Запланировать съесть готовую порцию'}).click()
+      await page.getByRole('button',{name:'Запланировать съесть'}).click()
       await expect(page.getByLabel('Дата',{exact:true})).toHaveValue('2027-01-13')
       await page.getByRole('button',{name:'Закрыть форму употребления'}).click()
       await chooser.fill('2027-01-01');await page.getByLabel('Вид').selectOption('week')
