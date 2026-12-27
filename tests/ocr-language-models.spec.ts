@@ -77,10 +77,67 @@ test.describe('verified OCR without a controlling service worker',()=>{
     await dialog.getByRole('button',{name:'Распознать текст',exact:true}).click()
     await expect(dialog.getByText(/Не удалось запустить распознавание|Распознавание не удалось/).first()).toBeVisible({timeout:120000})
     await expect(dialog.getByRole('button',{name:'Распознать текст',exact:true})).toBeEnabled()
-    expect(calls).toBe(1)
+    expect(calls).toBe(2)
     await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue('')
     await dialog.getByLabel('Текст лицевой стороны').fill('Наименование: Мой продукт')
     await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue('Наименование: Мой продукт')
     expect(await page.evaluate(async()=> (await Promise.all((await caches.keys()).filter(n=>n.startsWith('more-food-verified-ocr:')).map(async n=>(await (await caches.open(n)).keys()).length))).reduce((a,b)=>a+b,0))).toBe(0)
+  })
+})
+
+test.describe('corrupt model cache recovery',()=>{
+  test.use({locale:'uk-UA'})
+  test('a corrupt verified cache and PWA optional cache recover by one fresh pinned request, then work offline',async({page,context})=>{
+    test.setTimeout(180000)
+    const requests:{url:string;serviceWorker:boolean}[]=[]
+    context.on('request',request=>requests.push({url:request.url(),serviceWorker:Boolean(request.serviceWorker())}))
+    const dialog=await openOcr(page)
+    await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
+    const bytes=await syntheticLabel(page,['МОЛОКО','УКРАЇНСЬКЕ','МАСА 500 Г'])
+    const picker=page.waitForEvent('filechooser')
+    await dialog.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
+    await (await picker).setFiles({name:'synthetic-cache-recovery.png',mimeType:'image/png',buffer:bytes})
+    const raw=dialog.getByLabel('Текст лицевой стороны')
+    const recognize=dialog.getByRole('button',{name:'Распознать текст',exact:true})
+    await recognize.click()
+    await expect(raw).toHaveValue(/МОЛОКО/i,{timeout:120000})
+    const modelPath='/more-food/ocr/lang/ukr.traineddata.gz'
+    const url=new URL(modelPath,page.url()).href
+    const corrupted=await page.evaluate(async url=>{
+      const poisoned:string[]=[]
+      for(const name of await caches.keys()){
+        if(!name.startsWith('more-food-verified-ocr:')&&!(name.startsWith('more-food:')&&name.endsWith(':optional')))continue
+        const cache=await caches.open(name)
+        if(await cache.match(url)){
+          await cache.put(url,new Response('corrupt model bytes'))
+          poisoned.push(name)
+        }
+      }
+      return poisoned
+    },url)
+    expect(corrupted).toHaveLength(2)
+    expect(corrupted.some(name=>name.startsWith('more-food-verified-ocr:'))).toBe(true)
+    expect(corrupted.some(name=>name.endsWith(':optional'))).toBe(true)
+    const networkBefore=requests.filter(request=>request.serviceWorker&&request.url.includes('/ocr/lang/')).length
+
+    await raw.fill('')
+    await recognize.click()
+    await expect(raw).toHaveValue(/МОЛОКО/i,{timeout:120000})
+    const models=requests.filter(request=>request.url.includes('/ocr/lang/'))
+    expect(models.every(request=>new URL(request.url).pathname===modelPath)).toBe(true)
+    // Cache lookup and explicit reload are different logical fetches, but
+    // only the latter reaches the same-origin server.
+    expect(models.filter(request=>request.serviceWorker)).toHaveLength(networkBefore+1)
+    const sizes=await page.evaluate(async ({url,names})=>Promise.all(names.map(async name=>{
+      const cached=await (await caches.open(name)).match(url)
+      return (await cached?.arrayBuffer())?.byteLength??0
+    })),{url,names:corrupted})
+    expect(sizes.every(size=>size>100000)).toBe(true)
+    await context.setOffline(true)
+    await raw.fill('')
+    await recognize.click()
+    await expect(raw).toHaveValue(/МОЛОКО/i,{timeout:120000})
+    expect(requests.filter(request=>request.serviceWorker&&request.url.includes('/ocr/lang/'))).toHaveLength(networkBefore+1)
+    await context.setOffline(false)
   })
 })

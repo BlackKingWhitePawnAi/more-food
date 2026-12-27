@@ -50,6 +50,42 @@ describe('verified same-origin OCR worker language fetch',()=>{
     expect(env.storage.delete).toHaveBeenCalledWith(url)
     expect(env.nativeFetch).toHaveBeenCalledTimes(1)
   })
+  it('recovers one corrupt optional-cache response by explicitly reloading the pinned model',async()=>{
+    const env=environment()
+    env.data.set(url,new Response(Uint8Array.from(raw,()=>0)))
+    env.nativeFetch.mockResolvedValueOnce(new Response(Uint8Array.from(raw,()=>0)))
+    expect(Buffer.from(await (await env.scope.fetch(url)).arrayBuffer())).toEqual(raw)
+    expect(env.nativeFetch).toHaveBeenCalledTimes(2)
+    expect(env.nativeFetch).toHaveBeenNthCalledWith(1,url,expect.objectContaining({cache:'no-store',credentials:'omit',redirect:'error'}))
+    expect(env.nativeFetch).toHaveBeenNthCalledWith(2,url,expect.objectContaining({cache:'reload',credentials:'omit',redirect:'error'}))
+    expect(env.storage.put).toHaveBeenCalledTimes(1)
+  })
+  it('never loops on wrong bytes or retries network failure, redirect, 503 or cancellation',async()=>{
+    const env=environment()
+    env.nativeFetch.mockImplementation(async()=>new Response(Uint8Array.from(raw,()=>0)))
+    await expect(env.scope.fetch(url)).rejects.toThrow()
+    expect(env.nativeFetch).toHaveBeenCalledTimes(2)
+    expect(env.storage.put).not.toHaveBeenCalled()
+    env.nativeFetch.mockClear()
+    env.nativeFetch.mockRejectedValue(new Error('offline'))
+    await expect(env.scope.fetch(url)).rejects.toThrow()
+    expect(env.nativeFetch).toHaveBeenCalledTimes(1)
+    env.nativeFetch.mockClear()
+    env.nativeFetch.mockResolvedValue(new Response('unavailable',{status:503}))
+    await expect(env.scope.fetch(url)).rejects.toThrow()
+    expect(env.nativeFetch).toHaveBeenCalledTimes(1)
+    env.nativeFetch.mockClear()
+    const controller=new AbortController()
+    env.nativeFetch.mockImplementation(async()=>{controller.abort();return new Response(Uint8Array.from(raw,()=>0))})
+    await expect(env.scope.fetch(url,{signal:controller.signal})).rejects.toThrow()
+    expect(env.nativeFetch).toHaveBeenCalledTimes(1)
+    expect(env.storage.put).not.toHaveBeenCalled()
+    env.nativeFetch.mockClear()
+    env.data.set(url,new Response(gzip))
+    await expect(env.scope.fetch(url,{signal:controller.signal})).rejects.toThrow()
+    expect(env.nativeFetch).not.toHaveBeenCalled()
+    expect(env.storage.delete).not.toHaveBeenCalled()
+  })
   it('rejects wrong network hash, unexpected decoded sizes, compressed expansion, HTML and redirect',async()=>{
     const env=environment()
     const redirect=new Response(gzip);Object.defineProperty(redirect,'redirected',{value:true})
@@ -59,7 +95,11 @@ describe('verified same-origin OCR worker language fetch',()=>{
       new Response(Uint8Array.from(gzipSync(Buffer.alloc(raw.byteLength*10)))),
       new Response(gzip,{headers:{'Content-Type':'text/html'}}),redirect,
     ]){
-      env.nativeFetch.mockResolvedValueOnce(response)
+      env.nativeFetch.mockImplementation(async()=>{
+        const copy=response.clone()
+        if(response.redirected)Object.defineProperty(copy,'redirected',{value:true})
+        return copy
+      })
       await expect(env.scope.fetch(url)).rejects.toThrow()
     }
     expect(env.storage.put).not.toHaveBeenCalled()

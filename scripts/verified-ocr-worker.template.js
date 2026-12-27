@@ -50,25 +50,41 @@
     return {wire,raw};
   }
   async function verifiedModel(url,model,signal){
+    if(signal?.aborted)throw new Error('OCR model request cancelled');
     let cache;
     try{cache=await self.caches?.open(cacheName);}catch{/* Cache unavailable: online OCR still works. */}
     if(cache){
       try{
         const stored=await cache.match(url);
-        if(stored)return (await verifyBody(stored,model,url)).raw;
+        if(stored){
+          const {raw}=await verifyBody(stored,model,url);
+          if(!signal?.aborted)return raw;
+        }
       }catch{
         // Never use corrupt cached bytes. Request this selected model once.
         try{await cache.delete(url);}catch{/* Avoid blocking online fallback. */}
       }
     }
+    if(signal?.aborted)throw new Error('OCR model request cancelled');
     const controller=new AbortController(),abort=()=>controller.abort();
     if(signal?.aborted)abort();
     signal?.addEventListener('abort',abort,{once:true});
     const timeout=setTimeout(abort,90000);
     try{
-      const response=await originFetch(url,{method:'GET',mode:'same-origin',credentials:'omit',referrerPolicy:'no-referrer',
-        redirect:'error',cache:'no-store',signal:controller.signal});
-      const {wire,raw}=await verifyBody(response,model,url);
+      const request=cache=>originFetch(url,{method:'GET',mode:'same-origin',credentials:'omit',referrerPolicy:'no-referrer',
+        redirect:'error',cache,signal:controller.signal});
+      const first=await request('no-store');
+      let verified;
+      try{verified=await verifyBody(first,model,url);}
+      catch(error){
+        // The service worker may return a corrupt optional-cache entry on
+        // the first read. Retry exactly this pinned URL once, with explicit
+        // reload. Network errors, redirects and cancellation never retry.
+        if(controller.signal.aborted||!first.ok||first.status!==200||first.redirected||
+          (first.url&&first.url!==url)||['opaque','opaqueredirect'].includes(first.type))throw error;
+        verified=await verifyBody(await request('reload'),model,url);
+      }
+      const {wire,raw}=verified;
       if(controller.signal.aborted)throw new Error('OCR model request cancelled');
       if(cache){
         // Cache only the downloaded verified model bytes, not photos or text.
