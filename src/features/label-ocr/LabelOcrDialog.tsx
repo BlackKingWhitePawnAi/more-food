@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from 'react'
-import { parseLabel, validateReviewedLabel, type LabelDraft, type LabelUnit, type LabelNutritionBasis, type ReviewedLabel } from '../../domain/label/parser'
+import { parseLabel, validateReviewedLabel, type LabelDraft, type ReviewedLabel } from '../../domain/label/parser'
 import { initialTransform, prepareLabelImage, validateLabelPhoto, type PictureTransform } from '../../infrastructure/ocr/image-preparation'
 import styles from './LabelOcrDialog.module.css'
 import { Badge, Button as M3Button, Card } from '../../ui/components'
+import { nextRecognitionProgress, preparingPhotos, type RecognitionProgress } from './recognitionProgress'
+import { clearFieldError, markFieldError, focusField } from '../../ui/formValidation'
+import { RequiredText, RequiredMark } from '../../ui/RequiredText'
+import { readReviewForm, reviewRequirements, reviewText, type ReviewErrors } from './reviewForm'
+import { ChoiceGroup } from '../../ui/ChoiceGroup'
+import { PhotoInput } from '../../ui/PhotoInput'
 import { useNotify } from '../../ui/notify'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -21,23 +27,8 @@ type Pictures = Record<Side, Picture | null>
 const sides: Side[] = ['front','back']
 const sideNames: Record<Side,string> = { front:'Лицевая сторона', back:'Оборотная сторона' }
 const cropNames = {left:'Слева',right:'Справа',top:'Сверху',bottom:'Снизу'}
-const progressLabels: Record<string,string> = {
-  'loading tesseract core':'Подготовка OCR', 'initializing tesseract':'Запуск OCR',
-  'loading language traineddata':'Загрузка языковых моделей', 'initializing api':'Инициализация',
-  'recognizing text':'Распознавание текста',
-}
 const nutrientLabels = { kcal:'Энергия, ккал', proteinG:'Белки, г', fatG:'Жиры, г', carbsG:'Углеводы, г' } as const
 const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
-
-function readNumber(data: FormData, key: string): number | null {
-  const raw = String(data.get(key) ?? '').trim().replace(',', '.')
-  if (!raw) return null
-  if (!/^-?\d+(?:\.\d+)?$/.test(raw)) throw new Error('Проверьте числовое поле «' + key + '».')
-  const n = Number(raw)
-  if (!Number.isFinite(n)) throw new Error('Проверьте числовые поля.')
-  return n
-}
-function text(data: FormData, key: string): string { return String(data.get(key) ?? '').trim() }
 
 export function LabelOcrDialog({ onApply, onCancel }: {
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
@@ -53,11 +44,11 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
   function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notify(message, 'error') }
+  const [requirements,setRequirements]=useState({hasNutrition:false,needsServing:false})
   const [validationWarnings, setValidationWarnings] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState('')
+  const [progress, setProgress] = useState<RecognitionProgress>()
   const controller = useRef<AbortController | null>(null)
-  const reviewFormRef = useRef<HTMLFormElement>(null)
   const frontUrl = pictures.front?.url
   const backUrl = pictures.back?.url
   useEffect(() => () => { if (frontUrl) URL.revokeObjectURL(frontUrl) }, [frontUrl])
@@ -71,7 +62,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       const picture: Picture = { file, url: URL.createObjectURL(file), transform: initialTransform() }
       setPictures(prev => ({...prev,[side]:picture}))
       clearSideRecognition(side)
-    } catch (e) { setError(e instanceof Error ? e.message : 'Фото не удалось прочитать.') }
+    } catch (e) { reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.') }
   }
 
   function clearSideRecognition(side:Side) {
@@ -94,7 +85,10 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     clearSideRecognition(side)
   }
   function extract(front:string, back:string) {
-    setDraft(parseLabel(front,back))
+    const parsed=parseLabel(front,back)
+    setDraft(parsed)
+    const hasNutrition=Object.values(parsed.nutrients).some(value=>value!==null)
+    setRequirements({hasNutrition,needsServing:hasNutrition&&parsed.basis==='perServing'})
     setRawDirty(false)
     setRevision(old=>old+1)
     setValidationWarnings([])
@@ -107,7 +101,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     if (!chosen.length) return
     const abort = new AbortController()
     controller.current = abort
-    setBusy(true);setError('');setProgress('Подготовка выбранных фото…')
+    setBusy(true);setError('');setProgress(preparingPhotos())
     try {
       const images: Blob[] = []
       for (const side of chosen) {
@@ -117,9 +111,11 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       }
       const { recognizeLabelImages } = await import('../../infrastructure/ocr/recognition')
       const texts = await recognizeLabelImages(images,message => {
-        const stage = progressLabels[message.status] ?? 'Обработка'
-        setProgress(stage + ' · кадр ' + Math.min(message.imageCount,message.imageIndex+1) + '/' + message.imageCount + ' · ' + Math.round(Math.max(0,Math.min(1,message.progress))*100) + '%')
+        if (controller.current === abort && !abort.signal.aborted) {
+          setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
+        }
       },abort.signal)
+      if (abort.signal.aborted || controller.current !== abort) return
       const next = { front: rawFront, back: rawBack }
       chosen.forEach((side,index)=>{next[side] = texts[index] ?? ''})
       setRawFront(next.front);setRawBack(next.back)
@@ -127,81 +123,73 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       if (!texts.some(value=>value.trim())) reportAsyncError('Текст не распознан. Проверьте освещение/кадрирование или введите текст.')
       else notify('Текст распознан. Проверьте черновик по этикетке.')
     } catch(e) {
-      if (!abort.signal.aborted) reportAsyncError(e instanceof Error ? e.message : 'OCR недоступен. Введите текст вручную.')
+      if (!abort.signal.aborted) reportAsyncError(e instanceof Error ? e.message : 'Распознавание недоступно. Введите текст вручную.')
     } finally {
-      if (controller.current === abort) controller.current = null
-      if (!abort.signal.aborted) {setBusy(false);setProgress('')}
+      if (controller.current === abort) {controller.current = null;setBusy(false);setProgress(undefined)}
     }
   }
 
   function stopRecognition() {
     controller.current?.abort()
     controller.current = null
-    setBusy(false);setProgress('');setError('Распознавание отменено. Можно заполнить поля вручную.')
-  }
-  function changeRawText(side:Side,text:string) {
-    if(side==='front')setRawFront(text);else setRawBack(text)
-    setRawDirty(true)
-    const form=reviewFormRef.current
-    if(form){
-      for(const key of ['confirmed','acceptWarnings']){
-        const control=form.elements.namedItem(key)
-        if(control instanceof HTMLInputElement)control.checked=false
-      }
-    }
-    setValidationWarnings([])
-    setError('')
+    setBusy(false);setProgress(undefined);setError('Распознавание отменено. Можно заполнить поля вручную.')
   }
   function cancel() {
     controller.current?.abort()
     onCancel()
   }
+  function showErrors(form:HTMLFormElement,errors:ReviewErrors) {
+    let first:HTMLElement|undefined
+    for(const [key,message] of Object.entries(errors)){
+      const group=form.querySelector<HTMLElement>(`[data-choice-name="${CSS.escape(key)}"]`)
+      const control=form.elements.namedItem(key)
+      const target=group??(control instanceof HTMLElement?control:undefined)
+      if(!target)continue
+      markFieldError(form,target,message,{focus:false})
+      first??=target
+    }
+    if(first)focusField(first)
+    notify(Object.values(errors)[0]??'Проверьте выделенные поля.','error')
+  }
+
   function confirm(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const data = new FormData(event.currentTarget)
+    const form=event.currentTarget
+    clearFieldError(form)
+    setError('')
+    const data=new FormData(form)
     try {
-      if (!data.has('confirmed')) throw new Error('Сначала подтвердите значения по этикетке.')
-      const netValue = readNumber(data,'нетто')
-      const servingValue = readNumber(data,'размер порции')
-      const basis = text(data,'basis') || null
-      const updated:LabelDraft = {
-        ...draft,rawFront,rawBack,name:text(data,'name')||null,brand:text(data,'brand')||null,
-        composition:text(data,'composition')||null,
-        net:netValue===null?null:{value:netValue,unit:text(data,'netUnit') as LabelUnit},
-        serving:servingValue===null?null:{value:servingValue,unit:text(data,'servingUnit') as LabelUnit},
-        basis:basis as LabelNutritionBasis|null,
-        nutrients:{
-          kcal:readNumber(data,'kcal'),proteinG:readNumber(data,'proteinG'),
-          fatG:readNumber(data,'fatG'),carbsG:readNumber(data,'carbsG'),
-        },
-      }
-      const reviewed = validateReviewedLabel(updated)
-      const warnings = reviewed.warnings
-      if (warnings.length && !data.has('acceptWarnings')) {
+      if (rawDirty) throw new Error('Текст изменён: извлеките поля заново, затем проверьте черновик.')
+      const {updated,errors}=readReviewForm(data,{...draft,rawFront,rawBack})
+      if(Object.keys(errors).length){showErrors(form,errors);return}
+      const reviewed=validateReviewedLabel(updated)
+      const warnings=reviewed.warnings
+      if(warnings.length&&!data.has('acceptWarnings')){
         setValidationWarnings(warnings)
-        throw new Error('Проверьте необычные значения и отдельно подтвердите предупреждения.')
+        // Newly rendered conditional confirmation must be present before marking.
+        requestAnimationFrame(()=>{if(form.isConnected)showErrors(form,{acceptWarnings:'Подтвердите необычные значения по этикетке.'})})
+        return
       }
-      const primary = text(data,'primary')
-      const primaryPhoto = primary==='front'||primary==='back'?pictures[primary]?.file:undefined
-      onApply({...reviewed,rawFront,rawBack,...(primaryPhoto ? {primaryPhoto} : {})})
-    } catch(e) {setError(e instanceof Error?e.message:'Проверьте черновик.')}
+      const primary=reviewText(data,'primary')
+      const primaryPhoto=primary==='front'||primary==='back'?pictures[primary]?.file:undefined
+      onApply({...reviewed,rawFront,rawBack,...(primaryPhoto?{primaryPhoto}:{})})
+    } catch(e) {notify(e instanceof Error?e.message:'Проверьте черновик.','error')}
   }
 
   return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
-    <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div><Badge tone="success" icon="offline">Локально</Badge></header>
+    <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div></header>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
-    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются. При первом OCR могут понадобиться локальные модели по сети.</p>
+    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются. При первом распознавании может понадобиться интернет.</p>
     <div className={styles.pictures}>
       {sides.map(side => {
         const picture = pictures[side]
         return <fieldset key={side} disabled={busy}>
           <legend>{sideNames[side]}</legend>
-          <label>Выбрать фото <input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>choosePhoto(side,event.currentTarget.files?.[0])} /></label>
-          <label>Снять фото камерой <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event=>choosePhoto(side,event.currentTarget.files?.[0])} /></label>
+          <PhotoInput file={picture?.file} disabled={busy} onSelect={file=>choosePhoto(side,file)} />
           {picture && <>
             <div className={styles.preview}><img src={picture.url} alt={'Фото: '+sideNames[side]} style={{transform:'rotate('+picture.transform.rotate+'deg)'}} /></div>
             <div className={styles.actions}><Button icon="repeat" variant="tonal" onClick={()=>adjustPicture(side,previous=>({...previous,rotate:((previous.rotate+90)%360) as PictureTransform['rotate']}))}>Повернуть 90°</Button><Button icon="delete" variant="text" onClick={()=>removePicture(side)}>Убрать кадр</Button></div>
-            <details><summary>Кадрирование для OCR</summary>
+            <details><summary>Кадрирование</summary>
               <div className={styles.grid}>{(Object.keys(cropNames) as Array<keyof typeof cropNames>).map(edge=><label key={edge}>{cropNames[edge]}: {Math.round(picture.transform.crop[edge]*100)}%
                 <input type="range" min="0" max="35" step="5" value={picture.transform.crop[edge]*100} onChange={event=>{const amount=Number(event.currentTarget.value)/100;adjustPicture(side,previous=>({...previous,crop:{...previous.crop,[edge]:amount}}))}} />
               </label>)}</div>
@@ -211,49 +199,61 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       })}
     </div>
     <div className={styles.actions}>
-      <Button icon="scanner" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст локально</Button>
-      {busy&&<Button icon="close" variant="tonal" onClick={stopRecognition}>Отменить OCR</Button>}
+      <Button icon="scanner" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст</Button>
+      {busy&&<Button icon="close" variant="tonal" aria-label="Отменить распознавание" onClick={stopRecognition}>Отменить</Button>}
     </div>
-    {progress&&<Badge tone="info" role="status">{progress}</Badge>}</Card>
+    {progress&&<div className={styles.progressPanel}>
+      <div className={styles.progressHeading}><span role="status">{progress.label}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
+      <progress aria-label="Ход распознавания" max={1} value={progress.fraction} />
+    </div>}
+    {error&&<p data-testid="ocr-error" role={announcedError?undefined:"status"} className={styles.photoMessage}>{error}</p>}</Card>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">2 · Текст</Badge><h3>Распознанный текст / ручной ввод</h3></div><fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
-      <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>changeRawText('front',e.currentTarget.value)} /></label>
-      <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>changeRawText('back',e.currentTarget.value)} /></label>
+      <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>{setRawFront(e.currentTarget.value);setRawDirty(true)}} /></label>
+      <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>{setRawBack(e.currentTarget.value);setRawDirty(true)}} /></label>
       <Button icon="edit" variant="secondary" onClick={()=>extract(rawFront,rawBack)}>Извлечь поля из текста</Button>
-      {rawDirty&&<p role="status">Текст изменён. Проверьте поля вручную или извлеките их заново — это заменит предложенные значения.</p>}
+      {rawDirty&&<p role="status">Текст изменён. Нажмите «Извлечь поля из текста» перед подтверждением.</p>}
       {draft.issues.length>0&&<ul className={styles.warnings}>{draft.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
     </fieldset></Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
-      const target = event.target
-      if (target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name)) return
-      const checked = event.currentTarget.elements.namedItem('confirmed')
-      const warned = event.currentTarget.elements.namedItem('acceptWarnings')
-      if (checked instanceof HTMLInputElement) checked.checked = false
-      if (warned instanceof HTMLInputElement) warned.checked = false
-      setValidationWarnings([])
+    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
+      const form=event.currentTarget
+      const target=event.target
+      if (!(target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name))) {
+        const checked=form.elements.namedItem('confirmed'),warned=form.elements.namedItem('acceptWarnings')
+        if(checked instanceof HTMLInputElement)checked.checked=false
+        if(warned instanceof HTMLInputElement)warned.checked=false
+        setValidationWarnings([])
+      }
+      const data=new FormData(form)
+      setRequirements(reviewRequirements(data))
+      const {errors}=readReviewForm(data,draft)
+      for(const marked of form.querySelectorAll<HTMLElement>('[data-mf-invalid]')){
+        const key=marked.dataset.choiceName??marked.getAttribute('name')??''
+        if(key==='acceptWarnings'&&target instanceof HTMLInputElement&&target.name==='acceptWarnings'&&!target.checked)continue
+        if(errors[key])markFieldError(form,marked,errors[key]!,{focus:false})
+        else clearFieldError(form,marked)
+      }
     }}>
       <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
         <div className={styles.grid}>
-          <label>Название товара<input name="name" required defaultValue={draft.name??''} /></label>
+          <label><RequiredText>Название товара</RequiredText><input name="name" required defaultValue={draft.name??''} /></label>
           <label>Бренд<input name="brand" defaultValue={draft.brand??''} /></label>
-          <label>Нетто<input name="нетто" inputMode="decimal" required defaultValue={draft.net?.value??''} /></label>
-          <label>Единица нетто<select name="netUnit" defaultValue={draft.net?.unit??'g'}><option value="g">г</option><option value="ml">мл</option><option value="pcs">шт.</option></select></label>
+          <label><RequiredText>Нетто</RequiredText><input name="нетто" inputMode="decimal" required defaultValue={draft.net?.value??''} /></label>
+          <ChoiceGroup className={styles.choiceGroup} label="Единица нетто" name="netUnit" required defaultValue={draft.net?.unit??'g'} options={[{value:'g',label:'г'},{value:'ml',label:'мл'},{value:'pcs',label:'шт.'}]} />
         </div>
         <label>Состав<textarea name="composition" rows={3} defaultValue={draft.composition??''} /></label>
-        <label>База КБЖУ<select name="basis" defaultValue={draft.basis??''}><option value="">Не определена</option><option value="per100g">На 100 г</option><option value="per100ml">На 100 мл</option><option value="perServing">На порцию</option></select></label>
+        <ChoiceGroup className={styles.choiceGroup} label="База КБЖУ" name="basis" required={requirements.hasNutrition} defaultValue={draft.basis??''} options={[{value:'',label:'Не определена'},{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'},{value:'perServing',label:'На порцию'}]} />
         <div className={styles.grid}>{nutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} inputMode="decimal" defaultValue={draft.nutrients[key]??''} /></label>)}</div>
         <div className={styles.grid}>
-          <label>Если на порцию: размер порции<input name="размер порции" inputMode="decimal" defaultValue={draft.serving?.value??''} /></label>
-          <label>Единица порции<select name="servingUnit" defaultValue={draft.serving?.unit==='ml'?'ml':'g'}><option value="g">г</option><option value="ml">мл</option></select></label>
+          <label>{requirements.needsServing?<RequiredText>Если на порцию: размер порции</RequiredText>:"Если на порцию: размер порции"}<input name="размер порции" required={requirements.needsServing} inputMode="decimal" defaultValue={draft.serving?.value??''} /></label>
+          <ChoiceGroup className={styles.choiceGroup} label="Единица порции" name="servingUnit" required={requirements.needsServing} defaultValue={draft.serving?.unit==='ml'?'ml':'g'} options={[{value:'g',label:'г'},{value:'ml',label:'мл'}]} />
         </div>
-        <label>Фото для сохранения (одно, оригинал)<select name="primary" key={String(Boolean(pictures.front))+String(Boolean(pictures.back))} defaultValue={pictures.front?'front':pictures.back?'back':'none'}>
-          <option value="none">Не сохранять фото</option>{pictures.front&&<option value="front">Лицевая сторона</option>}{pictures.back&&<option value="back">Оборотная сторона</option>}
-        </select></label>
-        <label className={styles.check}><input name="confirmed" type="checkbox" required /> Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми.</label>
+        <ChoiceGroup className={styles.choiceGroup} label="Фото для сохранения (одно, оригинал)" name="primary" key={String(Boolean(pictures.front))+String(Boolean(pictures.back))} defaultValue={pictures.front?'front':pictures.back?'back':'none'}
+          options={[{value:'none',label:'Не сохранять фото'},...sides.filter(side=>pictures[side]).map(side=>({value:side,label:sideNames[side]}))]} />
+        <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми. <RequiredMark/></span></label>
         {validationWarnings.length>0&&<><ul className={styles.warnings}>{validationWarnings.map(warning=><li key={warning}>{warning}</li>)}</ul>
-          <label className={styles.check}><input name="acceptWarnings" type="checkbox" /> Подтверждаю необычные значения по этикетке.</label></>}
+          <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>Подтверждаю необычные значения по этикетке. <RequiredMark/></span></label></>}
       </fieldset>
-      {error&&<p data-testid="ocr-error" role={announcedError ? undefined : "alert"} className={styles.error}>{error}</p>}
-      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
+      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy||rawDirty}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
       <p>На этом шаге ничего не сохраняется. В карточке товара можно изменить данные и выбрать ингредиент.</p>
     </form></Card>
   </section>
