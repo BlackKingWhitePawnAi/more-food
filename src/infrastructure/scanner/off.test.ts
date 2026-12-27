@@ -73,6 +73,7 @@ describe('OFF mapping of bounded, validated draft',()=>{
     ['036000291452','0036000291452','00036000291452'],
     ['96385074','96385074','00000096385074'],
     ['4006381333931','4006381333931',canonical],
+    ['04607047610733','4607047610733','04607047610733'],
   ])('preserves string identity and OFF normalization %s',(input,returned,gtin)=>{
     const d=mapped({code:returned},input)
     expect(d.gtin14).toBe(gtin);expect(d.provenance.sourceId).toBe(returned)
@@ -106,6 +107,17 @@ describe('OFF request policy and local fallback',()=>{
     expect(OFF_FIELDS).not.toMatch(/image|photo/)
     expect(init).toMatchObject({method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',headers:{Accept:'application/json','X-User-Agent':OFF_IDENTITY}})
     expect(init?.signal?.aborted).toBe(false)
+  })
+  it('looks up requested GTIN-14 04607047610733 as EAN-13 without losing canonical storage identity',async()=>{
+    const raw='04607047610733',ean13='4607047610733'
+    const fetcher=vi.fn<typeof fetch>().mockResolvedValue(json({...body({...base,code:ean13}),code:ean13}))
+    const lookup=createOffClient({fetcher,now:()=>Date.parse(timestamp)})
+    const result=await lookup(raw)
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).pathname).toBe('/api/v3/product/4607047610733.json')
+    expect(result).toMatchObject({status:'found',draft:{gtin14:raw,provenance:{sourceId:ean13,sourceUrl:'https://world.openfoodfacts.org/product/'+ean13}}})
+    expect((await lookup('04607047610734')).status).toBe('invalid_gtin')
+    expect(fetcher).toHaveBeenCalledTimes(1)
   })
   it.each(['https://example.org/4006381333931','(01)04006381333931','4006381333932','00000000','123'])('does not fetch invalid or arbitrary code %s',async input=>{
     const fetcher=vi.fn<typeof fetch>()
