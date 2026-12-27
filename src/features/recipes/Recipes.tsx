@@ -2,7 +2,6 @@ import { RequiredText } from '../../ui/RequiredText'
 import { focusField } from '../../ui/formValidation'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { SearchSelect, type SearchOption } from '../../ui/SearchSelect'
@@ -17,7 +16,7 @@ import type { StoredRecipe } from '../../infrastructure/recipes/types'
 import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
 import { ScannerDialog } from '../scanner/ScannerDialog'
-import { ProductForm } from '../catalogue/CatalogueScreen'
+import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { Badge, Button, Chip, IconButton } from '../../ui/components'
@@ -79,23 +78,13 @@ function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
   </div>
 }
 
-function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId, ingredients, repository, onSelect, onClose }: {
+function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId, ingredients, repository, onSelect, onClose, returnFocusRef }: {
   gtin?: string; offDraft?:OffDraft; startWithLabel?:boolean; initialIngredientId: string; ingredients: Ingredient[]; repository: CatalogueRepository;
-  onSelect: (product: Product) => void; onClose: () => void
+  onSelect: (product: Product) => void; onClose: () => void; returnFocusRef?:{readonly current:HTMLElement|null}
 }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  const [labelOpen,setLabelOpen]=useState(Boolean(startWithLabel))
-  useEffect(() => {
-    const element = ref.current
-    if (element && !element.open) element.showModal()
-    return () => { if (element?.open) element.close() }
-  }, [])
-  return createPortal(<dialog ref={ref} aria-label="Добавить товар в рецепт" className={styles.productDialog}
-    onCancel={event => { event.preventDefault(); if(hasBusyAppOperation(event.currentTarget))return; if(labelOpen)setLabelOpen(false);else onClose() }}
-    onSubmit={event=>event.stopPropagation()}>
-    <ProductForm initialGtin={gtin} initialOffDraft={offDraft} controlledLabelOpen={labelOpen} onLabelOpenChange={setLabelOpen} initialIngredientId={initialIngredientId} ingredients={ingredients}
-      save={async (draft, photo) => { onSelect(await repository.saveProduct(draft, photo)) }} cancel={onClose} />
-  </dialog>, document.body)
+  return <ProductFormDialog portal title="Добавить товар в рецепт" returnFocusRef={returnFocusRef}
+    initialGtin={gtin} initialOffDraft={offDraft} startWithLabel={startWithLabel} initialIngredientId={initialIngredientId} ingredients={ingredients}
+    lookupLocal={code=>repository.findByBarcode(code)} save={async(draft,photo)=>{onSelect(await repository.saveProduct(draft,photo))}} cancel={onClose}/>
 }
 
 interface RowProps {
@@ -124,6 +113,7 @@ function invalidRecipeControl(row:RecipeItemDraft,ingredients:readonly Ingredien
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, submitted, change, remove, refreshPackage }: RowProps) {
   const [quantityReset, setQuantityReset] = useState(false)
   const [scannerOpen, setScannerOpen] = useState(false)
+  const scannerTrigger=useRef<HTMLButtonElement|null>(null)
   const [createProduct,setCreateProduct]=useState<{gtin?:string;offDraft?:OffDraft;startWithLabel?:boolean}|null>(null)
   function selectScannedProduct(product: Product) {
     setScannerOpen(false)
@@ -209,7 +199,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         : rowError?null:<p className={styles.hint}>{preview.error.message}</p>
     )}
     <div className={styles.actions}>
-      <button className={styles.secondary} type="button" onClick={() => setScannerOpen(true)}>Сканировать товар {number}</button>
+      <button className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар {number}</button>
       <button className={styles.textDanger} type="button" onClick={remove}>Убрать ингредиент {number}</button>
     </div>
     {scannerOpen && <ScannerDialog lookup={gtin => catalogueRepository.findByBarcode(gtin)}
@@ -217,7 +207,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setCreateProduct({})}}
       onCreateLabel={gtin=>{setScannerOpen(false);setCreateProduct({gtin,startWithLabel:true})}} /> }
-    {createProduct && <NewScannedProduct {...createProduct} initialIngredientId={row.ingredientId}
+    {createProduct && <NewScannedProduct {...createProduct} returnFocusRef={scannerTrigger} initialIngredientId={row.ingredientId}
       ingredients={ingredients} repository={catalogueRepository} onSelect={selectScannedProduct} onClose={() => setCreateProduct(null)} />}
   </fieldset>
 }
