@@ -1,0 +1,161 @@
+import {describe, expect, it} from 'vitest';
+import {addDays, allocateActualStock, buildDemand, expandRepeat, planPurchases, weekday, type ForecastMeal, type ForecastProduct, type ForecastStockLot, type PlanningInput} from './index';
+const q=(units:number)=>units*1000;
+const MON='2026-12-28', TUE='2026-12-29', WED='2026-12-30', THU='2026-12-31', FRI='2027-01-01', SAT='2027-01-02', SUN='2027-01-03';
+const product=(id:string, packageQty:number, shelfLifeDays?:number):ForecastProduct => ({id,ingredientId:id,unit:'g',purchaseMode:'packaged',packageQty:q(packageQty),...(shelfLifeDays===undefined?{}:{shelfLifeDays})});
+const meal=(date:string,id:string,ingredients:Record<string,number>,overrides:Partial<ForecastMeal>={}):ForecastMeal=>({id,date,recipeId:'r-'+id,cookServings:2,eatServings:2,status:'planned',snapshot:{servings:2,items:Object.entries(ingredients).map(([id,qty])=>({ingredientId:id,productId:id,normalizedQty:q(qty),normalizedUnit:'g'}))},...overrides});
+const lot=(id:string, productId:string, qty:number,purchasedOn=MON,expiresOn?:string):ForecastStockLot=>({id,productId,remainingQty:q(qty),unit:'g',purchasedOn,...(expiresOn?{expiresOn}:{}),state:'active'});
+const fixture:PlanningInput={start:MON,end:SUN,products:[product('chicken',500,7),product('buckwheat',800,90),product('oil',460,90),product('salt',500,365)],stock:[],meals:[MON,TUE,FRI,SAT].map((date,i)=>meal(date,`m${i}`,{chicken:500,buckwheat:80,oil:10,salt:5}))};
+const final=(input:PlanningInput)=>planPurchases(input).days.at(-1)!;
+
+describe('local dates and demand',()=>{
+  it('uses YYYY-MM-DD arithmetic across leap/year and DST transitions',()=>{
+    expect(addDays('2024-02-28',1)).toBe('2024-02-29'); expect(addDays(THU,1)).toBe(FRI);
+    expect(addDays('2026-03-29',1)).toBe('2026-03-30'); expect(weekday(MON)).toBe(1);expect(weekday(SUN)).toBe(7);
+    expect(()=>addDays('2026-02-30',1)).toThrow();
+  });
+  it('expands four distinct independent planned meals and copies snapshots',()=>{
+    const source=fixture.meals[0]!;
+    const template={recipeId:source.recipeId,cookServings:source.cookServings,eatServings:source.eatServings,snapshot:source.snapshot};
+    const events=expandRepeat({start:MON,end:SUN,weekdays:[1,2,5,6],template,idPrefix:'x'});
+    expect(events.map(e=>e.date)).toEqual([MON,TUE,FRI,SAT]);expect(new Set(events.map(e=>e.id)).size).toBe(4);
+    expect(events[0]!.snapshot.items).not.toBe(events[1]!.snapshot.items);
+    expect(events.every(e=>e.status==='planned')).toBe(true);
+  });
+  it('scales frozen raw ingredients by cooking servings, ignores cooked/skipped/eat-only',()=>{
+    const res=buildDemand({...fixture,meals:[meal(MON,'cook',{chicken:500},{cookServings:1,eatServings:0}),meal(TUE,'left',{chicken:500},{cookServings:0,eatServings:1,batchId:'batch'}),meal(WED,'old',{chicken:500},{status:'cooked'}),meal(FRI,'skip',{chicken:500},{status:'skipped'}),meal(MON,'other',{chicken:250},{cookServings:2})]});
+    expect(res.demand).toHaveLength(1);expect(res.demand[0]?.quantity).toBe(q(500));expect(res.demand[0]?.mealIds).toEqual(['cook','other']);
+  });
+  it('warns explicitly about missing product, wrong unit, unknown qty and ingredient mismatch',()=>{
+    const res=buildDemand({...fixture,meals:[meal(MON,'invalid',{}, {snapshot:{servings:2,items:[{ingredientId:'x',normalizedQty:q(10),normalizedUnit:'g'},{ingredientId:'x',productId:'gone',normalizedQty:q(10),normalizedUnit:'g'},{ingredientId:'chicken',productId:'chicken',normalizedQty:q(10),normalizedUnit:'ml'},{ingredientId:'oil',productId:'oil',normalizedUnit:'g'},{ingredientId:'oil',productId:'salt',normalizedQty:q(10),normalizedUnit:'g'}]}})]});
+    expect(res.warnings.map(x=>x.code)).toEqual(['select-product','unknown-product','incompatible-unit','invalid-quantity','ingredient-mismatch']);expect(res.demand).toEqual([]);
+  });
+  it('rejects duplicate meal IDs instead of double-counting',()=>{
+    expect(()=>buildDemand({...fixture,meals:[fixture.meals[0]!,fixture.meals[0]!]})).toThrow(/Duplicate meal/);
+  });
+  it('does not silently consume a different branded SKU',()=>{
+    const a=product('brand-a',500),b={...product('brand-b',500),ingredientId:'brand-a'};
+    const input={...fixture,products:[a,b],stock:[lot('other','brand-b',500)],meals:[meal(MON,'x',{'brand-a':500})]};
+    const r=planPurchases(input);expect(r.purchases[0]?.productId).toBe('brand-a');expect(r.days.at(-1)?.remaining['brand-b']).toBe(q(500));
+  });
+});
+describe('ARCHITECTURE section 7.3',()=>{
+  it('matches every end-of-day amount and buys chicken on four cooking days only',()=>{
+    const r=planPurchases(fixture);
+    expect(r.days.map(d=>['chicken','buckwheat','oil','salt'].map(id=>d.remaining[id]!/1000))).toEqual([[0,720,450,495],[0,640,440,490],[0,640,440,490],[0,640,440,490],[0,560,430,485],[0,480,420,480],[0,480,420,480]]);
+    expect(r.purchases.filter(x=>x.productId==='chicken').map(x=>[x.date,x.packCount])).toEqual([[MON,1],[TUE,1],[FRI,1],[SAT,1]]);
+    expect(r.purchases.filter(x=>x.productId!=='chicken').map(x=>[x.date,x.packCount])).toEqual([[MON,1],[MON,1],[MON,1]]);
+    expect(r.warnings).toEqual([]);
+  });
+  it('combines only demand in Mon/Wed/Fri windows, not Wednesday',()=>{
+    const r=planPurchases({...fixture,shoppingWeekdays:[1,3,5]});
+    expect(r.purchases.filter(x=>x.productId==='chicken').map(x=>[x.date,x.packCount,x.neededQty])).toEqual([[MON,2,q(1000)],[FRI,2,q(1000)]]);
+    expect(r.purchases.filter(x=>x.productId!=='chicken').map(x=>x.date)).toEqual([MON,MON,MON]);
+    expect(r.days.at(-1)?.remaining).toEqual({chicken:0,buckwheat:q(480),oil:q(420),salt:q(480)});
+  });
+  it('uses the existing 160 g until Thursday; purchases one 800 g pack and retains 720 g',()=>{
+    const r=planPurchases({start:MON,end:THU,products:[product('buckwheat',800)],stock:[lot('l','buckwheat',160)],meals:[MON,TUE,THU].map((date,i)=>meal(date,`b${i}`,{buckwheat:80}))});
+    expect(r.purchases.map(p=>[p.date,p.packCount,p.neededQty])).toEqual([[THU,1,q(80)]]);expect(r.days.at(-1)?.remaining.buckwheat).toBe(q(720));
+  });
+});
+describe('inventory, windows, expiry, and package rounding',()=>{
+  it('100g exactly covers 100g, 1001g requires three 500g packs and retains 499g',()=>{
+    const base={...fixture,products:[product('x',500)],stock:[lot('l','x',100)],meals:[meal(MON,'x',{x:100})]};
+    expect(planPurchases(base).purchases).toEqual([]);expect(final(base).remaining.x).toBe(0);
+    const r=planPurchases({...base,stock:[],meals:[meal(MON,'x',{x:1001})]});
+    expect(r.purchases[0]?.packCount).toBe(3);expect(r.days.at(-1)?.remaining.x).toBe(q(499));
+  });
+  it('does not double-use a shared lot or create negative inventory',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500)],stock:[lot('l','x',100)],meals:[meal(MON,'a',{x:80}),meal(MON,'b',{x:80})],shoppingWeekdays:[]});
+    expect(r.days[0]?.coverage[0]).toMatchObject({needed:q(160),covered:q(100),short:q(60)});expect(r.days[0]?.remaining.x).toBe(0);expect(r.warnings).toContainEqual({code:'buy-earlier',date:MON,productId:'x',qty:q(60),suggestedShoppingDate:MON});
+  });
+  it('does not buy before allowed day; exposes shortage on the original demand day',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500)],stock:[],meals:[meal(MON,'a',{x:80}),meal(TUE,'b',{x:80})],shoppingWeekdays:[2]});
+    expect(r.purchases.map(x=>x.date)).toEqual([TUE]);expect(r.days[0]?.coverage[0]?.short).toBe(q(80));
+    expect(r.warnings).toContainEqual({code:'buy-earlier',date:MON,productId:'x',qty:q(80),suggestedShoppingDate:MON});
+  });
+  it('FEFO consumes the earliest known expiry before unknown FIFO; expiry is inclusive',()=>{
+    const stock=[lot('unknown','x',100,'2026-12-01'),lot('late','x',100,'2026-12-02',WED),lot('early','x',100,'2026-12-27',MON)];
+    const before=JSON.stringify(stock);
+    const r=planPurchases({...fixture,products:[product('x',500)],stock,meals:[meal(MON,'a',{x:100}),meal(WED,'b',{x:100})],shoppingWeekdays:[]});
+    expect(r.days[1]?.expired.x).toBe(0);expect(r.days[2]?.coverage[0]?.short).toBe(0);expect(r.days[3]?.expired.x).toBe(0);expect(r.days.at(-1)?.remaining.x).toBe(q(100));expect(JSON.stringify(stock)).toBe(before);
+  });
+  it('never counts expired or discarded lots as usable, warns on expiry',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500)],stock:[lot('expired','x',100,'2026-12-25','2026-12-27'),{...lot('discarded','x',100),state:'discarded'}],meals:[meal(MON,'a',{x:100})],shoppingWeekdays:[]});
+    expect(r.days[0]?.remaining.x).toBe(0);expect(r.days[0]?.expired.x).toBe(q(100));expect(r.days[0]?.coverage[0]?.short).toBe(q(100));expect(r.warnings).toContainEqual({code:'expired-stock',date:MON,productId:'x',qty:q(100)});
+  });
+  it('does not request surplus packs that expire before Tuesday; proposes additional shopping day',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500,1)],stock:[],meals:[meal(MON,'a',{x:500}),meal(TUE,'b',{x:500})],shoppingWeekdays:[1,3,5]});
+    expect(r.purchases.map(x=>[x.date,x.packCount])).toEqual([[MON,1]]);expect(r.days[1]?.coverage[0]?.short).toBe(q(500));
+    expect(r.warnings).toContainEqual({code:'expiry-shortage',date:TUE,productId:'x',qty:q(500),suggestedShoppingDate:TUE});
+  });
+  it('early expiring purchase can preserve longer-lived stock for later demand',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500,1)],stock:[lot('existing','x',500,MON,FRI)],meals:[meal(MON,'a',{x:500}),meal(TUE,'b',{x:500})],shoppingWeekdays:[1,3,5]});
+    expect(r.purchases.map(x=>[x.date,x.packCount,x.neededBy])).toEqual([[MON,1,TUE]]);expect(r.days[1]?.coverage[0]?.short).toBe(0);expect(r.days[1]?.expired.x).toBe(0);
+  });
+  it('buys on loose fixed steps and integer pieces, not fake package counts',()=>{
+    const loose:ForecastProduct={id:'x',ingredientId:'x',unit:'g',purchaseMode:'loose',purchaseStep:q(50)};
+    const r=planPurchases({...fixture,products:[loose],stock:[],meals:[meal(MON,'a',{x:83})]});
+    expect(r.purchases[0]).toMatchObject({purchaseQty:q(100),neededQty:q(83)});expect(r.purchases[0]?.packCount).toBeUndefined();
+    const pcs:ForecastProduct={id:'x',ingredientId:'x',unit:'pcs',purchaseMode:'loose'};
+    const p=planPurchases({...fixture,products:[pcs],stock:[],meals:[meal(MON,'a',{}, {snapshot:{servings:2,items:[{ingredientId:'x',productId:'x',normalizedQty:q(1.5),normalizedUnit:'pcs'}]}})]});
+    expect(p.purchases[0]?.purchaseQty).toBe(q(2));expect(p.days[0]?.remaining.x).toBe(q(0.5));
+  });
+  it('unknown shelf-life warns only for an early buy',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500)],stock:[],meals:[meal(TUE,'late',{x:100})],shoppingWeekdays:[1,3,5]});
+    expect(r.warnings).toContainEqual({code:'unknown-shelf-life',date:MON,productId:'x'});
+  });
+  it('reports unresolved package without inventing amount',()=>{
+    const r=planPurchases({...fixture,products:[{id:'x',ingredientId:'x',unit:'g',purchaseMode:'packaged'}],stock:[],meals:[meal(MON,'a',{x:100})]});
+    expect(r.purchases).toEqual([]);expect(r.warnings.map(w=>w.code)).toEqual(['missing-package','shortage']);
+  });
+  it('results are deterministic across input ordering and leave input unchanged',()=>{
+    const before=JSON.stringify(fixture);const a=planPurchases(fixture);const b=planPurchases({...fixture,products:[...fixture.products].reverse(),meals:[...fixture.meals].reverse()});
+    expect(a).toEqual(b);expect(JSON.stringify(fixture)).toBe(before);
+  });
+  it('rejects invalid date/qty and overlong horizon rather than silently dropping data',()=>{
+    expect(()=>planPurchases({...fixture,start:'2026-13-01'})).toThrow();
+    expect(()=>planPurchases({...fixture,end:'2029-01-01'})).toThrow();
+    expect(()=>planPurchases({...fixture,stock:[lot('bad','chicken',-1)]})).toThrow(/Invalid stock/);
+  });
+});
+
+
+describe('actual stock allocation (transaction-friendly dry run)',()=>{
+  it('uses FEFO then unknown FIFO in explicit journal line order, expiry inclusive',()=>{
+    const stocks=[lot('new-unknown','x',100,MON),lot('late','x',100,'2026-12-01',WED),lot('early','x',100,'2026-12-26',MON),lot('old-unknown','x',100,'2026-11-01')];
+    const before=JSON.stringify(stocks);
+    const out=allocateActualStock({date:MON,products:[product('x',500)],stock:stocks,requirements:[{productId:'x',unit:'g',quantity:q(250)}]});
+    expect(out.ok).toBe(true);
+    if(out.ok) {
+      expect(out.lines.map(l=>[l.lotId,l.beforeQty,l.afterQty,l.consumedQty])).toEqual([['early',q(100),0,q(100)],['late',q(100),0,q(100)],['old-unknown',q(100),q(50),q(50)]]);
+      expect(out.stock.map(l=>l.remainingQty)).toEqual([q(100),0,0,q(50)]);
+    }
+    expect(JSON.stringify(stocks)).toBe(before);
+  });
+  it('groups same-stock requirements and produces no changes on multi-product shortage',()=>{
+    const stocks=[lot('x','x',200),lot('y','y',100)];const before=JSON.stringify(stocks);
+    const out=allocateActualStock({date:MON,products:[product('x',500),product('y',500)],stock:stocks,requirements:[{productId:'x',unit:'g',quantity:q(80)},{productId:'y',unit:'g',quantity:q(80)},{productId:'y',unit:'g',quantity:q(80)}]});
+    expect(out).toEqual({ok:false,shortages:[{productId:'y',unit:'g',required:q(160),available:q(100),short:q(60)}]});expect(JSON.stringify(stocks)).toBe(before);
+  });
+});
+
+
+describe('reviewed shared quantity and shelf-life edge cases',()=>{
+  it('accepts catalogue zero-day shelf-life as same day and reports expiry conflict',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500,0)],stock:[],meals:[meal(MON,'x',{x:500}),meal(TUE,'y',{x:500})],shoppingWeekdays:[1]});
+    expect(r.purchases[0]?.expiresOn).toBe(MON);expect(r.days[1]?.coverage[0]?.short).toBe(q(500));expect(r.warnings.some(w=>w.code==='expiry-shortage')).toBe(true);
+  });
+  it('warns when positive tiny scaled demand rounds to zero',()=>{
+    const r=buildDemand({...fixture,meals:[meal(MON,'tiny',{}, {cookServings:1,snapshot:{servings:100,items:[{ingredientId:'chicken',productId:'chicken',normalizedQty:1,normalizedUnit:'g'}]}})]});
+    expect(r.demand).toHaveLength(0);expect(r.warnings[0]?.code).toBe('invalid-quantity');
+  });
+  it('uses shared serving precision, not an arbitrary three-decimal restriction',()=>{
+    const r=buildDemand({...fixture,meals:[meal(MON,'precise',{chicken:500},{cookServings:0.1234})]});
+    expect(r.demand[0]?.quantity).toBe(30850);
+  });
+  it('warns on next-day consumption from unknown-life previous window leftovers',()=>{
+    const r=planPurchases({...fixture,products:[product('x',500)],stock:[],meals:[meal(MON,'x',{x:100}),meal(TUE,'y',{x:100})]});
+    expect(r.purchases).toHaveLength(1);expect(r.warnings).toContainEqual({code:'unknown-shelf-life',date:MON,productId:'x'});
+  });
+});
