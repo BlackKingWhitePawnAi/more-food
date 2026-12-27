@@ -1,4 +1,4 @@
-import { chooseIngredient } from './search-select-helper'
+import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -133,7 +133,7 @@ test('unknown scanned SKU can be confirmed in a recipe without saving the recipe
   await draft.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(draft).not.toBeVisible()
   await expect(page.getByLabel('Название рецепта')).toHaveValue('Рецепт со сканером')
-  await expect(page.getByRole('combobox', { name: 'Товар 1', exact: true }).locator('option:checked')).toHaveText('Сканированная гречка · 800 г')
+  await expect(ingredientTrigger(page,'Товар 1')).toContainText('Сканированная гречка · 800 г')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('percent')
   await page.getByLabel('Количество 1').fill('50')
   await expect(page.getByText('Нормализовано: 400 г')).toBeVisible()

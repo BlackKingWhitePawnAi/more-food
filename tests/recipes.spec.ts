@@ -18,7 +18,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.getByLabel('Название рецепта').fill('Тестовый рецепт')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
-  await page.getByRole('combobox', { name: 'Товар 1', exact: true }).selectOption({ label: 'Гречка тестовая · 800 г' })
+  await chooseIngredient(page,'Товар 1','Гречка тестовая · 800 г')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('package')
   await page.getByLabel('Количество 1').fill('1/2')
   await expect(page.getByText('Нормализовано: 400 г')).toBeVisible()

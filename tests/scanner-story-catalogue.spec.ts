@@ -162,7 +162,7 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
   await expect(draft).not.toBeVisible()
   await expect(page.getByLabel('Название рецепта')).toHaveValue('Несохранённый рецепт')
   await expect(page.getByLabel('Количество 1')).toHaveValue('100')
-  await expect(page.getByRole('combobox',{name:'Товар 1',exact:true}).locator('option:checked')).toContainText('Проверенная гречка')
+  await expect(ingredientTrigger(page,'Товар 1')).toContainText('Проверенная гречка')
   const data=await tables(page)
   expect(data.products).toHaveLength(1);expect(data.recipes).toEqual(baseline.recipes)
   expect(data.products?.[0]).toMatchObject({source:'label',gtin14,fieldSources:{name:'label',package:'label',proteinG:'label'}})
