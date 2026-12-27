@@ -1,9 +1,11 @@
+import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { ForecastMeal, ForecastStockLot, RecipeSnapshot, StockChange, Weekday } from '../../domain/forecast'
 import type { RecipeCategory } from '../../domain/recipes'
 import type { NutritionTotals } from '../../domain/nutrition'
 
 export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing: NutritionTotals; category?: RecipeCategory }
-export interface MealPlanRecord extends ForecastMeal { snapshot: PlanSnapshot; slot?: string; actualDate?: string }
+export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string }
+export interface DirectStockOption { lot: StockLotRecord; product: Product; ingredient: Ingredient; availableQty: number }
 export interface CookedBatchRecord {
   id: string; mealPlanId: string; recipeId: string; snapshot: PlanSnapshot;
   producedServings: number; remainingServings: number; cookedDate: string; expiresOn?: string;

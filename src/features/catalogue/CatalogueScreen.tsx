@@ -138,16 +138,19 @@ function IngredientForm({ initial, copy, save, cancel }: {
 }
 
 interface ProductFormProps {
-  initial?: Product; initialGtin?: string; initialIngredientId?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
+  initial?: Product; initialGtin?: string; initialIngredientId?: string; initialName?:string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
   startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; ingredients: Ingredient[];
   lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients, lookupLocal, hideTitle=false, save, cancel }:ProductFormProps) {
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients, lookupLocal, hideTitle=false, save, cancel }:ProductFormProps) {
   const [ingredientId,setIngredientId]=useState(initial?.ingredientId??ingredients.find(item=>item.id===initialIngredientId)?.id??'')
   const [mode,setMode]=useState<Product['purchaseMode']>(initial?.purchaseMode??'packaged')
-  const [draftState,setDraftState]=useState(()=>initialProductState(initial,initialOffDraft,initialLabel,initialGtin,
-    ingredients.find(item=>item.id===initialIngredientId)?.baseUnit))
+  const [draftState,setDraftState]=useState(()=>{
+    const state=initialProductState(initial,initialOffDraft,initialLabel,initialGtin,
+      ingredients.find(item=>item.id===initialIngredientId)?.baseUnit)
+    return !state.values.name&&initialName?{values:{...state.values,name:initialName},sources:{...state.sources,name:'manual' as const}}:state
+  })
   const {values,sources}=draftState
   const [offDraft,setOffDraft]=useState(initialOffDraft)
   const [offWarnings,setOffWarnings]=useState<string[]>([])
