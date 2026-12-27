@@ -1,7 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from 'react'
 import { parseLabel, validateReviewedLabel, type LabelDraft, type LabelUnit, type LabelNutritionBasis, type ReviewedLabel } from '../../domain/label/parser'
 import { initialTransform, prepareLabelImage, validateLabelPhoto, type PictureTransform } from '../../infrastructure/ocr/image-preparation'
 import styles from './LabelOcrDialog.module.css'
+import { Badge, Button as M3Button, Card } from '../../ui/components'
+import { useNotify } from '../../ui/notify'
+
+function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
+  return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
+}
 
 export interface LabelReviewDraft extends ReviewedLabel {
   rawFront: string
@@ -36,13 +42,17 @@ function text(data: FormData, key: string): string { return String(data.get(key)
 export function LabelOcrDialog({ onApply, onCancel }: {
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
 }) {
+  const notify = useNotify()
   const [pictures, setPictures] = useState<Pictures>({front:null,back:null})
   const [rawFront, setRawFront] = useState('')
   const [rawBack, setRawBack] = useState('')
   const [rawDirty,setRawDirty] = useState(false)
   const [draft, setDraft] = useState<LabelDraft>(() => parseLabel(''))
   const [revision, setRevision] = useState(0)
-  const [error, setError] = useState('')
+  const [error, setErrorState] = useState('')
+  const [announcedError, setAnnouncedError] = useState(false)
+  function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
+  function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notify(message, 'error') }
   const [validationWarnings, setValidationWarnings] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
@@ -113,9 +123,10 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       chosen.forEach((side,index)=>{next[side] = texts[index] ?? ''})
       setRawFront(next.front);setRawBack(next.back)
       extract(next.front,next.back)
-      if (!texts.some(value=>value.trim())) setError('Текст не распознан. Проверьте освещение/кадрирование или введите текст.')
+      if (!texts.some(value=>value.trim())) reportAsyncError('Текст не распознан. Проверьте освещение/кадрирование или введите текст.')
+      else notify('Текст распознан. Проверьте черновик по этикетке.')
     } catch(e) {
-      if (!abort.signal.aborted) setError(e instanceof Error ? e.message : 'OCR недоступен. Введите текст вручную.')
+      if (!abort.signal.aborted) reportAsyncError(e instanceof Error ? e.message : 'OCR недоступен. Введите текст вручную.')
     } finally {
       if (controller.current === abort) controller.current = null
       if (!abort.signal.aborted) {setBusy(false);setProgress('')}
@@ -164,9 +175,9 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   }
 
   return <section className={styles.dialog} aria-label="Распознавание этикетки">
-    <p>Для первого распознавания или после обновления может понадобиться загрузка локальных моделей по сети. Без них доступен ручной ввод.</p>
-    <h3>Фото этикетки</h3>
-    <p>Выберите лицо и оборот упаковки, при необходимости поверните и обрежьте кадры. OCR выполняется в браузере без передачи фото или текста. Для первого распознавания нужны локальные файлы модели с сайта приложения.</p>
+    <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div><Badge tone="success" icon="offline">Локально</Badge></header>
+    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
+    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются. При первом OCR могут понадобиться локальные модели по сети.</p>
     <div className={styles.pictures}>
       {sides.map(side => {
         const picture = pictures[side]
@@ -176,7 +187,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
           <label>Снять фото камерой <input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={event=>choosePhoto(side,event.currentTarget.files?.[0])} /></label>
           {picture && <>
             <div className={styles.preview}><img src={picture.url} alt={'Фото: '+sideNames[side]} style={{transform:'rotate('+picture.transform.rotate+'deg)'}} /></div>
-            <div className={styles.actions}><button type="button" onClick={()=>adjustPicture(side,previous=>({...previous,rotate:((previous.rotate+90)%360) as PictureTransform['rotate']}))}>Повернуть 90°</button><button type="button" onClick={()=>removePicture(side)}>Убрать кадр</button></div>
+            <div className={styles.actions}><Button icon="repeat" variant="tonal" onClick={()=>adjustPicture(side,previous=>({...previous,rotate:((previous.rotate+90)%360) as PictureTransform['rotate']}))}>Повернуть 90°</Button><Button icon="delete" variant="text" onClick={()=>removePicture(side)}>Убрать кадр</Button></div>
             <details><summary>Кадрирование для OCR</summary>
               <div className={styles.grid}>{(Object.keys(cropNames) as Array<keyof typeof cropNames>).map(edge=><label key={edge}>{cropNames[edge]}: {Math.round(picture.transform.crop[edge]*100)}%
                 <input type="range" min="0" max="35" step="5" value={picture.transform.crop[edge]*100} onChange={event=>{const amount=Number(event.currentTarget.value)/100;adjustPicture(side,previous=>({...previous,crop:{...previous.crop,[edge]:amount}}))}} />
@@ -187,18 +198,18 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       })}
     </div>
     <div className={styles.actions}>
-      <button type="button" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст локально</button>
-      {busy&&<button type="button" onClick={stopRecognition}>Отменить OCR</button>}
+      <Button icon="scanner" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст локально</Button>
+      {busy&&<Button icon="close" variant="tonal" onClick={stopRecognition}>Отменить OCR</Button>}
     </div>
-    {progress&&<p role="status">{progress}</p>}
-    <fieldset disabled={busy}><legend>Распознанный текст / ручной ввод</legend>
+    {progress&&<Badge tone="info" role="status">{progress}</Badge>}</Card>
+    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">2 · Текст</Badge><h3>Распознанный текст / ручной ввод</h3></div><fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
       <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>{setRawFront(e.currentTarget.value);setRawDirty(true)}} /></label>
       <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>{setRawBack(e.currentTarget.value);setRawDirty(true)}} /></label>
-      <button type="button" onClick={()=>extract(rawFront,rawBack)}>Извлечь поля из текста</button>
+      <Button icon="edit" variant="secondary" onClick={()=>extract(rawFront,rawBack)}>Извлечь поля из текста</Button>
       {rawDirty&&<p role="status">Текст изменён. Нажмите «Извлечь поля из текста» перед подтверждением.</p>}
       {draft.issues.length>0&&<ul className={styles.warnings}>{draft.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
-    </fieldset>
-    <form key={revision} onSubmit={confirm} className={styles.form} onChange={event=>{
+    </fieldset></Card>
+    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
       const target = event.target
       if (target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name)) return
       const checked = event.currentTarget.elements.namedItem('confirmed')
@@ -207,7 +218,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       if (warned instanceof HTMLInputElement) warned.checked = false
       setValidationWarnings([])
     }}>
-      <fieldset disabled={busy}><legend>Проверьте черновик по этикетке</legend>
+      <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
         <div className={styles.grid}>
           <label>Название товара<input name="name" required defaultValue={draft.name??''} /></label>
           <label>Бренд<input name="brand" defaultValue={draft.brand??''} /></label>
@@ -228,9 +239,9 @@ export function LabelOcrDialog({ onApply, onCancel }: {
         {validationWarnings.length>0&&<><ul className={styles.warnings}>{validationWarnings.map(warning=><li key={warning}>{warning}</li>)}</ul>
           <label className={styles.check}><input name="acceptWarnings" type="checkbox" /> Подтверждаю необычные значения по этикетке.</label></>}
       </fieldset>
-      {error&&<p role="alert" className={styles.error}>{error}</p>}
-      <div className={styles.actions}><button type="submit" disabled={busy||rawDirty}>Подтвердить и открыть карточку товара</button><button type="button" onClick={cancel}>Отмена</button></div>
+      {error&&<p data-testid="ocr-error" role={announcedError ? undefined : "alert"} className={styles.error}>{error}</p>}
+      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy||rawDirty}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
       <p>На этом шаге ничего не сохраняется. В карточке товара можно изменить данные и выбрать ингредиент.</p>
-    </form>
+    </form></Card>
   </section>
 }

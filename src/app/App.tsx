@@ -10,7 +10,7 @@ import { BackupSettings } from '../features/settings/BackupSettings'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
-import { Badge, Button, IconButton } from '../ui/components'
+import { Badge, Button, Card, IconButton } from '../ui/components'
 import { NotifyProvider } from '../ui/notify'
 
 const screens = {
@@ -86,17 +86,17 @@ function AppShell() {
             <IconButton type="submit" icon="close" label="Закрыть настройки" />
           </form>
         </header>
-        <p>Приложение хранит данные в этом браузере без аккаунта. Дни закупок настраиваются в разделе «Закупки».</p>
-        <section aria-label="Установка и офлайн-доступ">
-          <h3>Установка приложения</h3>
+        <Badge tone="success" icon="offline">Данные на устройстве</Badge>
+        <Card className={styles.settingsCard} aria-label="Установка и офлайн-доступ">
+          <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "Веб-приложение"}</Badge></div>
           {pwa.installed ? <p>More Food открыт как установленное приложение.</p> : <>
             {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
-            <p>Android: в меню Chrome выберите «Установить приложение» или «Добавить на главный экран». iPhone: Safari → Поделиться → На экран «Домой».</p>
+            <details><summary>Как установить на телефон</summary><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></details>
           </>}
-          <p>После статуса «Офлайн-доступ готов» каталог, рецепты, рацион, закупки и резервные копии работают без сети. Модели OCR и сканер загружаются при первом использовании и могут требовать сеть после обновления или очистки кеша. Браузер может удалить локальные данные; регулярно делайте резервную копию.</p>
-        </section>
-        <p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></p>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Офлайн-запуск недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки и резервные копии. Сканеру и OCR при первом запуске или после обновления может потребоваться сеть.</p></details>
+        </Card>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onRestored={() => setRevision(value => value + 1)} />}
+        <Card className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit">Готово</Button></form>
       </dialog>
     </div>
