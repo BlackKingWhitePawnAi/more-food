@@ -109,7 +109,7 @@ export function MealPlan(){
     if(batch)return value!==(batch.expiresOn??'')
     return Boolean(value&&meals.some(item=>item.id===id&&item.status==='planned'))
   })
-  return <section className={styles.screen} aria-label="Календарь рациона" data-no-swipe={hasExpiryDraft||a.busy||undefined}>
+  return <section className={styles.screen} aria-label="Календарь рациона" aria-busy={a.busy} data-no-swipe={hasExpiryDraft||a.busy||undefined}>
     <Card className={styles.card}>
       <div className={styles.headerRow}><div className={styles.headingGroup}><Icon name="meal-plan"/><h2>Календарь</h2></div>{overdue.length>0&&<Badge tone="info" icon="error">Прошло без подтверждения: {fmt(overdue.length)}</Badge>}</div>
       <div className={styles.monthNav}><IconButton icon="chevron" label={period==='month'?'Предыдущий месяц':'Предыдущая неделя'} className={styles.previous} onClick={()=>chooseDate(shiftCalendarDate(selected,period,-1))}/><h3 data-testid="calendar-title" aria-live="polite">{calendarTitle(selected,period)}</h3><IconButton icon="chevron" label={period==='month'?'Следующий месяц':'Следующая неделя'} onClick={()=>chooseDate(shiftCalendarDate(selected,period,1))}/></div>

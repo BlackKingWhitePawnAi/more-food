@@ -1,3 +1,4 @@
+import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState } from 'react'
 import { localToday } from '../../infrastructure/planning/repository'
 import { useNotify } from '../../ui/notify'
@@ -14,7 +15,7 @@ export function useAction() {
   const run=async(action:()=>Promise<unknown>,message='Сохранено локально.')=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
-    try{await action();notify(message,'success')}
+    try{await trackAppOperation(action);notify(message,'success')}
     catch(e){const text=e instanceof Error?e.message:'Не удалось сохранить данные.';setError(text);notify(text,'error')}
     finally{lock.current=false;setBusy(false)}
   }

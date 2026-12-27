@@ -1,3 +1,4 @@
+import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -88,7 +89,7 @@ function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId
     return () => { if (element?.open) element.close() }
   }, [])
   return createPortal(<dialog ref={ref} aria-label="Добавить товар в рецепт" className={styles.productDialog}
-    onCancel={event => { event.preventDefault(); if(labelOpen)setLabelOpen(false);else onClose() }}
+    onCancel={event => { event.preventDefault(); if(hasBusyAppOperation(event.currentTarget))return; if(labelOpen)setLabelOpen(false);else onClose() }}
     onSubmit={event=>event.stopPropagation()}>
     <ProductForm initialGtin={gtin} initialOffDraft={offDraft} controlledLabelOpen={labelOpen} onLabelOpenChange={setLabelOpen} initialIngredientId={initialIngredientId} ingredients={ingredients}
       save={async (draft, photo) => { onSelect(await repository.saveProduct(draft, photo)) }} cancel={onClose} />
@@ -258,7 +259,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
     saving.current = true
     setBusy(true)
     try {
-      const saved = await repository.save(draft, options)
+      const saved = await trackAppOperation(()=>repository.save(draft, options))
       onSaved(saved.title)
     } catch (e) { const message=errorMessage(e);setError(message);notify('Рецепт не сохранён. '+message,'error') }
     finally { saving.current=false; setBusy(false) }
@@ -326,7 +327,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
   async function deleteRecipe() {
     setBusy(true)
     setError('')
-    try { await remove();confirmation.current?.close();onDeleted();notify('Рецепт удалён.') }
+    try { await trackAppOperation(remove);confirmation.current?.close();onDeleted();notify('Рецепт удалён.') }
     catch (e) { const message=errorMessage(e);setError(message);notify(message,'error');setBusy(false) }
   }
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
@@ -352,7 +353,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted }: 
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><IconButton icon="edit" variant="tonal" label="Редактировать рецепт" onClick={edit}/><IconButton icon="delete" label="Удалить рецепт" onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
-    {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
+    {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён из локальной базы.</p>
       {error && <p className={styles.error}>{error}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</Button>

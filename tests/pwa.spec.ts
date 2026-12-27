@@ -1,3 +1,4 @@
+import { holdIngredientWrite } from './idb-write-lock'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
@@ -149,4 +150,102 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
   await scanner.getByLabel('Фото штрихкода').setInputFiles('tests/fixtures/scanner/upce.png')
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('00042100005264')
   expect(requests.filter(url=>!url.startsWith('http://127.0.0.1:')&&!url.startsWith('blob:'))).toEqual([])
+})
+
+test('explicit PWA update blocks drafts and all peers, then reloads once into verified v2 offline',async({page,context})=>{
+  const dist=resolve('dist')
+  const worker=await readFile(resolve(dist,'sw.js'),'utf8')
+  const html=await readFile(resolve(dist,'index.html'),'utf8')
+  const {createHash}=await import('node:crypto')
+  let version='v1'
+  const types:Record<string,string>={'.js':'text/javascript','.html':'text/html','.css':'text/css','.png':'image/png','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.wasm':'application/wasm','.gz':'application/gzip','.md':'text/plain'}
+  const server=createServer(async(req,res)=>{
+    const path=new URL(req.url??'/', 'http://127.0.0.1').pathname
+    const nested=path.startsWith('/more-food/')
+    const file=(nested?path.slice('/more-food/'.length):path.slice(1))||'index.html'
+    const release=nested?version:'root'
+    const releaseHtml=html.replace('</head>', '<meta name="test-release" content="'+release+'"></head>')
+    if(file.includes('..')){res.writeHead(400).end();return}
+    try{
+      if(file==='sw.js'){
+        const end=worker.indexOf('\n')
+        const config=JSON.parse(worker.slice('const BUILD = '.length,end-1))
+        config.version=release
+        config.core['index.html']=createHash('sha256').update(releaseHtml).digest('hex')
+        res.writeHead(200,{'content-type':'text/javascript','cache-control':'no-store'}).end('const BUILD = '+JSON.stringify(config)+';'+worker.slice(end))
+        return
+      }
+      const bytes=file==='index.html'?releaseHtml:await readFile(resolve(dist,file))
+      res.writeHead(200,{'content-type':types[extname(file)]??'application/octet-stream','cache-control':'no-store'}).end(bytes)
+    }catch{res.writeHead(404).end()}
+  })
+  await new Promise<void>(r=>server.listen(0,'127.0.0.1',r))
+  const base='http://127.0.0.1:'+((server.address() as AddressInfo).port)+'/more-food/'
+  try{
+    const independent=await context.newPage()
+    await independent.goto(new URL('/',base).href);await ready(independent)
+    await page.goto(base);await ready(page);await addProduct(page,'Saved before explicit update')
+    let reloads=0
+    page.on('framenavigated',frame=>{if(frame===page.mainFrame())reloads++})
+    const second=await context.newPage();await second.goto(base);await ready(second)
+    await second.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+    await second.getByRole('button',{name:'Добавить товар'}).click()
+    await second.getByLabel('Название',{exact:true}).fill('Unsaved peer draft')
+    await page.getByRole('button',{name:'Добавить товар'}).click()
+    await page.getByLabel('Название',{exact:true}).fill('Unsaved own draft')
+    version='v2'
+    await page.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();await r?.update()})
+    const update=page.getByRole('button',{name:'Обновить сейчас'})
+    await expect(update).toBeVisible({timeout:30000})
+    await expect(page.locator('meta[name=test-release]')).toHaveAttribute('content','v1')
+    expect(reloads).toBe(0)
+    await update.click()
+    await expect(page.getByText('Сначала сохраните или отмените открытые формы', {exact:false})).toBeVisible()
+    await expect(page.getByLabel('Название',{exact:true})).toHaveValue('Unsaved own draft')
+    await page.getByRole('button',{name:'Отмена',exact:true}).click()
+    await update.click()
+    await expect(page.getByText('Открыто окон и вкладок More Food: 2.',{exact:false})).toBeVisible()
+    await expect(second.getByLabel('Название',{exact:true})).toHaveValue('Unsaved peer draft')
+    expect(reloads).toBe(0)
+    await expect(page.locator('meta[name=test-release]')).toHaveAttribute('content','v1')
+    // Save/cancel the second tab ourselves; the app never reloads it.
+    await second.getByRole('button',{name:'Отмена',exact:true}).click()
+    await second.close()
+    const releaseWrite=await holdIngredientWrite(page)
+    try{
+      const favorite=page.getByRole('button',{name:'Любимый ☆'})
+      await favorite.click()
+      await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','true')
+      const recipesNav=page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true})
+      await recipesNav.click()
+      await expect(page.getByRole('heading',{name:'Продукты',exact:true,level:1})).toBeVisible()
+      await expect(page.locator('[data-notification-host]')).toContainText('Дождитесь завершения текущей операции')
+      await update.click()
+      await expect(page.getByText('Сначала сохраните или отмените открытые формы',{exact:false})).toBeVisible()
+      expect(reloads).toBe(0)
+    }finally{await releaseWrite()}
+    await expect(page.getByRole('button',{name:'Любимый ★'})).toBeVisible()
+    await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','false')
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'Рецепты',exact:true,level:1})).toBeVisible()
+    await page.setViewportSize({width:320,height:900})
+    await page.addStyleTag({content:'html{font-size:200%}'})
+    const geometry=await update.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}))
+    expect(geometry.height).toBeGreaterThanOrEqual(48)
+    expect(geometry.scroll).toBeLessThanOrEqual(geometry.viewport+1)
+    await context.setOffline(true)
+    await update.click()
+    await expect(page.locator('meta[name=test-release]')).toHaveAttribute('content','v2',{timeout:30000})
+    await ready(page)
+    expect(reloads).toBe(1)
+    await expect(update).toHaveCount(0)
+    await expect(independent.locator('meta[name=test-release]')).toHaveAttribute('content','root')
+    expect(await cacheNames(page)).toContain('more-food:'+new URL('/',base).href+':root:core')
+    expect(await cacheNames(page)).toContain('more-food:'+base+':v2:core')
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+    await page.getByRole('button',{name:/^Товары \(/}).click()
+    await expect(page.getByText('Saved before explicit update',{exact:true})).toBeVisible()
+    await expect(page.getByRole('button',{name:'Любимый ★'})).toBeVisible()
+    await addProduct(page,'Saved after explicit update offline')
+  }finally{await new Promise<void>(r=>server.close(()=>r()))}
 })
