@@ -57,6 +57,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const controller = useRef<AbortController | null>(null)
+  const reviewFormRef = useRef<HTMLFormElement>(null)
   const frontUrl = pictures.front?.url
   const backUrl = pictures.back?.url
   useEffect(() => () => { if (frontUrl) URL.revokeObjectURL(frontUrl) }, [frontUrl])
@@ -138,6 +139,19 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     controller.current = null
     setBusy(false);setProgress('');setError('Распознавание отменено. Можно заполнить поля вручную.')
   }
+  function changeRawText(side:Side,text:string) {
+    if(side==='front')setRawFront(text);else setRawBack(text)
+    setRawDirty(true)
+    const form=reviewFormRef.current
+    if(form){
+      for(const key of ['confirmed','acceptWarnings']){
+        const control=form.elements.namedItem(key)
+        if(control instanceof HTMLInputElement)control.checked=false
+      }
+    }
+    setValidationWarnings([])
+    setError('')
+  }
   function cancel() {
     controller.current?.abort()
     onCancel()
@@ -146,7 +160,6 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     try {
-      if (rawDirty) throw new Error('Текст изменён: извлеките поля заново, затем проверьте черновик.')
       if (!data.has('confirmed')) throw new Error('Сначала подтвердите значения по этикетке.')
       const netValue = readNumber(data,'нетто')
       const servingValue = readNumber(data,'размер порции')
@@ -203,13 +216,13 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     </div>
     {progress&&<Badge tone="info" role="status">{progress}</Badge>}</Card>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">2 · Текст</Badge><h3>Распознанный текст / ручной ввод</h3></div><fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
-      <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>{setRawFront(e.currentTarget.value);setRawDirty(true)}} /></label>
-      <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>{setRawBack(e.currentTarget.value);setRawDirty(true)}} /></label>
+      <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>changeRawText('front',e.currentTarget.value)} /></label>
+      <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>changeRawText('back',e.currentTarget.value)} /></label>
       <Button icon="edit" variant="secondary" onClick={()=>extract(rawFront,rawBack)}>Извлечь поля из текста</Button>
-      {rawDirty&&<p role="status">Текст изменён. Нажмите «Извлечь поля из текста» перед подтверждением.</p>}
+      {rawDirty&&<p role="status">Текст изменён. Проверьте поля вручную или извлеките их заново — это заменит предложенные значения.</p>}
       {draft.issues.length>0&&<ul className={styles.warnings}>{draft.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
     </fieldset></Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
+    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
       const target = event.target
       if (target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name)) return
       const checked = event.currentTarget.elements.namedItem('confirmed')
@@ -240,7 +253,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
           <label className={styles.check}><input name="acceptWarnings" type="checkbox" /> Подтверждаю необычные значения по этикетке.</label></>}
       </fieldset>
       {error&&<p data-testid="ocr-error" role={announcedError ? undefined : "alert"} className={styles.error}>{error}</p>}
-      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy||rawDirty}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
+      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
       <p>На этом шаге ничего не сохраняется. В карточке товара можно изменить данные и выбрать ингредиент.</p>
     </form></Card>
   </section>
