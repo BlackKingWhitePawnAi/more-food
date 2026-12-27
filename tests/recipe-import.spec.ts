@@ -28,6 +28,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
 
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
   const importRecipe = async (title: string, testReason: boolean) => {
+    const before=await recipeCount(page)
     const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});while(await close.isVisible())await close.click()}
     await dismiss()
     await page.getByRole('button', { name: 'Импорт из текста' }).click()
@@ -45,7 +46,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
     await transfer.click()
     await expect(page.getByRole('alert')).toContainText('Подтвердите')
     await expect(page.getByLabel('Подтверждаю данные строки 1')).toHaveAttribute('aria-invalid','true')
-    expect(await recipeCount(page)).toBe(0)
+    expect(await recipeCount(page)).toBe(before)
     await dismiss()
     await page.getByLabel('Подтверждаю данные строки 1').check()
     await page.getByLabel('Исключить строку 2 из количественного рецепта').check()
