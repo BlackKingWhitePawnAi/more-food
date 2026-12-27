@@ -228,9 +228,21 @@ test('OFF conflicting package data remains visibly unconfirmed; nothing is infer
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await expect(draft).toContainText('Масса / объём: не указаны')
-  await expect(draft).toContainText('КБЖУ не указаны')
+  await expect(draft).toContainText('КБЖУ · база не подтверждена')
+  await expect(draft.getByText('0',{exact:true})).toBeVisible()
+  await expect(draft.getByText(/КБЖУ на 100/)).toHaveCount(0)
   await expect(draft).toContainText('Требует уточнения')
-  await expect(draft.getByRole('button',{name:'Открыть черновик с данными OFF'})).toBeDisabled()
+  const open=draft.getByRole('button',{name:'Открыть черновик с данными OFF'})
+  await expect(open).toBeDisabled()
+  expect(await counts(page)).toEqual([0,0,0,0])
+  await draft.getByRole('checkbox').check()
+  await open.click()
+  const form=page.getByRole('region',{name:'Каталог продуктов'}).locator('form')
+  await expect(form.getByLabel('Размер упаковки',{exact:true})).toHaveValue('')
+  for(const label of ['ккал','Белки, г','Жиры, г','Углеводы, г']){
+    await expect(form.getByLabel(label,{exact:true})).toHaveValue('')
+  }
+  await expect(form.getByRole('region',{name:'КБЖУ OFF без подтверждённой базы'})).toBeVisible()
   expect(await counts(page)).toEqual([0,0,0,0])
 })
 
