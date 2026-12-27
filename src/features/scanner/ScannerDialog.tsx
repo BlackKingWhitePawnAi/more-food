@@ -238,7 +238,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onClose }: ScannerDi
         <p>{candidate.product.packageQty ? `${candidate.product.packageQty / 1000} ${unitLabels[candidate.product.packageUnit]}` : 'На развес / поштучно'}</p>
         <Button icon="check" onClick={() => { stopMedia(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
       </> : <>
-        <p className={styles.hint}>Онлайн-поиск Open Food Facts пока не подключён: требуется подтверждение условий идентификации приложения. Добавьте карточку вручную или распознайте этикетку, когда эта функция доступна.</p>
+        <p className={styles.hint}>Онлайн-поиск Open Food Facts пока не подключён: требуется подтверждение условий идентификации приложения. Создайте карточку товара, затем заполните её вручную или распознайте фото этикетки.</p>
         {onCreate && <Button icon="add" onClick={() => { stopMedia(); onCreate(candidate.gtin) }}>Создать карточку товара</Button>}
       </>}
       <p className={styles.hint}>Сканирование не проверяет подлинность маркировки и не добавляет товар в запасы автоматически.</p>
