@@ -1,7 +1,7 @@
 import type { SectionId } from './navigation'
 import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell'
+export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell'
 
 export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
   breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
@@ -33,6 +33,7 @@ export function Icon({ name, size = 24 }: IconProps) {
     delete: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v.2" /></>,
+    question: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.3-1.5 2.5m0 3v.2"/></>,
     error: <><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4v.2" /></>,
     offline: <><path d="M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M3 3l18 18" /><circle cx="12" cy="20" r=".7" /></>,
     'cloud-done': <><path d="M5 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 2 10" /><path d="m9 15 3 3 6-6" /></>,
