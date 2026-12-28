@@ -2,6 +2,8 @@ import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useId, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isLocalDate } from '../../domain/forecast'
+import { catalogue } from '../../infrastructure/catalogue/repository'
+import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import { planning } from '../../infrastructure/planning/repository'
 import type { DirectStockOption } from '../../infrastructure/planning/types'
 import { Button } from '../../ui/components'
@@ -23,6 +25,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
   const options=result?.date===date?result.options:[]
   const loading=result?.date!==date
   const notify=useNotify(),[create,setCreate]=useState(false),createTrigger=useRef<HTMLButtonElement|null>(null)
+  const [editing,setEditing]=useState<DirectStockOption>(),editTrigger=useRef<HTMLButtonElement|null>(null)
   const [lotId,setLotId]=useState('')
   const [amount,setAmount]=useState('')
   const [slot,setSlot]=useState('')
@@ -64,7 +67,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       <label><RequiredText>Количество товара{current?', '+unitLabel(current.lot.unit):''}</RequiredText><input name="quantity" ref={amountRef} required type="number" min="0.001" max={current?current.availableQty/1000:undefined} step="0.001" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
       <label>Приём пищи (необязательно)<input value={slot} onChange={event=>setSlot(event.target.value)}/></label>
     </div>
-    {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit}/>}
+    {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit} onEdit={busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(current)}}/>}
     <Button icon="add" type="submit" disabled={busy||loading}>Добавить употребление товара</Button>
   </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lotId=>{
     setCreate(false)
@@ -73,5 +76,8 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       if(eligible){clearLotError();setLotId(lotId);setAmount('')}
       else notify('Запас добавлен, но на выбранную дату эта партия недоступна.','info')
     }catch{notify('Запас добавлен. Выберите доступную партию.','info')}})()
-  }}/>}</>
+  }}/>}
+  {editing&&<ProductFormDialog title="Исправить данные товара" initial={editing.product} ingredients={[editing.ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
+    cancel={()=>setEditing(undefined)} save={async(draft,photo)=>{await catalogue.saveProduct(draft,photo);setEditing(undefined);notify('Товар сохранён. КБЖУ черновика обновятся.')}}/>}
+  </>
 }

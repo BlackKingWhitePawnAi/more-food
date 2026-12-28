@@ -6,7 +6,7 @@ const nav=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основ
 async function setup(page:Page){
  await page.goto('./');await expect(page.getByRole('button',{name:'Открыть сканер',exact:true})).toBeEnabled()
  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('ingredients','readwrite'),store=tx.objectStore('ingredients')
-  const rows=[{id:'nutri-a',name:'Ингредиент А КБЖУ',baseUnit:'g',defaultNutrition:{basis:'per100g',kcal:100,proteinG:10,fatG:0,carbsG:null}},{id:'nutri-b',name:'Ингредиент Б КБЖУ',baseUnit:'g',defaultNutrition:{basis:'per100g',kcal:200,proteinG:20,fatG:5,carbsG:30}},{id:'nutri-liquid',name:'Ингредиент В КБЖУ',baseUnit:'ml',defaultNutrition:{basis:'per100ml',kcal:50,proteinG:3,fatG:0,carbsG:4}},{id:'nutri-unknown',name:'Ингредиент без КБЖУ',baseUnit:'g'}]
+  const rows=[{id:'nutri-a',name:'Ингредиент А КБЖУ',baseUnit:'g',defaultNutrition:{basis:'per100g',kcal:100,proteinG:10,fatG:0,carbsG:null}},{id:'nutri-b',name:'Ингредиент Б КБЖУ',baseUnit:'g',defaultNutrition:{basis:'per100g',kcal:200,proteinG:20,fatG:5,carbsG:30}},{id:'nutri-liquid',name:'Ингредиент В КБЖУ',baseUnit:'ml',defaultNutrition:{basis:'per100ml',kcal:50,proteinG:3,fatG:0,carbsG:4}},{id:'nutri-unknown',name:'Ингредиент без КБЖУ',baseUnit:'g'},{id:'nutri-empty-liquid',name:'Жидкость без КБЖУ',baseUnit:'ml'}]
   for(const row of rows)store.add({...row,nameNormalized:row.name.toLowerCase(),aliases:[],source:'manual'});tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}}}))
  await page.reload()
 }
@@ -34,4 +34,31 @@ test('liquid ingredient basis and untouched estimates remain reference-only in a
  await expect(form.getByLabel('Единица фасовки')).toHaveValue('ml');await form.getByLabel('Название',{exact:true}).fill('Товар жидкий оценка');await form.getByLabel('Размер упаковки').fill('750');await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0);const saved=(await products(page))[0]!;expect(saved).toMatchObject({packageUnit:'ml',packageQty:750000});expect(saved).not.toHaveProperty('nutrition');expect(saved.fieldSources).not.toHaveProperty('basis');expect(saved.fieldSources).not.toHaveProperty('kcal');expect(saved.fieldSources).not.toHaveProperty('fatG')
  await recipe.getByRole('button',{name:'Создать товар 1'}).click();await expect(f.basis).toHaveValue('per100ml');for(const field of [f.kcal,f.protein,f.fat,f.carbs])await field.fill('');await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('');await expect(f.fat).toHaveValue('');await f.protein.fill('0');await form.getByLabel('Название',{exact:true}).fill('Ручное значение жидкого товара');await form.getByLabel('Размер упаковки').fill('500');await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0);expect((await products(page)).find(p=>p.name==='Ручное значение жидкого товара')).toMatchObject({packageUnit:'ml',nutrition:{basis:'per100ml',kcal:null,proteinG:0,fatG:null,carbsG:null}})
  await recipe.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
+})
+
+test('new liquid without reference defaults to 100ml and explicit later 100g remains with conversion hint',async({page,isMobile})=>{
+ await setup(page);await nav(page,'Продукты').click()
+ if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
+ await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
+ await chooseIngredient(form,'Ингредиент','Жидкость без КБЖУ')
+ await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('')
+ await form.getByLabel('Название',{exact:true}).fill('Напиток тест 450 мл');await form.getByLabel('Размер упаковки').fill('450')
+ await f.kcal.fill('30');await f.protein.fill('0');await f.fat.fill('0');await f.carbs.fill('7.5')
+ await expect(form.getByText(/подтверждённую плотность/)).toHaveCount(0)
+ await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0)
+ const saved=(await products(page))[0]!
+ expect(saved).toMatchObject({packageUnit:'ml',packageQty:450000,nutrition:{basis:'per100ml',kcal:30,proteinG:0,fatG:0,carbsG:7.5}})
+ const card=page.getByRole('listitem').filter({hasText:'Напиток тест 450 мл'})
+ await card.getByRole('button',{name:'Изменить',exact:true}).click()
+ const edit=page.getByRole('dialog',{name:'Редактировать товар'}),e=fields(edit)
+ await e.basis.selectOption('per100g')
+ await expect(edit.getByText('Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.')).toBeVisible()
+ await edit.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(edit).toHaveCount(0)
+ await card.getByRole('button',{name:'Изменить',exact:true}).click()
+ await expect(e.basis).toHaveValue('per100g');await expect(e.kcal).toHaveValue('30')
+ await expect(edit.getByText('Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.')).toBeVisible()
+ await edit.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(edit).toHaveCount(0)
+ expect((await products(page))[0]).toMatchObject({nutrition:{basis:'per100g',kcal:30}})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
 })
