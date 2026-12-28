@@ -96,7 +96,7 @@ function AppShell() {
     button.focus({preventScroll:true})
     // Restart only our own decoration, never replace the real header control.
     const animation=window.matchMedia('(prefers-reduced-motion: reduce)').matches?null:button.animate(
-      [{outlineOffset:'1px',offset:0},{outlineOffset:'6px',offset:.5},{outlineOffset:'1px',offset:1}],
+      [{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 7px var(--secondary)',offset:0},{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 10px var(--secondary)',offset:.5},{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 7px var(--secondary)',offset:1}],
       {duration:650,iterations:2,easing:'ease-in-out'})
     const timer=window.setTimeout(()=>{button.removeAttribute('data-map-highlight');mapHintCleanup.current=null},2400)
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}

@@ -128,4 +128,4 @@
 .screenTransition[hidden]{display:none}
 
 /* A user-requested map hint decorates the existing header action, never a second button. */
-.headerActions button[data-map-highlight] { outline:3px solid var(--secondary); outline-offset:1px; }
+.headerActions button[data-map-highlight] { box-shadow:0 0 0 4px var(--surface-container-low), 0 0 0 7px var(--secondary); }

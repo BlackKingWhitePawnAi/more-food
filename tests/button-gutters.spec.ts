@@ -51,12 +51,28 @@ test('restaurant empty hint highlights actual map control and waits for explicit
   await hint.focus();await page.keyboard.press('Enter')
   await expect(map).toHaveAttribute('data-map-highlight','true')
   await expect(map).toBeFocused()
+  const focusPaint=await map.evaluate(el=>{
+    const style=getComputedStyle(el)
+    const contrast=(a:string,b:string)=>{
+      const luminance=(color:string)=>color.match(/[\d.]+/g)!.slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,value,i)=>sum+value*[.2126,.7152,.0722][i]!,0)
+      const x=luminance(a),y=luminance(b)
+      return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
+    }
+    return {focusVisible:el.matches(':focus-visible'),outline:style.outlineStyle,width:parseFloat(style.outlineWidth),offset:parseFloat(style.outlineOffset),contrast:contrast(style.outlineColor,getComputedStyle(document.documentElement).getPropertyValue('--surface-container-low').trim().replace(/^#([0-9a-f]{6})$/i,(_,hex:string)=>'rgb('+[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)).join(',')+')')),shadow:style.boxShadow}
+  })
+  expect(focusPaint.focusVisible).toBe(true)
+  expect(focusPaint.outline).toBe('solid')
+  expect(focusPaint.width).toBeGreaterThanOrEqual(2)
+  expect(focusPaint.offset).toBeGreaterThanOrEqual(2)
+  expect(focusPaint.contrast).toBeGreaterThanOrEqual(3)
+  expect(focusPaint.shadow).not.toBe('none')
   expect(await map.evaluate(el=>el.getAnimations().some(a=>a.effect?.getTiming().iterations===2))).toBe(true)
   await expect(page.getByRole('heading',{name:'Рецепты',level:1})).toBeVisible()
   await page.emulateMedia({reducedMotion:'reduce'})
   await hint.click()
   await expect(map).toHaveAttribute('data-map-highlight','true')
   expect(await map.evaluate(el=>el.getAnimations().filter(a=>a.effect?.getTiming().iterations===2).length)).toBe(0)
+  expect(await map.evaluate(el=>getComputedStyle(el).boxShadow)).not.toBe('none')
   await map.click()
   await expect(page.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
   await expect(page.getByRole('button',{name:'Назад к разделу'})).not.toHaveAttribute('data-map-highlight')
