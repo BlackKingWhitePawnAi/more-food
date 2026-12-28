@@ -4,9 +4,10 @@ import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { ForecastMeal, ForecastStockLot, RecipeSnapshot, StockChange, Weekday } from '../../domain/forecast'
 import type { RecipeCategory,RecipeOrigin } from '../../domain/recipes'
 import type { NutritionTotals } from '../../domain/nutrition'
+import type {ActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 
 export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing: NutritionTotals; category?: RecipeCategory;recipeOrigin?:RecipeOrigin }
-export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string; recurrence?:CookingOccurrenceRef }
+export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string; recurrence?:CookingOccurrenceRef; actualNutritionCorrection?:ActualNutritionCorrection }
 export type CookingSeriesRecord=CookingSeries<PlanSnapshot>
 export const COOKING_SERIES_SCHEMA={cookingSeries:'id,recipeId,start,disabledFrom'} as const
 export interface DirectStockOption { lot: StockLotRecord; product: Product; ingredient: Ingredient; availableQty: number }

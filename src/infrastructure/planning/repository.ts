@@ -5,6 +5,7 @@ import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { addDays, allocateActualStock, buildDemand, directReservations, expandRepeat, isLocalDate, weekday, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
 import { calculateNutrition } from '../../domain/nutrition'
+import {previewActualNutritionCorrection,isAppliedCorrection,mergeActualNutritionCorrection,type CorrectionPreview} from '../../domain/nutrition/actualCorrection'
 import { convertQuantity } from '../../domain/quantities'
 import { isRecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
@@ -304,6 +305,29 @@ export class PlanningRepository {
         cookServings:0,eatServings:1,fromOutsideStock:true,snapshot}
       await this.mealsTable.add(row)
       return row
+    })
+  }
+  private async readCorrectionPreview(meal:MealPlanRecord):Promise<CorrectionPreview|undefined>{
+    const item=meal.snapshot.items[0]
+    if(!item?.productId)return
+    return previewActualNutritionCorrection(meal,await this.productsTable.get(item.productId),await this.ingredientsTable.get(item.ingredientId))
+  }
+  async previewNutritionCorrection(id:string):Promise<CorrectionPreview|undefined>{
+    return this.db.transaction('r',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
+      const meal=await this.mealsTable.get(id)
+      return meal?this.readCorrectionPreview(meal):undefined
+    })
+  }
+  async applyNutritionCorrection(id:string,confirmed:CorrectionPreview):Promise<boolean>{
+    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
+      const meal=await this.mealsTable.get(id)
+      if(!meal)throw new Error('Фактическое употребление не найдено.')
+      if(isAppliedCorrection(meal,confirmed))return false
+      const current=await this.readCorrectionPreview(meal)
+      if(!current||!current.entries.length||current.fingerprint!==confirmed.fingerprint)throw new Error('Данные изменились. Повторите просмотр уточнения КБЖУ.')
+      const correction=mergeActualNutritionCorrection(meal,current,this.clock())
+      await this.mealsTable.update(id,{actualNutritionCorrection:correction})
+      return true
     })
   }
   private productEatingSnapshot(id:string,product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{
