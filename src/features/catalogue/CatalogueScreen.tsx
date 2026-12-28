@@ -8,7 +8,7 @@ import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
-import {ingredientNutritionSuggestions,productNutritionDisplay} from '../../domain/catalogue/nutritionDefaults'
+import {ingredientNutritionSuggestions,productNutritionDisplay,nutritionBasisHint} from '../../domain/catalogue/nutritionDefaults'
 import type {NutrientKey} from '../../domain/nutrition'
 import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
@@ -231,14 +231,14 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     if(key==='unit')setUnitChosen(true)
     if(key==='basis')setBasisChosen(true)
     const nutrient=productNutrientKeys.find(name=>name===key)
-    if(nutrient)setNutritionTouched(old=>new Set([...old,nutrient]))
+    if(nutrient){setNutritionTouched(old=>new Set([...old,nutrient]));setBasisChosen(true)}
     if(key==='gtin'){if(formRef.current&&scanTrigger())clearFieldError(formRef.current,scanTrigger());setGtinConfirmed(false);setConflicts(old=>old.filter(item=>item.source!=='off'))}
     setDraftState(old=>{
       const sources={...old.sources}
       const values={...old.values,[key]:next}
       // The first real product-specific edit uses the displayed reference basis.
       // The other displayed defaults are not promoted to product data.
-      if(nutrient&&String(next).trim()&&!productNutrientKeys.some(name=>old.values[name].trim())&&!basisChosen)values.basis=shownNutrition.basis
+      if(nutrient&&!productNutrientKeys.some(name=>old.values[name].trim())&&!basisChosen)values.basis=shownNutrition.basis
       if(key==='qty'&&!old.values.qty.trim()&&!unitChosen)values.unit=shownPackageUnit
       if(field==='package'){if(values.qty.trim())sources.package='manual';else delete sources.package}
       else if(field==='basis'){
@@ -255,6 +255,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   function applyLabel(label:LabelReviewDraft){
     const merged=mergeLabel(draftState,label,mode,unitChosen,basisChosen)
     setDraftState(merged.state)
+    if(merged.state.sources.basis==='label')setBasisChosen(true)
     setConflicts(old=>[...old.filter(item=>item.source==='off'&&!comparisonChanged(item.field,draftState.values,merged.state.values)),...merged.conflicts])
     setLastLabel(label);setLabelOpen(false)
     setValidationError('');if(formRef.current)clearFieldError(formRef.current)
@@ -287,10 +288,11 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setValidationError('');if(formRef.current)clearFieldError(formRef.current)
   }
   const unconfirmedNutrition=!unconfirmedDismissed?offDraft?.unconfirmedNutrition:undefined
-  const shownNutrition=ingredientNutritionSuggestions({actual:values,basis:values.basis,basisChosen,ingredient:ingredient?.defaultNutrition,touched:nutritionTouched,blocked:Boolean(unconfirmedNutrition)})
+  const shownNutrition=ingredientNutritionSuggestions({actual:values,basis:values.basis,basisChosen,ingredient:ingredient?.defaultNutrition,touched:nutritionTouched,blocked:Boolean(unconfirmedNutrition),baseUnit:initial?undefined:ingredient?.baseUnit??shownPackageUnit})
   const inheritedFields=new Set<ProductField>(productNutrientKeys.filter(key=>shownNutrition.inherited[key]!==undefined))
   if(inheritedFields.size&&!basisChosen&&!productNutrientKeys.some(key=>values[key].trim()))inheritedFields.add('basis')
   const hasNutrition=productNutrientKeys.some(key=>values[key].trim())
+  const basisHint=hasNutrition?nutritionBasisHint(shownNutrition.basis,ingredient):undefined
   const needsBasisReplacement=Boolean(offBasis&&hasNutrition&&values.basis!==offBasis)
   function applyOffNutrition(replace=false){
     if(!unconfirmedNutrition||!offBasis)return
@@ -482,6 +484,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
         {inheritedFields.size>0&&<p className={styles.note}>По ингредиенту — справочная оценка, не данные упаковки. При смене ингредиента обновятся только эти подсказки; ручные значения останутся.</p>}
         <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
+        {basisHint&&<p className={styles.note}>{basisHint}</p>}
         <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>

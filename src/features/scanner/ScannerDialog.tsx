@@ -14,6 +14,8 @@ import { scannerResultKey, type ScannerDetection, type ScannerResult } from '../
 import { createScannerDecoder, type ScannerDecoder } from '../../infrastructure/scanner/live-decoder'
 import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/live-frames'
 import styles from './ScannerDialog.module.css'
+import {FoodVisionPanel} from './vision/FoodVisionPanel'
+import {foodPixels} from '../../infrastructure/vision/pixels'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
@@ -27,6 +29,8 @@ interface Candidate {
   gtin: string
   product?: Product
 }
+
+export type UnknownProductAction='create'|'buy'|'eat'
 
 interface ScannerDialogProps {
   lookup: (gtin: string) => Promise<Product | undefined>
@@ -45,6 +49,7 @@ interface ScannerDialogProps {
     autoStart?: boolean
     onBuy(product: Product): void
     onEat(product: Product): void
+    onUnknownAction?(intent:UnknownProductAction,gtin:string,offDraft?:OffDraft):void
     onReceipt(fiscal: FiscalIdentity): void
     onManualReceipt?(): void
   }
@@ -104,6 +109,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const [foodMode,setFoodMode]=useState(false)
+  const foodCancel=useRef<(()=>void)|null>(null)
   const manualInput=useRef<HTMLInputElement>(null),manualRevision=useRef(0),acceptedManualRevision=useRef<number|null>(null),closing=useRef(false)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
@@ -156,6 +163,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   /** Pause hardware synchronously, even while permission is pending. Keep
    * an already decoded candidate/confirmed preview, but abort pending OFF. */
   function pauseScanner(){
+    foodCancel.current?.()
     generation.current++
     accepted.current=null
     stopMedia()
@@ -212,6 +220,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function cancelOperation() {
+    foodCancel.current?.()
     generation.current++
     cancelOff()
     accepted.current = null
@@ -233,7 +242,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     return generation.current
   }
 
-  async function accept(gtin: string, token: number, submittedRevision?:number) {
+  async function accept(gtin: string, token: number, submittedRevision?:number,decoded=false) {
     if (token !== generation.current || accepted.current === token) return
     accepted.current = token
     setError('')
@@ -245,7 +254,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current) return
       setCandidate({ gtin, ...(product ? { product } : {}) })
       if(submittedRevision!==undefined)acceptedManualRevision.current=submittedRevision
-      notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
+      if(!product&&!onBarcode&&decoded&&smart?.onUnknownAction)void searchOff(gtin,token)
+      else notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
@@ -274,7 +284,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function acceptScan(result: ScannerResult, token: number) {
     if(token!==generation.current||accepted.current===token)return
     if(result.kind==='share'){await acceptShare(result.text,token);return}
-    if(result.kind==='product'){await accept(result.gtin,token);return}
+    if(result.kind==='product'){await accept(result.gtin,token,undefined,true);return}
     if(!smart)return
     accepted.current=token
     stopMedia()
@@ -285,6 +295,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
     if(token!==generation.current||accepted.current===token)return
+    if(found.length){foodCancel.current?.();setFoodMode(false)}
     if(hasPartial.current){
       for(const result of found)if(result.kind==='share')await acceptShare(result.text,token)
       return
@@ -321,6 +332,53 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     }
   }
 
+  /** Food capture is explicit. Decode the same complete frame for codes
+   * before allowing visual inference. No second stream is ever requested. */
+  async function prepareFood(file:File|undefined,signal:AbortSignal):Promise<ImageData|undefined>{
+    if(hasPartial.current||hasPendingAppOperation()||signal.aborted)return
+    let raw:ImageData|undefined
+    if(!file){
+      const source=video.current
+      if(!source||source.readyState<2||!source.videoWidth||!source.videoHeight)throw Error('Камера ещё не готова.')
+      const canvas=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(source.videoWidth,source.videoHeight))
+      canvas.width=Math.max(1,Math.round(source.videoWidth*scale));canvas.height=Math.max(1,Math.round(source.videoHeight*scale))
+      const ctx=canvas.getContext('2d',{willReadFrequently:true})
+      if(!ctx)throw Error('Кадр недоступен.')
+      try{ctx.drawImage(source,0,0,canvas.width,canvas.height);raw=ctx.getImageData(0,0,canvas.width,canvas.height)}
+      finally{canvas.width=canvas.height=0}
+    }
+    // Invalidate the active code loop without cancelling the just-started
+    // Food request. All subsequent camera actions cancel via cancelOperation.
+    const token=++generation.current
+    accepted.current=null;cancelOff();stopMedia();clearCamera();setCandidate(null);setReceipt(undefined);setResults([]);setError('')
+    if(file)raw=await readScannerPhoto(file)
+    if(!raw||signal.aborted||token!==generation.current)return
+    const canvas=document.createElement('canvas')
+    canvas.width=raw.width;canvas.height=raw.height
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Кадр недоступен.')
+    let input:ImageData
+    try{ctx.putImageData(raw,0,0);input=foodPixels(canvas,canvas.width,canvas.height)}
+    finally{canvas.width=canvas.height=0}
+    const local=createScannerDecoder(true,true)
+    decoder.current=local
+    const abort=()=>local.close()
+    signal.addEventListener('abort',abort,{once:true})
+    try{
+      const detection=await local.decode(raw)
+      if(signal.aborted||token!==generation.current)return
+      if(detection.results.length){await handleDetection(detection,token,true);return}
+      if(detection.unsupported)throw Error('На изображении обнаружен неподдерживаемый или повреждённый код. Выберите фото без кода.')
+      return input
+    }finally{
+      signal.removeEventListener('abort',abort)
+      if(decoder.current===local){decoder.current=null;local.close()}
+    }
+  }
+
+  function selectFoodProduct(product:Product){
+    cancelOperation();setFoodMode(false);setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
+  }
+
   function submitManual(value: string) {
     if(hasPartial.current){setError('Сначала завершите или отмените передачу QR.');return}
     let gtin: string
@@ -329,13 +387,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     void accept(gtin,begin(),manualRevision.current)
   }
 
-  async function searchOff() {
-    // The only entry point for an external lookup is the explicitly labelled
-    // button on a validated local miss. No camera image or raw GS1 payload
-    // enters this function; only its normalized GTIN is sent.
-    if (!candidate || candidate.product || !onCreate || offController.current) return
-    const gtin = candidate.gtin
-    const token = generation.current
+  async function searchOff(gtin:string,token:number) {
+    // Header auto lookup only after an accepted decoded local miss. Other
+    // scanners and manual entry still require the explicit lookup button.
+    // Only normalized GTIN reaches this adapter, never image/GS1 payload.
+    if(token!==generation.current||!onCreate||offController.current||!shown.current||document.hidden)return
     const controller = new AbortController()
     offController.current = controller
     setOffLoading(true)
@@ -365,6 +421,13 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         setOffLoading(false)
       }
     }
+  }
+
+  function openUnknownAction(intent:UnknownProductAction){
+    if(!candidate||candidate.product||!smart?.onUnknownAction)return
+    const gtin=candidate.gtin,draft=offResult?.status==='found'?offResult.draft:undefined
+    cancelOperation()
+    smart.onUnknownAction(intent,gtin,draft)
   }
 
   function openDraft(gtin: string, draft?: OffDraft) {
@@ -553,9 +616,16 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     else begin()
   }
 
+  const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label="Действия с товаром">
+          <Button icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>Создать товар</Button>
+          <Button icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>Купить</Button>
+          <Button icon="meal-plan" variant="secondary" disabled={offLoading} onClick={()=>openUnknownAction('eat')}>Съесть сейчас</Button>
+          {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>Без данных OFF</Button>}
+        </div>:null
+
   return <dialog ref={dialog} className={styles.dialog} aria-label={smart?'Сканер':'Сканировать товар'} onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
-    <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
+    <p className={styles.hint}>{smart?.onUnknownAction?'При отсутствии товара ищем только штрихкод в Open Food Facts. Фото и код маркировки не отправляем.':'Фото и полный код маркировки не сохраняются и не отправляются.'}</p>
     <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
         ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
@@ -592,11 +662,15 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       </label>}
       {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод, QR кассового чека или MoreFood.</p>}
     </>}</Card>
-    {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
+    {smart&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<>
+      <Button variant={foodMode?'primary':'tonal'} aria-pressed={foodMode} disabled={busy} onClick={()=>{if(foodMode){cancelOperation();setFoodMode(false)}else setFoodMode(true)}}>{foodMode?'Вернуться к кодам':'Еда (эксперимент)'}</Button>
+      {foodMode&&<FoodVisionPanel cameraActive={camera==='active'} prepare={prepareFood} cancelRef={foodCancel} onProduct={selectFoodProduct}/>}
+    </>}
+    {(onCreateManual||onCreateLabel)&&!foodMode&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>}
-    {smart&&<Card variant="outlined" className={styles.manual}>
+    {smart&&!foodMode&&<Card variant="outlined" className={styles.manual}>
       <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={event=>{
         const file=event.currentTarget.files?.[0]
         event.currentTarget.value=''
@@ -622,7 +696,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
-      <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
+      <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : smart?.onUnknownAction&&offResult?.status==='found'?'Товар найден в Open Food Facts':'Товар не найден в каталоге'}</h3>
       {candidate.gtin&&<Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>}
       {onBarcode?<Button icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>Использовать штрихкод</Button>:candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
@@ -640,11 +714,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         }}>Дополнить по фото этикетки</Button>}
       </> : <>
         {onCreate && <Card variant="outlined" className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
-          <p className={styles.hint}>По нажатию отправим в Open Food Facts только штрихкод {displayGTIN(candidate.gtin)}. Фото, полный код маркировки и данные каталога не отправляются.</p>
+          {!smart?.onUnknownAction&&<p className={styles.hint}>По нажатию отправим в Open Food Facts только штрихкод {displayGTIN(candidate.gtin)}. Фото, полный код маркировки и данные каталога не отправляются.</p>}
           {offLoading ? <>
             <p role="status">Поиск в Open Food Facts…</p>
             <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:'Поиск отменён. Можно продолжить вручную.'})}}>Отменить онлайн-поиск</Button>
-          </> : offResult?.status !== 'found' && <Button icon="search" variant="secondary" onClick={()=>void searchOff()}>Найти в Open Food Facts</Button>}
+          </> : offResult?.status !== 'found' && <Button icon="search" variant="secondary" onClick={()=>void searchOff(candidate.gtin,generation.current)}>Найти в Open Food Facts</Button>}
           {offResult && offResult.status !== 'found' && <p data-testid="scanner-off-outcome" className={offResult.status==='not_found'||offResult.status==='cancelled'?styles.hint:styles.error}>
             {offResult.reason}
             {offResult.retryAfterSeconds !== undefined && <> Повторите не ранее чем через {offResult.retryAfterSeconds} сек.</>}
@@ -652,6 +726,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status === 'found' && <div className={styles.offDraft} aria-label="Черновик Open Food Facts" role="region">
             <Badge tone="info">Данные сообщества · проверьте этикетку</Badge>
             <strong>{offResult.draft.name ?? 'Название не указано'}</strong>
+            {smart?.onUnknownAction&&unknownActions}
             <p>Бренд: {offResult.draft.brand ?? 'не указан'}</p>
             <p>Масса / объём: {offResult.draft.packageQty !== undefined && offResult.draft.packageUnit ? `${offResult.draft.packageQty/1000} ${unitLabels[offResult.draft.packageUnit]}` : 'не указаны'}</p>
             <NutritionPreview nutrition={offResult.draft.nutrition} unconfirmedNutrition={offResult.draft.unconfirmedNutrition} />
@@ -659,14 +734,16 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             <SourcePreview provenance={offResult.draft.provenance} />
             {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>Не заполнено</strong><ul>{offResult.draft.missing.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
             {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>Требует уточнения</strong><ul>{offResult.draft.ambiguous.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
-            <p className={styles.hint}>Карточка останется редактируемой. Неизвестные данные не заменяются догадками; товар ещё не сохранён.</p>
-            <label className={styles.confirm}><input type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>Хочу перенести эти данные в черновик и проверить их по упаковке.</RequiredText></label>
-            <Button icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>Открыть черновик с данными OFF</Button>
+            {smart?.onUnknownAction?<p className={styles.hint}>Проверьте карточку перед сохранением.</p>:<>
+              <p className={styles.hint}>Карточка останется редактируемой. Неизвестные данные не заменяются догадками; товар ещё не сохранён.</p>
+              <label className={styles.confirm}><input type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>Хочу перенести эти данные в черновик и проверить их по упаковке.</RequiredText></label>
+              <Button icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>Открыть черновик с данными OFF</Button>
+            </>}
           </div>}
         </Card>}
-        {onCreate && <Button icon="add" onClick={() => openDraft(candidate.gtin)}>Создать карточку товара</Button>}
+        {smart?.onUnknownAction?offResult?.status!=='found'&&unknownActions:onCreate&&<Button icon="add" onClick={() => openDraft(candidate.gtin)}>Создать карточку товара</Button>}
         {onCreateLabel && <Button icon="camera" variant="tonal" onClick={() => {
-          const draft = offConfirmed && offResult?.status === 'found' ? offResult.draft : undefined
+          const draft = (smart?.onUnknownAction||offConfirmed) && offResult?.status === 'found' ? offResult.draft : undefined
           openLabel(candidate.gtin,draft)
         }}>Распознать фото этикетки</Button>}
       </>}

@@ -7,13 +7,13 @@ import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
-import {addDays,directReservations,type PlanningWarning,type Weekday} from '../../domain/forecast'
+import {addDays,directReservations,type IngredientNetDemand,type PlanningWarning,type Weekday} from '../../domain/forecast'
 import { catalogue } from '../../infrastructure/catalogue/repository'
 import { planning, reversalReason } from '../../infrastructure/planning/repository'
 import { isExistingStockReceipt, operationLabel } from '../../infrastructure/planning/operationLabels'
 import { amountInput, displayDate, fmt, quantityText, useAction, useCurrentLocalDate, weekdays } from '../planning/common'
 import styles from '../planning/Planning.module.css'
-import { Badge, Button, Card } from '../../ui/components'
+import { Badge, Button, Card, IconButton } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import {StockReceiptDialog,type ReceiptKind} from '../planning/StockReceiptDialog'
 const purchaseNames={product:'товар',quantity:'количество',purchased:'дату покупки',expires:'срок годности',remaining:'новый остаток'}
@@ -29,7 +29,7 @@ export function Shopping(){
   const [expectedExpiry,setExpectedExpiry]=useState<Record<string,string>>({})
   const [purchaseOpen,setPurchaseOpen]=useState<{kind:ReceiptKind;productId?:string;quantity?:number}>(),[settingsOpen,setSettingsOpen]=useState(false)
   const purchaseTrigger=useRef<HTMLButtonElement|null>(null),adjustTrigger=useRef<HTMLButtonElement|null>(null)
-  const notify=useNotify(),ask=useQuestion()
+  const notify=useNotify(),ask=useQuestion(),quickLock=useRef(false),[quickBusy,setQuickBusy]=useState(false)
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
@@ -45,6 +45,14 @@ export function Shopping(){
     adjustTrigger.current=trigger;setAdjustId(id);setAdjustQty(String(quantity/1000));setNote('')
   }
 
+  async function buyIngredient(row:IngredientNetDemand){
+    if(quickLock.current||a.busy||!row.additionalShort)return
+    quickLock.current=true;setQuickBusy(true)
+    try{
+      await a.run(()=>planning.purchaseIngredientNeed({key:crypto.randomUUID(),ingredientId:row.ingredientId,date:row.date,quantity:row.additionalShort,unit:row.unit,purchasedOn:today,expectedIngredientExpiry:expectedExpiry}),
+        'Куплено: '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)+'.')
+    }finally{quickLock.current=false;setQuickBusy(false)}
+  }
   const overdue=meals.filter(m=>m.status==='planned'&&m.date<today)
   const genericNeeds=forecast?.value?.ingredientNetDemand??[]
   const ingredientSuggestions=forecast?.value?.ingredientPurchaseSuggestions??[]
@@ -74,7 +82,7 @@ export function Shopping(){
       {forecast?.error&&<p role="alert" className={styles.error}>{forecast.error}</p>}
       {genericNeeds.length>0&&<section className={styles.panel} aria-label="Потребности без выбранного товара">
         <div className={styles.headerRow}><h3>Потребности по ингредиентам</h3><Badge tone="info" icon="info">Без товара</Badge></div>
-        <p className={styles.muted}>Количество по рецептам само по себе не означает фактический дефицит. Сначала учтены конкретные товары и зарезервированные партии; свободные подходящие остатки идут на ингредиенты. Расчёт не выбирает товар и не списывает запасы.</p>
+        <p className={styles.muted}>Кнопка корзины сразу вносит указанное дополнительное количество как покупку без марки. Количество по рецептам само по себе не означает фактический дефицит. Сначала учтены конкретные товары и зарезервированные партии; свободные подходящие остатки идут на ингредиенты. Расчёт не выбирает товар и не списывает запасы.</p>
         <details><summary>Уточнить срок годности для объединения покупок</summary><p className={styles.muted}>Если знаете срок будущей покупки, укажите его. Это только условие текущего прогноза; оно не меняет каталог, партии или рецепты.</p>
           {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><label key={id}>Ожидаемый срок годности — {ingredientName(id)}
             <input type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
@@ -96,7 +104,9 @@ export function Shopping(){
           <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
           <small>Из фактических запасов: {quantityText(row.coveredActual,row.unit)}{row.coverageUnknownExpiry>0?' · без срока '+quantityText(row.coverageUnknownExpiry,row.unit)+' (проверьте свежесть)':''}</small>
           <small>Не хватает сейчас: {quantityText(row.short,row.unit)}{row.coveredProjected>0?' · остаток уже предложенной покупки '+quantityText(row.coveredProjected,row.unit)+' (ещё не куплено)':''}</small>
-          <Badge tone={row.additionalShort?'info':'success'}>{row.additionalShort?'Дополнительно докупить: '+quantityText(row.additionalShort,row.unit):'Покрыто по прогнозу'}</Badge>
+          <div className={styles.quickIngredientRow}><Badge tone={row.additionalShort?'info':'success'}>{row.additionalShort?'Дополнительно докупить: '+quantityText(row.additionalShort,row.unit):'Покрыто по прогнозу'}</Badge>
+            {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
+          </div>
         </li>)}</ul></details>
       </section>}
       {leftoverSuggestions.length>0&&<section className={styles.panel} aria-label="Варианты с готовыми порциями"><h3>Можно использовать готовые порции</h3><p className={styles.muted}>Это вариант для самостоятельного изменения рациона. Закупки ещё не пересчитаны под замену приготовления.</p><ul className={styles.list}>{leftoverSuggestions.map(row=><li key={row.mealId}><strong>{mealNames([row.mealId])} · {fmt(row.servings)} порц.</strong><small>{displayDate(row.date)} · готовая партия годна до {displayDate(row.expiresOn)}</small></li>)}</ul></section>}

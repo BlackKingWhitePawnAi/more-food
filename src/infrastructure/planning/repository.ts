@@ -10,6 +10,7 @@ import {previewActualNutritionCorrection,isAppliedCorrection,mergeActualNutritio
 import { convertQuantity } from '../../domain/quantities'
 import { isRecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
+import {validateProduct} from '../../domain/catalogue/validation'
 import { catalogue } from '../catalogue/repository'
 import {isHomeRecipe,isHomeRecipeItem,type AnyRecipeRecord,type AnyRecipeItemRecord} from '../recipes/types'
 import {calculateRestaurantNutrition,timestamp,type RestaurantRecipeItemRecord,type VenueRecord,type RestaurantSnapshotEvidence} from '../../domain/venues'
@@ -484,6 +485,34 @@ export class PlanningRepository {
   }
   purchase(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
     return this.receiveStock(input,false)
+  }
+  /** Explicit quick receipt for an unassigned ingredient. The forecast
+   * row, canonical unbranded catalogue record and journal become one
+   * transaction; any stale row or collision rolls back without a purchase. */
+  async purchaseIngredientNeed(input:{key:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit;purchasedOn:string;expectedIngredientExpiry?:Readonly<Record<string,string>>}):Promise<string>{
+    dateCheck(input.date);dateCheck(input.purchasedOn)
+    if(!input.key||!input.ingredientId||!validQty(input.quantity)||input.purchasedOn!==this.today()||input.date<input.purchasedOn)throw new Error('Потребность изменилась. Обновите прогноз.')
+    const productId='generic-ingredient:'+input.ingredientId
+    const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn}
+    return this.db.transaction('rw',[this.settingsTable,this.mealsTable,this.batchesTable,this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable,this.cookingSeriesTable],async()=>{
+      const prior=await this.operationsTable.where('idempotencyKey').equals(input.key).first()
+      if(prior)return this.purchase(receipt)
+      const ingredient=await this.ingredientsTable.get(input.ingredientId)
+      if(!ingredient||ingredient.baseUnit!==input.unit)throw new Error('Ингредиент или единица изменились.')
+      const forecast=await this.forecast(input.purchasedOn,input.expectedIngredientExpiry)
+      const row=forecast.ingredientNetDemand.find(row=>row.ingredientId===input.ingredientId&&row.date===input.date&&row.unit===input.unit)
+      if(!row||row.additionalShort!==input.quantity)throw new Error('Потребность изменилась. Проверьте новое количество.')
+      const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
+      const existing=await this.productsTable.get(productId)
+      if(existing){
+        // A reserved ID cannot accidentally become another real SKU. If the
+        // user subsequently edited its card, use ordinary explicit purchase.
+        const allowed=new Set(Object.keys(canonical))
+        if(Object.keys(existing).some(key=>!allowed.has(key))||existing.ingredientId!==canonical.ingredientId||existing.packageUnit!==canonical.packageUnit||existing.purchaseMode!==canonical.purchaseMode||existing.source!==canonical.source||existing.name!==canonical.name)
+          throw new Error('Карточка «Без марки» уже изменена. Внесите покупку вручную.')
+      }else await this.productsTable.add(canonical)
+      return this.purchase(receipt)
+    })
   }
   private async receiveStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string},existing:boolean):Promise<string>{
     dateCheck(input.purchasedOn);if(input.purchasedOn>this.today())throw new Error(existing?'Запас нельзя внести будущей датой.':'Фактическая покупка не может быть в будущем.');if(input.expiresOn){dateCheck(input.expiresOn);if(input.expiresOn<input.purchasedOn)throw new Error(existing?'Срок годности раньше даты добавления запаса.':'Срок годности раньше даты покупки.')}

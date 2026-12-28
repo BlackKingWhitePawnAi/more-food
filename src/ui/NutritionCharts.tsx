@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {LocalChart} from './LocalChart'
+import {formatChartNumber} from './chartNumber'
 import styles from './NutritionCharts.module.css'
 
 export interface TrendPoint {
@@ -18,7 +19,7 @@ export interface TrendPoint {
 export interface DistributionItem {label:string;value:number|null;partial?:boolean;estimated?:boolean;empty?:boolean}
 export interface HeatmapDay {date:string;value:number|null;partial?:boolean;estimated?:boolean;empty?:boolean;events?:number}
 
-const numberFormat=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1})
+const numberFormat=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2})
 const valid=(value:number|null):value is number=>value!==null&&Number.isFinite(value)&&value>=0
 const fmt=(value:number|null,partial?:boolean,estimated?:boolean,empty?:boolean)=>valid(value)?(estimated?'≈ ':'')+numberFormat.format(value)+(partial?' · часть':''):empty?'Нет записей':'Неизвестно'
 const maxOf=(values:(number|null)[])=>Math.max(1,...values.filter(valid))
@@ -53,7 +54,7 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
   const values=(key:'planned'|'actual')=>points.map(p=>({value:valid(p[key])?p[key]:null,symbol:p[key==='planned'?'plannedPartial':'actualPartial']?'emptyCircle':'circle'}))
   return <section className={styles.chart} aria-label={title}>
     <div className={styles.legend}><span><i className={styles.planKey}/> План</span><span><i className={styles.actualKey}/> Факт</span><span>{unit}</span></div>
-    <LocalChart options={{grid:{left:8,right:8,top:12,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true},xAxis:{type:'category',data:points.map(p=>p.label),axisLabel:{hideOverlap:true}},yAxis:{type:'value',min:0,max},series:[
+    <LocalChart options={{grid:{left:8,right:8,top:12,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'category',data:points.map(p=>p.label),axisLabel:{hideOverlap:true}},yAxis:{type:'value',min:0,max,axisLabel:{formatter:formatChartNumber}},series:[
       {name:'План',type:mode==='bars'?'bar':'line',data:values('planned'),connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:'#633c00'},lineStyle:{type:'dashed'}},
       {name:'Факт',type:mode==='bars'?'bar':'line',data:values('actual'),connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:'#2d7a40'}}
     ]}} onSelect={select}/>
@@ -72,7 +73,7 @@ export function DistributionChart({title,unit,items,donut=false}:{title:string;u
   const total=items.reduce((sum,i)=>sum+(valid(i.value)?i.value:0),0)
   const partial=items.some(item=>item.partial||!valid(item.value)),estimated=items.some(item=>item.estimated)
   return <section className={styles.chart} aria-label={title}>
-    {donut&&total>0?<LocalChart options={{color:['#2d7a40','#633c00','#73836b','#182b1b','#ffd747'],tooltip:{trigger:'item',renderMode:'richText',confine:true},series:[{type:'pie',radius:['50%','75%'],label:{show:false},data:items.filter(i=>valid(i.value)&&i.value>0).map(i=>({name:i.label,value:i.value}))}]}} height={200}/>:!donut&&<LocalChart options={{grid:{left:12,right:16,top:12,bottom:24,containLabel:true},tooltip:{trigger:'item',renderMode:'richText',confine:true},xAxis:{type:'value',min:0},yAxis:{type:'category',data:items.map(i=>i.label),axisLabel:{width:110,overflow:'truncate',interval:0}},series:[{type:'bar',data:items.map(i=>valid(i.value)?i.value:null),itemStyle:{color:'#2d7a40'}}]}} height={Math.max(150,items.length*28+48)}/>}
+    {donut&&total>0?<LocalChart options={{color:['#2d7a40','#633c00','#73836b','#182b1b','#ffd747'],tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},series:[{type:'pie',radius:['50%','75%'],label:{show:false},data:items.filter(i=>valid(i.value)&&i.value>0).map(i=>({name:i.label,value:i.value}))}]}} height={200}/>:!donut&&<LocalChart options={{grid:{left:12,right:16,top:12,bottom:24,containLabel:true},tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'value',min:0,axisLabel:{formatter:formatChartNumber}},yAxis:{type:'category',data:items.map(i=>i.label),axisLabel:{width:110,overflow:'truncate',interval:0}},series:[{type:'bar',data:items.map(i=>valid(i.value)?i.value:null),itemStyle:{color:'#2d7a40'}}]}} height={Math.max(150,items.length*28+48)}/>}
     {donut&&total>0&&<p><strong>{partial?'Известно':'Всего'}: {estimated?'≈ ':''}{numberFormat.format(total)} {unit}</strong></p>}
     <ul className={styles.distribution}>{items.map((item,index)=><li key={index}>
       <div><span>{donut&&<i style={{background:tone(index)}}/>}{item.label}</span><strong>{fmt(item.value,item.partial,item.estimated,item.empty)}{valid(item.value)?' '+unit:''}{donut&&total>0&&valid(item.value)?' · '+(estimated?'≈ ':'')+numberFormat.format(item.value/total*100)+'%':''}</strong></div>
@@ -112,7 +113,7 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{tit
   const colors=['#2d7a40','#633c00','#182b1b','#73836b']
   return <section className={styles.chart} aria-label={title}>
     <div className={styles.seriesControls} role="group" aria-label="Линии КБЖУ">{series.map((s,i)=><label key={s.id}><input type="checkbox" checked={!hidden.includes(s.id)} onChange={e=>setHidden(old=>e.target.checked?old.filter(id=>id!==s.id):[...old,s.id])}/><span aria-hidden="true" style={{color:colors[i%4]}}>●</span>{s.label}, {s.unit}</label>)}</div>
-    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:'ккал',min:0,max:maxEnergy},{type:'value',name:'г',min:0,max:maxGrams}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={select}/>
+    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:'ккал',min:0,max:maxEnergy,axisLabel:{formatter:formatChartNumber}},{type:'value',name:'г',min:0,max:maxGrams,axisLabel:{formatter:formatChartNumber}}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={select}/>
     <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{dates[0]}</span><span>{dates.at(-1)}</span></div>
     <label className={styles.selector}>Дата / период <select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></label>

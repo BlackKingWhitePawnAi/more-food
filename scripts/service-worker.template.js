@@ -109,7 +109,7 @@ self.addEventListener('fetch', event => {
     const modelBase=absolute('ocr/lang/');
     // Only an exact allowlisted OCR model or the starter dataset may ask
     // for fresh bytes after its independent hash verifier rejects cache.
-    const paddleAsset=url.href.startsWith(absolute('ocr/paddle/'));
+    const paddleAsset=url.href.startsWith(absolute('ocr/paddle/'))||url.href.startsWith(absolute('food-vision/'));
     const reloadModel=request.cache==='reload'&&(paddleAsset||(url.href.startsWith(modelBase)&&
       /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length)))||url.href===absolute('data/unitools-recipes-v2.json'));
     if(!reloadModel){

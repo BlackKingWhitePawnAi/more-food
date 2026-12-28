@@ -30,8 +30,12 @@ export class MoreFoodDatabase extends Dexie {
   declare shareTransfers:Table<ShareTransferRecord,string>
   declare cookingSeries:Table<CookingSeriesRecord,string>
 
+  private populatedInThisSession = false
+  get freshlyPopulated():boolean { return this.populatedInThisSession }
+
   constructor(name = 'more-food') {
     super(name)
+    this.on('populate',()=>{this.populatedInThisSession=true})
     this.version(1).stores({
       ingredients: 'id,nameNormalized,*aliases',
       products: 'id,ingredientId,&gtin14,photoId',

@@ -115,4 +115,14 @@ const requiredLinks = ['licenses/openlayers/LICENSE.md','licenses/zod/LICENSE.tx
   'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name),...chartNotices.map(([,name])=>'licenses/echarts/'+name)]
 for (const link of requiredLinks) if (!destinations.has(link)) throw new Error('License index omits ' + link)
 await assertPaddleNotices()
+const visionManifest=JSON.parse((await nonempty(join(root,'src/infrastructure/vision/manifest.json'))).toString())
+for(const [name,expected] of Object.entries({...visionManifest.runtime,'worker.js':visionManifest.worker,'model.onnx':visionManifest.model})){
+  const bytes=await nonempty(join(dist,'food-vision',name))
+  if(bytes.length!==expected.bytes||digest(bytes)!==expected.sha256)throw new Error('Food Vision distribution integrity mismatch: '+name)
+}
+for(const name of ['NOTICE.md','Apache-2.0.txt']){
+  const path='licenses/food-vision/'+name
+  await same('public/'+path,path)
+  if(!destinations.has(path))throw new Error('Food Vision license link missing: '+path)
+}
 console.log('Distribution notices, native hashes, model/worker, Paddle and ZXing assets verified.')
