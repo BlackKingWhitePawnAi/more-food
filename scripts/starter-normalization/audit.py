@@ -3,6 +3,7 @@
 Source-specific mappings reviewed against pinned USDA food_portion.csv.
 Invoked with the official SR Legacy archive and optional candidate report path.
 """
+import ast
 import collections
 import csv
 import hashlib
@@ -11,6 +12,7 @@ import json
 import re
 from pathlib import Path
 import sys
+import unicodedata
 import zipfile
 from decimal import Decimal
 
@@ -30,6 +32,32 @@ def csv_table(archive, name):
     if len(paths) != 1:
         raise ValueError('Ambiguous source table: ' + name)
     return list(csv.DictReader(io.TextIOWrapper(archive.open(paths[0]), encoding='utf-8')))
+
+def normalize_name(name):
+    return ' '.join(unicodedata.normalize('NFC',name).casefold().replace('ё','е').split())
+
+def catalogue_index():
+    # Build-time audit of the checked-in reviewed initial catalogue definitions.
+    # Runtime catalogue may be user-edited; final importer must revalidate.
+    rows = {}
+    for line in (ROOT/'src/infrastructure/catalogue/seed.ts').read_text().splitlines():
+        if line.strip().startswith("['"):
+            slug,name,category,unit,*aliases = ast.literal_eval(line.strip().removesuffix(','))
+            rows[slug] = {'id':'seed:'+slug,'name':name,'unit':unit,'aliases':aliases,'fdcId':None}
+    for line in (ROOT/'scripts/usda-selection.tsv').read_text().splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        slug, fdc, name, category, unit, aliases = [v.strip() for v in line.split('|')]
+        if slug in rows:
+            rows[slug]['fdcId'] = fdc
+        else:
+            assert name and unit
+            rows[slug] = {'id':'seed:'+slug,'name':name,'unit':unit,'aliases':[x.strip() for x in aliases.split(',') if x.strip()],'fdcId':fdc}
+    index = collections.defaultdict(list)
+    for item in rows.values():
+        for name in set(normalize_name(n) for n in [item['name'],*item['aliases']]):
+            index[name].append(item)
+    return index
 
 def main():
     if len(sys.argv) not in (2, 3):
@@ -51,7 +79,8 @@ def main():
         if amount <= 0 or grams <= 0:
             raise ValueError('Invalid source quantity')
         weights[key] = (grams/amount, {'fdcId':fdc,'portionId':pid,'food':foods[fdc]['description'],'modifier':p['modifier'],'portionAmount':str(amount),'portionGrams':str(grams),'assumption':basis,'note':note})
-    totals, unresolved = collections.Counter(), collections.Counter()
+    totals, unresolved, match_totals = collections.Counter(), collections.Counter(), collections.Counter()
+    index_by_name=catalogue_index()
     candidates = []
     exact_units = {'g': ('g', 1), 'kg': ('g', 1000), 'ml': ('ml', 1), 'l': ('ml', 1000)}
     for recipe in src['recipes']:
@@ -81,11 +110,26 @@ def main():
                     item.update(status='estimatedMeasure', quantity=str(Decimal(str(qty))*amount), unit='g', evidence=proof)
             else:
                 unresolved[key] += 1
+            matches=index_by_name.get(normalize_name(ingredient['name']['ru']),[])
+            item['catalogueCandidates']=matches
+            if len(matches)==0:
+                item['catalogueStatus']='unmatched'
+            elif len(matches)>1:
+                item['catalogueStatus']='ambiguous'
+            elif item['unit'] is None:
+                item['catalogueStatus']='unitUnresolved'
+            elif matches[0]['unit']!=item['unit']:
+                item['catalogueStatus']='baseMismatch'
+            elif item['evidence'] and matches[0]['fdcId']!=item['evidence']['fdcId']:
+                item['catalogueStatus']='evidenceMismatch'
+            else:
+                item['catalogueStatus']='candidateExact'
             totals[item['status']] += 1
+            match_totals[item['catalogueStatus']] += 1
             candidates.append(item)
     assert len(src['recipes']) == 501 and len(candidates) == 5404
     result = {'format':'more-food.starter-normalization.audit.v1','sourceSha256':RECIPES_SHA,'weightArchiveSha256':ARCHIVE_SHA,
-              'recipes':len(src['recipes']),'rows':len(candidates),'coverage':dict(totals),
+              'recipes':len(src['recipes']),'rows':len(candidates),'coverage':dict(totals),'catalogueCoverage':dict(match_totals),
               'unresolvedByFrequency':[{'id':k[0],'name':k[1],'unit':k[2],'rows':n} for k,n in unresolved.most_common()],'rowsData':candidates}
     if len(sys.argv) == 3:
         Path(sys.argv[2]).write_text(json.dumps(result,ensure_ascii=False,separators=(',',':'))+'\n')
