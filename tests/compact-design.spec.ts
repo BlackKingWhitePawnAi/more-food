@@ -1,4 +1,6 @@
 import {test,expect,type Locator,type Page} from '@playwright/test'
+
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
 import {writeFileSync} from 'node:fs'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 const baseline=process.env.COMPACT_BASELINE==='1'
