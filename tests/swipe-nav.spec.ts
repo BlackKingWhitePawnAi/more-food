@@ -270,11 +270,15 @@ test('animated transition remains inside viewport at 320px and enlarged text',as
   await expect(screen(page)).toBeVisible()
   await page.locator('html').evaluate(el=>el.style.fontSize='200%')
   await page.evaluate(()=>{
-    document.addEventListener('animationstart',event=>{
+    // Coaching and other UI elements may animate too. Consume only the
+    // actual section transition event, not whichever animation starts first.
+    const onTransition=(event:AnimationEvent)=>{
       if(!(event.target instanceof HTMLElement)||!event.target.hasAttribute('data-section-motion'))return
       const target=event.target
       target.dataset.testOverflow=String(document.documentElement.scrollWidth>document.documentElement.clientWidth+1)
-    },{once:true})
+      document.removeEventListener('animationstart',onTransition)
+    }
+    document.addEventListener('animationstart',onTransition)
   })
   await nav(page).getByRole('button',{name:'Закупки'}).click()
   await expect(screen(page)).toHaveAttribute('data-test-overflow','false')
