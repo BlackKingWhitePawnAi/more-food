@@ -1,5 +1,7 @@
 import {expect,test,type Page} from '@playwright/test'
 import {fileURLToPath} from 'node:url'
+import {readFileSync} from 'node:fs'
+import {foodLabels} from '../src/infrastructure/vision/labels'
 
 async function open(page:Page){
  await page.getByRole('button',{name:'Открыть сканер'}).click()
@@ -15,153 +17,300 @@ async function originalImage(page:Page){
  })
  return {name:'original-geometric-fixture.png',mimeType:'image/png',buffer:Buffer.from(base64,'base64')}
 }
+function fixture(name:'plain-qr.png'|'fiscal-qr.svg'){
+ return 'data:image/'+(name.endsWith('.svg')?'svg+xml':'png')+';base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+name,import.meta.url))).toString('base64')
+}
+async function fixturePng(page:Page,name:'plain-qr.png'|'fiscal-qr.svg'){
+ const base64=await page.evaluate(async src=>{
+  const c=document.createElement('canvas');c.width=600;c.height=600
+  const img=new Image();img.src=src;await img.decode()
+  const ctx=c.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,600,600)
+  ctx.imageSmoothingEnabled=false;const scale=Math.min(500/img.width,500/img.height)
+  ctx.drawImage(img,(600-img.width*scale)/2,(600-img.height*scale)/2,img.width*scale,img.height*scale)
+  return c.toDataURL('image/png').split(',')[1]!
+ },fixture(name))
+ return {name:name.replace('.svg','.png'),mimeType:'image/png',buffer:Buffer.from(base64,'base64')}
+}
 async function counts(page:Page){
- return page.evaluate(()=>new Promise<number[]>((resolve,reject)=>{
+ return page.evaluate(()=>new Promise<Record<string,number>>((resolve,reject)=>{
   const r=indexedDB.open('more-food')
   r.onerror=()=>reject(r.error)
   r.onsuccess=()=>{
-   const db=r.result,keys=['products','stockLots','stockOperations','mealPlans'],tx=db.transaction(keys,'readonly')
+   const db=r.result,keys=['ingredients','products','recipes','stockLots','stockOperations','mealPlans'],tx=db.transaction(keys,'readonly')
    const values=keys.map(k=>tx.objectStore(k).count())
-   tx.oncomplete=()=>{db.close();resolve(values.map(v=>v.result))}
+   tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(keys.map((k,i)=>[k,values[i]!.result])))}
    tx.onerror=()=>reject(tx.error)
   }
  }))
 }
-test('opt-in product mode runs the real local detector, no eager assets or writes, warmed offline works',async({page,context})=>{
- test.setTimeout(150000)
- const requested:string[]=[],external:string[]=[]
- context.on('request',r=>{requested.push(r.url());if(['http:','https:'].includes(new URL(r.url()).protocol)&&!r.url().startsWith('http://127.0.0.1:'))external.push(r.url())})
- await page.addInitScript(()=>{
-  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('No permission','NotAllowedError')}})
- })
- await page.goto('./')
- await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:45000})
- await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
- expect(requested.filter(u=>new URL(u).pathname.startsWith('/food-vision/'))).toEqual([])
- const before=await counts(page)
- let scanner=await open(page)
- expect(requested.filter(u=>new URL(u).pathname.startsWith('/food-vision/'))).toEqual([])
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- let vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- expect(requested.some(u=>new URL(u).pathname.endsWith('/food-vision/products.onnx'))).toBe(true)
- expect(requested.some(u=>new URL(u).pathname.endsWith('/food-vision/model.onnx'))).toBe(false)
- const image=await originalImage(page)
- await vision.locator('input[type=file]').setInputFiles(image)
- await expect(vision.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:90000})
- expect(await counts(page)).toEqual(before)
- expect(external).toEqual([])
- // Real model was executed; synthetic geometric pixels do not establish label accuracy.
- await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
- await context.setOffline(true)
- await page.reload()
- scanner=await open(page)
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- await vision.locator('input[type=file]').setInputFiles(image)
- await expect(vision.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:90000})
- expect(await counts(page)).toEqual(before)
- expect(external).toEqual([])
-})
-test('same live camera supports explicit food capture and unsupported QR blocks food inference',async({page})=>{
- test.setTimeout(120000)
+async function denyCamera(page:Page){
+ await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('No permission','NotAllowedError')}}))
+}
+/** One real canvas stream, switchable between original geometric pixels and
+ * existing non-personal test QR images. The production code decoder is never
+ * mocked. Counts explicitly prove background inference keeps the camera live. */
+async function liveCamera(page:Page){
  await page.addInitScript(()=>{
   let attempts=0,stops=0
+  const canvas=document.createElement('canvas');canvas.width=960;canvas.height=500
+  const p=canvas.getContext('2d')!
+  async function scene(src?:string){
+   if(src){
+    const img=new Image();img.src=src;await img.decode()
+    p.fillStyle='white';p.fillRect(0,0,960,500);p.imageSmoothingEnabled=false
+    const scale=Math.min(900/img.width,440/img.height)
+    p.drawImage(img,(960-img.width*scale)/2,(500-img.height*scale)/2,img.width*scale,img.height*scale)
+   }else{
+    p.fillStyle='#f5e9cf';p.fillRect(0,0,960,500)
+    p.fillStyle='#936442';p.beginPath();p.arc(480,250,125,0,2*Math.PI);p.fill()
+    p.fillStyle='#d2c477';p.fillRect(450,215,60,70)
+   }
+  }
+  void scene()
+  Object.defineProperty(window,'visionCameraScene',{value:scene})
   Object.defineProperty(window,'visionCameraCounts',{value:()=>({attempts,stops})})
   Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>[]})
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
    attempts++
-   const canvas=document.createElement('canvas');canvas.width=400;canvas.height=300
-   const p=canvas.getContext('2d')!;p.fillStyle='#f5e9cf';p.fillRect(0,0,400,300)
-   p.fillStyle='#936442';p.beginPath();p.arc(200,150,85,0,2*Math.PI);p.fill()
    const stream=canvas.captureStream(12)
-   const timer=setInterval(()=>{p.fillStyle='#936442';p.fillRect(200,150,1,1)},70)
+   let i=0
+   const timer=setInterval(()=>{p.fillStyle=(i++%2?'#f5e9cf':'#f5e9d0');p.fillRect(0,0,1,1)},70)
    const track=stream.getVideoTracks()[0]!,originalStop=track.stop.bind(track)
    track.stop=()=>{stops++;clearInterval(timer);originalStop()}
    return stream
   }})
  })
+}
+async function cameraStats(page:Page){
+ return page.evaluate(()=>Reflect.get(window,'visionCameraCounts')() as {attempts:number;stops:number})
+}
+async function switchScene(page:Page,name:'plain-qr.png'|'fiscal-qr.svg'){
+ await page.evaluate(src=>Reflect.get(window,'visionCameraScene')(src),fixture(name))
+}
+const modelPath=(u:string)=>new URL(u).pathname
+const modelAssets=(urls:readonly string[])=>urls.filter(u=>modelPath(u).includes('/food-vision/'))
+const modelRequested=(urls:readonly string[],name:string)=>urls.some(u=>modelPath(u).endsWith('/food-vision/'+name))
+/** Deterministic UI contract fixture: intercept only the model worker's
+ * validated inference reply. Real pinned model downloads, verification and
+ * worker init still happen; barcode worker and real inference tests are
+ * untouched. This fixture tests candidate display, not classifier accuracy. */
+async function unionReplyFixture(page:Page){
+ await page.addInitScript(({pizza,applePie,productsBytes,dishesBytes})=>{
+  const nativePost=Worker.prototype.postMessage,nativeTerminate=Worker.prototype.terminate
+  const modes=new WeakMap<Worker,'products'|'dishes'>(),timers=new WeakMap<Worker,number>()
+  const runs:{mode:'products'|'dishes';at:number}[]=[]
+  let active=0,maxConcurrent=0
+  Object.defineProperty(window,'visionRunStats',{value:()=>({runs:[...runs],active,maxConcurrent})})
+  Object.defineProperty(Worker.prototype,'postMessage',{configurable:true,value:function(this:Worker,message:unknown,...rest:unknown[]){
+   const m=message as {type?:string;model?:ArrayBuffer;pixels?:ArrayBuffer;id?:number}|null
+   if(m?.type==='init'&&m.model instanceof ArrayBuffer){
+    if(m.model.byteLength===productsBytes)modes.set(this,'products')
+    else if(m.model.byteLength===dishesBytes)modes.set(this,'dishes')
+   }
+   const mode=modes.get(this)
+   if(m?.type!=='run'||!mode||!(m.pixels instanceof ArrayBuffer))return Reflect.apply(nativePost,this,[message,...rest])
+   if(m.pixels.byteLength!==(mode==='products'?300*300*4:224*224*4))return Reflect.apply(nativePost,this,[message,...rest])
+   const logits=Array<number>(101).fill(-12);logits[pizza]=10;logits[applePie]=9
+   const result=mode==='products'?[
+    {classId:53,score:.94,box:[.08,.08,.42,.42]},
+    {classId:59,score:.83,box:[.55,.55,.94,.94]},
+   ]:logits
+   runs.push({mode,at:performance.now()});active++;maxConcurrent=Math.max(active,maxConcurrent)
+   const timer=window.setTimeout(()=>{
+    timers.delete(this);active--
+    this.dispatchEvent(new MessageEvent('message',{data:{id:m.id,result}}))
+   },80)
+   timers.set(this,timer)
+  }})
+  Object.defineProperty(Worker.prototype,'terminate',{configurable:true,value:function(this:Worker){
+   const timer=timers.get(this)
+   if(timer!==undefined){clearTimeout(timer);timers.delete(this);active--}
+   return Reflect.apply(nativeTerminate,this,[])
+  }})
+ },{pizza:foodLabels.indexOf('pizza'),applePie:foodLabels.indexOf('apple_pie'),productsBytes:9540809,dishesBytes:9835830})
+}
+async function runStats(page:Page){
+ return page.evaluate(()=>Reflect.get(window,'visionRunStats')() as {runs:{mode:string;at:number}[];active:number;maxConcurrent:number})
+}
+
+test('manual union photo uses both real models only after explicit input, rejects synthetic non-food and warms offline without writes',async({page,context})=>{
+ test.setTimeout(220000)
+ const requested:string[]=[],external:string[]=[]
+ context.on('request',r=>{requested.push(r.url());if(['http:','https:'].includes(new URL(r.url()).protocol)&&!r.url().startsWith('http://127.0.0.1:'))external.push(r.url())})
+ await denyCamera(page)
  await page.goto('./')
- const scanner=await open(page)
- await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- const vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- await expect(vision.getByRole('button',{name:'Распознать кадр камеры'})).toBeEnabled()
+ await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:45000})
+ await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
+ expect(modelAssets(requested)).toEqual([])
  const before=await counts(page)
- await vision.getByRole('button',{name:'Распознать кадр камеры'}).click()
- await expect(vision.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:90000})
- const camera=await page.evaluate(()=>Reflect.get(window,'visionCameraCounts')())
- expect(camera).toEqual({attempts:1,stops:1})
- await vision.locator('input[type=file]').setInputFiles(fileURLToPath(new URL('./fixtures/scanner/plain-qr.png',import.meta.url)))
- await expect(vision.getByRole('alert')).toContainText('неподдерживаемый или повреждённый код',{timeout:20000})
- await expect(vision.getByText('Возможные варианты',{exact:true})).toHaveCount(0)
+ let scanner=await open(page)
+ await expect(scanner.getByRole('button',{name:'Загрузить фото еды'})).toBeEnabled()
+ await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
+ expect(modelAssets(requested)).toEqual([])
+ const image=await originalImage(page)
+ await scanner.getByTestId('food-photo-input').setInputFiles(image)
+ await expect(scanner.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:100000})
+ expect(modelRequested(requested,'products.onnx')).toBe(true)
+ expect(modelRequested(requested,'model.onnx')).toBe(true)
+ expect(await counts(page)).toEqual(before)
+ expect(external).toEqual([])
+ // Both real sessions executed on synthetic non-food, including warmed
+ // offline after closing the scanner and reloading the whole app.
+ await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+ await context.setOffline(true)
+ await page.reload()
+ scanner=await open(page)
+ await expect(scanner.getByRole('button',{name:'Загрузить фото еды'})).toBeEnabled()
+ await scanner.getByTestId('food-photo-input').setInputFiles(image)
+ await expect(scanner.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:100000})
+ expect(await counts(page)).toEqual(before)
+ expect(external).toEqual([])
+})
+
+test('one smart live camera automatically runs the union, accessible popup deduplicates candidates and QR takes priority',async({page,context})=>{
+ test.setTimeout(150000)
+ const requested:string[]=[],external:string[]=[]
+ context.on('request',r=>{requested.push(r.url());if(['http:','https:'].includes(new URL(r.url()).protocol)&&!r.url().startsWith('http://127.0.0.1:'))external.push(r.url())})
+ await liveCamera(page)
+ await unionReplyFixture(page)
+ await page.goto('./')
+ expect(modelAssets(requested)).toEqual([])
+ const before=await counts(page),scanner=await open(page)
+ await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ const trigger=scanner.getByTestId('food-candidates-trigger')
+ await expect(trigger).toBeVisible({timeout:90000})
+ expect(modelRequested(requested,'products.onnx')).toBe(true)
+ expect(modelRequested(requested,'model.onnx')).toBe(true)
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+ const runs=await runStats(page)
+ expect(runs.runs.map(r=>r.mode).slice(0,2).sort()).toEqual(['dishes','products'])
+ expect(runs.maxConcurrent).toBe(1)
+ expect(runs.runs.length).toBeGreaterThanOrEqual(2)
+ await trigger.focus()
+ await trigger.press('Enter')
+ const popup=scanner.getByRole('region',{name:'Варианты распознавания еды'})
+ await expect(popup).toBeVisible()
+ await expect(popup.getByRole('button',{name:'Яблоко',exact:true})).toBeVisible()
+ await expect(popup.getByRole('button',{name:'Яблочный пирог',exact:true})).toBeVisible()
+ await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toHaveCount(1)
+ const pizza=popup.locator('[data-testid="food-candidate"][data-candidate-id="pizza"]')
+ await expect(pizza).toHaveCount(1)
+ await expect(pizza).toContainText('Детектор продуктов')
+ await expect(pizza).toContainText('Модель блюд')
+ await expect(popup.locator('[data-testid="food-candidate"][data-candidate-id="apple"]')).toContainText('Детектор продуктов')
+ await expect(popup.locator('[data-testid="food-candidate"][data-candidate-id="apple_pie"]')).toContainText('Модель блюд')
+ // Scores of dissimilar models are not combined or presented as calibrated
+ // probabilities. The mock directly exercises union and popup, not accuracy.
+ await expect(popup).not.toContainText(/\d+(?:[,.]\d+)?\s*%/)
+ expect(await counts(page)).toEqual(before)
+ await expect.poll(async()=>(await runStats(page)).active).toBe(0)
+ const frozen=(await runStats(page)).runs.length
+ await page.waitForTimeout(3400)
+ expect((await runStats(page)).runs.length).toBe(frozen)
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+ // Code recognition must continue independently even while the candidate
+ // sheet is open. Existing unsupported QR fixture must suppress food.
+ await switchScene(page,'plain-qr.png')
+ await expect(scanner.getByText(/код не поддерживается/i)).toBeVisible({timeout:20000})
+ await expect(popup).toHaveCount(0)
+ await expect(trigger).toHaveCount(0)
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+ // A recognized fiscal QR then wins over food, without a second stream or
+ // an automatic purchase/receipt write.
+ await switchScene(page,'fiscal-qr.svg')
+ await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
+ await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible()
+ await expect(popup).toHaveCount(0)
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:1})
+ expect(await counts(page)).toEqual(before)
+ expect(external).toEqual([])
+})
+
+test('food photo checks unsupported and supported QR before downloading either model',async({page,context})=>{
+ test.setTimeout(60000)
+ const requested:string[]=[]
+ context.on('request',r=>requested.push(r.url()))
+ await denyCamera(page);await page.goto('./')
+ const before=await counts(page),scanner=await open(page)
+ await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
+ await scanner.getByTestId('food-photo-input').setInputFiles(fileURLToPath(new URL('./fixtures/scanner/plain-qr.png',import.meta.url)))
+ await expect(scanner.getByRole('alert').filter({hasText:/неподдерживаемый или повреждённый код|код на фото не поддерживается/i})).toBeVisible({timeout:20000})
+ await expect(scanner.getByTestId('food-candidates-trigger')).toHaveCount(0)
+ expect(modelAssets(requested)).toEqual([])
+ await scanner.getByTestId('food-photo-input').setInputFiles(await fixturePng(page,'fiscal-qr.svg'))
+ await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+ expect(modelAssets(requested)).toEqual([])
  expect(await counts(page)).toEqual(before)
 })
+
 test.describe('without service worker',()=>{
  test.use({serviceWorkers:'block'})
- test('cancel a delayed model request and retry; code scanner remains accessible',async({page,context})=>{
- test.setTimeout(90000)
- await page.goto('./')
- await page.route('**/food-vision/products.onnx',async route=>{
-  await new Promise(resolve=>setTimeout(resolve,1800))
-  await route.continue().catch(()=>{})
- })
- const scanner=await open(page)
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- let vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByRole('progressbar')).toBeVisible()
- await vision.getByRole('button',{name:'Отменить распознавание'}).click()
- await expect(vision.getByRole('button',{name:/Загрузить модель/})).toBeEnabled()
- await expect(vision.getByRole('progressbar')).toHaveCount(0)
- await scanner.getByRole('button',{name:'Вернуться к кодам'}).click()
- await expect(scanner.getByRole('button',{name:'Загрузить фото кода'})).toBeVisible()
- await context.setOffline(false)
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
-})
-
- test('corrupt model cannot initialize and barcode path stays usable',async({page})=>{
-  test.setTimeout(60000)
+ test('cancel delayed automatic model load, retry and pause without interrupting codes or restarting camera',async({page,context})=>{
+  test.setTimeout(150000)
+  await liveCamera(page);await unionReplyFixture(page)
   let attempts=0
-  await page.route('**/food-vision/products.onnx',async route=>{attempts++;await route.fulfill({body:'not the pinned model',contentType:'application/octet-stream'})})
+  await page.route('**/food-vision/products.onnx',async route=>{
+   attempts++;await new Promise(resolve=>setTimeout(resolve,2200));await route.continue().catch(()=>{})
+  })
   await page.goto('./')
-  const scanner=await open(page)
-  await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
+  const before=await counts(page),scanner=await open(page)
   const vision=scanner.getByRole('region',{name:'Распознавание еды'})
-  await expect(vision.getByRole('alert')).toContainText('Размер ONNX-файла')
-  expect(attempts).toBe(2)
-  await expect(vision.getByRole('button',{name:'Выбрать фото еды'})).toBeDisabled()
-  await scanner.getByRole('button',{name:'Вернуться к кодам'}).click()
+  await expect(vision.getByRole('progressbar',{name:'Прогресс распознавания'})).toBeVisible({timeout:20000})
+  await expect.poll(()=>attempts).toBeGreaterThan(0)
+  await vision.getByRole('button',{name:'Остановить распознавание еды'}).click()
+  await expect(vision.getByRole('button',{name:'Включить распознавание еды'})).toBeEnabled()
+  await expect(vision.getByRole('progressbar')).toHaveCount(0)
+  const pausedAttempts=attempts
+  await page.waitForTimeout(3500)
+  expect(attempts).toBe(pausedAttempts)
+  expect((await runStats(page)).runs).toEqual([])
+  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
   await expect(scanner.getByRole('button',{name:'Загрузить фото кода'})).toBeVisible()
+  await context.setOffline(false)
+  await vision.getByRole('button',{name:'Включить распознавание еды'}).click()
+  await expect(scanner.getByTestId('food-candidates-trigger')).toBeVisible({timeout:90000})
+  expect(attempts).toBeGreaterThan(pausedAttempts)
+  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+  await vision.getByRole('button',{name:'Остановить распознавание еды'}).click()
+  await expect(scanner.getByTestId('food-candidates-trigger')).toHaveCount(0)
+  await switchScene(page,'fiscal-qr.svg')
+  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+  expect(await cameraStats(page)).toEqual({attempts:1,stops:1})
+  expect(await counts(page)).toEqual(before)
  })
 
-})
-
-test('switches explicitly between independent product and dish models, rejects synthetic non-food and never writes',async({page,context})=>{
- test.setTimeout(150000)
- const models:string[]=[]
- context.on('request',r=>{if(r.url().endsWith('.onnx'))models.push(r.url())})
- await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('No permission','NotAllowedError')}}))
- await page.goto('./')
- const before=await counts(page),scanner=await open(page)
- await scanner.getByRole('button',{name:'Еда (эксперимент)'}).click()
- const vision=scanner.getByRole('region',{name:'Распознавание еды'})
- await expect(vision.getByRole('button',{name:'Продукты',exact:true})).toHaveAttribute('aria-pressed','true')
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- await vision.getByRole('button',{name:'Блюда',exact:true}).click()
- await expect(vision.getByRole('button',{name:'Блюда',exact:true})).toHaveAttribute('aria-pressed','true')
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- const image=await originalImage(page)
- await vision.locator('input[type=file]').setInputFiles(image)
- await expect(vision.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:90000})
- await vision.getByRole('button',{name:'Продукты',exact:true}).click()
- await expect(vision.getByText('Модель готова.')).toBeVisible({timeout:45000})
- await vision.locator('input[type=file]').setInputFiles(image)
- await expect(vision.getByText(/Не удалось уверенно распознать еду/)).toBeVisible({timeout:90000})
- expect(models.some(url=>url.endsWith('/products.onnx'))).toBe(true)
- expect(models.some(url=>url.endsWith('/model.onnx'))).toBe(true)
- expect(await counts(page)).toEqual(before)
+ test('corrupt product model remains a partial failure, successful dish model is available and explicit retry verifies correct bytes',async({page})=>{
+  test.setTimeout(150000)
+  await denyCamera(page);await unionReplyFixture(page)
+  let attempts=0
+  await page.route('**/food-vision/products.onnx',async route=>{
+   attempts++
+   if(attempts<=2)await route.fulfill({body:'not the pinned model',contentType:'application/octet-stream'})
+   else await route.continue()
+  })
+  await page.goto('./')
+  const before=await counts(page),scanner=await open(page)
+  const vision=scanner.getByRole('region',{name:'Распознавание еды'})
+  await scanner.getByTestId('food-photo-input').setInputFiles(await originalImage(page))
+  await expect(vision.getByText(/Не все модели доступны/)).toBeVisible({timeout:90000})
+  await expect(vision.getByText(/Размер ONNX-файла/)).toBeVisible()
+  expect(attempts).toBe(2)
+  await expect.poll(async()=>(await runStats(page)).runs.map(r=>r.mode)).toContain('dishes')
+  expect((await runStats(page)).runs.map(r=>r.mode)).not.toContain('products')
+  const trigger=scanner.getByTestId('food-candidates-trigger')
+  // A manual photo may open the proposal panel directly; otherwise click
+  // its visible, accessible trigger.
+  const popup=scanner.getByRole('region',{name:'Варианты распознавания еды'})
+  if(!await popup.isVisible())await trigger.click()
+  await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toBeVisible()
+  await expect(popup.getByRole('button',{name:'Яблоко',exact:true})).toHaveCount(0)
+  await popup.getByRole('button',{name:'Закрыть варианты'}).click()
+  await expect(scanner.getByRole('button',{name:'Загрузить фото кода'})).toBeVisible()
+  await vision.getByRole('button',{name:'Повторить загрузку моделей'}).click()
+  await expect.poll(()=>attempts).toBeGreaterThan(2)
+  await expect(vision.getByText(/Не все модели доступны/)).toHaveCount(0,{timeout:90000})
+  await scanner.getByTestId('food-photo-input').setInputFiles(await originalImage(page))
+  await expect.poll(async()=>(await runStats(page)).runs.map(r=>r.mode)).toContain('products')
+  expect(await counts(page)).toEqual(before)
+ })
 })
