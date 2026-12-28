@@ -10,6 +10,7 @@ import { Shopping } from '../features/shopping/Shopping'
 import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
 import { Analytics } from '../features/analytics/Analytics'
+import { ShareApp } from '../features/settings/ShareApp'
 import { BackupSettings } from '../features/settings/BackupSettings'
 import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
@@ -334,7 +335,7 @@ function AppShell() {
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
-        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
         }}>Повторить обзор</Button><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
