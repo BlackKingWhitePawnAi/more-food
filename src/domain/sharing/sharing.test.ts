@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { encodeTransfer, ShareAssembler, SHARE_LIMITS } from './codec'
+import { validateShareEnvelope, type ShareEnvelopeV1 } from './schema'
+
+const fixture = (): ShareEnvelopeV1 => ({
+  schemaVersion: 1, transferId: 'd2fb92b8-7aab-4b6c-8d21-8e01ce332afa', createdAt: '2026-12-28T00:00:00.000Z', kind: 'recipe',
+  payload: {
+    ingredients: [{ ref: 'i1', name: 'Йогурт', aliases: [], baseUnit: 'g', source: 'manual' }],
+    products: [{ ref: 'p1', ingredientRef: 'i1', name: 'Йогурт 🍓', gtin14: '04006381333931', packageQty: 150000, packageUnit: 'g', purchaseMode: 'packaged', source: 'manual', nutrition: { basis: 'per100g', kcal: 70, proteinG: null, fatG: 1, carbsG: 0 } }],
+    recipe: { title: 'Завтрак', servings: 2, instructions: 'Смешать 🍓', items: [{ ingredientRef: 'i1', productRef: 'p1', inputAmount: '1/2', inputUnit: 'package', normalizedQty: { unit: 'g', milli: 75000 }, conversionFactors: {}, packageBasis: { productRef: 'p1', quantity: { unit: 'g', milli: 150000 } } }] },
+  },
+})
+const assembler = () => new ShareAssembler(validateShareEnvelope)
+describe('MF1 protocol', () => {
+  it('round trips exact Cyrillic UTF-8, emoji, canonical leading-zero GTIN, unknown nutrient, pinned fraction', async () => {
+    const value = fixture(), frames = await encodeTransfer(value, validateShareEnvelope)
+    expect(frames).toHaveLength(1)
+    expect(await assembler().accept(frames[0]!)).toEqual({ status: 'complete', envelope: value })
+  })
+  it('assembles out of order, repeats no-op, prevents mixed manifest and conflicting part, rejects corrupt digest', async () => {
+    const value = fixture()
+    if (value.kind !== 'recipe') throw Error()
+    value.payload.recipe.instructions = Array.from({ length: 400 }, () => crypto.randomUUID()).join(' ')
+    const frames = await encodeTransfer(value, validateShareEnvelope)
+    expect(frames.length).toBeGreaterThan(2)
+    expect(frames.every(frame => frame.length <= SHARE_LIMITS.symbol)).toBe(true)
+    const reader = assembler(), last = frames.at(-1)!
+    expect(await reader.accept(last)).toEqual({ status: 'partial', received: 1, total: frames.length })
+    expect(await reader.accept(last)).toEqual({ status: 'partial', received: 1, total: frames.length })
+    await expect(reader.accept(last.slice(0, -1) + (last.endsWith('A') ? 'B' : 'A'))).rejects.toThrow(/Конфликт/)
+    await expect(reader.accept(frames[0]!.replace(value.transferId, '22fb92b8-7aab-4b6c-8d21-8e01ce332afa'))).rejects.toThrow(/другой/)
+    for (const frame of frames.slice(1, -1).reverse()) expect((await reader.accept(frame)).status).toBe('partial')
+    expect(await reader.accept(frames[0]!)).toEqual({ status: 'complete', envelope: value })
+    const corrupt = assembler()
+    for (const frame of frames.slice(1)) await corrupt.accept(frame)
+    const first = frames[0]!, broken = first.slice(0, -1) + (first.endsWith('A') ? 'B' : 'A')
+    await expect(corrupt.accept(broken)).rejects.toThrow(/сумма/)
+  })
+  it('rejects malformed version, unsupported codec, malformed base64 and unknown schema fields', async () => {
+    const value = fixture()
+    expect(() => validateShareEnvelope({ ...value, profile: {} })).toThrow()
+    expect(() => validateShareEnvelope({ ...value, schemaVersion: 2 })).toThrow()
+    for (const frame of ['MF2:J:AAAA', 'MF1:X:AAAA', 'MF1:J:@@', 'MF1:J:Zh', 'MF1:J:AA==']) await expect(assembler().accept(frame)).rejects.toThrow()
+    if (value.kind !== 'recipe') throw Error()
+    value.payload.recipe.items[0]!.normalizedQty.milli = 76000
+    expect(() => validateShareEnvelope(value)).toThrow(/нормализованное/)
+  })
+  it('rejects compressed bomb by streamed decompressed size', async () => {
+    const bytes = new Uint8Array(SHARE_LIMITS.jsonBytes * 2)
+    const compressed = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
+    const body = btoa(String.fromCharCode(...compressed)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    await expect(assembler().accept('MF1:G:' + body)).rejects.toThrow(/большие/)
+  })
+  it('validates physical package amount, dates, excludes price and foreign IDs', () => {
+    const recipe = fixture()
+    const value: ShareEnvelopeV1 = { schemaVersion: 1, transferId: recipe.transferId, createdAt: recipe.createdAt, kind: 'product_stock', payload: { ingredients: recipe.payload.ingredients, products: recipe.payload.products, productRef: 'p1', lots: [{ units: 2, quantity: 300000, purchasedOn: '2026-12-28', expiresOn: '2027-01-01' }] } }
+    expect(validateShareEnvelope(value)).toEqual(value)
+    expect(() => validateShareEnvelope({ ...value, payload: { ...value.payload, lots: [{ ...value.payload.lots[0], price: 20 }] } })).toThrow()
+    value.payload.lots[0]!.quantity = 290000
+    expect(() => validateShareEnvelope(value)).toThrow(/фасовка/)
+  })
+})
