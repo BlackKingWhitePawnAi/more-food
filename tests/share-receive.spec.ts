@@ -1,6 +1,7 @@
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
 import { STARTER_DATA_BYTES,STARTER_DATA_SHA256 } from '../src/domain/recipe-templates'
+import { NORMALIZED_STARTER_BYTES,NORMALIZED_STARTER_SHA256 } from '../src/domain/recipe-templates/normalized'
 
 const base='http://127.0.0.1:4174/more-food/'
 async function warm(page:Page,context:BrowserContext,starter=false){
@@ -17,6 +18,8 @@ async function warm(page:Page,context:BrowserContext,starter=false){
   if(starter){
     expect(await page.evaluate(async()=>{const response=await fetch('data/unitools-recipes-v2.json'),bytes=await response.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');return {ok:response.ok,bytes:bytes.byteLength,hash}})).toEqual({ok:true,bytes:STARTER_DATA_BYTES,hash:STARTER_DATA_SHA256})
     await expect.poll(()=>page.evaluate(async()=>{for(const name of await caches.keys())if(await (await caches.open(name)).match(new URL('data/unitools-recipes-v2.json',location.href)))return true;return false})).toBe(true)
+    expect(await page.evaluate(async()=>{const response=await fetch('data/starter-normalized-v1.json'),bytes=await response.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');return {ok:response.ok,bytes:bytes.byteLength,hash}})).toEqual({ok:true,bytes:NORMALIZED_STARTER_BYTES,hash:NORMALIZED_STARTER_SHA256})
+    await expect.poll(()=>page.evaluate(async()=>{for(const name of await caches.keys())if(await (await caches.open(name)).match(new URL('data/starter-normalized-v1.json',location.href)))return true;return false})).toBe(true)
   }
   await context.setOffline(true)
   await page.reload();await expect(page.getByTestId('pwa-status')).toContainText('Без сети')
@@ -167,7 +170,7 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     await expect(shelf.getByRole('status')).toContainText('Найдено: 501 из 501',{timeout:30000})
     await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
     await shelf.getByRole('button',{name:'Открыть рецепт Спагетти карбонара'}).click()
-    await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Перенести в мои рецепты'}).click()
+    await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Проверить исходные меры'}).click()
     const review=page.getByRole('dialog',{name:'Проверка готового рецепта'})
     await chooseIngredient(review,'Ингредиент строки 1','Макароны сухие')
     for(let index=2;index<=7;index++){
