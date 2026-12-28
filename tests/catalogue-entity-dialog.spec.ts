@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
 
@@ -36,7 +37,7 @@ test('nested ingredient creation keeps product draft, selects committed ingredie
   expect(await ingredient.evaluate(el=>el.matches(':modal')&&el.scrollWidth<=el.clientWidth+1)).toBe(true)
   expect(await ingredient.evaluate(el=>Boolean(el.querySelector('form')?.parentElement?.closest('form')))).toBe(false)
   await ingredient.getByRole('textbox',{name:'Название',exact:true}).fill('Отменить ингредиент')
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape');await discardChangedDraft(page)
   await expect(ingredient).toHaveCount(0)
   await expect(product).toBeVisible()
   await expect(plus).toBeFocused()

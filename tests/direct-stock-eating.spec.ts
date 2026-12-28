@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
 
@@ -149,7 +150,7 @@ test('unbound recipe ingredient can create its own product then explicitly enter
   await expect(ingredientTrigger(dialog,'Ингредиент')).toHaveValue(ingredient)
   await expect(dialog.getByLabel('Название',{exact:true})).toHaveValue(ingredient)
   await dialog.getByLabel('Название',{exact:true}).fill('Отменённый товар')
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await snapshots(page)).toEqual(start)
   await expect(create).toBeFocused()
   await create.click()

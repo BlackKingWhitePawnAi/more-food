@@ -18,8 +18,9 @@ import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLangu
 import { LabelPhotoCapture } from './LabelPhotoCapture'
 import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
+import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
 import {
-  confirmDiscardLabel, groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
+  groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
   type Evidence, type ReviewControl, type ReviewGroup, type ReviewSelections, type ReviewValues,
 } from './labelReviewState'
 
@@ -50,6 +51,9 @@ interface Frame {
   parsed: string
   result?: RecognizedImage
   diagnostics?: FrameDiagnostics
+}
+function populatedFrame(frame:Frame):boolean {
+  return Boolean(frame.picture||frame.raw.trim()||frame.parsed.trim()||frame.result)
 }
 const initialFrames = (): Frame[] => [
   { id: 'front', label: 'Лицевая сторона', textLabel: 'Текст лицевой стороны', kind: 'front', raw: '', parsed: '' },
@@ -87,7 +91,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   existing?: { name: string; qty: string; unit: LabelUnit }
   requireNet?: boolean
 }) {
-  const notify = useNotify()
+  const notify = useNotify(),ask=useQuestion()
+  const closing=useRef(false),mounted=useRef(true)
   const scopeId = useId()
   const visible = useOperationVisibilityCheck()
   const [languages, setLanguages] = useState(readOcrLanguagePreference)
@@ -114,7 +119,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const selectedPhotos = frames.filter(frame => frame.picture)
   const rawDirty = frames.some(frame => frame.raw !== frame.parsed)
   const hasText = frames.some(frame => frame.raw.trim())
-  const hasUserEdits = rawEdited || photoChoice !== undefined ||
+  const hasUserEdits = rawEdited || photoChoice !== undefined || busy || cameraFrame!==undefined ||
+    frames.some(frame=>Boolean(frame.picture||frame.raw.trim()||frame.parsed.trim())) ||
     frames.some(frame => frame.picture && (frame.picture.transform.rotate || Object.values(frame.picture.transform.crop).some(Boolean))) ||
     Object.values(selections).some(selection => selection.manual.length || selection.optionId)
   const existingQty = Number(existing?.qty.replace(',', '.'))
@@ -132,9 +138,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   })
   useEffect(() => onDraftChange?.(hasUserEdits), [hasUserEdits, onDraftChange])
   useEffect(() => {
+    mounted.current=true
     const urls = pictureUrls.current
     const requests = photoRequests.current
     return () => {
+      mounted.current=false
       controller.current?.abort()
       for (const url of urls) URL.revokeObjectURL(url)
       urls.clear()
@@ -198,8 +206,16 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     const request = Symbol()
     photoRequests.current.set(id, request)
     try {
+      // Invalid files must not ask to discard a usable frame. Validate before
+      // opening the question, but do not revoke or change old data yet.
       await inspectLabelPhoto(file)
-      if (photoRequests.current.get(id) !== request) return
+      if (photoRequests.current.get(id) !== request || controller.current) return
+      const previous = currentFrames.current.find(frame => frame.id === id)
+      if (!previous) return
+      if (populatedFrame(previous)) {
+        if (!visible() || document.hidden || !await ask({title:'Заменить кадр?',message:'Прежнее фото и распознанные данные кадра будут заменены. Ручной текст и правки полей сохранятся.',confirmLabel:'Заменить кадр',cancelLabel:'Оставить прежний'})) return
+      }
+      if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
       pictureUrls.current.add(url)
       invalidateFrame(id, { file, url, transform:initialTransform() })
@@ -210,13 +226,25 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }
 
-  function removePhoto(id: string) {
+  function removePhotoUnchecked(id: string) {
     if (photoChoice === id) setPhotoChoice('none')
     invalidateFrame(id)
   }
 
-  function removeFrame(id: string) {
-    removePhoto(id)
+  async function removePhoto(id: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current)return
+    if(populatedFrame(previous)&&!await ask({title:'Убрать кадр?',message:'Фото и распознанные данные кадра будут удалены. Ручной текст и правки полей останутся.',confirmLabel:'Убрать кадр',cancelLabel:'Оставить фото'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
+    removePhotoUnchecked(id)
+  }
+
+  async function removeFrame(id: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current)return
+    if(populatedFrame(previous)&&!await ask({title:'Удалить слот фото?',message:'Фото, текст и распознанные данные этого слота будут удалены. Ручные правки полей останутся.',confirmLabel:'Удалить слот',cancelLabel:'Оставить слот'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
+    removePhotoUnchecked(id)
     storeFrames(currentFrames.current.filter(frame => frame.id !== id))
     if (cameraFrame === id) setCameraFrame(undefined)
   }
@@ -328,15 +356,20 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     setError('')
   }
 
-  function replaceRawWithRecognition(id: string, text: string) {
+  async function replaceRawWithRecognition(id: string, text: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current||previous.result?.text!==text)return
+    if(previous.rawManual&&previous.raw!==text&&!await ask({title:'Заменить ручной текст?',message:'Ручной текст этого кадра будет заменён результатом OCR. Правки полей останутся.',confirmLabel:'Заменить текст',cancelLabel:'Оставить ручной текст'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     const next = updateFrame(id, frame => ({ ...frame, raw:text, parsed:text, rawManual:false }))
     reparse(next)
   }
 
-  function cancel() {
-    if (!confirmDiscardLabel(hasUserEdits)) return
-    controller.current?.abort()
-    onCancel()
+  async function cancel() {
+    if(closing.current)return
+    closing.current=true
+    try {if(hasUserEdits&&!await ask(discardDraftQuestion))return;onCancel()}
+    finally{closing.current=false}
   }
 
   function showErrors(form: HTMLFormElement, errors: ReviewErrors) {
@@ -534,7 +567,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }
 
-  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
+  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe data-draft-ignore data-ocr-draft data-draft-dirty={hasUserEdits||undefined}>
     <Card className={styles.step}><div className={styles.stepTitle}><h3>Фото этикетки</h3></div>
       <p>Снимите или загрузите этикетку. Можно добавить несколько кадров. Фото и текст остаются на устройстве.</p>
       <div className={styles.pictures}>

@@ -1,3 +1,4 @@
+import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -34,7 +35,7 @@ test('nested product draft survives switching sections, resumes in order, then s
   await expect(nav.getByRole('button',{name:'Рацион',exact:true}).click({trial:true,timeout:600})).rejects.toThrow()
   await expect(child).toBeVisible()
   await expect(child.getByLabel('Название',{exact:true})).toHaveValue('Новый черновик')
-  await child.getByRole('button',{name:'Отмена',exact:true}).click()
+  await child.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Товар из черновика')
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(product).toHaveCount(0)
@@ -44,8 +45,8 @@ test('nested product draft survives switching sections, resumes in order, then s
   await product.getByRole('button',{name:'Свернуть',exact:true}).click()
   await fab.click()
   await panel.getByRole('button',{name:'Отменить',exact:true}).click()
-  await expect(panel.getByText(/Несохранённые изменения будут потеряны/)).toBeVisible()
-  await panel.getByRole('button',{name:'Отменить операцию',exact:true}).click()
+  await expect(fabDiscardQuestion(page).getByText(/Несохранённые изменения будут потеряны/)).toBeVisible()
+  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
   await expect(fab).toHaveCount(0)
   await expect(page.locator('dialog[open]')).toHaveCount(0)
 })
@@ -73,7 +74,7 @@ test('minimized draft blocks destructive backup restore but permits export and o
   await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
   await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
   await expect(form.getByLabel('Название',{exact:true})).toHaveValue('Незавершённая запись')
-  await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  await form.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(page.getByRole('button',{name:'Незавершённые операции: 1'})).toHaveCount(0)
 })
 

@@ -134,3 +134,31 @@ it('upgrades a version 1 database without deleting catalogue data', async () => 
     expect(await upgraded.recipeItems.count()).toBe(0)
   } finally { upgraded.close(); await Dexie.delete(name) }
 })
+
+describe('starter recipe source attribution',()=>{
+  const origin = {kind:'starter',sourceId:'unitools:spaghetti-carbonara',revision:'2f554073f7e730b18d707fe1164d18308f6ec16c',
+    sourceUrl:'https://theunitools.com/en/data',license:'CC BY-SA 4.0',attribution:'UniTools — theunitools.com',
+    originNutrition:{kcal:999,proteinG:99,fatG:null,carbsG:0,estimated:true}} as const
+  it('persists attribution, keeps it immutable through editing and supports explicit copy',async()=>{
+    const imported=await recipes.save({...draft,recipeOrigin:origin})
+    expect(imported.recipeOrigin).toEqual(origin)
+    expect((await recipes.get(draft.id))?.recipeOrigin).toEqual(origin)
+    const nutrition=calculateNutrition(imported)
+    expect(nutrition.ok&&nutrition.value.perServing.kcal).toMatchObject({known:200,status:'partial'})
+    const edited=await recipes.save({...draft,title:'Адаптированный гарнир'})
+    expect(edited.recipeOrigin).toEqual(origin)
+    await expect(recipes.save({...draft,recipeOrigin:{...origin,sourceId:'unitools:different'}})).rejects.toThrow(/источник/)
+    expect(await recipes.get(draft.id)).toEqual(edited)
+    const copied=await recipes.save({...draft,id:'copy',recipeOrigin:edited.recipeOrigin,items:draft.items.map(row=>({...row,id:'copy-'+row.id}))})
+    expect(copied.recipeOrigin).toEqual(origin)
+    expect(copied.id).not.toBe(edited.id)
+    expect(await recipes.list()).toHaveLength(2)
+  })
+  it('does not attach invented origin to an existing manual recipe or accept malformed origin',async()=>{
+    const manual=await recipes.save(draft)
+    await expect(recipes.save({...draft,recipeOrigin:origin})).rejects.toThrow(/источник/)
+    expect(await recipes.get(draft.id)).toEqual(manual)
+    await expect(recipes.save({...draft,id:'bad',recipeOrigin:{...origin,originNutrition:{...origin.originNutrition,kcal:NaN}}})).rejects.toThrow(/источник/)
+    expect(await recipes.list()).toHaveLength(1)
+  })
+})

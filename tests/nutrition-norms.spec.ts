@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Locator,type Page} from '@playwright/test'
 import type {PlanningSettingsRecord} from '../src/infrastructure/planning/types'
 
@@ -99,7 +100,7 @@ test('settings-only calculator previews, cancels, applies exact targets, preserv
   await expect(dialog.getByRole('link',{name:/Mifflin/})).toHaveAttribute('href','https://pubmed.ncbi.nlm.nih.gov/2305711/')
   await expect(dialog.getByRole('link',{name:/National Academies/})).toHaveAttribute('href','https://www.nationalacademies.org/read/10872/chapter/13')
   expect(await records(page)).toEqual(previous)
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0);await expect(first.trigger).toBeFocused();await expect(settings).toBeVisible()
   expect(await records(page)).toEqual(previous)
   await openCalculator(page,norms)
@@ -154,7 +155,7 @@ test('settings-only calculator previews, cancels, applies exact targets, preserv
   await dialog.getByLabel('Применимость расчёта').selectOption('no')
   await expect(dialog.getByText(/Расчёт не применяется при беременности/)).toBeVisible()
   await expect(dialog.getByTestId('nutrition-norm-grid')).toHaveCount(0)
-  await dialog.getByRole('button',{name:'Закрыть расчёт нормы'}).click()
+  await dialog.getByRole('button',{name:'Закрыть расчёт нормы'}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0)
   expect(await records(page)).toEqual(calculated)
   await manual(page,reopened.norms,['2100','120','75','220'])

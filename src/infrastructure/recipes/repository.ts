@@ -1,4 +1,4 @@
-import type { RecipeDraft, ResolvedRecipeItem } from '../../domain/recipes'
+import { isRecipeOrigin,sameRecipeOrigin,type RecipeDraft,type ResolvedRecipeItem } from '../../domain/recipes'
 import { catalogue, type MoreFoodDatabase } from '../catalogue/repository'
 import { resolveCatalogueRecipe, type RecipeSaveOptions } from './resolve'
 import type { RecipeItemRecord, RecipeRecord, StoredRecipe } from './types'
@@ -53,12 +53,18 @@ export class RecipeRepository {
       return await this.db.transaction(
         'rw', [this.db.recipes, this.db.recipeItems, this.db.ingredients, this.db.products], async () => {
           const existing = await this.db.recipes.get(draft.id)
+          // Imported attribution is immutable. An ordinary edit may omit it,
+          // but cannot detach or substitute the licensed source.
+          if(draft.recipeOrigin!==undefined&&(!isRecipeOrigin(draft.recipeOrigin)
+            ||(existing&&(!existing.recipeOrigin||!isRecipeOrigin(existing.recipeOrigin)||!sameRecipeOrigin(existing.recipeOrigin,draft.recipeOrigin)))))
+            throw new RecipeError('Нельзя изменять исходный источник рецепта.')
+          const sourceDraft=existing?.recipeOrigin?{...draft,recipeOrigin:existing.recipeOrigin}:draft
           const oldRows = await this.db.recipeItems.where('recipeId').equals(draft.id).toArray()
           const ingredientIds = [...new Set(draft.items.map(item => item.ingredientId))]
           const productIds = [...new Set(draft.items.flatMap(item => item.productId ? [item.productId] : []))]
           const ingredients = (await this.db.ingredients.bulkGet(ingredientIds)).filter(item => item !== undefined)
           const products = (await this.db.products.bulkGet(productIds)).filter(item => item !== undefined)
-          const resolved = resolveCatalogueRecipe(draft, ingredients, products, oldRows.map(itemFromRecord), options)
+          const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.map(itemFromRecord), options)
           if (!resolved.ok) throw new RecipeError(resolved.error.message)
           const { items, ...base } = resolved.value
           const timestamp = this.clock()

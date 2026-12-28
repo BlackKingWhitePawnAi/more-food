@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanCamera, scanProductBarcode } from './barcode-camera-helper'
 import {expect,test,type Page,type Route} from '@playwright/test'
 import {readFileSync} from 'node:fs'
@@ -198,7 +199,7 @@ test('closing an unsaved image preview revokes its object URL and writes nothing
   await expect(preview).toHaveAttribute('src',/^blob:/)
   const url=await preview.getAttribute('src')
   await photo.getByRole('button',{name:'Использовать фото OFF',exact:true}).click()
-  await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  await form.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(form).toHaveCount(0)
   expect(await data(page)).toEqual(before)
   expect(await page.evaluate(value=>(window as Window&{testRevokedPhotoUrls?:string[]}).testRevokedPhotoUrls?.includes(value!),url)).toBe(true)

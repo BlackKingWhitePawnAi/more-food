@@ -107,10 +107,10 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(optionalCache);
     const modelBase=absolute('ocr/lang/');
-    // Only an exact allowlisted OCR model may ask for a fresh download
-    // after its independent raw-hash verifier rejected cached bytes.
-    const reloadModel=request.cache==='reload'&&url.href.startsWith(modelBase)&&
-      /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length));
+    // Only an exact allowlisted OCR model or the starter dataset may ask
+    // for fresh bytes after its independent hash verifier rejects cache.
+    const reloadModel=request.cache==='reload'&&((url.href.startsWith(modelBase)&&
+      /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length)))||url.href===absolute('data/unitools-recipes-v2.json'));
     if(!reloadModel){
       const stored = await cache.match(request);
       if (stored) return stored;

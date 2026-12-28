@@ -9,13 +9,20 @@ import { SearchSelect, type SearchOption } from '../../ui/SearchSelect'
 import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionResult, type NutritionTotals } from '../../domain/nutrition'
 import { normalizeQuantity, type InputUnit, type Quantity } from '../../domain/quantities'
-import { RECIPE_CATEGORIES, recipeCategoryLabels, type RecipeCategory, type RecipeDraft, type RecipeItemDraft, type ResolvedRecipeItem } from '../../domain/recipes'
+import { RECIPE_CATEGORIES, recipeCategoryLabels, type RecipeCategory, type RecipeOrigin, type RecipeDraft, type RecipeItemDraft, type ResolvedRecipeItem } from '../../domain/recipes'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import { recipes, type RecipeRepository } from '../../infrastructure/recipes/repository'
 import { isPackageUnit, previewCatalogueItem, resolveCatalogueRecipe } from '../../infrastructure/recipes/resolve'
 import type { StoredRecipe } from '../../infrastructure/recipes/types'
 import styles from './Recipes.module.css'
 import { RecipeImport } from './RecipeImport'
+import {StarterRecipeLibrary} from './StarterRecipeLibrary'
+import {starterRecipeOrigin,STARTER_LICENSE_FILE,type StarterRecipeTemplate} from '../../domain/recipe-templates'
+import {starterTemplateImportDraft} from '../../infrastructure/recipe-templates/importDraft'
+import { AiRecipeImport } from './AiRecipeImport'
+import { aiRecipeImportDraft } from '../../infrastructure/import/aiRecipe'
+import type { ImportedRecipeDraft } from '../../infrastructure/import'
+import { matchesSmartRecipe,type SmartRecipeFilter } from '../../domain/recipes/smartFilters'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import { IngredientFormDialog, ProductFormDialog } from '../catalogue/CatalogueScreen'
 import type { OffDraft } from '../../infrastructure/scanner/off'
@@ -226,6 +233,15 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   </fieldset>
 }
 
+function RecipeOriginCredit({origin}:{origin:RecipeOrigin}){
+  const reference=origin.originNutrition
+  return <aside className={styles.originCredit} aria-label="Источник рецепта">
+    <strong>Источник рецепта</strong>
+    <span>{origin.attribution} · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">{origin.license}</a> · <a href={origin.sourceUrl} target="_blank" rel="noopener noreferrer">Оригинал</a></span>
+    <small>Адаптированная копия: состав и количества проверены или изменены пользователем.</small>
+    <small>Справочное КБЖУ источника на исходную порцию (оценка): {NUTRIENT_KEYS.map(key=>nutrientLabels[key]+': '+(reference[key]===null?'—':numberFormat.format(reference[key]))).join(' · ')}. Не используется вместо расчёта по ингредиентам.</small>
+  </aside>
+}
 interface RecipeFormProps {
   initial?: StoredRecipe
   imported?: RecipeDraft
@@ -252,9 +268,11 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
   const saving = useRef(false)
   const notify = useNotify()
   const savedRows = initial?.items ?? []
+  const recipeOrigin=initial?.recipeOrigin??imported?.recipeOrigin
   const draft: RecipeDraft = {
     id, title, servings: positiveNumber(servings), items: rows,
     ...(category ? {category} : {}),
+    ...(recipeOrigin ? {recipeOrigin} : {}),
     ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
     ...(cookedYield.trim() ? { cookedYieldG: positiveNumber(cookedYield) } : {}),
   }
@@ -324,6 +342,7 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
       <button type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0} aria-describedby={submitted&&rows.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>Добавить ингредиент</button>
       {submitted&&rows.length===0&&<small id="recipe-add-error" className="mf-field-error">Добавьте хотя бы один ингредиент.</small>}
       <label>Приготовление (необязательно)<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+      {recipeOrigin&&<RecipeOriginCredit origin={recipeOrigin}/>}
       <div aria-live="polite">
         {nutrition?.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.hint}>КБЖУ появятся после заполнения допустимых количеств и числа порций.</p>}
       </div>
@@ -335,27 +354,28 @@ function RecipeForm({ initial, imported, ingredients, products, repository, cata
 
 /** A recipe creation/edit flow shared by catalogue navigation and any
  * entity picker (e.g. calendar). No recipe is persisted until explicit Save. */
-export function RecipeFormDialog({initial,imported,startWithImport=false,returnFocusRef,fallbackFocusRef,
+export function RecipeFormDialog({initial,imported,startWithImport=false,initialImport,initialCategory,initialOrigin,returnFocusRef,fallbackFocusRef,
   onCancel,onSaved,repository=recipes,catalogueRepository=catalogue}:{
-  initial?:StoredRecipe;imported?:RecipeDraft;startWithImport?:boolean;
+  initial?:StoredRecipe;imported?:RecipeDraft;startWithImport?:boolean;initialImport?:ImportedRecipeDraft;initialCategory?:RecipeCategory;initialOrigin?:RecipeOrigin;
   returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null};
   onCancel:()=>void;onSaved:(recipe:StoredRecipe)=>void;repository?:RecipeRepository;catalogueRepository?:CatalogueRepository
 }){
-  const [importOpen,setImportOpen]=useState(startWithImport)
+  const [importOpen,setImportOpen]=useState(startWithImport||Boolean(initialImport))
   const [transferred,setTransferred]=useState<RecipeDraft|undefined>(imported)
   const ingredients=useLiveQuery(()=>catalogueRepository.ingredients(),[catalogueRepository])
   const products=useLiveQuery(()=>catalogueRepository.products(),[catalogueRepository])
   const notify=useNotify()
-  const title=importOpen?'Импорт рецепта из текста':initial?'Редактировать рецепт':'Новый рецепт'
+  const title=importOpen?(initialOrigin?'Проверка готового рецепта':initialImport?'Проверка рецепта':'Импорт рецепта из текста'):initial?'Редактировать рецепт':'Новый рецепт'
   return <EntityDialogShell title={title} onCancel={onCancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
-    closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={startWithImport&&!importOpen?'header h2':undefined}>
+    dirtyOnClose={initialImport||transferred?true:undefined} closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={(startWithImport||initialImport)&&!importOpen?'header h2':undefined}>
     {close=>!ingredients||!products?<p role="status">Загрузка каталога…</p>:importOpen?
-      <RecipeImport hideTitle ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
+      <RecipeImport hideTitle initialDraft={initialImport} initialSource={initialOrigin?'starter':undefined} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
         onCancel={close} onAccept={recipe=>{
           // Imported line IDs are local to parsing. The explicit recipe draft
           // receives new globally unique row IDs; no implicit recipe save.
           setTransferred({id:recipe.id,title:recipe.title,servings:recipe.servings,instructions:recipe.instructions,
-            ...(recipe.category?{category:recipe.category}:{}),
+            ...((recipe.category??initialCategory)?{category:recipe.category??initialCategory}:{}),
+            ...(initialOrigin?{recipeOrigin:initialOrigin}:{}),
             items:recipe.items.map(item=>({...itemDraft(item),id:crypto.randomUUID()}))})
           setImportOpen(false)
         }}/>:
@@ -416,6 +436,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted, bl
       })}
     </ul>
     {recipe.instructions && <details><summary>Приготовление</summary><p className={styles.instructions}>{recipe.instructions}</p></details>}
+    {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
@@ -427,7 +448,7 @@ function RecipeCard({ recipe, ingredients, products, edit, remove, onDeleted, bl
   </article>
 }
 
-type FormState = { kind: 'new'; selectAfter?:boolean } | { kind: 'import' } | { kind: 'edit'; initial: StoredRecipe } | null
+type FormState = { kind: 'new'; selectAfter?:boolean } | { kind: 'import' } | { kind:'ai' } | {kind:'starter';template:StarterRecipeTemplate} | { kind: 'edit'; initial: StoredRecipe } | null
 
 export function Recipes({ repository = recipes, catalogueRepository = catalogue }: {
   repository?: RecipeRepository
@@ -436,6 +457,9 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   const [form, setForm] = useState<FormState>(null)
   const [notice, setNotice] = useState('')
   const [selectedId,setSelectedId]=useState('')
+  const [categories,setCategories]=useState<RecipeCategory[]>([])
+  const [smartFilters,setSmartFilters]=useState<SmartRecipeFilter[]>([])
+  const [libraryTab,setLibraryTab]=useState<'mine'|'starter'>()
   const heading=useRef<HTMLHeadingElement>(null)
   const formTrigger=useRef<HTMLButtonElement|null>(null)
   const [awaitingSelection,setAwaitingSelection]=useState<string>()
@@ -453,10 +477,15 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   // If a selected recipe is deleted or disappears on a restore, show all.
   if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId))setSelectedId('')
   if(awaitingSelection&&saved?.some(recipe=>recipe.id===awaitingSelection)){setSelectedId(awaitingSelection);setAwaitingSelection(undefined)}
+  const activeTab=libraryTab??(saved?.length?'mine':'starter')
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
-  const visible=(saved??[]).filter(recipe=>!activeId||recipe.id===activeId)
+  const visible=(saved??[]).filter(recipe=>{
+    if(activeId&&recipe.id!==activeId)return false
+    const result=calculateNutrition(recipe)
+    return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},categories,smartFilters)
+  })
   const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
-  function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement){
+  function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement|null){
     if(form){notify('Продолжите или отмените открытый черновик рецепта в списке операций.','info');return}
     formTrigger.current=trigger;setNotice('');setForm(next)
   }
@@ -470,6 +499,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2></div>
       <div className={styles.toolbarActions}>
+        <Button className={styles.aiAction} icon="sparkles" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'ai'},event.currentTarget)}>Импорт с ИИ</Button>
         <Button variant="secondary" icon="upload" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'import'},event.currentTarget)}>Импорт из текста</Button>
         <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
       </div>
@@ -477,24 +507,35 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
-    {saved&&<div className={styles.searchBar}>
+    {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
+    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)}/>}
+    {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
       <Badge>Найдено: {visible.length}</Badge>
     </div>}
-    {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:saved.length?
+    {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.actions}>
+      {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}
+      {([['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']] as const).map(([key,label])=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{label}</Chip>)}
+      {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>Сбросить ({categories.length+smartFilters.length})</Button>}
+      </div><p className={styles.hint}>Категории — любая выбранная; остальные условия — все. КБЖУ на порцию, только полные данные (включая отмеченные оценки). Без мяса и время — только при известной маркировке; у своих рецептов без таких данных совпадений нет.</p></section>}
+    {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:activeTab==='starter'?null:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
           blocked={Boolean(form)} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)}
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
-      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>):
+      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
-    {form&&<RecipeFormDialog key={form.kind==='edit'?form.initial.id:form.kind}
-      initial={form.kind==='edit'?form.initial:undefined} startWithImport={form.kind==='import'} returnFocusRef={formTrigger} fallbackFocusRef={heading}
+    {form?.kind==='ai'&&ingredients&&products&&<AiRecipeImport returnFocusRef={formTrigger} onCancel={()=>setForm(null)} renderReview={(recipe,complete,cancel,trigger)=>
+      <RecipeFormDialog initialImport={aiRecipeImportDraft(recipe,{ingredients,products})} initialCategory={recipe.category??undefined} returnFocusRef={{current:trigger}}
+        repository={repository} catalogueRepository={catalogueRepository} onCancel={cancel} onSaved={savedRecipe=>{setLibraryTab('mine');setSelectedId('');setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');complete()}}/>}/>}
+    {form&&form.kind!=='ai'&&<RecipeFormDialog key={form.kind==='edit'?form.initial.id:form.kind}
+      initial={form.kind==='edit'?form.initial:undefined} startWithImport={form.kind==='import'} initialImport={form.kind==='starter'&&ingredients?starterTemplateImportDraft(form.template,ingredients):undefined} initialOrigin={form.kind==='starter'?starterRecipeOrigin(form.template):undefined} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       repository={repository} catalogueRepository={catalogueRepository}
       onCancel={()=>setForm(null)} onSaved={recipe=>{
+        setLibraryTab('mine')
         if(form.kind==='new'&&form.selectAfter){setAwaitingSelection(recipe.id)}
-        else setSelectedId('')
+        else {setSelectedId('');if(form.kind==='starter'){setCategories([]);setSmartFilters([])}}
         setForm(null);setNotice('Рецепт «'+recipe.title+'» сохранён.')
       }}/>}
   </section>

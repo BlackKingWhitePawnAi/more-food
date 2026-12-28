@@ -202,7 +202,7 @@ export function SearchSelect({
   }}>
     <label id={labelId} htmlFor={triggerId} className={styles.label}>{label}{required&&!disabled&&<RequiredMark/>}</label>
     <div className={styles.field} data-create={Boolean(onCreate)||undefined}>
-      <input ref={input} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
+      <input ref={input} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
         aria-activedescendant={expanded?activeId:undefined} aria-required={required||undefined} aria-invalid={error?true:undefined}
         aria-describedby={[required&&!disabled?requiredId:undefined,error?errorId:undefined].filter(Boolean).join(' ')||undefined}
