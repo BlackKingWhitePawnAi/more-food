@@ -22,7 +22,7 @@ import { NotifyProvider, useNotify } from '../ui/notify'
 import {QuestionProvider} from '../ui/QuestionDialog'
 import {Onboarding,pageTourSteps} from '../features/onboarding/Onboarding'
 import {claimPageTour,freshTourEligible,initializePageTour,restartPageTour,skipAllPageTours,type TourPage} from '../features/onboarding/eligibility'
-import {NotificationCenter,NotificationSettingsPanel} from '../features/notifications/Notifications'
+import {NotificationCenter,NotificationPermissionCue,NotificationSettingsPanel} from '../features/notifications/Notifications'
 import {useLocalNotifications} from './useLocalNotifications'
 import {validNotificationRoute,type NotificationRoute} from '../domain/notifications'
 import {notifications} from '../infrastructure/notifications/repository'
@@ -261,6 +261,7 @@ function AppShell() {
         </div>
         {tour?.page===tourPage&&!scannerSection&&!pwa.updating&&!unfinished&&!backupBusy&&
           <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>setTour(null)} onSkipAll={skipAllTours}/>}
+        {database.ready&&<NotificationPermissionCue blocked={Boolean(tour)||Boolean(scannerSection)||pwa.updating||unfinished||backupBusy}/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{

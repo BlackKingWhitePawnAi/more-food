@@ -28,3 +28,12 @@
 /* At increased text sizes preserve the time control and its outlined label
    rather than squeezing or clipping either column. */
 @container (max-width:12rem){.rule{grid-template-columns:minmax(0,1fr);gap:8px}.timeField{max-width:100%}}
+
+.permissionCue{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-1);min-width:0;background:var(--primary-container);color:var(--on-primary-container);border-color:transparent;padding:var(--space-2)}
+.permissionCopy{display:flex;gap:var(--space-2);align-items:center;flex:1 1 16rem;min-width:0}
+.permissionCopy>div{min-width:0;overflow-wrap:anywhere}
+.permissionIcon{display:grid;place-items:center;flex:0 0 44px;height:44px;background:var(--surface);color:var(--primary);border-radius:var(--radius-control)}
+.permissionCopy h2{font-size:1rem;line-height:1.25;margin:0}
+.permissionCopy p{font-size:.875rem;line-height:1.4;margin:4px 0 0}
+.permissionActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-width:0;margin-inline-start:auto}
+.permissionActions>button{max-width:100%;min-height:48px;white-space:normal;overflow-wrap:anywhere}

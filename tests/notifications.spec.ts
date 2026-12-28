@@ -101,6 +101,96 @@ test('reminder settings keep each checkbox and time in a dense row, with outline
  await expect(restored.getByLabel('Время: покупки',{exact:true})).toHaveValue('08:30')
 })
 
+type PermissionTestState={requests:number;activated:boolean}
+async function mockPermission(page:Page,result:NotificationPermission,initial:NotificationPermission='default',blockedStorage=false,unsupported=false){
+ await page.addInitScript(({result,initial,blockedStorage,unsupported})=>{
+  const key='more-food:notification-permission:v1'
+  const state:PermissionTestState={requests:0,activated:false}
+  Object.defineProperty(window,'testPermissionState',{value:state})
+  Object.defineProperty(Notification,'permission',{configurable:true,get:()=>localStorage.getItem('mock-notification-permission')??initial})
+  Object.defineProperty(Notification,'requestPermission',{configurable:true,value:unsupported?undefined:async()=>{
+   state.requests++
+   state.activated=navigator.userActivation.isActive
+   localStorage.setItem('mock-notification-permission',result)
+   return result
+  }})
+  if(blockedStorage){
+   const original=Storage.prototype.setItem
+   Storage.prototype.setItem=function(name,value){if(name===key)throw new DOMException('Blocked','QuotaExceededError');return original.call(this,name,value)}
+  }
+ },{result,initial,blockedStorage,unsupported})
+}
+function permissionState(page:Page){return page.evaluate(()=> (window as unknown as {testPermissionState:PermissionTestState}).testPermissionState)}
+function permissionCue(page:Page){return page.getByRole('region',{name:'Разрешение уведомлений'})}
+async function finishFirstTour(page:Page){
+ await page.goto('./')
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await expect(page.getByRole('button',{name:'Пропустить все обзоры'})).toBeVisible()
+ await expect(permissionCue(page)).toHaveCount(0)
+ await page.getByRole('button',{name:'Пропустить все обзоры'}).click()
+}
+for(const choice of ['granted','denied','default','later'] as const)test('first launch notification cue: '+choice,async({page})=>{
+ await mockPermission(page,choice==='later'?'granted':choice)
+ await page.setViewportSize({width:320,height:760})
+ await finishFirstTour(page)
+ const cue=permissionCue(page)
+ await expect(cue).toBeVisible()
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ expect(await cue.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ expect(await cue.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await cue.getByRole('button',{name:choice==='later'?'Позже':'Разрешить',exact:true}).click()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:choice==='later'?0:1,activated:choice!=='later'})
+ const panel=await settings(page)
+ await expect(panel.getByText(choice==='granted'?'Системные включены':'Только в приложении',{exact:true})).toBeVisible()
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ expect(await page.evaluate(()=>localStorage.getItem('more-food:notification-permission:v1'))).toBe('seen')
+ const restored=await settings(page)
+ await expect(restored.getByText(choice==='granted'?'Системные включены':'Только в приложении',{exact:true})).toBeVisible()
+})
+for(const existing of ['granted','denied','blocked-storage','unsupported'] as const)test('first launch omits notification cue: '+existing,async({page})=>{
+ await mockPermission(page,'granted',existing==='blocked-storage'||existing==='unsupported'?'default':existing,existing==='blocked-storage',existing==='unsupported')
+ await finishFirstTour(page)
+ // Wait for the claim effect's two animation frames before asserting absence.
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
+ await expect(permissionCue(page)).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
+ await expect(permissionCue(page)).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+})
+
+test('disabled reminders omit automatic permission cue; manual settings remain available',async({page})=>{
+ await mockPermission(page,'granted')
+ await finishFirstTour(page)
+ const cue=permissionCue(page)
+ await cue.getByRole('button',{name:'Позже',exact:true}).click()
+ const panel=await settings(page)
+ await panel.getByRole('checkbox',{name:'Напоминания',exact:true}).uncheck()
+ await panel.getByRole('button',{name:'Сохранить напоминания'}).click()
+ await expect(page.getByText('Настройки уведомлений сохранены.',{exact:true}).first()).toBeVisible()
+ // Simulate an upgrade that has never shown this version's invitation.
+ await page.evaluate(()=>localStorage.removeItem('more-food:notification-permission:v1'))
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ const restored=await settings(page)
+ await expect(restored.getByRole('checkbox',{name:'Напоминания',exact:true})).not.toBeChecked()
+ await page.getByRole('button',{name:'Закрыть настройки',exact:true}).click()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ const manual=await settings(page)
+ await manual.getByRole('button',{name:'Разрешить системные уведомления',exact:true}).click()
+ await expect(manual.getByText('Системные включены',{exact:true})).toBeVisible()
+ await expect(manual.getByRole('checkbox',{name:'Напоминания',exact:true})).not.toBeChecked()
+ expect(await permissionState(page)).toEqual({requests:1,activated:true})
+})
+
 test('explicit system opt-in calls permission once; denied leaves history; ordered settings validation',async({page})=>{
  await page.addInitScript(()=>{
   const state={requests:0};Object.defineProperty(window,'testNotificationPermission',{value:state})

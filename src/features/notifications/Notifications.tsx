@@ -1,4 +1,4 @@
-import {useRef,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {notifications} from '../../infrastructure/notifications/repository'
 import {requestSystemPermission,systemPermission} from '../../infrastructure/notifications/system'
@@ -56,8 +56,64 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  </>
 }
 
+// A versioned marker is written before presenting the automatic cue. If
+// storage is unavailable, fail closed rather than showing it on every launch.
+const permissionCueKey='more-food:notification-permission:v1'
+function markPermissionCue():boolean{
+ try{
+  if(window.localStorage.getItem(permissionCueKey)!==null)return false
+  window.localStorage.setItem(permissionCueKey,'seen')
+  return true
+ }catch{return false}
+}
+
+/** Inline first-launch invitation, never an unsolicited native prompt. The
+ * platform needs an explicit user activation to request its permission. */
+export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
+ const settings=useLiveQuery(()=>notifications.settings(),[])
+ const [offered,setOffered]=useState(false)
+ const checked=useRef(false),requesting=useRef(false)
+ const notify=useNotify()
+ useEffect(()=>{
+  if(!settings||blocked||checked.current)return
+  // Allow the initial page tour to settle before claiming and displaying.
+  let second=0
+  const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
+   if(checked.current)return
+   checked.current=true
+   if(settings.enabled&&!settings.systemEnabled&&systemPermission()==='default'&&typeof Notification.requestPermission==='function'&&markPermissionCue())setOffered(true)
+  })})
+  return()=>{cancelAnimationFrame(frame);cancelAnimationFrame(second)}
+ },[settings,blocked])
+ async function enable(){
+  if(requesting.current)return
+  requesting.current=true
+  // No await before requestSystemPermission: keep the user's activation.
+  const request=requestSystemPermission()
+  setOffered(false)
+  try{
+   const result=await request
+   if(result==='granted'){
+    const current=await notifications.settings()
+    await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:true}))
+    notify('Системные уведомления включены.')
+   }else notify('Системные уведомления недоступны. История остаётся в приложении.','info')
+  }catch{notify('Не удалось изменить системные уведомления.','error')}
+  finally{requesting.current=false}
+ }
+ if(!offered||blocked||!settings?.enabled||settings.systemEnabled||systemPermission()!=='default')return null
+ return <Card variant="outlined" className={styles.permissionCue} aria-label="Разрешение уведомлений">
+  <div className={styles.permissionCopy}>
+   <span className={styles.permissionIcon}><Icon name="bell" size={24}/></span>
+   <div><h2>Включить уведомления?</h2><p>Напоминания о покупках, сроках годности и целях питания.</p></div>
+  </div>
+  <div className={styles.permissionActions}><Button variant="text" onClick={()=>setOffered(false)}>Позже</Button><Button onClick={()=>void enable()}>Разрешить</Button></div>
+ </Card>
+}
+
 function SettingsEditor({settings}:{settings:NotificationSettings}){
- const [draft,setDraft]=useState(settings),[busy,setBusy]=useState(false),[permission,setPermission]=useState(systemPermission)
+ const [draft,setDraft]=useState(settings),[busy,setBusy]=useState(false)
+ const permission=systemPermission()
  const notify=useNotify()
  async function save(){
   if(busy)return;setBusy(true)
@@ -72,8 +128,8 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   if(busy)return;setBusy(true)
   try{
    // Permission prompt directly inside the explicit user click.
+   if(!settings.systemEnabled)markPermissionCue()
    const result=settings.systemEnabled?'disabled':await requestSystemPermission()
-   setPermission(systemPermission())
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:result==='granted'}))
    if(result!=='granted'&&result!=='disabled')notify('Системные уведомления недоступны. История остаётся в приложении.','info')
