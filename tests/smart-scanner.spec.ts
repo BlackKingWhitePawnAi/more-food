@@ -81,14 +81,17 @@ test('header scans product from video, buying affects stock and eating affects o
 })
 
 test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{
+  test.setTimeout(90000)
   await seed(page)
   const before=await counts(page)
   await presentBarcode(page,'fiscal-qr.svg')
   await page.getByRole('button',{name:'Открыть сканер'}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
-  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов')
+  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
   await context.setOffline(true)
+  await expect(page.getByTestId('pwa-status')).toContainText('Без сети',{timeout:30000})
   await scanner.getByRole('button',{name:'Сканировать ещё'}).click()
   await scanner.getByRole('button',{name:'Добавить позиции чека'}).click()
   const receipt=page.getByRole('dialog',{name:'Импорт чека'})

@@ -1,5 +1,6 @@
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
+import {STARTER_DATA_BYTES} from '../src/domain/recipe-templates'
 
 const base='http://127.0.0.1:4174/more-food/'
 async function warm(page:Page,context:BrowserContext,starter=false){
@@ -13,7 +14,10 @@ async function warm(page:Page,context:BrowserContext,starter=false){
     return Promise.all(assets.map(async path=>({path,ok:(await fetch(path)).ok})))
   })
   expect(verified).toHaveLength(2);expect(verified.every(value=>value.ok)).toBe(true)
-  if(starter)expect(await page.evaluate(async()=>(await fetch('data/unitools-recipes-v2.json')).ok)).toBe(true)
+  if(starter){
+    expect(await page.evaluate(async()=>{const response=await fetch('data/unitools-recipes-v2.json');return {ok:response.ok,bytes:(await response.arrayBuffer()).byteLength}})).toEqual({ok:true,bytes:STARTER_DATA_BYTES})
+    await expect.poll(()=>page.evaluate(async()=>{for(const name of await caches.keys())if(await (await caches.open(name)).match(new URL('data/unitools-recipes-v2.json',location.href)))return true;return false})).toBe(true)
+  }
   await context.setOffline(true)
   await page.reload();await expect(page.getByTestId('pwa-status')).toContainText('Без сети')
 }
@@ -160,7 +164,7 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     await warm(page,context,true);await warm(b,recipient)
     await go(page,'Рецепты')
     const shelf=page.getByRole('region',{name:'Готовые рецепты UniTools'})
-    await expect(shelf.getByRole('status')).toContainText('Найдено: 501 из 501')
+    await expect(shelf.getByRole('status')).toContainText('Найдено: 501 из 501',{timeout:30000})
     await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
     await shelf.getByRole('button',{name:'Открыть рецепт Спагетти карбонара'}).click()
     await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Перенести в мои рецепты'}).click()
