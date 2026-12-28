@@ -85,8 +85,11 @@ test('analytics empty state, inclusive valid custom range, invalid range keeps p
 })
 
 test('frozen analytics distinguishes partial, unknown, zero and empty; actual date, previous comparison and macro detail',async({page,context,isMobile},info)=>{
+  test.setTimeout(90000)
   if(isMobile)await page.setViewportSize({width:390,height:844})
-  await open(page);await seed(page,fixture)
+  await open(page)
+  await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
+  await seed(page,fixture)
   // Raw IndexedDB fixtures bypass Dexie's live query invalidation. A cold
   // document reads the committed synthetic history (real writes tested below).
   await page.reload()
@@ -104,6 +107,7 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await expect(summary).toContainText('Раньше: 100 ккал · полных дней: 1')
   await expect(summary).toContainText('Разница: +20 ккал (+20%)')
   const daily=view.getByRole('region',{name:'Калории по дням',exact:true})
+  await expect(daily.locator('[data-local-chart] svg')).toBeVisible()
   await daily.getByText('Данные: Калории по дням',{exact:true}).click()
   const table=daily.getByRole('table')
   await expect(table.getByRole('row',{name:/02\.03/})).toContainText('240')
@@ -132,6 +136,8 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
 
   const metric=view.getByRole('group',{name:'Линии КБЖУ'})
   await expect(metric.getByRole('checkbox')).toHaveCount(4)
+  const unified=view.getByRole('region',{name:'КБЖУ по дням',exact:true})
+  await expect(unified.locator('[data-local-chart] svg')).toBeVisible()
   await metric.getByRole('checkbox',{name:'Жиры, г'}).uncheck()
   await expect(metric.getByRole('checkbox',{name:'Жиры, г'})).not.toBeChecked()
   await view.getByRole('button',{name:'Среднее 7 дней',exact:true}).click()
@@ -161,6 +167,7 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
     await page.reload()
     await go(page,'Графики')
     await expect(root(page).getByRole('region',{name:'Итоги КБЖУ'}).getByRole('region',{name:'Энергия',exact:true})).toContainText('240 ккал + ?')
+    await expect(root(page).getByRole('region',{name:'КБЖУ по дням',exact:true}).locator('[data-local-chart] svg')).toBeVisible()
     expect(await data(page)).toEqual(before)
   }finally{await context.setOffline(false)}
 })
@@ -200,4 +207,26 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('0')
   await expect(energy.getByText('Нет записей',{exact:true})).toBeVisible()
   await expect(energy).toContainText('≈')
+})
+
+test('popular products follow confirmed product IDs by catalogue category without writes',async({page})=>{
+  await open(page)
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{
+      const db=req.result,tx=db.transaction(['ingredients','products'],'readwrite')
+      tx.objectStore('ingredients').add({id:'test-water',name:'Синтетическая вода',nameNormalized:'синтетическая вода',aliases:[],category:'Напитки',baseUnit:'ml',source:'manual'})
+      tx.objectStore('products').add({id:'test-water',ingredientId:'test-water',name:'Синтетическая вода',purchaseMode:'packaged',packageQty:250000,packageUnit:'ml',source:'manual',updatedAt:'2026-03-01'})
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+  await seed(page,fixture);await page.reload();await go(page,'Графики')
+  const before=await data(page)
+  const popularity=root(page).getByRole('region',{name:'Популярные товары по категориям'})
+  const category=popularity.getByRole('region',{name:'Напитки',exact:true})
+  await expect(category).toBeVisible()
+  await expect(category.locator('[data-local-chart] svg')).toBeVisible()
+  await category.getByText('Данные: Напитки').click()
+  await expect(category.getByRole('row',{name:'Синтетическая вода'})).toContainText('1')
+  expect(await data(page)).toEqual(before)
 })
