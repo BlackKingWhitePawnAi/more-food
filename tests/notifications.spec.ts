@@ -128,6 +128,10 @@ async function finishFirstTour(page:Page){
  await expect(page.getByRole('button',{name:'Пропустить все обзоры'})).toBeVisible()
  await expect(permissionCue(page)).toHaveCount(0)
  await page.getByRole('button',{name:'Пропустить все обзоры'}).click()
+ await expect(page.getByTestId('page-onboarding')).toHaveCount(0)
+ // A compact viewport may scroll to the skip button. The cue must wait
+ // until the person returns to the real page top.
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
 }
 for(const choice of ['granted','denied','default','later'] as const)test('first launch notification cue: '+choice,async({page})=>{
  await mockPermission(page,choice==='later'?'granted':choice)
