@@ -16,7 +16,7 @@ describe('local dates and demand',()=>{
   });
   it('expands four distinct independent planned meals and copies snapshots',()=>{
     const source=fixture.meals[0]!;
-    if(source.directProduct)throw new Error("Expected recipe fixture");
+    if(source.directProduct||source.fromOutsideStock)throw new Error("Expected recipe fixture");
     const template={recipeId:source.recipeId,cookServings:source.cookServings,eatServings:source.eatServings,snapshot:source.snapshot};
     const events=expandRepeat({start:MON,end:SUN,weekdays:[1,2,5,6],template,idPrefix:'x'});
     expect(events.map(e=>e.date)).toEqual([MON,TUE,FRI,SAT]);expect(new Set(events.map(e=>e.id)).size).toBe(4);

@@ -218,7 +218,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setCreateProduct({})}}
-      onCreateLabel={gtin=>{setScannerOpen(false);setCreateProduct({gtin,startWithLabel:true})}} /> }
+      onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft,startWithLabel:true})}} /> }
     {createIngredient&&<IngredientFormDialog title="Новый ингредиент" repository={catalogueRepository}
       returnFocusRef={ingredientTrigger} cancel={()=>setCreateIngredient(false)} onSaved={saved=>{selectIngredient(saved.id,saved);setCreateIngredient(false)}}/>}
     {createProduct && <NewScannedProduct {...createProduct} returnFocusRef={scannerTrigger} initialIngredientId={row.ingredientId}

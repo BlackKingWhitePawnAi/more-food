@@ -1,0 +1,123 @@
+import { inspectLabelPhoto } from '../ocr/image-preparation'
+import type { ScannerDetection } from './classification'
+import type { ScannerDecoder } from './live-decoder'
+
+type PixelRect = { x:number; y:number; width:number; height:number }
+
+const fullArea = (width: number, height: number): PixelRect => ({ x:0, y:0, width, height })
+
+/** Convert the on-screen guide through the video's centered object-fit:contain. */
+export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, width: number, height: number): PixelRect {
+  const scale = Math.min(video.width / width, video.height / height)
+  if (!(scale > 0)) return fullArea(width, height)
+  const left = video.left + (video.width - width * scale) / 2
+  const top = video.top + (video.height - height * scale) / 2
+  const x = Math.max(0, Math.floor((guide.left - left) / scale))
+  const y = Math.max(0, Math.floor((guide.top - top) / scale))
+  const right = Math.min(width, Math.ceil((guide.right - left) / scale))
+  const bottom = Math.min(height, Math.ceil((guide.bottom - top) / scale))
+  return right > x && bottom > y ? { x, y, width:right-x, height:bottom-y } : fullArea(width,height)
+}
+
+function drawPixels(
+  context: CanvasRenderingContext2D, source: CanvasImageSource, area: PixelRect, maxSide: number,
+): ImageData {
+  const scale = Math.min(1, maxSide / Math.max(area.width, area.height))
+  const width = Math.max(1, Math.round(area.width * scale)), height = Math.max(1, Math.round(area.height * scale))
+  const { canvas } = context
+  if (canvas.width !== width) canvas.width = width
+  if (canvas.height !== height) canvas.height = height
+  context.drawImage(source, area.x, area.y, area.width, area.height, 0, 0, width, height)
+  return context.getImageData(0, 0, width, height)
+}
+
+export async function readScannerPhoto(file: File): Promise<ImageData> {
+  await inspectLabelPhoto(file)
+  const url = URL.createObjectURL(file)
+  const image = new Image()
+  const canvas = document.createElement('canvas')
+  try {
+    image.src = url
+    await image.decode()
+    const context = canvas.getContext('2d', { willReadFrequently:true })
+    if (!context || !image.naturalWidth || !image.naturalHeight) throw new Error('Не удалось открыть фото.')
+    return drawPixels(context, image, fullArea(image.naturalWidth,image.naturalHeight), 2400)
+  } finally {
+    canvas.width = canvas.height = 0
+    URL.revokeObjectURL(url)
+  }
+}
+
+interface FrameLoop {
+  video: HTMLVideoElement
+  guide(): HTMLElement | null
+  decoder: ScannerDecoder
+  isCurrent(): boolean
+  onDetection(detection: ScannerDetection): void
+  onError(): void
+}
+
+export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, onError }: FrameLoop): () => void {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d', { willReadFrequently:true })
+  if (!context) throw new Error('Canvas unavailable')
+  let stopped = false
+  let attempt = 0
+  let delayTimer: number | undefined
+  let wakeTimer: number | undefined
+  let videoFrame: number | undefined
+  let animationFrame: number | undefined
+
+  function clearWake() {
+    if (videoFrame !== undefined) video.cancelVideoFrameCallback?.(videoFrame)
+    if (animationFrame !== undefined) window.cancelAnimationFrame(animationFrame)
+    if (wakeTimer !== undefined) window.clearTimeout(wakeTimer)
+    videoFrame = animationFrame = wakeTimer = undefined
+  }
+
+  function expectFrame() {
+    if (stopped || !isCurrent()) return
+    if (typeof video.requestVideoFrameCallback === 'function') videoFrame = video.requestVideoFrameCallback(wake)
+    else animationFrame = window.requestAnimationFrame(wake)
+    // A static or stalled stream need not emit another frame callback.
+    wakeTimer = window.setTimeout(wake, 145)
+  }
+
+  function wake() {
+    clearWake()
+    void decode()
+  }
+
+  async function decode() {
+    if (stopped || !isCurrent() || !context) return
+    const started = performance.now()
+    try {
+      const width = video.videoWidth, height = video.videoHeight
+      if (video.readyState >= 2 && width && height) {
+        const reticle = guide()
+        const full = attempt % 3 === 2 || !reticle
+        const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height)
+        const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
+        attempt++
+        const detected = await decoder.decode(drawPixels(context, video, region, maxSide))
+        if (!stopped && isCurrent()) onDetection(detected)
+      }
+    } catch {
+      if (!stopped && isCurrent()) onError()
+      return
+    }
+    if (!stopped && isCurrent()) {
+      const elapsed = performance.now() - started
+      // All work for this frame has finished before scheduling the next one.
+      delayTimer = window.setTimeout(expectFrame, Math.max(0, Math.min(240, Math.max(105, elapsed*1.2))-elapsed))
+    }
+  }
+
+  expectFrame()
+  return () => {
+    stopped = true
+    if (delayTimer !== undefined) window.clearTimeout(delayTimer)
+    clearWake()
+    canvas.width = canvas.height = 0
+  }
+}

@@ -9,8 +9,10 @@
 .dialog legend{font-size:.9rem;font-weight:650;color:var(--on-surface-variant)}
 .dialog label{display:grid;min-width:0;gap:4px;font-size:.875rem;color:var(--on-surface-variant);font-weight:600}
 .dialog :is(input:not([type=checkbox]),textarea,select){width:100%;min-width:0;max-width:100%;font-size:16px;min-height:48px;border:1px solid var(--outline);padding:10px 12px;border-radius:12px;background:var(--surface);color:var(--on-surface);font-weight:400}
-.preview{display:grid;place-items:center;overflow:hidden;min-height:150px;background:var(--surface-container);border-radius:12px}
-.preview img{object-fit:contain;width:100%;max-height:220px}
+.sources,.diagnostics{min-width:0;border:1px solid var(--card-outline);border-radius:12px;padding:0 var(--space-3)}
+.sources>div>div,.diagnostics{display:grid;gap:var(--space-2);padding-block:var(--space-2)}
+.sources>div>div+div{border-top:1px solid var(--card-outline)}
+.sourceText{white-space:pre-wrap;overflow-wrap:anywhere}
 .dialog .photoMessage{color:var(--on-surface-variant);font-size:.8rem;overflow-wrap:anywhere}
 .warnings{margin:0;padding:12px 12px 12px 28px;background:var(--secondary-container);color:var(--on-secondary-container);border-radius:12px;font-size:.875rem;line-height:1.4}
 .check{display:flex!important;align-items:center;gap:8px;min-height:48px}

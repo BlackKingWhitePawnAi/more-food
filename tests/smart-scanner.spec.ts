@@ -1,0 +1,84 @@
+import { expect, test, type Page } from '@playwright/test'
+import { presentBarcode } from './barcode-camera-helper'
+
+async function counts(page: Page) {
+  return page.evaluate(()=>new Promise<Record<string,number>>((resolve,reject)=>{
+    const request=indexedDB.open('more-food')
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{
+      const db=request.result
+      const stores=['products','stockLots','stockOperations','mealPlans','receiptImports']
+      const tx=db.transaction(stores,'readonly')
+      const all=stores.map(table=>[table,tx.objectStore(table).count()] as const)
+      tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(all.map(([table,count])=>[table,count.result])))}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+}
+
+async function seed(page: Page) {
+  await page.goto('./')
+  await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('more-food')
+    request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{
+      const db=request.result,tx=db.transaction(['ingredients','products'],'readwrite')
+      tx.objectStore('ingredients').add({id:'scanner-i',name:'Молоко тест',nameNormalized:'молоко тест',aliases:[],baseUnit:'ml',source:'manual'})
+      tx.objectStore('products').add({id:'scanner-p',ingredientId:'scanner-i',name:'Молоко тест',brand:'Проба',packageQty:500000,packageUnit:'ml',purchaseMode:'packaged',
+        gtin14:'04006381333931',updatedAt:'2026-12-28T10:00:00Z',source:'manual',nutrition:{basis:'per100ml',kcal:55,proteinG:3,fatG:2.5,carbsG:4.5}})
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+}
+
+test('header scans product from video, buying affects stock and eating affects only the diary',async({page})=>{
+  await seed(page)
+  const before=await counts(page)
+  await presentBarcode(page,'4006381333931')
+  await page.getByRole('button',{name:'Открыть сканер'}).click()
+  const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
+  await expect(scanner.getByText('Молоко тест · Проба',{exact:true})).toBeVisible({timeout:20000})
+  expect(await counts(page)).toEqual(before)
+  await scanner.getByRole('button',{name:'Купил',exact:true}).click()
+  const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
+  await expect(purchase.getByRole('textbox',{name:/Количество/})).toHaveValue('500')
+  await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(scanner.getByRole('button',{name:'Съесть сейчас'})).toBeVisible()
+  const purchased={...before,stockLots:before.stockLots!+1,stockOperations:before.stockOperations!+1}
+  expect(await counts(page)).toEqual(purchased)
+  await scanner.getByRole('button',{name:'Съесть сейчас'}).click()
+  const eating=page.getByRole('dialog',{name:'Съесть сейчас'})
+  await eating.getByRole('textbox',{name:/Количество/}).fill('125')
+  await eating.getByRole('button',{name:'Записать в дневник'}).click()
+  await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
+  expect(await counts(page)).toEqual({...purchased,mealPlans:before.mealPlans!+1})
+})
+
+test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{
+  await seed(page)
+  const before=await counts(page)
+  await presentBarcode(page,'fiscal-qr.svg')
+  await page.getByRole('button',{name:'Открыть сканер'}).click()
+  const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
+  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов')
+  await context.setOffline(true)
+  await scanner.getByRole('button',{name:'Сканировать ещё'}).click()
+  await scanner.getByRole('button',{name:'Добавить позиции чека'}).click()
+  const receipt=page.getByRole('dialog',{name:'Импорт чека'})
+  await expect(receipt.getByText(/Реквизиты распознаны/)).toBeVisible()
+  expect(await counts(page)).toEqual(before)
+  await receipt.getByRole('button',{name:'Ввести позицию вручную'}).click()
+  const row=receipt.getByRole('group',{name:'Позиция чека'})
+  await row.getByRole('textbox',{name:'Название в чеке'}).fill('Молоко тест')
+  await row.getByRole('textbox',{name:'Количество'}).fill('500')
+  await row.getByRole('combobox',{name:'Единица'}).selectOption('ml')
+  await receipt.getByRole('button',{name:'Добавить в покупки',exact:true}).click()
+  await expect(receipt.getByText('Уже добавлено',{exact:true})).toBeVisible()
+  const imported={...before,stockLots:before.stockLots!+1,stockOperations:before.stockOperations!+1,receiptImports:before.receiptImports!+1}
+  expect(await counts(page)).toEqual(imported)
+  await receipt.getByRole('button',{name:'Добавить в покупки',exact:true}).click()
+  expect(await counts(page)).toEqual(imported)
+})

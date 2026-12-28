@@ -8,6 +8,8 @@ import type {
 import { catalogueBackupCodec } from './catalogueBackup'
 import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive, readRecipeCategory } from './recipeBackup'
 import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
+import type { ReceiptAliasRecord, ReceiptImportRecord } from '../planning/receiptRecords'
+import { readReceiptBackup } from './receiptBackup'
 import {
   BackupError, type BackupCodec, asObject, exactKeys, stringField, finiteNumber,
   rowsField, optionalString, requireUnique, isoTimestamp, readBackupEnvelope,
@@ -19,9 +21,12 @@ export interface PlanningBackupData extends RecipeBackupData {
   stockLots: StockLotRecord[]
   stockOperations: StockOperationRecord[]
   settings: PlanningSettingsRecord[]
+  receiptImports: ReceiptImportRecord[]
+  receiptAliases: ReceiptAliasRecord[]
 }
 
-export const ALL_BACKUP_TABLES = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
+const PLANNING_TABLES_V3 = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
+export const ALL_BACKUP_TABLES = [...PLANNING_TABLES_V3, 'receiptImports', 'receiptAliases'] as const
 
 function localDate(value: unknown, path: string): string {
   const date = stringField(value, path, true)
@@ -114,7 +119,7 @@ function snapshot(input: unknown, data: RecipeBackupData, path: string, requireP
 function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPlanRecord {
   const path = 'mealPlans[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct'], path)
+  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock'], path)
   const id = stringField(row.id, path + '.id', true)
   const cookServings = servings(row.cookServings, path + '.cookServings', true)
   const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
@@ -123,6 +128,14 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
   const actualDate = row.actualDate === undefined ? undefined : localDate(row.actualDate, path + '.actualDate')
   if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': фактическая дата не соответствует статусу.')
   const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',status==='cooked'),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
+  if(row.fromOutsideStock!==undefined){
+    const snap=shared.snapshot,item=snap.items[0]
+    if(row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||
+      status!=='cooked'||actualDate!==shared.date||cookServings!==0||eatServings!==1||snap.servings!==1||
+      snap.category!==undefined||snap.items.length!==1||!item?.productId)
+      throw new BackupError(path+': неверный снимок фактического употребления товара.')
+    return {...shared,status,fromOutsideStock:true,cookServings:0,eatServings:1}
+  }
   if(row.directProduct!==undefined){
     const d=asObject(row.directProduct,path+'.directProduct')
     exactKeys(d,['lotId','productId','ingredientId','quantity','unit'],path+'.directProduct')
@@ -306,7 +319,7 @@ function validateMealRelations(mealPlans: MealPlanRecord[], cookedBatches: Cooke
     }
   }
   for (const meal of mealPlans) {
-    if(meal.directProduct){if(batchMap.has(meal.id))throw new BackupError('Событие '+meal.id+': товар не является готовой партией.');continue}
+    if(meal.directProduct||meal.fromOutsideStock){if(batchMap.has(meal.id))throw new BackupError('Событие '+meal.id+': товар не является готовой партией.');continue}
     if (meal.cookServings > 0) {
       if ((meal.status === 'cooked') !== batchMap.has(meal.id)) throw new BackupError('Событие ' + meal.id + ': неверная связь с готовой партией.')
     } else {
@@ -381,6 +394,7 @@ function validateJournal(
     } else if (op.kind === 'consume' && op.referenceId) {
       consumeCounts.set(op.referenceId, (consumeCounts.get(op.referenceId) ?? 0) + 1)
       const meal = mealMap.get(op.referenceId)!
+      if(meal.fromOutsideStock)throw new BackupError('Употребление '+meal.id+' не может списывать запас.')
       if(!meal.directProduct){
         let demand: ReturnType<typeof buildDemand>
         try {
@@ -441,41 +455,46 @@ function validateJournal(
 }
 
 export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
-  version: 3,
+  version: 4,
   async encode(data) {
-    const { mealPlans, cookedBatches, stockLots, stockOperations, settings, ...base } = data
-    return { ...asObject(await recipeBackupCodec.encode(base), 'tables'), mealPlans, cookedBatches, stockLots, stockOperations, settings }
+    const { mealPlans, cookedBatches, stockLots, stockOperations, settings, receiptImports, receiptAliases, ...base } = data
+    return { ...asObject(await recipeBackupCodec.encode(base), 'tables'), mealPlans, cookedBatches, stockLots, stockOperations, settings,
+      receiptImports, receiptAliases }
   },
-  decode(input) {
-    const row = asObject(input, 'tables')
-    exactKeys(row, ALL_BACKUP_TABLES, 'tables')
-    const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
-      stockOperations: rawOperations, settings: rawSettings, ...base } = row
-    const data = recipeBackupCodec.decode(base)
-    const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data))
-    requireUnique(mealPlans, x => x.id, 'mealPlans')
-    const cookedBatches = rowsField(rawBatches, 'cookedBatches').map((x, i) => batchRow(x, i, data))
-    requireUnique(cookedBatches, x => x.id, 'cookedBatches')
-    validateMealRelations(mealPlans, cookedBatches)
-    const stockLots = rowsField(rawStock, 'stockLots').map((x, i) => stockLot(x, i, data))
-    requireUnique(stockLots, x => x.id, 'stockLots')
-    const lots = new Map(stockLots.map(x => [x.id, x]))
-    for(const meal of mealPlans){
-      const d=meal.directProduct;if(!d)continue
-      const lot=lots.get(d.lotId)
-      if(!lot||lot.productId!==d.productId||lot.unit!==d.unit||d.quantity>lot.initialQty||lot.purchasedOn>meal.date||
-        (lot.expiresOn&&lot.expiresOn<meal.date)||(meal.actualDate&&(meal.actualDate<lot.purchasedOn||(lot.expiresOn&&meal.actualDate>lot.expiresOn))))
-        throw new BackupError('Событие '+meal.id+': неверная партия или дата употребления.')
-    }
-    const meals = new Map(mealPlans.map(x => [x.id, x]))
-    const stockOperations = rowsField(rawOperations, 'stockOperations').map((x, i) => operationRow(x, i, lots, meals))
-    requireUnique(stockOperations, x => x.id, 'stockOperations')
-    requireUnique(stockOperations, x => x.idempotencyKey, 'stockOperations.idempotencyKey')
-    validateJournal(data, stockLots, mealPlans, stockOperations)
-    const settings = rowsField(rawSettings, 'settings').map(settingsRow)
-    requireUnique(settings, x => x.id, 'settings')
-    return { ...data, mealPlans, cookedBatches, stockLots, stockOperations, settings }
-  },
+  decode: input => readPlanningTables(input,true),
+}
+
+function readPlanningTables(input: unknown, includesReceipts: boolean): PlanningBackupData {
+  const row = asObject(input, 'tables')
+  exactKeys(row, includesReceipts ? ALL_BACKUP_TABLES : PLANNING_TABLES_V3, 'tables')
+  const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
+    stockOperations: rawOperations, settings: rawSettings, receiptImports: rawReceiptImports,
+    receiptAliases: rawReceiptAliases, ...base } = row
+  const data = recipeBackupCodec.decode(base)
+  const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data))
+  requireUnique(mealPlans, x => x.id, 'mealPlans')
+  const cookedBatches = rowsField(rawBatches, 'cookedBatches').map((x, i) => batchRow(x, i, data))
+  requireUnique(cookedBatches, x => x.id, 'cookedBatches')
+  validateMealRelations(mealPlans, cookedBatches)
+  const stockLots = rowsField(rawStock, 'stockLots').map((x, i) => stockLot(x, i, data))
+  requireUnique(stockLots, x => x.id, 'stockLots')
+  const lots = new Map(stockLots.map(x => [x.id, x]))
+  for(const meal of mealPlans){
+    const d=meal.directProduct;if(!d)continue
+    const lot=lots.get(d.lotId)
+    if(!lot||lot.productId!==d.productId||lot.unit!==d.unit||d.quantity>lot.initialQty||lot.purchasedOn>meal.date||
+      (lot.expiresOn&&lot.expiresOn<meal.date)||(meal.actualDate&&(meal.actualDate<lot.purchasedOn||(lot.expiresOn&&meal.actualDate>lot.expiresOn))))
+      throw new BackupError('Событие '+meal.id+': неверная партия или дата употребления.')
+  }
+  const meals = new Map(mealPlans.map(x => [x.id, x]))
+  const stockOperations = rowsField(rawOperations, 'stockOperations').map((x, i) => operationRow(x, i, lots, meals))
+  requireUnique(stockOperations, x => x.id, 'stockOperations')
+  requireUnique(stockOperations, x => x.idempotencyKey, 'stockOperations.idempotencyKey')
+  validateJournal(data, stockLots, mealPlans, stockOperations)
+  const settings = rowsField(rawSettings, 'settings').map(settingsRow)
+  requireUnique(settings, x => x.id, 'settings')
+  const receipts = readReceiptBackup(includesReceipts ? rawReceiptImports : [], includesReceipts ? rawReceiptAliases : [], data.products, lots, stockOperations)
+  return { ...data, mealPlans, cookedBatches, stockLots, stockOperations, settings, ...receipts }
 }
 
 export const exportPlanningBackup = (db: Dexie, exportedAt?: string) =>
@@ -494,7 +513,9 @@ export function inspectPlanningBackup(text: string): PlanningBackupPreview {
     const base: RecipeBackupData = schemaVersion === 1
       ? { ...catalogueBackupCodec.decode(tables), recipes: [], recipeItems: [] }
       : recipeBackupCodec.decode(tables)
-    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [] }
+    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [], receiptImports: [], receiptAliases: [] }
+  } else if (schemaVersion === 3) {
+    data = readPlanningTables(tables,false)
   } else if (schemaVersion === planningBackupCodec.version) {
     data = planningBackupCodec.decode(tables)
   } else throw new BackupError('Версия резервной копии не поддерживается.')

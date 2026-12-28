@@ -79,6 +79,7 @@ for (const width of [320, 360, 393, 430]) {
       await checkAlignment(ocr)
       await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).scrollIntoViewIfNeeded()
       await page.screenshot({path:testInfo.outputPath('ocr-'+size+'.png')})
+      page.once('dialog', message => message.accept())
       await ocr.getByRole('button',{name:'Отмена',exact:true}).click()
     }
   })

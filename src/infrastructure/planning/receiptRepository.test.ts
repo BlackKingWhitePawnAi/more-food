@@ -1,0 +1,199 @@
+import 'fake-indexeddb/auto'
+import Dexie from 'dexie'
+import { afterEach, describe, expect, it } from 'vitest'
+import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
+import { fiscalReceiptId, parseFiscalQr } from '../../domain/receipt/fiscal'
+import { createReceiptAlias } from '../../domain/receipt/matcher'
+import { receiptFingerprint } from '../../domain/receipt/parser'
+import type { NormalizedReceipt, ReceiptItem } from '../../domain/receipt/types'
+import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } from '../backup/planningBackup'
+import { MoreFoodDatabase } from '../catalogue/repository'
+import { PlanningRepository } from './repository'
+import { ReceiptRepository } from './receiptRepository'
+import { PLANNING_SCHEMA } from './types'
+
+const timestamp = '2026-12-28T13:00:00.000Z'
+const date = '2026-12-28'
+const databases: Dexie[] = []
+
+function database(name = 'receipt-test-' + crypto.randomUUID()) {
+  const db = new MoreFoodDatabase(name)
+  databases.push(db)
+  return db
+}
+
+afterEach(async () => {
+  for (const db of databases.splice(0)) {
+    db.close()
+    await db.delete()
+  }
+})
+
+function receipt(kind = 1): NormalizedReceipt {
+  const fiscal = parseFiscalQr(`t=20261228T1205&s=1249.90&fn=9999078900001234&i=0015482&fp=1234567890&n=${kind}`)!
+  const item = (id:string,rawName:string,quantity:number,unit:ReceiptItem['unit']): ReceiptItem => ({
+    id,rawName,rawText:`${rawName} ${quantity} ${unit}`,gtin14:null,quantity,unit,
+    priceMinor:100_000,lineTotalMinor:20_000,kind:'item',provenance:'ocr',
+  })
+  return {id:fiscalReceiptId(fiscal),fiscal,operation:fiscal.operation,merchant:'Учебный магазин',inn:null,
+    date:fiscal.date,totalMinor:fiscal.totalMinor,items:[item('line-1','Учебное яблоко',.2,'kg'),item('line-2','Учебная груша',.3,'kg')],
+    warnings:[],provenance:'ocr'}
+}
+
+const firstLine = {itemId:'line-1',productId:'apple',quantity:200_000,unit:'g'} as const
+const secondLine = {itemId:'line-2',productId:'pear',quantity:300_000,unit:'g'} as const
+
+async function setup(db = database()) {
+  const ingredient = validateIngredient({id:'fruit',name:'Фрукт',aliases:[],baseUnit:'g',source:'manual'})
+  const apple = validateProduct({id:'apple',ingredientId:ingredient.id,name:'Учебное яблоко',packageUnit:'g',purchaseMode:'loose',source:'manual'},ingredient,timestamp)
+  const pear = validateProduct({id:'pear',ingredientId:ingredient.id,name:'Учебная груша',packageUnit:'g',purchaseMode:'loose',source:'manual'},ingredient,timestamp)
+  await db.ingredients.add(ingredient)
+  await db.products.bulkAdd([apple,pear])
+  const planning = new PlanningRepository(db,() => timestamp,() => date)
+  return {db,apple,planning,repository:new ReceiptRepository(planning)}
+}
+
+describe('local receipt purchase import', () => {
+  it('commits selected lines, deduplicates racing partial retries and refuses to substitute a previous row', async () => {
+    const {db,apple,repository} = await setup()
+    const draft = receipt()
+    const alias = createReceiptAlias(draft.items[0]!,draft,apple)!
+    expect(await repository.import({receipt:draft,purchasedOn:date,lines:[{...firstLine,alias}]})).toEqual({added:['line-1'],alreadyImported:[]})
+    const partial = {receipt:draft,purchasedOn:date,lines:[firstLine,secondLine]}
+    const results = await Promise.all([repository.import(partial),repository.import(partial)])
+    expect(results.map(result => result.added.length).sort()).toEqual([0,1])
+    expect(results.map(result => result.alreadyImported.length).sort()).toEqual([1,2])
+    const journal = await repository.importedLines(draft.id)
+    expect(journal.map(row => row.itemId)).toEqual(['line-1','line-2'])
+    expect(await repository.aliases()).toEqual([alias])
+    expect(await db.stockLots.orderBy('productId').toArray()).toEqual([
+      expect.objectContaining({productId:'apple',initialQty:200_000,remainingQty:200_000,purchasedOn:date}),
+      expect.objectContaining({productId:'pear',initialQty:300_000,remainingQty:300_000,purchasedOn:date}),
+    ])
+    expect((await db.stockOperations.toArray()).map(operation => operation.kind)).toEqual(['purchase','purchase'])
+    const different = {...draft,items:draft.items.map(item => item.id === 'line-1' ? {...item,rawName:'Переставленная строка'} : item)}
+    await expect(repository.import({receipt:different,purchasedOn:date,lines:[firstLine]})).rejects.toThrow(/изменился исходный текст/)
+    expect(await db.stockOperations.count()).toBe(2)
+    expect(await db.mealPlans.count()).toBe(0)
+  })
+
+  it('rolls back purchases, stock, aliases and journal when a subsequent line is invalid', async () => {
+    const {db,apple,repository} = await setup()
+    const draft = receipt()
+    const alias = createReceiptAlias(draft.items[0]!,draft,apple)!
+    await expect(repository.import({receipt:draft,purchasedOn:date,lines:[{...firstLine,alias},{...secondLine,productId:'missing'}]})).rejects.toThrow(/Товар или единица/)
+    for (const table of [db.stockOperations,db.stockLots,db.receiptAliases,db.receiptImports]) expect(await table.count()).toBe(0)
+  })
+
+  it('imports manually reviewed OCR without a fiscal QR and deduplicates the same local fingerprint', async () => {
+    const {db,repository} = await setup()
+    const id = receiptFingerprint('Учебное яблоко  0,2 кг\nУчебная груша 0,3 кг')
+    const draft: NormalizedReceipt = {...receipt(),id,fiscal:null,operation:'unknown'}
+    const input = {receipt:draft,purchasedOn:date,lines:[firstLine]}
+    expect(await repository.import(input)).toEqual({added:['line-1'],alreadyImported:[]})
+    const sameId = receiptFingerprint('учебное яблоко 0,2 кг Учебная груша 0,3 кг')
+    expect(await repository.import({...input,receipt:{...draft,id:sameId}})).toEqual({added:[],alreadyImported:['line-1']})
+    expect(await db.stockLots.count()).toBe(1)
+  })
+
+  it('tracks original line identity separately from its manual review', async () => {
+    const {db,repository} = await setup()
+    const draft = receipt()
+    const original = draft.items[0]!
+    const reviewed = {...draft,items:[{...original,rawName:'Уточнённое название',priceMinor:900}]}
+    await repository.import({receipt:reviewed,purchasedOn:date,lines:[{...firstLine,sourceItem:original}]})
+    expect((await repository.importedLines(draft.id))[0]?.priceMinor).toBe(900)
+    expect(await repository.import({receipt:draft,purchasedOn:date,lines:[firstLine]})).toEqual({added:[],alreadyImported:['line-1']})
+    const reordered = {...draft,items:[{...original,quantity:.99}]}
+    await expect(repository.import({receipt:reordered,purchasedOn:date,lines:[firstLine]})).rejects.toThrow(/изменился исходный текст/)
+    expect(await db.stockLots.count()).toBe(1)
+  })
+
+  it('detects reordering even when the changed ordinal is absent from the selected rows', async () => {
+    const {db,repository} = await setup()
+    const draft = receipt()
+    await repository.import({receipt:draft,purchasedOn:date,lines:[firstLine]})
+    const [apple,pear] = draft.items
+    const reordered = [{...pear!,id:apple!.id},{...apple!,id:pear!.id}]
+    await expect(repository.import({receipt:{...draft,items:reordered},purchasedOn:date,
+      lines:[{...firstLine,itemId:'line-2'}],sourceItems:reordered})).rejects.toThrow(/изменился исходный текст или порядок строк/)
+    expect(await db.stockLots.count()).toBe(1)
+    expect(await db.receiptImports.count()).toBe(1)
+  })
+
+  it('requires the earlier originals for a manual partial import, even when reviewed fields changed', async () => {
+    const {db,repository} = await setup()
+    const draft: NormalizedReceipt = {...receipt(),id:receiptFingerprint('Две ручные позиции'),fiscal:null,operation:'unknown',provenance:'manual'}
+    const [apple,pear] = draft.items
+    const reviewed = {...draft,items:[{...apple!,rawName:'Исправленное яблоко',priceMinor:1200},pear!]}
+    await repository.import({receipt:reviewed,purchasedOn:date,lines:[firstLine],sourceItems:draft.items})
+    const partial = {receipt:{...reviewed,items:[pear!]},purchasedOn:date,lines:[secondLine]}
+    await expect(repository.import(partial)).rejects.toThrow(/Проверьте полный чек/)
+    expect(await db.stockLots.count()).toBe(1)
+    expect(await repository.import({...partial,sourceItems:draft.items})).toEqual({added:['line-2'],alreadyImported:[]})
+    expect(await db.stockLots.count()).toBe(2)
+  })
+
+  it('blocks returns and excluded rows and requires confirmation for a manual purchase on the same day', async () => {
+    const {db,planning,repository} = await setup()
+    const draft = receipt()
+    await expect(repository.import({receipt:receipt(2),purchasedOn:date,lines:[firstLine]})).rejects.toThrow(/чек продажи/)
+    const excluded = {...draft,items:[{...draft.items[0]!,kind:'excluded' as const}]}
+    await expect(repository.import({receipt:excluded,purchasedOn:date,lines:[firstLine]})).rejects.toThrow(/нельзя добавить/)
+    await planning.addExistingStock({key:'existing',productId:'pear',quantity:100_000,unit:'g',purchasedOn:date})
+    await planning.purchase({key:'manual',productId:'apple',quantity:200_000,unit:'g',purchasedOn:date})
+    expect(await repository.possibleOverlaps(date,['apple','pear'])).toEqual(['apple'])
+    const input = {receipt:draft,purchasedOn:date,lines:[firstLine,secondLine]}
+    await expect(repository.import(input)).rejects.toThrow(/уже есть ручная покупка/)
+    expect(await db.receiptImports.count()).toBe(0)
+    expect(await repository.import({...input,acceptPossibleOverlap:true})).toMatchObject({added:['line-1','line-2']})
+    expect(await db.stockLots.count()).toBe(4)
+  })
+
+  it('restores receipt journal and aliases with their purchase links and prevents duplicates after restore', async () => {
+    const {db,apple,repository} = await setup()
+    const draft = receipt()
+    const alias = createReceiptAlias(draft.items[0]!,draft,apple)!
+    const input = {receipt:draft,purchasedOn:date,lines:[{...firstLine,alias}]}
+    await repository.import(input)
+    const text = await exportPlanningBackup(db,timestamp)
+    const preview = inspectPlanningBackup(text)
+    expect(preview.sourceVersion).toBe(4)
+    const storedLine = preview.data.receiptImports[0]!
+    expect(storedLine).toMatchObject({receiptId:draft.id,itemId:'line-1',priceMinor:100_000,lineTotalMinor:20_000})
+    expect(preview.data.stockOperations.some(operation => operation.id === storedLine.lotId)).toBe(true)
+    const target = database()
+    await restorePlanningBackup(target,text)
+    const restored = new ReceiptRepository(new PlanningRepository(target,() => timestamp,() => date))
+    expect(await restored.aliases()).toEqual([alias])
+    expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
+    expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+    const tampered = JSON.parse(text)
+    tampered.tables.receiptImports = []
+    await expect(restorePlanningBackup(target,JSON.stringify(tampered))).rejects.toThrow(/журнала импорта/)
+    expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+  })
+
+  it('opens a v3 database without losing existing stock and restores a legacy v3 backup', async () => {
+    const name = 'receipt-migration-' + crypto.randomUUID()
+    const older = new Dexie(name)
+    databases.push(older)
+    older.version(3).stores({ingredients:'id,nameNormalized,*aliases',products:'id,ingredientId,&gtin14,photoId',photos:'id',
+      catalogueMeta:'key',recipes:'id,title',recipeItems:'id,recipeId,ingredientId,productId',...PLANNING_SCHEMA})
+    await older.table('catalogueMeta').put({key:'seed:v1',value:'complete'})
+    older.close()
+    const {db,planning} = await setup(database(name))
+    expect(await db.catalogueMeta.get('seed:v1')).toEqual({key:'seed:v1',value:'complete'})
+    expect(await db.receiptImports.count()).toBe(0)
+    await planning.purchase({key:'manual',productId:'apple',quantity:200_000,unit:'g',purchasedOn:date})
+    const historical = JSON.parse(await exportPlanningBackup(db,timestamp))
+    historical.schemaVersion = 3
+    delete historical.tables.receiptImports
+    delete historical.tables.receiptAliases
+    const target = database()
+    await restorePlanningBackup(target,JSON.stringify(historical))
+    expect(await target.stockLots.count()).toBe(1)
+    expect(await target.receiptImports.count()).toBe(0)
+    expect(await target.receiptAliases.count()).toBe(0)
+  })
+})

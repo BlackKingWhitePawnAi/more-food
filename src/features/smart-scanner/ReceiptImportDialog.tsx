@@ -1,0 +1,262 @@
+import { useMemo, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { fiscalReceiptId, type FiscalIdentity } from '../../domain/receipt/fiscal'
+import { createReceiptAlias, matchReceiptItem, receiptLineSignature } from '../../domain/receipt/matcher'
+import { parseMoneyMinor } from '../../domain/receipt/numbers'
+import { parseReceiptText, receiptFingerprint, receiptLineId } from '../../domain/receipt/parser'
+import type { NormalizedReceipt, ReceiptItem } from '../../domain/receipt/types'
+import { convertQuantity } from '../../domain/quantities'
+import { catalogue } from '../../infrastructure/catalogue/repository'
+import { initialTransform, prepareLabelFrame } from '../../infrastructure/ocr/image-preparation'
+import { receiptRepository } from '../../infrastructure/planning/receiptRepository'
+import { EntityDialogShell } from '../../ui/EntityDialogShell'
+import { SearchSelect } from '../../ui/SearchSelect'
+import { Button } from '../../ui/components'
+import { useNotify } from '../../ui/notify'
+import { ProductFormDialog } from '../catalogue/CatalogueScreen'
+import { amountInput, unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
+import styles from '../planning/Planning.module.css'
+
+const units = ['g','kg','ml','l','pcs','pack'] as const
+type Row = {
+  enabled?: boolean; productId?: string; name?: string; quantity?: string; unit?: string; alias?: boolean;
+  food?: boolean; price?: string; total?: string
+}
+const symbols: Record<typeof units[number], string> = {g:'г',kg:'кг',ml:'мл',l:'л',pcs:'шт. товара',pack:'упак.'}
+const emptyReceipt = (fiscal?: FiscalIdentity): NormalizedReceipt => ({
+  id:fiscal ? fiscalReceiptId(fiscal) : '', fiscal:fiscal ?? null, merchant:null, inn:null, date:fiscal?.date ?? null,
+  totalMinor:fiscal?.totalMinor ?? null, operation:fiscal?.operation ?? 'unknown', items:[], warnings:[], provenance:'manual',
+})
+function money(minor: number) {
+  return new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(minor/100)
+}
+export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdentity; onClose: () => void }) {
+  const today=useCurrentLocalDate(), action=useAction(), notify=useNotify()
+  const products=useLiveQuery(()=>catalogue.products(),[],[])
+  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const aliases=useLiveQuery(()=>receiptRepository.aliases(),[],[])
+  const [receipt,setReceipt]=useState(()=>emptyReceipt(fiscal))
+  const [date,setDate]=useState(fiscal?.date ?? today)
+  const [rows,setRows]=useState<Record<string,Row>>({})
+  const [text,setText]=useState('')
+  const [ocr,setOcr]=useState(false)
+  const [ocrStatus,setOcrStatus]=useState('')
+  const [overlap,setOverlap]=useState(false)
+  const [saved,setSaved]=useState(false)
+  const [createItem,setCreateItem]=useState<ReceiptItem>()
+  const activeRun=useRef<AbortController | null>(null)
+  const fileInput=useRef<HTMLInputElement>(null)
+  const supported=receipt.operation==='sale'||receipt.operation==='unknown'
+  const productOptions=products.map(product=>({value:product.id,label:[product.name,product.brand].filter(Boolean).join(' · '),keywords:[product.gtin14??'']}))
+  const match=useMemo(()=>new Map(receipt.items.map(item=>[item.id,matchReceiptItem(
+    {...item,rawName:rows[item.id]?.name??item.rawName},receipt,products,aliases,ingredients)])),
+    [receipt,products,aliases,ingredients,rows])
+  const receiptId=receipt.id||receiptFingerprint(date+'\n'+receipt.items.map(item=>{
+    const row=rows[item.id]
+    return [row?.name??item.rawName,row?.quantity??item.quantity,row?.unit??item.unit].join('|')
+  }).join('\n'))
+  const imported=useLiveQuery(()=>receiptRepository.importedLines(receiptId),[receiptId],[])
+  const already=new Set(imported.map(record=>record.itemId))
+  const dirty=Boolean(text.trim()||receipt.items.length||ocr)
+  function update(itemId:string,change:Row) {
+    setSaved(false)
+    setOverlap(false)
+    setRows(previous=>({...previous,[itemId]:{...previous[itemId],...change}}))
+  }
+
+  function parse(value:string, provenance:'text'|'ocr') {
+    try {
+      const next = parseReceiptText(value, {fiscal,provenance})
+      setReceipt(next)
+      setRows({})
+      setSaved(false)
+      setOverlap(false)
+      if (next.date) setDate(next.date)
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Проверьте текст чека.','error')
+    }
+  }
+
+  function addItem() {
+    const id=receiptLineId(receipt.items.length)
+    const item:ReceiptItem={id,rawName:'',rawText:'',gtin14:null,quantity:null,unit:null,priceMinor:null,
+      lineTotalMinor:null,kind:'item',provenance:'manual'}
+    setReceipt(previous=>({...previous,items:[...previous.items,item]}))
+    update(id,{enabled:true})
+  }
+
+  async function recognize(files:File[]) {
+    if (!files.length || activeRun.current) return
+    const abort=new AbortController()
+    activeRun.current=abort
+    setOcr(true)
+    setOcrStatus('Подготовка фото чека…')
+    try {
+      const { recognizeLabelImages, runLabelRecognitionTask }=await import('../../infrastructure/ocr/recognition')
+      const result=await runLabelRecognitionTask(async()=>{
+        const frames:Blob[]=[]
+        for (const file of files) {
+          const frame=await prepareLabelFrame(file,initialTransform())
+          if (abort.signal.aborted) return []
+          frames.push(frame.blob)
+        }
+        setOcrStatus('Распознавание чека…')
+        return recognizeLabelImages(frames,()=>{},abort.signal,['rus','eng'])
+      })
+      if (abort.signal.aborted) return
+      const recognized=result.filter(value=>value.trim()).join('\n')
+      if (!recognized) throw new Error('Текст чека не распознан. Попробуйте новый кадр или введите позиции.')
+      setText(recognized)
+      parse(recognized,'ocr')
+      setOcrStatus('')
+    } catch (error) {
+      if (!abort.signal.aborted) notify(error instanceof Error ? error.message : 'Распознавание недоступно.','error')
+      setOcrStatus('')
+    } finally {
+      activeRun.current=null
+      setOcr(false)
+    }
+  }
+
+  function save() {
+    const selected=receipt.items.filter(item=>rows[item.id]?.enabled&&!already.has(item.id))
+    if (!selected.length) { action.fail('Выберите позиции для покупки.'); return }
+    void action.run(async()=>{
+      if (!supported) throw new Error('Эта операция не добавляет товары в запасы.')
+      const reviewed = new Map<string,ReceiptItem>()
+      const lines=selected.map(item=>{
+        const row=rows[item.id]!
+        const product=products.find(entry=>entry.id===(row.productId??match.get(item.id)?.productId))
+        const ingredient=ingredients.find(entry=>entry.id===product?.ingredientId)
+        const name=(row.name??item.rawName).trim()
+        if (!product||!ingredient||!name) throw new Error('Укажите название и товар для каждой выбранной позиции.')
+        const sourceUnit=row.unit??(product.purchaseMode==='packaged'&&item.unit==='pcs'?null:item.unit)
+        const rawQuantity=amountInput(row.quantity??String(item.quantity??''))
+        if (!rawQuantity||!sourceUnit||!units.some(unit=>unit===sourceUnit)) throw new Error('Проверьте количество и единицу позиции «'+name+'».')
+        let milli=rawQuantity
+        let fromUnit:'g'|'ml'|'pcs'
+        if (sourceUnit==='pack') {
+          if (product.purchaseMode!=='packaged'||!product.packageQty) throw new Error('У товара «'+name+'» не указана фасовка.')
+          const scaled=BigInt(rawQuantity)*BigInt(product.packageQty)
+          if (scaled%1000n) throw new Error('Уточните количество упаковок позиции «'+name+'».')
+          milli=Number(scaled/1000n)
+          fromUnit=product.packageUnit
+        } else {
+          if (sourceUnit==='kg'||sourceUnit==='l') milli*=1000
+          fromUnit=sourceUnit==='kg'?'g':sourceUnit==='l'?'ml':sourceUnit as 'g'|'ml'|'pcs'
+        }
+        const converted=convertQuantity({milli,unit:fromUnit},ingredient.baseUnit,ingredient)
+        if (!converted.ok) throw new Error('Укажите количество «'+name+'» в единице '+unitLabel(ingredient.baseUnit)+'.')
+        function editedMoney(value:string|undefined, original:number|null) {
+          if (value===undefined) return original
+          if (!value.trim()) return null
+          const parsed=parseMoneyMinor(value)
+          if (parsed===null) throw new Error('Проверьте стоимость позиции «'+name+'».')
+          return parsed
+        }
+        const reviewedItem:ReceiptItem={...item,rawName:name,rawText:item.rawText||name,
+          kind:row.food?'item':item.kind,priceMinor:editedMoney(row.price,item.priceMinor),
+          lineTotalMinor:editedMoney(row.total,item.lineTotalMinor)}
+        reviewed.set(item.id,reviewedItem)
+        const alias=row.alias?createReceiptAlias(reviewedItem,receipt,product):null
+        return {itemId:item.id,productId:product.id,quantity:converted.value.milli,unit:ingredient.baseUnit,
+          ...(item.rawName.trim()?{sourceItem:item}:{}),...(alias?{alias}:{})}
+      })
+      if (!overlap && (await receiptRepository.possibleOverlaps(date,lines.map(line=>line.productId))).length) {
+        throw new Error('По этой дате уже есть покупка одного из товаров. Сверьте журнал и отметьте подтверждение, если это другой приход.')
+      }
+      await receiptRepository.import({
+        receipt:{...receipt,id:receiptId,items:receipt.items.map(item=>reviewed.get(item.id)??item)},
+        sourceItems:receipt.items.map(item=>item.rawName.trim()?item:reviewed.get(item.id)??item),
+        purchasedOn:date,lines,acceptPossibleOverlap:overlap,
+      })
+      setReceipt(previous=>({...previous,id:receiptId,items:previous.items.map(item=>
+        item.rawName.trim()?item:reviewed.get(item.id)??item)}))
+      setSaved(true)
+      setRows(previous=>Object.fromEntries(Object.entries(previous).map(([id,row])=>[id,{...row,enabled:false}])))
+    },'Выбранные позиции добавлены в покупки.')
+  }
+
+  return <EntityDialogShell title="Импорт чека" onCancel={() => { activeRun.current?.abort(); onClose() }}
+    beforeClose={() => saved||!dirty||window.confirm('Закрыть черновик чека?')}
+    operation={{status:action.busy||ocr?'running':'draft'}}>
+    {close=><div className={styles.screen}>
+      {fiscal&&<section aria-label="Реквизиты чека">
+        <p>Дата чека {fiscal.date} · {money(fiscal.totalMinor)}</p>
+        <p>{supported?'Реквизиты распознаны. Добавьте позиции чека.':'Этот вид расчёта не создаёт приход товаров.'}</p>
+      </section>}
+      {(!fiscal||fiscal.operation==='sale')&&<>
+        <label>Текст электронного чека<textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>setText(event.target.value)} /></label>
+        <div className={styles.actions}>
+          <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={()=>parse(text,'text')}>Извлечь позиции</Button>
+          <Button icon="camera" variant="tonal" disabled={ocr||action.busy} onClick={()=>fileInput.current?.click()}>Распознать фото чека</Button>
+          <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
+            const files=Array.from(event.currentTarget.files??[])
+            event.currentTarget.value=''
+            if(files.length>6){notify('Загрузите до шести снимков.','error');return}
+            void recognize(files)
+          }} />
+          <Button variant="text" disabled={ocr||action.busy} onClick={addItem}>Ввести позицию вручную</Button>
+          {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>Отменить OCR</Button>}
+        </div>
+        {ocr&&<p role="status">{ocrStatus}</p>}
+        {receipt.items.length>0&&<div className={styles.grid}>
+          <label>Магазин<input value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></label>
+          <label>ИНН магазина<input inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></label>
+        </div>}
+        {receipt.warnings.map(warning=><p key={warning}>{warning}</p>)}
+        {receipt.items.map(item=>{
+          const row=rows[item.id]??{}
+          const matched=match.get(item.id)
+          const productId=row.productId??matched?.productId??''
+          const product=products.find(entry=>entry.id===productId)
+          const currentUnit=row.unit??(product?.purchaseMode==='packaged'&&item.unit==='pcs'?'':item.unit??'')
+          const previousImport=imported.find(record=>record.itemId===item.id)
+          const isImported=Boolean(previousImport)
+          const sourceChanged=previousImport&&previousImport.signature!==receiptLineSignature(item)
+          return <fieldset key={item.id} disabled={action.busy||isImported}>
+            <legend>{item.rawName||'Позиция чека'}</legend>
+            {isImported?<p>{sourceChanged?'Эта позиция уже занимала строку с другим названием. Сверьте порядок строк чека.':'Уже добавлено'}</p>:<>
+              <label><input type="checkbox" disabled={item.kind==='excluded'&&!row.food} checked={row.enabled??false} onChange={event=>update(item.id,{enabled:event.target.checked})} /> Добавить в покупки</label>
+              {item.kind==='excluded'&&<label><input type="checkbox" checked={row.food??false}
+                onChange={event=>update(item.id,{food:event.target.checked,enabled:false})} /> Это пищевая позиция</label>}
+              {item.rawText&&<p>{item.rawText}</p>}
+              {(item.priceMinor!==null||item.lineTotalMinor!==null)&&<p>{item.priceMinor!==null?'Цена '+money(item.priceMinor):''}{item.lineTotalMinor!==null?' · сумма '+money(item.lineTotalMinor):''}</p>}
+              <div className={styles.grid}>
+                <label>Название в чеке<input value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></label>
+                <label>Количество<input inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></label>
+                <label>Единица<select value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
+                  <option value="">Выберите</option>{units.map(unit=><option key={unit} value={unit}>{symbols[unit]}</option>)}
+                </select></label>
+                <label>Цена, ₽<input inputMode="decimal" value={row.price??(item.priceMinor===null?'':String(item.priceMinor/100))}
+                  onChange={event=>update(item.id,{price:event.target.value})} /></label>
+                <label>Сумма, ₽<input inputMode="decimal" value={row.total??(item.lineTotalMinor===null?'':String(item.lineTotalMinor/100))}
+                  onChange={event=>update(item.id,{total:event.target.value})} /></label>
+              </div>
+              <SearchSelect label="Товар из каталога" value={productId} options={productOptions}
+                onChange={id=>update(item.id,{productId:id})} onCreate={()=>setCreateItem(item)} createLabel="Создать товар" />
+              {Boolean(matched?.candidates.length)&&!productId&&<p>Возможные товары: {matched?.candidates.flatMap(id=>products.find(product=>product.id===id)?.name??[]).join(', ')}</p>}
+              {productId&&(receipt.merchant||receipt.inn)&&<label><input type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> Запомнить соответствие для этого магазина</label>}
+            </>}
+          </fieldset>
+        })}
+        {receipt.items.length>0&&<>
+          <label>Дата покупки<input type="date" max={today} value={date} disabled={action.busy} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></label>
+          <label><input type="checkbox" checked={overlap} disabled={action.busy} onChange={event=>setOverlap(event.target.checked)} /> Это отдельная покупка, если товар уже есть в журнале за этот день</label>
+          <Button icon="check" disabled={!supported||action.busy||ocr} onClick={save}>Добавить в покупки</Button>
+        </>}
+      </>}
+      {!supported&&!fiscal&&<p>Этот вид расчёта не создаёт приход товаров. Проверьте исходный чек.</p>}
+      {action.error&&<p className={styles.error}>{action.error}</p>}
+      <Button variant="text" disabled={action.busy} onClick={close}>Вернуться к сканеру</Button>
+      {createItem&&<ProductFormDialog portal title="Новый товар" ingredients={ingredients}
+        initialName={rows[createItem.id]?.name??createItem.rawName} lookupLocal={gtin=>catalogue.findByBarcode(gtin)}
+        cancel={()=>setCreateItem(undefined)} save={async(draft,photo)=>{
+          const product=await catalogue.saveProduct(draft,photo)
+          update(createItem.id,{productId:product.id})
+          setCreateItem(undefined)
+          notify('Товар сохранён.')
+        }} />}
+    </div>}
+  </EntityDialogShell>
+}
