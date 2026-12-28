@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../../ui/FloatingLabel'
 import {useEffect,useEffectEvent,useRef,useState,type RefObject} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
 import {recipes} from '../../../infrastructure/recipes/repository'
@@ -112,7 +113,7 @@ export function FoodVisionPanel({cameraActive,prepare,cancelRef,onProduct}:{
     {candidates.map(c=><Button key={c.id} variant="tonal" disabled={busy} onClick={()=>void manualSearch(c.label)}>{c.label}</Button>)}
     <Button variant="text" disabled={busy} onClick={()=>void manualSearch('')}>Неизвестная еда / выбрать вручную</Button>
    </>}
-   <label className={styles.file}>Поиск в своём каталоге<input value={search} disabled={busy} onChange={e=>void manualSearch(e.target.value)}/></label>
+   <FloatingLabel className={styles.file} caption={<> Поиск в своём каталоге </>}><input value={search} disabled={busy} onChange={e=>void manualSearch(e.target.value)}/></FloatingLabel>
    {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} disabled={busy} onClick={()=>setSelected(r)}>{kindLabel[r.kind]}: {r.name}</Button>)}
    {Boolean(search.trim()&&!options.length)&&<p>В каталоге нет совпадений.</p>}
    {selected&&<div>

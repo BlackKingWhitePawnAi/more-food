@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect,useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fiscalReceiptId, type FiscalIdentity } from '../../domain/receipt/fiscal'
@@ -209,7 +210,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         <p>{supported?'Реквизиты распознаны. Добавьте позиции чека.':'Этот вид расчёта не создаёт приход товаров.'}</p>
       </section>}
       {(!fiscal||fiscal.operation==='sale')&&<>
-        <label>Текст электронного чека<textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} /></label>
+        <FloatingLabel caption={<> Текст электронного чека </>}><textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} /></FloatingLabel>
         <div className={styles.actions}>
           <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={async()=>{if(await confirmReplace())parse(text,'text')}}>Извлечь позиции</Button>
           <Button icon="camera" variant="tonal" disabled={ocr||action.busy} onClick={()=>fileInput.current?.click()}>Распознать фото чека</Button>
@@ -225,7 +226,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         {ocr&&<p role="status">{ocrStatus}</p>}
         {staleText&&<p>Исходный текст изменён. Извлеките позиции заново или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний текст</Button>.</p>}
         <details><summary>Импорт электронного JSON-чека</summary><p>JSON остаётся на устройстве. Не отправляйте фискальные реквизиты внешним сервисам без отдельного согласия.</p>
-          <label>JSON чека<textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setJson(event.target.value)}} /></label>
+          <FloatingLabel caption={<> JSON чека </>}><textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setJson(event.target.value)}} /></FloatingLabel>
           {staleJson&&<p>JSON изменён. Проверьте его заново или <Button variant="text" onClick={()=>setJson(parsedJson)}>Вернуть прежний JSON</Button>.</p>}
           <Button variant="tonal" disabled={ocr||action.busy||!json.trim()} onClick={()=>void parseJson(json)}>Проверить JSON чека</Button>
           <Button variant="secondary" disabled={ocr||action.busy} onClick={()=>jsonInput.current?.click()}>Выбрать JSON-файл чека</Button>
@@ -234,8 +235,8 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         </details>
         {fiscal&&!receiptProviderConfig.available&&<p className={styles.muted}>{receiptProviderConfig.reason}</p>}
         {receipt.items.length>0&&<div className={styles.grid}>
-          <label>Магазин<input disabled={ocr||action.busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></label>
-          <label>ИНН магазина<input disabled={ocr||action.busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></label>
+          <FloatingLabel caption={<> Магазин </>}><input disabled={ocr||action.busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></FloatingLabel>
+          <FloatingLabel caption={<> ИНН магазина </>}><input disabled={ocr||action.busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></FloatingLabel>
         </div>}
         {receipt.warnings.map(warning=><p key={warning}>{warning}</p>)}
         {summaryMismatch&&<label><input type="checkbox" disabled={ocr||action.busy} checked={summaryChecked} onChange={event=>setSummaryChecked(event.target.checked)}/> Сверил исходный чек с QR, распознаны именно его позиции</label>}
@@ -257,15 +258,15 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
               {item.rawText&&<p>{item.rawText}</p>}
               {(item.priceMinor!==null||item.lineTotalMinor!==null)&&<p>{item.priceMinor!==null?'Цена '+money(item.priceMinor):''}{item.lineTotalMinor!==null?' · сумма '+money(item.lineTotalMinor):''}</p>}
               <div className={styles.grid}>
-                <label>Название в чеке<input value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></label>
-                <label>Количество<input inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></label>
-                <label>Единица<select value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
+                <FloatingLabel caption={<> Название в чеке </>}><input value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={<> Количество </>}><input inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={<> Единица </>}><select value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
                   <option value="">Выберите</option>{units.map(unit=><option key={unit} value={unit}>{symbols[unit]}</option>)}
-                </select></label>
-                <label>Цена, ₽<input inputMode="decimal" value={row.price??(item.priceMinor===null?'':String(item.priceMinor/100))}
-                  onChange={event=>update(item.id,{price:event.target.value})} /></label>
-                <label>Сумма, ₽<input inputMode="decimal" value={row.total??(item.lineTotalMinor===null?'':String(item.lineTotalMinor/100))}
-                  onChange={event=>update(item.id,{total:event.target.value})} /></label>
+                </select></FloatingLabel>
+                <FloatingLabel caption={<> Цена, ₽ </>}><input inputMode="decimal" value={row.price??(item.priceMinor===null?'':String(item.priceMinor/100))}
+                  onChange={event=>update(item.id,{price:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={<> Сумма, ₽ </>}><input inputMode="decimal" value={row.total??(item.lineTotalMinor===null?'':String(item.lineTotalMinor/100))}
+                  onChange={event=>update(item.id,{total:event.target.value})} /></FloatingLabel>
               </div>
               <SearchSelect label="Товар из каталога" value={productId} options={productOptions}
                 onChange={id=>update(item.id,{productId:id})} onCreate={()=>setCreateItem(item)} createLabel="Создать товар" />
@@ -275,7 +276,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
           </fieldset>
         })}
         {receipt.items.length>0&&<>
-          <label>Дата покупки<input type="date" max={today} value={date} disabled={action.busy||ocr} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></label>
+          <FloatingLabel caption={<> Дата покупки </>}><input type="date" max={today} value={date} disabled={action.busy||ocr} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></FloatingLabel>
           <label><input type="checkbox" checked={overlap} disabled={action.busy||ocr} onChange={event=>setOverlap(event.target.checked)} /> Это отдельная покупка, если товар уже есть в журнале за этот день</label>
           {receipt.operation==='unknown'&&<label><input type="checkbox" disabled={ocr||action.busy} checked={unknownSale} onChange={event=>setUnknownSale(event.target.checked)}/> Подтверждаю, что это чек продажи, не возврат или коррекция</label>}
           <Button icon="check" disabled={!supported||action.busy||ocr||staleText||staleJson||summaryMismatch&&!summaryChecked||receipt.operation==='unknown'&&!unknownSale} onClick={save}>Добавить в покупки</Button>

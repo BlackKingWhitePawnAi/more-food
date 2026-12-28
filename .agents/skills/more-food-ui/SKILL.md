@@ -30,3 +30,5 @@ description: Разработка и проверка интерфейса More 
 - Compact header: page title and notification, scanner, map and settings controls share a single row at ordinary mobile widths; omit duplicate decorative app name. 48px minimum targets, accessible two-row fallback for insufficient space at 200% text. Preserve onboarding anchors and focus restoration; hide persistent technical copy when ready.
 
 - Карточка готового рецепта: вся поверхность открывает детали; отдельная видимая кнопка «Открыть рецепт» не нужна. Реальный нативный фокусируемый элемент названия, Enter/Space, возврат фокуса из диалога, независимые кнопки действий без вложенных интерактивных элементов.
+
+- Outlined floating labels: shared FloatingLabel/Field/SearchSelect. Empty+idle caption inside, focus/value notch on top border; date/time masks always notched. Real native label and aria, placeholder examples only on focus, 48px targets, stable field height, responsive wrapping at 200%, reduced motion. Keep checkbox/radio/range/file inline labels and custom calendar button semantics.

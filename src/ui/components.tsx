@@ -1,3 +1,4 @@
+import { FloatingLabel } from './FloatingLabel'
 import { RequiredMark } from './RequiredText'
 import { cloneElement, useId, type ButtonHTMLAttributes, type HTMLAttributes, type ReactNode, type ReactElement } from 'react'
 import { Icon, type IconName } from '../app/Icon'
@@ -37,8 +38,9 @@ export function Field({ label, hint, error, children, className='' }: {label:Rea
   const errorId=error ? id+'-error' : undefined
   const descriptions=[children.props['aria-describedby'],hintId,errorId].filter(Boolean).join(' ')||undefined
   return <div className={`${styles.field} ${className}`}>
-    <label htmlFor={id}>{label}{!children.props.disabled&&(children.props.required||children.props['aria-required']===true||children.props['aria-required']==='true')&&<RequiredMark/>}</label>
-    {cloneElement(children,{id,'aria-describedby':descriptions,'aria-invalid':error ? true : children.props['aria-invalid']})}
+    <FloatingLabel htmlFor={id} caption={<>{label}{!children.props.disabled&&(children.props.required||children.props['aria-required']===true||children.props['aria-required']==='true')&&<RequiredMark/>}</>}>
+      {cloneElement(children,{id,'aria-describedby':descriptions,'aria-invalid':error ? true : children.props['aria-invalid']})}
+    </FloatingLabel>
     {hint&&<small id={hintId}>{hint}</small>}{error&&<small id={errorId} className={styles.fieldError}>{error}</small>}
   </div>
 }

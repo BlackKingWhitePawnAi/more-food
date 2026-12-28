@@ -200,13 +200,13 @@ export function SearchSelect({
     if(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget))return
     close()
   }}>
-    <label id={labelId} htmlFor={triggerId} className={styles.label}>{label}{required&&!disabled&&<RequiredMark/>}</label>
-    <div className={styles.field} data-create={Boolean(onCreate)||undefined}>
+    <div className={styles.field} data-mf-floating="" data-create={Boolean(onCreate)||undefined}>
+      <label id={labelId} htmlFor={triggerId} className={styles.label} data-mf-floating-caption="">{label}{required&&!disabled&&<RequiredMark/>}</label>
       <input ref={input} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
         aria-activedescendant={expanded?activeId:undefined} aria-required={required||undefined} aria-invalid={error?true:undefined}
         aria-describedby={[required&&!disabled?requiredId:undefined,error?errorId:undefined].filter(Boolean).join(' ')||undefined}
-        autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={hint} title={!expanded?selectedLabel||undefined:undefined}
+        autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder={hint||' '} title={!expanded?selectedLabel||undefined:undefined}
         value={expanded?(popup?.query??selectedLabel):selectedLabel}
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
