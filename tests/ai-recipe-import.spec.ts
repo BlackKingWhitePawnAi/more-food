@@ -73,7 +73,7 @@ test('pasted escaped Markdown JSON previews missing quantities without writing r
  const importer=page.getByRole('dialog',{name:'Импорт рецептов с ИИ'}),input=importer.getByLabel('JSON рецептов')
  const raw=JSON.stringify({schemaVersion:1,recipes:[{title:'Салат тест',servings:null,category:null,instructions:null,items:[{name:'Укроп',amount:null,unit:null,rawText:'укроп'}]}]})
  await input.fill(raw.slice(0,-1));await importer.getByRole('button',{name:'Проверить JSON'}).click()
- await expect(importer.getByRole('alert')).toContainText('Не удалось прочитать JSON')
+ await expect(importer.locator('p[role=alert]')).toContainText('Не удалось прочитать JSON')
  await expect(page.locator('[data-notification-host]')).toContainText('Не удалось прочитать JSON')
  expect(await count(page)).toBe(0)
  await input.fill('```json\n'+raw.slice(0,-4)+String.raw`\]\}\]\}`+'\n```')
