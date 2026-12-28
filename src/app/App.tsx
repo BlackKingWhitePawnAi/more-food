@@ -48,6 +48,7 @@ function AppShell() {
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
   const scannerTrigger=useRef<HTMLButtonElement>(null)
+  const scannerOpening=useRef(false)
   const mainRef=useRef<HTMLElement>(null)
   const shellRef=useRef<HTMLDivElement>(null)
   const sidebarRef=useRef<HTMLElement>(null)
@@ -95,7 +96,7 @@ function AppShell() {
   const [welcome,setWelcome]=useState(false)
   const [tour,setTour]=useState<{returnFocus:HTMLElement|null}|null>(null)
   function startTour(trigger:HTMLElement|null){
-    if(pwa.updating||operations.hasUnfinished()||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Сначала завершите открытые операции.','info');return}
+    if(pwa.updating||scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Сначала завершите открытые операции.','info');return}
     setWelcome(false);setTour({returnFocus:trigger})
   }
   const openSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
@@ -158,7 +159,7 @@ function AppShell() {
         <header className={styles.header} inert={pwa.updating}>
           <div className={styles.headerCopy}>
             <p className={styles.eyebrow}>More Food</p>
-            <h1 data-testid={!mapOpen&&activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
+            <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
           <div className={styles.headerActions}>
@@ -166,10 +167,11 @@ function AppShell() {
               disabled={!database.ready || Boolean(scannerSection)}
               onClick={event => {
                 if (hasBusyAppOperation()) return
+                scannerOpening.current=true
                 scannerTrigger.current=event.currentTarget
                 setScannerSection(mapOpen?'map':activeSection)
               }} />
-            <IconButton data-testid="tour-map" icon={mapOpen?'back':'map'} label={mapOpen?'Назад к разделу':'Карта'} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
+            <IconButton data-testid={mapOpen?undefined:"tour-map"} icon={mapOpen?'back':'map'} label={mapOpen?'Назад к разделу':'Карта'} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
             <IconButton icon="settings" label="Настройки" variant="tonal" data-testid="tour-settings" className={styles.mobileSettings}
               onClick={openSettings} />
           </div>
@@ -177,7 +179,7 @@ function AppShell() {
         <div className={styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
-        {welcome&&!mapOpen&&<WelcomeCue onStart={()=>startTour(document.activeElement instanceof HTMLElement?document.activeElement:null)} onSkip={()=>setWelcome(false)}/>}
+        {welcome&&!mapOpen&&!scannerSection&&<WelcomeCue onStart={()=>startTour(document.activeElement instanceof HTMLElement?document.activeElement:null)} onSkip={()=>setWelcome(false)}/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{
@@ -192,7 +194,7 @@ function AppShell() {
       <OperationFab onResume={resume} disabled={pwa.updating}/>
       {scannerSection && <OperationScope section={scannerSection} active={scannerSection===(mapOpen?'map':activeSection)}>
         <Suspense fallback={<p role="status">Открываем сканер…</p>}>
-          <SmartScannerFlow trigger={scannerTrigger} onClose={() => setScannerSection(undefined)} />
+          <SmartScannerFlow trigger={scannerTrigger} onClose={() => {scannerOpening.current=false;setScannerSection(undefined)}} />
         </Suspense>
       </OperationScope>}
 
@@ -213,8 +215,8 @@ function AppShell() {
         </Card>
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
-        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating} onClick={()=>{
-          if(operations.hasUnfinished()||hasBusyAppOperation())return
+        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+          if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
         }}>Повторить обзор</Button><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>

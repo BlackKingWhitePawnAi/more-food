@@ -74,7 +74,7 @@ export function Onboarding({onClose,returnFocus}:{onClose:()=>void;returnFocus:H
   dialogRef.current?.close();onClose()
  }
  return <dialog ref={dialogRef} className={styles.dialog} aria-labelledby={titleId} aria-describedby={descriptionId} onCancel={event=>{event.preventDefault();finish()}}>
-  <div ref={ringRef} className={styles.ring} hidden aria-hidden="true"/>
+  <div ref={ringRef} className={styles.ring} data-testid="tour-spotlight" hidden aria-hidden="true"/>
   <div ref={cardRef} className={styles.card}>
    <p className={styles.step}>Шаг {index+1} из {steps.length}</p>
    <h2 ref={heading} tabIndex={-1} id={titleId}>{step.title}</h2>

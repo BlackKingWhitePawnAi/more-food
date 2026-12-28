@@ -27,6 +27,11 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
   await expect(dialog.getByRole('heading',{name:titles[i],exact:true})).toBeFocused()
   await expect(dialog.getByText('Шаг '+(i+1)+' из 8')).toBeVisible()
   expect(await dialog.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1})).toBe(true)
+  if(i===0){
+   if(!isMobile){const ring=dialog.getByTestId('tour-spotlight');await expect(ring).toBeVisible();expect(await ring.evaluate(el=>{const a=document.querySelector('[data-testid="tour-calendar-title"]')!.getBoundingClientRect(),b=el.getBoundingClientRect();return Math.abs(b.left-(a.left-3))<1&&Math.abs(b.top-(a.top-3))<1})).toBe(true)}
+   await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
+   await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
+  }
   if(i===1){await dialog.getByRole('button',{name:'Назад'}).click();await expect(dialog.getByRole('heading',{name:'Рацион'})).toBeFocused();await dialog.getByRole('button',{name:'Далее'}).click()}
   await dialog.getByRole('button',{name:i===7?'Готово':'Далее'}).click()
  }
@@ -45,4 +50,43 @@ test('skipping cue survives reload and old populated database without marker nev
  await expect(cue(page)).toHaveCount(0);await page.reload();await expect(page.getByTestId('tour-scanner')).toBeEnabled();await expect(cue(page)).toHaveCount(0)
  await page.evaluate(()=>localStorage.removeItem('more-food:onboarding:v1'))
  await page.reload();await expect(page.getByTestId('tour-scanner')).toBeEnabled();await expect(cue(page)).toHaveCount(0)
+})
+
+test.describe('first-run scanner and map safety',()=>{
+ test.use({serviceWorkers:'block'})
+ test('pending lazy scanner prevents onboarding until it is closed',async({page,context})=>{
+  let release!:()=>void,seen!:()=>void
+  const gate=new Promise<void>(resolve=>{release=resolve}),started=new Promise<void>(resolve=>{seen=resolve})
+  await context.route('**/SmartScannerFlow-*.js',async route=>{seen();await gate;await route.continue()})
+  await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
+  await page.goto('./');await expect(cue(page)).toBeVisible()
+  try{
+   await page.getByTestId('tour-scanner').click();await started
+   await expect(cue(page)).toHaveCount(0)
+   const panel=await settings(page)
+   await expect(panel.getByRole('button',{name:'Повторить обзор'})).toBeDisabled()
+   await panel.getByRole('button',{name:'Закрыть настройки'}).click()
+  }finally{release()}
+  const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
+  await expect(scanner).toBeVisible()
+  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+  await expect(cue(page)).toBeVisible()
+ })
+ test('restart from map uses real map heading rather than Back button, without opening another screen',async({page,context})=>{
+  // Block optional map tile/restaurant endpoints; the test checks the real
+  // local map heading and tour only, never external map data.
+  await context.route('**/*',route=>route.request().url().startsWith('http://127.0.0.1:')?route.continue():route.abort())
+  await page.goto('./');await expect(cue(page)).toBeVisible()
+  await cue(page).getByRole('button',{name:'Пропустить обзор'}).click()
+  await page.getByRole('button',{name:'Карта',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Назад к разделу'})).not.toHaveAttribute('data-testid','tour-map')
+  await expect(page.getByTestId('tour-map')).toHaveRole('heading')
+  const panel=await settings(page);await panel.getByRole('button',{name:'Повторить обзор'}).click()
+  const dialog=page.locator('dialog[open]')
+  for(let i=0;i<6;i++)await dialog.getByRole('button',{name:'Далее'}).click()
+  await expect(dialog.getByRole('heading',{name:'Карта'})).toBeFocused()
+  await dialog.getByRole('button',{name:'Пропустить'}).click()
+  await expect(page.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
+ })
 })
