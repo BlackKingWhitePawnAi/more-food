@@ -580,13 +580,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         })}
       </div>
       {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>Текущая камера выбрана браузером.</p>}
-      <p className={styles.hint}>Выберите заднюю камеру с подходящим изображением. По номеру камеры нельзя надёжно определить объектив. Не все браузеры показывают объективы отдельно.</p>
     </div>}
     {camera === 'active' && <>
-      {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, попробуйте другую камеру.</p>}
+      {!cameraChoices.length && <p className={styles.hint}>Камеру выбрал браузер.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
       <Badge tone="success" icon="scanner" role="status">{smart?'Наведите камеру на штрихкод, QR чека или передачи MoreFood.':'Наведите камеру на один товарный код.'}</Badge>
-      <p className={styles.hint}>Поместите код в рамку целиком. При бликах измените угол, при мелком коде поднесите камеру ближе.</p>
       {torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
       {zoom&&<label className={styles.file}>Приближение
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value}
