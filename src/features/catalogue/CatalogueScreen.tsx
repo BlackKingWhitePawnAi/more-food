@@ -481,7 +481,7 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
-    dirtyOnClose={dialog=>labelOpen?Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):undefined}
+    dirtyOnClose={dialog=>labelOpen?Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
     beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
     {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} cancel={close}/></div>}
   </EntityDialogShell>

@@ -157,7 +157,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     }
     setValidationWarnings([])
   }
-  const dirty=Boolean(pictures.front||pictures.back||rawFront.trim()||rawBack.trim()||manualChanged||busy)
+  const dirty=Boolean(pictures.front||pictures.back||rawFront.trim()||rawBack.trim()||draft.rawFront.trim()||draft.rawBack.trim()||manualChanged||busy)
   async function cancel() {
     if(closing.current)return
     closing.current=true
