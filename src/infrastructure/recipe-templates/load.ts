@@ -1,7 +1,7 @@
 import {parseStarterCatalog,STARTER_DATA_BYTES,STARTER_DATA_FILE,STARTER_DATA_SHA256,type StarterCatalog} from '../../domain/recipe-templates'
 
 async function load(signal:AbortSignal|undefined,reload:boolean):Promise<StarterCatalog>{
-  const url=new URL(import.meta.env.BASE_URL+STARTER_DATA_FILE,location.origin)
+  const url=new URL(import.meta.env.BASE_URL+STARTER_DATA_FILE,document.baseURI)
   if(url.origin!==location.origin)throw new Error('Подборка должна загружаться с адреса приложения.')
   const response=await fetch(url,{signal,cache:reload?'reload':'default',credentials:'omit',redirect:'error'})
   if(!response.ok||response.status!==200||response.redirected||!response.body)throw new Error('Готовые рецепты не загружены. Подключитесь к сети и повторите попытку.')

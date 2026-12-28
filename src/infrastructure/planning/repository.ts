@@ -1,3 +1,4 @@
+import {calculateProductConsumption} from '../../domain/nutrition/product'
 import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
@@ -208,19 +209,17 @@ export class PlanningRepository {
       const product=await this.productsTable.get(input.productId)
       const ingredient=product&&await this.ingredientsTable.get(product.ingredientId)
       if(!product||!ingredient||input.unit!==ingredient.baseUnit)throw new Error('Проверьте товар и единицу количества.')
-      const snapshot=this.productEatingSnapshot(input.id,product,ingredient,input.quantity,input.unit)
+      const snapshot=this.productEatingSnapshot(product,ingredient,input.quantity,input.unit)
       const row:MealPlanRecord={id:input.id,date:input.date,actualDate:input.date,status:'cooked',
         cookServings:0,eatServings:1,fromOutsideStock:true,snapshot}
       await this.mealsTable.add(row)
       return row
     })
   }
-  private productEatingSnapshot(id:string,product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{
+  private productEatingSnapshot(product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{
     // Actual quantity is already in the ingredient base unit; missing package
     // size must not prevent recording known grams/millilitres/pieces.
-    const nutrition=calculateNutrition({servings:1,items:[{id,normalizedQty:{milli:quantity,unit},
-      conversionFactors:{densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG},
-      nutritionSources:{...(product.nutrition?{[product.source==='label'?'label':'product']:product.nutrition}:{}),...(ingredient.defaultNutrition?{ingredient:ingredient.defaultNutrition}:{})}}]})
+    const nutrition=calculateProductConsumption(product,ingredient,quantity,unit)
     if(!nutrition.ok)throw new Error(nutrition.error.message)
     return {title:product.name,servings:1,
       items:[{ingredientId:ingredient.id,productId:product.id,normalizedQty:quantity,normalizedUnit:unit}],
@@ -231,14 +230,8 @@ export class PlanningRepository {
     return this.db.transaction('rw',[this.mealsTable,this.stockTable,this.productsTable,this.ingredientsTable],async()=>{
       const {lot,product,ingredient}=await this.checkDirectStock(input.lotId,input.date,input.quantity,input.unit)
       const directProduct:DirectProduct={lotId:lot.id,productId:product.id,ingredientId:ingredient.id,quantity:input.quantity,unit:input.unit}
-      // Base-unit stock quantities need no package conversion; even a product
-      // without package size can have confirmed nutrition and actual stock.
-      const nutrition=calculateNutrition({servings:1,items:[{id:input.id,normalizedQty:{milli:input.quantity,unit:input.unit},conversionFactors:{densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG},nutritionSources:{
-        ...(product.nutrition?{[product.source==='label'?'label':'product']:product.nutrition}:{}),
-        ...(ingredient.defaultNutrition?{ingredient:ingredient.defaultNutrition}:{})}}]})
-      if(!nutrition.ok)throw new Error(nutrition.error.message)
-      const row:MealPlanRecord={id:input.id,date:input.date,status:'planned',directProduct,cookServings:0,eatServings:1,slot:input.slot,
-        snapshot:{title:product.name,servings:1,items:[{ingredientId:ingredient.id,productId:product.id,normalizedQty:input.quantity,normalizedUnit:input.unit}],perServing:nutrition.value.perServing}}
+      const snapshot=this.productEatingSnapshot(product,ingredient,input.quantity,input.unit)
+      const row:MealPlanRecord={id:input.id,date:input.date,status:'planned',directProduct,cookServings:0,eatServings:1,slot:input.slot,snapshot}
       await this.mealsTable.add(row);return row
     })
   }

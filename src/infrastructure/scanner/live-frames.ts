@@ -1,5 +1,5 @@
 import { inspectLabelPhoto } from '../ocr/image-preparation'
-import type { ScannerDetection } from './classification'
+import { scannerResultKey,type ScannerDetection } from './classification'
 import type { ScannerDecoder } from './live-decoder'
 
 type PixelRect = { x:number; y:number; width:number; height:number }
@@ -48,6 +48,24 @@ export async function readScannerPhoto(file: File): Promise<ImageData> {
   }
 }
 
+type FrameIdentity={kind:'presented';number:number;time:number}|{kind:'clock';time:number}
+function frameIdentity(video:HTMLVideoElement,metadata?:VideoFrameCallbackMetadata):FrameIdentity|undefined{
+  if(metadata){
+    if(Number.isSafeInteger(metadata.presentedFrames)&&metadata.presentedFrames>=0&&Number.isFinite(metadata.mediaTime)&&metadata.mediaTime>=0)
+      return {kind:'presented',number:metadata.presentedFrames,time:metadata.mediaTime}
+    return
+  }
+  // A timeout can decode raw pixels, but must not claim a new presented
+  // frame when the browser supports rVFC and did not deliver metadata.
+  if(typeof video.requestVideoFrameCallback!=='function'&&Number.isFinite(video.currentTime)&&video.currentTime>=0)
+    return {kind:'clock',time:video.currentTime}
+}
+function newerFrame(previous:FrameIdentity,next:FrameIdentity):boolean{
+  if(previous.kind==='presented'&&next.kind==='presented')
+    return next.number>previous.number&&next.time>previous.time
+  return previous.kind==='clock'&&next.kind==='clock'&&next.time>previous.time
+}
+
 interface FrameLoop {
   video: HTMLVideoElement
   guide(): HTMLElement | null
@@ -65,6 +83,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   let wakeGeneration=0
   let running=false
   let attempt = 0
+  let enhancedEvidence:{key:string;frame:FrameIdentity}|undefined
   let delayTimer: number | undefined
   let wakeTimer: number | undefined
   let videoFrame: number | undefined
@@ -81,20 +100,20 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
     if (stopped || running || !isCurrent()) return
     const token=++wakeGeneration
     const callback=()=>wake(token)
-    if (typeof video.requestVideoFrameCallback === 'function') videoFrame = video.requestVideoFrameCallback(callback)
+    if (typeof video.requestVideoFrameCallback === 'function') videoFrame = video.requestVideoFrameCallback((_now,metadata)=>wake(token,metadata))
     else animationFrame = window.requestAnimationFrame(callback)
     // A static or stalled stream need not emit another frame callback.
     wakeTimer = window.setTimeout(callback, 145)
   }
 
-  function wake(token:number) {
+  function wake(token:number,metadata?:VideoFrameCallbackMetadata) {
     if(stopped||running||token!==wakeGeneration||!isCurrent())return
     ++wakeGeneration
     clearWake()
-    void decode()
+    void decode(metadata)
   }
 
-  async function decode() {
+  async function decode(metadata?:VideoFrameCallbackMetadata) {
     if (stopped || running || !isCurrent() || !context) return
     running=true
     const started = performance.now()
@@ -106,8 +125,24 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
         const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height)
         const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
         attempt++
+        const frame=frameIdentity(video,metadata)
         const detected = await decoder.decode(drawPixels(context, video, region, maxSide))
-        if (!stopped && isCurrent()) onDetection(detected)
+        if (!stopped && isCurrent()) {
+          if(detected.enhanced&&detected.results.length){
+            const key=detected.results.map(scannerResultKey).sort().join('|')
+            if(enhancedEvidence?.key!==key)enhancedEvidence=undefined
+            if(frame){
+              if(!enhancedEvidence)enhancedEvidence={key,frame}
+              else if(newerFrame(enhancedEvidence.frame,frame)){
+                enhancedEvidence={key,frame}
+                onDetection(detected)
+              }
+            }
+          }else{
+            enhancedEvidence=undefined
+            onDetection(detected)
+          }
+        }
       }
     } catch {
       if (!stopped && isCurrent()) onError()

@@ -6,6 +6,8 @@ import { err, ok, type Result } from '../../domain/quantities/result'
 export interface RecipeSaveOptions {
   /** Explicitly use the current size of selected packages for these saved rows. */
   refreshPackageBasisFor?: readonly string[]
+  /** Only copy preview/transaction may reuse an unchanged persisted source snapshot. */
+  preserveCopySnapshot?:boolean
 }
 
 export function isPackageUnit(unit: RecipeItemDraft['inputUnit']): boolean {
@@ -34,6 +36,12 @@ export function prepareCatalogueItem(
   // Deliberately discard the draft-supplied basis. The persisted row or
   // current product is the authoritative value.
   void _untrustedBasis
+  if(options.preserveCopySnapshot&&previous&&previous.normalizedQty.unit===ingredient.baseUnit&&
+      previous.inputUnit===row.inputUnit&&previous.inputAmount===row.inputAmount&&previous.rawText===row.rawText&&
+      !options.refreshPackageBasisFor?.includes(row.id)){
+    return ok({draft:{...withoutBasis,...(previous.packageBasis?{packageBasis:previous.packageBasis}:{})},
+      context:{ingredientId:ingredient.id,productId:product?.id,baseUnit:ingredient.baseUnit,...previous.conversionFactors,nutritionSources:previous.nutritionSources}})
+  }
   const preserve = isPackageUnit(row.inputUnit) &&
     previous?.packageBasis && !options.refreshPackageBasisFor?.includes(row.id)
   return ok({ draft: {
