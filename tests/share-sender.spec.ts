@@ -11,6 +11,7 @@ async function scanShown(dialog:Locator){
   for(let i=0;i<32;i++){
     const canvas=dialog.getByRole('img',{name:/^QR \d+ из \d+$/})
     await expect(canvas).toBeVisible()
+    await expect.poll(()=>canvas.evaluate((el:HTMLCanvasElement)=>Array.from(el.getContext('2d')!.getImageData(0,0,el.width,el.height).data).some((v,i)=>i%4===0&&v===0))).toBe(true)
     const png=await canvas.screenshot({scale:'css'})
     const decoded=await readBarcodes(new Blob([Uint8Array.from(png)],{type:'image/png'}),{formats:['QRCode'],textMode:'Plain',tryHarder:true})
     expect(decoded).toHaveLength(1)
