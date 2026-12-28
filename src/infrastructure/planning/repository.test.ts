@@ -24,6 +24,44 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
   })
+  it('records confirmed loose ingredient eating and purchase with one canonical no-brand reference, rollback and backup',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
+    const buy={key:'ingredient-buy',ingredientId:'i',quantity:q(300),unit:'g' as const,purchasedOn:MON,expiresOn:FRI}
+    const eat={id:'ingredient-eat',ingredientId:'i',quantity:q(125),unit:'g' as const,date:MON}
+    await expect(repo.purchaseIngredient({...buy,expiresOn:'2026-12-01'})).rejects.toThrow(/Срок годности/)
+    await expect(repo.recordIngredientEating({...eat,quantity:0})).rejects.toThrow(/количество/)
+    expect(await db.products.get('generic-ingredient:i')).toBeUndefined()
+    const fail=()=>{throw Error('write failed')}
+    db.mealPlans.hook('creating',fail)
+    try{await expect(repo.recordIngredientEating(eat)).rejects.toThrow(/write failed/)}finally{db.mealPlans.hook('creating').unsubscribe(fail)}
+    expect(await db.products.get('generic-ingredient:i')).toBeUndefined()
+    db.stockOperations.hook('creating',fail)
+    try{await expect(repo.purchaseIngredient(buy)).rejects.toThrow(/write failed/)}finally{db.stockOperations.hook('creating').unsubscribe(fail)}
+    expect(await db.products.get('generic-ingredient:i')).toBeUndefined()
+    expect(await repo.stock()).toEqual([]);expect(await repo.meals()).toEqual([])
+    await Promise.all([repo.purchaseIngredient(buy),repo.purchaseIngredient(buy)])
+    const stock=await repo.stock(),ops=await repo.operations()
+    expect(stock).toMatchObject([{productId:'generic-ingredient:i',remainingQty:q(300),expiresOn:FRI}]);expect(ops).toHaveLength(1)
+    const [meal,duplicate]=await Promise.all([repo.recordIngredientEating(eat),repo.recordIngredientEating(eat)])
+    expect(meal).toEqual(duplicate)
+    expect(meal).toMatchObject({fromOutsideStock:true,snapshot:{items:[{ingredientId:'i',productId:'generic-ingredient:i',normalizedQty:q(125)}],perServing:{kcal:{known:150,estimated:true}}}})
+    expect(await repo.stock()).toEqual(stock);expect(await repo.operations()).toEqual(ops)
+    expect(await repo.meals()).toHaveLength(1)
+    const generic=await db.products.get('generic-ingredient:i')
+    expect(generic).toMatchObject({name:'Курица · Без марки',purchaseMode:'loose',packageUnit:'g'})
+    for(const field of ['brand','gtin14','packageQty','nutrition','shelfLifeDays'])expect(generic).not.toHaveProperty(field)
+    await expect(repo.purchaseIngredient({...buy,quantity:q(1)})).rejects.toThrow(/ключ/i)
+    await expect(repo.recordIngredientEating({...eat,quantity:q(1)})).rejects.toThrow(/другими данными/)
+    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
+    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+    expect(inspectPlanningBackup(backup).data.mealPlans).toHaveLength(1)
+    const target=new MoreFoodDatabase('ingredient-restore-'+crypto.randomUUID())
+    try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
+    await db.products.update('generic-ingredient:i',{brand:'Отдельный товар'})
+    await expect(repo.purchaseIngredient({...buy,key:'collision'})).rejects.toThrow(/изменена/)
+    await expect(repo.recordIngredientEating({...eat,id:'collision'})).rejects.toThrow(/изменена/)
+    expect(await repo.meals()).toHaveLength(1);expect(await repo.stock()).toEqual(stock)
+  })
   it('records an explicit base quantity for an incomplete historical package without assuming a package size',async()=>{
     const product=(await cat.products())[0]!
     await db.products.put({...product,packageQty:undefined})

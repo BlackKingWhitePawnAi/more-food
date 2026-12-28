@@ -1,3 +1,4 @@
+import {consumptionAction,consumptionPast} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
@@ -37,15 +38,16 @@ function mealFieldError(form:HTMLFormElement,message:string,name:string){
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   return false
 }
-const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedRestaurantMeal(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':'Съедено'):m.date<today?'Просрочено':'Запланировано'
+const mealConsumptionUnit=(m:MealPlanRecord)=>m.directProduct?.unit??(m.fromOutsideStock?m.snapshot.items[0]?.normalizedUnit:m.snapshot.restaurant?.portion?.unit)
+const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedRestaurantMeal(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':consumptionPast(mealConsumptionUnit(m))):m.date<today?'Просрочено':'Запланировано'
 function eatingSummary(meal:MealPlanRecord):string {
   if(meal.fromOutsideStock){
     const item=meal.snapshot.items[0]
     const amount=item?.normalizedQty!==undefined&&item.normalizedUnit!==undefined
       ?quantityText(item.normalizedQty,item.normalizedUnit):'количество неизвестно'
-    return 'Съедено: '+amount+' · вне запасов'
+    return consumptionPast(item?.normalizedUnit)+': '+amount+' · вне запасов'
   }
-  return meal.directProduct?'Съесть: '+quantityText(meal.directProduct.quantity,meal.directProduct.unit)+' · товар из запасов':'Съесть: '+fmt(meal.eatServings)+' порц.'
+  return meal.directProduct?consumptionAction(meal.directProduct.unit)+': '+quantityText(meal.directProduct.quantity,meal.directProduct.unit)+' · товар из запасов':consumptionAction(mealConsumptionUnit(meal))+': '+fmt(meal.eatServings)+' порц.'
 }
 function MealStatus({meal,today}:{meal:MealPlanRecord;today:string}){
   const overdue=meal.status==='planned'&&meal.date<today
@@ -202,7 +204,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       const row=event.currentTarget.closest('li'),expiry=row?.querySelector<HTMLInputElement>('input[type=date]')
       if(row&&expiry&&!expiry.validity.valid){a.fail('Срок хранения не может быть раньше приготовления.',row,expiry);return}
       void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined),m.cookServings?(m.snapshot.items.every(i=>!i.productId)?'Приготовление подтверждено; запасы не изменены.':m.snapshot.items.some(i=>!i.productId)?'Приготовление подтверждено; списаны только выбранные товары.':'Приготовление подтверждено; сырьё списано.'):m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.')
-    }}>{m.cookServings?'Приготовлено':'Съедено'}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
+    }}>{m.cookServings?'Приготовлено':consumptionPast(mealConsumptionUnit(m))}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
 {m.restaurant&&m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить фактическое употребление?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidRestaurantConsumption(m.id),'Употребление отменено.')}}>Отменить факт</Button></div>}
 </li>)}</ul></>}
       {skippedEntries.length>0&&<ExpansionItem key={selected} className={styles.skippedDetails} heading={<><span>Пропущенные ({skippedEntries.length})</span><span className={styles.skippedShow}>Показать пропущенные</span><span className={styles.skippedHide}>Скрыть пропущенные</span></>}>

@@ -1,3 +1,4 @@
+import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useRef,useState } from 'react'
@@ -40,7 +41,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone }
     return amount
   }
   let previewQuantity:number|undefined;try{previewQuantity=readQuantity()}catch{/* incomplete input */}
-  return <EntityDialogShell title="Съесть сейчас" onCancel={()=>onDone(product)} operation={{ status:action.busy ? 'running' : 'draft' }}>
+  return <EntityDialogShell title={consumptionAction(ingredient.baseUnit)+" сейчас"} onCancel={()=>onDone(product)} operation={{ status:action.busy ? 'running' : 'draft' }}>
     {close => <><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget

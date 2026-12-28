@@ -93,6 +93,21 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   let attempt = 0
   let enhancedEvidence:{key:string;frame:FrameIdentity}|undefined
   let lastCheckedFrame:FrameIdentity|undefined
+  let lastPlaybackSample:{frames:number;time:number}|undefined
+  // Some mobile browsers expose requestVideoFrameCallback but intermittently
+  // omit callbacks. A timeout may supply food only with independent proof
+  // that a new presented frame and media clock have both advanced.
+  function playbackAdvanced():boolean{
+    try{
+      const quality=video.getVideoPlaybackQuality?.()
+      const frames=quality===undefined?NaN:quality.totalVideoFrames-quality.droppedVideoFrames
+      const time=video.currentTime
+      if(!Number.isSafeInteger(frames)||frames<0||!Number.isFinite(time)||time<0)return false
+      const previous=lastPlaybackSample
+      if(!previous||frames>=previous.frames&&time>=previous.time)lastPlaybackSample={frames,time}
+      return Boolean(previous&&frames>previous.frames&&time>previous.time)
+    }catch{return false}
+  }
   let delayTimer: number | undefined
   let wakeTimer: number | undefined
   let videoFrame: number | undefined
@@ -139,6 +154,8 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
         // that has moved backwards cannot establish a new clean frame.
         const fresh=Boolean(frame&&(!lastCheckedFrame||newerFrame(lastCheckedFrame,frame)))
         if(fresh)lastCheckedFrame=frame
+        const advanced=playbackAdvanced()
+        const freshFood=fresh||(!metadata&&advanced)
         const detected = await decoder.decode(drawPixels(context, video, region, maxSide))
         if (!stopped && isCurrent()) {
           if(detected.results.length||detected.unsupported){
@@ -160,7 +177,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
           }else{
             enhancedEvidence=undefined
             onDetection(detected)
-            if(full&&fresh&&!detected.results.length&&!detected.unsupported&&!detected.enhanced&&onClearFrame&&!stopped&&isCurrent()){
+            if(full&&freshFood&&!detected.results.length&&!detected.unsupported&&!detected.enhanced&&onClearFrame&&!stopped&&isCurrent()){
               // decode() transfers the first ImageData buffer to its worker.
               // The canvas still contains exactly those pixels, and no other
               // draw can run until this iteration completes. Re-read it only

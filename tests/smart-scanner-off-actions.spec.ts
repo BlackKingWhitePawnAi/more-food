@@ -36,7 +36,7 @@ async function mockFound(page:Page,body=found){
  return get
 }
 
-for(const intent of ['Купить','Съесть сейчас'] as const){
+for(const intent of ['Купить','Употребить сейчас'] as const){
  test('automatic OFF miss → '+intent+' reviews data once, saves card, then explicitly records quantity',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:760})
   const get=await mockFound(page),scanner=await open(page),before=await read(page)
@@ -45,7 +45,7 @@ for(const intent of ['Купить','Съесть сейчас'] as const){
   expect(get).toHaveLength(1);expect(new URL(get[0]!).pathname).toBe('/api/v3.6/product/'+code+'.json')
   await expect(scanner.getByRole('button',{name:'Создать товар',exact:true})).toBeEnabled()
   await expect(scanner.getByRole('button',{name:'Купить',exact:true})).toBeEnabled()
-  await expect(scanner.getByRole('button',{name:'Съесть сейчас',exact:true})).toBeEnabled()
+  await expect(scanner.getByRole('button',{name:'Употребить сейчас',exact:true})).toBeEnabled()
   await expect(preview.getByRole('checkbox')).toHaveCount(0)
   await scanner.getByRole('button',{name:intent,exact:true}).click()
   const form=page.getByRole('dialog',{name:'Новый товар',exact:true})
@@ -120,7 +120,7 @@ test('partial OFF draft has no invented package or nutrition; manual decline doe
  const incomplete={status:'success',product:{code,product_name_ru:'Индейка без фасовки'}} as typeof found
  const calls=await mockFound(page,incomplete),scanner=await open(page),before=await read(page)
  await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toContainText('Индейка без фасовки')
- await scanner.getByRole('button',{name:'Съесть сейчас',exact:true}).click()
+ await scanner.getByRole('button',{name:'Употребить сейчас',exact:true}).click()
  const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Индейка без фасовки')
  await expect(product.getByLabel('Размер упаковки')).toHaveValue('')
@@ -143,7 +143,7 @@ test('offline rescan keeps manual actions and no network retry',async({page,cont
  await presentBarcode(page,other);await scanner.getByRole('button',{name:'Сканировать ещё'}).click()
  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText(other)
  await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('Нет подключения')
- await expect(scanner.getByRole('button',{name:'Съесть сейчас',exact:true})).toBeEnabled()
+ await expect(scanner.getByRole('button',{name:'Употребить сейчас',exact:true})).toBeEnabled()
  expect(calls).toHaveLength(1);expect(await read(page)).toEqual(before)
 })
 
@@ -165,7 +165,7 @@ test('canceling quantity after explicit product Save retains only the created ca
 test('removing a reviewed barcode saves the card but requires a new explicit quick action',async({page})=>{
  const calls=await mockFound(page),scanner=await open(page),before=await read(page)
  await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toContainText('Индейка тест')
- await scanner.getByRole('button',{name:'Съесть сейчас',exact:true}).click()
+ await scanner.getByRole('button',{name:'Употребить сейчас',exact:true}).click()
  const form=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await chooseIngredient(form,'Ингредиент','Куриная грудка сырая')
  await form.getByRole('button',{name:'Удалить штрихкод'}).click()

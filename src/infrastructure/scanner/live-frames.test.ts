@@ -194,6 +194,26 @@ it('gives any code evidence priority, and resumes only on a fresh full presentat
   }finally{h.restore()}
 })
 
+it('food may use a timeout only when both presented playback count and media clock prove advance; code precedence stays intact',async()=>{
+  const h=cleanFrameHarness(),onClearFrame=vi.fn(),onError=vi.fn(),onCodeEvidence=vi.fn()
+  let presented=10,time=1
+  Object.defineProperty(h.video,'currentTime',{get:()=>time})
+  Object.defineProperty(h.video,'getVideoPlaybackQuality',{value:()=>({totalVideoFrames:presented+2,droppedVideoFrames:2})})
+  const decode=vi.fn().mockResolvedValue(clearDetection)
+  try{
+    const stop=scanLiveFrames({video:h.video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection:()=>{},onError,onClearFrame,onCodeEvidence})
+    await h.timeout();expect(onClearFrame).not.toHaveBeenCalled() // baseline only
+    presented++;await h.timeout();expect(onClearFrame).not.toHaveBeenCalled() // clock stalled
+    time++;await h.timeout();expect(onClearFrame).not.toHaveBeenCalled() // no new frame
+    presented++;time++;await h.timeout();expect(onClearFrame).toHaveBeenCalledTimes(1)
+    await h.timeout();expect(onClearFrame).toHaveBeenCalledTimes(1)
+    presented++;time++;decode.mockResolvedValueOnce({results:[],unsupported:true})
+    await h.timeout();expect(onCodeEvidence).toHaveBeenCalledTimes(1);expect(onClearFrame).toHaveBeenCalledTimes(1)
+    presented++;time++;await h.timeout();expect(onClearFrame).toHaveBeenCalledTimes(2)
+    stop();expect(onError).not.toHaveBeenCalled()
+  }finally{h.restore()}
+})
+
 it('does not copy or deliver a food sample after cancellation during decode or the code callback',async()=>{
   const h=cleanFrameHarness(),onClearFrame=vi.fn(),onError=vi.fn(),wantsClearFrame=vi.fn().mockReturnValue(true)
   let resolve!:(value:ScannerDetection)=>void,current=true

@@ -1,3 +1,4 @@
+import {consumptionPast} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useId, useRef, useState } from 'react'
@@ -56,7 +57,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       onSaved(date)
     },'Употребление товара добавлено.')
   }}>
-    <p className={styles.muted}>Выберите имеющуюся партию и количество. Запас спишется только после подтверждения «Съедено».</p>
+    <p className={styles.muted}>Выберите имеющуюся партию и количество. Запас спишется только после подтверждения{current?' «'+consumptionPast(current.lot.unit)+'»':''}.</p>
     {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
     <FloatingLabel caption={<><RequiredText>Дата</RequiredText></>}><input name="date" required type="date" value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     <SearchSelect id={lotControlId} label="Партия товара" required value={lotId} options={choices} disabled={busy}

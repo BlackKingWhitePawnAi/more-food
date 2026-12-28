@@ -1,5 +1,5 @@
 import {discardChangedDraft} from './question-helper'
-import { scanCamera } from './barcode-camera-helper'
+import {presentBarcode} from './barcode-camera-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
@@ -62,9 +62,10 @@ for (const width of [320, 360, 393, 430]) {
       await settings.getByRole('button',{name:'Готово'}).click()
 
       await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+      await presentBarcode(page,'4006381333931')
       await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
       const scanner = page.getByRole('dialog',{name:'Сканировать товар'})
-      await scanCamera(page,'4006381333931',scanner)
+      await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
       const result = scanner.getByRole('region',{name:'Результат сканирования'})
       await expect(result).toContainText('GTIN: 4006381333931')
       await checkAlignment(scanner)

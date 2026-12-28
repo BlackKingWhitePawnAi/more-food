@@ -32,7 +32,12 @@ export async function presentBarcode(page:Page,code:string){
       ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(100+i*8,80,8,340)
     }
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
+    let available=true,requests=0
+    Object.defineProperty(window,'testBarcodeRequests',{configurable:true,value:()=>requests})
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+      requests++
+      if(!available)throw new DOMException('No prepared test camera scene','NotReadableError')
+      available=false
       const stream=canvas.captureStream(12)
       const interval=window.setInterval(()=>{ctx.fillStyle='white';ctx.fillRect(0,0,1,1)},70)
       const track=stream.getVideoTracks()[0]!,stop=track.stop.bind(track)
@@ -43,10 +48,15 @@ export async function presentBarcode(page:Page,code:string){
 }
 export async function scanCamera(page:Page,code:string,scanner:Locator=page.getByRole('dialog',{name:'Сканировать товар'})){
   await presentBarcode(page,code)
-  await scanner.getByRole('button',{name:'Включить камеру',exact:true}).click()
-  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
+  const start=scanner.getByRole('button',{name:'Включить камеру',exact:true}),result=scanner.getByRole('region',{name:'Результат сканирования'})
+  // If auto-start already requested an unavailable fixture, retry explicitly.
+  // Otherwise allow the first automatic request to finish with prepared pixels.
+  await expect.poll(async()=>await result.isVisible()||await start.isVisible(),{timeout:20000}).toBe(true)
+  if(!await result.isVisible())await start.click()
+  await expect(result).toBeVisible({timeout:20000})
 }
 export async function scanProductBarcode(page:Page,code:string,scope:Locator=page.getByRole('dialog',{name:/товар/i})){
+  await presentBarcode(page,code)
   await scope.getByRole('button',{name:/^(Сканировать штрихкод|Сканировать заново)$/}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар',exact:true})
   await scanCamera(page,code,scanner)
