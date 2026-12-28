@@ -148,7 +148,7 @@ test('narrow mobile heading and header actions stay readable with wide inherited
   const measured=await header.evaluate(el=>{
    const h=el.querySelector('h1')!,range=document.createRange();range.selectNodeContents(h)
    const head=el.getBoundingClientRect(),text=h.getBoundingClientRect()
-   const buttons=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect())
+   const buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>b.getBoundingClientRect())
    return {size:parseFloat(getComputedStyle(h).fontSize),lines:[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).length,
     fullWidth:text.width>=head.width-1,below:buttons.every(b=>b.top>=text.bottom),
     targets:buttons.length>=2&&buttons.every(b=>b.width>=47.9&&b.height>=47.9&&b.left>=0&&b.right<=document.documentElement.clientWidth+1),
