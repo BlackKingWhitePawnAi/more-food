@@ -1,5 +1,7 @@
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Locator} from '@playwright/test'
+
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
 
 const green='rgb(45, 122, 64)',red='rgb(186, 26, 26)'

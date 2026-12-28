@@ -1,0 +1,22 @@
+import {useState} from 'react'
+import {Card,Badge} from '../../ui/components'
+import {ChoiceGroup} from '../../ui/ChoiceGroup'
+import {FloatingLabel} from '../../ui/FloatingLabel'
+import {clockMinutes,type ThemePreference,type ThemeMode} from './theme'
+import {useTheme} from './ThemeProvider'
+import styles from './ThemeSettings.module.css'
+export function ThemeSettings(){
+ const {preference,resolved,change}=useTheme()
+ const [notice,setNotice]=useState('')
+ const save=(p:ThemePreference)=>{if(p.start===p.end){setNotice('Начало и конец ночной темы должны отличаться.');return}setNotice(change(p)?'':'Не удалось сохранить тему. Она действует до закрытия приложения.')}
+ const setTime=(field:'start'|'end',value:string)=>{if(clockMinutes(value)!==null)save({...preference,[field]:value})}
+ return <Card variant="outlined" className={styles.card} aria-label="Тема приложения">
+  <div className={styles.heading}><h3>Тема приложения</h3><Badge tone="neutral">{resolved==='dark'?'Тёмная':'Светлая'}</Badge></div>
+  <ChoiceGroup name="app-theme" label="Режим темы" value={preference.mode} options={[{value:'light',label:'Светлая'},{value:'dark',label:'Тёмная'},{value:'schedule',label:'По расписанию'}]} onChange={mode=>save({...preference,mode:mode as ThemeMode})}/>
+  {preference.mode==='schedule'&&<div className={styles.times}>
+    <FloatingLabel caption={<>Начало ночной темы</>}><input type="time" value={preference.start} onChange={e=>setTime('start',e.currentTarget.value)}/></FloatingLabel>
+    <FloatingLabel caption={<>Конец ночной темы</>}><input type="time" value={preference.end} onChange={e=>setTime('end',e.currentTarget.value)}/></FloatingLabel>
+  </div>}
+  {notice&&<small role="status">{notice}</small>}
+ </Card>
+}

@@ -1,11 +1,13 @@
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import type {EChartsCoreOption,EChartsType} from 'echarts/core'
+import {useTheme} from '../features/settings/ThemeProvider'
 
 /** Local SVG renderer exclusively; no export, CDN, or external resources.
  * Native controls and data tables remain available even if the chart fails.
  * Keep the renderer alive across option and click-handler updates: recreating
  * it on every render visibly flashes the plot during date selection. */
 export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOption;height?:number;onSelect?:(index:number)=>void}){
+  const {resolved}=useTheme()
   const host=useRef<HTMLDivElement>(null),instance=useRef<EChartsType|undefined>(undefined)
   const current=useRef({options,height,onSelect})
   const [status,setStatus]=useState<'loading'|'ready'|'error'>('loading')
@@ -25,10 +27,10 @@ export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOpt
     let disposed=false,chart:EChartsType|undefined,resize:ResizeObserver|undefined
     void import('./echartsRuntime').then(({init})=>{
       if(disposed)return
-      chart=init(element,undefined,{renderer:'svg',width:Math.max(1,element.clientWidth),height:current.current.height})
+      chart=init(element,resolved==='dark'?'dark':undefined,{renderer:'svg',width:Math.max(1,element.clientWidth),height:current.current.height})
       instance.current=chart
       const textStyle=()=>({fontFamily:getComputedStyle(element).fontFamily,fontSize:Math.max(12,Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize)*.75))})
-      chart.setOption({animation:false,textStyle:textStyle(),...current.current.options})
+      chart.setOption({animation:false,backgroundColor:'transparent',textStyle:textStyle(),...current.current.options})
       resize=new ResizeObserver(()=>{if(!disposed&&instance.current===chart&&element.clientWidth>0){chart?.resize({width:element.clientWidth,height:current.current.height});chart?.setOption({textStyle:textStyle()})}})
       resize.observe(element)
       chart.on('click',event=>{if(typeof event.dataIndex==='number')current.current.onSelect?.(event.dataIndex)})
@@ -37,7 +39,7 @@ export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOpt
       if(!disposed){resize?.disconnect();if(instance.current===chart)instance.current=undefined;chart?.dispose();chart=undefined;setStatus('error')}
     })
     return ()=>{disposed=true;resize?.disconnect();if(instance.current===chart)instance.current=undefined;if(chart&&!chart.isDisposed())chart.dispose()}
-  },[])
+  },[resolved])
   return <div style={{minWidth:0}}>
     {status==='loading'&&<small role="status">Подготовка графика…</small>}
     {status==='error'&&<p role="status">График недоступен. Значения можно посмотреть в таблице.</p>}

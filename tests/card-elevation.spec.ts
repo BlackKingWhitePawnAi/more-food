@@ -1,5 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
+
 async function expectRaised(card: Locator) {
   await expect(card).toBeVisible()
   const surface = await card.evaluate(el => {
