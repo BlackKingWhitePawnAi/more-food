@@ -472,3 +472,84 @@ test('rate-limited external search retains previous POIs and local filter does n
  expect(calls).toBe(2)
  expect(await records(page)).toEqual(before)
 })
+
+test('bounded POI cache marks truncation, survives reload and resets with location',async({page})=>{
+ let requests=0
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  requests++
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  expect(data).toContain('out center 81;')
+  const lat=(Number(b[1])+Number(b[3]))/2,lon=(Number(b[2])+Number(b[4]))/2
+  return route.fulfill({json:{elements:Array.from({length:81},(_,i)=>({type:'node',id:i+1000,lat,lon,tags:{name:'Кафе '+i,amenity:'cafe'}}))},headers:{'access-control-allow-origin':'*'}})
+ })
+ const open=()=>page.getByRole('button',{name:'Карта',exact:true}).click(),region=map(page)
+ await page.goto('./');await open()
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('Показана часть результатов.',{exact:false})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Кафе 79',exact:true})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Кафе 80',exact:true})).toHaveCount(0)
+ expect(requests).toBe(1)
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('сохранённая выдача',{exact:false})).toBeVisible()
+ expect(requests).toBe(1)
+ await page.reload();await open()
+ await expect(region.getByRole('region',{name:'Интерактивная карта'})).toBeVisible()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('сохранённая выдача',{exact:false})).toBeVisible()
+ expect(requests).toBe(1)
+ await region.getByRole('button',{name:'Сбросить местоположение'}).click()
+ await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
+ await expect(region.getByLabel('Выбранный город')).toHaveCount(0)
+ const entries=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{
+  const request=indexedDB.open('more-food-poi-cache');request.onerror=()=>reject(request.error)
+  request.onsuccess=()=>{const db=request.result,tx=db.transaction('results','readonly'),count=tx.objectStore('results').count();tx.oncomplete=()=>{db.close();resolve(count.result)};tx.onerror=()=>reject(tx.error)}
+ }))
+ expect(entries).toBe(0)
+})
+
+test('cache cleanup remains available after blocked location reset; pending cleanup prevents new search',async({page})=>{
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{calls++;return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})})
+ await page.addInitScript(()=>{
+  const clear=IDBObjectStore.prototype.clear
+  Reflect.set(window,'__blockPoiClear',false)
+  IDBObjectStore.prototype.clear=function(){if(this.name==='results'&&Reflect.get(window,'__blockPoiClear'))throw Error('blocked');return clear.call(this)}
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('В этом районе ничего не найдено.',{exact:true})).toBeVisible()
+ expect(calls).toBe(1)
+ await page.evaluate(()=>Reflect.set(window,'__blockPoiClear',true))
+ await region.getByRole('button',{name:'Сбросить местоположение'}).click()
+ await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
+ await expect(page.getByText('Не удалось очистить кэш результатов поиска.',{exact:false})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Сбросить местоположение'})).toHaveCount(0)
+ const clear=region.getByRole('button',{name:'Очистить кэш поиска'})
+ await expect(clear).toBeEnabled()
+ await page.evaluate(()=>Reflect.set(window,'__blockPoiClear',false))
+ // Keep a read-write transaction active so the real Dexie clear must wait.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const req=indexedDB.open('more-food-poi-cache');req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{const db=req.result,tx=db.transaction('results','readwrite'),store=tx.objectStore('results')
+   Reflect.set(window,'__holdPoiTx',true)
+   const next=()=>{if(!Reflect.get(window,'__holdPoiTx'))return;const r=store.count();r.onsuccess=next};next()
+   tx.oncomplete=()=>db.close();resolve()}
+ }))
+ await clear.click()
+ await page.getByRole('dialog',{name:'Очистить кэш поиска?'}).getByRole('button',{name:'Очистить',exact:true}).click()
+ await expect(region.getByRole('status').filter({hasText:'Очищаем кэш поиска…'})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Искать здесь'})).toBeDisabled()
+ await expect(region.getByRole('button',{name:'Моё местоположение'})).toBeDisabled()
+ expect(calls).toBe(1)
+ await page.evaluate(()=>Reflect.set(window,'__holdPoiTx',false))
+ await expect(clear).toBeEnabled()
+ await expect(page.getByText('Кэш поиска очищен.',{exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const req=indexedDB.open('more-food-poi-cache');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction('results','readonly'),count=tx.objectStore('results').count();tx.oncomplete=()=>{db.close();resolve(count.result)};tx.onerror=()=>reject(tx.error)}}))).toBe(0)
+})
