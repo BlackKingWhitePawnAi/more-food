@@ -386,3 +386,22 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  expect(await stored()).not.toHaveProperty('point')
  expect((await stored()).tiles).toBe(false)
 })
+
+test('cannot claim saved location was removed when the browser blocks both storage mutations',async({page})=>{
+ await page.addInitScript(()=>{
+  const key='more-food:map-location:v1'
+  localStorage.setItem(key,JSON.stringify({version:1,view:{point:{lat:40.7128,lng:-74.006},zoom:16},point:{lat:40.7128,lng:-74.006},tiles:false}))
+  const set=Storage.prototype.setItem,remove=Storage.prototype.removeItem
+  Storage.prototype.setItem=function(k,v){if(k===key)throw Error('Quota');set.call(this,k,v)}
+  Storage.prototype.removeItem=function(k){if(k===key)throw Error('Blocked');remove.call(this,k)}
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page)
+ await region.getByText('Выбрать область вручную',{exact:true}).click()
+ await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ await region.getByRole('button',{name:'Сбросить местоположение'}).click()
+ await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
+ await expect(page.getByRole('alert').filter({hasText:'Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.'})).toBeVisible()
+ await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null').point)).toEqual({lat:40.7128,lng:-74.006})
+})

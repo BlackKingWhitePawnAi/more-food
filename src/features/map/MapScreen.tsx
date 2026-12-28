@@ -13,7 +13,7 @@ import {useAction,fmt,quantityText} from '../planning/common'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import type {MapMarker} from './MapCanvas'
-import {DEFAULT_MAP_VIEW,readMapPreference,writeMapPreference,type MapPosition} from '../../infrastructure/geo/map-preference'
+import {DEFAULT_MAP_VIEW,clearMapPreference,readMapPreference,writeMapPreference,type MapPosition} from '../../infrastructure/geo/map-preference'
 import styles from './Map.module.css'
 import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
@@ -108,8 +108,11 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }
  async function resetLocation(){
   if(!await ask({title:'Сбросить местоположение?',message:'Выбранная точка и область карты будут забыты. Сохранённые заведения останутся.',confirmLabel:'Сбросить'}))return
+  const result=clearMapPreference(tiles)
+  if(result==='failed'){notify('Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.','error');return}
   cancel();clearResults();setSelected('');setPoint(undefined);setCity(undefined);setLat('');setLng('');setCityQuery('')
-  preference.current={version:1,view:DEFAULT_MAP_VIEW,tiles};writeMapPreference(preference.current)
+  preference.current={version:1,view:DEFAULT_MAP_VIEW,tiles}
+  if(result==='removed')notify('Местоположение удалено. Настройка подложки может не сохраниться.','info')
   setRequest(DEFAULT_MAP_VIEW);setError('')
  }
  function locate(){

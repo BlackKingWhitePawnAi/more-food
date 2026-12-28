@@ -1,5 +1,5 @@
 import {afterEach,describe,expect,it,vi} from 'vitest'
-import {DEFAULT_MAP_VIEW,MAP_LOCATION_KEY,parseMapPreference,readMapPreference,writeMapPreference} from './map-preference'
+import {DEFAULT_MAP_VIEW,MAP_LOCATION_KEY,clearMapPreference,parseMapPreference,readMapPreference,writeMapPreference} from './map-preference'
 
 afterEach(()=>vi.unstubAllGlobals())
 
@@ -19,9 +19,20 @@ describe('device-only map preference',()=>{
   expect(readMapPreference()).toBeUndefined()
   for(const invalid of [null,{...value,version:2},{...value,point:{lat:91,lng:0}},{...value,view:{...value.view,zoom:99}},{...value,view:{point:{lat:'56',lng:60},zoom:15}},{...value,view:{...value.view,zoom:NaN}}])expect(parseMapPreference(invalid)).toBeUndefined()
  })
+ it('removes the old position if writes fail and reports when deletion is blocked',()=>{
+  let stored:string|null=JSON.stringify(value)
+  vi.stubGlobal('localStorage',{getItem:()=>stored,setItem:()=>{throw Error('quota')},removeItem:()=>{stored=null}})
+  expect(clearMapPreference(false)).toBe('removed')
+  expect(stored).toBeNull()
+  stored=JSON.stringify(value)
+  vi.stubGlobal('localStorage',{getItem:()=>stored,setItem:()=>{throw Error('quota')},removeItem:()=>{throw Error('blocked')}})
+  expect(clearMapPreference(false)).toBe('failed')
+  expect(readMapPreference()).toEqual(value)
+ })
  it('never blocks map usage when device storage throws',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>{throw Error('blocked')},setItem:()=>{throw Error('blocked')}})
   expect(readMapPreference()).toBeUndefined()
-  expect(()=>writeMapPreference(value)).not.toThrow()
+  expect(writeMapPreference(value)).toBe(false)
+  expect(clearMapPreference(false)).toBe('failed')
  })
 })

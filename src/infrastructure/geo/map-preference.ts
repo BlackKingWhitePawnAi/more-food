@@ -23,11 +23,18 @@ export function parseMapPreference(value:unknown):MapPreference|undefined{
 export function readMapPreference():MapPreference|undefined{
  try{return parseMapPreference(JSON.parse(localStorage.getItem(MAP_LOCATION_KEY)??'null'))}catch{return undefined}
 }
-export function writeMapPreference(preference:MapPreference):void{
+export function writeMapPreference(preference:MapPreference):boolean{
  const valid=parseMapPreference(preference)
- if(!valid)return
+ if(!valid)return false
  try{
   const serialized=JSON.stringify(valid)
   if(localStorage.getItem(MAP_LOCATION_KEY)!==serialized)localStorage.setItem(MAP_LOCATION_KEY,serialized)
- }catch{/* blocked storage must not prevent map use */}
+  return localStorage.getItem(MAP_LOCATION_KEY)===serialized
+ }catch{return false}
+}
+
+/** Remove an old precise location even if the browser refuses new writes. */
+export function clearMapPreference(tiles:boolean):'reset'|'removed'|'failed'{
+ if(writeMapPreference({version:1,view:DEFAULT_MAP_VIEW,tiles}))return 'reset'
+ try{localStorage.removeItem(MAP_LOCATION_KEY);return localStorage.getItem(MAP_LOCATION_KEY)===null?'removed':'failed'}catch{return 'failed'}
 }
