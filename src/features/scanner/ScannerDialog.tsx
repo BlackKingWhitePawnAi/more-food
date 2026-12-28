@@ -641,7 +641,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>Без данных OFF</Button>}
         </div>:null
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label={smart?'Сканер':'Сканировать товар'} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} close() }}>
+  return <dialog ref={dialog} className={styles.dialog} aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
+    // Capture keyboard Escape before the browser's native close watcher can
+    // blur the mobile input. Native cancel remains the path for system Back.
+    if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
+  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <p className={styles.hint}>{smart?.onUnknownAction?'При отсутствии товара ищем только штрихкод в Open Food Facts. Фото и код маркировки не отправляем.':'Фото и полный код маркировки не сохраняются и не отправляются.'}</p>
     <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
