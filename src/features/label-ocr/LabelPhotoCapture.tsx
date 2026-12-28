@@ -270,7 +270,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
     {!ready && !error && <p role="status">Камера открывается…</p>}
     {error && <p role="status">{error}</p>}
     {resolution && <p>Кадр камеры {resolution.width} × {resolution.height} пикселей</p>}
-    {choices.length > 1 && <FloatingLabel caption={<> Камера </>}><select value={active} disabled={!ready || capture} onChange={event => {
+    {choices.length > 1 && <FloatingLabel caption={<>Камера</>}><select value={active} disabled={!ready || capture} onChange={event => {
         const requested = event.currentTarget.value
         if (requested && requested !== active) void start(requested, true)
       }}>

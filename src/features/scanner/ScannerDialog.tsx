@@ -701,7 +701,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <FloatingLabel className={styles.file} caption={<> Штрихкод </>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></FloatingLabel>
+          <FloatingLabel className={styles.file} caption={<>Штрихкод</>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></FloatingLabel>
           <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.currentTarget.checked?'upce':'gtin')}} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>

@@ -61,9 +61,9 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone }
       <p className={styles.muted}>Запись появится в дневнике питания за выбранную дату. Остатки не изменятся.</p>
       {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={mode} disabled={action.busy} options={[{value:'base',label:unitLabel(ingredient.baseUnit)},{value:'package',label:'Доля упаковки'}]} onChange={value=>{setMode(value==='package'?'package':'base');setQuantity(value==='package'?'1':packageAmount);setQuantityNote('')}}/>}
       <div className={styles.grid}>
-        <FloatingLabel caption={<> <RequiredText>Количество, {mode==='package'?'доля упаковки':unitLabel(ingredient.baseUnit)}</RequiredText> </>}><input ref={amountRef} name="quantity" required inputMode={mode==='package'?'text':'decimal'} placeholder={mode==='package'?'Например, 1/2':undefined} value={quantity} disabled={action.busy} onChange={event => {setQuantity(event.target.value);setQuantityNote('')}} />
+        <FloatingLabel caption={<><RequiredText>Количество, {mode==='package'?'доля упаковки':unitLabel(ingredient.baseUnit)}</RequiredText></>}><input ref={amountRef} name="quantity" required inputMode={mode==='package'?'text':'decimal'} placeholder={mode==='package'?'Например, 1/2':undefined} value={quantity} disabled={action.busy} onChange={event => {setQuantity(event.target.value);setQuantityNote('')}} />
         </FloatingLabel>
-        <FloatingLabel caption={<> <RequiredText>Дата употребления</RequiredText> </>}><input name="date" type="date" max={today} required value={date} disabled={action.busy} onChange={event => setDate(event.target.value)} />
+        <FloatingLabel caption={<><RequiredText>Дата употребления</RequiredText></>}><input name="date" type="date" max={today} required value={date} disabled={action.busy} onChange={event => setDate(event.target.value)} />
         </FloatingLabel>
       </div>
       {quantityNote&&<p className={styles.muted} role="status">{quantityNote}</p>}

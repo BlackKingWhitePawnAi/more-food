@@ -574,7 +574,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <div className={styles.pictures}>
         {frames.map(frame => <fieldset id={scopeId + frame.id} key={frame.id} tabIndex={-1} disabled={busy}>
           <legend>{frame.label}</legend>
-          <FloatingLabel caption={<> Тип кадра </>}><select value={frame.kind} onChange={event => {
+          <FloatingLabel caption={<>Тип кадра</>}><select value={frame.kind} onChange={event => {
             const kind = event.currentTarget.value as Frame['kind']
             const next = updateFrame(frame.id, previous => ({ ...previous, kind }))
             if (frame.parsed.trim()) reparse(next)
@@ -619,7 +619,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     <Card className={styles.step}><div className={styles.stepTitle}><h3>Распознанный текст / ручной ввод</h3></div>
       <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
         {frames.map(frame => <div key={frame.id}>
-          <FloatingLabel caption={<> {frame.textLabel} </>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
+          <FloatingLabel caption={<>{frame.textLabel}</>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
           {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem heading={<>Текст нового распознавания</>}>
             <p className={styles.sourceText}>{frame.result.text}</p>
             <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>Заменить ручной текст результатом OCR</Button>
@@ -634,20 +634,20 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={updateReview}>
         <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
           <div className={styles.grid}>
-            <FloatingLabel caption={<> <RequiredText>Название товара</RequiredText> </>}><input name="name" required defaultValue={values.name} /></FloatingLabel>
-            <FloatingLabel caption={<> Бренд </>}><input name="brand" defaultValue={values.brand} /></FloatingLabel>
-            <FloatingLabel caption={<> {requireNet ? <RequiredText>Нетто</RequiredText> : 'Нетто'} </>}><input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
+            <FloatingLabel caption={<><RequiredText>Название товара</RequiredText></>}><input name="name" required defaultValue={values.name} /></FloatingLabel>
+            <FloatingLabel caption={<>Бренд</>}><input name="brand" defaultValue={values.brand} /></FloatingLabel>
+            <FloatingLabel caption={<>{requireNet ? <RequiredText>Нетто</RequiredText> : 'Нетто'}</>}><input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
             <ChoiceGroup className={styles.choiceGroup} label="Единица нетто" name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'},{value:'pcs',label:'шт.'}]} />
           </div>
           {(!draft.name && existing?.name && !selections.name || !draft.net && existingNet && !selections.package) &&
             <p>Поля без распознанного значения заполнены из текущей карточки.</p>}
-          <FloatingLabel caption={<> Состав </>}><textarea name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
+          <FloatingLabel caption={<>Состав</>}><textarea name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
           {candidateGroups.map(renderSources)}
           <ChoiceGroup className={styles.choiceGroup} label="База КБЖУ" name="basis" required={hasNutrition}
             defaultValue={values.basis} options={[{value:'',label:'Не определена'},{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'},{value:'perServing',label:'На порцию'}]} />
-          <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<> {nutrientLabels[key]} </>}><input name={key} inputMode="decimal" defaultValue={values[key]} /></FloatingLabel>)}</div>
+          <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} inputMode="decimal" defaultValue={values[key]} /></FloatingLabel>)}</div>
           <div className={styles.grid}>
-            <FloatingLabel caption={<> {needsServing ? <RequiredText>Если на порцию: размер порции</RequiredText> : 'Если на порцию: размер порции'} </>}><input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
+            <FloatingLabel caption={<>{needsServing ? <RequiredText>Если на порцию: размер порции</RequiredText> : 'Если на порцию: размер порции'}</>}><input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
             </FloatingLabel>
             <ChoiceGroup className={styles.choiceGroup} label="Единица порции" name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'}]} />
           </div>
