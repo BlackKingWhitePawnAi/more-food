@@ -1,3 +1,4 @@
+import { InfoBadgePopover } from './InfoBadgePopover'
 import { FloatingLabel } from './FloatingLabel'
 import { ExpansionItem } from './ExpansionItem'
 import {useState} from 'react'
@@ -28,17 +29,16 @@ const maxOf=(values:(number|null)[])=>Math.max(1,...values.filter(valid))
 const tone=(index:number)=>['var(--primary)','var(--on-secondary-container)','var(--outline)','var(--on-surface)','var(--secondary)'][index%5]
 
 function Table({title,headers,rows}:{title:string;headers:string[];rows:string[][]}){
-  return <ExpansionItem className={styles.tableDetails} heading={<>Данные: {title}</>}><div className={styles.tableScroll}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></ExpansionItem>
+  return <ExpansionItem className={styles.tableDetails} heading={<>Данные: {title}</>}><div className={styles.tableScroll} role="region" aria-label={'Таблица: '+title} tabIndex={0}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></ExpansionItem>
 }
-function PartialNote({partial}:{partial:boolean}){return partial?<small>Часть — известный итог: некоторые данные отсутствуют. Неизвестно или нет записей — не ноль.</small>:null}
+const partialNote='Часть — известный итог: некоторые данные отсутствуют. Неизвестно или нет записей — не ноль.'
 
 /** A categorical marker strip, separate from the numeric axes. Unknown
  * recorded values are never plotted as zero or a guessed numeric height. */
 function RecordedUnknownDates({items,onSelect}:{items:readonly {index:number;label:string;description:string}[];onSelect:(index:number)=>void}){
   if(!items.length)return null
   return <section className={styles.unknownDates} aria-label="Записи с неизвестными значениями">
-    <strong>Записи есть, значения неизвестны</strong>
-    <small>Знак ? — употребление записано, но числовое значение не рассчитано.</small>
+    <div className={styles.helpRow}><strong>Записи есть, значения неизвестны</strong><InfoBadgePopover variant="question" label="Неизвестные значения">Знак ? — употребление записано, но числовое значение не рассчитано.</InfoBadgePopover></div>
     <div className={styles.unknownMarkers}>{items.map(item=><button key={item.index} type="button" className={styles.unknownMarker} onClick={()=>onSelect(item.index)}
       aria-label={item.label+': '+item.description}><span aria-hidden="true" className={styles.markerSymbol}>?</span><span>{item.label}<small>{item.description}</small></span></button>)}</div>
   </section>
@@ -55,7 +55,7 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
   const max=maxOf(points.flatMap(p=>[p.planned,p.actual]))
   const values=(key:'planned'|'actual')=>points.map(p=>({value:valid(p[key])?p[key]:null,symbol:p[key==='planned'?'plannedPartial':'actualPartial']?'emptyCircle':'circle'}))
   return <section className={styles.chart} aria-label={title}>
-    <div className={styles.legend}><span><i className={styles.planKey}/> План</span><span><i className={styles.actualKey}/> Факт</span><span>{unit}</span></div>
+    <div className={styles.legend}><span><i className={styles.planKey}/> План</span><span><i className={styles.actualKey}/> Факт</span><span>{unit}</span><InfoBadgePopover variant="question" label={title}>{points.some(p=>Boolean(p.plannedPartial||p.actualPartial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Это не ноль.</InfoBadgePopover></div>
     <LocalChart options={{grid:{left:8,right:8,top:12,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'category',data:points.map(p=>p.label),axisLabel:{hideOverlap:true}},yAxis:{type:'value',min:0,max,axisLabel:{formatter:formatChartNumber}},series:[
       {name:'План',type:mode==='bars'?'bar':'line',data:values('planned'),connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:'#633c00'},lineStyle:{type:'dashed'}},
       {name:'Факт',type:mode==='bars'?'bar':'line',data:values('actual'),connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:'#2d7a40'}}
@@ -64,24 +64,23 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
     <div className={styles.endpoints}><span>{points[0]!.label}</span><span>{points.at(-1)?.label}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{points.map((p,i)=><option key={i} value={i}>{p.label}</option>)}</select></FloatingLabel>
     <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd>{point.plannedEvents!==undefined&&<small>Записей: {point.plannedEvents}</small>}</div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
-    <PartialNote partial={points.some(p=>Boolean(p.plannedPartial||p.actualPartial))}/>
-    {points.some(p=>!valid(p.planned)||!valid(p.actual))&&<small>Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Это не ноль.</small>}
+
     <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей (план / факт)']} rows={points.map(p=>[p.label,fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),(p.plannedEvents??'—')+' / '+(p.actualEvents??'—')])}/>
   </section>
 }
 
-export function DistributionChart({title,unit,items,donut=false}:{title:string;unit:string;items:readonly DistributionItem[];donut?:boolean}){
+export function DistributionChart({title,unit,items,donut=false,firstAtTop=false}:{title:string;unit:string;items:readonly DistributionItem[];donut?:boolean;firstAtTop?:boolean}){
   if(!items.length)return <p>Нет данных: {title}</p>
   const total=items.reduce((sum,i)=>sum+(valid(i.value)?i.value:0),0)
   const partial=items.some(item=>item.partial||!valid(item.value)),estimated=items.some(item=>item.estimated)
   return <section className={styles.chart} aria-label={title}>
-    {donut&&total>0?<LocalChart options={{color:['#2d7a40','#633c00','#73836b','#182b1b','#ffd747'],tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},series:[{type:'pie',radius:['50%','75%'],label:{show:false},data:items.filter(i=>valid(i.value)&&i.value>0).map(i=>({name:i.label,value:i.value}))}]}} height={200}/>:!donut&&<LocalChart options={{grid:{left:12,right:16,top:12,bottom:24,containLabel:true},tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'value',min:0,axisLabel:{formatter:formatChartNumber}},yAxis:{type:'category',data:items.map(i=>i.label),axisLabel:{width:110,overflow:'truncate',interval:0}},series:[{type:'bar',data:items.map(i=>valid(i.value)?i.value:null),itemStyle:{color:'#2d7a40'}}]}} height={Math.max(150,items.length*28+48)}/>}
+    {partial&&<div className={styles.helpRow}><small>Частичные / неизвестные данные</small><InfoBadgePopover variant="question" label={title}>{partialNote}</InfoBadgePopover></div>}
+    {donut&&total>0?<LocalChart options={{color:['#2d7a40','#633c00','#73836b','#182b1b','#ffd747'],tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},series:[{type:'pie',radius:['50%','75%'],label:{show:false},data:items.filter(i=>valid(i.value)&&i.value>0).map(i=>({name:i.label,value:i.value}))}]}} height={200}/>:!donut&&<LocalChart options={{grid:{left:12,right:16,top:12,bottom:24,containLabel:true},tooltip:{trigger:'item',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'value',min:0,axisLabel:{formatter:formatChartNumber}},yAxis:{type:'category',inverse:firstAtTop,data:items.map(i=>i.label),axisLabel:{width:110,overflow:'truncate',interval:0}},series:[{type:'bar',data:items.map(i=>valid(i.value)?i.value:null),itemStyle:{color:'#2d7a40'}}]}} height={Math.max(150,items.length*28+48)}/>}
     {donut&&total>0&&<p><strong>{partial?'Известно':'Всего'}: {estimated?'≈ ':''}{numberFormat.format(total)} {unit}</strong></p>}
     <ul className={styles.distribution}>{items.map((item,index)=><li key={index}>
       <div><span>{donut&&<i style={{background:tone(index)}}/>}{item.label}</span><strong>{fmt(item.value,item.partial,item.estimated,item.empty)}{valid(item.value)?' '+unit:''}{donut&&total>0&&valid(item.value)?' · '+(estimated?'≈ ':'')+numberFormat.format(item.value/total*100)+'%':''}</strong></div>
 
     </li>)}</ul>
-    <PartialNote partial={partial}/>
     <Table title={title} headers={['Категория',unit]} rows={items.map(item=>[item.label,fmt(item.value,item.partial,item.estimated,item.empty)])}/>
   </section>
 }
@@ -94,8 +93,8 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
   const index=Math.min(days.length-1,chosen>=0?chosen:selected??days.length-1),current=days[index]!,max=maxOf(days.map(d=>d.value))
   const select=(i:number)=>{setSelected(i);onSelect?.(days[i]!.date)}
   return <section className={styles.chart} aria-label={title}>
-    <LocalChart height={Math.max(120,Math.ceil((days.length+6)/7)*26+30)} options={{visualMap:{show:false,min:0,max,inRange:{color:['#f3f5e9','#d8f5c2']}},calendar:{orient:'vertical',range:[days[0]!.date,days.at(-1)!.date],cellSize:['auto',26],top:24,left:4,right:4,bottom:4,dayLabel:{firstDay:1,nameMap:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],margin:4},monthLabel:{show:false},yearLabel:{show:false}},series:[{type:'heatmap',coordinateSystem:'calendar',data:days.map((day,i)=>({value:[day.date,valid(day.value)?day.value:day.empty?-2:-1],label:{show:true,formatter:String(Number(day.date.slice(-2)))+(!valid(day.value)?day.empty?'—':'?':day.partial?'*':'')},itemStyle:{color:valid(day.value)?`rgba(45,122,64,${.08+day.value/max*.38})`:day.empty?'#f3f5e9':'#fff3b5',borderColor:i===index?'#2d7a40':'#d5ddce',borderWidth:i===index?2:1}}))}]}} onSelect={select}/>
-    <small>Темнее — большее значение в выбранном периоде; — нет записей, ? запись есть, калории неизвестны, * известная часть.</small>
+    <LocalChart height={Math.max(120,Math.ceil((days.length+6)/7)*26+30)} options={{visualMap:{show:false,min:0,max,inRange:{color:['#f3f5e9','#d8f5c2']}},calendar:{orient:'vertical',range:[days[0]!.date,days.at(-1)!.date],cellSize:['auto',26],top:24,left:4,right:4,bottom:4,dayLabel:{firstDay:1,nameMap:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],margin:4},monthLabel:{show:false},yearLabel:{show:false}},series:[{id:'calories-heatmap',type:'heatmap',coordinateSystem:'calendar',data:days.map((day,i)=>({value:[day.date,valid(day.value)?day.value:day.empty?-2:-1],label:{show:true,formatter:String(Number(day.date.slice(-2)))+(!valid(day.value)?day.empty?'—':'?':day.partial?'*':'')},itemStyle:{color:valid(day.value)?`rgba(45,122,64,${.08+day.value/max*.38})`:day.empty?'#f3f5e9':'#fff3b5',borderColor:i===index?'#2d7a40':'#d5ddce',borderWidth:i===index?2:1}}))}]}} onSelect={select}/>
+    <div className={styles.helpRow}><small>— нет записей · ? неизвестно · * часть</small><InfoBadgePopover variant="question" label={title}>Темнее — большее значение в выбранном периоде; — нет записей, ? запись есть, калории неизвестны, * известная часть.</InfoBadgePopover></div>
     <FloatingLabel className={styles.selector} caption={<>Дата</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{days.map((day,i)=><option key={day.date} value={i}>{dateLabel(day.date)}</option>)}</select></FloatingLabel>
     <p><strong>{dateLabel(current.date)}:</strong> {fmt(current.value,current.partial,current.estimated,current.empty)}{current.events!==undefined&&<> · записей: {current.events}</>}</p>
     <Table title={title} headers={['Дата','Значение','Записей']} rows={days.map(day=>[dateLabel(day.date),fmt(day.value,day.partial,day.estimated,day.empty),String(day.events??'—')])}/>
@@ -121,7 +120,7 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{tit
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></FloatingLabel>
     <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
-    <PartialNote partial={series.some(s=>s.values.some(p=>p.partial))}/><small>Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</small>
+    <div className={styles.helpRow}><small>Пропуски — не нули</small><InfoBadgePopover variant="question" label={title}>{series.some(s=>s.values.some(p=>p.partial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</InfoBadgePopover></div>
     <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'})])}/>
   </section>
 }

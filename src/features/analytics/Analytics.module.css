@@ -39,3 +39,8 @@
 .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 .metric{padding:var(--space-2)}
 .metricValue{overflow-wrap:anywhere}
+.helpHeading{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.helpHeading>:first-child{min-width:0;overflow-wrap:anywhere}
+.dayTotals{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dayTotals>div{align-content:start;min-width:0;border:1px solid var(--card-outline);border-radius:var(--radius-control);padding:var(--space-2);background:var(--surface);overflow-wrap:anywhere}
+.dayTotals>div:last-child{border-bottom:1px solid var(--card-outline)}

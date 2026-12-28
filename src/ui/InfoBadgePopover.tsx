@@ -1,10 +1,11 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from 'react'
+import {Icon} from '../app/Icon'
 import {Badge} from './components'
 import styles from './InfoBadgePopover.module.css'
 
 /** Clickable badge disclosure independent of hover, using the browser's
  * non-modal top layer for Escape and light dismiss. */
-export function InfoBadgePopover({label,children}:{label:string;children:ReactNode}){
+export function InfoBadgePopover({label,children,variant='badge'}:{label:string;children:ReactNode;variant?:'badge'|'question'}){
   const id=useId(),trigger=useRef<HTMLButtonElement>(null),panel=useRef<HTMLDivElement>(null)
   const [open,setOpen]=useState(false)
   useEffect(()=>{
@@ -17,7 +18,7 @@ export function InfoBadgePopover({label,children}:{label:string;children:ReactNo
       const width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight
       const edge=8,gap=8,rect=anchor.getBoundingClientRect()
       if(rect.bottom<top||rect.top>top+height){node.hidePopover();return}
-      node.style.maxWidth=Math.max(1,width-2*edge)+'px'
+      node.style.maxWidth=Math.max(1,Math.min(340,width-2*edge))+'px'
       const above=Math.max(0,rect.top-top-gap-edge),below=Math.max(0,top+height-rect.bottom-gap-edge)
       node.style.maxHeight=Math.max(1,height-2*edge)+'px'
       const natural=node.getBoundingClientRect().height
@@ -35,6 +36,6 @@ export function InfoBadgePopover({label,children}:{label:string;children:ReactNo
     window.visualViewport?.addEventListener('scroll',position)
     return ()=>{node.removeEventListener('toggle',toggle);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.visualViewport?.removeEventListener('resize',position);window.visualViewport?.removeEventListener('scroll',position)}
   },[])
-  return <><button ref={trigger} type="button" className={styles.trigger} popoverTarget={id} aria-expanded={open} aria-controls={id} aria-label={label+' — пояснение'}><Badge tone="info" icon="info">{label}</Badge></button>
+  return <><button ref={trigger} type="button" className={variant==='question'?styles.question:styles.trigger} popoverTarget={id} aria-expanded={open} aria-controls={id} aria-label={label+' — пояснение'}>{variant==='question'?<Icon name="question" size={20}/>:<Badge tone="info" icon="info">{label}</Badge>}</button>
     <div ref={panel} id={id} popover="auto" role="note" tabIndex={0} aria-label={label+' — пояснение'} className={styles.popover}>{children}</div></>
 }
