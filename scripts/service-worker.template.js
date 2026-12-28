@@ -153,9 +153,7 @@ self.addEventListener('notificationclick', event=>{
       return url.origin===root.origin&&(url.pathname===root.pathname||url.pathname===index.pathname)
     })
     if(existing){
-      await existing.focus()
-      existing.postMessage({kind:'more-food-notification',route:{type:route.type,date:route.date,id:route.id}})
-      return
+      try{await existing.focus();existing.postMessage({kind:'more-food-notification',route:{type:route.type,date:route.date,id:route.id}});return}catch{/* open a local window if focus fails */}
     }
     const target=new URL(scope)
     target.searchParams.set('notificationType',route.type);target.searchParams.set('notificationDate',route.date);target.searchParams.set('notificationId',route.id)

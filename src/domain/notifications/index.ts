@@ -49,7 +49,7 @@ export function windowFor(settings:NotificationSettings,type:NotificationType){
  const next=NOTIFICATION_TYPES[index+1]
  return {start,end:next?timeMinute(settings.perType[next].time):1440}
 }
-const format=(value:number)=>String(Math.round(value*10)/10).replace('.',',')
+const format=(value:number)=>value.toFixed(1).replace(/\.0$/,'').replace('.',',')
 const titles:Record<NotificationType,string>={shopping_needed:'Купить сегодня',expiring_today:'Истекает срок годности',calorie_deficit:'План калорий не выполнен'}
 function uniqueNames(items:readonly {name:string}[]){return [...new Set(items.map(i=>i.name))]}
 export function notificationText(payload:Payload,compact=false){
@@ -68,14 +68,25 @@ export function notificationText(payload:Payload,compact=false){
  }
  return {title:titles[payload.type],body}
 }
+/** Compare the shortest decimal representations of stored finite numbers
+ * exactly (not rounded display text). Multiplication/subtraction in binary
+ * floating point can otherwise exclude decimal values at precisely 30%. */
+function decimalParts(value:number):{digits:bigint;power:number}{
+ const [mantissa,exponent='0']=value.toString().toLowerCase().split('e')
+ const [whole,fraction='']=mantissa!.split('.')
+ return {digits:BigInt(whole!+fraction),power:Number(exponent)-fraction.length}
+}
+export function calorieDeficitEligible(target:number,consumed:number):boolean{
+ if(!Number.isFinite(target)||target<=0||target>Number.MAX_SAFE_INTEGER||!Number.isFinite(consumed)||consumed<0||consumed>Number.MAX_SAFE_INTEGER)return false
+ const t=decimalParts(target),c=decimalParts(consumed),power=Math.min(t.power,c.power)
+ return 10n*c.digits*10n**BigInt(c.power-power)<=7n*t.digits*10n**BigInt(t.power-power)
+}
 function candidate(type:NotificationType,snapshot:NotificationSnapshot):Payload|undefined{
  if(type==='shopping_needed')return snapshot.shopping?.length?{type,items:snapshot.shopping}:undefined
  if(type==='expiring_today')return snapshot.expiring?.length?{type,items:snapshot.expiring}:undefined
  const c=snapshot.calories
- if(!c||!c.complete||!Number.isFinite(c.targetKcal)||c.targetKcal<=0||!Number.isFinite(c.consumedKcal)||c.consumedKcal<0)return
+ if(!c||!c.complete||!calorieDeficitEligible(c.targetKcal,c.consumedKcal))return
  const deficitKcal=Math.max(0,c.targetKcal-c.consumedKcal)
- // Compare exact unrounded quantities; presentation rounding only.
- if(deficitKcal*10<c.targetKcal*3)return
  return {type,targetKcal:c.targetKcal,consumedKcal:c.consumedKcal,deficitKcal,deficitRatio:deficitKcal/c.targetKcal,estimated:c.estimated,events:c.events}
 }
 export function evaluateNotifications(clock:NotificationClock,settings:NotificationSettings,snapshot:NotificationSnapshot,systemAvailable:boolean):NotificationRecord[]{

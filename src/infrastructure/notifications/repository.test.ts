@@ -52,3 +52,31 @@ it('real Dexie v7 additive migration keeps existing rows, initializes empty noti
  old.version(7).stores(schema);await old.open();await old.table('catalogueMeta').add({key:'seed:v1',value:'complete'});old.close()
  await current.open();expect(current.verno).toBe(8);expect(await current.catalogueMeta.get('seed:v1')).toEqual({key:'seed:v1',value:'complete'});expect(await current.notifications.count()).toBe(0)
 })
+it('same-day time rollback before due cannot create history; late forward check becomes history-only',async()=>{
+ const a=db();await goal(a);const repo=new NotificationRepository(a,()=>now)
+ await repo.saveSettings({...defaultNotificationSettings(),systemEnabled:true})
+ expect(await repo.claim(clock,true,()=>true,()=>({...clock,minute:1139}))).toEqual([])
+ expect(await repo.history()).toEqual([])
+ // A queued request crossing from the shopping window into its late period
+ // must not retain pending delivery status.
+ const early={...clock,minute:540}
+ await a.ingredients.add({id:'i',name:'Вода',nameNormalized:'вода',aliases:[],source:'manual',baseUnit:'g'})
+ const n={known:0,knownItems:1,missingItems:0,status:'complete' as const,estimated:false}
+ await a.mealPlans.add({id:'plan',recipeId:'r',date,status:'planned',cookServings:1,eatServings:0,snapshot:{title:'Вода',servings:1,items:[{ingredientId:'i',normalizedQty:1000,normalizedUnit:'g'}],perServing:{kcal:n,proteinG:n,fatG:n,carbsG:n}}})
+ expect((await repo.claim(early,true,()=>true,()=>({...clock,minute:780})))[0]?.deliveryStatus).toBe('skipped')
+})
+it('decimal 30 percent row roundtrips; unsupported huge targets never poison own backup',async()=>{
+ const a=db();await goal(a);const repo=new NotificationRepository(a,()=>now)
+ await a.settings.update('planning',{nutritionGoals:{mode:'manual',targets:{kcal:1e20,proteinG:100,fatG:80,carbsG:220}}})
+ expect(await repo.claim(clock,true)).toEqual([])
+ expect(inspectPlanningBackup(await exportPlanningBackup(a,now)).data.notifications).toEqual([])
+ await a.settings.update('planning',{nutritionGoals:{mode:'manual',targets:{kcal:1463.4,proteinG:100,fatG:80,carbsG:220}}})
+ // Stored immutable nutrition total rather than current catalogue.
+ const n={known:0,knownItems:1,missingItems:0,status:'complete' as const,estimated:false}
+ const row={id:'c',date,actualDate:date,status:'cooked' as const,cookServings:0 as const,eatServings:1 as const,fromOutsideStock:true as const,snapshot:{title:'X',servings:1,items:[{ingredientId:'i',productId:'p',normalizedQty:1000,normalizedUnit:'g' as const}],perServing:{kcal:{...n,known:1024.38},proteinG:n,fatG:n,carbsG:n}}}
+ await a.mealPlans.add(row)
+ const claimed=await repo.claim(clock,false);expect(claimed).toHaveLength(1)
+ // The notification wire codec must accept the exact decimal boundary.
+ const {readNotificationBackup}=await import('../backup/notificationBackup')
+ expect(readNotificationBackup({notifications:claimed,notificationSettings:[]}).notifications).toEqual(claimed)
+})

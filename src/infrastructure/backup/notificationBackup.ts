@@ -1,4 +1,4 @@
-import {NOTIFICATION_TYPES,notificationKey,notificationText,validateNotificationSettings,type NotificationSettings,type NotificationRecord,type Payload,type ShoppingNeed,type ExpiringNeed,type DeliveryStatus,type NotificationType} from '../../domain/notifications'
+import {NOTIFICATION_TYPES,notificationKey,notificationText,validateNotificationSettings,calorieDeficitEligible,type NotificationSettings,type NotificationRecord,type Payload,type ShoppingNeed,type ExpiringNeed,type DeliveryStatus,type NotificationType} from '../../domain/notifications'
 import {isLocalDate} from '../../domain/forecast'
 import {BackupError,asObject,exactKeys,stringField,finiteNumber,rowsField,requireUnique,isoTimestamp} from './format'
 export interface NotificationBackupData{notifications:NotificationRecord[];notificationSettings:NotificationSettings[]}
@@ -18,7 +18,7 @@ function readPayload(raw:unknown,type:NotificationType):Payload{
  if(type==='calorie_deficit'){
   exactKeys(r,['type','targetKcal','consumedKcal','deficitKcal','deficitRatio','estimated','events'],'payload')
   const targetKcal=number(r.targetKcal,'targetKcal'),consumedKcal=number(r.consumedKcal,'consumedKcal'),deficitKcal=number(r.deficitKcal,'deficitKcal'),deficitRatio=number(r.deficitRatio,'deficitRatio'),events=integer(r.events,'events'),estimated=bool(r.estimated,'estimated')
-  if(targetKcal<=0||deficitKcal!==Math.max(0,targetKcal-consumedKcal)||deficitRatio!==deficitKcal/targetKcal||deficitKcal*10<targetKcal*3||events===0&&(consumedKcal!==0||estimated))throw new BackupError('Некорректное уведомление о калориях.')
+  if(targetKcal<=0||deficitKcal!==Math.max(0,targetKcal-consumedKcal)||deficitRatio!==deficitKcal/targetKcal||!calorieDeficitEligible(targetKcal,consumedKcal)||events===0&&(consumedKcal!==0||estimated))throw new BackupError('Некорректное уведомление о калориях.')
   return {type,targetKcal,consumedKcal,deficitKcal,deficitRatio,events,estimated}
  }
  exactKeys(r,['type','items'],'payload')

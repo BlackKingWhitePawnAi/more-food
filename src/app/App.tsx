@@ -26,6 +26,7 @@ import {NotificationCenter,NotificationSettingsPanel} from '../features/notifica
 import {useLocalNotifications} from './useLocalNotifications'
 import {validNotificationRoute,type NotificationRoute} from '../domain/notifications'
 import {notifications} from '../infrastructure/notifications/repository'
+import {trustedNotificationMessage} from '../infrastructure/notifications/system'
 import {localToday} from '../infrastructure/planning/repository'
 
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
@@ -126,25 +127,32 @@ function AppShell() {
   }, [])
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
-    if(!database.ready||pwa.updating||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
     if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
     void notifications.read(route.id).catch(()=>{})
   })
   useEffect(()=>{
     if(!database.ready)return
-    const params=new URLSearchParams(location.search),route={type:params.get('notificationType'),date:params.get('notificationDate'),id:params.get('notificationId')}
-    if(validNotificationRoute(route)){
-      params.delete('notificationType');params.delete('notificationDate');params.delete('notificationId')
-      history.replaceState(history.state,'',location.pathname+(params.size?'?'+params.toString():'')+location.hash)
-      notificationOpen(route)
+    const frame=requestAnimationFrame(()=>{
+      const params=new URLSearchParams(location.search),route={type:params.get('notificationType'),date:params.get('notificationDate'),id:params.get('notificationId')}
+      if(validNotificationRoute(route)){
+        params.delete('notificationType');params.delete('notificationDate');params.delete('notificationId')
+        history.replaceState(history.state,'',location.pathname+(params.size?'?'+params.toString():'')+location.hash)
+        notificationOpen(route)
+      }
+    })
+    let stopped=false
+    const receive=async(event:MessageEvent)=>{
+      if(event.data?.kind!=='more-food-notification'||!validNotificationRoute(event.data.route)||!navigator.serviceWorker)return
+      const route=event.data.route
+      if(await trustedNotificationMessage(event.source,navigator.serviceWorker,document.baseURI)&&!stopped)notificationOpen(route)
     }
-    const receive=(event:MessageEvent)=>{if((event.source===navigator.serviceWorker.controller||(event.source instanceof ServiceWorker&&event.source.scriptURL===new URL(import.meta.env.BASE_URL+'sw.js',location.origin).href))&&event.data?.kind==='more-food-notification'&&validNotificationRoute(event.data.route))notificationOpen(event.data.route)}
     navigator.serviceWorker?.addEventListener('message',receive)
-    return()=>navigator.serviceWorker?.removeEventListener('message',receive)
+    return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
   },[database.ready])
   function openNotification(route:NotificationRoute){
-    if(!database.ready||pwa.updating||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
     if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
   }

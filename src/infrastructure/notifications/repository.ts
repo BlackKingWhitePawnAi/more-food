@@ -12,15 +12,15 @@ export class NotificationRepository{
  async saveSettings(settings:NotificationSettings){await this.db.notificationSettings.put(validateNotificationSettings(settings))}
  history(){return this.db.notifications.orderBy('createdAt').reverse().toArray()}
  async read(id:string){await this.db.transaction('rw',this.db.notifications,async()=>{
-  const row=await this.db.notifications.get(id);if(row&&!row.readAt)await this.db.notifications.update(id,{readAt:this.now()})
+  const row=await this.db.notifications.get(id);if(row&&!row.readAt){const now=this.now();await this.db.notifications.update(id,{readAt:now<row.createdAt?row.createdAt:now})}
  })}
  async readAll(){await this.db.transaction('rw',this.db.notifications,async()=>{
-  const now=this.now();for(const row of await this.db.notifications.toArray())if(!row.readAt)await this.db.notifications.update(row.id,{readAt:now})
+  const now=this.now();for(const row of await this.db.notifications.toArray())if(!row.readAt)await this.db.notifications.update(row.id,{readAt:now<row.createdAt?row.createdAt:now})
  })}
  /** Serialize snapshot, eligibility and unique insertion across tabs. A
   * pending claim belongs only to the caller that INSERTED it; never retry
   * existing pending rows after a crash, restore or another tab's check. */
- async claim(clock:NotificationClock,systemAvailable:boolean,isCurrent:()=>boolean=()=>true):Promise<NotificationRecord[]>{
+ async claim(clock:NotificationClock,systemAvailable:boolean,isCurrent:()=>boolean=()=>true,refreshClock:()=>NotificationClock=()=>clock):Promise<NotificationRecord[]>{
   if(!clock.active||!isCurrent())return []
   const db=this.db
   return db.transaction('rw',[db.notificationSettings,db.notifications,db.settings,db.ingredients,db.products,db.stockLots,db.cookedBatches,db.mealPlans,db.cookingSeries],async()=>{
@@ -34,8 +34,10 @@ export class NotificationRepository{
    try{projected=projectCookingOccurrences(series,existing,clock.localDate,clock.localDate,clock.localDate) as typeof existing}catch{forecastProducts=undefined}
    const snapshot=notificationSnapshot({date:clock.localDate,meals:[...existing,...projected],stock,batches,products,ingredients,forecastProducts,targetKcal:planningSettings?.nutritionGoals?.targets.kcal})
    if(!isCurrent())return []
+   const latest=refreshClock()
+   if(!latest.active||latest.localDate!==clock.localDate||latest.minute<clock.minute)return []
    const inserted:NotificationRecord[]=[]
-   for(const row of evaluateNotifications(clock,settings,snapshot,systemAvailable)){
+   for(const row of evaluateNotifications(latest,settings,snapshot,systemAvailable)){
     if(await db.notifications.get(row.id))continue
     await db.notifications.add(row);inserted.push(row)
    }

@@ -18,20 +18,21 @@ export function useLocalNotifications(ready:boolean,blocked:boolean){
    busy=true
    try{
     const clock=localNotificationClock(new Date(),true),timezone=zone()
-    const current=()=>active()&&zone()===timezone&&localNotificationClock(new Date(),true).localDate===clock.localDate
+    const refreshClock=()=>localNotificationClock(new Date(),active())
+    const current=()=>{const latest=refreshClock();return latest.active&&zone()===timezone&&latest.localDate===clock.localDate&&latest.minute>=clock.minute}
     const registration=await activeNotificationRegistration()
     if(!current())return
-    const rows=await notifications.claim(clock,Boolean(registration),current)
+    const rows=await notifications.claim(clock,Boolean(registration),current,refreshClock)
     for(const row of rows){
      if(row.deliveryStatus!=='pending')continue
      try{
-      const settings=await notifications.settings(),latest=localNotificationClock(new Date(),active()),window=windowFor(settings,row.type)
-      const persisted=await notifications.db.notifications.get(row.id)
-      if(!registration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type].enabled||
+      const settings=await notifications.settings(),window=windowFor(settings,row.type)
+      const persisted=await notifications.db.notifications.get(row.id),verifiedRegistration=await activeNotificationRegistration(),latest=refreshClock()
+      if(!verifiedRegistration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type].enabled||
         systemPermission()!=='granted'||latest.minute<window.start||latest.minute>=window.end||persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt){
        await notifications.finish(row.id,'skipped');continue
       }
-      await showLocalNotification(registration,row)
+      await showLocalNotification(verifiedRegistration,row)
       await notifications.finish(row.id,'shown')
      }catch{await notifications.finish(row.id,'failed').catch(()=>{})}
     }

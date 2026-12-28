@@ -73,7 +73,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
   return <section className={styles.screen} aria-label="Закупки и фактические запасы" aria-busy={a.busy}>
     {notificationFilter&&<Card className={styles.card} aria-label="Фильтр уведомления">
-      <div className={styles.headerRow}><h2>{notificationFilter.type==='expiring_today'?'Срок годности':'Потребность в продуктах'} · {displayDate(notificationFilter.date)}</h2><Button variant="text" onClick={onClearNotificationFilter}>Сбросить фильтр</Button></div>
+      <div className={styles.headerRow}><h2>{notificationFilter.type==='expiring_today'?'Срок годности':'Потребность в продуктах'} · {notificationFilter.date.split('-').reverse().join('.')}</h2><Button variant="text" onClick={onClearNotificationFilter}>Сбросить фильтр</Button></div>
       {notificationFilter.type==='shopping_needed'&&notice?.payload.type==='shopping_needed'?<><p className={styles.muted}>Сохранённая потребность на дату уведомления</p><ul className={styles.list}>{notice.payload.items.map(item=><li key={item.kind+item.id}><strong>{item.name}</strong><small>{quantityText(item.quantity,item.unit)}</small></li>)}</ul></>:notificationFilter.type==='shopping_needed'?<p>Запись недоступна. Текущий план ниже.</p>:<>
         <p>Партии с остатком и указанной датой годности показаны ниже.</p>
         {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{fmt(batch.remainingServings)} порц. · готовая партия</small></div>)}

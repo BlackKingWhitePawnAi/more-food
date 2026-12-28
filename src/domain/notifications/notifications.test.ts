@@ -66,3 +66,11 @@ it('actual calorie deficit uses validated effective correction and actual date; 
  expect(notificationSnapshot({...input,meals:[base]}).calories).toMatchObject({complete:false})
  expect(notificationSnapshot({...input,meals:[corrected]}).calories).toMatchObject({complete:true,consumedKcal:300,events:1})
 })
+it('compares decimal threshold exactly and suppresses unsupported extreme finite targets',()=>{
+ const settings=defaultNotificationSettings()
+ const input={targetKcal:1463.4,consumedKcal:1024.38,complete:true,estimated:false,events:1}
+ expect(evaluateNotifications(clock(1140),settings,{calories:input},false)).toHaveLength(1)
+ expect(evaluateNotifications(clock(1140),settings,{calories:{...input,consumedKcal:1024.3800000000003}},false)).toHaveLength(0)
+ expect(evaluateNotifications(clock(1140),settings,{calories:{...input,targetKcal:1e20}},false)).toHaveLength(0)
+ expect(evaluateNotifications(clock(1140),settings,{calories:{...input,consumedKcal:1e20}},false)).toHaveLength(0)
+})
