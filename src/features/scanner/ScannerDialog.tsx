@@ -146,7 +146,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [offResult, setOffResult] = useState<OffLookupResult | null>(()=>smart?.initialOffDraft?{status:'found',draft:smart.initialOffDraft}:null)
   const [offLoading, setOffLoading] = useState(false)
   const [offConfirmed, setOffConfirmed] = useState(Boolean(smart?.initialOffDraft))
-  const [camera, setCamera] = useState<CameraState>('off')
+  // Every explicit scanner opening starts the camera; return-to-result and
+  // resumed operations keep their camera stopped until the user requests it.
+  const initialCameraPending=useRef(!smart||smart.autoStart!==false&&!smart.initialProduct&&!smart.initialIngredient&&!smart.initialGtin&&!smart.initialFiscal)
+  const [camera, setCamera] = useState<CameraState>(initialCameraPending.current?'requesting':'off')
   const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameraWarning, setCameraWarning] = useState('')
@@ -192,6 +195,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   /** Pause hardware synchronously, even while permission is pending. Keep
    * an already decoded candidate/confirmed preview, but abort pending OFF. */
   function pauseScanner(){
+    initialCameraPending.current=false
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
     accepted.current=null
@@ -213,7 +217,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const initialVisible=useRef(registration.visible)
   const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner()})
   const onPageHide=useEffectEvent(()=>pauseScanner())
-  const startSmartCamera=useEffectEvent(()=>{if(smart&&smart.autoStart!==false&&!smart.initialProduct&&!smart.initialGtin&&!smart.initialFiscal)void startCamera()})
+  const startInitialCamera=useEffectEvent(()=>{
+    if(!initialCameraPending.current)return
+    initialCameraPending.current=false
+    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
+    void startCamera()
+  })
   const releaseOnUnmount=useEffectEvent(()=>stopMedia())
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
@@ -228,7 +237,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     const operationRef = generation
     shown.current=initialVisible.current
     if (element && !element.open && initialVisible.current) element.showModal()
-    const frame=window.requestAnimationFrame(startSmartCamera)
+    const frame=window.requestAnimationFrame(startInitialCamera)
     return () => {
       window.cancelAnimationFrame(frame)
       shown.current=false
@@ -249,6 +258,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function cancelOperation() {
+    initialCameraPending.current=false
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
     cancelOff()

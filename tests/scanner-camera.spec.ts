@@ -15,8 +15,8 @@ interface MockState {
 }
 declare global { interface Window { testCamera: MockState } }
 
-async function mockCameras(page: Page, generic = false) {
-  await page.addInitScript(({ generic }) => {
+async function mockCameras(page: Page, generic = false,setup:Partial<MockState>={}) {
+  await page.addInitScript(({ generic,setup }) => {
     const choices = generic ? [
       {deviceId:'front',label:'camera 1 facing front'},
       {deviceId:'extra',label:'camera 3 facing back'},
@@ -27,7 +27,7 @@ async function mockCameras(page: Page, generic = false) {
       {deviceId:'main',label:'Back Wide Angle Camera'},
       {deviceId:'front',label:'Front Camera'},
     ]
-    const state:MockState = {requests:[],stops:[],zooms:[],active:0,peak:0,enumerations:0}
+    const state:MockState = {requests:[],stops:[],zooms:[],active:0,peak:0,enumerations:0,...setup}
     window.testCamera = state
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>{
       state.enumerations++
@@ -63,12 +63,14 @@ async function mockCameras(page: Page, generic = false) {
       requestAnimationFrame(()=>ctx.fillRect(0,0,80,60))
       return stream
     }})
-  },{generic})
+  },{generic,setup})
 }
 
 async function openScanner(page:Page) {
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  expect(await page.evaluate(()=>window.testCamera.requests)).toEqual([])
+  expect(await page.evaluate(()=>window.testCamera.enumerations)).toBe(0)
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   return page.getByRole('dialog',{name:'Сканировать товар'})
 }
@@ -76,9 +78,7 @@ async function openScanner(page:Page) {
 test('auto prefers clearly labelled rear normal lens, requests 1x, allows manual switch and releases all streams',async({page})=>{
   await mockCameras(page)
   const scanner=await openScanner(page)
-  expect(await page.evaluate(()=>window.testCamera.requests)).toEqual([])
-  expect(await page.evaluate(()=>window.testCamera.enumerations)).toBe(0)
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
+
   const choices=scanner.getByRole('group',{name:'Камера / объектив'})
   await expect(choices.getByRole('button',{name:'Back Wide Angle Camera'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
@@ -105,7 +105,6 @@ test('auto prefers clearly labelled rear normal lens, requests 1x, allows manual
 test('generic labels retain browser choice and unavailable manual camera restores previous stream',async({page})=>{
   await mockCameras(page,true)
   const scanner=await openScanner(page)
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
   const choices=scanner.getByRole('group',{name:'Камера / объектив'})
   await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment'])
@@ -126,7 +125,6 @@ test('generic labels retain browser choice and unavailable manual camera restore
 test('closing during pending exact-device switch stops the old and late streams',async({page})=>{
   await mockCameras(page)
   const scanner=await openScanner(page)
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
   const choices=scanner.getByRole('group',{name:'Камера / объектив'})
   await expect(choices.getByRole('button',{name:'Back Wide Angle Camera'})).toHaveAttribute('aria-pressed','true')
   await page.evaluate(()=>{window.testCamera.delayed='front'})
@@ -142,10 +140,8 @@ test('closing during pending exact-device switch stops the old and late streams'
 })
 
 test('unavailable automatic main-lens switch reopens browser-selected lens without looping',async({page})=>{
-  await mockCameras(page)
+  await mockCameras(page,false,{unavailable:'main'})
   const scanner=await openScanner(page)
-  await page.evaluate(()=>{window.testCamera.unavailable='main'})
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
   await expect(scanner.getByRole('group',{name:'Камера / объектив'}).getByRole('button',{name:'Back Ultra Wide Camera'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByTestId('scanner-camera-warning')).toContainText('Выбранная камера недоступна')
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main','ultra'])
@@ -170,10 +166,8 @@ async function unbrokenWord(item:Locator,word:string){
 }
 
 test('unknown active camera ID keeps browser-choice status and allows direct manual selection',async({page})=>{
-  await mockCameras(page,true)
+  await mockCameras(page,true,{hideBrowserDeviceId:true})
   const scanner=await openScanner(page)
-  await page.evaluate(()=>{window.testCamera.hideBrowserDeviceId=true})
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
   const choices=scanner.getByRole('group',{name:'Камера / объектив'})
   await expect(scanner.getByText('Текущая камера выбрана браузером.')).toBeVisible()
   await expect(choices.locator('button[aria-pressed=true]')).toHaveCount(0)
@@ -193,10 +187,11 @@ for(const width of [320,393]){
     const scanner=await openScanner(page)
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
     const title=scanner.getByRole('heading',{name:'Сканер товара'})
-    const start=scanner.getByRole('button',{name:'Включить камеру'})
+    const start=scanner.getByRole('button',{name:'Остановить камеру'})
+    await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
     expect(await unbrokenWord(title,'Сканер')).toBe(true)
     expect(await unbrokenWord(title,'товара')).toBe(true)
-    expect(await unbrokenWord(start,'Включить')).toBe(true)
+    expect(await unbrokenWord(start,'Остановить')).toBe(true)
     await scanner.screenshot({path:testInfo.outputPath('scanner-200-'+width+'.png')})
     // Host and Android can resolve system-ui to different metrics. Exercise
     // common Linux fallback fonts without replacing the default-font checks.
@@ -204,11 +199,10 @@ for(const width of [320,393]){
       await page.evaluate(font=>{document.documentElement.style.fontFamily=font},font)
       expect(await unbrokenWord(title,'Сканер')).toBe(true)
       expect(await unbrokenWord(title,'товара')).toBe(true)
-      expect(await unbrokenWord(start,'Включить')).toBe(true)
+      expect(await unbrokenWord(start,'Остановить')).toBe(true)
       expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     }
     await page.evaluate(()=>{document.documentElement.style.fontFamily='';document.documentElement.style.fontSize='100%'})
-    await start.click()
     const choices=scanner.getByRole('group',{name:'Камера / объектив'})
     await expect(choices.getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
     expect(await unbrokenWord(choices.getByRole('button',{name:'Задняя №0'}),'Задняя №0')).toBe(true)
@@ -233,6 +227,7 @@ for(const width of [320,393]){
     expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','extra','front'])
     expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
     await expect(choices).not.toBeVisible()
+    await expect(scanner.getByRole('button',{name:'Включить камеру'})).toBeVisible()
   })
 }
 
@@ -241,7 +236,6 @@ test('camera view keeps controls and actionable status without persistent long d
   await mockCameras(page,true)
   const product=await openScanner(page)
   if(isMobile)await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
-  await product.getByRole('button',{name:'Включить камеру'}).click()
   async function check(scanner:Locator,status:string){
     await expect(scanner.getByRole('group',{name:'Камера / объектив'}).getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
     await expect(scanner.getByRole('status').filter({hasText:status})).toBeVisible()

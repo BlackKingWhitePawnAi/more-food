@@ -138,8 +138,12 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
   const requests:string[]=[];context.on('request',r=>requests.push(r.url()))
   await page.goto('./');await ready(page)
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  // Open the lazy scanner online; auto-start is denied once, so the following
+  // explicit retry exercises an uncached decoder while offline.
+  await page.evaluate(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
+  await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
   await context.setOffline(true)
   await presentBarcode(page,'gs1.png')
   await scanner.getByRole('button',{name:'Включить камеру',exact:true}).click()

@@ -25,6 +25,7 @@ describe('planning persistence and transactions',()=>{
     await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
   })
   it('records confirmed loose ingredient eating and purchase with one canonical no-brand reference, rollback and backup',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     const buy={key:'ingredient-buy',ingredientId:'i',quantity:q(300),unit:'g' as const,purchasedOn:MON,expiresOn:FRI}
     const eat={id:'ingredient-eat',ingredientId:'i',quantity:q(125),unit:'g' as const,date:MON}
     await expect(repo.purchaseIngredient({...buy,expiresOn:'2026-12-01'})).rejects.toThrow(/Срок годности/)
