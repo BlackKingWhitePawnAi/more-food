@@ -133,7 +133,7 @@ export class PlanningRepository {
   }
   private async readOrMaterializeMeal(id:string):Promise<MealPlanRecord|undefined>{
     const existing=await this.mealsTable.get(id);if(existing)return existing
-    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})$/.exec(id)
+    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(id)
     if(!match)return undefined
     const series=await this.cookingSeriesTable.get(match[1]!);if(!series)return undefined
     const row=materializeCookingOccurrence(series,match[2]!,this.today())
@@ -141,7 +141,7 @@ export class PlanningRepository {
     return row
   }
   private async assertUnreservedOccurrenceId(id:string){
-    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})$/.exec(id)
+    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(id)
     if(await this.cookingSeriesTable.get(id)||match&&await this.cookingSeriesTable.get(match[1]!))throw new Error('Идентификатор зарезервирован серией приготовления.')
   }
   async createCookingSeries(input:{id:string;recipe:ResolvedRecipe&{updatedAt?:string};start:string;days:readonly Weekday[];cookServings:number;eatServings:number;slot?:string}):Promise<CookingSeriesRecord>{
@@ -182,7 +182,7 @@ export class PlanningRepository {
       if(series.disabledFrom!==undefined)return plan
       if(expected&&JSON.stringify(expected)!==JSON.stringify(plan))throw new Error('Серия или связанные события изменились. Проверьте отмену ещё раз.')
       const now=this.clock(),updatedAt=now<series.updatedAt?series.updatedAt:now
-      await this.cookingSeriesTable.put(validateCookingSeries({...series,updatedAt,disabledFrom:plan.disabledFrom}))
+      await this.cookingSeriesTable.put(validateCookingSeries({...series,updatedAt,disabledFrom:plan.disabledFrom,retainedOccurrences:plan.retainedOccurrences}))
       for(const mealId of plan.cancelIds)await this.mealsTable.update(mealId,{status:'skipped'})
       return plan
     })

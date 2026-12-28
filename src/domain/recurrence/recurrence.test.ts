@@ -38,8 +38,8 @@ describe('unbounded weekly cooking rule, bounded occurrence projection',()=>{
   expect(materializeCookingOccurrence(rule,MON,MON)).toEqual(project()[0])
   expect(()=>materializeCookingOccurrence(rule,MON,FRI)).toThrow(/недоступно/)
   expect(()=>materializeCookingOccurrence(rule,FRI,MON)).toThrow(/недоступно/)
-  expect(()=>materializeCookingOccurrence({...rule,disabledFrom:THU},THU,MON)).toThrow(/недоступно/)
-  expect(projectCookingOccurrences([{...rule,disabledFrom:NEXT}],[],MON,NEXT_THU,MON).map(row=>row.date)).toEqual([MON,THU])
+  expect(()=>materializeCookingOccurrence({...rule,disabledFrom:THU,retainedOccurrences:[]},THU,MON)).toThrow(/недоступно/)
+  expect(projectCookingOccurrences([{...rule,disabledFrom:NEXT,retainedOccurrences:[]}],[],MON,NEXT_THU,MON).map(row=>row.date)).toEqual([MON,THU])
  })
  it('validates strict ticks, weekdays and dates incl leap year',()=>{
   expect(normalizeSeriesWeekdays([4,1,4])).toEqual([1,4])
@@ -51,15 +51,20 @@ describe('unbounded weekly cooking rule, bounded occurrence projection',()=>{
 })
 describe('stop indefinite series keeps history and exceptions',()=>{
  it('cancels only ordinary future planned rows, retains moved and dependent promises',()=>{
-  const rows=project(),past=materializeCookingOccurrence({...rule,start:'2026-12-21'},'2026-12-24','2026-12-24')
+  const olderRule={...rule,start:'2026-12-21'},rows=project(),past=materializeCookingOccurrence(olderRule,'2026-12-24','2026-12-24')
   const existing:SeriesExistingMeal[]=[past,rows[0]!,{...rows[1]!,date:FRI},{...rows[2]!,status:'cooked'},rows[3]!,
     {id:'dependent',date:NEXT_THU,status:'planned',cookServings:0,batchId:rows[3]!.id},
     {id:'unrelated',date:THU,status:'planned',cookServings:2}]
   const before=structuredClone(existing)
-  expect(planDisableCookingSeries(rule,existing,MON)).toEqual({disabledFrom:MON,cancelIds:[rows[0]!.id],
-   retainedIds:[{id:rows[1]!.id,reason:'moved'},{id:rows[3]!.id,reason:'dependency'}]})
+  const retainedOccurrences=[
+   {id:past.id,dateAtStop:past.date,reason:'past' as const},
+   {id:rows[1]!.id,dateAtStop:FRI,reason:'moved' as const},
+   {id:rows[3]!.id,dateAtStop:NEXT_THU,reason:'dependency' as const,dependencyIds:['dependent']}
+  ]
+  expect(planDisableCookingSeries(olderRule,existing,MON)).toEqual({disabledFrom:MON,cancelIds:[rows[0]!.id],
+   retainedIds:[{id:rows[1]!.id,reason:'moved'},{id:rows[3]!.id,reason:'dependency'}],retainedOccurrences})
   expect(existing).toEqual(before)
-  expect(planDisableCookingSeries({...rule,disabledFrom:MON},existing,FRI)).toEqual({disabledFrom:MON,cancelIds:[],retainedIds:[]})
-  expect(projectCookingOccurrences([{...rule,disabledFrom:MON}],[],MON,NEXT_THU,MON)).toEqual([])
+  expect(planDisableCookingSeries({...olderRule,disabledFrom:MON,retainedOccurrences},existing,FRI)).toEqual({disabledFrom:MON,cancelIds:[],retainedIds:[],retainedOccurrences})
+  expect(projectCookingOccurrences([{...rule,disabledFrom:MON,retainedOccurrences:[]}],[],MON,NEXT_THU,MON)).toEqual([])
  })
 })

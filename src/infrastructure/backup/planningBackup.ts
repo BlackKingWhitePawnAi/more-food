@@ -1,4 +1,4 @@
-import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries} from '../../domain/recurrence'
+import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries,type RetainedCookingOccurrence} from '../../domain/recurrence'
 import {validateNutritionGoals,type NutritionGoals} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
@@ -470,22 +470,36 @@ function validateJournal(
 
 function cookingSeriesRow(input:unknown,index:number,data:RecipeBackupData):CookingSeriesRecord{
   const path='cookingSeries['+index+']',row=asObject(input,path)
-  exactKeys(row,['id','recipeId','recipeRevision','start','weekdays','cookServings','eatServings','snapshot','slot','createdAt','updatedAt','disabledFrom'],path)
+  exactKeys(row,['id','recipeId','recipeRevision','start','weekdays','cookServings','eatServings','snapshot','slot','createdAt','updatedAt','disabledFrom','retainedOccurrences'],path)
   const id=stringField(row.id,path+'.id',true),recipeId=stringField(row.recipeId,path+'.recipeId',true)
   if(!data.recipes.some(recipe=>recipe.id===recipeId))throw new BackupError(path+': рецепт не найден.')
   const days=rowsField(row.weekdays,path+'.weekdays').map((day,i)=>milli(day,path+'.weekdays['+i+']') as Weekday)
+  let retainedOccurrences:RetainedCookingOccurrence[]|undefined
+  if(row.retainedOccurrences!==undefined)retainedOccurrences=rowsField(row.retainedOccurrences,path+'.retainedOccurrences').map((input,index)=>{
+    const ep=path+'.retainedOccurrences['+index+']',e=asObject(input,ep);exactKeys(e,['id','dateAtStop','reason','dependencyIds'],ep)
+    if(e.reason!=='past'&&e.reason!=='moved'&&e.reason!=='dependency')throw new BackupError(ep+': неизвестная причина.')
+    return {id:stringField(e.id,ep+'.id',true),dateAtStop:localDate(e.dateAtStop,ep+'.dateAtStop'),reason:e.reason,
+      ...(e.dependencyIds===undefined?{}:{dependencyIds:rowsField(e.dependencyIds,ep+'.dependencyIds').map((v,i)=>stringField(v,ep+'.dependencyIds['+i+']',true))})}
+  })
   const series:CookingSeriesRecord={id,recipeId,start:localDate(row.start,path+'.start'),weekdays:days,
     cookServings:servings(row.cookServings,path+'.cookServings'),eatServings:servings(row.eatServings,path+'.eatServings',true),
     snapshot:snapshot(row.snapshot,data,path+'.snapshot',false),createdAt:isoTimestamp(row.createdAt,path+'.createdAt'),
     updatedAt:isoTimestamp(row.updatedAt,path+'.updatedAt'),...optionalString(row,'slot',path),
     ...(row.recipeRevision===undefined?{}:{recipeRevision:isoTimestamp(row.recipeRevision,path+'.recipeRevision')}),
-    ...(row.disabledFrom===undefined?{}:{disabledFrom:localDate(row.disabledFrom,path+'.disabledFrom')})}
+    ...(row.disabledFrom===undefined?{}:{disabledFrom:localDate(row.disabledFrom,path+'.disabledFrom')}),...(retainedOccurrences===undefined?{}:{retainedOccurrences})}
   try{return validateCookingSeries(series)}catch(e){throw new BackupError(path+': '+(e instanceof Error?e.message:'некорректное повторение.'))}
 }
 /** A late binding may fill a previously generic SKU in just this
  * occurrence; all original ingredients, quantities and nutrition stay frozen. */
 function sameSeriesSnapshot(rule:PlanSnapshot,occurrence:PlanSnapshot):boolean{
   if(rule.items.length!==occurrence.items.length)return false
+  const bindings=new Map<string,string|undefined>()
+  for(const [index,source] of rule.items.entries()){
+    if(source.productId!==undefined)continue
+    const selected=occurrence.items[index]!.productId
+    if(bindings.has(source.ingredientId)&&bindings.get(source.ingredientId)!==selected)return false
+    bindings.set(source.ingredientId,selected)
+  }
   const items=occurrence.items.map((item,index)=>{
     if(rule.items[index]!.productId!==undefined)return item
     const {productId,...base}=item;void productId;return base
@@ -493,11 +507,17 @@ function sameSeriesSnapshot(rule:PlanSnapshot,occurrence:PlanSnapshot):boolean{
   return sameSnapshot(rule,{...occurrence,items})
 }
 function validateCookingSeriesRelations(series:CookingSeriesRecord[],meals:MealPlanRecord[]){
-  const byId=new Map(series.map(row=>[row.id,row]))
+  const byId=new Map(series.map(row=>[row.id,row])),mealById=new Map(meals.map(row=>[row.id,row]))
+  for(const rule of series)for(const retained of rule.retainedOccurrences??[]){
+    const row=mealById.get(retained.id)
+    if(!row||row.recurrence?.seriesId!==rule.id)throw new BackupError('Серия '+rule.id+': сохранённое событие не найдено.')
+    if(retained.reason==='dependency'&&retained.dependencyIds!.some(id=>{const child=mealById.get(id);return !child||child.batchId!==row.id||child.cookServings!==0}))
+      throw new BackupError('Серия '+rule.id+': доказательство зависимого употребления отсутствует.')
+  }
   for(const meal of meals){
     const ref=meal.recurrence
     if(!ref){
-      const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})$/.exec(meal.id)
+      const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(meal.id)
       if(byId.has(meal.id)||match&&byId.has(match[1]!))throw new BackupError('Событие занимает зарезервированный идентификатор серии.')
       continue
     }
@@ -505,6 +525,8 @@ function validateCookingSeriesRelations(series:CookingSeriesRecord[],meals:MealP
     if(!rule||meal.recipeId!==rule.recipeId||meal.batchId!==meal.id||meal.cookServings!==rule.cookServings||meal.eatServings!==rule.eatServings||meal.slot!==rule.slot
       ||!matchesCookingOccurrence({...rule,disabledFrom:undefined},ref.originalDate)||!sameSeriesSnapshot(rule.snapshot,meal.snapshot))
       throw new BackupError('Событие '+meal.id+': снимок или связь с серией нарушены.')
+    if(rule.disabledFrom!==undefined&&meal.status==='planned'&&!rule.retainedOccurrences!.some(row=>row.id===meal.id))
+      throw new BackupError('Событие '+meal.id+': активное событие отсутствует в сохранённых исключениях остановленной серии.')
   }
 }
 
