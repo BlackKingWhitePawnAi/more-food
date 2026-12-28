@@ -1,0 +1,29 @@
+{
+  "model": {
+    "id": "alexkoff88-mobilenet-v2-food101",
+    "revision": "7d05d3878ee7f2aad7ad159018a8e5fdb4953d41",
+    "sha256": "af237923fd4636f5c6156059e372871a2b63e4a851f377f1b92ae8c71d018890",
+    "maxBytes": 9835830,
+    "source": "https://huggingface.co/AlexKoff88/mobilenet_v2_food101/blob/7d05d3878ee7f2aad7ad159018a8e5fdb4953d41/mobilenet_v2_food101.onnx",
+    "license": "Apache-2.0 (заявлена автором весов; только исследовательская оценка в приложении)",
+    "bytes": 9835830
+  },
+  "runtime": {
+    "ort.wasm.min.mjs": {
+      "bytes": 49997,
+      "sha256": "d5a6d7bc8ee587648fb3742dde8c0094d17cbd3822a68bbec8ddfcd4f2adb88e"
+    },
+    "ort-wasm-simd-threaded.mjs": {
+      "bytes": 24274,
+      "sha256": "5687566b1bc1c8cf628d76c2ddb16b2a3b81a7997273d4666564880495088e57"
+    },
+    "ort-wasm-simd-threaded.wasm": {
+      "bytes": 12361745,
+      "sha256": "be0e129949062ad50290ef94683fac8be5bb6156f709e030b7a5f1661a2f6c17"
+    }
+  },
+  "worker": {
+    "bytes": 6121,
+    "sha256": "df3542e822d4fd8e848fd562007bfd23b49259e1e28de3cba5e0d4be45dbffb0"
+  }
+}

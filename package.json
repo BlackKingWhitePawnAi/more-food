@@ -16,8 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "predev": "node scripts/prepare-ocr-assets.mjs && node scripts/prepare-paddle-assets.mjs",
-    "prebuild": "node scripts/prepare-ocr-assets.mjs && node scripts/prepare-paddle-assets.mjs",
+    "predev": "node scripts/prepare-ocr-assets.mjs && node scripts/prepare-paddle-assets.mjs && node scripts/prepare-vision-assets.mjs",
+    "prebuild": "node scripts/prepare-ocr-assets.mjs && node scripts/prepare-paddle-assets.mjs && node scripts/prepare-vision-assets.mjs",
     "postbuild": "node scripts/assert-distribution-notices.mjs && node scripts/generate-service-worker.mjs"
   },
   "dependencies": {

@@ -45,3 +45,9 @@ it('prioritizes MoreFood namespace even if malformed or unsupported; product and
   ])
   expect(classifyBarcodes(sharing,false).results).toEqual([])
 })
+
+it('reports a damaged symbol as evidence only during explicit food capture',()=>{
+ const damaged=[{format:'QRCode',text:'',isValid:false}]
+ expect(classifyBarcodes(damaged,true,true)).toEqual({results:[],unsupported:true})
+ expect(classifyBarcodes(damaged,true)).toEqual({results:[],unsupported:false})
+})
