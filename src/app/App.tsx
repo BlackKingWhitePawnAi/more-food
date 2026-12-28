@@ -11,6 +11,7 @@ import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
 import { Analytics } from '../features/analytics/Analytics'
 import { BackupSettings } from '../features/settings/BackupSettings'
+import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
@@ -164,6 +165,7 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
+        {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
