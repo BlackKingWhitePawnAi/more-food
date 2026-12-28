@@ -88,7 +88,8 @@ async function switchScene(page:Page,name:'plain-qr.png'|'fiscal-qr.svg'){
  await page.evaluate(src=>Reflect.get(window,'visionCameraScene')(src),fixture(name))
 }
 const modelPath=(u:string)=>new URL(u).pathname
-const modelAssets=(urls:readonly string[])=>urls.filter(u=>modelPath(u).includes('/food-vision/'))
+// License notices are ordinary precached legal text, not lazy model or runtime assets.
+const modelAssets=(urls:readonly string[])=>urls.filter(u=>modelPath(u).includes('/food-vision/')&&!modelPath(u).includes('/licenses/food-vision/'))
 const modelRequested=(urls:readonly string[],name:string)=>urls.some(u=>modelPath(u).endsWith('/food-vision/'+name))
 /** Deterministic UI contract fixture: intercept only the model worker's
  * validated inference reply. Real pinned model downloads, verification and
