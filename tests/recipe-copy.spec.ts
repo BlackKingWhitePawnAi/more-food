@@ -72,7 +72,7 @@ test('recipe copy is an independent prefilled editable draft, protected and save
  await form.getByLabel('Название рецепта').fill('Моя копия')
  await form.getByLabel('Количество 2').fill('60')
  await form.getByRole('button',{name:'Добавить ингредиент',exact:true}).click()
- await chooseIngredient(form,'Товар 3','Упаковка для копии · 900 г')
+ await chooseIngredient(form,'Товар 3','Упаковка для копии · 900 г · Ингредиент: Гречневая крупа сухая','Упаковка для копии')
  await expect(form.getByLabel('Количество 3')).toHaveValue('900')
  await expect(form.getByLabel('Единица 3')).toHaveValue('g')
  await expect(form.getByLabel('Количество 1')).toHaveValue('1/2')
