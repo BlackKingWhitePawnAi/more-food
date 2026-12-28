@@ -30,7 +30,7 @@ test('smart scanner offers validated manual input and local photo decoding after
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('GTIN: 042100005264')
   expect(off).toEqual([]) // manual GTIN still requires explicit lookup
-  const photo=scanner.locator('input[type=file]')
+  const photo=scanner.getByTestId('scanner-code-photo-input')
   await photo.setInputFiles(image('plain-qr.png'))
   await expect(scanner.getByTestId('scanner-error')).toContainText('Код на фото не поддерживается')
   await expect(result).toHaveCount(0)
