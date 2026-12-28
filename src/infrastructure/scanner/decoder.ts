@@ -2,6 +2,7 @@ import { prepareZXingModule, purgeZXingModule, readBarcodes } from 'zxing-wasm/r
 import readerWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
 import { classifyBarcodes } from './classification'
 import { uniqueDetectedGTIN } from './gtin'
+import { linearRescuePixels } from './linear-rescue'
 
 // Override the official reader's CDN before loading the WASM.
 function prepareLocalModule() {
@@ -15,10 +16,11 @@ function prepareLocalModule() {
 }
 prepareLocalModule()
 
-async function read(input: Blob | ImageData, smart: boolean) {
+async function read(input: Blob | ImageData, smart: boolean, rescueScale?:number) {
   try {
     return await readBarcodes(input, {
-      formats:smart ? ['EANUPC','DataMatrix','QRCode'] : ['EANUPC','DataMatrix'],
+      formats:rescueScale ? ['EANUPC'] : smart ? ['EANUPC','DataMatrix','QRCode'] : ['EANUPC','DataMatrix'],
+      ...(rescueScale?{tryDownscale:false,minLineCount:2*rescueScale}:{}),
       textMode:'Plain',
       tryHarder:true,
       tryRotate:true,
@@ -37,5 +39,10 @@ export async function decodeImage(input: Blob | ImageData): Promise<string | und
 }
 
 export async function decodeScannerFrame(image: ImageData, smart: boolean) {
-  return classifyBarcodes(await read(image, smart), smart)
+  const first=classifyBarcodes(await read(image,smart),smart)
+  if(first.results.length)return first
+  const rescue=linearRescuePixels(image)
+  if(!rescue)return first
+  const second=classifyBarcodes(await read(new ImageData(rescue.data,rescue.width,rescue.height),false,rescue.scale),false)
+  return {results:second.results,unsupported:first.unsupported||second.unsupported,...(second.results.length?{enhanced:true as const}:{})}
 }
