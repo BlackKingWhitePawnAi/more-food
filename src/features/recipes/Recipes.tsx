@@ -1,3 +1,5 @@
+import {sortedRecipes,type RecipeSort} from '../../domain/recipes/sorting'
+import {RecipeSortControl} from './RecipeSortControl'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { ShareRepository } from '../../infrastructure/sharing/repository'
@@ -476,6 +478,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const [recipeScope,setRecipeScope]=useState<'all'|'home'|'restaurant'>('all')
   const [notice, setNotice] = useState('')
+  const [sort,setSort]=useState<RecipeSort>('source')
   const [selectedId,setSelectedId]=useState('')
   const [categories,setCategories]=useState<RecipeCategory[]>([])
   const [smartFilters,setSmartFilters]=useState<SmartRecipeFilter[]>([])
@@ -499,11 +502,11 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   if(awaitingSelection&&saved?.some(recipe=>recipe.id===awaitingSelection)){setSelectedId(awaitingSelection);setAwaitingSelection(undefined)}
   const activeTab=libraryTab??(saved?.length?'mine':'starter')
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
-  const visible=(saved??[]).filter(recipe=>{
+  const visible=sortedRecipes((saved??[]).filter(recipe=>{
     if(activeId&&recipe.id!==activeId)return false
     const result=calculateNutrition(recipe)
     return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},categories,smartFilters)
-  })
+  }),sort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}})
   const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
   function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement|null){
     if(form){notify('Продолжите или отмените открытый черновик рецепта в списке операций.','info');return}
@@ -534,6 +537,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
+      <RecipeSortControl value={sort} onChange={setSort}/>
       <Badge>Найдено: {visible.length}</Badge>
     </div>}
     {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.actions}>
