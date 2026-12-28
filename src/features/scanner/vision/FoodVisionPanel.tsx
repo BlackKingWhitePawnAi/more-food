@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type RefObject} from 'react'
+import {useEffect,useEffectEvent,useRef,useState,type RefObject} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
 import {recipes} from '../../../infrastructure/recipes/repository'
 import {planning} from '../../../infrastructure/planning/repository'
@@ -34,9 +34,10 @@ export function FoodVisionPanel({cameraActive,prepare,cancelRef,onProduct}:{
   controller.current?.abort();controller.current=null
   setBusy(false);setProgress(undefined)
  }
+ const startModel=useEffectEvent(()=>{void chooseModel()})
  useEffect(()=>{
   cancelRef.current=cancel
-  const start=window.setTimeout(()=>{void chooseModel()},0)
+  const start=window.setTimeout(startModel,0)
   return ()=>{window.clearTimeout(start);controller.current?.abort();controller.current=null;cancelRef.current=null;model.current=undefined}
   // cancelRef is a stable parent-owned ref; cancel only uses stable state setters.
  },[cancelRef])
