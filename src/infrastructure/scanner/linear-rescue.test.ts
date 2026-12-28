@@ -1,10 +1,11 @@
 import {readFileSync} from 'node:fs'
 import {createRequire} from 'node:module'
-import {beforeAll,describe,expect,it} from 'vitest'
+import {beforeAll,describe,expect,it,vi} from 'vitest'
 import {prepareZXingModule,readBarcodes} from 'zxing-wasm/reader'
 import {linearLabel} from '../../../tests/fixtures/scanner/linear-label'
 import {classifyBarcodes} from './classification'
 import {linearRescuePixels} from './linear-rescue'
+import {decodeScannerFrame} from './decoder'
 
 const require=createRequire(import.meta.url)
 const options={formats:['EANUPC','DataMatrix'] as ('EANUPC'|'DataMatrix')[],textMode:'Plain' as const,tryHarder:true,tryRotate:true,tryInvert:true,maxNumberOfSymbols:8}
@@ -52,6 +53,20 @@ describe('genuine ZXing WASM linear rescues',()=>{
   }
   expect((await primary(noise)).results).toEqual([])
   expect(await enhanced(noise)).toEqual([])
+ })
+ it('preserves checksum-error evidence found only on the enhanced pass before food inference',async()=>{
+  const invalid=image(linearLabel({digits:'4670167514251'}))
+  // Fixture must actually need rescue; merely checking an invalid symbol
+  // found by the first pass would not exercise the regression.
+  expect(classifyBarcodes(await readBarcodes(invalid,{...options,returnErrors:true}),true,true)).toEqual({results:[],unsupported:false})
+  const rescue=linearRescuePixels(invalid)!
+  expect(classifyBarcodes(await readBarcodes(image(rescue),{...options,formats:['EANUPC'],tryDownscale:false,minLineCount:2*rescue.scale,returnErrors:true}),false,true)).toEqual({results:[],unsupported:true})
+  // Vitest runs in Node: the production constructor is the browser's ImageData.
+  vi.stubGlobal('ImageData',class {constructor(public data:Uint8ClampedArray,public width:number,public height:number){} })
+  try {
+   expect(await decodeScannerFrame(invalid,true,true)).toEqual({results:[],unsupported:true})
+   expect(await decodeScannerFrame(invalid,true)).toEqual({results:[],unsupported:false})
+  }finally{vi.unstubAllGlobals()}
  })
  it('bounds enhancement and never upscales a large input',()=>{
   const input=image(linearLabel({width:1200,height:600}))

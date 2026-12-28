@@ -44,6 +44,6 @@ export async function decodeScannerFrame(image: ImageData, smart: boolean, evide
   if(first.results.length||(evidence&&first.unsupported))return first
   const rescue=linearRescuePixels(image)
   if(!rescue)return first
-  const second=classifyBarcodes(await read(new ImageData(rescue.data,rescue.width,rescue.height),false,rescue.scale),false)
+  const second=classifyBarcodes(await read(new ImageData(rescue.data,rescue.width,rescue.height),false,rescue.scale,evidence),false,evidence)
   return {results:second.results,unsupported:first.unsupported||second.unsupported,...(second.results.length?{enhanced:true as const}:{})}
 }
