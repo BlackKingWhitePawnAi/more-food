@@ -12,3 +12,5 @@ coverage/
 /public/ocr/
 
 /.cache/ocr-models/
+
+/.cache/paddle-models/

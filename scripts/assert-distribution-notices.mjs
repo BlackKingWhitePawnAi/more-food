@@ -1,4 +1,5 @@
 import { readModelManifest, assertModelDirectory } from './ocr-model-manifest.mjs'
+import { assertPaddleNotices } from './assert-paddle-notices.mjs'
 /** Post-build distribution invariant; no downloads or writes outside dist. */
 import { copyFile, readFile, readdir, stat } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -113,4 +114,5 @@ const requiredLinks = ['licenses/openlayers/LICENSE.md','licenses/zod/LICENSE.tx
   ...ocrFiles.filter(([, target]) => target.startsWith('licenses/')).map(([,target]) => 'ocr/' + target),
   'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name),...chartNotices.map(([,name])=>'licenses/echarts/'+name)]
 for (const link of requiredLinks) if (!destinations.has(link)) throw new Error('License index omits ' + link)
-console.log('Distribution notices, native hashes, model/worker and ZXing assets verified.')
+await assertPaddleNotices()
+console.log('Distribution notices, native hashes, model/worker, Paddle and ZXing assets verified.')

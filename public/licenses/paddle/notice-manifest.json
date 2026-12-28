@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "name": "PADDLE-NOTICES.md",
+      "bytes": 9751,
+      "sha256": "3b8a7b0926106630c930bda2fa89b20e416ea23fe58931814d0ccc99ab7a2f73",
+      "source": "More Food original compilation; sources linked within"
+    },
+    {
+      "name": "PP-OCRv5_mobile_det-model-card.txt",
+      "bytes": 28,
+      "sha256": "98b45ea81164d1e1a1dd82255207053b15cd6c69d922a1c5cf3387ce604d4b74",
+      "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_onnx_infer.tar :: PP-OCRv5_mobile_det_onnx_infer/README.md"
+    },
+    {
+      "name": "clipper-Boost-Software-License.txt",
+      "bytes": 1338,
+      "sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+      "source": "https://www.boost.org/LICENSE_1_0.txt"
+    },
+    {
+      "name": "clipper-source-notice.txt",
+      "bytes": 5328,
+      "sha256": "d1326a49e9b54eb36cacde5c57c018a6f06bd785496bc4ddb8bf2d7965142d8a",
+      "source": "npm:clipper-lib@6.4.2/clipper.js#L1-L65"
+    },
+    {
+      "name": "cyrillic_PP-OCRv5_mobile_rec-model-card.txt",
+      "bytes": 28,
+      "sha256": "98b45ea81164d1e1a1dd82255207053b15cd6c69d922a1c5cf3387ce604d4b74",
+      "source": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/cyrillic_PP-OCRv5_mobile_rec_onnx_infer.tar :: cyrillic_PP-OCRv5_mobile_rec_onnx_infer/README.md"
+    },
+    {
+      "name": "emscripten-1.39.20-LICENSE.txt",
+      "bytes": 5093,
+      "sha256": "620a78084fc7ca97c0b5dea9abf891f3ffcadfdbf305276f099c9c4e12fc1d86",
+      "source": "https://github.com/emscripten-core/emscripten/blob/1.39.20/LICENSE"
+    },
+    {
+      "name": "emscripten-1.39.20-musl-COPYRIGHT.txt",
+      "bytes": 5927,
+      "sha256": "70ca142d257e2690a1f8eda8a296e64a6d1b16d8aee6784f8ddcf67f3163635d",
+      "source": "https://github.com/emscripten-core/emscripten/blob/1.39.20/system/lib/libc/musl/COPYRIGHT"
+    },
+    {
+      "name": "js-yaml-LICENSE.txt",
+      "bytes": 1084,
+      "sha256": "a07bc24468b9654ce76a547d47a2db282d07733b715db4c73a98bd63961f9550",
+      "source": "https://github.com/nodeca/js-yaml/blob/4.1.1/LICENSE"
+    },
+    {
+      "name": "jsbn-LICENSE.txt",
+      "bytes": 1544,
+      "sha256": "e0e396530fd1624126e9a7e0df94811e4062e03baeccb07bc33c934b0fd93a85",
+      "source": "https://github.com/andyperlitch/jsbn/blob/038459dc74668bfb43b45d78b33ffc9c8e7bf34a/LICENSE (Tom Wu author notice mirror; original author URL unavailable)"
+    },
+    {
+      "name": "llvm10-compiler-rt-LICENSE.txt",
+      "bytes": 16708,
+      "sha256": "1a8f1058753f1ba890de984e48f0242a3a5c29a6a8f2ed9fd813f36985387e8d",
+      "source": "https://github.com/llvm/llvm-project/blob/llvmorg-10.0.0/compiler-rt/LICENSE.TXT"
+    },
+    {
+      "name": "llvm10-libcxx-LICENSE.txt",
+      "bytes": 16703,
+      "sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+      "source": "https://github.com/llvm/llvm-project/blob/llvmorg-10.0.0/libcxx/LICENSE.TXT"
+    },
+    {
+      "name": "llvm10-libcxxabi-LICENSE.txt",
+      "bytes": 16706,
+      "sha256": "e2b35be49f7284a45b7baca8fc7b3ab7440e7902392b2528a457816b5bb2a15c",
+      "source": "https://github.com/llvm/llvm-project/blob/llvmorg-10.0.0/libcxxabi/LICENSE.TXT"
+    },
+    {
+      "name": "onnxruntime-LICENSE.txt",
+      "bytes": 1073,
+      "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+      "source": "https://github.com/microsoft/onnxruntime/blob/v1.24.3/LICENSE"
+    },
+    {
+      "name": "onnxruntime-ThirdPartyNotices.txt",
+      "bytes": 325054,
+      "sha256": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2",
+      "source": "https://github.com/microsoft/onnxruntime/blob/v1.24.3/ThirdPartyNotices.txt"
+    },
+    {
+      "name": "onnxruntime-deps.txt",
+      "bytes": 6999,
+      "sha256": "0ef6f9d7d8945b56b759ae29108ecc61d8ee7242e282cfc6ceae4be72ddee15d",
+      "source": "https://github.com/microsoft/onnxruntime/blob/v1.24.3/cmake/deps.txt"
+    },
+    {
+      "name": "opencv-LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/LICENSE"
+    },
+    {
+      "name": "opencv-build-information.txt",
+      "bytes": 4655,
+      "sha256": "ea5c3f4382a385c7295e0b37afed2155483305b01b930c47f1653958bf6dd5d0",
+      "source": "npm:@techstark/opencv-js@4.10.0-release.1/dist/opencv.js::cv.getBuildInformation()"
+    },
+    {
+      "name": "opencv-flatbuffers-LICENSE.txt",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/3rdparty/flatbuffers/LICENSE.txt"
+    },
+    {
+      "name": "opencv-openjpeg-LICENSE.txt",
+      "bytes": 2112,
+      "sha256": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/3rdparty/openjpeg/LICENSE"
+    },
+    {
+      "name": "opencv-protobuf-LICENSE.txt",
+      "bytes": 1732,
+      "sha256": "6e5e117324afd944dcf67f36cf329843bc1a92229a8cd9bb573d7a83130fea7d",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/3rdparty/protobuf/LICENSE"
+    },
+    {
+      "name": "opencv-quirc-LICENSE.txt",
+      "bytes": 790,
+      "sha256": "f64a0d2030dd3bb501f303eb66097ed92cd0c63f824e515b1116dafbce5346fe",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/3rdparty/quirc/LICENSE"
+    },
+    {
+      "name": "opencv-softfloat-fdlibm-notice.txt",
+      "bytes": 2853,
+      "sha256": "27adefc3d001216b8be5af628e3583575fedc22ea6f41917e3008c8ed8cb8ce2",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/modules/core/src/softfloat.cpp#L1-L65"
+    },
+    {
+      "name": "opencv-zlib-LICENSE.txt",
+      "bytes": 1002,
+      "sha256": "845efc77857d485d91fb3e0b884aaa929368c717ae8186b66fe1ed2495753243",
+      "source": "https://github.com/opencv/opencv/blob/4.10.0/3rdparty/zlib/LICENSE"
+    },
+    {
+      "name": "paddle-sdk-LICENSE.txt",
+      "bytes": 11376,
+      "sha256": "3840c5c0c61c294264d2dd77b8777be6ddd90121ef4e0e64abcd22edea581d6e",
+      "source": "https://github.com/PaddlePaddle/PaddleOCR/blob/e5046169b225bcdfbe25d45b4e809ff0f1a69c2c/LICENSE"
+    },
+    {
+      "name": "techstark-opencv-js-LICENSE.txt",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "source": "npm:@techstark/opencv-js@4.10.0-release.1/LICENSE"
+    }
+  ]
+}

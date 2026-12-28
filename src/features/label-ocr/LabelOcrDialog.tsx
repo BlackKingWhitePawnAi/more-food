@@ -96,6 +96,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const scopeId = useId()
   const visible = useOperationVisibilityCheck()
   const [languages, setLanguages] = useState(readOcrLanguagePreference)
+  const [engine,setEngine]=useState<'tesseract'|'paddle'>('tesseract')
   const [frames, setFrames] = useState(initialFrames)
   const currentFrames = useRef(frames)
   const pictureUrls = useRef(new Set<string>())
@@ -307,7 +308,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         return recognizeLabelImages(images, message => {
           if (isCurrent()) setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
         }, abort.signal, languages, {
-          onImage:applyResult,
+          onImage:applyResult,engine,
           regions:chosen.map(({ picture }) => Boolean(target && Object.values(picture.transform.crop).some(value => value > 0))),
         })
       })
@@ -588,10 +589,14 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>Удалить слот фото</Button>}
         </fieldset>)}
       </div>
-      <OcrLanguagePicker languages={languages} disabled={busy} onChange={next => {
+      <ChoiceGroup className={styles.choiceGroup} label="Движок OCR" name={scopeId+'-engine'} value={engine} disabled={busy}
+        options={[{value:'tesseract',label:'Tesseract (по умолчанию)'},{value:'paddle',label:'PaddleOCR (экспериментальный)'}]}
+        onChange={value=>setEngine(value==='paddle'?'paddle':'tesseract')}/>
+      {engine==='paddle'&&<p className={styles.hint}>Кириллица и английский. При первом запуске нужны модели и WASM (около 49 МБ). Распознавание выполняется на устройстве; результат необходимо проверить. Автоматического переключения движка нет.</p>}
+      {engine==='tesseract'&&<OcrLanguagePicker languages={languages} disabled={busy} onChange={next => {
         setLanguages(next)
         saveOcrLanguagePreference(next)
-      }} />
+      }} />}
       <div className={styles.actions}>
         <Button variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>Добавить фото</Button>
         <Button icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>Распознать текст</Button>
@@ -605,7 +610,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       {frames.some(frame => frame.diagnostics && frame.result) && <details>
         <summary>Диагностика распознавания</summary>
         {frames.map(frame => frame.diagnostics && frame.result && <div key={frame.id} className={styles.diagnostics}>
-          <p>{frame.label} · Tesseract {frame.result.engineVersion} · WASM</p>
+          <p>{frame.label} · {frame.result.engine==='paddle'?'PaddleOCR':'Tesseract'} {frame.result.engineVersion} · WASM</p>
           <p>Модели {frame.result.modelVersion} · подготовка {Math.round(frame.diagnostics.preparationMs)} мс · запуск {Math.round(frame.result.initializationMs)} мс · распознавание {Math.round(frame.result.elapsedMs)} мс</p>
           <p>Исходник {frame.diagnostics.geometry.sourceWidth} × {frame.diagnostics.geometry.sourceHeight} · область {Math.round(frame.diagnostics.geometry.roi.width)} × {Math.round(frame.diagnostics.geometry.roi.height)} · вход OCR {frame.diagnostics.geometry.frameWidth} × {frame.diagnostics.geometry.frameHeight} пикс.</p>
           {frame.diagnostics.quality && <p>Яркость {Math.round(frame.diagnostics.quality.meanBrightness)} из 255 · оценка резкости {Math.round(frame.diagnostics.quality.sharpness)}</p>}
