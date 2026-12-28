@@ -1,3 +1,4 @@
+import type {NutritionGoals} from '../../domain/nutrition/targets'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { ForecastMeal, ForecastStockLot, RecipeSnapshot, StockChange, Weekday } from '../../domain/forecast'
 import type { RecipeCategory } from '../../domain/recipes'
@@ -18,7 +19,7 @@ export interface StockOperationRecord {
   /** Persisted canonical intent to reject reuse of an idempotency key with different values. */
   intent: string;
 }
-export interface PlanningSettingsRecord { id: 'planning'; shoppingWeekdays: Weekday[]; horizonDays: number }
+export interface PlanningSettingsRecord { id: 'planning'; shoppingWeekdays: Weekday[]; horizonDays: number; nutritionGoals?:NutritionGoals }
 export const PLANNING_SCHEMA = {
   mealPlans:'id,date,status,recipeId,batchId', cookedBatches:'id,mealPlanId,recipeId,cookedDate',
   stockLots:'id,productId,expiresOn,state', stockOperations:'id,&idempotencyKey,referenceId,occurredAt,kind', settings:'id',

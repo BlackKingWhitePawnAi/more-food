@@ -1,3 +1,4 @@
+import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { addDays, allocateActualStock, buildDemand, directReservations, expandRepeat, isLocalDate, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
@@ -76,7 +77,27 @@ export class PlanningRepository {
   async settings():Promise<PlanningSettingsRecord>{return (await this.settingsTable.get('planning'))??defaultSettings()}
   async saveSettings(days:readonly Weekday[],horizonDays:number):Promise<void>{
     if(days.some(d=>!ALL.includes(d))||!Number.isInteger(horizonDays)||horizonDays<1||horizonDays>31)throw new Error('Проверьте дни покупок и период до 31 дня.')
-    await this.settingsTable.put({id:'planning',shoppingWeekdays:[...new Set(days)].sort((a,b)=>a-b),horizonDays})
+    await this.db.transaction('rw',this.settingsTable,async()=>{await this.settingsTable.put({...await this.settings(),shoppingWeekdays:[...new Set(days)].sort((a,b)=>a-b),horizonDays})})
+  }
+  async applyNutritionProfile(profile:NutritionProfile):Promise<void>{
+    const calculated=calculateNutritionTargets(profile)
+    if(!calculated.ok)throw new Error(Object.values(calculated.errors)[0]??'Проверьте параметры расчёта.')
+    const nutritionGoals=validateNutritionGoals({mode:'auto',profile,algorithm:NUTRITION_ALGORITHM,targets:calculated.targets})
+    await this.db.transaction('rw',this.settingsTable,async()=>{await this.settingsTable.put({...await this.settings(),nutritionGoals})})
+  }
+  async saveManualNutritionTargets(input:NutritionTargets):Promise<void>{
+    const targets=validateManualTargets(input)
+    await this.db.transaction('rw',this.settingsTable,async()=>{
+      const settings=await this.settings(),previous=settings.nutritionGoals
+      const nutritionGoals=validateNutritionGoals({mode:'manual',targets,...(previous?.profile?{profile:previous.profile,algorithm:previous.algorithm}:{})})
+      await this.settingsTable.put({...settings,nutritionGoals})
+    })
+  }
+  async clearNutritionTargets():Promise<void>{
+    await this.db.transaction('rw',this.settingsTable,async()=>{
+      const {nutritionGoals,...settings}=await this.settings();void nutritionGoals
+      await this.settingsTable.put(settings)
+    })
   }
   meals(){return this.mealsTable.orderBy('date').toArray()}
   batches(){return this.batchesTable.toArray()}

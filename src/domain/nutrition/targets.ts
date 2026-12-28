@@ -1,0 +1,66 @@
+/** Estimate for eligible adults; not a medical prescription. The activity
+ * and goal multipliers and 20/30/50 split are this app's MVP assumptions. */
+export const NUTRITION_ALGORITHM='mifflin-st-jeor-v1' as const
+export const SEX_CONSTANTS={male:5,female:-161} as const
+export const ACTIVITY_FACTORS={minimal:1.2,low:1.375,medium:1.55,high:1.725,veryHigh:1.9} as const
+export const GOAL_FACTORS={maintain:1,lose:0.9,gain:1.1} as const
+export const MACRO_ENERGY={proteinG:.2,fatG:.3,carbsG:.5} as const
+export interface NutritionProfile{
+ sex:keyof typeof SEX_CONSTANTS;ageYears:number;weightKg:number;heightCm:number;
+ activity:keyof typeof ACTIVITY_FACTORS;goal:keyof typeof GOAL_FACTORS;
+ /** Explicit confirmation that pregnancy, lactation and therapeutic nutrition do not apply. */
+ applicable:boolean
+}
+export interface NutritionTargets{kcal:number;proteinG:number;fatG:number;carbsG:number}
+export interface NutritionGoals{mode:'auto'|'manual';targets:NutritionTargets;profile?:NutritionProfile;algorithm?:typeof NUTRITION_ALGORITHM}
+export type NutritionTargetErrors=Partial<Record<keyof NutritionProfile|'result',string>>
+export type NutritionTargetResult={ok:true;ree:number;tdee:number;bmi:number;targets:NutritionTargets}|{ok:false;errors:NutritionTargetErrors}
+export function parseProfileNumber(raw:string):number|null{
+ const value=raw.trim()
+ if(!/^\d+(?:[.,]\d+)?$/.test(value))return null
+ const parsed=Number(value.replace(',','.'))
+ return Number.isFinite(parsed)?parsed:null
+}
+function hasOwn(value:object,key:unknown):boolean{return typeof key==='string'&&Object.hasOwn(value,key)}
+export function calculateNutritionTargets(input:Partial<NutritionProfile>):NutritionTargetResult{
+ if(!input||typeof input!=='object')return {ok:false,errors:{result:'Заполните параметры расчёта.'}}
+ const profile=input as NutritionProfile
+ const errors:NutritionTargetErrors={}
+ if(!hasOwn(SEX_CONSTANTS,profile.sex))errors.sex='Выберите пол для формулы.'
+ if(!Number.isInteger(profile.ageYears)||profile.ageYears<19||profile.ageYears>78)errors.ageYears='Автоматический расчёт предназначен для возраста 19–78 лет. Установите норму вручную.'
+ if(!Number.isFinite(profile.weightKg)||profile.weightKg<=0||profile.weightKg>350)errors.weightKg='Введите вес больше 0 и не более 350 кг.'
+ if(!Number.isFinite(profile.heightCm)||profile.heightCm<100||profile.heightCm>250)errors.heightCm='Введите рост от 100 до 250 см.'
+ if(!hasOwn(ACTIVITY_FACTORS,profile.activity))errors.activity='Выберите активность.'
+ if(!hasOwn(GOAL_FACTORS,profile.goal))errors.goal='Выберите цель.'
+ if(profile.applicable!==true)errors.applicable='Расчёт не применяется при беременности, грудном вскармливании и лечебном питании. Установите норму вручную.'
+ if(Object.keys(errors).length)return {ok:false,errors}
+ const bmi=profile.weightKg/(profile.heightCm/100)**2
+ const ree=10*profile.weightKg+6.25*profile.heightCm-5*profile.ageYears+SEX_CONSTANTS[profile.sex]
+ const tdee=ree*ACTIVITY_FACTORS[profile.activity],kcal=tdee*GOAL_FACTORS[profile.goal]
+ const targets={kcal,proteinG:kcal*MACRO_ENERGY.proteinG/4,fatG:kcal*MACRO_ENERGY.fatG/9,carbsG:kcal*MACRO_ENERGY.carbsG/4}
+ if(![bmi,ree,tdee,...Object.values(targets)].every(Number.isFinite)||ree<=0||tdee<=0||kcal<1200)return {ok:false,errors:{result:'Автоматическая оценка ниже технического порога 1200 ккал или некорректна. Установите норму вручную.'}}
+ if(profile.goal==='lose'&&bmi<18.5)return {ok:false,errors:{result:'При ИМТ меньше 18,5 не применяется автоматическая цель снижения веса.'}}
+ if(targets.proteinG<.8*profile.weightKg)return {ok:false,errors:{result:'Оценка белка ниже 0,8 г/кг. Индивидуально пересмотрите норму и установите её вручную.'}}
+ return {ok:true,ree,tdee,bmi,targets}
+}
+function shape(value:unknown,keys:readonly string[]):asserts value is Record<string,unknown>{
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new Error('Некорректные нормы КБЖУ.')
+}
+const targetKeys=['kcal','proteinG','fatG','carbsG'] as const
+export function validateManualTargets(targets:NutritionTargets):NutritionTargets{
+ shape(targets,targetKeys)
+ for(const key of targetKeys)if(typeof targets[key]!=='number'||!Number.isFinite(targets[key])||targets[key]<0||key==='kcal'&&targets[key]===0)throw new Error('Укажите конечную положительную калорийность и неотрицательные БЖУ.')
+ return {...targets}
+}
+export function validateNutritionGoals(goals:NutritionGoals):NutritionGoals{
+ shape(goals,['mode','targets','profile','algorithm'])
+ if(goals.mode!=='auto'&&goals.mode!=='manual')throw new Error('Неизвестный режим нормы.')
+ const targets=validateManualTargets(goals.targets)
+ if(goals.profile!==undefined){
+  shape(goals.profile,['sex','ageYears','weightKg','heightCm','activity','goal','applicable'])
+  const calculated=calculateNutritionTargets(goals.profile)
+  if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new Error('Некорректный сохранённый профиль нормы.')
+  if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new Error('Нормы не соответствуют сохранённому расчёту.')
+ }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new Error('Отсутствует профиль расчёта.')
+ return {mode:goals.mode,targets,...(goals.profile?{profile:{...goals.profile},algorithm:NUTRITION_ALGORITHM}:{})}
+}
