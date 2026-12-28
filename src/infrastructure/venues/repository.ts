@@ -22,9 +22,12 @@ export class VenueRepository{
 }
 export interface MenuImportSelection{draft:RestaurantRecipeDraft;action:'create'|'update'|'keep';expectedUpdatedAt?:string}
 export interface CommitMenuImport{id:string;venueId:string;requestKey:string;method:MenuImportRecord['method'];sourceHash:string;selections:readonly MenuImportSelection[];warnings?:string[];rawText?:string}
+export async function hashMenuRawText(text:string){
+ return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(n=>n.toString(16).padStart(2,'0')).join('')
+}
 async function hash(value:unknown){
  const json=JSON.stringify(value,(_k,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a<b?-1:a>b?1:0)):v)
- return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json)))].map(n=>n.toString(16).padStart(2,'0')).join('')
+ return hashMenuRawText(json)
 }
 export class RestaurantRecipeRepository{
  constructor(public readonly db:MoreFoodDatabase,private readonly clock=()=>new Date().toISOString()){}
@@ -60,6 +63,7 @@ export class RestaurantRecipeRepository{
  })}
  async commitImport(input:CommitMenuImport):Promise<MenuImportRecord>{
   if(!input.selections.length||input.selections.length>300)throw new Error('Выберите блюда.')
+  if(input.rawText!==undefined&&await hashMenuRawText(input.rawText)!==input.sourceHash)throw new Error('Исходный текст меню изменился.')
   const selections=input.selections.map(s=>({...s,draft:validateRestaurantDraft(s.draft)}))
   if(new Set(selections.map(s=>s.draft.id)).size!==selections.length||selections.some(s=>s.draft.venueId!==input.venueId||!['create','update','keep'].includes(s.action)||(s.action==='create')!==(s.expectedUpdatedAt===undefined)))throw new Error('Некорректный выбор импорта.')
   const intentHash=await hash({venueId:input.venueId,method:input.method,sourceHash:input.sourceHash,selections,warnings:input.warnings??[],rawText:input.rawText??null})

@@ -30,17 +30,17 @@ export function parseMenuPages(pages:readonly string[]):MenuImportV1{
  if(new Blob([...pages]).size>2*1024*1024)throw new Error('Меню больше 2 МБ.')
  const items:MenuImportItem[]=[],unparsedLines:string[]=[];let category:string|null=null,currency:string|null=null
  for(const [page,raw] of pages.entries()){
-  let previous:MenuImportItem|undefined,pendingBasis:'perServing'|'per100g'|'per100ml'|undefined
+  let conflictingBasis=false;let previous:MenuImportItem|undefined,pendingBasis:'perServing'|'per100g'|'per100ml'|undefined
   for(const line of raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)){
-   if(headings.test(line)){category=line;previous=undefined;pendingBasis=undefined;continue}
+   if(headings.test(line)){category=line;previous=undefined;pendingBasis=undefined;conflictingBasis=false;continue}
    // Nutrition headings and macro lines are not dish names. Only an
    // explicitly stated compatible basis can turn printed numbers into data.
    if(/^(?:кбжу|пищевая ценность|энергетическая ценность|калорийность|белки|жиры|углеводы)/iu.test(line)){
     const basis=/на\s*100\s*мл/iu.test(line)?'per100ml':/на\s*100\s*г(?:\s|$|:)/iu.test(line)?'per100g':/на\s*порцию/iu.test(line)?'perServing':pendingBasis??previous?.nutrition?.basis
-    if(!previous||!basis||/[<>≤≥~≈]|\d\s*[-–—/]\s*\d/u.test(line)){unparsedLines.push(line);continue}
+    if(previous&&basis&&pendingBasis&&pendingBasis!==basis&&!conflictingBasis){conflictingBasis=true;previous.warnings.push('Несколько баз КБЖУ — проверьте вручную.');previous.nutrition=null}
+    if(!previous||!basis||conflictingBasis||/[<>≤≥~≈]|[-−]\s*\d|\d\s*[-–—/]\s*\d/u.test(line)){unparsedLines.push(line);continue}
     const read=(re:RegExp)=>{const m=re.exec(line);return m?number(m[1]!):null}
     const next={kcal:read(/(\d+(?:[.,]\d+)?)\s*ккал/iu),proteinG:read(/(?:белки|Б)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*г/iu),fatG:read(/(?:жиры|Ж)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*г/iu),carbsG:read(/(?:углеводы|У)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*г/iu)}
-    if(previous.nutrition&&previous.nutrition.basis!==basis){previous.warnings.push('Несколько баз КБЖУ — проверьте вручную.');previous.nutrition=null;unparsedLines.push(line);continue}
     if(Object.values(next).every(v=>v===null)){pendingBasis=basis;unparsedLines.push(line);continue}
     pendingBasis=basis
     const prior=previous.nutrition
@@ -56,11 +56,11 @@ export function parseMenuPages(pages:readonly string[]):MenuImportV1{
     if(price){next.price=number(price[1]!);currency='RUB'}
     if(portion){const u=portion[2]!.toLowerCase().replace('.',''),isKg=u==='кг'||u==='kg',isL=u==='л'||u==='l';next.portion={amount:number(portion[1]!)*(isKg||isL?1000:1),unit:isKg||u==='г'||u==='g'?'g':isL||u==='мл'||u==='ml'?'ml':'pcs'}}
     next.warnings.push('Проверьте извлечённую строку и выход.')
-    items.push(next);previous=next;pendingBasis=undefined
+    items.push(next);previous=next;pendingBasis=undefined;conflictingBasis=false
    }else if(previous&&line.includes(',')&&!/\d{5,}/.test(line)&&!previous.description){
     previous.description=line;previous.rawText+='\n'+line
     previous.ingredients=line.split(',').map(s=>s.trim()).filter(Boolean).slice(0,50).map(name=>({name,amount:null,unit:null,source:'printed',amountSource:'unknown'}))
-   }else {unparsedLines.push(line);previous=undefined;pendingBasis=undefined}
+   }else {unparsedLines.push(line);previous=undefined;pendingBasis=undefined;conflictingBasis=false}
   }
  }
  return parseMenuJson(JSON.stringify({schemaVersion:1,venueName:null,currency,items,unparsedLines}))

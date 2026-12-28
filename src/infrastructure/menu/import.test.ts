@@ -18,6 +18,13 @@ describe('menu import boundary',()=>{
   const data=parseMenuPages(['Боул 300 г 390 ₽\nКБЖУ на порцию 469 ккал Б 35 г Ж 19 г У 36 г\nЧай 250 мл 120 ₽\nБелки 5 г'])
   expect(data.items).toHaveLength(2);expect(data.items[0]?.nutrition).toEqual({basis:'perServing',source:'printed',kcal:469,proteinG:35,fatG:19,carbsG:36});expect(data.items[1]?.nutrition).toBeNull()
  })
+ it('conflicting bases remain unknown for the dish, negatives never become positive',()=>{
+  const data=parseMenuPages(['Суп 300 г 200 ₽\nКБЖУ на порцию 100 ккал\nКБЖУ на 100 г\nБелки 5 г\nКБЖУ на порцию 100 ккал\nЧай 250 мл 100 ₽\nКБЖУ на порцию -10 ккал Б 4 г\nКБЖУ на порцию 0 ккал'])
+  expect(data.items[0]?.nutrition).toBeNull()
+  expect(data.items[0]?.warnings).toContain('Несколько баз КБЖУ — проверьте вручную.')
+  expect(data.items[1]?.nutrition).toEqual({basis:'perServing',source:'printed',kcal:0,proteinG:null,fatG:null,carbsG:null})
+  expect(data.unparsedLines).toContain('КБЖУ на порцию -10 ккал Б 4 г')
+ })
  it('strict unknown keys and incompatible amount, correct null/zero distinction',()=>{
   const data=parseMenuPages(['Чай 250 мл 100 ₽'])
   expect(parseMenuJson('\uFEFF```json\n'+JSON.stringify(data)+'\n```')).toEqual(data)
