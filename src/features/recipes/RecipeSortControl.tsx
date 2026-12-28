@@ -7,6 +7,6 @@ const options:readonly [RecipeSort,string][]=[
  ['fatG:asc','Жиры: меньше → больше'],['fatG:desc','Жиры: больше → меньше'],
  ['carbsG:asc','Углеводы: меньше → больше'],['carbsG:desc','Углеводы: больше → меньше'],
 ]
-export function RecipeSortControl({value,onChange}:{value:RecipeSort;onChange:(sort:RecipeSort)=>void}){
- return <FloatingLabel caption={<>Сортировка</>}><select value={value} onChange={event=>onChange(event.currentTarget.value as RecipeSort)}>{options.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></FloatingLabel>
+export function RecipeSortControl({value,onChange,label='Сортировка рецептов'}:{value:RecipeSort;label?:string;onChange:(sort:RecipeSort)=>void}){
+ return <FloatingLabel caption={<>Сортировка</>}><select aria-label={label} value={value} onChange={event=>onChange(event.currentTarget.value as RecipeSort)}>{options.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></FloatingLabel>
 }

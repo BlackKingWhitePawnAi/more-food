@@ -537,7 +537,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
-      <RecipeSortControl value={sort} onChange={setSort}/>
+      <RecipeSortControl label="Сортировка моих рецептов" value={sort} onChange={setSort}/>
       <Badge>Найдено: {visible.length}</Badge>
     </div>}
     {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.actions}>

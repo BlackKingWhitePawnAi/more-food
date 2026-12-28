@@ -94,7 +94,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
         <div className={styles.badges} role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>Сбросить фильтры</Button>}
         <InfoBadgePopover label="Фильтр «Без мяса»" variant="question">По маркировке вегетарианского или веганского блюда; проверяйте состав.</InfoBadgePopover>
-        <RecipeSortControl value={sort} onChange={value=>{setSort(value);setLimit(24)}}/>
+        <RecipeSortControl label="Сортировка готовых рецептов" value={sort} onChange={value=>{setSort(value);setLimit(24)}}/>
       </div>
       <p className={styles.count} role="status">Найдено: {matches.length} из {catalog.recipes.length}</p>
       {matches.length===0?<p>Нет совпадений. Попробуйте другое название или категорию.</p>:
