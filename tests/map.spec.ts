@@ -415,7 +415,7 @@ test('explicit named POI search preserves metadata and archive identity; no requ
   expect(route.request().method()).toBe('POST')
   const b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
   const lat=(Number(b[1])+Number(b[3]))/2,lon=(Number(b[2])+Number(b[4]))/2
-  return route.fulfill({json:{elements:[{type:'node',id:123456,lat,lon,tags:{name:'Тестовый магазин',brand:'Ёлочка',shop:'supermarket','name:ru':'Ёлочка магазин',opening_hours:'24/7',website:'https://example.com',phone:'+70000000000'}}]},headers:{'access-control-allow-origin':'*'}})
+  return route.fulfill({json:{elements:[{type:'node',id:123456,lat,lon,tags:{name:'Тестовый магазин',brand:'Ёлочка',shop:'supermarket','name:ru':'Тестовый магазин',opening_hours:'24/7',website:'https://example.com',phone:'+70000000000'}}]},headers:{'access-control-allow-origin':'*'}})
  })
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await page.getByRole('button',{name:'Карта',exact:true}).click()
@@ -446,4 +446,29 @@ test('explicit named POI search preserves metadata and archive identity; no requ
  expect((await records(page)).venues).toHaveLength(1)
  expect((await records(page)).venues![0]!.id).toBe(stored[0]!.id)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
+})
+
+test('rate-limited external search retains previous POIs and local filter does not fetch',async({page})=>{
+ let calls=0
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  if(calls>1)return route.fulfill({status:429,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'Retry-After','retry-after':'60'}})
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  return route.fulfill({json:{elements:[{type:'node',id:123457,lat:(Number(b[1])+Number(b[3]))/2,lon:(Number(b[2])+Number(b[4]))/2,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),before=await records(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByRole('button',{name:'Кафе тест',exact:true})).toBeVisible()
+ await region.getByLabel('Поиск мест').fill('кафе')
+ expect(calls).toBe(1)
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:20Z'))
+ await region.getByLabel('Поиск мест').press('Enter')
+ await expect(region.getByRole('alert')).toContainText('ограничил число запросов')
+ await expect(region.getByRole('button',{name:'Кафе тест',exact:true})).toBeVisible()
+ expect(calls).toBe(2)
+ expect(await records(page)).toEqual(before)
 })
