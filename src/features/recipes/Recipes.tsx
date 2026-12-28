@@ -201,14 +201,14 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
           if(!productId){
             const resetUnit=isPackageUnit(row.inputUnit)
             setQuantityReset(resetUnit&&Boolean(String(row.inputAmount).trim()))
-            change({...row,productId:undefined,...(resetUnit?{inputUnit:ingredient?.baseUnit??'g',inputAmount:''}:{})})
+            change({...row,productId:undefined,...(resetUnit?{inputUnit:ingredient?.baseUnit??'g',inputAmount:''}:autoAmount?{inputAmount:''}:{})})
             return
           }
           const selected=products.find(entry=>entry.id===productId)
           if(selected&&linkedIngredients.has(selected.ingredientId))selectScannedProduct(selected)
         }}/>
       <label><RequiredText>Количество {number}</RequiredText><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false);setAutoAmount(false);change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
-      <label><RequiredText>Единица {number}</RequiredText><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{change({...row,inputUnit})}}}>
+      <label><RequiredText>Единица {number}</RequiredText><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{setAutoAmount(false);change({...row,inputUnit})}}}>
         {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
       </select>{rowError&&invalidControl==='unit'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
     </div>

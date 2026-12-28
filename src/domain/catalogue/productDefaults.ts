@@ -32,3 +32,27 @@ export function canRetainRecipeUnit(unit:InputUnit,previous:BaseUnit|undefined,n
     ?{productId:product.id,quantity:{milli:product.packageQty,unit:product.packageUnit}}:undefined
   return normalizeQuantity({amount:'1',unit},{baseUnit:next.baseUnit,densityGPerMl:next.densityGPerMl,pieceWeightG:next.pieceWeightG,packageBasis}).ok
 }
+
+/** Keep a manually entered fixed-SKU amount when changing representation.
+ * Return null rather than round to a different number of whole packages. */
+export function convertPurchaseAmountMode(value:string,from:'base'|'package',to:'base'|'package',product:Product|undefined,ingredient:Ingredient|undefined):string|null{
+  if(from===to||!value.trim())return value
+  if(!product||!ingredient||!onePackageBaseAmount(product,ingredient))return null
+  const context={baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,
+    packageBasis:{productId:product.id,quantity:{milli:product.packageQty!,unit:product.packageUnit}}}
+  if(from==='package'){
+    if(!/^\d+$/.test(value.trim()))return null
+    const result=normalizeQuantity({amount:value,unit:'package'},context)
+    return result.ok?String(result.value.milli/1000):null
+  }
+  if(!/^\d+(?:[.,]\d{1,3})?$/.test(value.trim()))return null
+  const base=normalizeQuantity({amount:value,unit:ingredient.baseUnit},context)
+  const packageQty=normalizeQuantity({amount:'1',unit:'package'},context)
+  if(!base.ok||!packageQty.ok||packageQty.value.milli<=0)return null
+  // Verify the candidate against the original canonical amount, since
+  // converting each pack separately can round differently than the total.
+  const count=Math.round(base.value.milli/packageQty.value.milli)
+  if(!Number.isSafeInteger(count)||count<0)return null
+  const check=normalizeQuantity({amount:String(count),unit:'package'},context)
+  return check.ok&&check.value.milli===base.value.milli?String(count):null
+}

@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest'
 import type {Ingredient,Product} from './types'
-import {canRetainRecipeUnit,estimatedPurchaseExpiry,onePackageBaseAmount,purchaseQuantityAfterSelection} from './productDefaults'
+import {canRetainRecipeUnit,estimatedPurchaseExpiry,onePackageBaseAmount,purchaseQuantityAfterSelection,convertPurchaseAmountMode} from './productDefaults'
 const ingredient:Ingredient={id:'i',name:'Тест',nameNormalized:'тест',aliases:[],baseUnit:'g',source:'manual'}
 const product:Product={id:'p',ingredientId:'i',name:'Тест',packageQty:500000,packageUnit:'g',purchaseMode:'packaged',source:'manual',updatedAt:'2026-01-01T00:00:00Z'}
 describe('product form defaults',()=>{
@@ -22,6 +22,13 @@ describe('product form defaults',()=>{
   for(const value of [undefined,'180',''])expect(purchaseQuantityAfterSelection(value,'g','g')).toBe(value)
   expect(purchaseQuantityAfterSelection('125',undefined,'ml')).toBe('125')
   expect(purchaseQuantityAfterSelection('180','g','ml')).toBeUndefined()
+ })
+ it('converts exact fixed package/base overrides and preserves explicit clear',()=>{
+  expect(convertPurchaseAmountMode('1000','base','package',product,ingredient)).toBe('2')
+  expect(convertPurchaseAmountMode('2','package','base',product,ingredient)).toBe('1000')
+  expect(convertPurchaseAmountMode('125','base','package',product,ingredient)).toBeNull()
+  expect(convertPurchaseAmountMode('1.5','package','base',product,ingredient)).toBeNull()
+  expect(convertPurchaseAmountMode('','base','package',product,ingredient)).toBe('')
  })
  it('compatible recipe units require actual conversion and same established base',()=>{
   expect(canRetainRecipeUnit('kg','g',ingredient,product)).toBe(true)

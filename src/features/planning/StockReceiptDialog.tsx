@@ -10,11 +10,12 @@ import {ChoiceGroup} from '../../ui/ChoiceGroup'
 import {normalizeQuantity} from '../../domain/quantities'
 import {Button,Chip} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
+import {useQuestion} from '../../ui/QuestionDialog'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {amountInput,unitLabel,useAction,useCurrentLocalDate} from './common'
 import {onePurchaseUnit} from './receiptQuantity'
-import {estimatedPurchaseExpiry,purchaseQuantityAfterSelection} from '../../domain/catalogue/productDefaults'
+import {estimatedPurchaseExpiry,purchaseQuantityAfterSelection,convertPurchaseAmountMode} from '../../domain/catalogue/productDefaults'
 import styles from './Planning.module.css'
 
 export type ReceiptKind='purchase'|'home'
@@ -25,14 +26,14 @@ interface Props {
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
-  const today=useCurrentLocalDate(),a=useAction(),notify=useNotify()
+  const today=useCurrentLocalDate(),a=useAction(),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}>()
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
   const ingredients=created?.ingredient&&!liveIngredients.some(i=>i.id===created.ingredient!.id)?[...liveIngredients,created.ingredient]:liveIngredients
   const [kind,setKind]=useState<ReceiptKind>(initialKind),[productId,setProductId]=useState(initialProductId)
   const [quantityMode,setQuantityMode]=useState<'base'|'package'>('base')
-  const [quantityReset,setQuantityReset]=useState(false)
+  const [quantityReset,setQuantityReset]=useState(false),[expiryProductChanged,setExpiryProductChanged]=useState(false)
   const [qty,setQty]=useState<string|undefined>(initialQuantity===undefined?undefined:String(initialQuantity/1000))
   const [date,setDate]=useState(today),[expiry,setExpiry]=useState<string|undefined>(undefined),[create,setCreate]=useState(false)
   const [key]=useState(()=>crypto.randomUUID())
@@ -50,10 +51,27 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   function select(id:string,fromSaved?:{product:typeof product;ingredient:typeof ingredient}){
     if(id===productId)return
     const next=fromSaved?.product??products.find(p=>p.id===id),linked=fromSaved?.ingredient??ingredients.find(i=>i.id===next?.ingredientId)
-    setQuantityReset(kind==='purchase'&&qty!==undefined&&Boolean(qty.trim())&&Boolean(ingredient&&linked&&ingredient.baseUnit!==linked.baseUnit))
+    setQuantityReset(qty!==undefined&&Boolean(qty.trim())&&Boolean(ingredient&&linked&&ingredient.baseUnit!==linked.baseUnit))
+    if(expiry?.trim())setExpiryProductChanged(true)
     setProductId(id);setQuantityMode('base')
-    setQty(old=>kind==='purchase'?purchaseQuantityAfterSelection(old,ingredient?.baseUnit,linked?.baseUnit):'')
+    setQty(old=>purchaseQuantityAfterSelection(old,ingredient?.baseUnit,linked?.baseUnit))
     const target=document.getElementById(controlId);if(target&&formRef.current)clearFieldError(formRef.current,target)
+  }
+  async function changeAmountMode(next:'base'|'package'){
+    if(next===quantityMode)return
+    if(qty===undefined){setQuantityMode(next);setQuantityReset(false);return}
+    const converted=convertPurchaseAmountMode(qty,quantityMode,next,product,ingredient)
+    if(converted===null){
+      if(!await ask({title:'Изменить способ указания количества?',message:'Введённое количество нельзя точно перенести. Поле будет очищено.',confirmLabel:'Изменить и очистить',cancelLabel:'Оставить количество'}))return
+      setQty('')
+    }else setQty(converted)
+    setQuantityMode(next);setQuantityReset(false)
+  }
+  // Home and purchase both use the same base unit here. Explicit values,
+  // including an empty field, survive switching the source of stock.
+  function changeKind(next:ReceiptKind){
+    if(kind===next)return
+    setKind(next);setQuantityMode('base');setQuantityReset(false)
   }
   const names={quantity:kind==='home'?'фактическое количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
   return <EntityDialogShell title={allowKindChange?'Добавить в запасы':kind==='purchase'?'Фактическая покупка':'Запас дома'} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
@@ -85,13 +103,13 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
       })
     }}>
-      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip disabled={a.busy} selected={kind==='purchase'} onClick={()=>{if(kind!=='purchase'){setKind('purchase');setQuantityMode('base');setQuantityReset(false);setQty(undefined)}}}>Покупка</Chip><Chip disabled={a.busy} selected={kind==='home'} onClick={()=>{if(kind!=='home'){setKind('home');setQuantityMode('base');setQuantityReset(false);setQty('')}}}>Запас дома</Chip></div>}
+      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip disabled={a.busy} selected={kind==='purchase'} onClick={()=>changeKind('purchase')}>Покупка</Chip><Chip disabled={a.busy} selected={kind==='home'} onClick={()=>changeKind('home')}>Запас дома</Chip></div>}
       <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
       {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
-      {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:'Упаковки по '+packageAmount+' '+unitLabel(ingredient!.baseUnit)}]} onChange={value=>{setQuantityMode(value==='package'?'package':'base');setQuantityReset(false);setQty(undefined)}}/>}
+      {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:'Упаковки по '+packageAmount+' '+unitLabel(ingredient!.baseUnit)}]} onChange={value=>void changeAmountMode(value==='package'?'package':'base')}/>}
       <div className={styles.grid}><label><RequiredText>{quantityMode==='package'?'Количество упаковок':kind==='home'?'Фактическое количество'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText><input name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} aria-describedby={automaticQuantity||quantityReset?controlId+'-quantity-hint':undefined} onChange={e=>{setQty(e.target.value);setQuantityReset(false)}} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/>{(automaticQuantity||quantityReset)&&<small id={controlId+'-quantity-hint'} aria-hidden="true">{quantityReset?'Единица товара изменилась. ':''}{automaticQuantity?'Одна упаковка по товару; количество можно изменить.':'Введите количество заново.'}</small>}</label>
         <label><RequiredText>{kind==='home'?'Дата добавления':'Дата покупки'}</RequiredText><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></label>
-        <label>Годен до (необязательно)<input name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry?controlId+'-expiry-hint':undefined} onChange={e=>setExpiry(e.target.value)}/>{automaticExpiry&&<small id={controlId+'-expiry-hint'} aria-hidden="true">Расчёт по сроку хранения товара. Проверьте фактическую дату на упаковке.</small>}</label></div>
+        <label>Годен до (необязательно)<input name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry||expiryProductChanged?controlId+'-expiry-hint':undefined} onChange={e=>{setExpiry(e.target.value);setExpiryProductChanged(false)}}/>{(automaticExpiry||expiryProductChanged)&&<small id={controlId+'-expiry-hint'} aria-hidden="true">{automaticExpiry?'Расчёт по сроку хранения товара. Проверьте фактическую дату на упаковке.':'Выбран другой товар. Проверьте введённую дату на упаковке.'}</small>}</label></div>
       {a.error&&<p className={styles.error}>{a.error}</p>}
       <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?'Подтвердить покупку':'Подтвердить запас дома'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
     </form>
