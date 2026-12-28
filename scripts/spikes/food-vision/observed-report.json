@@ -1,0 +1,268 @@
+{
+  "runtime": "onnxruntime-web 1.24.3 WASM single thread",
+  "syntheticGraph": {
+    "bytes": 1060,
+    "sha256": "8e8d81956c006779fe97aaf61034a2a6ea6a6b31c51a4c0e0be7858cd62d3b2a",
+    "expected": [
+      0.2109375,
+      0.421875,
+      0.6328125,
+      0.84375,
+      1.0546875,
+      1.265625,
+      1.4765625,
+      1.6875
+    ]
+  },
+  "browser": "158.0.8127.0",
+  "profiles": [
+    {
+      "name": "desktop",
+      "initMs": 577.9000000003725,
+      "wallInitMs": 612,
+      "warmIterations": 30,
+      "warmP50Ms": 1.2999999998137355,
+      "warmP95Ms": 2.5,
+      "warmAllMs": [
+        2.5,
+        1.599999999627471,
+        1.1000000005587935,
+        1.300000000745058,
+        1.2000000001862645,
+        1.300000000745058,
+        1.2999999998137355,
+        1.3999999994412065,
+        1.2000000001862645,
+        1.300000000745058,
+        1.2000000001862645,
+        1.2000000001862645,
+        1.2000000001862645,
+        1.2000000001862645,
+        1.099999999627471,
+        1.199999999254942,
+        1.3999999994412065,
+        1.2999999998137355,
+        1.2000000001862645,
+        2,
+        1.300000000745058,
+        4.5,
+        1.2999999998137355,
+        1.400000000372529,
+        1.2999999998137355,
+        1.2000000001862645,
+        1.2999999998137355,
+        1.300000000745058,
+        1.2000000001862645,
+        1.2000000001862645
+      ],
+      "jsHeapBytes": 10000000,
+      "jsHeapCaveat": "main-page JS heap only; not worker/WASM peak",
+      "singleInFlight": true,
+      "tamperedWasmRejected": true,
+      "tamperedRequestTypes": [
+        "fetch",
+        "fetch"
+      ],
+      "workerTerminated": true,
+      "externalRequests": [],
+      "requests": [
+        {
+          "path": "/",
+          "type": "document"
+        },
+        {
+          "path": "/harness.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        }
+      ]
+    },
+    {
+      "name": "mobile-emulation",
+      "initMs": 678.0999999996275,
+      "wallInitMs": 709,
+      "warmIterations": 30,
+      "warmP50Ms": 1.2999999998137355,
+      "warmP95Ms": 2,
+      "warmAllMs": [
+        1.599999999627471,
+        1.099999999627471,
+        1.199999999254942,
+        1.400000000372529,
+        1.2999999998137355,
+        1.2000000001862645,
+        1.400000000372529,
+        1.2999999998137355,
+        1.2000000001862645,
+        1.6000000005587935,
+        1.2999999998137355,
+        1.400000000372529,
+        1.699999999254942,
+        1.5,
+        1.2999999998137355,
+        1.400000000372529,
+        1.2000000001862645,
+        1.2999999998137355,
+        1.2999999998137355,
+        1.599999999627471,
+        5.300000000745058,
+        2,
+        1.400000000372529,
+        1.2000000001862645,
+        1.2999999998137355,
+        1.2999999998137355,
+        1.2000000001862645,
+        1.2999999998137355,
+        2,
+        1.400000000372529
+      ],
+      "jsHeapBytes": 10000000,
+      "jsHeapCaveat": "main-page JS heap only; not worker/WASM peak",
+      "singleInFlight": true,
+      "tamperedWasmRejected": true,
+      "tamperedRequestTypes": [
+        "fetch",
+        "fetch"
+      ],
+      "workerTerminated": true,
+      "externalRequests": [],
+      "requests": [
+        {
+          "path": "/",
+          "type": "document"
+        },
+        {
+          "path": "/harness.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        },
+        {
+          "path": "/runtime-worker.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/graph.mjs",
+          "type": "script"
+        },
+        {
+          "path": "/ort.wasm.min.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.mjs",
+          "type": "fetch"
+        },
+        {
+          "path": "/ort-wasm-simd-threaded.wasm",
+          "type": "fetch"
+        }
+      ]
+    }
+  ]
+}
