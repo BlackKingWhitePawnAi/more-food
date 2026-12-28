@@ -1,3 +1,4 @@
+import {validateNutritionGoals,type NutritionGoals} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
 import { buildDemand, isLocalDate, type ForecastProduct, type Weekday } from '../../domain/forecast'
@@ -283,7 +284,7 @@ function operationRow(input: unknown, index: number, lots: Map<string, StockLotR
 function settingsRow(input: unknown, index: number): PlanningSettingsRecord {
   const path = 'settings[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'shoppingWeekdays', 'horizonDays'], path)
+  exactKeys(row, ['id', 'shoppingWeekdays', 'horizonDays','nutritionGoals'], path)
   if (row.id !== 'planning') throw new BackupError(path + ': неизвестный тип настроек.')
   const days = rowsField(row.shoppingWeekdays, path + '.shoppingWeekdays')
   const shoppingWeekdays = days.map((x, i) => {
@@ -293,7 +294,9 @@ function settingsRow(input: unknown, index: number): PlanningSettingsRecord {
   })
   const horizonDays = milli(row.horizonDays, path + '.horizonDays')
   if (horizonDays > 31) throw new BackupError(path + ': период больше 31 дня.')
-  return { id: 'planning', shoppingWeekdays, horizonDays }
+  let nutritionGoals:NutritionGoals|undefined
+  if(row.nutritionGoals!==undefined){try{nutritionGoals=validateNutritionGoals(row.nutritionGoals as NutritionGoals)}catch(error){throw new BackupError(path+': '+(error instanceof Error?error.message:'Некорректные нормы КБЖУ.'))}}
+  return { id: 'planning', shoppingWeekdays, horizonDays,...(nutritionGoals===undefined?{}:{nutritionGoals}) }
 }
 
 function sameSnapshot(a: PlanSnapshot, b: PlanSnapshot): boolean {

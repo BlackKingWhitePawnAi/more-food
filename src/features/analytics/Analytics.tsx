@@ -3,10 +3,12 @@ import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {isLocalDate} from '../../domain/forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutrientTotal} from '../../domain/nutrition'
+import {catalogue} from '../../infrastructure/catalogue/repository'
+import {popularProductsByCategory} from '../../domain/analytics/popularity'
 import {planning} from '../../infrastructure/planning/repository'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
 import {Badge,Button,Card,Chip} from '../../ui/components'
-import {DistributionChart,HeatmapChart,TrendChart} from '../../ui/NutritionCharts'
+import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from '../../ui/NutritionCharts'
 import {RequiredText} from '../../ui/RequiredText'
 import {calendarSpan,fullCalendarDate} from '../planning/calendar'
 import {quantityText,useCurrentLocalDate} from '../planning/common'
@@ -85,7 +87,7 @@ function Summary({analytics}:{analytics:NutritionAnalytics}){
       <h3>{labels[key].name}</h3>
       <span className={styles.metricCaption}>Факт</span><strong className={styles.metricValue}>{formatTotal(summary.actual.totals[key],summary.actual.events,key)}</strong>
       <span className={styles.metricCaption}>План</span><span>{formatTotal(summary.planned.totals[key],summary.planned.events,key)}</span>
-      <small>Дней с полными записями по факту: {summary.averages.actual[key].completeDays}/{summary.dayCount}</small>
+
     </section>)}</div>
     <details className={styles.details}><summary>Сравнение с предыдущим периодом</summary>
       <p className={styles.muted}>{periodText(previous)} · та же длительность. Сравнение средних только по дням с полными данными записанных блюд для каждого показателя.</p>
@@ -163,9 +165,8 @@ export function Analytics(){
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
   const [custom,setCustom]=useState<Period>(initial),[draft,setDraft]=useState<Period>(initial),[periodError,setPeriodError]=useState('')
-  const [metric,setMetric]=useState<NutrientKey>('proteinG'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
+  const [trendKind,setTrendKind]=useState<'actual'|'planned'>('actual'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
   const [day,setDay]=useState('')
-  const [trendSelection,setTrendSelection]=useState<{start:string;end:string;metric:NutrientKey;index:number}>()
   const range=period==='custom'?custom:getPreset(today,period)
   const result=useLiveQuery(async()=>{try{return {meals:await planning.meals(),error:''}}catch{return {meals:undefined,error:'Не удалось загрузить записи рациона.'}}},[])
   const calculated=useMemo(()=>{
@@ -174,9 +175,10 @@ export function Analytics(){
     catch{return {value:undefined,error:'Не удалось рассчитать выбранный период. Проверьте даты.'}}
   },[result,range.start,range.end])
   const analytics=calculated?.value
+  const catalog=useLiveQuery(async()=>({products:await catalogue.products(),ingredients:await catalogue.ingredients()}),[])
+  const popularity=useMemo(()=>result?.meals&&catalog?popularProductsByCategory(result.meals,catalog.products,catalog.ingredients,range.start,range.end):[],[result,catalog,range.start,range.end])
   const focusedDay=day>=range.start&&day<=range.end?day:range.end
   const chosen=analytics?.days.find(item=>item.date===focusedDay)
-  const rollingDay=analytics?.days[trendSelection?.start===range.start&&trendSelection.end===range.end&&trendSelection.metric===metric?trendSelection.index:analytics.days.length-1]
   const noRecords=analytics&&analytics.summary.completion.intended===0&&analytics.summary.actual.events===0&&analytics.summary.planned.events===0
   function choosePeriod(next:PeriodKind){
     if(next==='custom'&&period!=='custom'){setDraft(range);setCustom(range)}
@@ -210,7 +212,7 @@ export function Analytics(){
       {noRecords?<Card className={styles.card}><h2>Пока нет данных</h2><p className={styles.muted}>В выбранном периоде нет планов и подтверждённых событий. Добавьте рацион или выберите другой период. Неизвестное количество не показывается как ноль.</p></Card>:<>
         <Card className={styles.card} aria-label="Энергия по дням">
           <h2>Калории · план и факт</h2>
-          <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" points={analytics.days.map(d=>{
+          <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" mode="lines" points={analytics.days.map(d=>{
             const p=keyPoint(d.planned,'kcal'),a=keyPoint(d.actual,'kcal')
             return {label:chartDate(d.date,range),planned:p.value,actual:a.value,plannedPartial:p.partial,actualPartial:a.partial,plannedEstimated:p.estimated,actualEstimated:a.estimated,plannedEmpty:p.empty,actualEmpty:a.empty}
           })}/>
@@ -218,17 +220,15 @@ export function Analytics(){
         </Card>
         <Card className={styles.card} aria-label="Динамика КБЖУ">
           <h2>Динамика КБЖУ</h2>
-          {metricChoices(metric,value=>{setMetric(value);setTrendSelection(undefined)},'Показатель динамики')}
-          <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>{setRolling(false);setTrendSelection(undefined)}}>По дням</Chip><Chip selected={rolling} onClick={()=>{setRolling(true);setTrendSelection(undefined)}}>Среднее 7 дней</Chip></div>
-          <TrendChart key={range.start+range.end+metric+String(rolling)} onSelect={index=>setTrendSelection({start:range.start,end:range.end,metric,index})} title={labels[metric].name+(rolling?' · среднее за 7 дней':' · по дням')} unit={labels[metric].unit} mode="lines" points={analytics.days.map(d=>{
-            const p=keyPoint(d.planned,metric),a=keyPoint(d.actual,metric),rp=d.rolling7.planned[metric],ra=d.rolling7.actual[metric]
-            return {label:chartDate(d.date,range),planned:rolling?rp.average:p.value,actual:rolling?ra.average:a.value,plannedPartial:!rolling&&p.partial,actualPartial:!rolling&&a.partial,plannedEstimated:rolling?rp.estimatedCompleteDays>0:p.estimated,actualEstimated:rolling?ra.estimatedCompleteDays>0:a.estimated,plannedEmpty:rolling?rp.recordedDays===0:p.empty,actualEmpty:rolling?ra.recordedDays===0:a.empty}
-          })}/>
-          {rolling&&<div className={styles.rollCoverage}><p className={styles.muted}>Скользящее среднее по датам с полными записями за последние 7 дней включительно; пропуски не добавляют нули.</p>
-            {rollingDay&&<><strong>{chartDate(rollingDay.date,range)} · данные для среднего</strong>
-              {(['planned','actual'] as const).map(kind=>{const coverage=rollingDay.rolling7[kind][metric];return <small key={kind}>{kind==='planned'?'План':'Факт'}: полных {coverage.completeDays}/7, неполных {coverage.partialDays}, неизвестно {coverage.unknownDays}, без записей {coverage.emptyDays}</small>})}
-            </>}
-          </div>}
+          <div className={styles.choices} role="group" aria-label="Данные динамики"><Chip selected={trendKind==='actual'} onClick={()=>setTrendKind('actual')}>Факт</Chip><Chip selected={trendKind==='planned'} onClick={()=>setTrendKind('planned')}>План</Chip></div>
+          <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>setRolling(false)}>По дням</Chip><Chip selected={rolling} onClick={()=>setRolling(true)}>Среднее 7 дней</Chip></div>
+          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
+            id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
+              const avg=d.rolling7[trendKind][key]
+              return rolling?{value:avg.average,estimated:avg.estimatedCompleteDays>0,empty:avg.recordedDays===0}:keyPoint(d[trendKind],key)
+            })
+          }))}/>
+          {rolling&&<p className={styles.muted}>Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</p>}
         </Card>
         <Card className={styles.card} aria-label="Соотношение БЖУ">
           <h2>Доли энергии из БЖУ</h2>
@@ -250,6 +250,10 @@ export function Analytics(){
           <DistributionChart title="По дням недели" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.weekdays,distributionMetric)}/>
           <DistributionChart title="По приёмам пищи" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.slots,distributionMetric)}/>
           <DistributionChart title="По категориям блюд" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.categories,distributionMetric)}/>
+        </Card>
+        <Card className={styles.card} aria-label="Популярные товары по категориям">
+          <h2>Популярные товары по категориям</h2><p className={styles.muted}>По числу подтверждённых употреблений товара, указанного в снимке блюда или съеденного отдельно. Категории — из текущего каталога; история КБЖУ не меняется.</p>
+          {popularity.length?popularity.map(category=><DistributionChart key={category.label} title={category.label} unit="событий" items={category.products.slice(0,5).map(product=>({label:product.label,value:product.events}))}/>):<p className={styles.empty}>Нет подтверждённых употреблений конкретных товаров.</p>}
         </Card>
         <TopFoods analytics={analytics} metric={distributionMetric}/>
         <Completion analytics={analytics}/>
