@@ -76,7 +76,8 @@
   .header h1 { font-size:1.125rem; }
 }
 @media(max-width:340px) {
-  .main { padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right)); }
+  .main { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+  .header { margin-left:calc(max(8px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-left))); margin-right:calc(max(8px,env(safe-area-inset-right)) - max(12px,env(safe-area-inset-right))); }
 }
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */
