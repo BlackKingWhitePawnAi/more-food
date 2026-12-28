@@ -109,7 +109,7 @@ test('explicit historical correction preserves actual quantity, frozen plan and 
  await expect(day).toContainText('Факт: 180 ккал');await expect(day).toContainText('Факт: ≈ 9 г')
  const after=await readMeals(page);expect(after).toHaveLength(1);expect(after[0]?.snapshot).toEqual(before[0]?.snapshot);expect(after[0]).toMatchObject({actualNutritionCorrection:{context:{quantity:450000,unit:'ml'},entries:[{nutrient:'kcal',valuePer100:40},{nutrient:'fatG',valuePer100:2}]}})
  await go('Рацион')
- const row=page.getByRole('region',{name:'Блюда выбранной даты'});await expect(row).toContainText('Факт: ккал: 180');await expect(row).toContainText('450 мл')
+ const row=page.getByRole('region',{name:'Блюда выбранной даты'});await expect(row).toContainText('Факт: ккал: 180');await expect(row).toContainText('450 мл');await page.getByText('КБЖУ за период',{exact:false}).filter({hasText:'План:'}).click();await expect(page.getByText('КБЖУ фактически',{exact:true}).locator('..')).toContainText('ккал: 180')
  await page.reload();await go('Графики');await expect(day).toContainText('Факт: 180 ккал');expect(await readMeals(page)).toEqual(after)
  await event.getByRole('button',{name:'Уточнить КБЖУ'}).click();await expect(modal.getByRole('region',{name:'История уточнений'})).toBeVisible();await expect(modal.getByRole('button',{name:'Применить уточнение'})).toBeDisabled();await modal.getByRole('button',{name:'Отмена',exact:true}).click()
  expect(await readMeals(page)).toEqual(after)
