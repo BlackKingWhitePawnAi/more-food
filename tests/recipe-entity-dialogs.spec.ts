@@ -18,6 +18,7 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   if(isMobile)await page.setViewportSize({width:320,height:800})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+  await page.getByRole('button',{name:'Мои рецепты (0)',exact:true}).click()
   const create=page.getByRole('button',{name:'Создать рецепт',exact:true})
   await expect(create).toBeEnabled()
   const before=await savedRecords(page)

@@ -18,13 +18,14 @@ describe('pinned starter recipe data',()=>{
     expect(starterRecipeOrigin(carbonara)).toMatchObject({sourceId:'unitools:spaghetti-carbonara',originNutrition:{kcal:690,proteinG:32,fatG:34,carbsG:62,estimated:true}})
   })
   it('rejects tampering and unexpected fields',()=>{
-    for(const mutate of [
+    const mutations:Array<(value:typeof original)=>void>=[
       (v:typeof original)=>{v.recipes[0].photo={url:'https://invalid.example'}},
       v=>{v.recipes[1].slug=v.recipes[0].slug},
       v=>{v.recipes[0].ingredients[0].unit='unknown'},
       v=>{v.recipes[0].ingredients[6].quantity=0},
       v=>{v.recipes[0].nutritionPerServing.calories=-1},
       v=>{v.source.license='MIT'},
-    ]){const value=structuredClone(original);mutate(value);expect(()=>parseStarterCatalog(value)).toThrow()}
+    ]
+    for(const mutate of mutations){const value=structuredClone(original);mutate(value);expect(()=>parseStarterCatalog(value)).toThrow()}
   })
 })

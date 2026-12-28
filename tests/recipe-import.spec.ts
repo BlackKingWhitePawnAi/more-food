@@ -107,6 +107,7 @@ test('incompatible units and ranges require correction and cancelling the transf
   await expect(page.getByText('Нормализовано: 100 г')).toBeVisible()
   await expect(page.getByText('Нормализовано: 500 г')).toBeVisible()
   await page.getByRole('button', { name: 'Отмена', exact: true }).click()
+  await page.getByRole('button',{name:'Мои рецепты (0)',exact:true}).click()
   await expect(page.getByRole('heading', { name: 'Храните свои рецепты' })).toBeVisible()
   expect(await recipeCount(page)).toBe(0)
 })
@@ -237,7 +238,9 @@ test('import review checkbox labels and autocomplete fit 320 px at 200 percent t
     expect(size.document).toBeLessThanOrEqual(size.viewport+1)
     expect(size.mainScroll).toBeLessThanOrEqual(size.mainClient+1)
     const labels=await page.locator('label').filter({has:page.locator('input[type=checkbox]')}).evaluateAll(elements=>elements.map(element=>({scroll:element.scrollWidth,client:element.clientWidth,height:element.getBoundingClientRect().height})))
-    expect(labels.length).toBeGreaterThanOrEqual(4)
+    // Two exclusion controls remain; the redundant per-row confirmation
+    // controls have intentionally been removed. All remaining labels fit.
+    expect(labels.length).toBe(2)
     for(const label of labels){expect(label.scroll).toBeLessThanOrEqual(label.client+1);expect(label.height).toBeGreaterThanOrEqual(48)}
   }
   await assertFits()

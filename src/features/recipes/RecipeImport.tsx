@@ -193,15 +193,17 @@ function ReviewRow({
   </fieldset>
 }
 
-export function RecipeImport({ ingredients, products, catalogueRepository=catalogue, hideTitle=false, initialDraft, onAccept, onCancel }: {
+export function RecipeImport({ ingredients, products, catalogueRepository=catalogue, hideTitle=false, initialDraft, initialSource, onAccept, onCancel }: {
   ingredients: readonly Ingredient[]
   products: readonly Product[]
   catalogueRepository?:CatalogueRepository
   hideTitle?:boolean
   initialDraft?:ImportedRecipeDraft
+  initialSource?:'starter'
   onAccept: (recipe: ResolvedRecipe) => void
   onCancel: () => void
 }) {
+  const sourceLabel=initialSource==='starter'?'из подборки':'из текста'
   const [text, setText] = useState(initialDraft?.rawText??'')
   const [parsedText,setParsedText]=useState(initialDraft?.rawText??'')
   const [draft, setDraft] = useState<ImportedRecipeDraft | null>(initialDraft??null)
@@ -291,8 +293,9 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
     onAccept(reviewed.value)
   }
 
-  return <section ref={scope} className={`${styles.panel} ${hideTitle?styles.dialogPanel:''}`} aria-label={hideTitle?'Импорт рецепта из текста':undefined} aria-labelledby={hideTitle?undefined:'recipe-import-title'} data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement&&panel.contains(target)){setReviewError(false);queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}}>
+  return <section ref={scope} className={`${styles.panel} ${hideTitle?styles.dialogPanel:''}`} aria-label={hideTitle?(initialSource==='starter'?'Проверка готового рецепта':'Импорт рецепта из текста'):undefined} aria-labelledby={hideTitle?undefined:'recipe-import-title'} data-no-swipe data-validation-form onChange={event=>{const panel=event.currentTarget,target=event.target;if(target instanceof HTMLElement&&panel.contains(target)){setReviewError(false);queueMicrotask(()=>{if(panel.contains(target))clearFieldError(panel,target)})}}}>
     {!hideTitle&&<h2 id="recipe-import-title">Импорт рецепта из текста</h2>}
+    {initialSource==='starter'?<p className={styles.hint}>Проверьте исходные строки готового рецепта. Неизвестное количество и меры нужно уточнить либо явно исключить. Рецепт сохраняется только после окончательного подтверждения.</p>:<>
     <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт». Новые ингредиенты и товары сохраняются отдельно при подтверждении их карточек.</p>
     <label><RequiredText>Текст рецепта</RequiredText>
       <textarea id="import-text" required rows={7} value={text} onChange={event => {
@@ -305,14 +308,15 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       <button type="button" className={styles.secondary} onClick={onCancel}>Отмена импорта</button>
     </div>
     {draft&&text!==parsedText&&<p className={styles.hint}>Исходник изменён. Распознайте новый текст или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть исходник</Button>.</p>}
+    </>}
     {notice && <p role="status"  className={styles.hint}>{notice}</p>}
     {draft && <>
       {draft.issues.length > 0 && <ul className={styles.issues}>
         {draft.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
       </ul>}
       <div className={styles.rowGrid}>
-        <label><RequiredText>Название из текста</RequiredText><input id="import-title" required value={title} onChange={event => setTitle(event.target.value)} /></label>
-        <label><RequiredText>Порции из текста</RequiredText><input id="import-servings" required value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></label>
+        <label><RequiredText>Название {sourceLabel}</RequiredText><input id="import-title" required value={title} onChange={event => setTitle(event.target.value)} /></label>
+        <label><RequiredText>Порции {sourceLabel}</RequiredText><input id="import-servings" required value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></label>
       </div>
       {draft.items.map((source, index) => {
         const row = rows[index]
@@ -332,7 +336,7 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
             setRows(current => current.map((entry, i) => i === index ? next : entry))
                   }} />
       })}
-      <label>Приготовление из текста<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+      <label>Приготовление {sourceLabel}<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
       <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
       <div className={styles.actions}>
         <button type="button" className={styles.primary} disabled={text!==parsedText} onClick={accept}>Перенести в форму рецепта</button>
