@@ -2,6 +2,7 @@ import {expect,test,type Page} from '@playwright/test'
 test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
 const nav=(page:Page)=>page.getByRole('navigation',{name:'Основная навигация'})
 const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений',exact:true})
+const mapPreference=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
 async function records(page:Page){return page.evaluate(()=>new Promise<Record<string,Record<string,unknown>[]>>((resolve,reject)=>{
  const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
  req.onsuccess=()=>{const db=req.result,names=['venues','recipes','recipeItems','menuImports','mealPlans','stockLots','cookedBatches','stockOperations'],tx=db.transaction(names,'readonly'),rows=names.map(n=>[n,tx.objectStore(n).getAll()] as const)
@@ -214,23 +215,23 @@ test('map markers and venue list count same-dish nutrition matches and distingui
  expect(await records(page)).toEqual(before)
 })
 
-test('city search uses verified local data and bounded POI fallback',async({page})=>{
+test('city search uses verified local data and bounded POI failure without restricted fallback',async({page})=>{
  const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://'))external.push(r.url())})
- await page.route('https://overpass.private.coffee/api/interpreter*',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}))
- await page.route('https://overpass-api.de/api/interpreter*',route=>{
-  const data=new URL(route.request().url()).searchParams.get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
   expect(Number(b[1])).toBeGreaterThan(56);expect(Number(b[2])).toBeGreaterThan(60)
-  return route.fulfill({json:{elements:[{type:'node',id:987654322,lat:(Number(b[1])+Number(b[3]))/2,lon:(Number(b[2])+Number(b[4]))/2,tags:{name:'Городское кафе',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+  expect(route.request().method()).toBe('POST')
+  return route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}})
  })
+ await page.route('https://overpass-api.de/api/interpreter*',route=>route.abort())
  await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
  const region=map(page),before=await records(page)
  await region.getByLabel('Найти город').fill('Екатеринбург')
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await region.getByRole('button',{name:'Искать здесь'}).click()
- await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
- await expect(region.getByRole('button',{name:'Городское кафе',exact:true})).toBeVisible()
+ await expect(region.getByRole('alert')).toContainText(/недоступен|недоступна|не удалось/i)
  expect(external.some(url=>url.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
- expect(external.filter(url=>!url.startsWith('https://tile.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee','overpass-api.de'])
+ expect(external.filter(url=>!url.startsWith('https://tile.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee'])
  expect(await records(page)).toEqual(before)
 })
 
@@ -248,7 +249,7 @@ test('closing or superseding pending geolocation preserves tile choice and searc
  const requests:string[]=[],tileRequests:string[]=[]
  page.on('request',r=>{if(r.url().startsWith('https://tile.openstreetmap.org/'))tileRequests.push(r.url())})
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
-  const data=new URL(route.request().url()).searchParams.get('data')!
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!
   requests.push(data)
   const b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
   return route.fulfill({json:{elements:[{type:'node',id:987654323,lat:(Number(b[1])+Number(b[3]))/2,lon:(Number(b[2])+Number(b[4]))/2,tags:{name:'Кафе первой области',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
@@ -263,8 +264,7 @@ test('closing or superseding pending geolocation preserves tile choice and searc
  await expect(region.getByRole('button',{name:'Скрыть подложку'})).toHaveAttribute('aria-pressed','true')
  await completeGeo(0)
  // A callback from the previous opening cannot select a location.
- await region.getByText('Выбрать область вручную',{exact:true}).click()
- await expect(region.getByLabel('Широта области')).toHaveValue('')
+ await expect.poll(async()=>(await mapPreference(page))?.point??null).toBeNull()
  await region.getByRole('button',{name:'Скрыть подложку'}).click()
  await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
  await locate().click()
@@ -272,8 +272,9 @@ test('closing or superseding pending geolocation preserves tile choice and searc
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await expect(locate()).toBeEnabled()
  await completeGeo(1)
- await expect(region.getByLabel('Широта области')).toHaveValue(/^56\./)
- await expect(region.getByLabel('Долгота области')).toHaveValue(/^60\./)
+ await expect(region.getByLabel('Выбранный город')).toHaveText('Yekaterinburg · RU')
+ await expect.poll(async()=>(await mapPreference(page)).point.lat).toBeCloseTo(56.84,1)
+ await expect.poll(async()=>(await mapPreference(page)).point.lng).toBeCloseTo(60.61,1)
  // Search immediately after applying the programmatic viewport. Only the
  // chosen city, never the previous world view or deferred geolocation, is sent.
  await region.getByRole('button',{name:'Искать здесь'}).click()
@@ -283,23 +284,23 @@ test('closing or superseding pending geolocation preserves tile choice and searc
  expect((Number(b[1])+Number(b[3]))/2).toBeCloseTo(56.84,1)
  expect((Number(b[2])+Number(b[4]))/2).toBeCloseTo(60.61,1)
  // New explicit area removes old unsaved candidates, including old details.
- await region.getByLabel('Широта области').fill('48.8566')
- await region.getByLabel('Долгота области').fill('2.3522')
- await region.getByRole('button',{name:'Показать область',exact:true}).click()
+ await region.getByLabel('Найти город').fill('Paris')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Paris · FR',exact:true}).click()
+ await expect(region.getByLabel('Выбранный город')).toHaveText('Paris · FR')
+ await expect.poll(async()=>(await mapPreference(page)).point.lat).toBeCloseTo(48.86,1)
  await expect(region.getByRole('button',{name:'Кафе первой области',exact:true})).toHaveCount(0)
  await expect(region.getByRole('heading',{name:'Результаты поиска'})).toHaveCount(0)
  // A successful later location also respects a manually hidden raster layer.
  await locate().click()
  await completeGeo(2)
- await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ await expect.poll(async()=>(await mapPreference(page)).point).toEqual({lat:40.7128,lng:-74.006})
  await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
  expect(tileRequests.filter(url=>Number(new URL(url).pathname.split('/')[1])>=14)).toEqual([])
  const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
  expect(saved).toMatchObject({point:{lat:40.7128,lng:-74.006},tiles:false})
  await page.reload()
  await page.getByRole('button',{name:'Карта',exact:true}).click()
- await region.getByText('Выбрать область вручную',{exact:true}).click()
- await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ await expect.poll(async()=>(await mapPreference(page)).point).toEqual({lat:40.7128,lng:-74.006})
  expect(await page.evaluate(()=>Reflect.get(window,'__mapGeoCallbacks').length)).toBe(0)
  await locate().click()
  await page.evaluate(()=>{
@@ -359,14 +360,12 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  await expect(region.getByRole('region',{name:'Интерактивная карта'})).toBeVisible()
  await expect(region.getByLabel('Выбранный город')).toHaveText('Yekaterinburg · RU')
  await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
- await region.getByText('Выбрать область вручную',{exact:true}).click()
- await expect(region.getByLabel('Широта области')).toHaveValue(point.lat.toFixed(6))
- await expect(region.getByLabel('Долгота области')).toHaveValue(point.lng.toFixed(6))
+ await expect.poll(async()=>(await stored()).point).toEqual(point)
  await expect.poll(async()=> (await stored()).view.zoom).toBeCloseTo(saved.view.zoom,1)
  expect(requests).toEqual([])
  expect(await page.evaluate(()=>Reflect.get(window,'__mapRestoreGeoCalls'))).toBe(0)
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
-  const query=new URL(route.request().url()).searchParams.get('data')!
+  const query=new URLSearchParams(route.request().postData()??'').get('data')!
   const b=query.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
   expect((Number(b[1])+Number(b[3]))/2).toBeCloseTo(saved.view.point.lat,1)
   expect((Number(b[2])+Number(b[4]))/2).toBeCloseTo(saved.view.point.lng,1)
@@ -381,7 +380,7 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  expect((await stored()).point).toEqual(point)
  await region.getByRole('button',{name:'Сбросить местоположение'}).click()
  await question.getByRole('button',{name:'Сбросить',exact:true}).click()
- await expect(region.getByLabel('Широта области')).toHaveValue('')
+ await expect.poll(async()=>(await stored()).point??null).toBeNull()
  await expect(region.getByLabel('Выбранный город')).toHaveCount(0)
  expect(await stored()).not.toHaveProperty('point')
  expect((await stored()).tiles).toBe(false)
@@ -397,11 +396,193 @@ test('cannot claim saved location was removed when the browser blocks both stora
  })
  await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
  const region=map(page)
- await region.getByText('Выбрать область вручную',{exact:true}).click()
- await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ await expect.poll(async()=>(await mapPreference(page)).point).toEqual({lat:40.7128,lng:-74.006})
  await region.getByRole('button',{name:'Сбросить местоположение'}).click()
  await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
  await expect(page.getByRole('alert').filter({hasText:'Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.'})).toBeVisible()
- await expect(region.getByLabel('Широта области')).toHaveValue('40.712800')
+ await expect.poll(async()=>(await mapPreference(page)).point).toEqual({lat:40.7128,lng:-74.006})
+ await expect(region.getByRole('button',{name:'Сбросить местоположение'})).toBeVisible()
+ await region.getByRole('button',{name:'Добавить вручную'}).click()
+ const editor=page.getByRole('dialog',{name:'Добавить заведение'})
+ await expect(editor.getByLabel('Широта')).toHaveValue('40.7128')
+ await expect(editor.getByLabel('Долгота')).toHaveValue('-74.006')
+ await editor.getByRole('button',{name:'Отмена',exact:true}).click()
  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null').point)).toEqual({lat:40.7128,lng:-74.006})
+})
+
+test('explicit named POI search preserves metadata and archive identity; no requests while typing',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!
+  expect(route.request().method()).toBe('POST')
+  const b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  const lat=(Number(b[1])+Number(b[3]))/2,lon=(Number(b[2])+Number(b[4]))/2
+  return route.fulfill({json:{elements:[{type:'node',id:123456,lat,lon,tags:{name:'Тестовый магазин',brand:'Ёлочка',shop:'supermarket','name:ru':'Тестовый магазин',opening_hours:'24/7',website:'https://example.com',phone:'+70000000000'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),before=await records(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByLabel('Поиск мест').fill('елочка')
+ expect(calls).toBe(0)
+ await region.getByRole('button',{name:'Искать по названию'}).click()
+ await expect(region.getByRole('button',{name:'Тестовый магазин',exact:true})).toBeVisible()
+ expect(calls).toBe(1)
+ await region.getByRole('button',{name:'Тестовый магазин',exact:true}).click()
+ const detail=region.getByRole('region',{name:'Карточка заведения'})
+ await expect(detail).toContainText('Бренд: Ёлочка')
+ await expect(detail).toContainText('Часы работы по источнику: 24/7')
+ await expect(detail.getByRole('link',{name:'Сайт заведения'})).toHaveAttribute('href','https://example.com/')
+ expect(await records(page)).toEqual(before)
+ await detail.getByRole('button',{name:'Сохранить место'}).click()
+ await page.getByRole('dialog',{name:'Добавить заведение'}).getByRole('button',{name:'Сохранить заведение'}).click()
+ await expect(detail.getByRole('button',{name:'В архив'})).toBeVisible()
+ const stored=(await records(page)).venues!
+ expect(stored).toHaveLength(1);expect(stored[0]).toMatchObject({sourceId:'node/123456',metadata:{brand:'Ёлочка'}})
+ await detail.getByRole('button',{name:'В архив'}).click()
+ await page.getByRole('dialog',{name:'Архивировать заведение?'}).getByRole('button',{name:'Архивировать'}).click()
+ await region.getByRole('button',{name:'Открыть из архива'}).click()
+ await detail.getByRole('button',{name:'Восстановить'}).click()
+ await expect(detail.getByRole('button',{name:'В архив'})).toBeVisible()
+ expect((await records(page)).venues).toHaveLength(1)
+ expect((await records(page)).venues![0]!.id).toBe(stored[0]!.id)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
+})
+
+test('rate-limited external search retains previous POIs and local filter does not fetch',async({page})=>{
+ let calls=0
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  if(calls>1)return route.fulfill({status:429,headers:{'access-control-allow-origin':'*','access-control-expose-headers':'Retry-After','retry-after':'60'}})
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  return route.fulfill({json:{elements:[{type:'node',id:123457,lat:(Number(b[1])+Number(b[3]))/2,lon:(Number(b[2])+Number(b[4]))/2,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),before=await records(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByRole('button',{name:'Кафе тест',exact:true})).toBeVisible()
+ await region.getByLabel('Поиск мест').fill('кафе')
+ expect(calls).toBe(1)
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:20Z'))
+ await region.getByLabel('Поиск мест').press('Enter')
+ await expect(region.getByRole('alert')).toContainText('ограничил число запросов')
+ await expect(region.getByRole('button',{name:'Кафе тест',exact:true})).toBeVisible()
+ expect(calls).toBe(2)
+ expect(await records(page)).toEqual(before)
+})
+
+test('bounded POI cache marks truncation, survives reload and resets with location',async({page})=>{
+ let requests=0
+ await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  requests++
+  const data=new URLSearchParams(route.request().postData()??'').get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  expect(data).toContain('out center 81;')
+  const lat=(Number(b[1])+Number(b[3]))/2,lon=(Number(b[2])+Number(b[4]))/2
+  return route.fulfill({json:{elements:Array.from({length:81},(_,i)=>({type:'node',id:i+1000,lat,lon,tags:{name:'Кафе '+i,amenity:'cafe'}}))},headers:{'access-control-allow-origin':'*'}})
+ })
+ const open=()=>page.getByRole('button',{name:'Карта',exact:true}).click(),region=map(page)
+ await page.goto('./');await open()
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('Показана часть результатов.',{exact:false})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Кафе 79',exact:true})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Кафе 80',exact:true})).toHaveCount(0)
+ expect(requests).toBe(1)
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('сохранённая выдача',{exact:false})).toBeVisible()
+ expect(requests).toBe(1)
+ await page.reload();await open()
+ await expect(region.getByRole('region',{name:'Интерактивная карта'})).toBeVisible()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('сохранённая выдача',{exact:false})).toBeVisible()
+ expect(requests).toBe(1)
+ await region.getByRole('button',{name:'Сбросить местоположение'}).click()
+ await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
+ await expect(region.getByLabel('Выбранный город')).toHaveCount(0)
+ const entries=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{
+  const request=indexedDB.open('more-food-poi-cache');request.onerror=()=>reject(request.error)
+  request.onsuccess=()=>{const db=request.result,tx=db.transaction('results','readonly'),count=tx.objectStore('results').count();tx.oncomplete=()=>{db.close();resolve(count.result)};tx.onerror=()=>reject(tx.error)}
+ }))
+ expect(entries).toBe(0)
+})
+
+test('cache cleanup remains available after blocked location reset; pending cleanup prevents new search',async({page})=>{
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{calls++;return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})})
+ await page.addInitScript(()=>{
+  const clear=IDBObjectStore.prototype.clear
+  Reflect.set(window,'__blockPoiClear',false)
+  IDBObjectStore.prototype.clear=function(){if(this.name==='results'&&Reflect.get(window,'__blockPoiClear'))throw Error('blocked');return clear.call(this)}
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByText('В этом районе ничего не найдено.',{exact:true})).toBeVisible()
+ expect(calls).toBe(1)
+ await page.evaluate(()=>Reflect.set(window,'__blockPoiClear',true))
+ await region.getByRole('button',{name:'Сбросить местоположение'}).click()
+ await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
+ await expect(page.getByRole('alert').filter({hasText:'Не удалось очистить кэш результатов поиска.'})).toBeVisible()
+ await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+ await expect(region.getByRole('button',{name:'Сбросить местоположение'})).toHaveCount(0)
+ const clear=region.getByRole('button',{name:'Очистить кэш поиска'})
+ await expect(clear).toBeEnabled()
+ await page.evaluate(()=>Reflect.set(window,'__blockPoiClear',false))
+ // Keep a read-write transaction active so the real Dexie clear must wait.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const req=indexedDB.open('more-food-poi-cache');req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{const db=req.result,tx=db.transaction('results','readwrite'),store=tx.objectStore('results')
+   Reflect.set(window,'__holdPoiTx',true)
+   const next=()=>{if(!Reflect.get(window,'__holdPoiTx'))return;const r=store.count();r.onsuccess=next};next()
+   tx.oncomplete=()=>db.close();resolve()}
+ }))
+ await clear.click()
+ await page.getByRole('dialog',{name:'Очистить кэш поиска?'}).getByRole('button',{name:'Очистить',exact:true}).click()
+ await expect(region.getByRole('status').filter({hasText:'Очищаем кэш поиска…'})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Искать здесь'})).toBeDisabled()
+ await expect(region.getByRole('button',{name:'Моё местоположение'})).toBeDisabled()
+ expect(calls).toBe(1)
+ await page.evaluate(()=>Reflect.set(window,'__holdPoiTx',false))
+ await expect(clear).toBeEnabled()
+ await expect(page.getByRole('status').filter({hasText:'Кэш поиска очищен.'})).toBeVisible()
+ expect(await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const req=indexedDB.open('more-food-poi-cache');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const db=req.result,tx=db.transaction('results','readonly'),count=tx.objectStore('results').count();tx.oncomplete=()=>{db.close();resolve(count.result)};tx.onerror=()=>reject(tx.error)}}))).toBe(0)
+})
+
+test('map area uses city, map point and zoom without raw coordinate fields',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:390,height:760})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'})
+ await expect(region.getByText('Выбрать область вручную',{exact:true})).toHaveCount(0)
+ await expect(region.getByLabel('Широта области')).toHaveCount(0)
+ await expect(region.getByLabel('Долгота области')).toHaveCount(0)
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await expect(region.getByLabel('Выбранный город')).toHaveText('Yekaterinburg · RU')
+ await expect.poll(async()=>(await mapPreference(page)).view.zoom).toBeCloseTo(15,1)
+ const old=await mapPreference(page),box=await canvas.boundingBox()
+ expect(box).not.toBeNull()
+ const pos={x:Math.floor(box!.width*.75),y:Math.floor(box!.height*.65)}
+ if(isMobile)await canvas.tap({position:pos});else await canvas.click({position:pos})
+ await expect(region.getByLabel('Выбранный город')).toHaveCount(0)
+ await expect.poll(async()=>(await mapPreference(page)).point).not.toEqual(old.point)
+ const selected=(await mapPreference(page)).point
+ await region.locator('.ol-zoom-in').click()
+ await expect.poll(async()=>(await mapPreference(page)).view.zoom).toBeCloseTo(16,1)
+ expect((await mapPreference(page)).point).toEqual(selected)
+ await page.reload();await page.getByRole('button',{name:'Карта',exact:true}).click()
+ await expect(canvas).toBeVisible()
+ await expect.poll(async()=>(await mapPreference(page)).point).toEqual(selected)
+ await expect.poll(async()=>(await mapPreference(page)).view.zoom).toBeCloseTo(16,1)
 })

@@ -9,6 +9,20 @@ import {buildNutritionAnalytics} from '../../domain/analytics'
 import type {RestaurantRecipeDraft} from '../../domain/venues'
 const now='2026-12-27T09:00:00.000Z',date='2026-12-27'
 describe('venue/import/event integration',()=>{
+ it('repeat OSM identity is idempotent and metadata survives backup without overwriting edits or archive',async()=>{
+  const db=new MoreFoodDatabase('venue-'+crypto.randomUUID()),target=new MoreFoodDatabase('venue-'+crypto.randomUUID())
+  try{
+   const venues=new VenueRepository(db,()=>now),draft={id:'original',name:'Магазин',kind:'grocery' as const,source:'osm' as const,sourceId:'node/123',sourceUrl:'https://www.openstreetmap.org/node/123',favorite:true,lat:56,lng:60,metadata:{brand:'Ёлочка',altNames:['Елка'],website:'https://example.com'}}
+   await venues.save(draft);await venues.archive(draft.id)
+   const before=await venues.get(draft.id)
+   expect(await venues.save({...draft,id:'duplicate',name:'Новый',favorite:false})).toEqual(before)
+   expect(await venues.list(true)).toEqual([before])
+   const backup=await exportPlanningBackup(db,now);await restorePlanningBackup(target,backup)
+   expect(await target.venues.get(draft.id)).toEqual(before)
+   await expect(venues.save({...draft,metadata:{website:'javascript:alert(1)'}})).rejects.toThrow()
+  }finally{await db.delete();await target.delete()}
+ })
+
  it('transactional import, no home stock, frozen actual/void and strict backup',async()=>{
   const db=new MoreFoodDatabase('venue-'+crypto.randomUUID()),target=new MoreFoodDatabase('venue-'+crypto.randomUUID())
   try{
