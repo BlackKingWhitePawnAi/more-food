@@ -66,6 +66,41 @@ test('active app creates three today reminders, read-all persists, open dated st
  expect((await history(page)).length).toBe(3)
 })
 
+test('reminder settings keep each checkbox and time in a dense row, with outlined labels and accessible large-text fallback',async({page})=>{
+ await page.setViewportSize({width:320,height:760})
+ await page.goto('./');await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ const panel=await settings(page)
+ const types=['Покупки','Сроки годности','Калории']
+ const geometry=()=>panel.evaluate(el=>Array.from(el.querySelectorAll<HTMLInputElement>('input[type=time]'),input=>{
+  const label=input.closest('label')!,check=label.parentElement!.querySelector('label')!,notch=label.querySelector('span')!
+  const a=check.getBoundingClientRect(),b=input.getBoundingClientRect(),c=notch.getBoundingClientRect()
+  return {sameRow:Math.abs(a.top+a.height/2-b.top-b.height/2)<=2,separate:a.right<=b.left+1,hit:Math.min(a.height,b.height),notched:c.top<b.top&&c.bottom>b.top,notchFits:c.left>=b.left&&c.right<=b.right,stacked:a.bottom<=b.top+1}
+ }))
+ for(const width of [320,360,390]){
+  await page.setViewportSize({width,height:760})
+  const rows=await geometry()
+  expect(rows).toHaveLength(3)
+  for(const row of rows){expect(row.sameRow).toBe(true);expect(row.separate).toBe(true);expect(row.hit).toBeGreaterThanOrEqual(48);expect(row.notched).toBe(true);expect(row.notchFits).toBe(true)}
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ }
+ await page.setViewportSize({width:320,height:760})
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ for(const row of await geometry()){expect(row.stacked).toBe(true);expect(row.hit).toBeGreaterThanOrEqual(48);expect(row.notched).toBe(true);expect(row.notchFits).toBe(true)}
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ for(const type of types){
+  await expect(panel.getByRole('checkbox',{name:type,exact:true})).toBeEnabled()
+  await expect(panel.getByLabel('Время: '+type.toLowerCase(),{exact:true})).toBeEnabled()
+ }
+ const buy=panel.getByRole('checkbox',{name:'Покупки',exact:true})
+ await buy.focus();await expect(buy).toBeFocused();await buy.press('Space');await expect(buy).not.toBeChecked()
+ await panel.getByLabel('Время: покупки',{exact:true}).fill('08:30')
+ await panel.getByRole('button',{name:'Сохранить напоминания'}).click()
+ await expect(page.getByText('Настройки уведомлений сохранены.',{exact:true}).first()).toBeVisible()
+ await page.reload();const restored=await settings(page)
+ await expect(restored.getByRole('checkbox',{name:'Покупки',exact:true})).not.toBeChecked()
+ await expect(restored.getByLabel('Время: покупки',{exact:true})).toHaveValue('08:30')
+})
+
 test('explicit system opt-in calls permission once; denied leaves history; ordered settings validation',async({page})=>{
  await page.addInitScript(()=>{
   const state={requests:0};Object.defineProperty(window,'testNotificationPermission',{value:state})

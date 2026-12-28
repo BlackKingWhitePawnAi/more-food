@@ -85,7 +85,7 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   <label className={styles.check}><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>Напоминания</label>
   {NOTIFICATION_TYPES.map(type=><div className={styles.rule} key={type}>
    <label className={styles.check}><input type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{labels[type]}</label>
-   <label>Время: {labels[type].toLowerCase()}<input type="time" required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
+   <label className={styles.timeField}><span aria-hidden="true" className={styles.timeLabel}>Время</span><input type="time" aria-label={'Время: '+labels[type].toLowerCase()} required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
   </div>)}
   <Button variant="tonal" disabled={busy} onClick={()=>void save()}>Сохранить напоминания</Button>
   <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?'Системные включены':'Только в приложении'}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?'Отключить системные':'Разрешить системные уведомления'}</Button></div>
