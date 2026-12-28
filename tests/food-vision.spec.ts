@@ -243,6 +243,38 @@ test('food photo checks unsupported and supported QR before downloading either m
  expect(await counts(page)).toEqual(before)
 })
 
+
+test('simple barcode camera never loads food assets, and a QR-first smart camera waits for a clean frame',async({page,context})=>{
+ test.setTimeout(60000)
+ const requested:string[]=[]
+ context.on('request',r=>requested.push(r.url()))
+ await liveCamera(page);await page.goto('./')
+ const before=await counts(page)
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
+ const simple=page.getByRole('dialog',{name:'Сканировать товар',exact:true})
+ await simple.getByRole('button',{name:'Включить камеру',exact:true}).click()
+ await expect(simple.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ // Give the genuine decoder several complete frames of non-food pixels.
+ // This is intentionally a bounded observation, not a mocked mode flag.
+ await page.waitForTimeout(3500)
+ expect(modelAssets(requested)).toEqual([])
+ await expect(simple.getByRole('region',{name:'Распознавание еды'})).toHaveCount(0)
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+ await simple.getByRole('button',{name:'Закрыть сканер'}).click()
+ await expect(simple).toHaveCount(0)
+ await switchScene(page,'plain-qr.png')
+ const smart=await open(page)
+ await expect(smart.getByText(/код не поддерживается/i)).toBeVisible({timeout:20000})
+ expect(modelAssets(requested)).toEqual([])
+ await expect(smart.getByTestId('food-candidates-trigger')).toHaveCount(0)
+ await switchScene(page,'fiscal-qr.svg')
+ await expect(smart.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+ expect(modelAssets(requested)).toEqual([])
+ expect(await cameraStats(page)).toEqual({attempts:2,stops:2})
+ expect(await counts(page)).toEqual(before)
+})
+
 test.describe('without service worker',()=>{
  test.use({serviceWorkers:'block'})
  test('cancel delayed automatic model load, retry and pause without interrupting codes or restarting camera',async({page,context})=>{
@@ -309,8 +341,12 @@ test.describe('without service worker',()=>{
   await vision.getByRole('button',{name:'Повторить загрузку моделей'}).click()
   await expect.poll(()=>attempts).toBeGreaterThan(2)
   await expect(vision.getByText(/Не все модели доступны/)).toHaveCount(0,{timeout:90000})
-  await scanner.getByTestId('food-photo-input').setInputFiles(await originalImage(page))
+  // Retrying the failed model also reuses the already checked manual photo.
   await expect.poll(async()=>(await runStats(page)).runs.map(r=>r.mode)).toContain('products')
+  await expect(popup.getByRole('button',{name:'Яблоко',exact:true})).toBeVisible({timeout:90000})
+  const pizza=popup.locator('[data-testid="food-candidate"][data-candidate-id="pizza"]')
+  await expect(pizza).toContainText('Детектор продуктов')
+  await expect(pizza).toContainText('Модель блюд')
   expect(await counts(page)).toEqual(before)
  })
 })
