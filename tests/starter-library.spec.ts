@@ -81,6 +81,85 @@ test('the ready-recipe card opens from its body or title, with a single keyboard
   }
   expect(await records(page)).toEqual(before)
 })
+test('dragging on a recipe card does not open it or intercept a real section swipe',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:393,height:800})
+  await openRecipes(page)
+  const shelf=library(page)
+  const search=shelf.getByLabel('Поиск готовых рецептов')
+  await expect(shelf.getByRole('status')).toContainText('Найдено: 501 из 501')
+  await search.fill('Spaghetti carbonara')
+  await search.blur()
+  await expect(shelf.getByRole('status')).toContainText('Найдено: 1 из 501')
+  const card=shelf.getByTestId('starter-recipe-card')
+  const trigger=card.getByRole('button',{name:'Открыть рецепт Спагетти карбонара',exact:true})
+  const detail=page.getByRole('dialog',{name:'Спагетти карбонара',exact:true})
+  const before=await records(page)
+  await card.scrollIntoViewIfNeeded()
+  // Start/end within the same padding region: some browsers send a click even
+  // after a drag, and there is no text selection to suppress it.
+  const body=await card.boundingBox()
+  expect(body).not.toBeNull()
+  const start={x:body!.x+body!.width*.75,y:body!.y+5}
+  const end={x:body!.x+body!.width*.25,y:start.y}
+  for(const point of [start,end]){
+    expect(await card.evaluate((el,p)=>document.elementFromPoint(p.x,p.y)===el,point)).toBe(true)
+  }
+  async function dragMouse(from:{x:number;y:number},to:{x:number;y:number}){
+    await page.mouse.move(from.x,from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x,to.y,{steps:8})
+    // Return to the original point; total movement still invalidates a tap.
+    await page.mouse.move(from.x,from.y,{steps:8})
+    await page.mouse.up()
+    await expect(detail).toHaveCount(0)
+  }
+  await dragMouse(start,end)
+  await trigger.scrollIntoViewIfNeeded()
+  const title=await trigger.boundingBox()
+  expect(title).not.toBeNull()
+  await dragMouse({x:title!.x+title!.width*.75,y:title!.y+title!.height/2},{x:title!.x+title!.width*.25,y:title!.y+title!.height/2})
+  if(isMobile){
+    // Chromium retargets touches very close to native controls, so start
+    // well inside the noninteractive nutrition metrics, not near the title.
+    const metrics=card.locator('[aria-label="Справочное КБЖУ на порцию (оценка)"]')
+    await metrics.scrollIntoViewIfNeeded()
+    const area=await metrics.boundingBox()
+    expect(area).not.toBeNull()
+    const leftSwipe={x:area!.x+area!.width*.75,y:area!.y+area!.height/2}
+    expect(await metrics.evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),leftSwipe)).toBe(true)
+    const cdp=await page.context().newCDPSession(page)
+    try{
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...leftSwipe,id:0}]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:leftSwipe.x-30,y:leftSwipe.y,id:0}]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchCancel',touchPoints:[]})
+      await expect(detail).toHaveCount(0)
+      // Verify the actual touchstart target too (touch hit adjustment can
+      // differ from elementFromPoint). The swipe must begin on card content.
+      await page.evaluate(()=>{
+        document.addEventListener('touchstart',event=>{
+          const target=event.target
+          document.documentElement.dataset.cardSwipeBody=String(target instanceof Element&&Boolean(target.closest('[data-testid="starter-recipe-card"]'))&&!target.closest('button'))
+        },{capture:true,once:true,passive:true})
+      })
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...leftSwipe,id:0}]})
+      for(const fraction of [.25,.5,.75,1])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:leftSwipe.x-area!.width*.5*fraction,y:leftSwipe.y,id:0}]})
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    }finally{await cdp.detach()}
+    await expect(page.locator('html')).toHaveAttribute('data-card-swipe-body','true')
+    const nav=page.getByRole('navigation',{name:'Основная навигация'})
+    await expect(nav.getByRole('button',{name:'Продукты',exact:true})).toHaveAttribute('aria-current','page')
+    await expect(detail).toHaveCount(0)
+    await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
+    // A subsequent real tap must work (no stale cancellation state).
+    await metrics.locator('span').last().tap()
+  }else{
+    await card.getByText('≈ КБЖУ на порцию по источнику',{exact:true}).click()
+  }
+  await expect(detail).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  expect(await records(page)).toEqual(before)
+})
 test('source transfer uses existing review/editor and saves only an attributed explicit copy',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:800})
   const external:string[]=[]

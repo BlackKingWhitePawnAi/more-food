@@ -1,4 +1,4 @@
-import {useMemo,useState,useRef} from 'react'
+import {useMemo,useState,useRef,type MouseEvent,type PointerEvent} from 'react'
 import {normalizeSearch} from '../../domain/catalogue/validation'
 import {STARTER_SOURCE,STARTER_LICENSE_FILE,starterCategories,type StarterCategory,type StarterRecipeTemplate} from '../../domain/recipe-templates'
 import {matchesSmartRecipe,type SmartRecipeFilter} from '../../domain/recipes/smartFilters'
@@ -15,6 +15,9 @@ import styles from './StarterRecipeLibrary.module.css'
 const categories:Record<StarterCategory,string>={main:'Основное блюдо',soup:'Суп',dessert:'Десерт',snack:'Закуска',breakfast:'Завтрак',bread:'Хлеб',side:'Гарнир',salad:'Салат',sauce:'Соус',drink:'Напиток'}
 const dietLabels={vegetarian:'Вегетарианское',vegan:'Веганское',pescatarian:'Пескетарианское','gluten-free':'Без глютена'} as const
 const conditions:readonly [SmartRecipeFilter,string][]=[['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']]
+const cardInteractive='button,a,input,select,textarea,summary,[role="button"],[role="link"]'
+const cardTravel=10
+type CardGesture={slug:string;pointerId:number;x:number;y:number;blocked:boolean;released:boolean}
 function nutrition(template:StarterRecipeTemplate){
   const n=template.nutritionPerServing
   return <div className={styles.metrics} aria-label="Справочное КБЖУ на порцию (оценка)">
@@ -32,6 +35,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
   const [limit,setLimit]=useState(24)
   const [selected,setSelected]=useState<StarterRecipeTemplate>()
   const trigger=useRef<HTMLButtonElement|null>(null)
+  const gesture=useRef<CardGesture|null>(null)
   const countryNames=useMemo(()=>new Map(catalog?.countries.map(country=>[country.code,[country.name.ru,country.name.en]])),[catalog])
   const matches=useMemo(()=>{
     const tokens=normalizeSearch(query).split(' ').filter(Boolean)
@@ -44,6 +48,33 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
       return tokens.every(token=>searchable.includes(token))
     })
   },[catalog,query,category,countryNames,smart])
+  // Observe normal pointer events without cancelling them or taking capture:
+  // scrolling and the app's passive section swipe gesture remain untouched.
+  function startGesture(slug:string,event:PointerEvent<HTMLElement>){
+    if(!event.isPrimary||event.button!==0){
+      if(gesture.current)gesture.current.blocked=true
+      return
+    }
+    const control=event.target instanceof Element?event.target.closest(cardInteractive):null
+    gesture.current={slug,pointerId:event.pointerId,x:event.clientX,y:event.clientY,
+      blocked:Boolean(control&&!control.matches('[data-starter-card-open]')),released:false}
+  }
+  function updateGesture(event:PointerEvent<HTMLElement>,released=false){
+    const active=gesture.current
+    if(!active||active.pointerId!==event.pointerId||active.released)return
+    if(Math.hypot(event.clientX-active.x,event.clientY-active.y)>cardTravel)active.blocked=true
+    if(released)active.released=true
+  }
+  function cancelGesture(event:PointerEvent<HTMLElement>){
+    const active=gesture.current
+    if(active?.pointerId===event.pointerId&&!active.released)active.blocked=true
+  }
+  function allowOpen(slug:string,event:MouseEvent<HTMLElement>){
+    const active=gesture.current
+    gesture.current=null
+    // Native keyboard/assistive activation is not a pointer gesture.
+    return event.detail===0||Boolean(active?.slug===slug&&active.released&&!active.blocked)
+  }
   function openRecipe(template:StarterRecipeTemplate,button:HTMLButtonElement){
     trigger.current=button
     setSelected(template)
@@ -61,16 +92,18 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
       </div>
       <p className={styles.count} role="status">Найдено: {matches.length} из {catalog.recipes.length}</p>
       {matches.length===0?<p>Нет совпадений. Попробуйте другое название или категорию.</p>:
-        <div className={styles.grid}>{matches.slice(0,limit).map(template=><Card key={template.slug} className={styles.card} data-testid="starter-recipe-card" onClick={event=>{
+        <div className={styles.grid}>{matches.slice(0,limit).map(template=><Card key={template.slug} className={styles.card} data-testid="starter-recipe-card"
+          onPointerDown={event=>startGesture(template.slug,event)} onPointerMove={event=>updateGesture(event)}
+          onPointerUp={event=>updateGesture(event,true)} onPointerCancel={cancelGesture} onPointerLeave={cancelGesture} onClick={event=>{
           // The native title button is the single focusable action. The rest
           // of the card is a pointer shortcut, not another interactive role.
-          if(!(event.target instanceof Element)||event.target.closest('button,a,input,select,textarea,summary,[role="button"]'))return
-          if(window.getSelection()?.toString())return
+          if(!(event.target instanceof Element)||event.target.closest(cardInteractive))return
+          if(!allowOpen(template.slug,event)||window.getSelection()?.toString())return
           const button=event.currentTarget.querySelector<HTMLButtonElement>('[data-starter-card-open]')
           if(button)openRecipe(template,button)
         }}>
           <h3><button type="button" className={styles.openCard} data-starter-card-open aria-haspopup="dialog" aria-label={'Открыть рецепт '+template.name.ru}
-            onClick={event=>openRecipe(template,event.currentTarget)}>
+            onClick={event=>{if(allowOpen(template.slug,event))openRecipe(template,event.currentTarget)}}>
             <span>{template.name.ru}</span><Icon name="chevron" size={20}/>
           </button></h3><small>{countryNames.get(template.country)?.[0]??template.country}</small>
           <div className={styles.badges}><Badge>{categories[template.category]}</Badge><Badge icon="meal-plan">{template.prepMinutes+template.cookMinutes} мин.</Badge>{template.diets.map(diet=><Badge key={diet}>{dietLabels[diet]}</Badge>)}</div>
