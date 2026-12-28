@@ -67,12 +67,11 @@ async function expectMarker(page:Page,reduced=false,idPage?:TourPage){
  expect(id).toBeTruthy();if(idPage)expect(firstAnchors[idPage]).toContain(id)
  const anchor=page.getByTestId(id!).filter({visible:true})
  await expect(anchor).toHaveCount(1)
- const geometry=await marker.evaluate((el,id)=>{
+ await expect.poll(()=>marker.evaluate((el,id)=>{
   const target=Array.from(document.querySelectorAll<HTMLElement>('[data-testid]')).find(node=>node.dataset.testid===id&&node.getClientRects().length>0)!
   const a=target.getBoundingClientRect(),b=el.getBoundingClientRect()
   return {actual:a.width>0&&a.height>0&&!target.closest('[inert]')&&!target.closest('[hidden]'),surrounds:b.left<=a.left+2&&b.top<=a.top+2&&b.right>=a.right-2&&b.bottom>=a.bottom-2,local:b.width<=a.width+36&&b.height<=a.height+36,inFrame:b.right>=0&&b.left<=innerWidth&&b.bottom>=0&&b.top<=innerHeight,pointer:getComputedStyle(el).pointerEvents}
- },id)
- expect(geometry).toEqual({actual:true,surrounds:true,local:true,inFrame:true,pointer:'none'})
+ },id)).toEqual({actual:true,surrounds:true,local:true,inFrame:true,pointer:'none'})
  const strokes=marker.getByTestId('tour-marker-stroke')
  await expect(strokes).toHaveCount(2)
  const paths=await strokes.evaluateAll(nodes=>nodes.map(el=>{
@@ -110,12 +109,13 @@ test('automatic nonmodal guides follow all six actual pages, highlight real yell
  await page.goto('./');await ready(page);await expectCoach(page,'meal-plan')
  const before=await snapshot(page)
  expect(await coach(page).evaluate(el=>el.contains(document.activeElement))).toBe(false)
- const initialAnchor=await expectMarker(page,false,'meal-plan')
+ await expectMarker(page,false,'meal-plan')
  await page.screenshot({path:info.outputPath('page-tour-marker.png')})
  await button(page,'Далее в обзоре').click()
+ await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 6')
  await expect(button(page,'Назад в обзоре')).toBeVisible()
  await button(page,'Назад в обзоре').click()
- await expect(page.getByTestId('tour-spotlight')).toHaveAttribute('data-anchor-testid',initialAnchor)
+ await expectCoach(page,'meal-plan');await expectMarker(page,false,'meal-plan')
  await complete(page)
  for(const [id] of pages.slice(1)){
   if(id==='map')expect(external).toEqual([])
