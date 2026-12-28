@@ -36,6 +36,6 @@ test('smart scanner offers validated manual input and local photo decoding after
   await expect(result).toHaveCount(0)
   await photo.setInputFiles(image('ean13.png'))
   await expect(result).toContainText('GTIN: 4006381333931')
-  await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('товар не найден')
+  await expect(scanner.getByTestId('scanner-off-outcome')).toContainText(/товар не найден/i)
   expect(off).toHaveLength(1)
 })

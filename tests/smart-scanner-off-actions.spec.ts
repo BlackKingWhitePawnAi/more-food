@@ -2,7 +2,7 @@ import {expect,test,type Page,type Route} from '@playwright/test'
 import {presentBarcode} from './barcode-camera-helper'
 import {chooseIngredient} from './search-select-helper'
 
-const code='4640164718681',other='4601234567893'
+const code='4640164718685',other='4601234567893'
 const api='https://world.openfoodfacts.org/api/v3.6/product/**'
 const cors={'access-control-allow-origin':'*','access-control-allow-headers':'X-User-Agent, Accept','access-control-allow-methods':'GET, OPTIONS'}
 const found={status:'success',product:{code,product_name_ru:'Индейка тест',brands:'Бренд тест',product_quantity:500,product_quantity_unit:'g',quantity:'500 г',
@@ -81,7 +81,7 @@ test('OFF 404 can be reviewed manually and canceled without records',async({page
  const calls:string[]=[]
  await page.route(api,route=>{if(route.request().method()==='GET')calls.push(route.request().url());return response(route,404,{status:'failure'})})
  const scanner=await open(page,other),before=await read(page)
- await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('товар не найден')
+ await expect(scanner.getByTestId('scanner-off-outcome')).toContainText(/товар не найден/i)
  await scanner.getByRole('button',{name:'Купить',exact:true}).click()
  const form=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(form.getByLabel('Название',{exact:true})).toHaveValue('')
@@ -129,7 +129,7 @@ test('offline rescan keeps manual actions and no network retry',async({page,cont
  const calls:string[]=[]
  await page.route(api,route=>{if(route.request().method()==='GET')calls.push(route.request().url());return response(route,404,{status:'failure'})})
  const scanner=await open(page),before=await read(page)
- await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('товар не найден')
+ await expect(scanner.getByTestId('scanner-off-outcome')).toContainText(/товар не найден/i)
  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
  await context.setOffline(true)
  await expect(page.getByTestId('pwa-status')).toHaveText('Без сети',{timeout:30000})
@@ -152,5 +152,20 @@ test('canceling quantity after explicit product Save retains only the created ca
  await expect(scanner.getByRole('heading',{name:'Товар найден',exact:true})).toBeVisible()
  const end=await read(page);expect(end.products).toHaveLength(1)
  expect(end.stockLots).toEqual(before.stockLots);expect(end.stockOperations).toEqual(before.stockOperations);expect(end.mealPlans).toEqual(before.mealPlans)
+ expect(calls).toHaveLength(1)
+})
+
+test('removing a reviewed barcode saves the card but requires a new explicit quick action',async({page})=>{
+ const calls=await mockFound(page),scanner=await open(page),before=await read(page)
+ await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toContainText('Индейка тест')
+ await scanner.getByRole('button',{name:'Съесть сейчас',exact:true}).click()
+ const form=page.getByRole('dialog',{name:'Новый товар',exact:true})
+ await chooseIngredient(form,'Ингредиент','Куриная грудка сырая')
+ await form.getByRole('button',{name:'Удалить штрихкод'}).click()
+ await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(scanner.getByRole('heading',{name:'Товар найден',exact:true})).toBeVisible()
+ await expect(page.getByRole('dialog',{name:'Съесть сейчас',exact:true})).toHaveCount(0)
+ const end=await read(page);expect(end.products).toHaveLength(1);expect(end.products![0]).not.toHaveProperty('gtin14')
+ expect(end.mealPlans).toEqual(before.mealPlans);expect(end.stockLots).toEqual(before.stockLots)
  expect(calls).toHaveLength(1)
 })
