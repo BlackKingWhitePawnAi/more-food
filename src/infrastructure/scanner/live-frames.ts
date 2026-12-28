@@ -1,5 +1,5 @@
 import { inspectLabelPhoto } from '../ocr/image-preparation'
-import type { ScannerDetection } from './classification'
+import { scannerResultKey,type ScannerDetection } from './classification'
 import type { ScannerDecoder } from './live-decoder'
 
 type PixelRect = { x:number; y:number; width:number; height:number }
@@ -65,6 +65,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   let wakeGeneration=0
   let running=false
   let attempt = 0
+  let enhancedEvidence:{key:string;frameTime:number}|undefined
   let delayTimer: number | undefined
   let wakeTimer: number | undefined
   let videoFrame: number | undefined
@@ -106,8 +107,19 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
         const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height)
         const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
         attempt++
+        const frameTime=video.currentTime
         const detected = await decoder.decode(drawPixels(context, video, region, maxSide))
-        if (!stopped && isCurrent()) onDetection(detected)
+        if (!stopped && isCurrent()) {
+          if(detected.enhanced&&detected.results.length){
+            const key=detected.results.map(scannerResultKey).sort().join('|')
+            const confirmed=enhancedEvidence?.key===key&&enhancedEvidence.frameTime!==frameTime
+            enhancedEvidence={key,frameTime}
+            if(confirmed)onDetection(detected)
+          }else{
+            enhancedEvidence=undefined
+            onDetection(detected)
+          }
+        }
       }
     } catch {
       if (!stopped && isCurrent()) onError()

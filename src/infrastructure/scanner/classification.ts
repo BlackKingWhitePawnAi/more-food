@@ -6,6 +6,8 @@ export type ScannerResult = { kind:'product'; gtin:string } | { kind:'receipt'; 
 export interface ScannerDetection {
   results: ScannerResult[]
   unsupported: boolean
+  /** A linear-only second pass; live capture confirms it on another frame. */
+  enhanced?: true
 }
 
 export function scannerResultKey(result: ScannerResult): string {

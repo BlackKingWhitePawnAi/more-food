@@ -43,3 +43,27 @@ it('drops a second queued wake and a late decode after stop, even when cancel ca
     expect(decode).toHaveBeenCalledTimes(1)
   }finally{vi.useRealTimers();vi.unstubAllGlobals()}
 })
+
+it('requires matching enhanced detections at distinct video times but delivers ordinary hits immediately',async()=>{
+  const {vi}=await import('vitest')
+  const {scanLiveFrames}=await import('./live-frames')
+  vi.useFakeTimers()
+  const callbacks:(()=>void)[]=[]
+  const canvas={width:0,height:0,getContext:()=>({canvas,drawImage:()=>{},getImageData:()=>({})})}
+  vi.stubGlobal('document',{createElement:()=>canvas})
+  vi.stubGlobal('window',{setTimeout,clearTimeout,cancelAnimationFrame:()=>{},requestAnimationFrame:(fn:()=>void)=>{callbacks.push(fn);return callbacks.length}})
+  const raw={results:[{kind:'product' as const,gtin:'04670167514250'}],unsupported:false}
+  const enhanced={...raw,enhanced:true as const}
+  const decode=vi.fn().mockResolvedValueOnce(enhanced).mockResolvedValueOnce(enhanced).mockResolvedValueOnce(enhanced).mockResolvedValueOnce(raw)
+  const detection=vi.fn(),error=vi.fn()
+  const video={videoWidth:480,videoHeight:320,readyState:2,currentTime:1,requestVideoFrameCallback:(fn:()=>void)=>{callbacks.push(fn);return callbacks.length},cancelVideoFrameCallback:()=>{}} as unknown as HTMLVideoElement
+  try{
+    const stop=scanLiveFrames({video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection:detection,onError:error})
+    const frame=async()=>{callbacks.shift()!();await Promise.resolve();await Promise.resolve();await vi.advanceTimersByTimeAsync(110)}
+    await frame();expect(detection).not.toHaveBeenCalled()
+    await frame();expect(detection).not.toHaveBeenCalled()
+    video.currentTime=1.1;await frame();expect(detection).toHaveBeenCalledExactlyOnceWith(enhanced)
+    video.currentTime=1.2;await frame();expect(detection).toHaveBeenLastCalledWith(raw)
+    stop();expect(error).not.toHaveBeenCalled()
+  }finally{vi.useRealTimers();vi.unstubAllGlobals()}
+})
