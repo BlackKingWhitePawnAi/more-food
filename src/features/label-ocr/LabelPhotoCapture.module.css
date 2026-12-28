@@ -13,13 +13,13 @@
   margin-inline: auto;
   object-fit: contain;
   border: 2px solid var(--outline);
-  border-radius: 12px;
+  border-radius:var(--radius-card);
   background: var(--surface-container);
 }
 .previewScroll {
   overflow: auto;
   max-block-size: min(45vh, 23rem);
-  border-radius: 12px;
+  border-radius:var(--radius-card);
   background: var(--surface-container);
 }
 .preview { position: relative; margin-inline: auto; overflow: hidden; }
@@ -39,7 +39,7 @@
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-6);
   color: var(--on-secondary-container);
   background: var(--secondary-container);
-  border-radius: 12px;
+  border-radius:var(--radius-card);
   font-size: .875rem;
   line-height: 1.4;
 }

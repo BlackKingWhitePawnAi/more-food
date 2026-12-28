@@ -5,7 +5,7 @@
    above it; scroll padding also keeps keyboard-focused controls clear. */
 dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width:100%; margin-top:12px; }
 :global(dialog:has([data-notification-target] [data-notification-host]:not([hidden]))) { scroll-padding-bottom:100px; }
-.notice { --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface); pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px; align-items:center; padding:8px 8px 8px 16px; border-radius:16px; background:var(--notice-surface); color:var(--notice-on); box-shadow:var(--shadow-2); line-height:1.45; overflow-wrap:anywhere; }
+.notice { --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface); pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-2); align-items:center; padding:8px 8px 8px 12px; border-radius:var(--radius-card); background:var(--notice-surface); color:var(--notice-on); box-shadow:var(--shadow-2); line-height:1.45; overflow-wrap:anywhere; }
 .notice.error { --notice-surface:var(--error-container); --notice-on:var(--on-error-container); }
 .notice.success .icon { color:var(--inverse-primary); }
 .icon { display:grid; place-items:center; }
