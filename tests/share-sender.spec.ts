@@ -172,6 +172,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   const prepare=async()=>{
     await page.getByRole('button',{name:'Поделиться',exact:true}).click()
+    if(unit==='pcs')await dialog.getByRole('checkbox',{name:'Передать в штуках'}).check()
     await dialog.getByRole('textbox').fill(String(quantity))
     await dialog.getByRole('button',{name:'Показать QR'}).click()
     await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
