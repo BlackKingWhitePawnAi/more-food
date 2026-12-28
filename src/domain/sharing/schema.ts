@@ -91,8 +91,8 @@ function validateProvenance(row: Row): void {
   for (const key of ['sourceId', 'sourceUrl', 'license']) optionalText(row, key, 2000)
   if (row.retrievedAt !== undefined) timestamp(row.retrievedAt)
 }
-function catalog(payload: Row): { ingredients: Map<string, ShareIngredient>; products: Map<string, ShareProduct> } {
-  const ingredients = new Map<string, ShareIngredient>(), products = new Map<string, ShareProduct>()
+function catalog(payload: Row) {
+  const ingredients = new Map<string, ShareIngredient>(), products = new Map<string, ShareProduct>(), gtins = new Set<string>()
   for (const input of array(payload.ingredients, 256, 'ингредиенты')) {
     const row = object(input, ['ref', 'name', 'aliases', 'category', 'baseUnit', 'densityGPerMl', 'pieceWeightG', 'defaultNutrition', ...provenance], 'ингредиент')
     const id = ref(row.ref)
@@ -114,7 +114,11 @@ function catalog(payload: Row): { ingredients: Map<string, ShareIngredient>; pro
     string(row.name, 'название'); optionalText(row, 'brand', 200); optionalText(row, 'composition')
     unit(row.packageUnit); validateProvenance(row)
     if (row.nutrition !== undefined) nutrition(row.nutrition)
-    if (row.gtin14 !== undefined && normalizeGTIN(string(row.gtin14, 'GTIN', 14)) !== row.gtin14) invalid('GTIN')
+    if (row.gtin14 !== undefined) {
+      const gtin = string(row.gtin14, 'GTIN', 14)
+      if (normalizeGTIN(gtin) !== gtin || gtins.has(gtin)) invalid('GTIN')
+      gtins.add(gtin)
+    }
     const { ref: alias, ingredientRef, gtin14, ...fields } = row
     void alias; void ingredientRef
     const { ref: ingredientAlias, ...ingredientFields } = ingredient!
@@ -123,12 +127,14 @@ function catalog(payload: Row): { ingredients: Map<string, ShareIngredient>; pro
       validateIngredient({ ...ingredientFields, id: ingredientId }), '2000-01-01T00:00:00.000Z')
     products.set(id, row as unknown as ShareProduct)
   }
-  return { ingredients, products }
+  return { ingredients, products, usedIngredients: new Set<string>(), usedProducts: new Set<string>() }
 }
 function itemRefs(row: Row, c: ReturnType<typeof catalog>) {
   const ingredient = c.ingredients.get(ref(row.ingredientRef))
   const product = row.productRef === undefined ? undefined : c.products.get(ref(row.productRef))
   if (!ingredient || (row.productRef !== undefined && (!product || product.ingredientRef !== row.ingredientRef))) invalid('связь позиции')
+  c.usedIngredients.add(row.ingredientRef as string)
+  if (product) c.usedProducts.add(row.productRef as string)
   return { ingredient: ingredient!, product }
 }
 function commonRecipe(row: Row): void {
@@ -208,6 +214,7 @@ export function validateShareEnvelope(input: unknown): ShareEnvelopeV1 {
         if (!product) invalid('передаваемый товар')
         const ingredient = c.ingredients.get(product!.ingredientRef)!
         if (c.products.size !== 1 || c.ingredients.size !== 1) invalid('лишний каталог товара')
+        c.usedProducts.add(product!.ref); c.usedIngredients.add(ingredient.ref)
         const one = product!.purchaseMode === 'packaged' && product!.packageQty !== undefined
           ? convertQuantity({ milli: product!.packageQty, unit: product!.packageUnit }, ingredient.baseUnit, ingredient)
           : ingredient.baseUnit === 'pcs' && product!.purchaseMode === 'loose' ? { ok: true as const, value: { milli: 1000, unit: 'pcs' } } : undefined
@@ -224,6 +231,7 @@ export function validateShareEnvelope(input: unknown): ShareEnvelopeV1 {
       }
       if (!Number.isSafeInteger(total)) invalid('суммарное количество')
     }
+    if (c.usedIngredients.size !== c.ingredients.size || c.usedProducts.size !== c.products.size) invalid('лишние записи каталога')
     // All nested objects have strict keys and validated primitives. Return a
     // defensive independent snapshot; no foreign row is persisted here.
     return structuredClone(input) as ShareEnvelopeV1

@@ -60,3 +60,39 @@ describe('MF1 protocol', () => {
     expect(() => validateShareEnvelope(value)).toThrow(/фасовка/)
   })
 })
+
+describe('additional DTO boundaries', () => {
+  it('preserves frozen partial/unknown nutrition, separate cooked dates and servings', async () => {
+    const f = fixture()
+    const known = { known: 50, knownItems: 1, missingItems: 0, status: 'complete' as const, estimated: true }
+    const unknown = { known: 0, knownItems: 0, missingItems: 1, status: 'unknown' as const, estimated: false }
+    const snapshot = { title: 'Завтрак', servings: 2, perServing: { kcal: known, proteinG: unknown, fatG: known, carbsG: known }, items: [{ ingredientRef: 'i1', productRef: 'p1', normalizedQty: 75000, normalizedUnit: 'g' as const }] }
+    const cooked: ShareEnvelopeV1 = { schemaVersion: 1, transferId: f.transferId, createdAt: f.createdAt, kind: 'cooked_batch', payload: { ingredients: f.payload.ingredients, products: f.payload.products, lots: [{ portions: 1, cookedDate: '2026-12-27', expiresOn: '2026-12-29', snapshot }, { portions: 2, cookedDate: '2026-12-28', snapshot }] } }
+    const frames = await encodeTransfer(cooked, validateShareEnvelope), reader = assembler()
+    let result
+    for (const frame of frames) result = await reader.accept(frame)
+    expect(result).toEqual({ status: 'complete', envelope: cooked })
+    cooked.payload.lots[0]!.portions = 1.5
+    expect(() => validateShareEnvelope(cooked)).toThrow()
+  })
+  it('rejects unrelated catalogue rows and duplicate product identity', () => {
+    const f = fixture()
+    f.payload.ingredients.push({ ref: 'i2', name: 'Чужой запас', source: 'manual', aliases: [], baseUnit: 'g' })
+    expect(() => validateShareEnvelope(f)).toThrow(/лишние/)
+    f.payload.ingredients.pop()
+    f.payload.products.push({ ...f.payload.products[0]!, ref: 'p2' })
+    expect(() => validateShareEnvelope(f)).toThrow(/GTIN/)
+  })
+  it('supports uncompressed canonical UTF-8 and reset of incomplete sessions', async () => {
+    const f = fixture()
+    const body = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(f)))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    expect(await assembler().accept('MF1:J:' + body)).toEqual({ status: 'complete', envelope: f })
+    if (f.kind !== 'recipe') throw Error()
+    f.payload.recipe.instructions = Array.from({ length: 300 }, () => crypto.randomUUID()).join(' ')
+    const frames = await encodeTransfer(f, validateShareEnvelope), reader = assembler()
+    await reader.accept(frames[0]!)
+    await expect(reader.accept('MF1:J:' + body)).rejects.toThrow(/завершите/)
+    reader.reset()
+    expect((await reader.accept('MF1:J:' + body)).status).toBe('complete')
+  })
+})
