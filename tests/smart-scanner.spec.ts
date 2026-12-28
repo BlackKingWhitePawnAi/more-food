@@ -118,20 +118,21 @@ test('fiscal QR decodes offline and one selected receipt line can only be import
 
 
 test('unknown scanned GTIN survives cancelled creation and camera stays off until explicit scan',async({page})=>{
+  await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',route=>route.fulfill({status:404,headers:{'access-control-allow-origin':'*'},json:{status:'failure'}}))
   await seed(page)
   const before=await counts(page)
   await presentBarcode(page,'4601234567893')
   await page.getByRole('button',{name:'Открыть сканер'}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4601234567893')
-  await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
+  await scanner.getByRole('button',{name:'Создать товар'}).click()
   const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await expect(product).toBeVisible()
   await product.getByRole('button',{name:'Отмена',exact:true}).click()
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4601234567893')
   await expect(scanner.getByRole('button',{name:'Включить камеру'})).toBeVisible()
   expect(await counts(page)).toEqual(before)
-  await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
+  await scanner.getByRole('button',{name:'Создать товар'}).click()
   await chooseIngredient(product,'Ингредиент','Молоко тест')
   await product.getByLabel('Название',{exact:true}).fill('Новый товар сканера')
   await product.getByLabel('Размер упаковки').fill('250')

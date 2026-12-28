@@ -20,13 +20,14 @@ export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
 interface Props {
   initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
+  initialSavedProduct?:Product;initialSavedIngredient?:Ingredient;
   fixedProduct?:boolean;allowKindChange?:boolean;allowPackageAmount?:boolean;hintQuantity?:number;
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
-export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
+export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
   const today=useCurrentLocalDate(),a=useAction(),notify=useNotify()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
-  const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}>()
+  const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}|undefined>(()=>initialSavedProduct?.id===initialProductId?{product:initialSavedProduct,ingredient:initialSavedIngredient}:undefined)
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
   const ingredients=created?.ingredient&&!liveIngredients.some(i=>i.id===created.ingredient!.id)?[...liveIngredients,created.ingredient]:liveIngredients
   const [kind,setKind]=useState<ReceiptKind>(initialKind),[productId,setProductId]=useState(initialProductId)
