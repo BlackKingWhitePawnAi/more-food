@@ -11,6 +11,9 @@ test('local JSON receipt review is explicit, partial imports deduplicate, source
       tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
     }
   }))
+  // Native fixture writes do not broadcast Dexie live-query invalidation.
+  await page.reload()
+  await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
   const data=JSON.parse(RECEIPT_JSON_EXAMPLE)
   data.items=[{...data.items[0],rawName:'Молоко JSON',rawText:'Молоко JSON 0,5 л',gtin14:'04006381333931',quantity:.5,unit:'l',priceMinor:10000,lineTotalMinor:5000},
     {...data.items[0],rawName:'Молоко JSON',rawText:'Молоко JSON 1 л',gtin14:'04006381333931',quantity:1,unit:'l',priceMinor:10000,lineTotalMinor:10000}]
@@ -19,7 +22,7 @@ test('local JSON receipt review is explicit, partial imports deduplicate, source
   await page.getByRole('button',{name:'Добавить чек без QR'}).click()
   const dialog=page.getByRole('dialog',{name:'Импорт чека'})
   await dialog.getByText('Импорт электронного JSON-чека',{exact:true}).click()
-  const field=dialog.getByLabel('JSON чека',{exact:true})
+  const field=dialog.getByRole('textbox',{name:'JSON чека',exact:true})
   await field.fill(json)
   await dialog.getByRole('button',{name:'Проверить JSON чека'}).click()
   const rows=dialog.getByRole('group',{name:'Молоко JSON',exact:true})
@@ -29,6 +32,7 @@ test('local JSON receipt review is explicit, partial imports deduplicate, source
   await expect(save).toBeDisabled()
   await dialog.getByRole('checkbox',{name:/Подтверждаю, что это чек продажи/}).check()
   await expect(save).toBeEnabled()
+  await field.scrollIntoViewIfNeeded()
   await field.fill(json+' ')
   await expect(save).toBeDisabled()
   await dialog.getByRole('button',{name:'Вернуть прежний JSON'}).click()

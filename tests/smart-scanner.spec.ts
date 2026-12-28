@@ -32,6 +32,10 @@ async function seed(page: Page) {
       tx.onerror=()=>{db.close();reject(tx.error)}
     }
   }))
+  // Native IndexedDB fixture writes do not emit Dexie mutation events. Reload
+  // so all live catalogue queries observe the same already-persisted data.
+  await page.reload()
+  await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
 }
 
 test('header scans product from video, buying affects stock and eating affects only the diary',async({page})=>{
@@ -45,7 +49,8 @@ test('header scans product from video, buying affects stock and eating affects o
   await scanner.getByRole('button',{name:'Купил',exact:true}).click()
   const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
   await expect(purchase.getByRole('textbox',{name:/Количество/})).toHaveValue('500')
-  await purchase.getByRole('radio',{name:'Упаковки по 500 мл'}).check()
+  await purchase.getByText('Упаковки по 500 мл',{exact:true}).click()
+  await expect(purchase.getByRole('radio',{name:'Упаковки по 500 мл'})).toBeChecked()
   await purchase.getByRole('textbox',{name:'Количество упаковок'}).fill('1.5')
   await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(purchase.getByRole('textbox',{name:'Количество упаковок'})).toHaveAttribute('aria-invalid','true')
@@ -57,7 +62,8 @@ test('header scans product from video, buying affects stock and eating affects o
   expect(await counts(page)).toEqual(purchased)
   await scanner.getByRole('button',{name:'Съесть сейчас'}).click()
   const eating=page.getByRole('dialog',{name:'Съесть сейчас'})
-  await eating.getByRole('radio',{name:'Доля упаковки'}).check()
+  await eating.getByText('Доля упаковки',{exact:true}).click()
+  await expect(eating.getByRole('radio',{name:'Доля упаковки'})).toBeChecked()
   await eating.getByRole('textbox',{name:/Количество/}).fill('1/4')
   await eating.getByRole('button',{name:'Записать в дневник'}).click()
   await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
@@ -87,6 +93,7 @@ test('fiscal QR decodes offline and one selected receipt line can only be import
   await row.getByRole('textbox',{name:'Название в чеке'}).fill('Молоко тест')
   await row.getByRole('textbox',{name:'Количество'}).fill('500')
   await row.getByRole('combobox',{name:'Единица'}).selectOption('ml')
+  await chooseIngredient(row,'Товар из каталога','Молоко тест · Проба')
   await receipt.getByRole('button',{name:'Добавить в покупки',exact:true}).click()
   await expect(receipt.getByText('Уже добавлено',{exact:true})).toBeVisible()
   const imported={...before,stockLots:before.stockLots!+1,stockOperations:before.stockOperations!+1,receiptImports:before.receiptImports!+1}
