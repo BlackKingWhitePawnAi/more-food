@@ -1,0 +1,38 @@
+import 'fake-indexeddb/auto'
+import {describe,it,expect} from 'vitest'
+import {MoreFoodDatabase} from '../catalogue/repository'
+import {PlanningRepository} from '../planning/repository'
+import {RecipeRepository} from '../recipes/repository'
+import {VenueRepository,RestaurantRecipeRepository} from './repository'
+import {exportPlanningBackup,restorePlanningBackup} from '../backup/planningBackup'
+import type {RestaurantRecipeDraft} from '../../domain/venues'
+const now='2026-12-27T09:00:00.000Z',date='2026-12-27'
+describe('venue/import/event integration',()=>{
+ it('transactional import, no home stock, frozen actual/void and strict backup',async()=>{
+  const db=new MoreFoodDatabase('venue-'+crypto.randomUUID()),target=new MoreFoodDatabase('venue-'+crypto.randomUUID())
+  try{
+   const venues=new VenueRepository(db,()=>now),recipes=new RestaurantRecipeRepository(db,()=>now),planning=new PlanningRepository(db,()=>now,()=>date)
+   await venues.save({id:'v',name:'Кафе',kind:'cafe',source:'manual',favorite:false,lat:0,lng:0})
+   const draft:RestaurantRecipeDraft={id:'r',sourceKind:'restaurant',venueId:'v',title:'Блюдо',servings:1,compositionReviewed:false,items:[],menuNutrition:{basis:'perServing',source:'printed',kcal:200,proteinG:10,fatG:0,carbsG:null}}
+   const request={id:'import',venueId:'v',requestKey:'key',method:'chatgpt' as const,sourceHash:'a'.repeat(64),selections:[{draft,action:'create' as const}]}
+   const [a,b]=await Promise.all([recipes.commitImport(request),recipes.commitImport(request)]);expect(a).toEqual(b)
+   expect(await db.menuImports.count()).toBe(1)
+   expect(await new RecipeRepository(db).list()).toEqual([])
+   const saved=(await recipes.get('r'))!,before=await planning.forecast(date)
+   const input={id:'eat',recipeId:'r',expectedUpdatedAt:saved.updatedAt,date,servings:.5}
+   const row=await planning.scheduleRestaurantEating(input);expect(row.snapshot.perServing.kcal.known).toBe(200)
+   expect(await planning.scheduleRestaurantEating(input)).toEqual(row)
+   await recipes.save({...draft,title:'Изменённое',nutritionOverrides:{kcal:700}},saved.updatedAt)
+   await planning.markCooked('eat',date);await planning.markCooked('eat',date)
+   expect((await db.mealPlans.get('eat'))?.snapshot.title).toBe('Блюдо')
+   expect(await planning.forecast(date)).toEqual(before)
+   expect(await db.stockOperations.count()).toBe(0);expect(await db.cookedBatches.count()).toBe(0)
+   await planning.voidRestaurantConsumption('eat')
+   const backup=await exportPlanningBackup(db,now);await restorePlanningBackup(target,backup)
+   expect(await exportPlanningBackup(target,now)).toBe(backup)
+   const invalid=JSON.parse(backup);invalid.tables.mealPlans[0].snapshot.perServing.kcal.known=999
+   await expect(restorePlanningBackup(target,JSON.stringify(invalid))).rejects.toThrow()
+   expect(await exportPlanningBackup(target,now)).toBe(backup)
+  }finally{await db.delete();await target.delete()}
+ })
+})

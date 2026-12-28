@@ -1,3 +1,5 @@
+import {validateVenueRecord,validateRestaurantRecord,validateRestaurantItemRecord,validateRestaurantItem,validateRestaurantDraft,calculateRestaurantNutrition,validateMenuImportRecord,menuIdentity,type VenueRecord,type RestaurantRecipeRecord,type RestaurantRecipeItemRecord,type RestaurantSnapshotEvidence,type MenuImportRecord} from '../../domain/venues'
+import type {AnyRecipeRecord,AnyRecipeItemRecord} from '../recipes/types'
 import type Dexie from 'dexie'
 import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
 import { buildDemand, isLocalDate, type ForecastProduct, type Weekday } from '../../domain/forecast'
@@ -21,7 +23,7 @@ export interface PlanningBackupData extends RecipeBackupData {
   settings: PlanningSettingsRecord[]
 }
 
-export const ALL_BACKUP_TABLES = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
+const LEGACY_BACKUP_TABLES = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
 
 function localDate(value: unknown, path: string): string {
   const date = stringField(value, path, true)
@@ -440,7 +442,7 @@ function validateJournal(
   }
 }
 
-export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
+export const legacyPlanningBackupCodec: BackupCodec<PlanningBackupData> = {
   version: 3,
   async encode(data) {
     const { mealPlans, cookedBatches, stockLots, stockOperations, settings, ...base } = data
@@ -448,7 +450,7 @@ export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
   },
   decode(input) {
     const row = asObject(input, 'tables')
-    exactKeys(row, ALL_BACKUP_TABLES, 'tables')
+    exactKeys(row, LEGACY_BACKUP_TABLES, 'tables')
     const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
       stockOperations: rawOperations, settings: rawSettings, ...base } = row
     const data = recipeBackupCodec.decode(base)
@@ -478,28 +480,75 @@ export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
   },
 }
 
-export const exportPlanningBackup = (db: Dexie, exportedAt?: string) =>
-  exportDatabaseBackup(db, ALL_BACKUP_TABLES, planningBackupCodec, exportedAt)
-export interface PlanningBackupPreview {
-  sourceVersion: number
-  exportedAt: string
-  data: PlanningBackupData
+export interface MapBackupData extends Omit<PlanningBackupData,'recipes'|'recipeItems'>{recipes:AnyRecipeRecord[];recipeItems:AnyRecipeItemRecord[];venues:VenueRecord[];menuImports:MenuImportRecord[]}
+export const ALL_BACKUP_TABLES=[...LEGACY_BACKUP_TABLES,'venues','menuImports'] as const
+function checked<T>(fn:()=>T):T{try{return fn()}catch(e){if(e instanceof BackupError)throw e;throw new BackupError(e instanceof Error?e.message:'Некорректные данные карты.')}}
+const canonical=(v:unknown)=>JSON.stringify(v,(_k,x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x)
+function restaurantMeal(raw:unknown,recipes:Map<string,RestaurantRecipeRecord>,data:RecipeBackupData):MealPlanRecord{
+ const r=asObject(raw,'restaurant meal');exactKeys(r,['id','recipeId','date','status','cookServings','eatServings','actualDate','slot','restaurant','snapshot'],'restaurant meal')
+ const id=stringField(r.id,'id',true),recipeId=stringField(r.recipeId,'recipeId',true),recipe=recipes.get(recipeId),date=localDate(r.date,'date'),eatServings=servings(r.eatServings,'eatServings')
+ const status=r.status,actualDate=r.actualDate===undefined?undefined:localDate(r.actualDate,'actualDate'),slot=r.slot===undefined?undefined:stringField(r.slot,'slot')
+ if(!recipe||r.cookServings!==0||(status!=='planned'&&status!=='cooked'&&status!=='skipped')||(status==='cooked')!==(actualDate!==undefined))throw new BackupError('Некорректное ресторанное событие.')
+ const f=asObject(r.restaurant,'restaurant');exactKeys(f,['venueId','creation','voidedAt'],'restaurant')
+ if(f.venueId!==recipe.venueId)throw new BackupError('Некорректное заведение.')
+ const c=asObject(f.creation,'creation');exactKeys(c,['date','servings','revision','slot','actualDate'],'creation')
+ const creationDate=localDate(c.date,'creation.date'),revision=isoTimestamp(c.revision,'creation.revision'),initialActual=c.actualDate===undefined?undefined:localDate(c.actualDate,'creation.actualDate')
+ if(c.servings!==eatServings||c.slot!==slot||initialActual!==undefined&&(initialActual!==actualDate||creationDate!==date))throw new BackupError('Исходное событие не соответствует снимку.')
+ const voidedAt=f.voidedAt===undefined?undefined:isoTimestamp(f.voidedAt,'voidedAt');if(voidedAt!==undefined&&status!=='cooked')throw new BackupError('Некорректная отмена.')
+ const s=asObject(r.snapshot,'snapshot');exactKeys(s,['title','servings','items','perServing','category','restaurant'],'snapshot')
+ if(s.servings!==1||rowsField(s.items,'items').length)throw new BackupError('Ресторанный снимок не содержит закупок.')
+ const title=stringField(s.title,'title',true),e=asObject(s.restaurant,'evidence')
+ exactKeys(e,['recipeId','venueId','venueName','menuCategory','portion','menuPrice','compositionReviewed','components','menuNutrition','nutritionOverrides','sources'],'evidence')
+ if(e.recipeId!==recipeId||e.venueId!==recipe.venueId)throw new BackupError('Некорректная связь снимка.')
+ const components=rowsField(e.components,'components').map(x=>checked(()=>validateRestaurantItem(x as never)))
+ for(const item of components)if(item.ingredientId!==undefined&&!data.ingredients.some(i=>i.id===item.ingredientId&&i.baseUnit===item.ingredientBaseUnit))throw new BackupError('Ингредиент снимка не найден.')
+ const draft=checked(()=>validateRestaurantDraft({id:recipeId,sourceKind:'restaurant',venueId:recipe.venueId,title,servings:1,compositionReviewed:e.compositionReviewed as boolean,
+  ...(e.menuCategory===undefined?{}:{menuCategory:e.menuCategory as string}),...(e.portion===undefined?{}:{portion:e.portion as never}),...(e.menuPrice===undefined?{}:{menuPrice:e.menuPrice as never}),...(e.menuNutrition===undefined?{}:{menuNutrition:e.menuNutrition as never}),...(e.nutritionOverrides===undefined?{}:{nutritionOverrides:e.nutritionOverrides as never}),
+  items:components.map(({sourceKind,matchStatus,normalizedQty,ingredientBaseUnit,conversionFactors,ingredientNutrition,...item})=>{void sourceKind;void matchStatus;void normalizedQty;void ingredientBaseUnit;void conversionFactors;void ingredientNutrition;return item})}))
+ const n=checked(()=>calculateRestaurantNutrition({...draft,items:components}))
+ if(canonical(n.perServing)!==canonical(s.perServing)||canonical(n.sources)!==canonical(e.sources))throw new BackupError('КБЖУ не соответствуют снимку.')
+ const evidence:RestaurantSnapshotEvidence={recipeId,venueId:recipe.venueId,venueName:stringField(e.venueName,'venueName',true),compositionReviewed:draft.compositionReviewed,components,sources:n.sources,
+  ...(draft.menuCategory===undefined?{}:{menuCategory:draft.menuCategory}),...(draft.portion===undefined?{}:{portion:draft.portion}),...(draft.menuPrice===undefined?{}:{menuPrice:draft.menuPrice}),...(draft.menuNutrition===undefined?{}:{menuNutrition:draft.menuNutrition}),...(draft.nutritionOverrides===undefined?{}:{nutritionOverrides:draft.nutritionOverrides})}
+ return {id,recipeId,date,status:status as MealPlanRecord['status'],cookServings:0,eatServings,restaurant:{venueId:recipe.venueId,creation:{date:creationDate,servings:eatServings,revision,...(slot===undefined?{}:{slot}),...(initialActual===undefined?{}:{actualDate:initialActual})},...(voidedAt===undefined?{}:{voidedAt})},snapshot:{title,servings:1,items:[],perServing:n.perServing,restaurant:evidence,...readRecipeCategory(s.category,'category')},...(slot===undefined?{}:{slot}),...(actualDate===undefined?{}:{actualDate})}
 }
-
-/** Explicit migrations from historical schemas: old files carry no records for newly introduced tables. */
-export function inspectPlanningBackup(text: string): PlanningBackupPreview {
-  const { schemaVersion, exportedAt, tables } = readBackupEnvelope(text)
-  let data: PlanningBackupData
-  if (schemaVersion === 1 || schemaVersion === 2) {
-    const base: RecipeBackupData = schemaVersion === 1
-      ? { ...catalogueBackupCodec.decode(tables), recipes: [], recipeItems: [] }
-      : recipeBackupCodec.decode(tables)
-    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [] }
-  } else if (schemaVersion === planningBackupCodec.version) {
-    data = planningBackupCodec.decode(tables)
-  } else throw new BackupError('Версия резервной копии не поддерживается.')
-  return { sourceVersion: schemaVersion, exportedAt, data }
+export const planningBackupCodec:BackupCodec<MapBackupData>={
+ version:5,
+ async encode(data){const {ingredients,products,photos,catalogueMeta,...rest}=data;return {...asObject(await catalogueBackupCodec.encode({ingredients,products,photos,catalogueMeta}),'tables'),...rest}},
+ decode(input){
+  const r=asObject(input,'tables');exactKeys(r,ALL_BACKUP_TABLES,'tables')
+  const {venues:vr,menuImports:ir,recipes:rr,recipeItems:ri,mealPlans:mr,...legacy}=r
+  const venues=rowsField(vr,'venues').map(v=>checked(()=>validateVenueRecord(v as VenueRecord)))
+  requireUnique(venues,v=>v.id,'venues');requireUnique(venues,v=>v.sourceId?JSON.stringify([v.source,v.sourceId]):undefined,'venue source')
+  const restaurants:RestaurantRecipeRecord[]=[],items:RestaurantRecipeItemRecord[]=[],restaurantMeals:unknown[]=[],homeRecipes:unknown[]=[],homeItems:unknown[]=[],homeMeals:unknown[]=[]
+  for(const x of rowsField(rr,'recipes')){const row=asObject(x,'recipes');if(row.sourceKind==='restaurant')restaurants.push(checked(()=>validateRestaurantRecord(x as RestaurantRecipeRecord)));else homeRecipes.push(row)}
+  for(const x of rowsField(ri,'recipeItems')){const row=asObject(x,'recipeItems');if(row.sourceKind==='restaurant')items.push(checked(()=>validateRestaurantItemRecord(x as RestaurantRecipeItemRecord)));else homeItems.push(row)}
+  for(const x of rowsField(mr,'mealPlans')){const row=asObject(x,'mealPlans');if(row.restaurant!==undefined)restaurantMeals.push(row);else homeMeals.push(row)}
+  const base=legacyPlanningBackupCodec.decode({...legacy,recipes:homeRecipes,recipeItems:homeItems,mealPlans:homeMeals})
+  const recipes=[...base.recipes,...restaurants],recipeItems=[...base.recipeItems,...items]
+  requireUnique(recipes,x=>x.id,'recipes');requireUnique(recipeItems,x=>x.id,'recipeItems');requireUnique(restaurants,x=>JSON.stringify([x.venueId,menuIdentity(x)]),'menu identity')
+  const byId=new Map(restaurants.map(x=>[x.id,x]))
+  for(const recipe of restaurants){if(!venues.some(v=>v.id===recipe.venueId&&v.kind!=='grocery'))throw new BackupError('Заведение не найдено.');const rows=items.filter(i=>i.recipeId===recipe.id).sort((a,b)=>a.order-b.order);if(rows.some((i,n)=>i.order!==n)||recipe.compositionReviewed&&!rows.length)throw new BackupError('Некорректный состав.')}
+  for(const i of items)if(!byId.has(i.recipeId)||i.ingredientId!==undefined&&!base.ingredients.some(x=>x.id===i.ingredientId&&x.baseUnit===i.ingredientBaseUnit))throw new BackupError('Некорректная строка меню.')
+  const menuImports=rowsField(ir,'menuImports').map(x=>checked(()=>validateMenuImportRecord(x as MenuImportRecord)))
+  requireUnique(menuImports,x=>x.id,'menuImports');requireUnique(menuImports,x=>JSON.stringify([x.venueId,x.requestKey]),'requestKey')
+  for(const i of menuImports)if(!venues.some(v=>v.id===i.venueId)||i.recipeIds.some(id=>byId.get(id)?.venueId!==i.venueId))throw new BackupError('Некорректный импорт.')
+  for(const x of restaurants)if(x.menuImportId&&!menuImports.some(i=>i.id===x.menuImportId&&i.venueId===x.venueId&&i.recipeIds.includes(x.id)))throw new BackupError('Некорректный источник блюда.')
+  const mealPlans=[...base.mealPlans,...restaurantMeals.map(x=>restaurantMeal(x,byId,base))]
+  requireUnique(mealPlans,x=>x.id,'mealPlans')
+  return {...base,recipes,recipeItems,mealPlans,venues,menuImports}
+ }
 }
-
-export const restorePlanningBackup = (db: Dexie, text: string) =>
-  restoreDatabaseBackup(db, ALL_BACKUP_TABLES, planningBackupCodec, text, value => inspectPlanningBackup(value).data)
+export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt)
+export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:MapBackupData}
+export function inspectPlanningBackup(text:string):PlanningBackupPreview{
+ const {schemaVersion,exportedAt,tables}=readBackupEnvelope(text)
+ let data:MapBackupData
+ if(schemaVersion===1||schemaVersion===2){
+  const base:RecipeBackupData=schemaVersion===1?{...catalogueBackupCodec.decode(tables),recipes:[],recipeItems:[]}:recipeBackupCodec.decode(tables)
+  data={...base,mealPlans:[],cookedBatches:[],stockLots:[],stockOperations:[],settings:[],venues:[],menuImports:[]}
+ }else if(schemaVersion===3)data={...legacyPlanningBackupCodec.decode(tables),venues:[],menuImports:[]}
+ else if(schemaVersion===5)data=planningBackupCodec.decode(tables)
+ else throw new BackupError('Версия резервной копии не поддерживается.')
+ return {sourceVersion:schemaVersion,exportedAt,data}
+}
+export const restorePlanningBackup=(db:Dexie,text:string)=>restoreDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,text,value=>inspectPlanningBackup(value).data)

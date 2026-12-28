@@ -124,3 +124,12 @@ export function calculateRestaurantNutrition(input:NutritionInput):RestaurantNut
  return {calculated,printed,perServing,sources,warnings}
 }
 export const menuIdentity=(d:Pick<RestaurantRecipeDraft,'title'|'menuCategory'|'portion'|'variant'>)=>JSON.stringify([normalizeMenuText(d.title),normalizeMenuText(d.menuCategory??''),d.portion?.unit??null,d.portion?.milli??null,normalizeMenuText(d.variant??'')])
+
+export interface MenuImportRecord{id:string;venueId:string;requestKey:string;method:'text'|'ocr'|'chatgpt'|'manual';sourceHash:string;intentHash:string;schemaVersion:1;importedAt:string;recipeIds:string[];warnings:string[];rawText?:string}
+export function validateMenuImportRecord(r:MenuImportRecord):MenuImportRecord{
+ exact(r,['id','venueId','requestKey','method','sourceHash','intentHash','schemaVersion','importedAt','recipeIds','warnings','rawText'],'Импорт')
+ for(const key of ['id','venueId','requestKey'] as const)text(r[key],key,200)
+ timestamp(r.importedAt)
+ if(!['text','ocr','chatgpt','manual'].includes(r.method)||r.schemaVersion!==1||typeof r.sourceHash!=='string'||typeof r.intentHash!=='string'||!(/^[a-f0-9]{64}$/).test(r.sourceHash)||!(/^[a-f0-9]{64}$/).test(r.intentHash)||!Array.isArray(r.recipeIds)||!r.recipeIds.length||r.recipeIds.length>300||new Set(r.recipeIds).size!==r.recipeIds.length||!Array.isArray(r.warnings)||r.warnings.length>300)throw new Error('Некорректный импорт.')
+ r.recipeIds.forEach(id=>text(id,'Рецепт',200));r.warnings.forEach(w=>text(w,'Предупреждение'));if(r.rawText!==undefined)text(r.rawText,'Текст',100000);return structuredClone(r)
+}

@@ -3,7 +3,8 @@ import { PLANNING_SCHEMA, type MealPlanRecord, type CookedBatchRecord, type Plan
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct, validatePhotoProvenance } from '../../domain/catalogue/validation'
 import { initializeExpandedCatalogueSeed } from './seed-v2'
-import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
+import type { AnyRecipeRecord, AnyRecipeItemRecord } from '../recipes/types'
+import type {VenueRecord,MenuImportRecord} from '../../domain/venues'
 
 interface CatalogueMeta { key: string; value: string }
 
@@ -13,12 +14,14 @@ export class MoreFoodDatabase extends Dexie {
   declare products: Table<Product, string>
   declare photos: Table<Photo, string>
   declare catalogueMeta: Table<CatalogueMeta, string>
-  declare recipes: Table<RecipeRecord, string>
-  declare recipeItems: Table<RecipeItemRecord, string>
+  declare recipes: Table<AnyRecipeRecord, string>
+  declare recipeItems: Table<AnyRecipeItemRecord, string>
   declare mealPlans: Table<MealPlanRecord, string>
   declare cookedBatches: Table<CookedBatchRecord, string>
   declare stockLots: Table<StockLotRecord, string>
   declare stockOperations: Table<StockOperationRecord, string>
+  declare venues: Table<VenueRecord,string>
+  declare menuImports: Table<MenuImportRecord,string>
   declare settings: Table<PlanningSettingsRecord, string>
 
   constructor(name = 'more-food') {
@@ -34,6 +37,9 @@ export class MoreFoodDatabase extends Dexie {
       recipeItems: 'id,recipeId,ingredientId,productId',
     })
     this.version(3).stores(PLANNING_SCHEMA)
+    // Reserved version 4 for receipt feature integration; no legacy rows rewritten.
+    this.version(5).stores({venues:'id,kind,nameNormalized,&[source+sourceId]',menuImports:'id,venueId,&[venueId+requestKey],sourceHash',recipes:'id,title,sourceKind,venueId'})
+
   }
 }
 
@@ -122,7 +128,7 @@ export class CatalogueRepository {
 
   async deleteIngredient(id: string): Promise<void> {
     await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches], async () => {
-      if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.ingredientId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
+      if (await this.db.mealPlans.filter(m=>(m.snapshot.items.some(i=>i.ingredientId===id)||Boolean(m.snapshot.restaurant?.components.some(i=>i.ingredientId===id)))).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
         throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.')
       }
       if (await this.db.recipeItems.where('ingredientId').equals(id).count()) {

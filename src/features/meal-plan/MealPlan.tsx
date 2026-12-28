@@ -8,7 +8,7 @@ import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { directReservations, isLocalDate } from '../../domain/forecast'
+import { directReservations, isLocalDate,isVoidedRestaurantMeal } from '../../domain/forecast'
 import { calculateConsumption, type NutritionTotals } from '../../domain/nutrition'
 import { planning } from '../../infrastructure/planning/repository'
 import { catalogue } from '../../infrastructure/catalogue/repository'
@@ -28,10 +28,10 @@ function mealFieldError(form:HTMLFormElement,message:string,name:string){
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   return false
 }
-const labelStatus=(m:MealPlanRecord,today:string)=>m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':'Съедено'):m.date<today?'Просрочено':'Запланировано'
+const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedRestaurantMeal(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':'Съедено'):m.date<today?'Просрочено':'Запланировано'
 function MealStatus({meal,today}:{meal:MealPlanRecord;today:string}){
   const overdue=meal.status==='planned'&&meal.date<today
-  return <Badge tone={meal.status==='cooked'?'success':overdue?'info':'neutral'} icon={meal.status==='cooked'?'check':overdue?'error':meal.status==='skipped'?'close':'meal-plan'}>{labelStatus(meal,today)}</Badge>
+  return <Badge tone={isVoidedRestaurantMeal(meal)?'neutral':meal.status==='cooked'?'success':overdue?'info':'neutral'} icon={meal.status==='cooked'?'check':overdue?'error':meal.status==='skipped'?'close':'meal-plan'}>{labelStatus(meal,today)}</Badge>
 }
 function RecipeCategoryBadge({category}:{category?:RecipeCategory}){
   return category?<div className={styles.categoryRow}><Badge icon={recipeCategoryIcons[category]}>{recipeCategoryLabels[category]}</Badge></div>:null
@@ -60,7 +60,7 @@ export function MealPlan(){
   const calendar=calendarSpan(selected,period)
   const visible=meals.filter(m=>m.date>=calendar.start&&m.date<=calendar.end)
   const planned=visible.filter(m=>m.status==='planned')
-  const actual=meals.filter(m=>m.status==='cooked'&&(m.actualDate??m.date)>=calendar.start&&(m.actualDate??m.date)<=calendar.end)
+  const actual=meals.filter(m=>m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&(m.actualDate??m.date)>=calendar.start&&(m.actualDate??m.date)<=calendar.end)
   const overdue=meals.filter(m=>m.status==='planned'&&m.date<today)
   const forDate=(day:string)=>meals.filter(m=>m.date===day||m.status==='cooked'&&(m.actualDate??m.date)===day)
   const entries=forDate(selected),dayActual=actual.filter(m=>(m.actualDate??m.date)===selected)

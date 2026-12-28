@@ -1,3 +1,4 @@
+import {isHomeRecipe,isHomeRecipeItem} from '../recipes/types'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
@@ -89,6 +90,7 @@ async function mixedPlan() {
   }, { ingredientId:ingredient.id, baseUnit:'ml' })
   if (!generic.ok) throw new Error(generic.error.message)
   const pinned = (await db.recipeItems.get('ri1'))!
+  if(pinned.sourceKind==='restaurant')throw new Error('Expected home fixture')
   const { recipeId: _recipeId, order: _order, ...pinnedItem } = pinned
   void _recipeId; void _order
   const recipe: ResolvedRecipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
@@ -124,7 +126,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(3)
+    expect(preview.sourceVersion).toBe(5)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -244,7 +246,7 @@ describe('full local-first backup', () => {
   it('exports every v3 table from the actual planning writer and restores identical bytes', async () => {
     const { backup } = await example()
     const parsed = deserializeBackup(planningBackupCodec, backup)
-    expect(parsed.recipeItems[0]?.normalizedQty.milli).toBe(400_000)
+    expect(parsed.recipeItems[0]?.normalizedQty?.milli).toBe(400_000)
     expect(parsed.products[0]?.packageQty).toBe(900_000)
     expect(parsed.stockLots[0]?.remainingQty).toBe(450_000)
     expect(parsed.cookedBatches[0]?.remainingServings).toBe(0)
@@ -260,7 +262,7 @@ describe('full local-first backup', () => {
     const parsed = deserializeBackup(planningBackupCodec, backup)
     const v2 = {
       ingredients: parsed.ingredients, products: parsed.products, photos: parsed.photos,
-      catalogueMeta: parsed.catalogueMeta, recipes: parsed.recipes, recipeItems: parsed.recipeItems,
+      catalogueMeta: parsed.catalogueMeta, recipes: parsed.recipes.filter(isHomeRecipe), recipeItems: parsed.recipeItems.filter(isHomeRecipeItem),
     }
     const text = await serializeBackup(recipeBackupCodec, v2, now)
     expect(deserializeBackup(recipeBackupCodec, text)).toEqual(v2)
@@ -272,7 +274,7 @@ describe('full local-first backup', () => {
     const v1 = {
       ingredients: old.ingredients, products: old.products, photos: old.photos, catalogueMeta: old.catalogueMeta,
     }
-    const v2 = { ...v1, recipes: old.recipes, recipeItems: old.recipeItems }
+    const v2 = { ...v1, recipes: old.recipes.filter(isHomeRecipe), recipeItems: old.recipeItems.filter(isHomeRecipeItem) }
     const first = await serializeBackup(catalogueBackupCodec, v1, now)
     const second = await serializeBackup(recipeBackupCodec, v2, now)
     expect(inspectPlanningBackup(first).sourceVersion).toBe(1)
@@ -289,7 +291,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate v3 data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 4 })
+    const future = corrupt(backup, x => { x.schemaVersion = 6 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -415,7 +417,7 @@ describe('optional recipe category backup',()=>{
     await restorePlanningBackup(target,backup)
     expect(await exportPlanningBackup(target,now)).toBe(backup)
     const {recipes,recipeItems,ingredients,products,photos,catalogueMeta}=preview.data
-    const v2={recipes,recipeItems,ingredients,products,photos,catalogueMeta}
+    const v2={recipes:recipes.filter(isHomeRecipe),recipeItems:recipeItems.filter(isHomeRecipeItem),ingredients,products,photos,catalogueMeta}
     const v2text=await serializeBackup(recipeBackupCodec,v2,now)
     expect(inspectPlanningBackup(v2text).data.recipes[0]?.category).toBe('dinner')
     for(const mutate of [
@@ -455,7 +457,7 @@ describe('product field provenance across backup versions',()=>{
     expect(await target.products.get(imported.id)).toEqual(imported)
     expect(await exportPlanningBackup(target,now)).toBe(backup)
     const {ingredients,photos,catalogueMeta,recipes,recipeItems}=inspectPlanningBackup(backup).data
-    const v1={ingredients,products:[imported],photos,catalogueMeta},v2={...v1,recipes,recipeItems}
+    const v1={ingredients,products:[imported],photos,catalogueMeta},v2={...v1,recipes:recipes.filter(isHomeRecipe),recipeItems:recipeItems.filter(isHomeRecipeItem)}
     for(const prior of [await serializeBackup(catalogueBackupCodec,v1,now),await serializeBackup(recipeBackupCodec,v2,now)]){
       await restorePlanningBackup(target,prior)
       expect(await target.products.get(imported.id)).toEqual(imported)
