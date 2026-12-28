@@ -1,0 +1,62 @@
+import {expect,test,type Page} from '@playwright/test'
+import {chooseIngredient} from './search-select-helper'
+
+async function readRecords(page:Page){
+  return page.evaluate(()=>new Promise<{recipes:unknown[];rows:Record<string,unknown>[];ingredient:Record<string,unknown>;products:number;stock:number}>((resolve,reject)=>{
+    const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction(['recipes','recipeItems','ingredients','products','stockOperations'],'readonly')
+      const recipes=tx.objectStore('recipes').getAll(),rows=tx.objectStore('recipeItems').getAll(),ingredient=tx.objectStore('ingredients').get('seed:onion'),products=tx.objectStore('products').count(),stock=tx.objectStore('stockOperations').count()
+      tx.oncomplete=()=>{db.close();resolve({recipes:recipes.result,rows:rows.result,ingredient:ingredient.result,products:products.result,stock:stock.result})};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+}
+test('piece mass remedy uses explicit total and estimated grams per piece without catalogue mutation or premature save',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:800})
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+  await page.getByRole('button',{name:'Импорт из текста'}).click()
+  const review=page.getByRole('dialog',{name:'Импорт рецепта из текста',exact:true})
+  await review.getByLabel('Текст рецепта').fill('Луковый гарнир (2 порции)\nЛук — 1 шт.\nЛук — 2 шт.')
+  await review.getByRole('button',{name:'Распознать текст'}).click()
+  await chooseIngredient(review,'Ингредиент строки 1','Лук репчатый')
+  await chooseIngredient(review,'Ингредиент строки 2','Лук репчатый')
+  const before=await readRecords(page)
+  expect(before.recipes).toEqual([]);expect(before.ingredient.pieceWeightG).toBeUndefined()
+  const first=review.getByRole('region',{name:'Уточнение массы строки 1'})
+  const second=review.getByRole('region',{name:'Уточнение массы строки 2'})
+  await expect(first).toBeVisible();await expect(second).toBeVisible()
+  if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});expect(await first.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
+  await review.getByRole('button',{name:'Перенести в форму рецепта'}).click()
+  await expect(review.getByLabel('Единица строки 1')).toHaveAttribute('aria-invalid','true')
+  expect(await readRecords(page)).toEqual(before)
+  await first.getByLabel('Масса всей строки 1, г').fill('0')
+  await first.getByRole('button',{name:'Применить граммы строки 1'}).click()
+  await expect(first.getByLabel('Масса всей строки 1, г')).toHaveAttribute('aria-invalid','true')
+  expect(await readRecords(page)).toEqual(before)
+  await first.getByLabel('Масса всей строки 1, г').fill('85')
+  await first.getByRole('button',{name:'Применить граммы строки 1'}).click()
+  await expect(review.getByLabel('Количество строки 1')).toHaveValue('85')
+  await expect(review.getByLabel('Единица строки 1')).toHaveValue('g')
+  await expect(review.getByLabel('Единица строки 1')).not.toHaveAttribute('aria-invalid','true')
+  await second.getByLabel('Способ уточнения массы строки 2').selectOption('estimated')
+  await second.getByLabel('Вес одной штуки строки 2, г').fill('70,5')
+  await second.getByRole('button',{name:'Применить граммы строки 2'}).click()
+  await expect(review.getByLabel('Количество строки 2')).toHaveValue('141')
+  await expect(review.getByLabel('Единица строки 2')).toHaveValue('g')
+  await expect(review.getByText(/2 шт\. × 70,5 г\/шт\. = 141 г/)).toBeVisible()
+  expect(await readRecords(page)).toEqual(before)
+  if(isMobile)expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await review.getByRole('button',{name:'Перенести в форму рецепта'}).click()
+  const form=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+  await expect(form.getByText('Нормализовано: 85 г',{exact:true})).toBeVisible()
+  await expect(form.getByText('Нормализовано: 141 г',{exact:true})).toBeVisible()
+  await expect(form.getByLabel('Приготовление (необязательно)')).toHaveValue(/Уточнение массы при импорте:[\s\S]*Лук — 1 шт\.[\s\S]*85 г[\s\S]*Лук — 2 шт\.[\s\S]*141 г/)
+  expect(await readRecords(page)).toEqual(before)
+  await form.getByRole('button',{name:'Сохранить рецепт'}).click()
+  await expect(page.getByRole('heading',{name:'Луковый гарнир'})).toBeVisible()
+  const after=await readRecords(page)
+  expect(after.recipes).toHaveLength(1)
+  expect(after.rows.map(row=>row.normalizedQty).sort((a,b)=>(a as {milli:number}).milli-(b as {milli:number}).milli)).toEqual([{milli:85000,unit:'g'},{milli:141000,unit:'g'}])
+  expect(after.rows.map(row=>row.rawText).sort()).toEqual(['Лук — 1 шт.','Лук — 2 шт.'])
+  expect(after.ingredient).toEqual(before.ingredient);expect(after.products).toBe(before.products);expect(after.stock).toBe(before.stock)
+})
