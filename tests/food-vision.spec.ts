@@ -330,12 +330,10 @@ test.describe('without service worker',()=>{
   expect(attempts).toBe(2)
   await expect.poll(async()=>(await runStats(page)).runs.map(r=>r.mode)).toContain('dishes')
   expect((await runStats(page)).runs.map(r=>r.mode)).not.toContain('products')
-  const trigger=scanner.getByTestId('food-candidates-trigger')
-  // A manual photo may open the proposal panel directly; otherwise click
-  // its visible, accessible trigger.
+  // Explicit manual photo opens the popup itself when inference completes.
+  // Wait for that state; the live-camera trigger is not part of this path.
   const popup=scanner.getByRole('region',{name:'Варианты распознавания еды'})
-  if(!await popup.isVisible())await trigger.click()
-  await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toBeVisible()
+  await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toBeVisible({timeout:90000})
   await expect(popup.getByRole('button',{name:'Яблоко',exact:true})).toHaveCount(0)
   await popup.getByRole('button',{name:'Закрыть варианты'}).click()
   await expect(scanner.getByRole('button',{name:'Загрузить фото кода'})).toBeVisible()
