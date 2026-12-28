@@ -12,13 +12,14 @@ import {RequiredText} from '../../ui/RequiredText'
 import {useAction,fmt,quantityText} from '../planning/common'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
-import type {MapPosition,MapMarker} from './MapCanvas'
+import type {MapMarker} from './MapCanvas'
+import {DEFAULT_MAP_VIEW,clearMapPreference,readMapPreference,writeMapPreference,type MapPosition} from '../../infrastructure/geo/map-preference'
 import styles from './Map.module.css'
 import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
 const MapCanvas=lazy(()=>import('./MapCanvas'))
 const kinds:Record<VenueKind,string>={grocery:'Магазин',cafe:'Кафе',restaurant:'Ресторан',fastFood:'Быстрая еда',other:'Готовая еда'}
-const initial:MapPosition={point:{lat:0,lng:0},zoom:2}
+const defaultView=(v:MapPosition)=>Math.abs(v.point.lat)<1e-7&&Math.abs(v.point.lng)<1e-7&&v.zoom===2
 const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?Number(s.replace(',','.')):NaN
 const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
 type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
@@ -43,9 +44,11 @@ function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:b
 }
 export default function MapScreen({active,onShopping}:{active:boolean;onShopping:()=>void}){
  const saved=useLiveQuery(()=>venues.list(true),[],[]),dishes=useLiveQuery(()=>restaurantRecipes.list(undefined,true),[],[])
- const [view,setView]=useState(initial),[bounds,setBounds]=useState<GeoBounds>(),[request,setRequest]=useState<MapPosition>(),[tiles,setTiles]=useState(true),[tileError,setTileError]=useState(false),[tileAttempt,setTileAttempt]=useState(0)
+ const [stored]=useState(readMapPreference)
+ const preference=useRef(stored)
+ const [view,setView]=useState(stored?.view??DEFAULT_MAP_VIEW),[bounds,setBounds]=useState<GeoBounds>(),[request,setRequest]=useState<MapPosition>(),[tiles,setTiles]=useState(stored?.tiles??true),[tileError,setTileError]=useState(false),[tileAttempt,setTileAttempt]=useState(0)
  const [cities,setCities]=useState<MapCity[]>([]),[cityActive,setCityActive]=useState(false),[cityQuery,setCityQuery]=useState(''),[cityError,setCityError]=useState(''),[cityRetry,setCityRetry]=useState(0)
- const [point,setPoint]=useState<GeoPoint>(),[lat,setLat]=useState(''),[lng,setLng]=useState(''),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
+ const [point,setPoint]=useState<GeoPoint|undefined>(stored?.point),[city,setCity]=useState(stored?.city),[lat,setLat]=useState(stored?.point?.lat.toFixed(6)??''),[lng,setLng]=useState(stored?.point?.lng.toFixed(6)??''),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
  const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
  const ask=useQuestion()
@@ -83,9 +86,34 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   if(locating)cancel()
   setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}
  }
- function setArea(p:GeoPoint){if(validPoint(p)){setPoint(p);setLat(p.lat.toFixed(6));setLng(p.lng.toFixed(6))}}
- function selectArea(p:GeoPoint,zoom:number){
-  cancel();clearResults();setArea(p);setRequest({point:p,zoom});setTileError(false);setError('')
+ function persistView(v:MapPosition){
+  // Ignore the unselected default; a view change is not the device's location.
+  if(!preference.current&&defaultView(v))return
+  preference.current={...preference.current,version:1,view:v}
+  writeMapPreference(preference.current)
+ }
+ function setArea(p:GeoPoint,cityName?:string,newView?:MapPosition){if(validPoint(p)){
+  const chosen={lat:p.lat,lng:p.lng}
+  setPoint(chosen);setCity(cityName);setLat(chosen.lat.toFixed(6));setLng(chosen.lng.toFixed(6))
+  preference.current={version:1,tiles,view:newView??view,point:chosen,...(cityName?{city:cityName}:{})}
+  writeMapPreference(preference.current)
+ }}
+ function selectArea(p:GeoPoint,zoom:number,cityName?:string){
+  cancel();clearResults();const position={point:{lat:p.lat,lng:p.lng},zoom};setArea(p,cityName,position);setRequest(position);setTileError(false);setError('')
+ }
+ function changeTiles(){
+  const next=!tiles;setTiles(next);setTileError(false)
+  preference.current={...preference.current,version:1,view:preference.current?.view??view,tiles:next}
+  writeMapPreference(preference.current)
+ }
+ async function resetLocation(){
+  if(!await ask({title:'Сбросить местоположение?',message:'Выбранная точка и область карты будут забыты. Сохранённые заведения останутся.',confirmLabel:'Сбросить'}))return
+  const result=clearMapPreference(tiles)
+  if(result==='failed'){notify('Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.','error');return}
+  cancel();clearResults();setSelected('');setPoint(undefined);setCity(undefined);setLat('');setLng('');setCityQuery('')
+  preference.current={version:1,view:DEFAULT_MAP_VIEW,tiles}
+  if(result==='removed')notify('Местоположение удалено. Настройка подложки может не сохраниться.','info')
+  setRequest(DEFAULT_MAP_VIEW);setError('')
  }
  function locate(){
   if(!navigator.geolocation){setError('Геолокация недоступна.');return}
@@ -114,15 +142,17 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
    <ExpansionItem heading={<>Подходит под мой запрос</>}><div className={styles.coords}><FloatingLabel caption={<>Ккал до</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Белок от, г</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</ExpansionItem>
   </Card>
-  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>При открытии карты OSM получает область карты и IP. Местоположение не сохраняется; поиск заведений запускается кнопкой через Overpass (Private.coffee / резервный FOSSGIS).</p>
-   <div className={styles.actions}><Button variant="tonal" icon="location" disabled={locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={locating} onClick={()=>{setTiles(!tiles);setTileError(false)}} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
+  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>При открытии карты OSM получает область карты и IP. Последняя выбранная область сохраняется на устройстве; поиск заведений запускается кнопкой через Overpass (Private.coffee / резервный FOSSGIS).</p>
+   <div className={styles.actions}><Button variant="tonal" icon="location" disabled={locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={locating} onClick={changeTiles} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
    <FloatingLabel caption={<>Найти город</>}><input data-testid="tour-map-city" type="search" placeholder="Например, Екатеринбург" value={cityQuery} onFocus={()=>setCityActive(true)} onChange={e=>{setCityQuery(e.target.value);setCityActive(true)}}/></FloatingLabel>
    {cityActive&&!cities.length&&!cityError&&<small role="status">Загрузка списка городов…</small>}
    {cityError&&<div className={styles.actions}><small>{cityError}</small><Button variant="text" onClick={()=>{setCityError('');setCityRetry(n=>n+1)}}>Повторить загрузку городов</Button></div>}
-   {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" key={city.id} onClick={()=>{selectArea(city,15);setCityQuery('')}}>{city.name} · {city.country}</Button>)}</div>}
+   {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" key={city.id} onClick={()=>{selectArea(city,15,city.name+' · '+city.country);setCityQuery('')}}>{city.name} · {city.country}</Button>)}</div>}
    {cityQuery.trim().length>=2&&cities.length>0&&!cityMatches.length&&<small>Город не найден. Можно указать координаты вручную.</small>}
+   {city&&<small aria-label="Выбранный город">{city}</small>}
+   {(point||!defaultView(view))&&<Button variant="text" onClick={()=>void resetLocation()}>Сбросить местоположение</Button>}
    {cityActive&&<small><a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames · CC BY 4.0</a></small>}
-   <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} onPoint={p=>{if(locating)cancel();setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{setView(v);setBounds(b);if(controller.current&&requestCenter.current&&distanceKm(requestCenter.current,v.point)>.75)controller.current.abort()}}/>}</Suspense>
+   <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} onPoint={p=>{if(locating)cancel();setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&distanceKm(requestCenter.current,v.point)>.75)controller.current.abort()}}/>}</Suspense>
    {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
    <small className={styles.muted}>🛒 Магазин · ☕ Кафе · 🍴 Ресторан · {thresholdActive&&validThresholds?'Число — подходящие блюда; ? — неизвестно':'● С меню'}</small>
    {tileError&&<div className={styles.actions}><small role="status">Часть подложки недоступна.</small><Button variant="text" icon="repeat" onClick={()=>{setTileError(false);setTileAttempt(n=>n+1)}}>Повторить подложку</Button></div>}

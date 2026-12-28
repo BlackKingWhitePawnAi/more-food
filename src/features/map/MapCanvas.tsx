@@ -11,7 +11,8 @@ import type {GeoBounds,GeoPoint} from '../../infrastructure/geo/overpass'
 import styles from './Map.module.css'
 export interface MarkerCount{match:number;unknown:number;all:number}
 export interface MapMarker extends GeoPoint{id:string;name:string;kind:VenueKind;hasMenu:boolean;selected:boolean;count?:MarkerCount}
-export interface MapPosition{point:GeoPoint;zoom:number}
+import type {MapPosition} from '../../infrastructure/geo/map-preference'
+export type {MapPosition} from '../../infrastructure/geo/map-preference'
 interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:(view:MapPosition,bounds?:GeoBounds)=>void}
 function measure(instance:Map){
  const olView=instance.getView(),center=olView.getCenter(),zoom=olView.getZoom(),size=instance.getSize()
