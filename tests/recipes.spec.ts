@@ -111,3 +111,31 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'КБЖУ всего блюда' })).toContainText('Неизвестно')
 })
+
+test('saved recipe sort keeps unknown calories last in either direction',async({page,isMobile})=>{
+ await page.goto('./')
+ const nav=page.getByRole('navigation',{name:'Основная навигация'})
+ await nav.getByRole('button',{name:'Продукты',exact:true}).click()
+ await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+ await page.getByLabel('Название',{exact:true}).fill('Неизвестный сортировочный ингредиент')
+ await page.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(page.getByText('Неизвестный сортировочный ингредиент',{exact:true})).toBeVisible()
+ await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
+ for(const [name,ingredient,amount] of [['Я Маленький','Гречневая крупа сухая','50'],['Б Большой','Гречневая крупа сухая','150'],['А Неизвестный','Неизвестный сортировочный ингредиент','10']]){
+  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await page.getByLabel('Название рецепта').fill(name!)
+  await chooseIngredient(page,'Ингредиент 1',ingredient!)
+  await page.getByLabel('Количество 1').fill(amount!)
+  await page.getByRole('button',{name:'Сохранить рецепт'}).click()
+  await expect(page.getByRole('heading',{name:name!,exact:true})).toBeVisible()
+ }
+ const sorting=page.getByLabel('Сортировка моих рецептов',{exact:true})
+ const titles=()=>page.getByRole('heading',{name:/^(Я Маленький|Б Большой|А Неизвестный)$/}).allTextContents()
+ await sorting.selectOption('kcal:asc')
+ await expect.poll(titles).toEqual(['Я Маленький','Б Большой','А Неизвестный'])
+ await sorting.selectOption('kcal:desc')
+ await expect.poll(titles).toEqual(['Б Большой','Я Маленький','А Неизвестный'])
+ await sorting.selectOption('title:asc')
+ await expect.poll(titles).toEqual(['А Неизвестный','Б Большой','Я Маленький'])
+ if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)}
+})

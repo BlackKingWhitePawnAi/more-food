@@ -48,7 +48,7 @@
 .previewFrame{position:relative;display:grid;place-items:center;min-width:0;background:var(--inverse-surface);border-radius:var(--radius-card)}
 .previewFrame[hidden]{display:none}
 .video{display:block}
-.reticle{pointer-events:none;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(76%,240px);height:min(62%,130px);border:2px solid var(--inverse-on-surface);border-radius:var(--radius-card);box-shadow:0 0 0 1px rgb(0 0 0 / 60%)}
+.reticle{pointer-events:none;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(76%,240px);height:min(62%,130px);border:2px solid var(--camera-reticle);border-radius:var(--radius-card);box-shadow:0 0 0 1px rgb(0 0 0 / 60%)}
 .offPanel,.offDraft,.nutrition{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-width:0}
 .offPanel{background:var(--surface-container-low);color:var(--on-surface)}
 .offDraft{border-top:1px solid var(--outline);padding-top:var(--space-3)}

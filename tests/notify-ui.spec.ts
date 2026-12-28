@@ -1,4 +1,6 @@
 import { expect,test } from '@playwright/test'
+
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
 import { createServer, type ViteDevServer } from 'vite'
 import type { AddressInfo } from 'node:net'
 import { mkdtemp, rm } from 'node:fs/promises'

@@ -149,9 +149,11 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
 })
 
-for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as const)test(`actual sender shares loose ${unit} without package and cancellation never debits`,async({page,isMobile})=>{
+for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as const)test(`dark theme: actual sender shares loose ${unit} without package and cancellation never debits`,async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
   await page.goto('./')
+  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
   await go('Закупки');await expect(page.getByRole('heading',{name:'Фактические остатки'})).toBeVisible()
   await page.evaluate(({unit})=>new Promise<void>((resolve,reject)=>{
@@ -177,6 +179,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
     if(envelope.kind!=='product_stock')throw Error()
     expect(envelope.payload.lots[0]).toMatchObject({quantity:quantity*1000})
     expect(envelope.payload.lots[0]!.units).toBeUndefined()
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     expect(await stock(page)).toBe(30000)
   }
   await prepare();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
