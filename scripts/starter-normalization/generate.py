@@ -4,6 +4,9 @@ The original pinned recipe JSON remains necessary for titles, steps, provenance
 and exact original rows. Never uses source reference calories as calculated nutrition.
 """
 import collections
+import csv
+import io
+import zipfile
 import hashlib
 import json
 from decimal import Decimal, ROUND_HALF_UP
@@ -13,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unicodedata
+from audit import ARCHIVE_SHA,check,csv_table,catalogue_index
 
 ROOT = Path(__file__).resolve().parents[2]
 FDC = 'https://fdc.nal.usda.gov/'
@@ -32,12 +36,36 @@ def milli(amount):
 def sha(value):
     return hashlib.sha256(value.encode()).hexdigest()[:24]
 
+def food_references(archive):
+    z=zipfile.ZipFile(io.BytesIO(check(Path(archive),ARCHIVE_SHA)))
+    foods={r['fdc_id']:r for r in csv_table(z,'food')}
+    mappings={}
+    for row in csv.reader((line for line in Path(__file__).with_name('foods.tsv').read_text().splitlines() if line.strip() and not line.startswith('#')),delimiter='|'):
+        sid,name,fdc,assumption=row
+        if (sid,name) in mappings or foods[fdc]['data_type']!='sr_legacy_food': raise ValueError('Invalid reviewed food mapping')
+        mappings[(sid,name)]=fdc
+    nutrients={}
+    fields={'1008':'kcal','1003':'proteinG','1004':'fatG','1005':'carbsG'}
+    for row in csv_table(z,'food_nutrient'):
+        field=fields.get(row['nutrient_id'])
+        if field and row['amount']:
+            value=float(row['amount'])
+            items=nutrients.setdefault(row['fdc_id'],{})
+            if field in items and items[field]!=value: raise ValueError('Conflicting USDA nutrient')
+            items[field]=value
+    return mappings,nutrients
+
 def generate(archive):
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/'audit.json'
         subprocess.run([sys.executable,str(Path(__file__).with_name('audit.py')),str(archive),str(path)],check=True,stdout=subprocess.DEVNULL)
         audit=json.loads(path.read_text())
     source=json.loads(SOURCE.read_text())
+    food_map,nutrients=food_references(archive)
+    catalogue={r['id']:r for group in catalogue_index().values() for r in group}
+    by_fdc=collections.defaultdict(list)
+    for r in catalogue.values():
+        if r['fdcId']: by_fdc[r['fdcId']].append(r)
     by_recipe=collections.defaultdict(list)
     for item in audit['rowsData']:
         by_recipe[item['slug']].append(item)
@@ -82,6 +110,26 @@ def generate(archive):
                 # Do not conflate a counted slice/sprig with an entire item.
                 if unit!='pcs' or source_unit=='piece':
                     preferred=candidate[0]['id']
+            # Independently reviewed food references, unique exact existing
+            # seed IDs or actual weight evidence give reference nutrition.
+            # The ingredient remains an estimate, not a product label.
+            reviewed=food_map.get((row['id'],row['name']['en']))
+            if row['id']=='flour' and row['name']['en']=='Flour' and 'gluten-free' in recipe['diets']:
+                reviewed=None
+            fdc=reviewed or (candidate[0]['fdcId'] if len(candidate)==1 else None) or (evidence['fdcId'] if evidence else None)
+            if fdc and evidence and fdc!=evidence['fdcId']:
+                fdc=None
+            # A proxy reference does not identify the real variety (oil,
+            # generic flour/meat/dairy). Keep its own ingredient definition.
+            proxy=row['name']['en'] in {'Vegetable oil','Neutral oil','Oil for frying','Flour','Minced beef','Minced pork','Warm milk','Peas','Yoghurt','Soured cream','Peanut butter'}
+            if fdc and not preferred and not proxy:
+                compatible=[r for r in by_fdc[fdc] if r['unit']==unit]
+                if len(compatible)==1: preferred=compatible[0]['id']
+            nutrition=None
+            if fdc and fdc in nutrients:
+                n=nutrients[fdc]
+                nutrition={'basis':'per100g',**{key:n.get(key) for key in ('kcal','proteinG','fatG','carbsG')}}
+            if fdc and not nutrition: fdc=None
             name=row['name']['ru'].strip()
             form=source_unit if unit=='pcs' and source_unit!='piece' else unit
             if unit=='pcs' and source_unit in ('slice','sprig','clove'):
@@ -91,7 +139,7 @@ def generate(archive):
             if unit=='ml':
                 name += ' (по объёму)'
             key='seed:starter-'+sha('|'.join([row['id'],canon(row['name']['en']),canon(row['name']['ru']),form]))
-            definition={'id':key,'name':name,'sourceName':row['name']['ru'].strip(),'unit':unit,'preferredId':preferred}
+            definition={'id':key,'name':name,'sourceName':row['name']['ru'].strip(),'unit':unit,'preferredId':preferred,'preferredName':catalogue[preferred]['name'] if preferred else None,'fdcId':fdc,'nutrition':nutrition}
             # Same source concept+unit never maps to different preferred IDs.
             # An ambiguity removes the preferred link rather than replacing it.
             old=defs.get(key)
@@ -100,7 +148,11 @@ def generate(archive):
                 if canon(old['name'])!=canon(name): raise ValueError('Definition name collision: '+key)
                 definition['name']=old['name']
             if old is not None and old['preferredId']!=preferred:
-                definition['preferredId']=None
+                definition['preferredId']=None;definition['preferredName']=None
+            if old is not None and old['fdcId']!=fdc:
+                # Do not let one differently-described row assign nutrients
+                # to every use of a shared source concept.
+                definition['fdcId']=None;definition['nutrition']=None
             defs[key]=definition
             result={'row':i,'kind':kind,'ingredientId':key,'milli':milli(amount)}
             if kind=='estimatedMass':

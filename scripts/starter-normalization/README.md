@@ -34,3 +34,12 @@ nutrition from UniTools reference values. The fallback volume/count names
 distinguish the measurement; only explicit save may materialize referenced
 ingredient definitions. The runtime parser validates all rows and SHA/size
 constants, and rejects unknown fields and metric mismatches.
+
+Reference nutrition: curated `foods.tsv`, unique exact catalogue references
+and portion evidence supply verified USDA FDC IDs. Representative variants
+are estimated, never product labels; conflicting source identities remain
+unknown. Only exact per100g nutrient values from the pinned archive are used.
+235 ingredient definitions / 2721 quantitative rows have reference nutrients;
+2205 quantitative rows do not. Missing unit factors may leave more computed
+nutrition incomplete. Runtime uses the actual user ingredient if compatible.
+The full archive and unverified candidate list are not shipped.

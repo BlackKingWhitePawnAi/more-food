@@ -1,14 +1,14 @@
-import type {BaseUnit} from '../catalogue/types'
+import type {BaseUnit,Nutrition} from '../catalogue/types'
 import {STARTER_DATA_SHA256,type StarterCatalog,type StarterRecipeTemplate} from '.'
 
 export const NORMALIZED_STARTER_FILE='data/starter-normalized-v1.json'
-export const NORMALIZED_STARTER_BYTES=828243
-export const NORMALIZED_STARTER_SHA256='8a7ea45df9f4ff9ee0906304b99099ed05176f37118a068a49bf1d54c5f6f1f2'
+export const NORMALIZED_STARTER_BYTES=922749
+export const NORMALIZED_STARTER_SHA256='c31e66b4efb26a239cbc19060fd03982e3a8934835844028dc04c8b3d0dfa5fe'
 export const NORMALIZED_WEIGHT_SHA256='b80817294b8850530aaedf2e515c02593b1824f763a0ff356e5c2081643e6fd0'
 export const NORMALIZED_VOLUME_SOURCE='https://www.nist.gov/pml/owm/metric-si/metric-kitchen/metric-kitchen-cooking-measurement-equivalencies'
 export type NormalizedStarterKind='metric'|'estimatedMass'|'estimatedVolume'|'count'
 export interface NormalizedStarterIngredient{
- id:string;name:string;sourceName:string;unit:BaseUnit;preferredId:string|null
+ id:string;name:string;sourceName:string;unit:BaseUnit;preferredId:string|null;preferredName:string|null;fdcId:string|null;nutrition:Nutrition|null
 }
 export interface NormalizedStarterWeight{
  fdcId:string;portionId:string;assumption:string
@@ -46,12 +46,21 @@ export function parseNormalizedStarterCatalog(value:unknown,source:StarterCatalo
  const ingredients=new Map<string,NormalizedStarterIngredient>()
  if(!Array.isArray(root.ingredients)||root.ingredients.length!==1434)throw invalid()
  for(const raw of root.ingredients){
-   const item=record(raw,['id','name','sourceName','unit','preferredId'])
+   const item=record(raw,['id','name','sourceName','unit','preferredId','preferredName','fdcId','nutrition'])
    const id=string(item.id),name=string(item.name),sourceName=string(item.sourceName),unit=item.unit
    if(!/^seed:starter-[a-f0-9]{24}$/.test(id)||ingredients.has(id)||unit!=='g'&&unit!=='ml'&&unit!=='pcs')throw invalid()
    const preferredId=item.preferredId===null?null:string(item.preferredId)
    if(preferredId!==null&&!/^seed:[a-z0-9-]+$/.test(preferredId))throw invalid()
-   ingredients.set(id,{id,name,sourceName,unit,preferredId})
+   const preferredName=item.preferredName===null?null:string(item.preferredName),fdcId=item.fdcId===null?null:string(item.fdcId)
+   if((preferredId===null)!==(preferredName===null)||fdcId!==null&&!/^\d+$/.test(fdcId)||(fdcId===null)!==(item.nutrition===null))throw invalid()
+   let nutrition:Nutrition|null=null
+   if(item.nutrition!==null){
+     const n=record(item.nutrition,['basis','kcal','proteinG','fatG','carbsG'])
+     const nutrient=(value:unknown):number|null=>{if(value===null)return null;if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>1000000)throw invalid();return value}
+     if(n.basis!=='per100g')throw invalid()
+     nutrition={basis:'per100g',kcal:nutrient(n.kcal),proteinG:nutrient(n.proteinG),fatG:nutrient(n.fatG),carbsG:nutrient(n.carbsG)}
+   }
+   ingredients.set(id,{id,name,sourceName,unit,preferredId,preferredName,fdcId,nutrition})
  }
  const recipes=new Map<string,NormalizedStarterRecipe>()
  const sourceBySlug=new Map(source.recipes.map(r=>[r.slug,r]))

@@ -12,6 +12,9 @@ describe('checked-in normalized starter catalogue',()=>{
    expect(createHash('sha256').update(file).digest('hex')).toBe(NORMALIZED_STARTER_SHA256)
    const data=parseNormalizedStarterCatalog(normalized(),source)
    expect(data.recipes.size).toBe(501)
+   expect([...data.ingredients.values()].filter(i=>i.nutrition!==null)).toHaveLength(235)
+   expect([...data.ingredients.values()].filter(i=>i.preferredId!==null)).toHaveLength(141)
+   expect([...data.recipes.values()].flatMap(r=>r.rows).filter(r=>r.kind!=='note'&&data.ingredients.get(r.ingredientId)?.nutrition!==null)).toHaveLength(2721)
    expect(data.coverage).toEqual({count:619,estimatedMass:1187,estimatedVolume:451,instructionOnly:478,metric:2669})
    for(const template of source.recipes){
      const recipe=data.recipes.get(template.slug)!
@@ -32,6 +35,7 @@ describe('checked-in normalized starter catalogue',()=>{
       (v:ReturnType<typeof normalized>)=>{v.sourceSha256='bad'},
       (v:ReturnType<typeof normalized>)=>{v.recipes[0].rows.pop()},
       (v:ReturnType<typeof normalized>)=>{v.ingredients[0].unit='tsp'},
+      (v:ReturnType<typeof normalized>)=>{const found=v.ingredients.find((i:{nutrition:unknown})=>i.nutrition!==null);found.nutrition.kcal=-1},
       (v:ReturnType<typeof normalized>)=>{v.recipes[0].rows[0].milli++},
       (v:ReturnType<typeof normalized>)=>{v.recipes[0].rows[0].ingredientId='seed:other'},
       (v:ReturnType<typeof normalized>)=>{v.recipes[0].rows[0]={row:0,kind:'note'}},

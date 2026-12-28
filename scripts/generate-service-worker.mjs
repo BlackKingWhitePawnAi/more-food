@@ -18,7 +18,7 @@ async function files(dir, prefix='') {
 }
 const paths=await files(dist)
 const starter='data/unitools-recipes-v2.json',starterLicense='data/unitools-cc-by-sa-4.0.txt',normalizedStarter='data/starter-normalized-v1.json'
-for(const [path,expected] of [[starter,'393d236a6e1fa70ac069203fe6b8aa4be25a916df2d452085fefe81b70df4b8d'],[starterLicense,'28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5'],[normalizedStarter,'8a7ea45df9f4ff9ee0906304b99099ed05176f37118a068a49bf1d54c5f6f1f2']]){
+for(const [path,expected] of [[starter,'393d236a6e1fa70ac069203fe6b8aa4be25a916df2d452085fefe81b70df4b8d'],[starterLicense,'28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5'],[normalizedStarter,'c31e66b4efb26a239cbc19060fd03982e3a8934835844028dc04c8b3d0dfa5fe']]){
   if(createHash('sha256').update(await readFile(join(dist,path))).digest('hex')!==expected)throw new Error('Starter source digest mismatch: '+path)
 }
 const lazy=paths.filter(p=>p.startsWith('food-vision/')||(p.startsWith('ocr/')&&!p.startsWith('ocr/licenses/'))||p.endsWith('.wasm')||p===starter||p===normalizedStarter)

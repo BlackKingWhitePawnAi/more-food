@@ -49,7 +49,7 @@ export class ReadyStarterRepository{
    const preferred=await this.db.ingredients.get(definition.preferredId)
    // A previously deleted or adapted initial seed must not be restored or
    // silently treated as a different ingredient/unit.
-   if(preferred&&preferred.baseUnit===definition.unit&&sameName(preferred,definition.sourceName))return preferred
+   if(preferred&&preferred.baseUnit===definition.unit&&sameName(preferred,definition.preferredName??definition.sourceName))return preferred
   }
   // Stable source-specific fallback; if the user has changed its identity
   // or someone occupies the ID, use a distinct record instead of overwriting.
@@ -61,7 +61,9 @@ export class ReadyStarterRepository{
       continue
     }
     const next=validateIngredient({id,name:definition.name,baseUnit:definition.unit,aliases:[definition.sourceName],
-      source:'seed',sourceId:definition.id,sourceUrl:'https://theunitools.com/en/data',license:'CC BY-SA 4.0'})
+      source:'seed',sourceId:definition.id,
+      sourceUrl:definition.fdcId?'https://fdc.nal.usda.gov/food-details/'+definition.fdcId+'/nutrients':'https://theunitools.com/en/data',
+      license:definition.fdcId?'CC BY-SA 4.0; USDA CC0 1.0':'CC BY-SA 4.0',...(definition.nutrition?{defaultNutrition:definition.nutrition}:{})})
     await this.db.ingredients.add(next)
     return next
   }

@@ -1,0 +1,62 @@
+# source_id|English name exactly|USDA FDC ID|assumption
+flour|Plain flour|169761|Plain all-purpose wheat flour reference.
+flour|Wheat flour|169761|Representative white wheat flour, not whole wheat or specialty flour.
+ginger|Ginger|169231|Raw ginger root reference; not powdered form.
+yeast|Dry yeast|175043|Active dry baker yeast reference.
+coconutmilk|Coconut milk|170173|Representative unsweetened canned cooking coconut milk; brand not known.
+ghee|Ghee|173412|Anhydrous butter oil representative.
+raisins|Raisins|168165|Representative dark seedless raisins.
+spring|Spring onions|170005|Raw spring/scallion onions.
+springonion|Spring onion|170005|Raw spring/scallion onion.
+eggyolk|Egg yolks|172184|Raw egg yolk reference.
+yolks|Egg yolks|172184|Raw egg yolk reference.
+icingsugar|Icing sugar|169656|Powdered sugar.
+rice|Cooked rice|169757|Representative cooked white long-grain rice, not a dry rice reference.
+walnuts|Walnuts|170187|English walnut reference.
+porkbelly|Pork belly|167812|Raw unprocessed pork belly.
+sesame|Sesame seeds|170150|Whole dried sesame seed reference.
+almonds|Almonds|170567|Plain almonds reference.
+cardamom|Ground cardamom|170919|Ground cardamom reference.
+capers|Capers|172238|Canned drained capers reference.
+pinenuts|Pine nuts|170591|Dried pine nut reference.
+celeriac|Celeriac|170400|Raw celery root.
+lard|Lard|171401|Rendered lard.
+bayleaf|Bay leaves|170917|Dried bay leaves reference; a whole leaf mass is not inferred.
+bayleaf|Bay leaf|170917|Dried bay leaf reference.
+bay|Bay leaves|170917|Dried bay leaf reference.
+soda|Bicarbonate of soda|175040|Baking soda.
+curry|Curry powder|170924|Representative dry curry powder, blend varies.
+oregano|Dried oregano|171328|Dried oregano leaves.
+allspice|Ground allspice|171315|Ground allspice.
+caraway|Caraway seeds|170918|Whole caraway seed.
+nutmeg|Nutmeg|171326|Representative ground nutmeg for spoon measures.
+garlicpowder|Garlic powder|171325|Garlic powder, not raw clove.
+ginger|Ground ginger|170926|Ground dried spice reference.
+fenugreek|Fenugreek seeds|171324|Whole fenugreek seed.
+marjoram|Marjoram|170928|Dried marjoram for spoon measures.
+water|Warm water|173647|Plain tap water; temperature does not add calories.
+icewater|Iced water|173647|Plain water; temperature does not add calories.
+water|Water|173647|Plain drinking water.
+cinnamon|Ground cinnamon|171320|Ground cinnamon, not stick.
+oil|Vegetable oil|172370|Representative refined vegetable oil nutrition, not an assertion of oil variety.
+oil|Neutral oil|172370|Representative refined neutral vegetable oil nutrition, not an assertion of oil variety.
+oil|Oil for frying|172370|Representative refined oil before frying; oil absorption unknown.
+flour|Flour|169761|Representative plain wheat flour for an unspecified flour; not use for gluten-free source recipes.
+cumin|Ground cumin|170923|Dry cumin seed composition as approximate ground seed nutrition, not a ground volume weight.
+cream|Soured cream|171257|Representative cultured sour cream, fat varies.
+thyme|Thyme|173470|Fresh thyme reference when measured as physical sprigs.
+beef|Minced beef|171796|Representative 85% lean/15% fat raw ground beef; actual fat varies.
+pork|Minced pork|167902|Representative raw ground pork; actual fat varies.
+stock|Beef stock|172883|Representative home-prepared beef stock, not a stock cube.
+stock|Chicken stock|172884|Representative home-prepared chicken stock, not a stock cube.
+breadcrumbs|Breadcrumbs|174928|Plain dry bread crumbs.
+lemonzest|Lemon zest|167749|Raw lemon peel reference; no zest yield inferred.
+lemongrass|Lemongrass|168573|Raw lemongrass stalk.
+peas|Peas|170419|Representative fresh green peas; no canned or dried substitute.
+bread|White bread|174924|Representative commercially prepared white bread.
+mint|Dried mint|172239|Representative dried spearmint, not fresh mint.
+peanutbutter|Peanut butter|172470|Representative smooth peanut butter without salt; brand and additions vary.
+yogurt|Yoghurt|171284|Representative plain whole-milk yogurt.
+plantain|Plantain|168215|Representative green raw cooking plantain; ripeness unspecified.
+tomatoes|Tinned tomatoes|170051|Canned tomatoes packed in juice, not tomato paste.
+milk|Warm milk|172217|Representative whole milk; temperature does not add calories.
