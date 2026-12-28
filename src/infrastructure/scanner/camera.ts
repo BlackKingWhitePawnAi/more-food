@@ -75,3 +75,21 @@ export async function requestOneX(track: MediaStreamTrack): Promise<void> {
     await track.applyConstraints({advanced:[constraint]})
   } catch { /* A browser may expose zoom but refuse the optional request. */ }
 }
+
+type ScannerTrackControls = MediaTrackCapabilities & {
+  torch?: boolean
+  focusMode?: string[]
+  zoom?: { min:number; max:number; step:number }
+}
+
+export function getScannerTrackControls(track: MediaStreamTrack): ScannerTrackControls {
+  try { return (track.getCapabilities?.() ?? {}) as ScannerTrackControls }
+  catch { return {} }
+}
+
+export function applyScannerTrackControls(
+  track: MediaStreamTrack, changes: { torch?:boolean; zoom?:number; focusMode?:string },
+): Promise<void> {
+  const constraint: MediaTrackConstraintSet & typeof changes = changes
+  return track.applyConstraints({ advanced:[constraint] })
+}

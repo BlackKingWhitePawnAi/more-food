@@ -11,6 +11,25 @@ const makeRecipe=(id='r',productId:string|undefined='p',qty=500):ResolvedRecipe=
 beforeEach(async()=>{db=new MoreFoodDatabase('planning-test-'+crypto.randomUUID());cat=new CatalogueRepository(db);repo=new PlanningRepository(db,()=>`${MON}T12:00:00Z`,()=>SUN);await cat.saveIngredient({id:'i',name:'Курица',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:120,proteinG:20,fatG:4,carbsG:1}});await cat.saveProduct({id:'p',ingredientId:'i',name:'Курица 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'});await cat.setPreferredProduct('i','p');await new RecipeRepository(db).save({id:'r',title:'Курица',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:500,inputUnit:'g'}]})})
 afterEach(async()=>{await db.delete()})
 describe('planning persistence and transactions',()=>{
+  it('records scanned consumption only once without buying or using stock',async()=>{
+    const input={id:'scan-eat',productId:'p',date:MON,quantity:q(125),unit:'g' as const}
+    const results=await Promise.all([repo.recordProductEating(input),repo.recordProductEating(input)])
+    expect(results[0]).toEqual(results[1])
+    expect(await repo.meals()).toMatchObject([{status:'cooked',actualDate:MON,fromOutsideStock:true,snapshot:{
+      items:[{productId:'p',normalizedQty:q(125),normalizedUnit:'g'}],perServing:{kcal:{known:150,estimated:true}},
+    }}])
+    expect(await repo.operations()).toEqual([])
+    expect(await repo.stock()).toEqual([])
+    expect(await repo.batches()).toEqual([])
+    await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
+  })
+  it('records an explicit base quantity for an incomplete historical package without assuming a package size',async()=>{
+    const product=(await cat.products())[0]!
+    await db.products.put({...product,packageQty:undefined})
+    const row=await repo.recordProductEating({id:'scan-incomplete',productId:product.id,date:MON,quantity:q(100),unit:'g'})
+    expect(row.snapshot.perServing.kcal).toMatchObject({known:120,estimated:true})
+    expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+  })
   it('schedules independent repeats, freezes recipe amounts, survives reload',async()=>{
     const recipe=makeRecipe(),rows=await repo.scheduleCooking({id:'series',recipe,date:MON,cookServings:2,eatServings:2,repeat:{end:SUN,days:[1,2,5,6]}});expect(rows.map(r=>r.date)).toEqual([MON,TUE,FRI,SAT]);expect((await repo.forecast(MON)).purchases.map(p=>p.packCount)).toEqual([1,1,1,1]);
     recipe.items[0]!.normalizedQty.milli=q(1000);expect((await repo.meals())[0]?.snapshot.items[0]?.normalizedQty).toBe(q(500));

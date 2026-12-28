@@ -150,7 +150,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await dialog.getByRole('button',{name:'Извлечь поля из текста'}).click()
   await front.getByRole('button',{name:'Повернуть 90°'}).click()
   await expect(front.getByRole('img')).toHaveAttribute('style','transform: rotate(90deg);')
-  await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue('')
+  await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue(/Наименование: Тест/)
   await expect(dialog.getByLabel('Текст оборотной стороны')).toHaveValue(/Белки: 10 г/)
   // The input was reset after selection: selecting the identical file again
   // works and resets its transform. The other side stays untouched.
@@ -178,9 +178,11 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await back.getByRole('button',{name:'Убрать кадр'}).click()
   await expect(back.getByText('Фото не выбрано',{exact:true})).toBeVisible()
   await expect(back.getByRole('img')).toHaveCount(0)
-  await expect(dialog.getByLabel('Текст оборотной стороны')).toHaveValue('')
+  await expect(dialog.getByLabel('Текст оборотной стороны')).toHaveValue(/Белки: 10 г/)
+  await expect(dialog.getByLabel('Белки, г')).toHaveValue('')
   await expect.poll(()=>page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),backUrl)).toBe(true)
   expect(await counts(page)).toEqual(baseline)
+  page.once('dialog', message => message.accept())
   await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
   await expect(dialog).toHaveCount(0)
   await expect.poll(()=>page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),newUrl)).toBe(true)

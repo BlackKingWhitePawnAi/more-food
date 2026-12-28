@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
@@ -20,6 +20,9 @@ import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedO
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
 
+const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
+  .then(module => ({ default:module.SmartScannerFlow })))
+
 const screens = {
   'meal-plan': MealPlan,
   shopping: Shopping,
@@ -38,6 +41,8 @@ function AppShell() {
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
+  const [scannerSection,setScannerSection]=useState<SectionId>()
+  const scannerTrigger=useRef<HTMLButtonElement>(null)
   const mainRef=useRef<HTMLElement>(null)
   const shellRef=useRef<HTMLDivElement>(null)
   const sidebarRef=useRef<HTMLElement>(null)
@@ -132,8 +137,17 @@ function AppShell() {
             <h1>{section.label}</h1>
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
-          <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
-            onClick={openSettings} />
+          <div className={styles.headerActions}>
+            <IconButton icon="scanner" label="Открыть сканер" variant="tonal"
+              disabled={!database.ready || Boolean(scannerSection)}
+              onClick={event => {
+                if (hasBusyAppOperation()) return
+                scannerTrigger.current=event.currentTarget
+                setScannerSection(activeSection)
+              }} />
+            <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
+              onClick={openSettings} />
+          </div>
         </header>
         <div className={styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
@@ -149,6 +163,11 @@ function AppShell() {
         {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
+      {scannerSection && <OperationScope section={scannerSection} active={scannerSection===activeSection}>
+        <Suspense fallback={<p role="status">Открываем сканер…</p>}>
+          <SmartScannerFlow trigger={scannerTrigger} onClose={() => setScannerSection(undefined)} />
+        </Suspense>
+      </OperationScope>}
 
       <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>

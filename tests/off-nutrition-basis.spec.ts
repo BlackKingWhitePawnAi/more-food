@@ -126,6 +126,8 @@ test('unconfirmed legacy numbers wait for explicit basis, preserve manual value 
   await ocr.getByRole('button',{name:'Извлечь поля из текста'}).click()
   await ocr.getByLabel(/Я проверил название/).check()
   await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
+  await ocr.getByRole('checkbox',{name:/Подтверждаю необычные значения/}).check()
+  await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
   await expect(form.getByRole('region',{name:'Расхождения с этикеткой'})).toBeVisible()
   await expect(fields.kcal).toHaveValue('500');await expect(fields.protein).toHaveValue('6.9')
   await expect(fields.fat).toHaveValue('0');await expect(fields.carbs).toHaveValue('60')

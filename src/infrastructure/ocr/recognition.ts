@@ -1,13 +1,26 @@
-import type { RecognitionInput, RecognitionMessage } from './recognition-types'
+import type { RecognitionInput, RecognitionMessage, RecognizedImage } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
+
+export const MAX_LABEL_FRAMES = 6
+
+let taskInProgress = false
+
+/** Separate catalogue and recipe dialogs can coexist as suspended operations. */
+export async function runLabelRecognitionTask<T>(task: () => Promise<T>): Promise<T> {
+  if (taskInProgress) throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')
+  taskInProgress = true
+  try { return await task() }
+  finally { taskInProgress = false }
+}
 
 export function recognizeLabelImages(
   images: Blob[], onProgress: (progress: Extract<RecognitionMessage, { kind:'progress' }>) => void,
   signal?: AbortSignal,
   languages?: readonly OcrLanguage[],
+  options?: { onImage?: (image: RecognizedImage) => void; regions?: boolean[] },
 ): Promise<string[]> {
-  if (images.length < 1 || images.length > 2 || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
-    return Promise.reject(new Error('Выберите один или два изображения размером до 10 МБ.'))
+  if (images.length < 1 || images.length > MAX_LABEL_FRAMES || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
+    return Promise.reject(new Error('Выберите от одного до шести изображений размером до 10 МБ.'))
   }
   const chosen=validateOcrLanguages(languages??[defaultOcrLanguage()])
   if(!chosen)return Promise.reject(new Error('Выберите один или два разных языка распознавания.'))
@@ -31,12 +44,17 @@ export function recognizeLabelImages(
     worker.onmessage = (event: MessageEvent<RecognitionMessage>) => {
       const result = event.data
       if (result.kind === 'progress') onProgress(result)
+      else if (result.kind === 'image') {
+        try { options?.onImage?.(result.image) }
+        catch { finish(new Error('Не удалось обработать результат распознавания.')) }
+      }
       else if (result.kind === 'complete') finish(undefined, result.texts)
       else if (result.kind === 'error') finish(new Error(result.message))
     }
     worker.onerror = () => finish(new Error('Распознавание недоступно. Введите текст вручную.'))
     worker.onmessageerror = () => finish(new Error('Не удалось получить распознанный текст.'))
-    const input: RecognitionInput = { images, assetBase: assets.href, languages: chosen }
+    const input: RecognitionInput = { images, assetBase: assets.href, languages: chosen,
+      ...(options?.regions ? { regions: options.regions } : {}) }
     try { worker.postMessage(input) } catch { finish(new Error('Не удалось подготовить кадр к распознаванию.')) }
   })
 }

@@ -1,0 +1,45 @@
+import { expect, it } from 'vitest'
+import { scannerRegion } from './live-frames'
+
+function rect(x:number,y:number,width:number,height:number): DOMRectReadOnly {
+  return { x,y,width,height,left:x,top:y,right:x+width,bottom:y+height,toJSON:()=>({}) }
+}
+
+it('maps a portrait guide from a letterboxed preview to unscaled source pixels',()=>{
+  const video=rect(12,26,300,200)
+  const guide=rect(80,56,160,120)
+  expect(scannerRegion(video,guide,1080,1920)).toEqual({x:0,y:288,width:1080,height:1152})
+})
+
+it('clamps to the contained landscape video and ignores an unavailable guide',()=>{
+  const video=rect(20,10,400,250)
+  expect(scannerRegion(video,rect(120,100,200,50),1920,1080)).toEqual({x:480,y:372,width:960,height:240})
+  expect(scannerRegion(video,rect(0,0,0,0),1920,1080)).toEqual({x:0,y:0,width:1920,height:1080})
+})
+
+it('drops a second queued wake and a late decode after stop, even when cancel callbacks cannot remove them',async()=>{
+  const {vi}=await import('vitest')
+  const {scanLiveFrames}=await import('./live-frames')
+  vi.useFakeTimers()
+  const callbacks:(()=>void)[]=[]
+  const canvas={width:0,height:0,getContext:()=>({canvas,drawImage:()=>{},getImageData:()=>({})})}
+  vi.stubGlobal('document',{createElement:()=>canvas})
+  vi.stubGlobal('window',{setTimeout,clearTimeout,cancelAnimationFrame:()=>{},requestAnimationFrame:(fn:()=>void)=>{callbacks.push(fn);return callbacks.length}})
+  let resolve!: (value:{results:[];unsupported:false})=>void
+  const decode=vi.fn(()=>new Promise<{results:[];unsupported:false}>(done=>{resolve=done}))
+  const detection=vi.fn(),error=vi.fn()
+  const video={videoWidth:960,videoHeight:500,readyState:2,requestVideoFrameCallback:(fn:()=>void)=>{callbacks.push(fn);return callbacks.length},cancelVideoFrameCallback:()=>{}} as unknown as HTMLVideoElement
+  try{
+    const stop=scanLiveFrames({video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection:detection,onError:error})
+    const first=callbacks[0]!
+    first();first()
+    expect(decode).toHaveBeenCalledTimes(1)
+    stop()
+    resolve({results:[],unsupported:false})
+    await Promise.resolve();await Promise.resolve()
+    vi.runAllTimers()
+    expect(detection).not.toHaveBeenCalled()
+    expect(error).not.toHaveBeenCalled()
+    expect(decode).toHaveBeenCalledTimes(1)
+  }finally{vi.useRealTimers();vi.unstubAllGlobals()}
+})

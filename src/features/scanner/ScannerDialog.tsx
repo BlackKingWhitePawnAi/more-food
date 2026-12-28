@@ -1,10 +1,14 @@
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
+import type { FiscalIdentity } from '../../domain/receipt/fiscal'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
-import { cameraChoiceLabels, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
-import { ScannerError } from '../../infrastructure/scanner/gtin'
+import { applyScannerTrackControls, cameraChoiceLabels, getScannerTrackControls, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
+import { manualGTIN } from '../../infrastructure/scanner/gtin'
+import { scannerResultKey, type ScannerDetection, type ScannerResult } from '../../infrastructure/scanner/classification'
+import { createScannerDecoder, type ScannerDecoder } from '../../infrastructure/scanner/live-decoder'
+import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/live-frames'
 import styles from './ScannerDialog.module.css'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
@@ -24,14 +28,32 @@ interface ScannerDialogProps {
   onSelect: (product: Product) => void
   onCreate?: (gtin: string, offDraft?: OffDraft) => void
   onCreateManual?: () => void
-  onCreateLabel?: (gtin?: string) => void
+  onCreateLabel?: (gtin?: string, offDraft?: OffDraft) => void
+  onSupplementLabel?: (product: Product) => void
   onBarcode?: (gtin:string) => void
   onClose: () => void
+  smart?: {
+    initialProduct?: Product
+    initialGtin?: string
+    initialOffDraft?: OffDraft
+    initialFiscal?: FiscalIdentity
+    autoStart?: boolean
+    onBuy(product: Product): void
+    onEat(product: Product): void
+    onReceipt(fiscal: FiscalIdentity): void
+    onManualReceipt?(): void
+  }
 }
 
 type CameraState = 'off' | 'requesting' | 'active'
 
 const unitLabels = { g: 'г', ml: 'мл', pcs: 'шт.' } as const
+
+function needsLabel(product: Product) {
+  return !product.brand || !product.composition ||
+    (product.purchaseMode === 'packaged' && !product.packageQty) ||
+    !product.nutrition || Object.values(product.nutrition).some(value => value == null)
+}
 
 const sourceLabels: Record<Provenance['source'],string> = {seed:'Справочные данные',manual:'Ручной ввод',label:'Этикетка',off:'Open Food Facts'}
 
@@ -65,38 +87,62 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
   </p>
 }
 
-export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onBarcode, onClose }: ScannerDialogProps) {
+export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart }: ScannerDialogProps) {
   const notify = useNotify()
+  const errorId=useId()
   const shown=useRef(true)
   function notifyVisible(message:string,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(message,tone)}
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
+  const reticle = useRef<HTMLDivElement>(null)
   const media = useRef<MediaStream | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const decoder = useRef<ScannerDecoder | null>(null)
+  const stopFrames = useRef<(() => void) | null>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
   const offController = useRef<AbortController | null>(null)
-  const [offResult, setOffResult] = useState<OffLookupResult | null>(null)
+  const [offResult, setOffResult] = useState<OffLookupResult | null>(()=>smart?.initialOffDraft?{status:'found',draft:smart.initialOffDraft}:null)
   const [offLoading, setOffLoading] = useState(false)
-  const [offConfirmed, setOffConfirmed] = useState(false)
+  const [offConfirmed, setOffConfirmed] = useState(Boolean(smart?.initialOffDraft))
   const [camera, setCamera] = useState<CameraState>('off')
   const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameraWarning, setCameraWarning] = useState('')
   const [busy, setBusy] = useState(false)
-  const [candidate, setCandidate] = useState<Candidate | null>(null)
+  const [candidate, setCandidate] = useState<Candidate | null>(() => smart?.initialProduct||smart?.initialGtin
+    ? { gtin:smart.initialProduct?.gtin14 ?? smart.initialGtin ?? '', product:smart.initialProduct } : null)
+  const [receipt, setReceipt] = useState<FiscalIdentity|undefined>(smart?.initialFiscal)
+  const [results, setResults] = useState<ScannerResult[]>([])
+  const [unknownCode, setUnknownCode] = useState(false)
+  const [torch, setTorch] = useState<boolean>()
+  const [zoom, setZoom] = useState<{min:number;max:number;step:number;value:number}>()
+  const [manualInvalid,setManualInvalid]=useState(false)
+  const [entryFormat, setEntryFormat] = useState<'gtin' | 'upce'>('gtin')
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
   function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notifyVisible(message, 'error') }
 
   function stopMedia() {
-    if (timer.current !== null) clearTimeout(timer.current)
-    timer.current = null
+    stopFrames.current?.()
+    stopFrames.current = null
+    decoder.current?.close()
+    decoder.current = null
     const stream = media.current
     media.current = null
     if (stream) for (const track of stream.getTracks()) track.stop()
     if (video.current) video.current.srcObject = null
+  }
+
+  function clearCamera() {
+    setCamera('off')
+    setCameraChoices([])
+    setActiveCameraId('')
+    setCameraWarning('')
+    setTorch(undefined)
+    setZoom(undefined)
+    setUnknownCode(false)
   }
 
   /** Pause hardware synchronously, even while permission is pending. Keep
@@ -111,35 +157,40 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       setOffConfirmed(false)
     }
     setOffLoading(false);setBusy(false)
-    setCamera('off');setCameraChoices([]);setActiveCameraId('');setCameraWarning('')
+    clearCamera()
   }
   const registration=useInlineOperation({
-    label:'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate?'ready':'draft',
+    label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||results.length?'ready':'draft',
     dirty:true,onCancel:close,
     onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
   })
   const initialVisible=useRef(registration.visible)
   const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner()})
+  const onPageHide=useEffectEvent(()=>pauseScanner())
+  const startSmartCamera=useEffectEvent(()=>{if(smart&&smart.autoStart!==false&&!smart.initialProduct&&!smart.initialGtin&&!smart.initialFiscal)void startCamera()})
+  const releaseOnUnmount=useEffectEvent(()=>stopMedia())
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
-    return ()=>document.removeEventListener('visibilitychange',onVisibilityChange)
+    window.addEventListener('pagehide',onPageHide)
+    return ()=>{
+      document.removeEventListener('visibilitychange',onVisibilityChange)
+      window.removeEventListener('pagehide',onPageHide)
+    }
   },[])
   useEffect(() => {
     const element = dialog.current
     const operationRef = generation
     shown.current=initialVisible.current
     if (element && !element.open && initialVisible.current) element.showModal()
+    const frame=window.requestAnimationFrame(startSmartCamera)
     return () => {
+      window.cancelAnimationFrame(frame)
       shown.current=false
       operationRef.current++
       offController.current?.abort()
       offController.current = null
-      // Invalidate pending getUserMedia/decode/lookup; stop every track.
-      if (timer.current !== null) clearTimeout(timer.current)
-      timer.current = null
-      if (media.current) for (const track of media.current.getTracks()) track.stop()
-      media.current = null
+      releaseOnUnmount()
       if (element?.open) element.close()
     }
   }, [])
@@ -157,17 +208,17 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     cancelOff()
     accepted.current = null
     stopMedia()
-    setCamera('off')
-    setCameraChoices([])
-    setActiveCameraId('')
-    setCameraWarning('')
+    clearCamera()
     setBusy(false)
   }
 
   function begin(): number {
     cancelOperation()
     setError('')
+    setManualInvalid(false)
     setCandidate(null)
+    setReceipt(undefined)
+    setResults([])
     return generation.current
   }
 
@@ -176,10 +227,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     accepted.current = token
     setError('')
     stopMedia()
-    setCamera('off')
-    setCameraChoices([])
-    setActiveCameraId('')
-    setCameraWarning('')
+    clearCamera()
     setBusy(true)
     try {
       const product = onBarcode?undefined:await lookup(gtin)
@@ -189,6 +237,57 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
+  }
+
+  async function acceptScan(result: ScannerResult, token: number) {
+    if(token!==generation.current||accepted.current===token)return
+    if(result.kind==='product'){await accept(result.gtin,token);return}
+    if(!smart)return
+    accepted.current=token
+    stopMedia()
+    clearCamera()
+    setError('')
+    setReceipt(result.fiscal)
+  }
+
+  async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
+    if(token!==generation.current||accepted.current===token)return
+    if(found.length===1){await acceptScan(found[0]!,token);return}
+    if(found.length>1){
+      if(!smart){setError('На изображении несколько товаров. Наведите камеру на один штрихкод.');return}
+      accepted.current=token
+      stopMedia()
+      clearCamera()
+      setError('')
+      setResults(found)
+      return
+    }
+    if(fromPhoto)setError(unsupported?'Код на фото не поддерживается. Выберите другой кадр или введите штрихкод.':'Код на фото не распознан. Попробуйте более чёткий снимок.')
+    else if(smart&&unsupported)setUnknownCode(true)
+  }
+
+  async function decodePhoto(file: File) {
+    const token=begin()
+    setBusy(true)
+    try {
+      const pixels=await readScannerPhoto(file)
+      if(token!==generation.current)return
+      const local=createScannerDecoder(true)
+      decoder.current=local
+      const detection=await local.decode(pixels)
+      await handleDetection(detection,token,true)
+    } catch(e) {
+      if(token===generation.current)reportAsyncError(e instanceof Error&&e.message.startsWith('Выберите')?e.message:'Не удалось распознать код на фото. Выберите другой файл или введите штрихкод.')
+    } finally {
+      if(token===generation.current){stopMedia();setBusy(false)}
+    }
+  }
+
+  function submitManual(value: string) {
+    let gtin: string
+    try { gtin=manualGTIN(value,entryFormat) }
+    catch(e) { setManualInvalid(true);setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
+    void accept(gtin,begin())
   }
 
   async function searchOff() {
@@ -233,9 +332,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     cancelOperation()
     onCreate?.(gtin,draft)
   }
-  function openLabel(gtin?: string) {
+  function openLabel(gtin?: string, offDraft?: OffDraft) {
     cancelOperation()
-    onCreateLabel?.(gtin)
+    onCreateLabel?.(gtin,offDraft)
   }
   function openManual() {
     cancelOperation()
@@ -272,7 +371,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       async function open(deviceId?: string): Promise<MediaStream | undefined> {
         if (token !== generation.current) return undefined
         const stream = await devices.getUserMedia({
-          video: deviceId ? {deviceId:{exact:deviceId}} : {facingMode:{ideal:'environment'}}, audio:false,
+          video:{
+            ...(deviceId ? {deviceId:{exact:deviceId}} : {facingMode:{ideal:'environment'}}),
+            width:{ideal:1920},height:{ideal:1080},
+          },audio:false,
         })
         if (token !== generation.current) {
           for (const track of stream.getTracks()) track.stop()
@@ -330,6 +432,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (!track || track.readyState === 'ended') throw new Error('Camera track unavailable')
       await requestOneX(track)
       if (token !== generation.current) return
+      const capabilities=getScannerTrackControls(track)
+      if(capabilities.focusMode?.includes('continuous')){
+        try { await applyScannerTrackControls(track,{focusMode:'continuous'}) }
+        catch { /* Optional autofocus, even when advertised. */ }
+        if(token!==generation.current)return
+      }
       if (track.readyState !== 'live') throw new Error('Camera track unavailable')
       setCameraChoices(choices)
       setActiveCameraId(track.getSettings?.().deviceId ?? '')
@@ -339,44 +447,25 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       await element.play()
       if (token !== generation.current) return
       setCamera('active')
+      if(capabilities.torch)setTorch(false)
+      const limits=capabilities.zoom
+      if(limits&&Number.isFinite(limits.min)&&Number.isFinite(limits.max)&&limits.max>limits.min){
+        const actual=(track.getSettings?.() as MediaTrackSettings&{zoom?:number}|undefined)?.zoom
+        setZoom({min:limits.min,max:limits.max,step:limits.step>0?limits.step:.1,value:actual??Math.min(limits.max,Math.max(limits.min,1))})
+      }
       if (failedSwitch) {
         const message = 'Выбранная камера недоступна. Открыта доступная камера; можно выбрать другую.'
         setCameraWarning(message)
         notifyVisible(message, 'error')
       }
-      const decoder = await import('../../infrastructure/scanner/decoder')
-      if (token !== generation.current) return
-      const canvas = document.createElement('canvas')
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) throw new Error('Canvas unavailable')
-      async function frame() {
-        if (token !== generation.current || accepted.current === token) return
-        try {
-          if (element && context && element.readyState >= 2 && element.videoWidth > 0) {
-            const scale = Math.min(1, 1280 / Math.max(element.videoWidth, element.videoHeight))
-            const width = Math.max(1, Math.round(element.videoWidth * scale))
-            const height = Math.max(1, Math.round(element.videoHeight * scale))
-            if (canvas.width !== width || canvas.height !== height) {
-              canvas.width = width; canvas.height = height
-            }
-            context.drawImage(element, 0, 0, width, height)
-            const code = await decoder.decodeImage(context.getImageData(0, 0, width, height))
-            if (token !== generation.current) return
-            if (code) { await accept(code, token); return }
-          }
-        } catch (e) {
-          if (token !== generation.current) return
-          if (e instanceof ScannerError) {
-            setError(e.message)
-          } else {
-            cancelOperation()
-            reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')
-            return
-          }
-        }
-        if (token === generation.current && accepted.current !== token) timer.current = setTimeout(() => { void frame() }, 300)
-      }
-      void frame()
+      const local=createScannerDecoder(Boolean(smart))
+      decoder.current=local
+      stopFrames.current=scanLiveFrames({
+        video:element,guide:()=>reticle.current,decoder:local,
+        isCurrent:()=>token===generation.current&&accepted.current!==token,
+        onDetection:detection=>{void handleDetection(detection,token)},
+        onError:()=>{cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
+      })
     } catch {
       if (token === generation.current) {
         cancelOperation()
@@ -385,8 +474,29 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     }
   }
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label="Сканировать товар" onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
-    <header className={styles.header}><h2>Сканер товара</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
+  async function changeTrack(changes:{torch?:boolean;zoom?:number}) {
+    const track=media.current?.getVideoTracks()[0]
+    if(!track)return
+    try {
+      await applyScannerTrackControls(track,changes)
+      if(media.current?.getVideoTracks()[0]!==track)return
+      if(changes.torch!==undefined)setTorch(changes.torch)
+      if(changes.zoom!==undefined){
+        const actual=(track.getSettings?.() as MediaTrackSettings&{zoom?:number}|undefined)?.zoom
+        setZoom(previous=>previous?{...previous,value:actual??changes.zoom!}:undefined)
+      }
+    } catch {
+      if(media.current?.getVideoTracks()[0]===track)setCameraWarning('Не удалось изменить настройку камеры. Сканирование продолжается.')
+    }
+  }
+
+  function scanAgain() {
+    if(smart)void startCamera()
+    else begin()
+  }
+
+  return <dialog ref={dialog} className={styles.dialog} aria-label={smart?'Сканер':'Сканировать товар'} onCancel={event => { event.preventDefault();event.stopPropagation(); close() }}>
+    <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <p className={styles.hint}>Фото и полный код маркировки не сохраняются и не отправляются.</p>
     <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
       {camera === 'off'
@@ -396,7 +506,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </div>
     <div className={styles.previewFrame} hidden={camera === 'off'}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
-      {camera === 'active' && <div className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle" />}
+      {camera === 'active' && <div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle" />}
     </div>
     {camera === 'requesting' && <p role="status">{cameraChoices.length?'Переключение камеры…':'Ожидание разрешения камеры…'}</p>}
     {camera !== 'off' && cameraChoices.length > 0 && <div className={styles.cameraSwitcher}>
@@ -417,25 +527,60 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     {camera === 'active' && <>
       {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, попробуйте другую камеру.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
-      <Badge tone="success" icon="scanner" role="status">Наведите камеру на один товарный код.</Badge><p className={styles.hint}>Рамка помогает навести камеру; распознаётся весь кадр.</p>
+      <Badge tone="success" icon="scanner" role="status">{smart?'Наведите камеру на штрихкод или QR чека.':'Наведите камеру на один товарный код.'}</Badge>
+      <p className={styles.hint}>Поместите код в рамку целиком. При бликах измените угол, при мелком коде поднесите камеру ближе.</p>
+      {torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
+      {zoom&&<label className={styles.file}>Приближение
+        <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value}
+          onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}} />
+      </label>}
+      {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод или QR кассового чека.</p>}
     </>}</Card>
     {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>}
+    {smart&&<Card variant="outlined" className={styles.manual}>
+      <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={event=>{
+        const file=event.currentTarget.files?.[0]
+        event.currentTarget.value=''
+        if(file)void decodePhoto(file)
+      }} />
+      <Button icon="upload" variant="tonal" disabled={busy} onClick={()=>photoInput.current?.click()}>Загрузить фото кода</Button>
+      <details>
+        <summary>Ввести штрихкод вручную</summary>
+        <form className={styles.fallbackForm} noValidate onSubmit={event=>{
+          event.preventDefault();event.stopPropagation()
+          const value=new FormData(event.currentTarget).get('code')
+          if(typeof value==='string')submitManual(value)
+        }}>
+          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{if(manualInvalid){setManualInvalid(false);setError('')}}} /></label>
+          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>setEntryFormat(event.currentTarget.checked?'upce':'gtin')} />Формат UPC-E</label>
+          <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
+        </form>
+      </details>
+      {smart.onManualReceipt&&<Button variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}
+    </Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
-    {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
+    {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
-      <Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>
+      {candidate.gtin&&<Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>}
       {onBarcode?<Button icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>Использовать штрихкод</Button>:candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
         <p>{candidate.product.packageQty ? `${candidate.product.packageQty / 1000} ${unitLabels[candidate.product.packageUnit]}` : 'На развес / поштучно'}</p>
         <NutritionPreview nutrition={candidate.product.nutrition} />
         <p className={styles.detailText}>Состав: {candidate.product.composition ?? 'не указан'}</p>
         <SourcePreview provenance={candidate.product} />
-        <Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>
+        {smart?<div className={styles.controls}>
+          <Button icon="check" onClick={()=>{cancelOperation();smart.onBuy(candidate.product!)}}>Купил</Button>
+          <Button icon="meal-plan" variant="secondary" onClick={()=>{cancelOperation();smart.onEat(candidate.product!)}}>Съесть сейчас</Button>
+        </div>:<Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>}
+        {onSupplementLabel && needsLabel(candidate.product) && <Button icon="camera" variant="tonal" onClick={() => {
+          cancelOperation()
+          onSupplementLabel(candidate.product!)
+        }}>Дополнить по фото этикетки</Button>}
       </> : <>
         {onCreate && <Card variant="outlined" className={styles.offPanel} aria-label="Онлайн-поиск Open Food Facts">
           <p className={styles.hint}>По нажатию отправим в Open Food Facts только штрихкод {displayGTIN(candidate.gtin)}. Фото, полный код маркировки и данные каталога не отправляются.</p>
@@ -463,10 +608,33 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           </div>}
         </Card>}
         {onCreate && <Button icon="add" onClick={() => openDraft(candidate.gtin)}>Создать карточку товара</Button>}
-        {onCreateLabel && <Button icon="camera" variant="tonal" onClick={()=>openLabel(candidate.gtin)}>Распознать фото этикетки</Button>}
+        {onCreateLabel && <Button icon="camera" variant="tonal" onClick={() => {
+          const draft = offConfirmed && offResult?.status === 'found' ? offResult.draft : undefined
+          openLabel(candidate.gtin,draft)
+        }}>Распознать фото этикетки</Button>}
       </>}
       <p className={styles.hint}>Сканирование не проверяет подлинность маркировки и не добавляет товар в запасы автоматически.</p>
-      <Button icon="repeat" variant="tonal" onClick={()=>{begin()}}>Сканировать другой код</Button>
+      <Button icon="repeat" variant="tonal" onClick={scanAgain}>{smart?'Сканировать ещё':'Сканировать другой код'}</Button>
+    </Card>}
+    {!!results.length&&<Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
+      <h3>В кадре несколько кодов</h3>
+      <p className={styles.hint}>Выберите нужный код или наведите камеру заново.</p>
+      {results.map(result=><Button key={scannerResultKey(result)} variant="tonal" onClick={()=>void acceptScan(result,begin())}>
+        {result.kind==='product'?'Товар · '+displayGTIN(result.gtin):'Чек · '+result.fiscal.timestamp.replace('T',' ')+' · '+receiptAmount(result.fiscal.totalMinor)}
+      </Button>)}
+      <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
+    </Card>}
+    {receipt&&smart&&<Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
+      <h3>QR кассового чека</h3>
+      <strong>{receiptAmount(receipt.totalMinor)}</strong>
+      <p>{receipt.timestamp.replace('T',' ')}</p>
+      <p className={styles.hint}>{receipt.operation==='sale'?'Реквизиты прочитаны. Добавьте товарные позиции из чека.':'Этот тип расчёта нельзя добавить как покупку.'}</p>
+      {receipt.operation==='sale'&&<Button onClick={()=>{cancelOperation();smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
+      <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
   </dialog>
+}
+
+function receiptAmount(minor: number) {
+  return new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(minor/100)
 }

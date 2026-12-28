@@ -9,7 +9,7 @@ export function reviewRequirements(data: FormData) {
 }
 
 /** Report independent input errors without relaxing the authoritative domain validator. */
-export function readReviewForm(data: FormData, draft: LabelDraft): {updated:LabelDraft;errors:ReviewErrors} {
+export function readReviewForm(data: FormData, draft: LabelDraft, requireNet = true): {updated:LabelDraft;errors:ReviewErrors} {
   const errors: ReviewErrors={}
   function number(key:string):number|null{
     const raw=reviewText(data,key).replace(',','.')
@@ -21,7 +21,7 @@ export function readReviewForm(data: FormData, draft: LabelDraft): {updated:Labe
   const name=reviewText(data,'name')||null
   if(!name) errors.name='Введите название товара.'
   const net=number('нетто'), netUnit=reviewText(data,'netUnit') as LabelUnit
-  if((net===null&&!errors['нетто'])||(net!==null&&net<=0))errors['нетто']='Укажите положительное нетто.'
+  if((requireNet&&net===null&&!errors['нетто'])||(net!==null&&net<=0))errors['нетто']='Укажите положительное нетто.'
   if(!['g','ml','pcs'].includes(netUnit))errors.netUnit='Выберите единицу нетто.'
   else if(net!==null&&netUnit==='pcs'&&!Number.isInteger(net))errors['нетто']='Количество штук должно быть целым.'
   else if(net!==null&&(!Number.isSafeInteger(Math.round(net*1000))||Math.abs(Math.round(net*1000)-net*1000)>1e-7))errors['нетто']='Нетто: до трёх десятичных знаков.'

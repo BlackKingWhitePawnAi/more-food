@@ -1,18 +1,27 @@
-import { useEffect, useRef, useState, type FormEvent, type ComponentProps } from 'react'
-import { parseLabel, validateReviewedLabel, type LabelDraft, type ReviewedLabel } from '../../domain/label/parser'
-import { initialTransform, prepareLabelImage, validateLabelPhoto, type PictureTransform } from '../../infrastructure/ocr/image-preparation'
+import { useEffect, useId, useRef, useState, type FormEvent, type ComponentProps } from 'react'
+import { parseLabel, parseLabelFrames, validateReviewedLabel, type LabelDraft, type LabelFrame, type LabelUnit, type ReviewedLabel } from '../../domain/label/parser'
+import type { ProductField } from '../../domain/catalogue/types'
+import {
+  initialTransform, inspectLabelPhoto, mapFramePointToSource, prepareLabelFrame,
+  type PictureTransform,
+} from '../../infrastructure/ocr/image-preparation'
+import type { OcrBlock, OcrPoint, RecognizedImage } from '../../infrastructure/ocr/recognition-types'
 import styles from './LabelOcrDialog.module.css'
-import { Badge, Button as M3Button, Card } from '../../ui/components'
+import { Button as M3Button, Card } from '../../ui/components'
 import { nextRecognitionProgress, preparingPhotos, type RecognitionProgress } from './recognitionProgress'
 import { clearFieldError, markFieldError, focusField } from '../../ui/formValidation'
 import { RequiredText, RequiredMark } from '../../ui/RequiredText'
-import { readReviewForm, reviewRequirements, reviewText, type ReviewErrors } from './reviewForm'
+import { readReviewForm, reviewText, type ReviewErrors } from './reviewForm'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { OcrLanguagePicker } from './OcrLanguagePicker'
 import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLanguagePreference'
-import { PhotoInput } from '../../ui/PhotoInput'
+import { LabelPhotoCapture } from './LabelPhotoCapture'
 import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
+import {
+  confirmDiscardLabel, groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
+  type Evidence, type ReviewControl, type ReviewGroup, type ReviewSelections, type ReviewValues,
+} from './labelReviewState'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
   return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
@@ -21,262 +30,602 @@ function Button({ variant = 'primary', className = '', ...props }: ComponentProp
 export interface LabelReviewDraft extends ReviewedLabel {
   rawFront: string
   rawBack: string
-  /** Original photo selected for persistence by the user. Other images remain review-only. */
+  manualFields?: ProductField[]
+  nutritionPreparation?: 'dry' | 'prepared'
+  /** Only the original individually selected for persistence. */
   primaryPhoto?: File
 }
+
 interface Picture { file: File; url: string; transform: PictureTransform }
-type Side = 'front' | 'back'
-type Pictures = Record<Side, Picture | null>
-const sides: Side[] = ['front','back']
-const sideNames: Record<Side,string> = { front:'Лицевая сторона', back:'Оборотная сторона' }
-const cropNames = {left:'Слева',right:'Справа',top:'Сверху',bottom:'Снизу'}
+type PreparedFrame = Awaited<ReturnType<typeof prepareLabelFrame>>
+type FrameDiagnostics = Pick<PreparedFrame, 'geometry' | 'quality'> & { preparationMs: number }
+interface Frame {
+  id: string
+  label: string
+  textLabel: string
+  kind: LabelFrame['kind']
+  picture?: Picture
+  raw: string
+  rawManual?: boolean
+  parsed: string
+  result?: RecognizedImage
+  diagnostics?: FrameDiagnostics
+}
+const initialFrames = (): Frame[] => [
+  { id: 'front', label: 'Лицевая сторона', textLabel: 'Текст лицевой стороны', kind: 'front', raw: '', parsed: '' },
+  { id: 'back', label: 'Оборотная сторона', textLabel: 'Текст оборотной стороны', kind: 'other', raw: '', parsed: '' },
+]
+const frameKinds = [
+  { value: 'front', label: 'Лицевая сторона' }, { value: 'nutrition', label: 'КБЖУ' },
+  { value: 'composition', label: 'Состав' }, { value: 'other', label: 'Другое' },
+] as const
 const nutrientLabels = { kcal:'Энергия, ккал', proteinG:'Белки, г', fatG:'Жиры, г', carbsG:'Углеводы, г' } as const
 const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
+const unitText = { g:'г', ml:'мл', pcs:'шт.' }
+const basisText = { per100g:'На 100 г', per100ml:'На 100 мл', perServing:'На порцию' }
+const fieldLabels = { name:'Название', brand:'Бренд', package:'Нетто', composition:'Состав' }
+const candidateGroups = Object.keys(fieldLabels) as Array<keyof typeof fieldLabels>
+const maxFrames = 6
 
-export function LabelOcrDialog({ onApply, onCancel }: {
-  onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
+interface ReviewOption {
+  label: string
+  values: Partial<ReviewValues>
+  evidence: Evidence
+  id?: string
+  preparation?: 'dry' | 'prepared'
+}
+interface Highlight { frameId: string; polygon: OcrPoint[] }
+
+async function preparePicture(picture: Picture) {
+  const started = performance.now()
+  const { blob, geometry, quality } = await prepareLabelFrame(picture.file, picture.transform, picture.url)
+  return { blob, diagnostics:{ geometry, quality, preparationMs:performance.now() - started } }
+}
+
+export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, requireNet = true }: {
+  onApply: (draft: LabelReviewDraft) => void; onCancel: () => void; onDraftChange?: (dirty: boolean) => void
+  existing?: { name: string; qty: string; unit: LabelUnit }
+  requireNet?: boolean
 }) {
   const notify = useNotify()
-  const visible=useOperationVisibilityCheck()
-  const [languages,setLanguages]=useState(()=>readOcrLanguagePreference())
-  const [pictures, setPictures] = useState<Pictures>({front:null,back:null})
-  const [rawFront, setRawFront] = useState('')
-  const [rawBack, setRawBack] = useState('')
-  const [rawDirty,setRawDirty] = useState(false)
+  const scopeId = useId()
+  const visible = useOperationVisibilityCheck()
+  const [languages, setLanguages] = useState(readOcrLanguagePreference)
+  const [frames, setFrames] = useState(initialFrames)
+  const currentFrames = useRef(frames)
+  const pictureUrls = useRef(new Set<string>())
+  const photoRequests = useRef(new Map<string, symbol>())
+  const nextFrameNumber = useRef(3)
+  const nextRecognitionNumber = useRef(1)
+  const [cameraFrame, setCameraFrame] = useState<string>()
+  const [photoChoice, setPhotoChoice] = useState<string>()
+  const [highlight, setHighlight] = useState<Highlight>()
   const [draft, setDraft] = useState<LabelDraft>(() => parseLabel(''))
+  const [selections, setSelections] = useState<ReviewSelections>({})
   const [revision, setRevision] = useState(0)
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
-  function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
-  function reportAsyncError(message: string) { const announce=visible()&&!document.hidden;setAnnouncedError(announce);setErrorState(message);if(announce)notify(message,'error') }
-  const [requirements,setRequirements]=useState({hasNutrition:false,needsServing:false})
   const [validationWarnings, setValidationWarnings] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RecognitionProgress>()
-  useOperationReport({label:'Распознавание этикетки',status:busy?'running':error?'error':rawFront.trim()||rawBack.trim()?'ready':'draft',progress:busy?progress?.fraction:undefined,dirty:true})
+  const [rawEdited, setRawEdited] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const reviewFormRef = useRef<HTMLFormElement>(null)
-  const frontUrl = pictures.front?.url
-  const backUrl = pictures.back?.url
-  useEffect(() => () => { if (frontUrl) URL.revokeObjectURL(frontUrl) }, [frontUrl])
-  useEffect(() => () => { if (backUrl) URL.revokeObjectURL(backUrl) }, [backUrl])
-  useEffect(() => () => controller.current?.abort(), [])
+  const selectedPhotos = frames.filter(frame => frame.picture)
+  const rawDirty = frames.some(frame => frame.raw !== frame.parsed)
+  const hasText = frames.some(frame => frame.raw.trim())
+  const hasUserEdits = rawEdited || photoChoice !== undefined ||
+    frames.some(frame => frame.picture && (frame.picture.transform.rotate || Object.values(frame.picture.transform.crop).some(Boolean))) ||
+    Object.values(selections).some(selection => selection.manual.length || selection.optionId)
+  const existingQty = Number(existing?.qty.replace(',', '.'))
+  const existingNet = existing && Number.isFinite(existingQty) && existingQty > 0
+    ? { value:existingQty, unit:existing.unit } : null
+  const values = reviewValues({
+    ...draft, name:draft.name ?? existing?.name ?? null, net:draft.net ?? existingNet,
+  }, selections)
+  const hasNutrition = nutrientKeys.some(key => values[key].trim())
+  const needsServing = hasNutrition && values.basis === 'perServing'
 
-  function choosePhoto(side: Side, file?: File) {
-    if (!file) return
-    try {
-      validateLabelPhoto(file)
-      const picture: Picture = { file, url: URL.createObjectURL(file), transform: initialTransform() }
-      setPictures(prev => ({...prev,[side]:picture}))
-      clearSideRecognition(side)
-    } catch (e) { reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.') }
+  useOperationReport({
+    label:'Распознавание этикетки', status:busy?'running':error?'error':hasText?'ready':'draft',
+    progress:busy?progress?.fraction:undefined, dirty:true,
+  })
+  useEffect(() => onDraftChange?.(hasUserEdits), [hasUserEdits, onDraftChange])
+  useEffect(() => {
+    const urls = pictureUrls.current
+    const requests = photoRequests.current
+    return () => {
+      controller.current?.abort()
+      for (const url of urls) URL.revokeObjectURL(url)
+      urls.clear()
+      requests.clear()
+    }
+  }, [])
+
+  function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
+  function reportAsyncError(message: string) {
+    const announce = visible() && !document.hidden
+    setAnnouncedError(announce)
+    setErrorState(message)
+    if (announce) notify(message, 'error')
   }
 
-  function clearSideRecognition(side:Side) {
-    // Replacing, removing, rotating or cropping a source invalidates that side's OCR.
-    // Keep the other side, regenerate the combined draft; no source/data mismatch.
-    const front = side === 'front' ? '' : rawFront
-    const back = side === 'back' ? '' : rawBack
-    setRawFront(front);setRawBack(back)
-    extract(front,back)
-    if ((side==='front'?rawFront:rawBack).trim()) setError('Кадр изменён. Распознайте его заново или заполните поля вручную.')
+  function storeFrames(next: Frame[]) {
+    currentFrames.current = next
+    setFrames(next)
   }
-  function removePicture(side:Side) {
-    setPictures(previous=>({...previous,[side]:null}))
-    clearSideRecognition(side)
+
+  function updateFrame(id: string, update: (frame: Frame) => Frame) {
+    const next = currentFrames.current.map(frame => frame.id === id ? update(frame) : frame)
+    storeFrames(next)
+    return next
   }
-  function adjustPicture(side:Side, transform:(previous:PictureTransform)=>PictureTransform) {
-    setPictures(previous => previous[side] ? {
-      ...previous,[side]:{ ...previous[side], transform: transform(previous[side].transform) },
-    }:previous)
-    clearSideRecognition(side)
-  }
-  function extract(front:string, back:string) {
-    const parsed=parseLabel(front,back)
-    setDraft(parsed)
-    const hasNutrition=Object.values(parsed.nutrients).some(value=>value!==null)
-    setRequirements({hasNutrition,needsServing:hasNutrition&&parsed.basis==='perServing'})
-    setRawDirty(false)
-    setRevision(old=>old+1)
+
+  function reparse(next: readonly Frame[]) {
+    setDraft(parseLabelFrames(next.map(frame => ({
+      id:frame.id, kind:frame.kind, text:frame.parsed,
+      ...(frame.result?.text === frame.parsed ? { blocks:frame.result.words, lines:frame.result.lines } : {}),
+    }))))
+    setRevision(old => old + 1)
     setValidationWarnings([])
-    setError('')
   }
 
-  async function recognize() {
-    if (busy) return
-    const chosen = sides.filter(side => pictures[side])
+  function releasePicture(picture?: Picture) {
+    if (!picture) return
+    URL.revokeObjectURL(picture.url)
+    pictureUrls.current.delete(picture.url)
+  }
+
+  function invalidateFrame(id: string, picture?: Picture) {
+    const previous = currentFrames.current.find(frame => frame.id === id)
+    if (!previous) return
+    photoRequests.current.delete(id)
+    if (previous.picture?.url !== picture?.url) releasePicture(previous.picture)
+    const samePhoto = previous.picture?.url === picture?.url
+    const next = updateFrame(id, frame => ({
+      ...frame, picture, raw:frame.rawManual ? frame.raw : '',
+      parsed:samePhoto && frame.rawManual && frame.parsed !== frame.result?.text ? frame.parsed : '',
+      result:undefined, diagnostics:undefined,
+    }))
+    setHighlight(current => current?.frameId === id ? undefined : current)
+    if (previous.parsed.trim()) {
+      reparse(next)
+      setError(previous.rawManual ? 'Кадр изменён. Ручной текст доступен для проверки.' : 'Кадр изменён. Распознайте его заново или заполните поля вручную.')
+    } else setError('')
+  }
+
+  async function choosePhoto(id: string, file: File) {
+    const request = Symbol()
+    photoRequests.current.set(id, request)
+    try {
+      await inspectLabelPhoto(file)
+      if (photoRequests.current.get(id) !== request) return
+      const url = URL.createObjectURL(file)
+      pictureUrls.current.add(url)
+      invalidateFrame(id, { file, url, transform:initialTransform() })
+    } catch (e) {
+      if (photoRequests.current.get(id) === request) reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.')
+    } finally {
+      if (photoRequests.current.get(id) === request) photoRequests.current.delete(id)
+    }
+  }
+
+  function removePhoto(id: string) {
+    if (photoChoice === id) setPhotoChoice('none')
+    invalidateFrame(id)
+  }
+
+  function removeFrame(id: string) {
+    removePhoto(id)
+    storeFrames(currentFrames.current.filter(frame => frame.id !== id))
+    if (cameraFrame === id) setCameraFrame(undefined)
+  }
+
+  function addFrame() {
+    if (currentFrames.current.length >= maxFrames) return
+    const number = nextFrameNumber.current++
+    storeFrames([...currentFrames.current, {
+      id:'frame-' + number, label:'Фото ' + number, textLabel:'Текст кадра ' + number, kind:'other', raw:'', parsed:'',
+    }])
+  }
+
+  async function recognize(target?: string) {
+    if (controller.current) return
+    const chosen = currentFrames.current.flatMap(frame =>
+      frame.picture && (!target || target === frame.id) ? [{ id:frame.id, picture:frame.picture }] : [])
     if (!chosen.length) return
     const abort = new AbortController()
     controller.current = abort
-    setBusy(true);setError('');setProgress(preparingPhotos())
+    const requestNumber = nextRecognitionNumber.current++
+    setCameraFrame(undefined)
+    setBusy(true)
+    setError('')
+    setProgress(preparingPhotos())
+    const isCurrent = () => controller.current === abort && !abort.signal.aborted
+    const startedImages: FrameDiagnostics[] = []
+    const received = new Set<number>()
+
+    function applyResult(image: RecognizedImage) {
+      const job = chosen[image.imageIndex]
+      const prepared = startedImages[image.imageIndex]
+      if (!isCurrent() || !job || !prepared || received.has(image.imageIndex)) return
+      const current = currentFrames.current.find(frame => frame.id === job.id)
+      if (current?.picture !== job.picture) return
+      const mapped = (blocks: OcrBlock[] | undefined) => blocks?.map(block => ({
+        ...block, id:requestNumber + '-' + block.id,
+      })) ?? []
+      received.add(image.imageIndex)
+      const result = { ...image, lines:mapped(image.lines), words:mapped(image.words) }
+      const next = updateFrame(job.id, frame => ({
+        ...frame,
+        raw:frame.rawManual ? frame.raw : image.text,
+        parsed:frame.rawManual ? frame.parsed : image.text,
+        result, diagnostics:prepared,
+      }))
+      reparse(next)
+    }
+
     try {
-      const images: Blob[] = []
-      for (const side of chosen) {
-        const picture = pictures[side]!
-        images.push(await prepareLabelImage(picture.file,picture.transform))
-        if (abort.signal.aborted) throw new DOMException('Отменено','AbortError')
-      }
-      const { recognizeLabelImages } = await import('../../infrastructure/ocr/recognition')
-      const texts = await recognizeLabelImages(images,message => {
-        if (controller.current === abort && !abort.signal.aborted) {
-          setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
+      const { recognizeLabelImages, runLabelRecognitionTask } = await import('../../infrastructure/ocr/recognition')
+      if (!isCurrent()) return
+      const texts = await runLabelRecognitionTask(async () => {
+        const images: Blob[] = []
+        for (const { picture } of chosen) {
+          const { blob, diagnostics } = await preparePicture(picture)
+          if (!isCurrent()) return []
+          startedImages.push(diagnostics)
+          images.push(blob)
         }
-      },abort.signal,languages)
-      if (abort.signal.aborted || controller.current !== abort) return
-      const next = { front: rawFront, back: rawBack }
-      chosen.forEach((side,index)=>{next[side] = texts[index] ?? ''})
-      setRawFront(next.front);setRawBack(next.back)
-      extract(next.front,next.back)
-      if (!texts.some(value=>value.trim())) reportAsyncError('Текст не распознан. Проверьте освещение/кадрирование или введите текст.')
-      else if(visible()&&!document.hidden)notify('Текст распознан. Проверьте черновик по этикетке.')
-    } catch(e) {
-      if (!abort.signal.aborted) reportAsyncError(e instanceof Error ? e.message : 'Распознавание недоступно. Введите текст вручную.')
+        return recognizeLabelImages(images, message => {
+          if (isCurrent()) setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
+        }, abort.signal, languages, {
+          onImage:applyResult,
+          regions:chosen.map(({ picture }) => Boolean(target && Object.values(picture.transform.crop).some(value => value > 0))),
+        })
+      })
+      if (!isCurrent()) return
+      if (!texts.some(value => value.trim())) reportAsyncError('Текст не распознан. Измените кадрирование, переснимите фото или введите текст.')
+      else if (visible() && !document.hidden) notify('Текст распознан. Проверьте черновик по этикетке.')
+    } catch (e) {
+      if (isCurrent()) reportAsyncError(e instanceof Error ? e.message : 'Распознавание недоступно. Введите текст вручную.')
     } finally {
-      if (controller.current === abort) {controller.current = null;setBusy(false);setProgress(undefined)}
+      if (controller.current === abort) {
+        controller.current = null
+        setBusy(false)
+        setProgress(undefined)
+      }
     }
   }
 
   function stopRecognition() {
     controller.current?.abort()
-    controller.current = null
-    setBusy(false);setProgress(undefined);setError('Распознавание отменено. Можно заполнить поля вручную.')
+    setProgress(undefined)
+    setError('Распознавание отменено. Можно заполнить поля вручную.')
   }
-  function changeRawText(side:Side,text:string) {
-    if(side==='front')setRawFront(text);else setRawBack(text)
-    setRawDirty(true)
-    const form=reviewFormRef.current
-    if(form){
-      for(const key of ['confirmed','acceptWarnings']){
-        const control=form.elements.namedItem(key)
-        if(control instanceof HTMLInputElement)control.checked=false
-      }
-      clearFieldError(form)
+
+  function resetConfirmation(form: HTMLFormElement) {
+    for (const key of ['confirmed','acceptWarnings']) {
+      const control = form.elements.namedItem(key)
+      if (control instanceof HTMLInputElement) control.checked = false
     }
     setValidationWarnings([])
   }
+
+  function changeRawText(id: string, text: string) {
+    updateFrame(id, frame => ({ ...frame, raw:text, rawManual:Boolean(text.trim()) }))
+    setRawEdited(true)
+    const form = reviewFormRef.current
+    if (form) {
+      resetConfirmation(form)
+      clearFieldError(form)
+    }
+  }
+
+  function extract() {
+    const next = currentFrames.current.map(frame => ({ ...frame, parsed:frame.raw }))
+    storeFrames(next)
+    reparse(next)
+    setError('')
+  }
+
+  function replaceRawWithRecognition(id: string, text: string) {
+    const next = updateFrame(id, frame => ({ ...frame, raw:text, parsed:text, rawManual:false }))
+    reparse(next)
+  }
+
   function cancel() {
+    if (!confirmDiscardLabel(hasUserEdits)) return
     controller.current?.abort()
     onCancel()
   }
-  function showErrors(form:HTMLFormElement,errors:ReviewErrors) {
-    let first:HTMLElement|undefined
-    for(const [key,message] of Object.entries(errors)){
-      const group=form.querySelector<HTMLElement>(`[data-choice-name="${CSS.escape(key)}"]`)
-      const control=form.elements.namedItem(key)
-      const target=group??(control instanceof HTMLElement?control:undefined)
-      if(!target)continue
-      markFieldError(form,target,message,{focus:false})
-      first??=target
+
+  function showErrors(form: HTMLFormElement, errors: ReviewErrors) {
+    let first: HTMLElement | undefined
+    for (const [key,message] of Object.entries(errors)) {
+      const group = form.querySelector<HTMLElement>(`[data-choice-name="${CSS.escape(key)}"]`)
+      const control = form.elements.namedItem(key)
+      const target = group ?? (control instanceof HTMLElement ? control : undefined)
+      if (!target) continue
+      markFieldError(form,target,message,{ focus:false })
+      first ??= target
     }
-    if(first)focusField(first)
-    notify(Object.values(errors)[0]??'Проверьте выделенные поля.','error')
+    if (first) focusField(first)
+    notify(Object.values(errors)[0] ?? 'Проверьте выделенные поля.','error')
   }
 
-  function confirm(event:FormEvent<HTMLFormElement>) {
-    event.preventDefault();event.stopPropagation()
-    const form=event.currentTarget
+  function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    event.stopPropagation()
+    const form = event.currentTarget
     clearFieldError(form)
     setError('')
-    const data=new FormData(form)
+    const data = new FormData(form)
+    const rawFront = currentFrames.current[0]?.raw ?? ''
+    const rawBack = currentFrames.current.slice(1).map(frame => frame.raw.trim()).filter(Boolean).join('\n\n')
     try {
-      const {updated,errors}=readReviewForm(data,{...draft,rawFront,rawBack})
-      if(Object.keys(errors).length){showErrors(form,errors);return}
-      const reviewed=validateReviewedLabel(updated)
-      const warnings=reviewed.warnings
-      if(warnings.length&&!data.has('acceptWarnings')){
-        setValidationWarnings(warnings)
-        // Newly rendered conditional confirmation must be present before marking.
-        requestAnimationFrame(()=>{if(form.isConnected)showErrors(form,{acceptWarnings:'Подтвердите необычные значения по этикетке.'})})
+      const { updated, errors } = readReviewForm(data,{ ...draft, rawFront, rawBack },requireNet)
+      if (Object.keys(errors).length) { showErrors(form, errors); return }
+      const reviewed = validateReviewedLabel(updated,requireNet)
+      if (reviewed.warnings.length && !data.has('acceptWarnings')) {
+        setValidationWarnings(reviewed.warnings)
+        requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:'Подтвердите необычные значения по этикетке.' }) })
         return
       }
-      const primary=reviewText(data,'primary')
-      const primaryPhoto=primary==='front'||primary==='back'?pictures[primary]?.file:undefined
-      onApply({...reviewed,rawFront,rawBack,...(primaryPhoto?{primaryPhoto}:{})})
-    } catch(e) {notify(e instanceof Error?e.message:'Проверьте черновик.','error')}
+      const primary = reviewText(data, 'primary')
+      const primaryPhoto = currentFrames.current.find(frame => frame.id === primary)?.picture?.file
+      const preparation = selections.nutrition?.preparation ??
+        optionsFor('nutrition').find(option => optionMatches(option, readGroup(data, 'nutrition')))?.preparation
+      onApply({
+        ...reviewed, rawFront, rawBack, manualFields:manualProductFields(selections),
+        ...(reviewed.nutrition && preparation ? { nutritionPreparation:preparation } : {}),
+        ...(primaryPhoto ? { primaryPhoto } : {}),
+      })
+    } catch (e) { notify(e instanceof Error ? e.message : 'Проверьте черновик.','error') }
+  }
+
+  function optionsFor(group: ReviewGroup): ReviewOption[] {
+    if (group === 'nutrition') return draft.nutritionOptions?.map(option => ({
+      id:option.id,
+      preparation:option.preparation,
+      label:[
+        option.basis ? basisText[option.basis] : 'База не определена',
+        option.basis === 'perServing' && option.serving ? option.serving.value + ' ' + unitText[option.serving.unit] : '',
+        option.preparation === 'dry' ? 'В сухом виде' : option.preparation === 'prepared' ? 'В готовом виде' : '',
+        ...nutrientKeys.flatMap(key => option.nutrients[key] === null ? [] : [nutrientLabels[key] + ' ' + option.nutrients[key]]),
+      ].filter(Boolean).join(' · '),
+      values:nutritionValues(option.basis, option.serving, option.nutrients),
+      evidence:{ ...option, derived:option.kcalDerived },
+    })) ?? []
+    if (group === 'package') return draft.candidates?.net?.map(option => ({
+      label:option.value.value + ' ' + unitText[option.value.unit],
+      values:packageValues(option.value), evidence:option,
+    })) ?? []
+    return draft.candidates?.[group]?.map(option => ({ label:option.value, values:{ [group]:option.value }, evidence:option })) ?? []
+  }
+
+  function chooseOption(group: ReviewGroup, option: ReviewOption) {
+    setSelections(previous => ({ ...previous, [group]:{
+      values:option.values, manual:[], evidence:option.evidence, optionId:option.id ?? option.label, preparation:option.preparation,
+    } }))
+    setValidationWarnings([])
+    setRevision(previous => previous + 1)
+  }
+
+  function photoPolygon(evidence: Evidence): OcrPoint[] {
+    const frame = frames.find(frame => frame.id === evidence.photoId)
+    if (!frame?.result || !frame.diagnostics) return []
+    const { result, diagnostics } = frame
+    const ids = new Set(evidence.blockIds)
+    const points = [...result.lines,...result.words].flatMap(block => ids.has(block.id)
+      ? block.polygon?.map(point => mapFramePointToSource(point, diagnostics.geometry)) ?? []
+      : [])
+    if (points.length <= 4) return points
+    const x0 = Math.min(...points.map(point => point.x)), x1 = Math.max(...points.map(point => point.x))
+    const y0 = Math.min(...points.map(point => point.y)), y1 = Math.max(...points.map(point => point.y))
+    return [{ x:x0,y:y0 },{ x:x1,y:y0 },{ x:x1,y:y1 },{ x:x0,y:y1 }]
+  }
+
+  function showSource(evidence: Evidence, polygon: OcrPoint[]) {
+    setHighlight({ frameId:evidence.photoId, polygon })
+    const photo = document.getElementById(scopeId + evidence.photoId)
+    photo?.focus({ preventScroll:true })
+    photo?.scrollIntoView({ block:'nearest' })
+  }
+
+  function comparableValue(value?: string) {
+    return value?.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase()
+  }
+
+  function optionMatches(option: ReviewOption, current: Partial<ReviewValues>) {
+    return Object.entries(option.values).every(([name, value]) =>
+      comparableValue(current[name as ReviewControl]) === comparableValue(value))
+  }
+
+  function renderSources(group: ReviewGroup) {
+    const options = optionsFor(group)
+    const selection = selections[group]
+    if (!options.length && !selection) return null
+    const field = group === 'nutrition' ? 'КБЖУ' : fieldLabels[group]
+    const grouped = new Map<string, ReviewOption[]>()
+    for (const option of options) {
+      const key = JSON.stringify([Object.values(option.values).map(comparableValue), option.preparation])
+      const matching = grouped.get(key)
+      if (matching) matching.push(option)
+      else grouped.set(key, [option])
+    }
+    const offersChoice = grouped.size > 1 || options.some(option => !optionMatches(option, values))
+    function renderEvidence(evidence: Evidence) {
+      const frame = frames.find(item => item.id === evidence.photoId)
+      const polygon = photoPolygon(evidence)
+      return <>
+        <p>{frame?.result ? 'Фото: ' + frame.label : frame ? 'Текст: ' + frame.label : 'Кадр удалён'}{evidence.derived ? ' · вычислено' : ''}</p>
+        <p className={styles.sourceText}>{evidence.rawText}</p>
+        {polygon.length > 0 && <Button variant="text" onClick={() => showSource(evidence, polygon)}>Показать на фото</Button>}
+      </>
+    }
+    return <details key={group} className={styles.sources} open={offersChoice || undefined}>
+      <summary>{group === 'nutrition' ? (offersChoice ? 'Варианты КБЖУ' : 'Источник КБЖУ') : field + (offersChoice ? ' · есть варианты' : ' · источник')}</summary>
+      <div role="group" aria-label={group === 'nutrition' ? 'Варианты КБЖУ' : 'Варианты для поля ' + field}>
+        {selection && <div>
+          <p>Текущее значение{selection.manual.length ? ' · ручная правка' : ' · подтверждено'}</p>
+          {offersChoice && <p>{group === 'nutrition'
+            ? [
+              basisText[values.basis as keyof typeof basisText],
+              ...nutrientKeys.flatMap(key => values[key] ? [nutrientLabels[key] + ' ' + values[key]] : []),
+            ].filter(Boolean).join(' · ')
+            : group === 'package' ? values['нетто'] + ' ' + unitText[values.netUnit as keyof typeof unitText]
+              : values[group] || 'Пусто'}</p>}
+          {selection.evidence && (!frames.find(frame => frame.id === selection.evidence?.photoId)?.parsed ||
+            (selection.evidence.blockIds.length > 0 && !photoPolygon(selection.evidence).length)) && <p>Исходный участок изменён или удалён.</p>}
+          {selection.evidence && !options.some(option => optionMatches(option, selection.values)) && renderEvidence(selection.evidence)}
+        </div>}
+        {[...grouped].map(([key, matching]) => {
+          const option = matching[0]!
+          return <div key={key}>
+            {offersChoice && <p>{option.label}</p>}
+            {matching.map((item, index) => <div key={item.evidence.photoId + '-' + index}>{renderEvidence(item.evidence)}</div>)}
+            {offersChoice && <Button variant="tonal" disabled={optionMatches(option, values) && option.preparation === selection?.preparation} onClick={() => chooseOption(group, option)}>
+              {'Выбрать: ' + option.label}
+            </Button>}
+          </div>
+        })}
+      </div>
+    </details>
+  }
+
+  function updateReview(event: FormEvent<HTMLFormElement>) {
+    const form = event.currentTarget
+    const target = event.target
+    if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return
+    const data = new FormData(form)
+    if (target.name === 'confirmed' && target instanceof HTMLInputElement && target.checked) {
+      setSelections(previous => {
+        const next = { ...previous }
+        for (const group of [...candidateGroups, 'nutrition'] as const) {
+          if (previous[group]) continue
+          const groupValues = readGroup(data, group)
+          const filled = group === 'package' ? groupValues['нетто'] : group === 'nutrition'
+            ? nutrientKeys.some(key => groupValues[key]) : groupValues[group]
+          if (!filled) continue
+          const matching = optionsFor(group).find(option => optionMatches(option, groupValues))
+          next[group] = { values:groupValues, manual:[], evidence:matching?.evidence, preparation:matching?.preparation }
+        }
+        return next
+      })
+    } else if (target.name !== 'confirmed' && target.name !== 'acceptWarnings') {
+      resetConfirmation(form)
+      const group = groupForControl(target.name)
+      const name = target.name as ReviewControl
+      if (group) setSelections(previous => {
+        const current = previous[group] ?? optionsFor(group).find(option => optionMatches(option, values))
+        const changed = name === 'basis' ? [name,...nutrientKeys] : [name]
+        return { ...previous, [group]:{
+          values:readGroup(data, group), manual:[...new Set([...(previous[group]?.manual ?? []), ...changed])],
+          evidence:current?.evidence, preparation:current?.preparation,
+        } }
+      })
+    }
+    const { errors } = readReviewForm(data, draft, requireNet)
+    for (const marked of form.querySelectorAll<HTMLElement>('[data-mf-invalid]')) {
+      const key = marked.dataset.choiceName ?? marked.getAttribute('name') ?? ''
+      if (key === 'acceptWarnings' && target instanceof HTMLInputElement && target.name === 'acceptWarnings' && !target.checked) continue
+      if (errors[key]) markFieldError(form, marked, errors[key], { focus:false })
+      else clearFieldError(form, marked)
+    }
   }
 
   return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
-    <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div></header>
-    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
-    <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются.</p>
-    <div className={styles.pictures}>
-      {sides.map(side => {
-        const picture = pictures[side]
-        return <fieldset key={side} disabled={busy}>
-          <legend>{sideNames[side]}</legend>
-          <PhotoInput file={picture?.file} disabled={busy} onSelect={file=>choosePhoto(side,file)} />
-          {picture && <>
-            <div className={styles.preview}><img src={picture.url} alt={'Фото: '+sideNames[side]} style={{transform:'rotate('+picture.transform.rotate+'deg)'}} /></div>
-            <div className={styles.actions}><Button icon="repeat" variant="tonal" onClick={()=>adjustPicture(side,previous=>({...previous,rotate:((previous.rotate+90)%360) as PictureTransform['rotate']}))}>Повернуть 90°</Button><Button icon="delete" variant="text" onClick={()=>removePicture(side)}>Убрать кадр</Button></div>
-            <details><summary>Кадрирование</summary>
-              <div className={styles.grid}>{(Object.keys(cropNames) as Array<keyof typeof cropNames>).map(edge=><label key={edge}>{cropNames[edge]}: {Math.round(picture.transform.crop[edge]*100)}%
-                <input type="range" min="0" max="35" step="5" value={picture.transform.crop[edge]*100} onChange={event=>{const amount=Number(event.currentTarget.value)/100;adjustPicture(side,previous=>({...previous,crop:{...previous.crop,[edge]:amount}}))}} />
-              </label>)}</div>
-            </details>
-          </>}
-        </fieldset>
-      })}
-    </div>
-    <OcrLanguagePicker languages={languages} disabled={busy} onChange={next=>{
-      setLanguages(next);saveOcrLanguagePreference(next)
-    }} />
-    <div className={styles.actions}>
-      <Button icon="scanner" disabled={busy || !pictures.front&&!pictures.back} onClick={()=>{void recognize()}}>Распознать текст</Button>
-      {busy&&<Button icon="close" variant="tonal" aria-label="Отменить распознавание" onClick={stopRecognition}>Отменить</Button>}
-    </div>
-    {progress&&<div className={styles.progressPanel}>
-      <div className={styles.progressHeading}><span role="status">{progress.label}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
-      <progress aria-label="Ход распознавания" max={1} value={progress.fraction} />
-    </div>}
-    {error&&<p data-testid="ocr-error" role={announcedError?undefined:"status"} className={styles.photoMessage}>{error}</p>}</Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">2 · Текст</Badge><h3>Распознанный текст / ручной ввод</h3></div><fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
-      <label>Текст лицевой стороны<textarea rows={4} value={rawFront} onChange={e=>changeRawText('front',e.currentTarget.value)} /></label>
-      <label>Текст оборотной стороны<textarea rows={5} value={rawBack} onChange={e=>changeRawText('back',e.currentTarget.value)} /></label>
-      <Button icon="edit" variant="secondary" onClick={()=>extract(rawFront,rawBack)}>Извлечь поля из текста</Button>
-      {rawDirty&&<p role="status">Текст изменён. Проверьте поля вручную или извлеките их заново — это заменит предложенные значения.</p>}
-      {draft.issues.length>0&&<ul className={styles.warnings}>{draft.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
-    </fieldset></Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
-      const form=event.currentTarget
-      const target=event.target
-      if (!(target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name))) {
-        const checked=form.elements.namedItem('confirmed'),warned=form.elements.namedItem('acceptWarnings')
-        if(checked instanceof HTMLInputElement)checked.checked=false
-        if(warned instanceof HTMLInputElement)warned.checked=false
-        setValidationWarnings([])
-      }
-      const data=new FormData(form)
-      setRequirements(reviewRequirements(data))
-      const {errors}=readReviewForm(data,draft)
-      for(const marked of form.querySelectorAll<HTMLElement>('[data-mf-invalid]')){
-        const key=marked.dataset.choiceName??marked.getAttribute('name')??''
-        if(key==='acceptWarnings'&&target instanceof HTMLInputElement&&target.name==='acceptWarnings'&&!target.checked)continue
-        if(errors[key])markFieldError(form,marked,errors[key]!,{focus:false})
-        else clearFieldError(form,marked)
-      }
-    }}>
-      <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
-        <div className={styles.grid}>
-          <label><RequiredText>Название товара</RequiredText><input name="name" required defaultValue={draft.name??''} /></label>
-          <label>Бренд<input name="brand" defaultValue={draft.brand??''} /></label>
-          <label><RequiredText>Нетто</RequiredText><input name="нетто" inputMode="decimal" required defaultValue={draft.net?.value??''} /></label>
-          <ChoiceGroup className={styles.choiceGroup} label="Единица нетто" name="netUnit" required defaultValue={draft.net?.unit??'g'} options={[{value:'g',label:'г'},{value:'ml',label:'мл'},{value:'pcs',label:'шт.'}]} />
-        </div>
-        <label>Состав<textarea name="composition" rows={3} defaultValue={draft.composition??''} /></label>
-        <ChoiceGroup className={styles.choiceGroup} label="База КБЖУ" name="basis" required={requirements.hasNutrition} defaultValue={draft.basis??''} options={[{value:'',label:'Не определена'},{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'},{value:'perServing',label:'На порцию'}]} />
-        <div className={styles.grid}>{nutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} inputMode="decimal" defaultValue={draft.nutrients[key]??''} /></label>)}</div>
-        <div className={styles.grid}>
-          <label>{requirements.needsServing?<RequiredText>Если на порцию: размер порции</RequiredText>:"Если на порцию: размер порции"}<input name="размер порции" required={requirements.needsServing} inputMode="decimal" defaultValue={draft.serving?.value??''} /></label>
-          <ChoiceGroup className={styles.choiceGroup} label="Единица порции" name="servingUnit" required={requirements.needsServing} defaultValue={draft.serving?.unit==='ml'?'ml':'g'} options={[{value:'g',label:'г'},{value:'ml',label:'мл'}]} />
-        </div>
-        <ChoiceGroup className={styles.choiceGroup} label="Фото для сохранения (одно, оригинал)" name="primary" key={String(Boolean(pictures.front))+String(Boolean(pictures.back))} defaultValue={pictures.front?'front':pictures.back?'back':'none'}
-          options={[{value:'none',label:'Не сохранять фото'},...sides.filter(side=>pictures[side]).map(side=>({value:side,label:sideNames[side]}))]} />
-        <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми. <RequiredMark/></span></label>
-        {validationWarnings.length>0&&<><ul className={styles.warnings}>{validationWarnings.map(warning=><li key={warning}>{warning}</li>)}</ul>
-          <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>Подтверждаю необычные значения по этикетке. <RequiredMark/></span></label></>}
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>Фото этикетки</h3></div>
+      <p>Снимите или загрузите этикетку. Можно добавить несколько кадров. Фото и текст остаются на устройстве.</p>
+      <div className={styles.pictures}>
+        {frames.map(frame => <fieldset id={scopeId + frame.id} key={frame.id} tabIndex={-1} disabled={busy}>
+          <legend>{frame.label}</legend>
+          <label>Тип кадра<select value={frame.kind} onChange={event => {
+            const kind = event.currentTarget.value as Frame['kind']
+            const next = updateFrame(frame.id, previous => ({ ...previous, kind }))
+            if (frame.parsed.trim()) reparse(next)
+          }}>{frameKinds.map(kind => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></label>
+          <LabelPhotoCapture picture={frame.picture} label={frame.label} disabled={busy}
+            onSelect={file => void choosePhoto(frame.id, file)}
+            onTransform={transform => { if (frame.picture) invalidateFrame(frame.id, { ...frame.picture, transform }) }}
+            onRemove={() => removePhoto(frame.id)} cameraOpen={cameraFrame === frame.id}
+            onCameraOpenChange={open => setCameraFrame(current => open ? frame.id : current === frame.id ? undefined : current)}
+            highlight={highlight?.frameId === frame.id ? highlight.polygon : undefined} />
+          {frame.picture && <Button variant="secondary" onClick={() => void recognize(frame.id)}>Распознать участок</Button>}
+          {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>Удалить слот фото</Button>}
+        </fieldset>)}
+      </div>
+      <OcrLanguagePicker languages={languages} disabled={busy} onChange={next => {
+        setLanguages(next)
+        saveOcrLanguagePreference(next)
+      }} />
+      <div className={styles.actions}>
+        <Button variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>Добавить фото</Button>
+        <Button icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>Распознать текст</Button>
+        {busy && <Button icon="close" variant="tonal" aria-label="Отменить распознавание" onClick={stopRecognition}>Отменить</Button>}
+      </div>
+      {progress && <div className={styles.progressPanel}>
+        <div className={styles.progressHeading}><span role="status">{progress.label}</span>{progress.fraction !== undefined && <span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
+        <progress aria-label="Ход распознавания" max={1} value={progress.fraction} />
+      </div>}
+      {error && <p data-testid="ocr-error" role={announcedError ? undefined : 'status'} className={styles.photoMessage}>{error}</p>}
+      {frames.some(frame => frame.diagnostics && frame.result) && <details>
+        <summary>Диагностика распознавания</summary>
+        {frames.map(frame => frame.diagnostics && frame.result && <div key={frame.id} className={styles.diagnostics}>
+          <p>{frame.label} · Tesseract {frame.result.engineVersion} · WASM</p>
+          <p>Модели {frame.result.modelVersion} · подготовка {Math.round(frame.diagnostics.preparationMs)} мс · запуск {Math.round(frame.result.initializationMs)} мс · распознавание {Math.round(frame.result.elapsedMs)} мс</p>
+          <p>Исходник {frame.diagnostics.geometry.sourceWidth} × {frame.diagnostics.geometry.sourceHeight} · область {Math.round(frame.diagnostics.geometry.roi.width)} × {Math.round(frame.diagnostics.geometry.roi.height)} · вход OCR {frame.diagnostics.geometry.frameWidth} × {frame.diagnostics.geometry.frameHeight} пикс.</p>
+          {frame.diagnostics.quality && <p>Яркость {Math.round(frame.diagnostics.quality.meanBrightness)} из 255 · оценка резкости {Math.round(frame.diagnostics.quality.sharpness)}</p>}
+        </div>)}
+      </details>}
+    </Card>
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>Распознанный текст / ручной ввод</h3></div>
+      <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
+        {frames.map(frame => <div key={frame.id}>
+          <label>{frame.textLabel}<textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></label>
+          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <details>
+            <summary>Текст нового распознавания</summary>
+            <p className={styles.sourceText}>{frame.result.text}</p>
+            <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>Заменить ручной текст результатом OCR</Button>
+          </details>}
+        </div>)}
+        <Button icon="edit" variant="secondary" onClick={extract}>Извлечь поля из текста</Button>
+        {rawDirty && <p role="status">Текст изменён. Проверьте поля вручную или извлеките новые варианты.</p>}
+        {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{issue}</li>)}</ul>}
       </fieldset>
-      <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
-      <p>На этом шаге ничего не сохраняется. В карточке товара можно изменить данные и выбрать ингредиент.</p>
-    </form></Card>
+    </Card>
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>Данные товара</h3></div>
+      <form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={updateReview}>
+        <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
+          <div className={styles.grid}>
+            <label><RequiredText>Название товара</RequiredText><input name="name" required defaultValue={values.name} /></label>
+            <label>Бренд<input name="brand" defaultValue={values.brand} /></label>
+            <label>{requireNet ? <RequiredText>Нетто</RequiredText> : 'Нетто'}<input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></label>
+            <ChoiceGroup className={styles.choiceGroup} label="Единица нетто" name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'},{value:'pcs',label:'шт.'}]} />
+          </div>
+          {(!draft.name && existing?.name && !selections.name || !draft.net && existingNet && !selections.package) &&
+            <p>Поля без распознанного значения заполнены из текущей карточки.</p>}
+          <label>Состав<textarea name="composition" rows={3} defaultValue={values.composition} /></label>
+          {candidateGroups.map(renderSources)}
+          <ChoiceGroup className={styles.choiceGroup} label="База КБЖУ" name="basis" required={hasNutrition}
+            defaultValue={values.basis} options={[{value:'',label:'Не определена'},{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'},{value:'perServing',label:'На порцию'}]} />
+          <div className={styles.grid}>{nutrientKeys.map(key => <label key={key}>{nutrientLabels[key]}<input name={key} inputMode="decimal" defaultValue={values[key]} /></label>)}</div>
+          <div className={styles.grid}>
+            <label>{needsServing ? <RequiredText>Если на порцию: размер порции</RequiredText> : 'Если на порцию: размер порции'}
+              <input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
+            </label>
+            <ChoiceGroup className={styles.choiceGroup} label="Единица порции" name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'}]} />
+          </div>
+          {renderSources('nutrition')}
+          <ChoiceGroup className={styles.choiceGroup} label="Фото для сохранения (одно, оригинал)" name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
+            options={[{ value:'none',label:'Не сохранять фото' }, ...selectedPhotos.map(frame => ({ value:frame.id,label:frame.label }))]} />
+          <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми. <RequiredMark/></span></label>
+          {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
+            <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>Подтверждаю необычные значения по этикетке. <RequiredMark/></span></label></>}
+        </fieldset>
+        <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
+        <p>В карточке товара можно исправить данные и выбрать ингредиент перед сохранением.</p>
+      </form>
+    </Card>
   </section>
 }

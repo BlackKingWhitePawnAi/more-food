@@ -38,56 +38,62 @@ const variable: Record<string, number> = {
   '90': 30, '91': 90, '92': 90, '93': 90, '94': 90, '95': 90, '96': 90, '97': 90, '98': 90, '99': 90,
 }
 
-function humanReadableGTIN(value: string): string {
-  // Parse explicit parenthesized AIs, never a substring of arbitrary text.
-  let cursor = 0
-  while (cursor < value.length) {
-    const field = /^\((\d{2,4})\)([^()]*)/.exec(value.slice(cursor))
-    if (!field?.[1] || field[2] === undefined || !field[2]) break
-    const ai = field[1]
-    const fixedLength = fixed[ai] ?? (/^3[1-6]\d{2}$/.test(ai) ? 6 : undefined)
-    if (fixedLength !== undefined) {
-      if (field[2].length !== fixedLength || !/^\d+$/.test(field[2])) break
-      if (ai === '01') return normalized(field[2])
-    } else {
-      const max = variable[ai]
-      if (max === undefined || field[2].length > max) break
-    }
-    cursor += field[0].length
-  }
-  throw new ScannerError('Не найден корректный GTIN в поле GS1 (01).')
+function fixedFieldLength(ai: string): number | undefined {
+  return fixed[ai] ?? (/^3[1-6]\d{2}$/.test(ai) ? 6 : undefined)
 }
 
 /** Input must already be identified as GS1 by decoder symbology metadata or
  * an explicit manual marking prefix. Variable-length fields before AI 01
  * must end in GS; we never search an arbitrary substring for fourteen digits.
  */
-export function parseGS1GTIN(input: string): string {
+export function parseGS1Product(input: string): { gtin:string; serial?:string } {
   if (input.length > 4096) throw new ScannerError('Код маркировки слишком длинный.')
   let payload = input.startsWith(']d2') ? input.slice(3) : input
   while (payload.startsWith(GS)) payload = payload.slice(1)
-  if (payload.startsWith('(')) return humanReadableGTIN(payload)
+  const humanReadable = payload.startsWith('(')
   let cursor = 0
+  let gtin: string | undefined, serial: string | undefined
+  const invalid = () => new ScannerError('Не найден корректный GTIN в поле GS1 (01).')
   while (cursor < payload.length) {
-    if (payload[cursor] === GS) { cursor++; continue }
-    const ai = [4, 3, 2].map(length => payload.slice(cursor, cursor + length))
-      .find(candidate => candidate in fixed || candidate in variable || /^3[1-6]\d{2}$/.test(candidate))
-    if (!ai) break
-    cursor += ai.length
-    const fixedLength = fixed[ai] ?? (/^3[1-6]\d{2}$/.test(ai) ? 6 : undefined)
-    if (fixedLength !== undefined) {
-      const field = payload.slice(cursor, cursor + fixedLength)
-      if (field.length !== fixedLength || !/^\d+$/.test(field)) break
-      if (ai === '01') return normalized(field)
-      cursor += fixedLength
+    let ai: string | undefined
+    let field: string
+    if (humanReadable) {
+      const part = /^\((\d{2,4})\)([^()]*)/u.exec(payload.slice(cursor))
+      if (!part?.[1] || !part[2]) throw invalid()
+      ai = part[1]
+      field = part[2]
+      cursor += part[0].length
     } else {
-      const separator = payload.indexOf(GS, cursor)
+      ai = [4,3,2].map(length=>payload.slice(cursor,cursor+length)).find(id=>fixedFieldLength(id)!==undefined||id in variable)
+      if (!ai) throw invalid()
+      cursor += ai.length
+      const separator = payload.indexOf(GS,cursor)
+      const length = fixedFieldLength(ai)
+      const end = length !== undefined ? cursor + length : separator >= 0 ? separator : payload.length
+      field = payload.slice(cursor,end)
+      cursor = end + Number(payload[end] === GS)
+    }
+    const fixedLength = fixedFieldLength(ai)
+    if (fixedLength !== undefined) {
+      if (field.length !== fixedLength || !/^\d+$/.test(field)) throw invalid()
+    } else {
       const max = variable[ai]
-      if (separator <= cursor || max === undefined || separator - cursor > max) break
-      cursor = separator + 1
+      if (!max || field.length > max || !/^[!-~]+$/u.test(field)) throw invalid()
+    }
+    if (ai === '01') {
+      if (gtin) throw invalid()
+      gtin=normalized(field)
+    } else if(ai === '21') {
+      if(serial||!/^[!"%&'()*+,./0-9:;<=>?A-Z_a-z-]+$/u.test(field))throw invalid()
+      serial=field
     }
   }
-  throw new ScannerError('Не найден корректный GTIN в поле GS1 (01).')
+  if(!gtin)throw invalid()
+  return { gtin, ...(serial?{serial}:{}) }
+}
+
+export function parseGS1GTIN(input: string): string {
+  return parseGS1Product(input).gtin
 }
 
 export interface DetectedBarcode {
@@ -120,7 +126,7 @@ export function detectedGTIN(value: DetectedBarcode): string {
       // payload text that imitates an AIM symbology identifier.
       const gs1 = value.symbologyIdentifier
         ? value.symbologyIdentifier === ']d2'
-        : value.text.startsWith(']d2') || value.text.startsWith(GS)
+        : value.text.startsWith(']d2') || value.text.startsWith(GS) || value.text.startsWith('(')
       if (gs1) return parseGS1GTIN(value.text)
       break
     }
@@ -131,7 +137,7 @@ export function detectedGTIN(value: DetectedBarcode): string {
 export function manualGTIN(raw: string, mode: 'gtin' | 'upce' = 'gtin'): string {
   const value = raw.trim()
   if (mode === 'upce') return normalized(expandUpce(value))
-  if (value.startsWith(']d2') || value.startsWith(GS) || value.startsWith('(01)')) return parseGS1GTIN(value)
+  if (value.startsWith(']d2') || value.startsWith(GS) || value.startsWith('(')) return parseGS1GTIN(value)
   return normalized(value)
 }
 
