@@ -62,6 +62,8 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   const context = canvas.getContext('2d', { willReadFrequently:true })
   if (!context) throw new Error('Canvas unavailable')
   let stopped = false
+  let wakeGeneration=0
+  let running=false
   let attempt = 0
   let delayTimer: number | undefined
   let wakeTimer: number | undefined
@@ -76,20 +78,25 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   }
 
   function expectFrame() {
-    if (stopped || !isCurrent()) return
-    if (typeof video.requestVideoFrameCallback === 'function') videoFrame = video.requestVideoFrameCallback(wake)
-    else animationFrame = window.requestAnimationFrame(wake)
+    if (stopped || running || !isCurrent()) return
+    const token=++wakeGeneration
+    const callback=()=>wake(token)
+    if (typeof video.requestVideoFrameCallback === 'function') videoFrame = video.requestVideoFrameCallback(callback)
+    else animationFrame = window.requestAnimationFrame(callback)
     // A static or stalled stream need not emit another frame callback.
-    wakeTimer = window.setTimeout(wake, 145)
+    wakeTimer = window.setTimeout(callback, 145)
   }
 
-  function wake() {
+  function wake(token:number) {
+    if(stopped||running||token!==wakeGeneration||!isCurrent())return
+    ++wakeGeneration
     clearWake()
     void decode()
   }
 
   async function decode() {
-    if (stopped || !isCurrent() || !context) return
+    if (stopped || running || !isCurrent() || !context) return
+    running=true
     const started = performance.now()
     try {
       const width = video.videoWidth, height = video.videoHeight
@@ -105,7 +112,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
     } catch {
       if (!stopped && isCurrent()) onError()
       return
-    }
+    } finally {running=false}
     if (!stopped && isCurrent()) {
       const elapsed = performance.now() - started
       // All work for this frame has finished before scheduling the next one.
@@ -116,6 +123,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   expectFrame()
   return () => {
     stopped = true
+    ++wakeGeneration
     if (delayTimer !== undefined) window.clearTimeout(delayTimer)
     clearWake()
     canvas.width = canvas.height = 0

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import {chooseIngredient} from './search-select-helper'
 import { presentBarcode } from './barcode-camera-helper'
 
 async function counts(page: Page) {
@@ -50,10 +51,13 @@ test('header scans product from video, buying affects stock and eating affects o
   expect(await counts(page)).toEqual(purchased)
   await scanner.getByRole('button',{name:'Съесть сейчас'}).click()
   const eating=page.getByRole('dialog',{name:'Съесть сейчас'})
-  await eating.getByRole('textbox',{name:/Количество/}).fill('125')
+  await eating.getByRole('radio',{name:'Доля упаковки'}).check()
+  await eating.getByRole('textbox',{name:/Количество/}).fill('1/4')
   await eating.getByRole('button',{name:'Записать в дневник'}).click()
   await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
   expect(await counts(page)).toEqual({...purchased,mealPlans:before.mealPlans!+1})
+  const saved=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('mealPlans'),all=tx.objectStore('mealPlans').getAll();tx.oncomplete=()=>{db.close();resolve(all.result[0].snapshot.items[0].normalizedQty)}}}))
+  expect(saved).toBe(125000)
 })
 
 test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{
@@ -81,4 +85,34 @@ test('fiscal QR decodes offline and one selected receipt line can only be import
   expect(await counts(page)).toEqual(imported)
   await receipt.getByRole('button',{name:'Добавить в покупки',exact:true}).click()
   expect(await counts(page)).toEqual(imported)
+})
+
+
+test('unknown scanned GTIN survives cancelled creation and camera stays off until explicit scan',async({page})=>{
+  await seed(page)
+  const before=await counts(page)
+  await presentBarcode(page,'4601234567893')
+  await page.getByRole('button',{name:'Открыть сканер'}).click()
+  const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4601234567893')
+  await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
+  const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
+  await expect(product).toBeVisible()
+  await product.getByRole('button',{name:'Отмена',exact:true}).click()
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4601234567893')
+  await expect(scanner.getByRole('button',{name:'Включить камеру'})).toBeVisible()
+  expect(await counts(page)).toEqual(before)
+  await scanner.getByRole('button',{name:'Создать карточку товара'}).click()
+  await chooseIngredient(product,'Ингредиент','Молоко тест')
+  await product.getByLabel('Название',{exact:true}).fill('Новый товар сканера')
+  await product.getByLabel('Размер упаковки').fill('250')
+  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('Новый товар сканера')
+  await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
+  const created={...before,products:before.products!+1}
+  expect(await counts(page)).toEqual(created)
+  await presentBarcode(page,'4006381333931')
+  await scanner.getByRole('button',{name:'Сканировать ещё'}).click()
+  await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
+  expect(await counts(page)).toEqual(created)
 })

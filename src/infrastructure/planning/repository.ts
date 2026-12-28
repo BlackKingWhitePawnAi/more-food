@@ -147,11 +147,11 @@ export class PlanningRepository {
     })
   }
   private productEatingSnapshot(id:string,product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{
-    const context=recipeItemContext(ingredient,product)
-    if(!context.ok)throw new Error(context.error.message)
+    // Actual quantity is already in the ingredient base unit; missing package
+    // size must not prevent recording known grams/millilitres/pieces.
     const nutrition=calculateNutrition({servings:1,items:[{id,normalizedQty:{milli:quantity,unit},
       conversionFactors:{densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG},
-      nutritionSources:context.value.nutritionSources}]})
+      nutritionSources:{...(product.nutrition?{[product.source==='label'?'label':'product']:product.nutrition}:{}),...(ingredient.defaultNutrition?{ingredient:ingredient.defaultNutrition}:{})}}]})
     if(!nutrition.ok)throw new Error(nutrition.error.message)
     return {title:product.name,servings:1,
       items:[{ingredientId:ingredient.id,productId:product.id,normalizedQty:quantity,normalizedUnit:unit}],

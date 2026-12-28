@@ -23,6 +23,13 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
   })
+  it('records an explicit base quantity for an incomplete historical package without assuming a package size',async()=>{
+    const product=(await cat.products())[0]!
+    await db.products.put({...product,packageQty:undefined})
+    const row=await repo.recordProductEating({id:'scan-incomplete',productId:product.id,date:MON,quantity:q(100),unit:'g'})
+    expect(row.snapshot.perServing.kcal).toMatchObject({known:120,estimated:true})
+    expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+  })
   it('schedules independent repeats, freezes recipe amounts, survives reload',async()=>{
     const recipe=makeRecipe(),rows=await repo.scheduleCooking({id:'series',recipe,date:MON,cookServings:2,eatServings:2,repeat:{end:SUN,days:[1,2,5,6]}});expect(rows.map(r=>r.date)).toEqual([MON,TUE,FRI,SAT]);expect((await repo.forecast(MON)).purchases.map(p=>p.packCount)).toEqual([1,1,1,1]);
     recipe.items[0]!.normalizedQty.milli=q(1000);expect((await repo.meals())[0]?.snapshot.items[0]?.normalizedQty).toBe(q(500));

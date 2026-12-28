@@ -34,6 +34,10 @@ interface ScannerDialogProps {
   onClose: () => void
   smart?: {
     initialProduct?: Product
+    initialGtin?: string
+    initialOffDraft?: OffDraft
+    initialFiscal?: FiscalIdentity
+    autoStart?: boolean
     onBuy(product: Product): void
     onEat(product: Product): void
     onReceipt(fiscal: FiscalIdentity): void
@@ -97,17 +101,17 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
   const offController = useRef<AbortController | null>(null)
-  const [offResult, setOffResult] = useState<OffLookupResult | null>(null)
+  const [offResult, setOffResult] = useState<OffLookupResult | null>(()=>smart?.initialOffDraft?{status:'found',draft:smart.initialOffDraft}:null)
   const [offLoading, setOffLoading] = useState(false)
-  const [offConfirmed, setOffConfirmed] = useState(false)
+  const [offConfirmed, setOffConfirmed] = useState(Boolean(smart?.initialOffDraft))
   const [camera, setCamera] = useState<CameraState>('off')
   const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameraWarning, setCameraWarning] = useState('')
   const [busy, setBusy] = useState(false)
-  const [candidate, setCandidate] = useState<Candidate | null>(() => smart?.initialProduct
-    ? { gtin:smart.initialProduct.gtin14 ?? '', product:smart.initialProduct } : null)
-  const [receipt, setReceipt] = useState<FiscalIdentity>()
+  const [candidate, setCandidate] = useState<Candidate | null>(() => smart?.initialProduct||smart?.initialGtin
+    ? { gtin:smart.initialProduct?.gtin14 ?? smart.initialGtin ?? '', product:smart.initialProduct } : null)
+  const [receipt, setReceipt] = useState<FiscalIdentity|undefined>(smart?.initialFiscal)
   const [results, setResults] = useState<ScannerResult[]>([])
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
@@ -162,7 +166,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const initialVisible=useRef(registration.visible)
   const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner()})
   const onPageHide=useEffectEvent(()=>pauseScanner())
-  const startSmartCamera=useEffectEvent(()=>{if(smart&&!smart.initialProduct)void startCamera()})
+  const startSmartCamera=useEffectEvent(()=>{if(smart&&smart.autoStart!==false&&!smart.initialProduct&&!smart.initialGtin&&!smart.initialFiscal)void startCamera()})
   const releaseOnUnmount=useEffectEvent(()=>stopMedia())
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
@@ -542,12 +546,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <Button icon="upload" variant="tonal" disabled={busy} onClick={()=>photoInput.current?.click()}>Загрузить фото кода</Button>
       <details>
         <summary>Ввести штрихкод вручную</summary>
-        <form className={styles.fallbackForm} onSubmit={event=>{
+        <form className={styles.fallbackForm} noValidate onSubmit={event=>{
           event.preventDefault();event.stopPropagation()
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required maxLength={14} pattern="[0-9]+" inputMode="numeric" /></label>
+          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required inputMode="numeric" aria-describedby={error?"scanner-manual-error":undefined} /></label>
           <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>setEntryFormat(event.currentTarget.checked?'upce':'gtin')} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
@@ -556,7 +560,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
-    {error && <p className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
+    {error && <p id="scanner-manual-error" className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
       {candidate.gtin&&<Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>}

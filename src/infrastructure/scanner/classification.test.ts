@@ -31,3 +31,10 @@ describe('scanner classification', () => {
     expect(classifyBarcodes([receipt], false).results).toEqual([])
   })
 })
+
+it('rejects contradictory data for the same fiscal identity instead of silently choosing the last QR',()=>{
+  const conflicting={...receipt,text:receipt.text.replace('n=1','n=2')}
+  const changedSum={...receipt,text:receipt.text.replace('1249.90','1.00')}
+  expect(classifyBarcodes([receipt,conflicting,receipt],true)).toEqual({results:[],unsupported:true})
+  expect(classifyBarcodes([receipt,changedSum,retail],true)).toEqual({results:[{kind:'product',gtin:'04006381333931'}],unsupported:true})
+})

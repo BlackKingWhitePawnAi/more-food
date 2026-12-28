@@ -15,6 +15,7 @@ export function scannerResultKey(result: ScannerResult): string {
 export function classifyBarcodes(values: readonly DetectedBarcode[], smart: boolean): ScannerDetection {
   const valid = new Map<string, ScannerResult>()
   let unsupported = false
+  const conflicts=new Set<string>()
   for (const value of values) {
     if (value.isValid === false) continue
     let result: ScannerResult | undefined
@@ -24,8 +25,14 @@ export function classifyBarcodes(values: readonly DetectedBarcode[], smart: bool
     } else {
       try { result = { kind:'product', gtin:detectedGTIN(value) } } catch { /* Only validated codes proceed. */ }
     }
-    if (result) valid.set(scannerResultKey(result), result)
-    else unsupported = true
+    if (result){
+      const key=scannerResultKey(result),prior=valid.get(key)
+      if(conflicts.has(key))continue
+      if(result.kind==='receipt'&&prior?.kind==='receipt'&&(result.fiscal.timestamp!==prior.fiscal.timestamp||result.fiscal.totalMinor!==prior.fiscal.totalMinor||result.fiscal.operation!==prior.fiscal.operation)){
+        valid.delete(key);conflicts.add(key);unsupported=true;continue
+      }
+      valid.set(key,result)
+    }else unsupported = true
   }
   return { results:[...valid.values()], unsupported }
 }
