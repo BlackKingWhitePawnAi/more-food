@@ -1,0 +1,3 @@
+/** Library-neutral model for a multi-series time chart. Null never means zero. */
+export interface SeriesValue {value:number|null;partial?:boolean;estimated?:boolean;empty?:boolean}
+export interface ChartSeries {id:string;label:string;unit:'ккал'|'г';values:readonly SeriesValue[]}

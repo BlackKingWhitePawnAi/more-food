@@ -10,10 +10,14 @@ import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } fr
 import { MoreFoodDatabase } from '../catalogue/repository'
 import { PlanningRepository } from './repository'
 import { ReceiptRepository } from './receiptRepository'
-import { PLANNING_SCHEMA } from './types'
+import { PLANNING_SCHEMA, type PlanningSettingsRecord } from './types'
+import type {NutritionProfile} from '../../domain/nutrition/targets'
 
 const timestamp = '2026-12-28T13:00:00.000Z'
 const date = '2026-12-28'
+const profile:NutritionProfile={sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true}
+const manualTargets={kcal:2000,proteinG:100,fatG:50,carbsG:250}
+const historicalSettings:PlanningSettingsRecord={id:'planning',shoppingWeekdays:[1,3],horizonDays:14,nutritionGoals:{mode:'manual',targets:manualTargets}}
 const databases: Dexie[] = []
 
 function database(name = 'receipt-test-' + crypto.randomUUID()) {
@@ -171,21 +175,28 @@ describe('local receipt purchase import', () => {
     expect(await db.stockLots.count()).toBe(4)
   })
 
-  it('restores receipt journal and aliases with their purchase links and prevents duplicates after restore', async () => {
-    const {db,apple,repository} = await setup()
+  it('round-trips receipt journal, aliases and nutrition norms, prevents duplicates and rolls back invalid restores', async () => {
+    const {db,apple,planning,repository} = await setup()
     const draft = receipt()
     const alias = createReceiptAlias(draft.items[0]!,draft,apple)!
     const input = {receipt:draft,purchasedOn:date,lines:[{...firstLine,alias}]}
     await repository.import(input)
+    await planning.applyNutritionProfile(profile)
+    await Promise.all([planning.saveManualNutritionTargets(manualTargets),planning.saveSettings([2,4],21)])
+    const settings=await planning.settings()
+    expect(settings).toMatchObject({shoppingWeekdays:[2,4],horizonDays:21,nutritionGoals:{mode:'manual',profile,targets:manualTargets}})
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
     expect(preview.sourceVersion).toBe(4)
+    expect(preview.data.settings).toEqual([settings])
     const storedLine = preview.data.receiptImports[0]!
     expect(storedLine).toMatchObject({receiptId:draft.id,itemId:'line-1',priceMinor:100_000,lineTotalMinor:20_000})
     expect(preview.data.stockOperations.some(operation => operation.id === storedLine.lotId)).toBe(true)
     const target = database()
     await restorePlanningBackup(target,text)
-    const restored = new ReceiptRepository(new PlanningRepository(target,() => timestamp,() => date))
+    const restoredPlanning=new PlanningRepository(target,() => timestamp,() => date)
+    expect(await restoredPlanning.settings()).toEqual(settings)
+    const restored = new ReceiptRepository(restoredPlanning)
     expect(await restored.aliases()).toEqual([alias])
     expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
@@ -193,19 +204,34 @@ describe('local receipt purchase import', () => {
     tampered.tables.receiptImports = []
     await expect(restorePlanningBackup(target,JSON.stringify(tampered))).rejects.toThrow(/журнала импорта/)
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+    const invalidGoals=JSON.parse(text)
+    invalidGoals.tables.settings[0].nutritionGoals.mode='auto'
+    await expect(restorePlanningBackup(target,JSON.stringify(invalidGoals))).rejects.toThrow()
+    expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+    // Fail inside the actual replacement transaction, after previous records
+    // were cleared and settings inserted. Rollback must retain both domains.
+    await restoredPlanning.saveManualNutritionTargets({kcal:1800,proteinG:90,fatG:50,carbsG:220})
+    const beforeFailure=await exportPlanningBackup(target,timestamp)
+    const fail=()=>{throw new Error('synthetic receipt write fault')}
+    target.receiptImports.hook('creating',fail)
+    try{await expect(restorePlanningBackup(target,text)).rejects.toThrow('synthetic receipt write fault')}
+    finally{target.receiptImports.hook('creating').unsubscribe(fail)}
+    expect(await exportPlanningBackup(target,timestamp)).toBe(beforeFailure)
   })
 
-  it('opens a v3 database without losing existing stock and restores a legacy v3 backup', async () => {
+  it('opens a v3 database with saved norms and restores its legacy v3 backup', async () => {
     const name = 'receipt-migration-' + crypto.randomUUID()
     const older = new Dexie(name)
     databases.push(older)
     older.version(3).stores({ingredients:'id,nameNormalized,*aliases',products:'id,ingredientId,&gtin14,photoId',photos:'id',
       catalogueMeta:'key',recipes:'id,title',recipeItems:'id,recipeId,ingredientId,productId',...PLANNING_SCHEMA})
     await older.table('catalogueMeta').put({key:'seed:v1',value:'complete'})
+    await older.table('settings').put(historicalSettings)
     older.close()
     const {db,planning} = await setup(database(name))
     expect(await db.catalogueMeta.get('seed:v1')).toEqual({key:'seed:v1',value:'complete'})
     expect(await db.receiptImports.count()).toBe(0)
+    expect(await planning.settings()).toEqual(historicalSettings)
     await planning.purchase({key:'manual',productId:'apple',quantity:200_000,unit:'g',purchasedOn:date})
     const historical = JSON.parse(await exportPlanningBackup(db,timestamp))
     historical.schemaVersion = 3
@@ -214,6 +240,7 @@ describe('local receipt purchase import', () => {
     const target = database()
     await restorePlanningBackup(target,JSON.stringify(historical))
     expect(await target.stockLots.count()).toBe(1)
+    expect(await new PlanningRepository(target).settings()).toEqual(historicalSettings)
     expect(await target.receiptImports.count()).toBe(0)
     expect(await target.receiptAliases.count()).toBe(0)
   })
