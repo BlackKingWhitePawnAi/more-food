@@ -1,0 +1,74 @@
+{
+  "sdk": {
+    "name": "@paddleocr/paddleocr-js",
+    "version": "0.4.2",
+    "license": "Apache-2.0",
+    "registryIntegrity": "sha512-vpwSaFVKcpTaRaNXIXL7R76lyvGjqQ8K17d7L/gsugQZYkNfwMR+yesAkLwzZtXmQVdMhVGtQmqBAQNkjvQ3EQ==",
+    "embeddedOrt": "1.24.3"
+  },
+  "models": [
+    {
+      "name": "PP-OCRv5_mobile_det",
+      "role": "det",
+      "archiveUrl": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/PP-OCRv5_mobile_det_onnx_infer.tar",
+      "archiveBytes": 4843520,
+      "archiveSha256": "781056046c9ed77a15c94681605db6a0f62317c2e9cce6931c71da2478d4bc30",
+      "source": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/tree/e6f4fa85f00e168c862bc462aebca69eef9b3d3d",
+      "license": "Apache-2.0",
+      "files": {
+        "inference.onnx": {
+          "bytes": 4826518,
+          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+        },
+        "inference.yml": {
+          "bytes": 903,
+          "sha256": "98069072e1b6b37d727fd9d9f11725faa46d6ea0de012f2ed26caea011c37699"
+        }
+      },
+      "distribution": {
+        "bytes": 4829696,
+        "sha256": "a42ca8ed8491af29ba7828d05c0415c365e92e64173370754d79fdf88c7f883f"
+      }
+    },
+    {
+      "name": "cyrillic_PP-OCRv5_mobile_rec",
+      "role": "rec",
+      "archiveUrl": "https://paddle-model-ecology.bj.bcebos.com/paddlex/official_inference_model/paddle3.0.0/cyrillic_PP-OCRv5_mobile_rec_onnx_infer.tar",
+      "archiveBytes": 8079360,
+      "archiveSha256": "3f5657de92e90edeb63483424aadcf19caee571b45d35af75a163a2ca576a260",
+      "source": "https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_onnx/tree/2cef88145434beb8afa9dd82d77d799eb1ad7b29",
+      "license": "Apache-2.0",
+      "files": {
+        "inference.onnx": {
+          "bytes": 8048799,
+          "sha256": "5371ee1ddaa7983cc62d0818d99e982b6804638c85e4f960d59a574094e172e5"
+        },
+        "inference.yml": {
+          "bytes": 6991,
+          "sha256": "5c76cc91fa98410178a09f498db10050d0ec1634a660053d3005ab7be581f501"
+        }
+      },
+      "distribution": {
+        "bytes": 8058368,
+        "sha256": "13616ee81ed3de0ebcf169283b9a812bee2a1f1300159276d41a48f2f0e7576d"
+      }
+    }
+  ],
+  "runtime": {
+    "sdk-worker.js": {
+      "source": "@paddleocr/paddleocr-js/dist/assets/worker-entry-C9UNuyOJ.js",
+      "sha256": "477db3f009c118823a5f9ebe15f1e96c1c464165715ba28a9884290f61addf52",
+      "bytes": 11341486
+    },
+    "ort-wasm-simd-threaded.jsep.wasm": {
+      "source": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.wasm",
+      "sha256": "2e0a3d0e3f6b7c13ecfaba38c13691fd19c9ed470e72f9d7d8416ca59ab6dbcd",
+      "bytes": 25014754
+    },
+    "ort-wasm-simd-threaded.jsep.mjs": {
+      "source": "onnxruntime-web/dist/ort-wasm-simd-threaded.jsep.mjs",
+      "sha256": "9a99acd12acc495184c9ea4d458ac9424f8180aacfbc7b8371ed64f9351e4a81",
+      "bytes": 46595
+    }
+  }
+}

@@ -1,0 +1,115 @@
+import {useQuestion} from '../../ui/QuestionDialog'
+import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type FormEvent} from 'react'
+import {useLiveQuery} from 'dexie-react-hooks'
+import {venues,restaurantRecipes} from '../../infrastructure/venues/repository'
+import {VENUE_KINDS,normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type VenueKind,type StoredRestaurantRecipe} from '../../domain/venues'
+import {canSearch,distanceKm,validPoint,venueProvider,type GeoPoint,type GeoBounds,type VenueCandidate} from '../../infrastructure/geo/overpass'
+import {Button,Card,Chip,Badge} from '../../ui/components'
+import {EntityDialogShell} from '../../ui/EntityDialogShell'
+import {RequiredText} from '../../ui/RequiredText'
+import {useAction,fmt,quantityText} from '../planning/common'
+import {useNotify} from '../../ui/notify'
+import {NUTRIENT_KEYS} from '../../domain/nutrition'
+import type {MapPosition,MapMarker} from './MapCanvas'
+import styles from './Map.module.css'
+import {RestaurantEatingDialog} from './RestaurantEatingForm'
+import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
+const MapCanvas=lazy(()=>import('./MapCanvas'))
+const kinds:Record<VenueKind,string>={grocery:'Магазин',cafe:'Кафе',restaurant:'Ресторан',fastFood:'Быстрая еда',other:'Готовая еда'}
+const initial:MapPosition={point:{lat:0,lng:0},zoom:2}
+const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?Number(s.replace(',','.')):NaN
+const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
+type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
+const keyBounds=(b:GeoBounds)=>[b.south,b.west,b.north,b.east].map(n=>n.toFixed(6)).join(',')
+function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:boolean;onSaved:(v:VenueRecord)=>void;onCancel:()=>void}){
+ const a=useAction()
+ function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();const data=new FormData(e.currentTarget)
+  const name=String(data.get('name')??'').trim(),kind=String(data.get('kind')) as VenueKind,lat=coordinate(String(data.get('lat'))),lng=coordinate(String(data.get('lng'))),address=String(data.get('address')??'').trim()
+  if(!name||!VENUE_KINDS.includes(kind)||!validPoint({lat,lng})){a.fail('Укажите название, тип и корректные координаты.',e.currentTarget);return}
+  const {address:old,...base}=draft;void old
+  void a.run(async()=>{onSaved(await venues.save({...base,name,kind,lat,lng,...(address?{address}:{})}))},'Заведение сохранено.')
+ }
+ return <EntityDialogShell title={editing?'Редактировать заведение':'Добавить заведение'} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.form} onSubmit={submit} noValidate>
+  <label><RequiredText>Название</RequiredText><input required name="name" defaultValue={draft.name??''}/></label>
+  <label><RequiredText>Тип заведения</RequiredText><select name="kind" required defaultValue={draft.kind??''}><option value="">Выберите тип</option>{VENUE_KINDS.map(k=><option key={k} value={k}>{kinds[k]}</option>)}</select></label>
+  <label>Адрес<input name="address" defaultValue={draft.address??''}/></label>
+  <div className={styles.coords}><label><RequiredText>Широта</RequiredText><input required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></label><label><RequiredText>Долгота</RequiredText><input required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></label></div>
+  {draft.source==='osm'&&<small>Источник: OpenStreetMap. Проверьте точку.</small>}
+  {a.error&&<p className={styles.error}>{a.error}</p>}
+  <div className={styles.actions}><Button disabled={a.busy} type="submit">Сохранить заведение</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>
+}
+export default function MapScreen({active,onShopping}:{active:boolean;onShopping:()=>void}){
+ const saved=useLiveQuery(()=>venues.list(true),[],[]),dishes=useLiveQuery(()=>restaurantRecipes.list(undefined,true),[],[])
+ const [view,setView]=useState(initial),[bounds,setBounds]=useState<GeoBounds>(),[request,setRequest]=useState<MapPosition>(),[tiles,setTiles]=useState(false),[tileError,setTileError]=useState(false)
+ const [point,setPoint]=useState<GeoPoint>(),[lat,setLat]=useState(''),[lng,setLng]=useState(''),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
+ const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
+ const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
+ const ask=useQuestion()
+ const [searching,setSearching]=useState(false),[results,setResults]=useState<VenueCandidate[]>([]),[error,setError]=useState(''),[form,setForm]=useState<{draft:FormDraft;editing:boolean}>()
+ const controller=useRef<AbortController|null>(null),requestBounds=useRef(''),generation=useRef(0),visible=useRef(active)
+ const [eat,setEat]=useState<{recipe:StoredRestaurantRecipe;actual:boolean}>()
+ const [menuEditor,setMenuEditor]=useState<{venue:VenueRecord;mode:'import'|'dish';dish?:StoredRestaurantRecipe}>()
+ const a=useAction(),notify=useNotify()
+ useLayoutEffect(()=>{visible.current=active},[active])
+ const cancel=useCallback(()=>{controller.current?.abort();generation.current++;setLocating(false)},[])
+ useEffect(()=>active?cancel:undefined,[active,cancel])
+ const menuByVenue=useMemo(()=>new Map(saved.map(v=>[v.id,dishes.filter(d=>d.venueId===v.id&&!d.archivedAt)])),[saved,dishes])
+ const match=(name:string,address?:string)=>normalizeMenuText(name+' '+(address??'')).includes(normalizeMenuText(query))
+ const visibleSaved=saved.filter(v=>Boolean(v.archivedAt)===archived&&(filter==='all'||filter==='favorite'&&v.favorite||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&(!withMenu||Boolean(menuByVenue.get(v.id)?.length))&&match(v.name,v.address))
+ const candidates=archived||withMenu||filter==='favorite'?[]:results.filter(v=>!saved.some(s=>s.source==='osm'&&s.sourceId===v.sourceId)&&(filter==='all'||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&match(v.name,v.address))
+ const numericThreshold=(raw:string)=>raw.trim()?Number(raw.replace(',','.')):undefined
+ const thresholds={maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}
+ const validThresholds=[thresholds.maxKcal,thresholds.minProteinG].every(v=>v===undefined||Number.isFinite(v)&&v>=0)
+ const thresholdActive=Boolean(maxKcal.trim()||minProtein.trim()||onlyMenu)
+ const countsByVenue=new Map([...menuByVenue].map(([id,menu])=>{const matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return [id,{match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}]}))
+ const counts=(id:string)=>countsByVenue.get(id)??{match:0,unknown:0,all:0}
+ const markerCount=(id?:string)=>thresholdActive&&validThresholds?counts(id??''):undefined
+ const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...candidates.map(v=>({id:'osm:'+v.sourceId,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='osm:'+v.sourceId,hasMenu:false,count:markerCount()}))]
+ const place=visibleSaved.find(v=>'saved:'+v.id===selected),candidate=candidates.find(v=>'osm:'+v.sourceId===selected)
+ function choose(id:string,move=false){setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}}
+ function setArea(p:GeoPoint){if(validPoint(p)){setPoint(p);setLat(p.lat.toFixed(6));setLng(p.lng.toFixed(6))}}
+ function locate(){
+  if(!navigator.geolocation){setError('Геолокация недоступна.');return}
+  const id=++generation.current;setLocating(true);setTiles(false);setError('');controller.current?.abort()
+  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p)){setArea(p);setRequest({point:p,zoom:16})}},()=>{if(id===generation.current&&visible.current){setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите точку вручную.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
+ }
+ async function search(){
+  if(!bounds||!canSearch(bounds)||view.zoom<14||searching)return
+  const c=new AbortController();controller.current?.abort();controller.current=c;requestBounds.current=keyBounds(bounds);setSearching(true);setError('')
+  try{const rows=await venueProvider.search(bounds,c.signal);if(!c.signal.aborted&&visible.current)setResults(rows)}catch(e){if(!c.signal.aborted&&visible.current)setError(e instanceof Error?e.message:'Поиск недоступен.')}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
+ }
+ function openForm(draft:FormDraft,editing=false){if(form){notify('Продолжите открытый черновик через незавершённые операции.','info');return}setForm({draft,editing})}
+ function addCandidate(v:VenueCandidate){const {approximate,...d}=v;void approximate;openForm({...d,id:crypto.randomUUID(),favorite:false})}
+ const menu=place?menuByVenue.get(place.id)??[]:[],presentation=menu.map(d=>({dish:d,n:calculateRestaurantNutrition(d)})).sort((a,b)=>{if(menuSort==='default')return 0;const key=menuSort==='kcal'?'kcal':'proteinG',x=a.n.perServing[key],y=b.n.perServing[key];if(x.status!=='complete')return y.status==='complete'?1:0;if(y.status!=='complete')return -1;return menuSort==='kcal'?x.known-y.known:y.known-x.known}),complete=presentation.filter(({n})=>NUTRIENT_KEYS.every(k=>n.perServing[k].status==='complete')).length
+ return <section className={styles.screen} aria-label="Карта заведений" data-no-swipe>
+  <Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div><label>Поиск мест<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+   <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
+   <details><summary>Подходит под мой запрос</summary><div className={styles.coords}><label>Ккал до<input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></label><label>Белок от, г<input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></label></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</details>
+  </Card>
+  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>Список работает без сети. Подложка и поиск отправляют область карты и IP внешнему сервису только после явного действия. Местоположение не сохраняется; во время определения подложка скрыта.</p>
+   <div className={styles.actions}><Button variant="tonal" icon="location" disabled={locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={locating} onClick={()=>{setTiles(!tiles);setTileError(false)}} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
+   <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles} markers={markers} onPoint={setArea} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={()=>setRequest(undefined)} onView={(v,b)=>{setView(v);setBounds(b);if(controller.current&&requestBounds.current!==keyBounds(b))controller.current.abort()}}/>}</Suspense>
+   {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
+   <small className={styles.muted}>🛒 Магазин · ☕ Кафе · 🍴 Ресторан · {thresholdActive&&validThresholds?'Число — подходящие блюда; ? — неизвестно':'● С меню'}</small>
+   {tileError&&<p role="status">Подложка недоступна. Сохранённые места доступны.</p>}
+   <div className={styles.actions}><Button icon="search" disabled={searching||!bounds||!canSearch(bounds)||view.zoom<14} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div>
+   <details><summary>Выбрать область вручную</summary><form className={styles.form} onSubmit={e=>{e.preventDefault();const p={lat:coordinate(lat),lng:coordinate(lng)};if(!validPoint(p)){setError('Проверьте координаты.');return}setArea(p);setRequest({point:p,zoom:16});setError('')}}><div className={styles.coords}><label>Широта области<input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></label><label>Долгота области<input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></label></div><Button type="submit" variant="tonal">Показать область</Button></form></details>
+   {error&&<p role="alert" className={styles.error}>{error}</p>}
+  </Card><div className={styles.side}>
+   {(place||candidate)&&<Card className={styles.card} aria-label="Карточка заведения"><h2>{(place??candidate)!.name}</h2><Badge>{kinds[(place??candidate)!.kind]}</Badge>{(place??candidate)!.address&&<p>{(place??candidate)!.address}</p>}{point&&<small>{fmt(distanceKm(point,(place??candidate)!))} км по прямой</small>}
+    <small>Источник: {(place??candidate)!.source==='osm'?'OpenStreetMap':'Сохранено вручную'}{(place??candidate)!.fetchedAt?' · '+(place??candidate)!.fetchedAt!.slice(0,10):''}</small>
+    {safeVenueLink((place??candidate)!.sourceUrl)&&<a href={safeVenueLink((place??candidate)!.sourceUrl)} target="_blank" rel="noopener noreferrer">Открыть источник</a>}
+    {candidate?<Button onClick={()=>addCandidate(candidate)}>Сохранить место</Button>:place?.archivedAt?<Button onClick={()=>void a.run(()=>venues.archive(place.id,false),'Заведение восстановлено.')}>Восстановить</Button>:place&&<div className={styles.actions}>
+     <Button variant="tonal" icon="favorite" onClick={()=>void a.run(()=>venues.save({...draftOf(place),favorite:!place.favorite}),'Избранное обновлено.')}>{place.favorite?'Убрать из избранного':'В избранное'}</Button><Button variant="tonal" icon="edit" onClick={()=>openForm(draftOf(place),true)}>Редактировать</Button><Button variant="text" onClick={async()=>{if(await ask({title:'Архивировать заведение?',message:'Меню и история сохранятся.',confirmLabel:'Архивировать'}))void a.run(()=>venues.archive(place.id),'Заведение архивировано.')}}>В архив</Button>
+    </div>}
+    {place?.kind==='grocery'?<><p className={styles.muted}>Наличие товаров здесь не проверяется.</p><Button onClick={onShopping}>Посмотреть закупки</Button></>:place&&<><h3>Меню</h3>{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню через незавершённые операции.','info');return}setMenuEditor({venue:place,mode:'import'})}}>Импортировать меню</Button><Button variant="tonal" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню через незавершённые операции.','info');return}setMenuEditor({venue:place,mode:'dish'})}}>Добавить блюдо вручную</Button></div>}<div className={styles.actions}><Badge>Блюд: {menu.length}</Badge><Badge>Полное КБЖУ: {complete}</Badge><Badge>Неполное: {menu.length-complete}</Badge>{thresholdActive&&validThresholds&&<><Badge tone="success">Подходит: {counts(place.id).match}</Badge><Badge>Неизвестно: {counts(place.id).unknown}</Badge></>}</div><label>Сортировка меню<select value={menuSort} onChange={e=>setMenuSort(e.target.value as typeof menuSort)}><option value="default">По меню</option><option value="kcal">По возрастанию ккал</option><option value="protein">По убыванию белка</option></select></label>{presentation.length?<ul className={styles.places}>{presentation.map(({dish,n})=><li key={dish.id}><strong>{dish.title}</strong>{thresholdActive&&validThresholds&&<Badge tone={matchMenuNutrition(n,thresholds)==='match'?'success':'neutral'}>{({match:'Подходит','no-match':'Не подходит',unknown:'Неизвестно'})[matchMenuNutrition(n,thresholds)]}</Badge>}{dish.menuCategory&&<small>{dish.menuCategory}</small>}{dish.portion&&<small>{quantityText(dish.portion.milli,dish.portion.unit)}</small>}{dish.menuPrice&&<small>{fmt(dish.menuPrice.amount)} {dish.menuPrice.currency??'валюта неизвестна'}</small>}<small>{NUTRIENT_KEYS.map((k,i)=>{const v=n.perServing[k];return ['ккал','Б','Ж','У'][i]+': '+(v.status==='unknown'?'—':(v.estimated?'≈ ':'')+fmt(v.known)+(v.status==='partial'?' + ?':''))}).join(' · ')}</small>{!place.archivedAt&&<Button variant="text" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню.','info');return}setMenuEditor({venue:place,mode:'dish',dish})}}>Редактировать блюдо</Button>}{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(!eat)setEat({recipe:dish,actual:true})}}>Съесть</Button><Button variant="text" onClick={()=>{if(!eat)setEat({recipe:dish,actual:false})}}>Запланировать</Button></div>}</li>)}</ul>:<p>Меню пока не добавлено.</p>}</>}
+   </Card>}
+   <Card className={styles.card}><h2>{archived?'Архив мест':'Сохранённые места'}</h2>{visibleSaved.length?<ul className={styles.places}>{visibleSaved.map(v=><li key={v.id}><Button variant="text" onClick={()=>choose('saved:'+v.id,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.favorite?' · Избранное':''}{menuByVenue.get(v.id)?.length?' · С меню':''}</small>{thresholdActive&&validThresholds&&<small>{counts(v.id).all?'Подходит: '+counts(v.id).match+' · неизвестно: '+counts(v.id).unknown:'Нет данных меню'}</small>}</li>)}</ul>:<p>Нет подходящих сохранённых мест.</p>}</Card>
+   {results.length>0&&!archived&&<Card className={styles.card}><h2>Результаты поиска</h2><small>OpenStreetMap · ограниченная выборка, данные могут быть неполными.</small><ul className={styles.places}>{candidates.map(v=><li key={v.sourceId}><Button variant="text" onClick={()=>choose('osm:'+v.sourceId,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.approximate?' · приблизительная точка':''}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>Сохранить место</Button></li>)}</ul></Card>}
+  </div></div>
+  {eat&&<RestaurantEatingDialog recipe={eat.recipe} actual={eat.actual} onCancel={()=>setEat(undefined)} onSaved={()=>setEat(undefined)}/>}
+  {menuEditor&&(menuEditor.mode==='import'?<MenuImportDialog venue={menuEditor.venue} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>:<RestaurantRecipeDialog venue={menuEditor.venue} initial={menuEditor.dish} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>)}
+  {form&&<VenueEditor {...form} onCancel={()=>setForm(undefined)} onSaved={v=>{setForm(undefined);setArchived(false);setWithMenu(false);setFilter('all');setQuery('');setSelected('saved:'+v.id);setRequest({point:v,zoom:16})}}/>}
+ </section>
+}

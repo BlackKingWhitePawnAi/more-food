@@ -1,7 +1,7 @@
 import { fiscalReceiptId, parseFiscalQr, type FiscalIdentity } from '../../domain/receipt/fiscal'
 import { detectedGTIN, type DetectedBarcode } from './gtin'
 
-export type ScannerResult = { kind:'product'; gtin:string } | { kind:'receipt'; fiscal:FiscalIdentity }
+export type ScannerResult = { kind:'product'; gtin:string } | { kind:'receipt'; fiscal:FiscalIdentity } | {kind:'share';text:string}
 
 export interface ScannerDetection {
   results: ScannerResult[]
@@ -11,7 +11,7 @@ export interface ScannerDetection {
 }
 
 export function scannerResultKey(result: ScannerResult): string {
-  return result.kind === 'product' ? 'product:'+result.gtin : 'receipt:'+fiscalReceiptId(result.fiscal)
+  return result.kind==='share'?'share:'+result.text:result.kind === 'product' ? 'product:'+result.gtin : 'receipt:'+fiscalReceiptId(result.fiscal)
 }
 
 export function classifyBarcodes(values: readonly DetectedBarcode[], smart: boolean, evidence=false): ScannerDetection {
@@ -22,8 +22,11 @@ export function classifyBarcodes(values: readonly DetectedBarcode[], smart: bool
     if (value.isValid === false) { if(evidence)unsupported=true;continue }
     let result: ScannerResult | undefined
     if (value.format === 'QRCode') {
-      const fiscal = smart ? parseFiscalQr(value.text) : undefined
-      if (fiscal) result = { kind:'receipt', fiscal }
+      // MoreFood namespace always wins over fiscal/URL interpretation,
+      // including malformed or newer versions; the bounded parser handles it.
+      if(smart&&/^MF\d+:/.test(value.text))result={kind:'share',text:value.text}
+      else {const fiscal = smart ? parseFiscalQr(value.text) : undefined
+        if (fiscal) result = { kind:'receipt', fiscal }}
     } else {
       try { result = { kind:'product', gtin:detectedGTIN(value) } } catch { /* Only validated codes proceed. */ }
     }

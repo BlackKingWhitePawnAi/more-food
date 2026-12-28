@@ -14,7 +14,10 @@ export interface OcrBlock {
   polygon?: OcrPoint[]
   score?: number
 }
+export type OcrEngine = 'tesseract'|'paddle'
+
 export interface RecognizedImage {
+  engine?:OcrEngine
   imageIndex: number
   text: string
   lines: OcrBlock[]

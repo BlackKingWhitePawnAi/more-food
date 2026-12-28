@@ -6,7 +6,7 @@ const complete=(known:number,estimated=false):NutrientTotal=>({known,status:'com
 const unknown=():NutrientTotal=>({known:0,status:'unknown',knownItems:0,missingItems:1,estimated:false})
 const partial=(known:number,estimated=false):NutrientTotal=>({known,status:'partial',knownItems:1,missingItems:1,estimated})
 const nutrition=(kcal:number,protein=10,fat=5,carbs=20):NutritionTotals=>({kcal:complete(kcal),proteinG:complete(protein),fatG:complete(fat),carbsG:complete(carbs)})
-type Overrides=Partial<Omit<AnalyticsMeal,'snapshot'|'directProduct'|'recipeId'|'batchId'|'fromOutsideStock'>>&{title?:string;category?:AnalyticsMeal['snapshot']['category'];perServing?:NutritionTotals;recipeId?:string}
+type Overrides=Partial<Omit<AnalyticsMeal,'snapshot'|'directProduct'|'restaurant'|'recipeId'|'batchId'|'fromOutsideStock'>>&{title?:string;category?:AnalyticsMeal['snapshot']['category'];perServing?:NutritionTotals;recipeId?:string}
 function recipe(id:string,date:string,overrides:Overrides={}):AnalyticsMeal{
  const {title='Замороженный рецепт',category,perServing=nutrition(100),recipeId='recipe',...rest}=overrides
  return {id,date,status:'planned',cookServings:2,eatServings:1,recipeId,batchId:id,snapshot:{title,category,servings:2,items:[],perServing},...rest}

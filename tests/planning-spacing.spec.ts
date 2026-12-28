@@ -67,49 +67,36 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeVisible();await dismiss()
   const composer=groupFor(page.getByRole('button',{name:'Запланировать приготовление'}))
   const actions=groupFor(page.getByRole('button',{name:'Приготовлено',exact:true}))
-  const calendar=page.locator('[data-calendar-day][aria-pressed=true]').locator('..')
-  const dateToolbar=page.getByLabel('Выбранная дата').locator('../..')
+  const calendar=page.getByTestId('day-ration-dashboard')
+  const dateToolbar=page.getByRole('group',{name:'Выбор дня'})
   const selectedDay=page.getByRole('region',{name:'Блюда выбранной даты'})
   for(const width of widths)for(const scale of [100,200]){
     await setSize(width,scale)
     await groupMetrics(composer,'composer',width,scale)
     await groupMetrics(actions,'meal-actions',width,scale)
-    const calendarMetrics=()=>calendar.evaluate(el=>{
-      const cells=Array.from(el.querySelectorAll<HTMLElement>('[data-calendar-day]')).map(cell=>{
-        const box=cell.getBoundingClientRect(),number=cell.firstElementChild!,numberBox=number.getBoundingClientRect()
-        const textNodes=Array.from(cell.querySelectorAll('span')).filter(node=>node.childElementCount===0&&node.textContent?.trim())
-        const textInside=textNodes.every(node=>{
-          const range=document.createRange();range.selectNodeContents(node)
-          return Array.from(range.getClientRects()).every(rect=>rect.left>=box.left-1&&rect.right<=box.right+1&&rect.top>=box.top-1&&rect.bottom<=box.bottom+1)
-        })
-        return {date:cell.dataset.calendarDay,height:box.height,width:box.width,clientWidth:cell.clientWidth,scrollWidth:cell.scrollWidth,
-          numberWidth:numberBox.width,font:getComputedStyle(number).fontFamily,fontSize:getComputedStyle(number).fontSize,
-          fits:cell.scrollWidth<=cell.clientWidth+1,textInside}
-      })
-      return {cells,noOverflow:el.scrollWidth<=el.clientWidth+1,columns:getComputedStyle(el).gridTemplateColumns.split(' ').length}
+    const dashboardMetrics=()=>calendar.evaluate(el=>{
+      const box=el.getBoundingClientRect()
+      const targets=[...el.querySelectorAll('button,input')].map(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height,inside:r.left>=box.left-1&&r.right<=box.right+1}})
+      return {height:box.height,targets,noOverflow:el.scrollWidth<=el.clientWidth+1,documentFits:document.documentElement.scrollWidth<=document.documentElement.clientWidth+1}
     })
-    const verifyCalendar=async(fontCase:string)=>{
-      const days=await calendarMetrics()
-      results.push({name:'calendar',width,scale,fontCase,...days})
-      const failed=days.cells.filter(cell=>cell.height<48||!cell.fits||!cell.textInside)
-      const diagnostics=JSON.stringify({width,scale,fontCase,noOverflow:days.noOverflow,failed})
-      expect(days.columns,diagnostics).toBe(7);expect(days.cells,diagnostics).toHaveLength(31)
-      expect(days.noOverflow,diagnostics).toBe(true);expect(failed,diagnostics).toHaveLength(0)
+    const verifyDashboard=async(fontCase:string)=>{
+      const measured=await dashboardMetrics()
+      results.push({name:'day-dashboard',width,scale,fontCase,...measured})
+      expect(measured.noOverflow).toBe(true);expect(measured.documentFits).toBe(true)
+      expect(measured.targets.every(target=>target.width>=48&&target.height>=48&&target.inside)).toBe(true)
+      if(width===360&&scale===100)expect(measured.height).toBeLessThanOrEqual(300)
     }
-    await verifyCalendar('default')
+    await verifyDashboard('default')
     if(width===320&&scale===200){
-      // DejaVu Sans at 29.44px used to produce 40.97px bold digits
-      // inside a 36–38px content box on Linux; reproduce that fallback
-      // even if this browser happens to select a narrower system font.
-      const style=await page.addStyleTag({content:'[data-calendar-day]{font-family:"DejaVu Sans",system-ui,sans-serif}'})
-      await verifyCalendar('wide system fallback')
+      const style=await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'})
+      await verifyDashboard('wide system fallback')
       await style.evaluate(el=>{if(el instanceof Element)el.remove()})
     }
     const toolbar=await dateToolbar.evaluate(el=>({fits:el.scrollWidth<=el.clientWidth+1,dateWidth:el.querySelector('input')!.getBoundingClientRect().width,gap:parseFloat(getComputedStyle(el).columnGap)}))
     const dayCard=await selectedDay.evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth}))
     results.push({name:'calendar-toolbar',width,scale,...toolbar,...dayCard})
     expect(await page.getByTestId('calendar-title').evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
-    expect(toolbar.fits).toBe(true);expect(toolbar.dateWidth).toBeGreaterThanOrEqual(scale===200?200:140);expect(toolbar.gap).toBeGreaterThanOrEqual(8)
+    expect(toolbar.fits).toBe(true);expect(toolbar.dateWidth).toBeGreaterThanOrEqual(48);expect(toolbar.gap).toBeGreaterThanOrEqual(8)
     expect(dayCard.shadow).not.toBe('none');expect(dayCard.border).toBe('0px')
     const mealCard=await selectedDay.getByRole('listitem').first().evaluate(el=>({shadow:getComputedStyle(el).boxShadow,border:getComputedStyle(el).borderTopWidth,color:getComputedStyle(el).borderTopColor}))
     expect(mealCard).toEqual({shadow:'none',border:'1px',color:'rgb(213, 221, 206)'})

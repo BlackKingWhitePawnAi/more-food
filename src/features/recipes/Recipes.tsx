@@ -1,8 +1,10 @@
+import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
+import { ShareRepository } from '../../infrastructure/sharing/repository'
 import { RequiredText } from '../../ui/RequiredText'
 import { focusField } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useOperationReport } from '../../app/operations'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy,Suspense,useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import {canRetainRecipeUnit,onePackageBaseAmount} from '../../domain/catalogue/productDefaults'
@@ -30,6 +32,7 @@ import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { Badge, Button, Chip, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
+const RestaurantRecipes=lazy(()=>import('../map/RestaurantRecipes').then(m=>({default:m.RestaurantRecipes})))
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 
 const units: Record<InputUnit, string> = {
@@ -395,11 +398,12 @@ export function RecipeFormDialog({initial,copyFrom,imported,startWithImport=fals
   </EntityDialogShell>
 }
 
-function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDeleted, blocked=false }: {
+function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDeleted, share, blocked=false }: {
   recipe: StoredRecipe
   ingredients: Ingredient[]
   products: Product[]
   edit: (trigger:HTMLButtonElement) => void
+  share: (trigger:HTMLButtonElement) => void
   copy: (trigger:HTMLButtonElement) => void
   remove: () => Promise<void>
   onDeleted: () => void
@@ -450,7 +454,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    <div className={styles.actions}><Button variant="tonal" icon="scanner" disabled={blocked} onClick={event=>share(event.currentTarget)}>Поделиться</Button><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
@@ -459,13 +463,15 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
   </article>
 }
 
-type FormState = { kind: 'new'; selectAfter?:boolean } | { kind: 'import' } | { kind:'ai' } | {kind:'starter';template:StarterRecipeTemplate} | { kind: 'edit'; initial: StoredRecipe } | {kind:'copy';source:StoredRecipe} | null
+type FormState = { kind: 'new'; selectAfter?:boolean; imported?:RecipeDraft } | { kind: 'import' } | { kind:'ai' } | {kind:'starter';template:StarterRecipeTemplate} | { kind: 'edit'; initial: StoredRecipe } | {kind:'copy';source:StoredRecipe} | null
 
 export function Recipes({ repository = recipes, catalogueRepository = catalogue }: {
   repository?: RecipeRepository
   catalogueRepository?: CatalogueRepository
 } = {}) {
   const [form, setForm] = useState<FormState>(null)
+  const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
+  const [recipeScope,setRecipeScope]=useState<'all'|'home'|'restaurant'>('all')
   const [notice, setNotice] = useState('')
   const [selectedId,setSelectedId]=useState('')
   const [categories,setCategories]=useState<RecipeCategory[]>([])
@@ -515,9 +521,11 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
         <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
       </div>
     </header>
+    <div className={styles.toolbarActions}><Chip selected={recipeScope==='all'} onClick={()=>setRecipeScope('all')}>Все</Chip><Chip selected={recipeScope==='home'} onClick={()=>setRecipeScope('home')}>Домашние</Chip><Chip selected={recipeScope==='restaurant'} onClick={()=>setRecipeScope('restaurant')}>Рестораны</Chip></div>
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
+    <div hidden={recipeScope==='restaurant'}>
     {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
     {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
@@ -533,15 +541,17 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:activeTab==='starter'?null:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          blocked={Boolean(form)} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
+          blocked={Boolean(form)||Boolean(shareTarget)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
       )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
+    </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes visible={recipeScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense>
+    {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} repository={new ShareRepository(catalogueRepository.db)} onDone={()=>setShareTarget(undefined)}/>}
     {form?.kind==='ai'&&ingredients&&products&&<AiRecipeImport returnFocusRef={formTrigger} onCancel={()=>setForm(null)} renderReview={(recipe,complete,cancel,trigger)=>
       <RecipeFormDialog initialImport={aiRecipeImportDraft(recipe,{ingredients,products})} initialCategory={recipe.category??undefined} returnFocusRef={{current:trigger}}
         repository={repository} catalogueRepository={catalogueRepository} onCancel={cancel} onSaved={savedRecipe=>{setLibraryTab('mine');setSelectedId('');setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');complete()}}/>}/>}
     {form&&form.kind!=='ai'&&<RecipeFormDialog key={form.kind==='edit'?form.initial.id:form.kind}
-      initial={form.kind==='edit'?form.initial:undefined} copyFrom={form.kind==='copy'?form.source:undefined} startWithImport={form.kind==='import'} initialImport={form.kind==='starter'&&ingredients?starterTemplateImportDraft(form.template,ingredients):undefined} initialOrigin={form.kind==='starter'?starterRecipeOrigin(form.template):undefined} returnFocusRef={formTrigger} fallbackFocusRef={heading}
+      initial={form.kind==='edit'?form.initial:undefined} imported={form.kind==='new'?form.imported:undefined} copyFrom={form.kind==='copy'?form.source:undefined} startWithImport={form.kind==='import'} initialImport={form.kind==='starter'&&ingredients?starterTemplateImportDraft(form.template,ingredients):undefined} initialOrigin={form.kind==='starter'?starterRecipeOrigin(form.template):undefined} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       repository={repository} catalogueRepository={catalogueRepository}
       onCancel={()=>setForm(null)} onSaved={recipe=>{
         setLibraryTab('mine')

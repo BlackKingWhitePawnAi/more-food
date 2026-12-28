@@ -5,7 +5,7 @@ import hooks from 'eslint-plugin-react-hooks'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['dist/', 'playwright-report/', 'test-results/', 'coverage/']),
+  globalIgnores(['dist/', 'playwright-report/', 'test-results/', 'coverage/', 'public/ocr/paddle/']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, tseslint.configs.recommended],

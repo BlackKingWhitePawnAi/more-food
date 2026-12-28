@@ -1,0 +1,63 @@
+import {NOTIFICATION_TYPES,notificationKey,notificationText,validateNotificationSettings,calorieDeficitEligible,type NotificationSettings,type NotificationRecord,type Payload,type ShoppingNeed,type ExpiringNeed,type DeliveryStatus,type NotificationType} from '../../domain/notifications'
+import {isLocalDate} from '../../domain/forecast'
+import {BackupError,asObject,exactKeys,stringField,finiteNumber,rowsField,requireUnique,isoTimestamp} from './format'
+export interface NotificationBackupData{notifications:NotificationRecord[];notificationSettings:NotificationSettings[]}
+const bool=(value:unknown,path:string)=>{if(typeof value!=='boolean')throw new BackupError(path+': ожидается логическое значение.');return value}
+const number=(value:unknown,path:string)=>{const n=finiteNumber(value,path);if(n<0||n>Number.MAX_SAFE_INTEGER)throw new BackupError(path+': некорректное число.');return n}
+const integer=(value:unknown,path:string)=>{const n=number(value,path);if(!Number.isSafeInteger(n))throw new BackupError(path+': ожидается целое число.');return n}
+function readSettings(raw:unknown):NotificationSettings{
+ const r=asObject(raw,'notificationSettings');exactKeys(r,['id','enabled','systemEnabled','perType'],'notificationSettings')
+ if(r.id!=='notifications')throw new BackupError('Некорректный ключ настроек уведомлений.')
+ const per=asObject(r.perType,'perType');exactKeys(per,NOTIFICATION_TYPES,'perType')
+ const perType=Object.fromEntries(NOTIFICATION_TYPES.map(type=>{const rule=asObject(per[type],type);exactKeys(rule,['enabled','time'],type);return [type,{enabled:bool(rule.enabled,type),time:stringField(rule.time,type,true)}]})) as NotificationSettings['perType']
+ try{return validateNotificationSettings({id:'notifications',enabled:bool(r.enabled,'enabled'),systemEnabled:bool(r.systemEnabled,'systemEnabled'),perType})}catch(e){throw new BackupError(e instanceof Error?e.message:'Некорректные настройки уведомлений.')}
+}
+function readPayload(raw:unknown,type:NotificationType):Payload{
+ const r=asObject(raw,'payload')
+ if(r.type!==type)throw new BackupError('Тип уведомления не соответствует данным.')
+ if(type==='calorie_deficit'){
+  exactKeys(r,['type','targetKcal','consumedKcal','deficitKcal','deficitRatio','estimated','events'],'payload')
+  const targetKcal=number(r.targetKcal,'targetKcal'),consumedKcal=number(r.consumedKcal,'consumedKcal'),deficitKcal=number(r.deficitKcal,'deficitKcal'),deficitRatio=number(r.deficitRatio,'deficitRatio'),events=integer(r.events,'events'),estimated=bool(r.estimated,'estimated')
+  if(targetKcal<=0||deficitKcal!==Math.max(0,targetKcal-consumedKcal)||deficitRatio!==deficitKcal/targetKcal||!calorieDeficitEligible(targetKcal,consumedKcal)||events===0&&(consumedKcal!==0||estimated))throw new BackupError('Некорректное уведомление о калориях.')
+  return {type,targetKcal,consumedKcal,deficitKcal,deficitRatio,events,estimated}
+ }
+ exactKeys(r,['type','items'],'payload')
+ const items=rowsField(r.items,'items').map(raw=>{
+  const item=asObject(raw,'item');exactKeys(item,['kind','id','name','quantity','unit'],'item')
+  const id=stringField(item.id,'id',true),name=stringField(item.name,'name',true),quantity=integer(item.quantity,'quantity'),kind=item.kind,unit=item.unit
+  if(quantity<=0||!['g','ml','pcs','portion'].includes(String(unit)))throw new BackupError('Некорректное количество уведомления.')
+  if(type==='shopping_needed'&&kind!=='ingredient'&&kind!=='product'||type==='expiring_today'&&kind!=='stock'&&kind!=='batch'||(kind==='batch')!==(unit==='portion'))throw new BackupError('Некорректный тип позиции.')
+  return {id,name,quantity,kind,unit} as ShoppingNeed|ExpiringNeed
+ })
+ if(!items.length)throw new BackupError('Пустое уведомление.')
+ requireUnique(items,i=>i.kind+':'+i.id,'items')
+ return type==='shopping_needed'?{type,items:items as ShoppingNeed[]}:{type,items:items as ExpiringNeed[]}
+}
+function readRow(raw:unknown):NotificationRecord{
+ const r=asObject(raw,'notification');exactKeys(r,['id','dedupeKey','type','localDate','createdAt','title','body','payload','readAt','deliveryStatus'],'notification')
+ const type=r.type as NotificationType,date=stringField(r.localDate,'localDate',true)
+ if(!NOTIFICATION_TYPES.includes(type)||!isLocalDate(date))throw new BackupError('Некорректные тип или дата уведомления.')
+ const id=notificationKey(type,date)
+ if(r.id!==id||r.dedupeKey!==id)throw new BackupError('Некорректный ключ уведомления.')
+ const createdAt=isoTimestamp(r.createdAt,'createdAt'),readAt=r.readAt===undefined?undefined:isoTimestamp(r.readAt,'readAt')
+ if(readAt&&readAt<createdAt)throw new BackupError('Некорректное время прочтения.')
+ const deliveryStatus=r.deliveryStatus as DeliveryStatus
+ if(!['not_requested','pending','shown','failed','skipped'].includes(deliveryStatus))throw new BackupError('Некорректный статус уведомления.')
+ const payload=readPayload(r.payload,type),text=notificationText(payload)
+ if(r.title!==text.title||r.body!==text.body)throw new BackupError('Текст уведомления не соответствует данным.')
+ return {id,dedupeKey:id,type,localDate:date,createdAt,...text,payload,deliveryStatus,...(readAt?{readAt}:{})}
+}
+export function readNotificationBackup(tables:Record<string,unknown>):NotificationBackupData{
+ const notifications=rowsField(tables.notifications,'notifications').map(readRow),notificationSettings=rowsField(tables.notificationSettings,'notificationSettings').map(readSettings)
+ requireUnique(notifications,r=>r.dedupeKey,'notifications');requireUnique(notificationSettings,r=>r.id,'notificationSettings')
+ return {notifications,notificationSettings}
+}
+export function mergeRestoredNotifications(local:NotificationRecord[],incoming:NotificationRecord[]):NotificationRecord[]{
+ const rows=new Map(incoming.map(row=>[row.id,{...row,deliveryStatus:row.deliveryStatus==='pending'?'skipped' as const:row.deliveryStatus}]))
+ for(const current of local){
+  const other=rows.get(current.id),deliveryStatus=current.deliveryStatus==='pending'?'skipped':current.deliveryStatus==='not_requested'&&other?other.deliveryStatus:current.deliveryStatus
+  const readAt=[current.readAt,other?.readAt].filter((t):t is string=>Boolean(t)).sort().at(-1)
+  rows.set(current.id,{...current,deliveryStatus,...(readAt?{readAt:readAt<current.createdAt?current.createdAt:readAt}:{})})
+ }
+ return [...rows.values()]
+}

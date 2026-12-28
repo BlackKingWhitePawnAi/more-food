@@ -254,7 +254,7 @@ test('camera view keeps controls and actionable status without persistent long d
   await expect(product).toHaveCount(0)
   await page.getByRole('button',{name:'Открыть сканер'}).click()
   const header=page.getByRole('dialog',{name:'Сканер',exact:true})
-  await check(header,'Наведите камеру на штрихкод или QR чека.')
+  await check(header,'Наведите камеру на штрихкод, QR чека или передачи MoreFood.')
   await header.getByRole('button',{name:'Закрыть сканер'}).click()
   await expect(header).toHaveCount(0)
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)

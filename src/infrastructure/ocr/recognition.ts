@@ -1,4 +1,4 @@
-import type { RecognitionInput, RecognitionMessage, RecognizedImage } from './recognition-types'
+import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
 export const MAX_LABEL_FRAMES = 6
@@ -17,11 +17,12 @@ export function recognizeLabelImages(
   images: Blob[], onProgress: (progress: Extract<RecognitionMessage, { kind:'progress' }>) => void,
   signal?: AbortSignal,
   languages?: readonly OcrLanguage[],
-  options?: { onImage?: (image: RecognizedImage) => void; regions?: boolean[] },
+  options?: { onImage?: (image: RecognizedImage) => void; regions?: boolean[]; engine?:OcrEngine },
 ): Promise<string[]> {
   if (images.length < 1 || images.length > MAX_LABEL_FRAMES || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
     return Promise.reject(new Error('Выберите от одного до шести изображений размером до 10 МБ.'))
   }
+  if(options?.engine==='paddle')return import('./paddleRecognition').then(({recognizePaddleImages})=>recognizePaddleImages(images,onProgress,signal,options.onImage))
   const chosen=validateOcrLanguages(languages??[defaultOcrLanguage()])
   if(!chosen)return Promise.reject(new Error('Выберите один или два разных языка распознавания.'))
   if (signal?.aborted) return Promise.reject(new DOMException('Распознавание отменено.', 'AbortError'))

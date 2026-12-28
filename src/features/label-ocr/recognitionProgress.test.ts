@@ -20,3 +20,16 @@ it('malformed image metadata does not produce a determinate or fabricated percen
     expect(nextRecognitionProgress(preparingPhotos(),{kind:'progress',status:'recognizing text',progress,imageIndex:index,imageCount:count},2).fraction).toBeUndefined()
   }
 })
+
+it('Paddle uses honest indeterminate setup and only completed frames for determinate progress',()=>{
+  const start=preparingPhotos(),message={kind:'progress' as const,imageIndex:0,imageCount:2,progress:0}
+  const loading=nextRecognitionProgress(start,{...message,status:'paddle-loading'},2)
+  expect(loading.fraction).toBeUndefined()
+  const running=nextRecognitionProgress(loading,{...message,status:'paddle-recognizing'},2)
+  expect(running.fraction).toBeUndefined()
+  const first=nextRecognitionProgress(running,{...message,status:'paddle-image-done'},2)
+  expect(first.fraction).toBe(.5)
+  expect(nextRecognitionProgress(first,{...message,status:'paddle-recognizing',imageIndex:1},2).fraction).toBe(.5)
+  expect(nextRecognitionProgress(first,{...message,status:'paddle-image-done',imageIndex:4},2)).toEqual(first)
+  expect(nextRecognitionProgress(first,{...message,status:'paddle-image-done',imageIndex:1},2).fraction).toBe(1)
+})

@@ -1,5 +1,6 @@
 import {createContext,useCallback,useContext,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from 'react'
 import type {SectionId} from './navigation'
+export type OperationLocation=SectionId|'map'
 
 export interface OperationDetails {
   label?:string
@@ -10,7 +11,7 @@ export interface OperationDetails {
 }
 interface Entry extends OperationDetails {
   id:string
-  section:SectionId
+  section:OperationLocation
   parent?:string
   suspend:()=>void
   resume:()=>void
@@ -57,7 +58,7 @@ export function createOperationStore(){
       for(const entry of stack(id).reverse())entry.suspend()
       emit()
     },
-    suspendSection(section:SectionId){for(const entry of [...entries.values()])if(entry.section===section&&root(entry.id)===entry.id)this.minimize(entry.id)},
+    suspendSection(section:OperationLocation){for(const entry of [...entries.values()])if(entry.section===section&&root(entry.id)===entry.id)this.minimize(entry.id)},
     resume(id:string){
       const rootId=root(id)
       if(!hidden.delete(rootId))return
@@ -74,13 +75,13 @@ export function createOperationStore(){
 }
 type Store=ReturnType<typeof createOperationStore>
 const StoreContext=createContext<Store|null>(null)
-const SectionContext=createContext<{section:SectionId;active:boolean}|null>(null)
+const SectionContext=createContext<{section:OperationLocation;active:boolean}|null>(null)
 const ParentContext=createContext<string|undefined>(undefined)
 export function OperationProvider({children}:{children:ReactNode}){
   const [store]=useState(createOperationStore)
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
 }
-export function OperationScope({section,active=true,children}:{section:SectionId;active?:boolean;children:ReactNode}){
+export function OperationScope({section,active=true,children}:{section:OperationLocation;active?:boolean;children:ReactNode}){
   const value=useMemo(()=>({section,active}),[section,active])
   return <SectionContext.Provider value={value}>{children}</SectionContext.Provider>
 }

@@ -109,13 +109,15 @@ self.addEventListener('fetch', event => {
     const modelBase=absolute('ocr/lang/');
     // Only an exact allowlisted OCR model or the starter dataset may ask
     // for fresh bytes after its independent hash verifier rejects cache.
-    const visionAsset=url.href.startsWith(absolute('food-vision/'));
-    const reloadModel=request.cache==='reload'&&(visionAsset||(url.href.startsWith(modelBase)&&
+    const paddleAsset=url.href.startsWith(absolute('ocr/paddle/'))||url.href.startsWith(absolute('food-vision/'));
+    const reloadModel=request.cache==='reload'&&(paddleAsset||(url.href.startsWith(modelBase)&&
       /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length)))||url.href===absolute('data/unitools-recipes-v2.json'));
     if(!reloadModel){
       const stored = await cache.match(request);
       if (stored){
-        if(!visionAsset||optionalURLs.get(url.href).includes(await responseHash(stored)))return stored;
+        // Paddle code/imports bypass its fetch wrapper during module loading.
+        // Verify executable and cached model bytes at point of use.
+        if(!paddleAsset||optionalURLs.get(url.href).includes(await responseHash(stored)))return stored;
         await cache.delete(request);
       }
     }
@@ -133,3 +135,28 @@ self.addEventListener('fetch', event => {
     } catch { return new Response('Локальный модуль не загружен. Подключитесь к сети или используйте ручной ввод.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}}); }
   })());
 });
+
+// Stage A: presentation only. No persistent worker timer or remote sender.
+self.addEventListener('notificationclick', event=>{
+  event.notification.close()
+  const route=event.notification.data
+  if(!route||!['shopping_needed','expiring_today','calorie_deficit'].includes(route.type)||
+     typeof route.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(route.date)||route.date.startsWith('0000-')||
+     route.id!==route.type+':'+route.date)return
+  const date=new Date(route.date+'T00:00:00Z')
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==route.date)return
+  event.waitUntil((async()=>{
+    const root=new URL(scope),index=new URL('index.html',scope)
+    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const existing=clients.find(client=>{
+      const url=new URL(client.url)
+      return url.origin===root.origin&&(url.pathname===root.pathname||url.pathname===index.pathname)
+    })
+    if(existing){
+      try{await existing.focus();existing.postMessage({kind:'more-food-notification',route:{type:route.type,date:route.date,id:route.id}});return}catch{/* open a local window if focus fails */}
+    }
+    const target=new URL(scope)
+    target.searchParams.set('notificationType',route.type);target.searchParams.set('notificationDate',route.date);target.searchParams.set('notificationId',route.id)
+    await self.clients.openWindow(target.href)
+  })())
+})

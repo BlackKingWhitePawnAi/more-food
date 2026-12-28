@@ -1,0 +1,38 @@
+.dashboard{display:grid;gap:var(--space-2);padding:var(--space-3);min-width:0;container-type:inline-size}
+.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);align-items:center;gap:var(--space-1);text-align:center}
+.side{display:grid;gap:2px;justify-items:center;align-content:center;min-width:0}
+.caption,.side small,.centerContent small,.notice{color:var(--on-surface-variant);font-size:.72rem;line-height:1.3}
+.side strong{font-size:1rem;line-height:1.2}
+.energyCenter{display:grid;place-items:center;position:relative;isolation:isolate;min-width:0;min-height:100px;color:var(--primary)}
+.ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.centerContent{display:grid;align-content:center;gap:2px;text-align:center;min-width:0;max-width:80%;min-height:100px;padding:14px 4px;color:var(--on-surface)}
+.centerContent strong{font-size:1rem;font-weight:750;line-height:1.15}
+.energyCenter[data-over]{color:var(--error)}
+.goalLink{font-size:.73rem!important;line-height:1.1!important;padding:4px!important}
+.macros{display:grid;gap:6px;min-width:0}
+.macro{min-width:0;display:grid;gap:3px;font-size:.8rem;line-height:1.25}
+.macroLabel{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0}
+.macroLabel strong{font-size:.8rem;text-align:end}
+.track{height:6px;border-radius:999px;background:var(--surface-container);overflow:hidden;min-width:0}
+.track>div{height:100%;background:var(--primary);border-radius:inherit}
+.macro[data-over] .track>div{background:var(--error)}
+.macro[data-over] small{color:var(--error)}
+.dateNavigation{display:grid;grid-template-columns:var(--target) minmax(0,1fr) var(--target);align-items:center;gap:var(--space-2);min-width:0}
+.previous svg{transform:rotate(180deg)}
+.dashboard .dateControl{position:relative;display:grid;place-items:center;min-height:var(--target);border-radius:var(--radius-control);border:1px solid var(--outline-variant);color:var(--primary);background:var(--surface-container-low);font-size:.875rem;cursor:pointer;padding:4px}
+.dateText{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap;min-width:0;text-align:center;overflow-wrap:anywhere;pointer-events:none}
+.dashboard .dateControl input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:var(--target);cursor:pointer;z-index:1}
+.dateControl:focus-within{outline:2px solid var(--focus);outline-offset:2px}
+.dashboard .dateControl input:focus-visible{opacity:1}
+.notice{overflow-wrap:anywhere}
+@container (min-width:36rem){
+  .energy{grid-template-columns:1fr minmax(100px,128px) 1fr}
+  .macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+  .dateNavigation{max-width:420px;width:100%;justify-self:center}
+}
+@container (max-width:17rem){
+  .energy{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,8.75rem);min-height:8rem;justify-self:center}
+  .centerContent{min-height:8rem}
+  .dateText{font-size:.82rem}
+}

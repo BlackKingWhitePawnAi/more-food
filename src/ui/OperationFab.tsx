@@ -1,5 +1,5 @@
 import {useEffect,useId,useRef,useState,type CSSProperties} from 'react'
-import type {SectionId} from '../app/navigation'
+import type {OperationLocation} from '../app/operations'
 import {useOperationSnapshot} from '../app/operations'
 import {hasPendingAppOperation} from '../app/updateGuard'
 import {Icon} from '../app/Icon'
@@ -9,7 +9,7 @@ import {useQuestion} from './QuestionDialog'
 import styles from './OperationFab.module.css'
 
 const labels={draft:'Черновик',running:'Выполняется',ready:'Готово к проверке',error:'Требует внимания'} as const
-export function OperationFab({onResume,disabled}:{onResume:(section:SectionId,id:string)=>void;disabled?:boolean}){
+export function OperationFab({onResume,disabled}:{onResume:(section:OperationLocation,id:string)=>void;disabled?:boolean}){
   const store=useOperationSnapshot(),items=store.minimized(),notify=useNotify()
   const [expanded,setExpanded]=useState(false)
   const ask=useQuestion(),asking=useRef(false)

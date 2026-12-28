@@ -22,7 +22,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.setViewportSize(isMobile?{width:390,height:844}:{width:1280,height:900})
  await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
  await page.goto('./')
- await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+ await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
  const mode=baseline?'before':'after',metrics:Record<string,unknown>={}
  async function capture(name:string,scope?:Locator){
   await page.evaluate(()=>scrollTo(0,0))
@@ -71,7 +71,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.getByRole('button',{name:'Копировать',exact:true}).click()
  await page.getByLabel('Дата копии').fill('2026-03-17')
  await page.getByRole('button',{name:'Создать копию'}).click();await expect(page.locator('[data-notification-host]')).toContainText('Копия добавлена в календарь.');await dismiss(page)
- await page.getByRole('button',{name:'Сегодня',exact:true}).click()
+ await page.getByLabel('Выбранная дата').fill('2026-03-15')
  await go(page,'Закупки')
  await page.getByRole('button',{name:'Заполнить форму покупки'}).first().click()
  // Supply enough for both independent cooking dates.
@@ -148,7 +148,7 @@ test('narrow mobile heading and header actions stay readable with wide inherited
   const measured=await header.evaluate(el=>{
    const h=el.querySelector('h1')!,range=document.createRange();range.selectNodeContents(h)
    const head=el.getBoundingClientRect(),text=h.getBoundingClientRect()
-   const buttons=[...el.querySelectorAll('button')].map(b=>b.getBoundingClientRect())
+   const buttons=[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(b=>b.getBoundingClientRect())
    return {size:parseFloat(getComputedStyle(h).fontSize),lines:[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).length,
     fullWidth:text.width>=head.width-1,below:buttons.every(b=>b.top>=text.bottom),
     targets:buttons.length>=2&&buttons.every(b=>b.width>=47.9&&b.height>=47.9&&b.left>=0&&b.right<=document.documentElement.clientWidth+1),

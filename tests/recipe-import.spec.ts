@@ -244,7 +244,10 @@ test('import review checkbox labels and autocomplete fit 320 px at 200 percent t
     const size=await page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:innerWidth,mainScroll:document.querySelector('main')!.scrollWidth,mainClient:document.querySelector('main')!.clientWidth}))
     expect(size.document).toBeLessThanOrEqual(size.viewport+1)
     expect(size.mainScroll).toBeLessThanOrEqual(size.mainClient+1)
-    const labels=await page.locator('label').filter({has:page.locator('input[type=checkbox]')}).evaluateAll(elements=>elements.map(element=>({scroll:element.scrollWidth,client:element.clientWidth,height:element.getBoundingClientRect().height})))
+    const dialog=page.getByRole('dialog',{name:'Импорт рецепта из текста'})
+    await expect(dialog.getByRole('checkbox',{name:/Исключить строку .* из количественного рецепта/})).toHaveCount(2)
+    await expect(dialog.getByRole('checkbox',{name:/Подтверждаю данные строки/})).toHaveCount(0)
+    const labels=await dialog.locator('label').filter({has:page.locator('input[type=checkbox]')}).evaluateAll(elements=>elements.map(element=>({scroll:element.scrollWidth,client:element.clientWidth,height:element.getBoundingClientRect().height})))
     // Two exclusion controls remain; the redundant per-row confirmation
     // controls have intentionally been removed. All remaining labels fit.
     expect(labels.length).toBe(2)

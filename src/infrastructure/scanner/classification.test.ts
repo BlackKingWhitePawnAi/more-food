@@ -38,6 +38,13 @@ it('rejects contradictory data for the same fiscal identity instead of silently 
   expect(classifyBarcodes([receipt,conflicting,receipt],true)).toEqual({results:[],unsupported:true})
   expect(classifyBarcodes([receipt,changedSum,retail],true)).toEqual({results:[{kind:'product',gtin:'04006381333931'}],unsupported:true})
 })
+it('prioritizes MoreFood namespace even if malformed or unsupported; product and receipts stay independent',()=>{
+  const sharing=[{format:'QRCode',text:'MF1:J:bad'},{format:'QRCode',text:'MF2:t=20261228T1205&s=123'}]
+  expect(classifyBarcodes([...sharing,receipt,retail,sharing[0]!],true).results).toMatchObject([
+    {kind:'share',text:sharing[0]!.text},{kind:'share',text:sharing[1]!.text},{kind:'receipt'},{kind:'product'}
+  ])
+  expect(classifyBarcodes(sharing,false).results).toEqual([])
+})
 
 it('reports a damaged symbol as evidence only during explicit food capture',()=>{
  const damaged=[{format:'QRCode',text:'',isValid:false}]
