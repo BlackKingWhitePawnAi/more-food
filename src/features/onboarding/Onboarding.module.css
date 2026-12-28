@@ -1,13 +1,82 @@
-.welcome{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-2);padding:var(--space-3);background:var(--secondary-container);color:var(--on-secondary-container);border-radius:16px;box-shadow:var(--shadow-1);min-width:0;overflow-wrap:anywhere}
-.welcome p{margin:4px 0 0;font-size:.875rem}
-.actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);min-width:0}
-.actions>button{max-width:100%;white-space:normal}
-.dialog{position:fixed;margin:0;padding:0;border:0;background:transparent;color:var(--on-surface);overflow:visible;max-width:none;max-height:none;box-shadow:none}
-.dialog::backdrop{background:rgb(24 43 27 / 34%)}
-.card{position:relative;display:grid;gap:var(--space-3);padding:var(--space-4);background:var(--surface);border-radius:20px;box-shadow:var(--shadow-2);overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain}
-.card h2{font-size:1.3rem;line-height:1.25}
-.card p{line-height:1.5}
-.step{font-size:.8rem;font-weight:700;color:var(--primary)}
-.ring{position:fixed;pointer-events:none;outline:3px solid var(--secondary);border:2px solid var(--primary);border-radius:12px;z-index:-1}
-.ring[hidden]{display:none}
-@media(prefers-reduced-motion:reduce){.dialog,.card,.ring{animation:none;transition:none}}
+/* An inline coach card intentionally takes its own space. It never makes the
+   application inert or lays a click-blocking scrim over the real page. */
+.coach {
+  --tour-marker: #f4c927;
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-self: flex-start;
+  inline-size: min(100%, 650px);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  color: var(--on-surface);
+  background: linear-gradient(145deg,var(--surface) 55%,var(--secondary-container));
+  border: 1px solid var(--outline-variant);
+  border-inline-start: 5px solid var(--tour-marker);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-1);
+  overflow-wrap: anywhere;
+  animation: cardEnter 230ms cubic-bezier(.2,.7,.2,1) both;
+}
+/* Only explicit step navigation may activate this measured sticky mode.
+   The controller disables it whenever the coach would occupy >48% of the
+   usable viewport. Normal-flow entry never covers active content. */
+.coach[data-sticky="true"] { position:sticky; top:max(8px,env(safe-area-inset-top)); z-index:22; }
+.reveal { justify-self:start; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+.return { position:fixed!important; inset:auto max(8px,env(safe-area-inset-right)) auto auto; top:max(8px,env(safe-area-inset-top)); z-index:26; max-inline-size:calc(100vw - 16px); white-space:normal; box-shadow:var(--shadow-2); }
+.coach[data-return-edge="bottom"] .return { top:auto; bottom:var(--tour-return-bottom,8px); }
+.return[hidden]{display:none!important;}
+.meta { display:flex; align-items:center; gap:8px 12px; justify-content:space-between; flex-wrap:wrap; min-inline-size:0; }
+.badge {
+  background:var(--secondary-container);
+  color:var(--on-secondary-container);
+  border-radius:100vmax;
+  padding:4px 10px;
+  font-size:.75rem;
+  line-height:1.3;
+  font-weight:750;
+}
+.counter { font-size:.8rem; font-weight:650; color:var(--on-surface-variant); }
+.progress { display:flex; gap:4px; }
+.progress span { min-inline-size:0; flex:1; block-size:4px; border-radius:8px; background:var(--surface-container); }
+.progress .completed { background:var(--tour-marker); transition:background-color 160ms ease; }
+.copy { display:grid; gap:4px; min-inline-size:0; }
+.copy h2 { font-size:1.125rem; line-height:1.25; letter-spacing:-.015em; }
+.copy h2:focus-visible { outline:2px solid var(--primary); outline-offset:3px; border-radius:4px; }
+.copy p { font-size:.875rem; line-height:1.5; color:var(--on-surface-variant); }
+.actions,.navigation,.dismiss { display:flex; align-items:center; flex-wrap:wrap; gap:4px; min-inline-size:0; }
+.actions { justify-content:space-between; }
+.actions button { min-inline-size:48px; min-block-size:48px; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+.dismiss { gap:0; }
+.dismiss button { font-size:.8rem; }
+.marker {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  z-index:24;
+  pointer-events:none;
+  overflow:hidden;
+}
+.marker[data-hidden="true"] { display:none; }
+/* A wider translucent stroke, then an off-register narrow stroke evoke
+   a real felt-tip marker instead of a rigid rectangular focus border. */
+.marker path {
+  vector-effect:non-scaling-stroke;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+  stroke-dasharray:1;
+  stroke-dashoffset:0;
+}
+.markerWash { stroke:#ffcf22; stroke-width:8; opacity:.38; animation:markerDraw 660ms cubic-bezier(.35,.12,.28,1) both; }
+.markerInk { stroke:#eabf14; stroke-width:3.2; opacity:.95; animation:markerDraw 520ms cubic-bezier(.35,.12,.28,1) 100ms both; }
+@keyframes markerDraw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+@keyframes cardEnter { from { opacity:0; transform:translateY(-5px); } to { opacity:1; transform:none; } }
+@media(max-width:599px){
+ .coach{ padding:var(--space-2); }
+ .actions{ justify-content:flex-start; }
+ .navigation,.dismiss{ max-inline-size:100%; }
+}
+@media(prefers-reduced-motion:reduce){
+ .coach,.marker path{ animation:none; }
+ .progress .completed{ transition:none; }
+}

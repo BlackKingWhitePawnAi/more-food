@@ -633,8 +633,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
     <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2></div><p className={styles.note}>Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</p></div>
     <div className={styles.toolbarActions}>
-      <Button variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
-      <Button icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
+      <Button data-testid="tour-products-ingredient" variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
+      <Button data-testid="tour-products-product" icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
       <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>

@@ -30,3 +30,56 @@ export function claimWelcome(storage:Pick<Storage,'getItem'|'setItem'>):boolean{
   return true
  }catch{return false}
 }
+
+/** A coach mark is claimed on first display, rather than completion. Leaving
+ * a page or opening an operation must not cause unsolicited repeated tours. */
+export const PAGE_TOUR_VERSION_KEY='more-food:onboarding:v2'
+export const TOUR_PAGES=['meal-plan','shopping','recipes','products','analytics','map'] as const
+export type TourPage=typeof TOUR_PAGES[number]
+export type PageTourState={version:2;enabled:boolean;seen:TourPage[]}
+type TourStorage=Pick<Storage,'getItem'|'setItem'>
+
+export function readPageTour(storage:TourStorage):PageTourState|undefined{
+ try{
+  const raw=storage.getItem(PAGE_TOUR_VERSION_KEY)
+  if(raw===null)return
+  const value:unknown=JSON.parse(raw)
+  if(!value||typeof value!=='object')return
+  const state=value as Partial<PageTourState>
+  if(state.version!==2||typeof state.enabled!=='boolean'||!Array.isArray(state.seen)||
+    !state.seen.every(page=>TOUR_PAGES.includes(page))||new Set(state.seen).size!==state.seen.length)return
+  return {version:2,enabled:state.enabled,seen:[...state.seen]}
+ }catch{return undefined}
+}
+
+function writePageTour(storage:TourStorage,state:PageTourState):boolean{
+ try{storage.setItem(PAGE_TOUR_VERSION_KEY,JSON.stringify(state));return true}catch{return false}
+}
+
+/** Existing profiles and old v1 users remain opted out until an explicit
+ * repeat. A malformed marker/storage failure also fails closed. */
+export function initializePageTour(storage:TourStorage,fresh:boolean):boolean{
+ try{
+  const raw=storage.getItem(PAGE_TOUR_VERSION_KEY)
+  if(raw!==null)return readPageTour(storage)?.enabled===true
+  if(!fresh||storage.getItem(TOUR_VERSION_KEY)!==null)return false
+  return writePageTour(storage,{version:2,enabled:true,seen:[]})
+ }catch{return false}
+}
+
+export function claimPageTour(storage:TourStorage,page:TourPage):boolean{
+ const state=readPageTour(storage)
+ if(!state?.enabled||state.seen.includes(page))return false
+ return writePageTour(storage,{...state,seen:[...state.seen,page]})
+}
+
+/** Settings repeat opts in again and claims the current section. Manual
+ * playback can still work in memory when storage is unavailable. */
+export function restartPageTour(storage:TourStorage,page:TourPage):boolean{
+ return writePageTour(storage,{version:2,enabled:true,seen:[page]})
+}
+
+export function skipAllPageTours(storage:TourStorage):boolean{
+ const state=readPageTour(storage)
+ return writePageTour(storage,{version:2,enabled:false,seen:state?.seen??[]})
+}

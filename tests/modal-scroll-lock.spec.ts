@@ -43,6 +43,7 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
+  await expect(page.getByTestId('page-onboarding')).toBeVisible()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   // Opening the create form from an already-scrolled long catalogue proves
   // background position and desktop scrollbar width are retained.
@@ -54,6 +55,8 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   await trigger.click()
   const parent=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await expect(parent).toBeVisible()
+  await expect(page.getByTestId('page-onboarding')).toHaveCount(0)
+  await expect(page.getByTestId('dismissed-tour-space')).toHaveAttribute('aria-hidden','true')
   await expect.poll(()=>background(page)).toEqual({...before,locked:true})
   expect((await inner(parent)).max).toBeGreaterThan(0)
   await scroll(page,parent,-1,isMobile)
@@ -106,6 +109,11 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   await expect(parent).toHaveCount(0)
   await expect.poll(async()=>{const {locked,width}=await background(page);return {locked,width}}).toEqual({locked:false,width:minimized.width})
   await expect.poll(async()=>Math.abs(await anchorCard.evaluate(el=>el.getBoundingClientRect().top)-anchorTop)).toBeLessThanOrEqual(2)
+  // Retiring the scrolled-away guide leaves no permanent gap: a deliberate
+  // return to the top releases its inert layout slot after all dialogs close.
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+  await expect(page.getByTestId('dismissed-tour-space')).toHaveCount(0)
+  await expect.poll(()=>background(page)).toEqual({y:0,width:before.width,locked:false})
 })
 
 test('scanner, settings and short delete dialog all suppress page scroll; cancel restores it',async({page,isMobile})=>{
@@ -113,6 +121,7 @@ test('scanner, settings and short delete dialog all suppress page scroll; cancel
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
+  await expect(page.getByTestId('page-onboarding')).toBeVisible()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   const deleteTrigger=page.getByRole('button',{name:'Удалить',exact:true}).nth(7)
   await deleteTrigger.scrollIntoViewIfNeeded()

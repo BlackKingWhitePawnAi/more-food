@@ -82,7 +82,7 @@ function Completeness({analytics}:{analytics:NutritionAnalytics}){
 }
 function Summary({analytics}:{analytics:NutritionAnalytics}){
   const {summary,previous,comparison}=analytics
-  return <Card className={styles.card} aria-label="Итоги КБЖУ">
+  return <Card className={styles.card} data-testid="tour-analytics-summary" aria-label="Итоги КБЖУ">
     <div className={styles.heading}><h2>КБЖУ за период</h2><Badge tone="neutral">{summary.dayCount} дн.</Badge></div>
     <p className={styles.muted}>План: {summary.planned.events} событий употребления · факт: {summary.actual.events}.</p>
     <p className={styles.muted}>Факт — подтверждённое употребление на фактическую дату. План — все намерения употребления по исходной плановой дате, в том числе позднее пропущенные. Готовка без употребления не входит в КБЖУ.</p>
@@ -212,7 +212,7 @@ export function Analytics(){
   return <section className={styles.screen} aria-label="Графики рациона">
     <Card className={styles.card}>
       <h2>Период</h2>
-      <div className={styles.choices} role="group" aria-label="Период графиков">
+      <div className={styles.choices} data-testid="tour-analytics-period" role="group" aria-label="Период графиков">
         {([{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'90',label:'90 дней'},{id:'custom',label:'Свой период'}] as const).map(p=><Chip key={p.id} selected={period===p.id} onClick={()=>choosePeriod(p.id)}>{p.label}</Chip>)}
       </div>
       {period==='custom'&&<form className={styles.periodForm} onSubmit={event=>{event.preventDefault();applyCustom()}} noValidate>
