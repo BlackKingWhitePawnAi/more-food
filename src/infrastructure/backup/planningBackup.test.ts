@@ -4,6 +4,9 @@ import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import type { MealPlanRecord, PlanSnapshot } from '../planning/types'
 import { calculateNutrition } from '../../domain/nutrition'
 import { PlanningRepository } from '../planning/repository'
+import {ReceiptRepository} from '../planning/receiptRepository'
+import {parseFiscalQr,fiscalReceiptId} from '../../domain/receipt/fiscal'
+import type {NormalizedReceipt} from '../../domain/receipt/types'
 import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 import { normalizeRecipeItem } from '../../domain/recipes'
 import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
@@ -163,14 +166,57 @@ describe('generic ingredient snapshots', () => {
       expect(await exportPlanningBackup(db,now)).toBe(backup)
     }
   })
-  it('rejects an unassigned row in actual cooking, actual eating or a cooked batch', async () => {
+  it('rejects a tampered selected SKU in actual cooking, actual eating or a cooked batch', async () => {
     const {db,backup}=await mixedPlan()
     for(const [table,id] of [['mealPlans','cook1'],['mealPlans','eat1'],['cookedBatches','cook1']] as const) {
       const invalid=corrupt(backup,x=>{delete snapshotItems(x.tables[table]!.find(row=>row.id===id)!)[0]!.productId})
-      expect(()=>inspectPlanningBackup(invalid)).toThrow(/фактическое приготовление требует выбранного товара/)
+      expect(()=>inspectPlanningBackup(invalid)).toThrow(BackupError)
       await expect(restorePlanningBackup(db,invalid)).rejects.toThrow(BackupError)
       expect(await exportPlanningBackup(db,now)).toBe(backup)
     }
+  })
+  it('restores historical v3 backup without inventing receipt records',async()=>{
+    const {backup}=await example()
+    const old=corrupt(backup,x=>{x.schemaVersion=3;delete x.tables.receiptImports;delete x.tables.receiptAliases})
+    expect(inspectPlanningBackup(old).sourceVersion).toBe(3)
+    const target=new TestDatabase();await restorePlanningBackup(target,old)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+  })
+  it('round-trips v4 actual mixed and no-SKU cooking, norms and imported receipt history',async()=>{
+    const {db,snapshot}=await mixedPlan()
+    const planning=new PlanningRepository(db,()=>now,()=>next)
+    await planning.saveManualNutritionTargets({kcal:2000,proteinG:100,fatG:50,carbsG:250})
+    const fiscal=parseFiscalQr('t=20261227T1205&s=150.00&fn=9999078900001234&i=0015482&fp=1234567890&n=1')!
+    const receipt:NormalizedReceipt={id:fiscalReceiptId(fiscal),fiscal,operation:'sale',merchant:'Учебный магазин',inn:null,date:fiscal.date,totalMinor:fiscal.totalMinor,
+      items:[{id:'line-1',rawName:'Крупа',rawText:'Крупа 900 г',gtin14:null,quantity:900,unit:'g',priceMinor:15000,lineTotalMinor:15000,kind:'item',provenance:'ocr'}],warnings:[],provenance:'ocr'}
+    await new ReceiptRepository(planning).import({receipt,purchasedOn:date,lines:[{itemId:'line-1',productId:'p1',quantity:900_000,unit:'g'}],acceptPossibleOverlap:true})
+    await planning.markCooked('mixed-0',date);await planning.markCooked('mixed-eat',next)
+    const ingredient=(await db.ingredients.get('i2'))!
+    const row=normalizeRecipeItem({id:'generic-only-row',ingredientId:'i2',inputAmount:100,inputUnit:'ml'},{ingredientId:'i2',baseUnit:ingredient.baseUnit})
+    if(!row.ok)throw new Error(row.error.message)
+    const recipe:ResolvedRecipe={id:'generic-only',title:'Без товара',servings:2,items:[row.value]}
+    await db.recipes.add({id:recipe.id,title:recipe.title,servings:recipe.servings,createdAt:now,updatedAt:now})
+    await db.recipeItems.add({...row.value,recipeId:recipe.id,order:0})
+    const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
+    await planning.markCooked('generic-only-cook',date)
+    const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
+    expect(preview.sourceVersion).toBe(4)
+    expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
+    expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
+    expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
+    const mixed=actual.stockOperations.find(o=>o.referenceId==='mixed-0')!
+    expect(mixed.lines.every(line=>line.productId==='p1')).toBe(true)
+    expect(actual.receiptImports).toHaveLength(1)
+    expect(actual.settings[0]?.nutritionGoals).toMatchObject({mode:'manual',targets:{kcal:2000}})
+    const target=new TestDatabase();await restorePlanningBackup(target,text)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
+    const missing=corrupt(text,x=>{x.tables.stockOperations=x.tables.stockOperations!.filter(o=>o.referenceId!=='mixed-0')})
+    expect(()=>inspectPlanningBackup(missing)).toThrow(BackupError)
+    const invalidScaled=corrupt(text,x=>{for(const table of ['mealPlans','cookedBatches']){const row=x.tables[table]!.find(o=>o.id==='generic-only-cook')!;(row.snapshot as TableRow).servings=1000;snapshotItems(row)[0]!.normalizedQty=1}})
+    expect(()=>inspectPlanningBackup(invalidScaled)).toThrow(BackupError)
+    const forged=corrupt(text,x=>{const op=x.tables.stockOperations!.find(o=>o.referenceId==='mixed-0')!;op.referenceId='generic-only-cook'})
+    await expect(restorePlanningBackup(target,forged)).rejects.toThrow(BackupError)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
   })
   it('round-trips both skipped and planned dependents before and after binding and rejects differing snapshots', async () => {
     const {db,snapshot}=await mixedPlan()

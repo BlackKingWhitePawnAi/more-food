@@ -90,7 +90,7 @@ function nutritionTotals(input: unknown, path: string, count: number): Nutrition
   }
 }
 
-function snapshot(input: unknown, data: RecipeBackupData, path: string, requireProduct: boolean): PlanSnapshot {
+function snapshot(input: unknown, data: RecipeBackupData, path: string): PlanSnapshot {
   const row = asObject(input, path)
   exactKeys(row, ['title', 'servings', 'items', 'perServing', 'category'], path)
   const items = rowsField(row.items, path + '.items').map((input, i) => {
@@ -105,7 +105,6 @@ function snapshot(input: unknown, data: RecipeBackupData, path: string, requireP
       throw new BackupError(itemPath + ': ингредиент или единица не соответствует каталогу.')
     }
     if (productId !== undefined) assertProduct(data, productId, normalizedUnit, itemPath, ingredientId)
-    else if (requireProduct) throw new BackupError(itemPath + ': фактическое приготовление требует выбранного товара.')
     return { ingredientId, ...(productId === undefined ? {} : { productId }), normalizedUnit, normalizedQty: milli(item.normalizedQty, itemPath + '.normalizedQty') }
   })
   if (!items.length) throw new BackupError(path + ': пустой снимок рецепта.')
@@ -128,7 +127,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
   if (status !== 'planned' && status !== 'cooked' && status !== 'skipped') throw new BackupError(path + ': неизвестный статус.')
   const actualDate = row.actualDate === undefined ? undefined : localDate(row.actualDate, path + '.actualDate')
   if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': фактическая дата не соответствует статусу.')
-  const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',status==='cooked'),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
+  const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot'),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
   if(row.fromOutsideStock!==undefined){
     const snap=shared.snapshot,item=snap.items[0]
     if(row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||
@@ -172,7 +171,7 @@ function batchRow(input: unknown, index: number, data: RecipeBackupData): Cooked
       (expiresOn !== undefined && expiresOn < cookedDate)) throw new BackupError(path + ': некорректная партия готовой еды.')
   return {
     id, mealPlanId, recipeId, producedServings, remainingServings, cookedDate,
-    snapshot: snapshot(row.snapshot, data, path + '.snapshot', true),
+    snapshot: snapshot(row.snapshot, data, path + '.snapshot'),
     ...(expiresOn === undefined ? {} : { expiresOn }),
   }
 }
@@ -410,7 +409,7 @@ function validateJournal(
         for (const line of op.lines) {
           consumed.set(line.productId, (consumed.get(line.productId) ?? 0n) + BigInt(line.consumedQty))
         }
-        if (demand.warnings.length || demand.demand.length !== consumed.size ||
+        if (demand.warnings.some(w=>w.code!=='select-product') || demand.demand.length !== consumed.size ||
             demand.demand.some(x => consumed.get(x.productId) !== BigInt(x.quantity))) {
           throw new BackupError('Событие ' + meal.id + ': списание не соответствует сохранённому рецепту.')
         }
@@ -451,8 +450,17 @@ function validateJournal(
     assertMovementPath(lot, movements.get(lot.id) ?? [])
   }
   for (const meal of mealPlans) {
-    if (meal.status === 'cooked' && (meal.cookServings > 0||meal.directProduct) && consumeCounts.get(meal.id) !== 1) {
+    const expectsConsume=meal.status==='cooked'&&(Boolean(meal.directProduct)||meal.cookServings>0&&meal.snapshot.items.some(item=>item.productId!==undefined))
+    if ((consumeCounts.get(meal.id)??0) !== (expectsConsume?1:0)) {
       throw new BackupError('Событие ' + meal.id + ': отсутствует единственное фактическое списание.')
+    }
+    // Generic-only actuals have no journal to cross-check, but their frozen
+    // scaled quantities must still be valid just as in markCooked.
+    if(meal.status==='cooked'&&!meal.fromOutsideStock&&!meal.directProduct&&meal.cookServings>0&&!expectsConsume){
+      try{
+        const demand=buildDemand({start:meal.date,end:meal.date,meals:[{...meal,status:'planned'}],products:forecastProducts,stock:[]})
+        if(demand.warnings.some(w=>w.code!=='select-product')||demand.demand.length)throw new Error()
+      }catch{throw new BackupError('Событие '+meal.id+': некорректный расчёт расхода.')}
     }
   }
 }
