@@ -1,5 +1,6 @@
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
+import { STARTER_DATA_BYTES,STARTER_DATA_SHA256 } from '../src/domain/recipe-templates'
 
 const base='http://127.0.0.1:4174/more-food/'
 async function warm(page:Page,context:BrowserContext,starter=false){
@@ -14,7 +15,7 @@ async function warm(page:Page,context:BrowserContext,starter=false){
   })
   expect(verified).toHaveLength(2);expect(verified.every(value=>value.ok)).toBe(true)
   if(starter){
-    expect(await page.evaluate(async()=>{const response=await fetch('data/unitools-recipes-v2.json');return {ok:response.ok,bytes:(await response.arrayBuffer()).byteLength}})).toEqual({ok:true,bytes:2022191})
+    expect(await page.evaluate(async()=>{const response=await fetch('data/unitools-recipes-v2.json'),bytes=await response.arrayBuffer();const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');return {ok:response.ok,bytes:bytes.byteLength,hash}})).toEqual({ok:true,bytes:STARTER_DATA_BYTES,hash:STARTER_DATA_SHA256})
     await expect.poll(()=>page.evaluate(async()=>{for(const name of await caches.keys())if(await (await caches.open(name)).match(new URL('data/unitools-recipes-v2.json',location.href)))return true;return false})).toBe(true)
   }
   await context.setOffline(true)
