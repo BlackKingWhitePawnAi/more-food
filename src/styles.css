@@ -192,4 +192,4 @@ dialog:modal { overscroll-behavior:contain; }
 }
 :root [data-mf-floating] > select:has(option:checked[value=""]):not(:focus) { color:transparent; }
 :root [data-mf-floating] > select option { color:var(--on-surface); }
-:root [data-mf-floating]:has(> select,> input[role=combobox]) > [data-mf-floating-caption] { max-inline-size:calc(100% - 40px); }
+:root [data-mf-floating]:has(> select:has(option:checked[value=""]):not(:focus),> input[role=combobox]:placeholder-shown:not(:focus)) > [data-mf-floating-caption] { max-inline-size:calc(100% - 40px); }
