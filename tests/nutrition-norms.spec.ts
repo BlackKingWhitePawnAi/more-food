@@ -149,7 +149,7 @@ test('settings-only calculator previews, cancels, applies exact targets, preserv
   await dialog.getByLabel('Пол для формулы').selectOption('male')
   await dialog.getByLabel('Вес, кг').fill('350')
   await dialog.getByLabel('Цель').selectOption('maintain')
-  await expect(dialog.getByText(/белка ниже 0,8 г\/кг/)).toBeVisible()
+  await expect(dialog.getByRole('status').filter({hasText:/^Оценка белка ниже 0,8 г\/кг/})).toBeVisible()
   await expect(apply).toBeDisabled()
   await dialog.getByLabel('Применимость расчёта').selectOption('no')
   await expect(dialog.getByText(/Расчёт не применяется при беременности/)).toBeVisible()

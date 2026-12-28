@@ -108,6 +108,8 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await expect(summary).toContainText('Разница: +20 ккал (+20%)')
   const daily=view.getByRole('region',{name:'Калории по дням',exact:true})
   await expect(daily.locator('[data-local-chart] svg')).toBeVisible()
+  // Sparse known actual points must remain visible even when axis labels are skipped.
+  await expect.poll(()=>daily.locator('svg [fill="#2d7a40"], svg [stroke="#2d7a40"]').count()).toBeGreaterThan(0)
   await daily.getByText('Данные: Калории по дням',{exact:true}).click()
   const table=daily.getByRole('table')
   await expect(table.getByRole('row',{name:/02\.03/})).toContainText('240')
