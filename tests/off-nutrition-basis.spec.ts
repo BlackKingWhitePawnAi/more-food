@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanCamera } from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -148,7 +149,7 @@ test('selecting basis without confirmation never transfers raw numbers; cancel w
   await expect(candidate.getByRole('button',{name:'На 100 мл',exact:true})).toHaveAttribute('aria-pressed','true')
   await expect(nutrients(form).kcal).toHaveValue('')
   await expect(nutrients(form).protein).toHaveValue('')
-  await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  await form.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await data(page)).toEqual(before)
 })
 

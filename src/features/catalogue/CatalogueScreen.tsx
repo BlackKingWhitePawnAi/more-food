@@ -13,7 +13,6 @@ import { catalogue, type CatalogueRepository } from '../../infrastructure/catalo
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
-import { confirmDiscardLabel } from '../label-ocr/labelReviewState'
 import { Badge, Button, IconButton, Field, Chip } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
@@ -367,7 +366,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     finally{saving.current=false;setBusy(false)}
   }
   return <>
-    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy}
+    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto)||undefined}
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
       {!hideTitle&&<h3>{initial?'Редактировать товар':'Новый товар'}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
@@ -487,7 +486,8 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
-    beforeClose={()=>{if(labelOpen){if(confirmDiscardLabel(labelDirty.current))changeLabel(false);return false}return true}} onCancel={props.cancel}>
+    dirtyOnClose={dialog=>labelOpen?labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
+    beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
     {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} onLabelDraftChange={dirty=>{labelDirty.current=dirty}} cancel={close}/></div>}
   </EntityDialogShell>
 }
@@ -619,7 +619,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
     {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
-      beforeClose={()=>confirmDiscardLabel(labelDirty.current)} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
+      dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
       <Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
         <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)} onDraftChange={dirty=>{labelDirty.current=dirty}}/>
       </Suspense>

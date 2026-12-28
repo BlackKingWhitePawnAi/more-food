@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -95,7 +96,7 @@ test('manual label review works without OCR or automatic writes',async ({page,co
   await dialog.getByLabel(/Я проверил название/).check()
   await dialog.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
   expect(await counts(page)).toEqual(baseline)
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await counts(page)).toEqual(baseline)
   expect(requests.some(url=>url.includes('/ocr/')&&!url.includes('/ocr/licenses/'))).toBeFalsy()
 })
@@ -182,8 +183,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await expect(dialog.getByLabel('Белки, г')).toHaveValue('')
   await expect.poll(()=>page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),backUrl)).toBe(true)
   expect(await counts(page)).toEqual(baseline)
-  page.once('dialog', message => message.accept())
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0)
   await expect.poll(()=>page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),newUrl)).toBe(true)
   expect(await counts(page)).toEqual(baseline)
@@ -328,7 +328,7 @@ test('review uses single-choice radios, marks required and conditional fields, a
   await confirm.click()
   await expect(dialog).toHaveCount(0)
   expect(await counts(page)).toEqual(baseline)
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await counts(page)).toEqual(baseline)
 })
 
@@ -366,6 +366,6 @@ test('edited raw text never blocks manually reviewed fields or silently reparses
   await expect(catalogue.getByLabel('Размер упаковки')).toHaveValue('250')
   await expect(catalogue.getByLabel('Белки, г',{exact:true})).toHaveValue('12.5')
   expect(await counts(page)).toEqual(baseline)
-  await catalogue.getByRole('button',{name:'Отмена',exact:true}).click()
+  await catalogue.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await counts(page)).toEqual(baseline)
 })

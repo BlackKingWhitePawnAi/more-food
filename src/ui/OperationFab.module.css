@@ -8,6 +8,6 @@
 .panel li{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:8px;padding:10px;border:1px solid var(--outline-variant);border-radius:12px}
 .panel progress{max-inline-size:100%;inline-size:100%;accent-color:var(--primary)}
 .panel small{color:var(--on-surface-variant)}
-.actions,.confirm{display:flex;flex-wrap:wrap;gap:4px;min-inline-size:0}
-.actions button,.confirm button{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.actions{display:flex;flex-wrap:wrap;gap:4px;min-inline-size:0}
+.actions button{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
 @media(max-width:599px){.host{--fab-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom))}}

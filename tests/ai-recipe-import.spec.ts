@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {test,expect,type Page} from '@playwright/test'
 async function count(page:Page){return page.evaluate(()=>new Promise<number>((resolve,reject)=>{
  const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
@@ -18,6 +19,11 @@ test('AI JSON preview, explicit per-recipe save, source guard and smart filters'
  await importer.getByRole('button',{name:'Проверить JSON'}).click()
  const choose=importer.getByRole('button',{name:'Проверить рецепт «Гречка из ИИ»'})
  await expect(choose).toBeVisible()
+ await importer.getByRole('button',{name:'Проверить JSON'}).click()
+ const replace=page.getByRole('dialog',{name:'Заменить черновик рецептов?'})
+ await expect(replace.getByRole('button',{name:'Оставить прежний'})).toBeFocused()
+ await replace.getByRole('button',{name:'Оставить прежний'}).click()
+ await expect(choose).toBeVisible()
  expect(await count(page)).toBe(0)
  await importer.getByLabel('JSON рецептов').fill(source+' ')
  await expect(choose).toBeDisabled()
@@ -37,10 +43,8 @@ test('AI JSON preview, explicit per-recipe save, source guard and smart filters'
  await importer.getByRole('button',{name:'Проверить рецепт «Другой рецепт»'}).click()
  await expect(review.getByLabel('Порции из текста')).toHaveValue('')
  await expect(review.getByLabel('Количество строки 1')).toHaveValue('')
- page.once('dialog',dialog=>dialog.accept())
- await review.getByRole('button',{name:'Отмена импорта'}).click()
- page.once('dialog',dialog=>dialog.accept())
- await importer.getByRole('button',{name:'Закрыть импорт',exact:true}).click()
+ await review.getByRole('button',{name:'Отмена импорта'}).click();await discardChangedDraft(page)
+ await importer.getByRole('button',{name:'Закрыть импорт',exact:true}).click();await discardChangedDraft(page)
  await expect(page.getByRole('heading',{name:'Гречка из ИИ'})).toBeVisible()
  const filters=page.getByRole('region',{name:'Умные фильтры'})
  await filters.getByRole('button',{name:'Завтрак',exact:true}).click()
@@ -52,4 +56,13 @@ test('AI JSON preview, explicit per-recipe save, source guard and smart filters'
  await filters.getByRole('button',{name:/Сбросить/}).click()
  await expect(page.getByRole('heading',{name:'Гречка из ИИ'})).toBeVisible()
  expect(await count(page)).toBe(1)
+})
+
+ test('fully saved AI batch closes via Done without discard question',async({page})=>{
+ await page.goto('./');await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click();await page.getByRole('button',{name:'Импорт с ИИ'}).click()
+ const importer=page.getByRole('dialog',{name:'Импорт рецептов с ИИ'}),single=JSON.parse(source);single.recipes=single.recipes.slice(0,1)
+ await importer.getByLabel('JSON рецептов').fill(JSON.stringify(single));await importer.getByRole('button',{name:'Проверить JSON'}).click();await importer.getByRole('button',{name:'Проверить рецепт «Гречка из ИИ»'}).click()
+ await page.getByRole('dialog',{name:'Проверка рецепта'}).getByRole('button',{name:'Перенести в форму рецепта'}).click();await page.getByRole('dialog',{name:'Новый рецепт'}).getByRole('button',{name:'Сохранить рецепт'}).click()
+ await expect(importer.getByText('Сохранён',{exact:true})).toBeVisible();expect(await count(page)).toBe(1)
+ await importer.getByRole('button',{name:'Готово',exact:true}).click();await expect(importer).toHaveCount(0);await expect(page.getByRole('dialog',{name:'Закрыть без сохранения?'})).toHaveCount(0);expect(await count(page)).toBe(1)
 })

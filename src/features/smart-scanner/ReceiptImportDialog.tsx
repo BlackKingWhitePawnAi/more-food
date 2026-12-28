@@ -15,6 +15,7 @@ import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { Button } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
+import {useQuestion} from '../../ui/QuestionDialog'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
@@ -33,7 +34,7 @@ function money(minor: number) {
   return new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(minor/100)
 }
 export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdentity; onClose: () => void }) {
-  const today=useCurrentLocalDate(), action=useAction(), notify=useNotify()
+  const today=useCurrentLocalDate(), action=useAction(), notify=useNotify(),ask=useQuestion()
   const products=useLiveQuery(()=>catalogue.products(),[],[])
   const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const aliases=useLiveQuery(()=>receiptRepository.aliases(),[],[])
@@ -76,22 +77,23 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
     setReceipt(next);setRows({});setSaved(false);setOverlap(false);setUnknownSale(false);setSummaryChecked(false)
     if(next.date)setDate(next.date)
   }
-  function confirmReplace(){return !receipt.items.length||window.confirm('Заменить проверяемые позиции чека? Несохранённые исправления будут потеряны.')}
+  async function confirmReplace(){return !receipt.items.length||await ask({title:'Заменить позиции чека?',message:'Несохранённые исправления будут потеряны.',confirmLabel:'Заменить позиции',cancelLabel:'Оставить прежние'})}
   function parse(value:string, provenance:'text'|'ocr') {
     try {
       const next=parseReceiptText(value,{fiscal,provenance})
       replaceReceipt(next);setText(value);setParsedText(value)
     }catch(error){notify(error instanceof Error?error.message:'Проверьте текст чека.','error')}
   }
-  function parseJson(value:string){
-    try{const next=parseReceiptJson(value,fiscal);if(!confirmReplace())return;replaceReceipt(next);setJson(value);setParsedJson(value)}
+  async function parseJson(value:string){
+    const generation=fileGeneration.current
+    try{const next=parseReceiptJson(value,fiscal);if(!await confirmReplace()||generation!==fileGeneration.current)return;replaceReceipt(next);setJson(value);setParsedJson(value)}
     catch(error){notify(error instanceof Error?error.message:'Проверьте JSON чека.','error')}
   }
   async function readJson(file?:File){
     if(!file)return
     const generation=++fileGeneration.current
     try{if(file.size>MAX_RECEIPT_JSON_BYTES)throw new Error('JSON чека больше 2 МиБ.');const bytes=await file.arrayBuffer()
-      if(generation===fileGeneration.current)parseJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
+      if(generation===fileGeneration.current)await parseJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
     catch(error){if(generation===fileGeneration.current)notify(error instanceof Error?error.message:'Не удалось прочитать JSON.','error')}
   }
 
@@ -104,7 +106,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
   }
 
   async function recognize(files:File[]) {
-    if (!files.length || activeRun.current || !confirmReplace()) return
+    if (!files.length || activeRun.current || !await confirmReplace()) return
     const abort=new AbortController()
     activeRun.current=abort
     setOcr(true)
@@ -198,8 +200,8 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
     },'Выбранные позиции добавлены в покупки.')
   }
 
-  return <EntityDialogShell title="Импорт чека" onCancel={() => { activeRun.current?.abort(); onClose() }}
-    beforeClose={() => saved&&!staleText&&!staleJson&&receipt.items.every(item=>already.has(item.id)||item.kind==='excluded')||!dirty||window.confirm('Закрыть черновик чека?')}
+  return <EntityDialogShell title="Импорт чека" onCancel={onClose}
+    dirtyOnClose={()=>!(saved&&!staleText&&!staleJson&&receipt.items.every(item=>already.has(item.id)||item.kind==='excluded')||!dirty)}
     operation={{status:action.busy||ocr?'running':'draft'}}>
     {close=><div className={styles.screen}>
       {fiscal&&<section aria-label="Реквизиты чека">
@@ -207,9 +209,9 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         <p>{supported?'Реквизиты распознаны. Добавьте позиции чека.':'Этот вид расчёта не создаёт приход товаров.'}</p>
       </section>}
       {(!fiscal||fiscal.operation==='sale')&&<>
-        <label>Текст электронного чека<textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>setText(event.target.value)} /></label>
+        <label>Текст электронного чека<textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} /></label>
         <div className={styles.actions}>
-          <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={()=>{if(confirmReplace())parse(text,'text')}}>Извлечь позиции</Button>
+          <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={async()=>{if(await confirmReplace())parse(text,'text')}}>Извлечь позиции</Button>
           <Button icon="camera" variant="tonal" disabled={ocr||action.busy} onClick={()=>fileInput.current?.click()}>Распознать фото чека</Button>
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
             const files=Array.from(event.currentTarget.files??[])
@@ -223,9 +225,9 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         {ocr&&<p role="status">{ocrStatus}</p>}
         {staleText&&<p>Исходный текст изменён. Извлеките позиции заново или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний текст</Button>.</p>}
         <details><summary>Импорт электронного JSON-чека</summary><p>JSON остаётся на устройстве. Не отправляйте фискальные реквизиты внешним сервисам без отдельного согласия.</p>
-          <label>JSON чека<textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>setJson(event.target.value)} /></label>
+          <label>JSON чека<textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setJson(event.target.value)}} /></label>
           {staleJson&&<p>JSON изменён. Проверьте его заново или <Button variant="text" onClick={()=>setJson(parsedJson)}>Вернуть прежний JSON</Button>.</p>}
-          <Button variant="tonal" disabled={ocr||action.busy||!json.trim()} onClick={()=>parseJson(json)}>Проверить JSON чека</Button>
+          <Button variant="tonal" disabled={ocr||action.busy||!json.trim()} onClick={()=>void parseJson(json)}>Проверить JSON чека</Button>
           <Button variant="secondary" disabled={ocr||action.busy} onClick={()=>jsonInput.current?.click()}>Выбрать JSON-файл чека</Button>
           <input ref={jsonInput} type="file" hidden accept="application/json,.json" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void readJson(file)}}/>
           <details><summary>Формат JSON v1</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE}</pre></details>

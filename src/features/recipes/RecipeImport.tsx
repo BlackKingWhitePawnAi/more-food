@@ -2,6 +2,7 @@ import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, focusField, markFieldError } from '../../ui/formValidation'
 import { useNotify } from '../../ui/notify'
 import { useOperationReport } from '../../app/operations'
+import {useQuestion} from '../../ui/QuestionDialog'
 import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
 import { productSizeMatches } from '../../infrastructure/import/matching'
 import { useEffect, useRef, useState } from 'react'
@@ -212,13 +213,14 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
   const [instructions, setInstructions] = useState([initialDraft?.instructions,initialDraft?.notes].filter(Boolean).join('\n\n'))
   const [rows, setRows] = useState<RowState[]>(()=>initialDraft?.items.map(initialRow)??[])
   const scope=useRef<HTMLElement>(null)
-  const notify=useNotify()
+  const notify=useNotify(),ask=useQuestion()
   const [notice, setNotice] = useState('')
   const [reviewError,setReviewError]=useState(false)
   useOperationReport({label:title.trim()?'Импорт: '+title.trim().slice(0,100):'Импорт рецепта из текста',
     dirty:true,status:reviewError?'error':draft?'ready':'draft'})
 
-  function parse() {
+  async function parse() {
+    if(draft&&text.trim()&&!await ask({title:'Заменить черновик рецепта?',message:'Несохранённые правки строк будут потеряны.',confirmLabel:'Заменить черновик',cancelLabel:'Оставить прежний'}))return
     setReviewError(false)
     if(scope.current)clearFieldError(scope.current)
     if(!text.trim()){
@@ -227,7 +229,6 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       if(scope.current&&target)markFieldError(scope.current,target,message)
       setReviewError(true);notify(message,'error');return
     }
-    if(draft&&!window.confirm('Заменить проверяемый черновик новым распознаванием?'))return
     const next = parseRecipeText(text, { ingredients, products })
     setParsedText(text)
     setDraft(next)

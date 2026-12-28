@@ -1,3 +1,4 @@
+import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 const navigate=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
@@ -63,7 +64,7 @@ test.describe('OCR retained while minimized',()=>{
     await panel(page).getByRole('button',{name:'Продолжить'}).click()
     await expect(shell).toBeVisible()
     await expect(ocr.getByLabel('Текст лицевой стороны')).toHaveValue(/MILK PRODUCT/i)
-    await ocr.getByRole('button',{name:'Отмена',exact:true}).click()
+    await ocr.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
     await expect(fab(page)).toHaveCount(0)
     expect(await counts(page)).toEqual(baseline)
     expect(urls.every(url=>url.startsWith(new URL(page.url()).origin+'/')||url.startsWith('blob:'))).toBe(true)
@@ -102,7 +103,7 @@ test.describe('OCR retained while minimized',()=>{
     await navigate(page,'Рацион')
     await fab(page).click()
     await panel(page).getByRole('button',{name:'Отменить',exact:true}).click()
-    await panel(page).getByRole('button',{name:'Отменить операцию'}).click()
+    await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию'}).click()
     release()
     await closed
     await expect.poll(()=>page.evaluate(()=>((window as unknown as {revokedOcrUrls:string[]}).revokedOcrUrls))).toContain(source)
@@ -156,7 +157,7 @@ test('scanner minimizes without keeping permission, camera or auto-resume; visib
   expect((await cameraState()).requests).toBe(3)
   await scanner.getByRole('button',{name:'Свернуть',exact:true}).click()
   await fab(page).click();await panel(page).getByRole('button',{name:'Отменить',exact:true}).click()
-  await panel(page).getByRole('button',{name:'Отменить операцию'}).click()
+  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию'}).click()
   await expect(fab(page)).toHaveCount(0)
   await expect(scanner).toHaveCount(0)
 
@@ -177,6 +178,6 @@ test('scanner minimizes without keeping permission, camera or auto-resume; visib
   expect(await page.locator('dialog[open]').count()).toBe(2)
   await scanner.getByRole('button',{name:'Закрыть сканер',exact:true}).click()
   await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Сохранённый черновик')
-  await product.getByRole('button',{name:'Отмена',exact:true}).click()
+  await product.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(fab(page)).toHaveCount(0)
 })

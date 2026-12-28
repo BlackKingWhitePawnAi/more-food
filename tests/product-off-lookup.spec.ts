@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {readFileSync} from 'node:fs'
@@ -115,7 +116,7 @@ test('existing barcode is checked in catalogue before any OFF request, modal can
   await expect(lookup.getByText(/Товар уже есть в каталоге: Существующий товар/)).toBeVisible()
   expect(requests).toBe(0)
   await expect(lookup.getByRole('region',{name:'Найденные данные Open Food Facts'})).toHaveCount(0)
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
   expect(await records(page)).toEqual(before)
@@ -146,7 +147,7 @@ test('barcode change cancels a pending direct lookup and busy dialog cannot clos
   await expect(dialog.getByLabel('Название',{exact:true})).toHaveValue('')
   await expect(dialog.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText('4607047610733')
   await expect(dialog.getByRole('button',{name:'Найти в Open Food Facts'})).toBeEnabled()
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused()
   expect(await records(page)).toEqual(before)
 })
@@ -170,6 +171,7 @@ test('native product dialog at 320px/200% keeps draft when Escape closes OCR, an
   await expect(dialog.getByLabel('Название',{exact:true})).toHaveValue('Черновик')
   await expect(dialog.getByLabel('Размер упаковки',{exact:true})).toHaveValue('200')
   await page.keyboard.press('Escape')
+  await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused()
   expect((await records(page)).products).toHaveLength(0)
 })

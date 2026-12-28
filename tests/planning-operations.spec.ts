@@ -1,3 +1,4 @@
+import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 import {holdIngredientWrite} from './idb-write-lock'
@@ -18,7 +19,7 @@ async function cancelDraft(page:Page,count:number,label:string){
  if(await fab(page,count).getAttribute('aria-expanded')!=='true')await fab(page,count).click()
  const item=panel(page).getByRole('listitem').filter({has:page.getByText(label,{exact:true})})
  await item.getByRole('button',{name:'Отменить',exact:true}).click()
- await item.getByRole('button',{name:'Отменить операцию',exact:true}).click()
+ await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
 }
 async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
 test('nested cooking and receipt drafts survive cross-section FAB resume with exact values and no duplicate writes',async({page,isMobile})=>{
@@ -217,12 +218,14 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  const day=page.getByRole('region',{name:'Блюда выбранной даты'})
  const cookRow=day.getByRole('listitem').filter({has:page.getByRole('button',{name:'Приготовлено',exact:true})})
  await cookRow.getByRole('button',{name:'Копировать'}).click()
- await page.getByLabel('Дата копии').fill(tomorrow)
+ // The default is tomorrow; choose a different date to make this a genuinely changed draft.
+ const copyDestination=new Date(Date.parse(today+'T00:00:00Z')+2*86400000).toISOString().slice(0,10)
+ await page.getByLabel('Дата копии').fill(copyDestination)
  await page.getByRole('button',{name:'Свернуть',exact:true}).click()
  await cookRow.getByRole('button',{name:'Перенести'}).click()
  await expect(page.getByRole('form',{name:'Перенести событие'})).toHaveCount(0)
  await resume(page,1,'Копировать событие')
- await expect(page.getByLabel('Дата копии')).toHaveValue(tomorrow)
- await page.getByRole('form',{name:'Копировать событие'}).getByRole('button',{name:'Отмена'}).click()
+ await expect(page.getByLabel('Дата копии')).toHaveValue(copyDestination)
+ await page.getByRole('form',{name:'Копировать событие'}).getByRole('button',{name:'Отмена'}).click();await discardChangedDraft(page)
  expect((await records(page)).mealPlans).toEqual(adjusted.mealPlans)
 })

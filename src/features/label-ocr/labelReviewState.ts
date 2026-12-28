@@ -31,10 +31,6 @@ export interface ReviewSelection {
 
 export type ReviewSelections = Partial<Record<ReviewGroup, ReviewSelection>>
 
-export function confirmDiscardLabel(dirty: boolean) {
-  return !dirty || window.confirm('Закрыть распознавание и отменить изменения?')
-}
-
 const strings = (value: string | number | null | undefined) => value == null ? '' : String(value)
 
 export function packageValues(net: LabelAmount | null): Pick<ReviewValues, 'нетто' | 'netUnit'> {

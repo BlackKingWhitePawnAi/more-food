@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { expect,test } from '@playwright/test'
 
 for(const width of [320,360,390,393,768,1024]) {
@@ -194,7 +195,7 @@ for(const width of [320,390]){
     await expect(panel).toBeInViewport()
     await panel.getByRole('button',{name:'Продолжить',exact:true}).click()
     await expect(recipe.getByLabel('Название рецепта')).toHaveValue('Черновик при увеличении шрифта')
-    await recipe.getByRole('button',{name:'Отмена',exact:true}).click()
+    await recipe.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
     await expect(fab).toHaveCount(0)
   })
 }

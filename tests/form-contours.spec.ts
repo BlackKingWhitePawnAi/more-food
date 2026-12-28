@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Locator} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
 
@@ -92,7 +93,7 @@ for(const width of [320,390]){
     const buttonPaint=await appearance(close)
     expect(buttonPaint.outlineWidth).toBe('2px')
     expect(buttonPaint.offset).toBe('2px')
-    await close.click()
+    await close.click();await discardChangedDraft(page)
     await expect(dialog).toHaveCount(0)
   })
 }

@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 
@@ -107,7 +108,7 @@ test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page
   await swipe(page,'left')
   await expectSection(page,'Рацион')
   await expect(page.getByLabel('Приготовить порций')).toHaveValue('3')
-  await page.getByRole('button',{name:'Закрыть форму приготовления'}).click()
+  await page.getByRole('button',{name:'Закрыть форму приготовления'}).click();await discardChangedDraft(page)
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'left')
   await expectSection(page,'Закупки')
@@ -121,7 +122,7 @@ test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page
   await swipe(page,'left')
   await expectSection(page,'Рецепты')
   await expect(text).toHaveValue('Черновик супа')
-  await page.getByRole('button',{name:'Отмена импорта'}).click()
+  await page.getByRole('button',{name:'Отмена импорта'}).click();await discardChangedDraft(page)
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'left')
   await expectSection(page,'Продукты')

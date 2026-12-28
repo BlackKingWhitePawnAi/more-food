@@ -18,8 +18,9 @@ import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLangu
 import { LabelPhotoCapture } from './LabelPhotoCapture'
 import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
+import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
 import {
-  confirmDiscardLabel, groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
+  groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
   type Evidence, type ReviewControl, type ReviewGroup, type ReviewSelections, type ReviewValues,
 } from './labelReviewState'
 
@@ -87,7 +88,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   existing?: { name: string; qty: string; unit: LabelUnit }
   requireNet?: boolean
 }) {
-  const notify = useNotify()
+  const notify = useNotify(),ask=useQuestion()
+  const closing=useRef(false)
   const scopeId = useId()
   const visible = useOperationVisibilityCheck()
   const [languages, setLanguages] = useState(readOcrLanguagePreference)
@@ -114,7 +116,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const selectedPhotos = frames.filter(frame => frame.picture)
   const rawDirty = frames.some(frame => frame.raw !== frame.parsed)
   const hasText = frames.some(frame => frame.raw.trim())
-  const hasUserEdits = rawEdited || photoChoice !== undefined ||
+  const hasUserEdits = rawEdited || photoChoice !== undefined || busy || cameraFrame!==undefined ||
+    frames.some(frame=>Boolean(frame.picture||frame.raw.trim()||frame.parsed.trim())) ||
     frames.some(frame => frame.picture && (frame.picture.transform.rotate || Object.values(frame.picture.transform.crop).some(Boolean))) ||
     Object.values(selections).some(selection => selection.manual.length || selection.optionId)
   const existingQty = Number(existing?.qty.replace(',', '.'))
@@ -333,10 +336,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     reparse(next)
   }
 
-  function cancel() {
-    if (!confirmDiscardLabel(hasUserEdits)) return
-    controller.current?.abort()
-    onCancel()
+  async function cancel() {
+    if(closing.current)return
+    closing.current=true
+    try {if(hasUserEdits&&!await ask(discardDraftQuestion))return;onCancel()}
+    finally{closing.current=false}
   }
 
   function showErrors(form: HTMLFormElement, errors: ReviewErrors) {
@@ -534,7 +538,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }
 
-  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
+  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe data-draft-ignore data-ocr-draft data-draft-dirty={hasUserEdits||undefined}>
     <Card className={styles.step}><div className={styles.stepTitle}><h3>Фото этикетки</h3></div>
       <p>Снимите или загрузите этикетку. Можно добавить несколько кадров. Фото и текст остаются на устройстве.</p>
       <div className={styles.pictures}>
