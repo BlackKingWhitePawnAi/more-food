@@ -126,3 +126,6 @@
 .update > button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
 
 .screenTransition[hidden]{display:none}
+
+/* A user-requested map hint decorates the existing header action, never a second button. */
+.headerActions button[data-map-highlight] { outline:3px solid var(--secondary); outline-offset:1px; }

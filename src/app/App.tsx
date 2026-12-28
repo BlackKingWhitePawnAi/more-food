@@ -85,6 +85,23 @@ function AppShell() {
     window.addEventListener("beforeunload",prevent)
     return ()=>window.removeEventListener("beforeunload",prevent)
   },[unfinished])
+  const mapHintCleanup=useRef<(()=>void)|null>(null)
+  function highlightMap(){
+    const button=mainRef.current?.querySelector<HTMLButtonElement>('button[data-testid="tour-map"]')
+    if(!button||button.disabled)return
+    mapHintCleanup.current?.()
+    button.setAttribute('data-map-highlight','true')
+    const box=button.getBoundingClientRect()
+    if(box.top<0||box.bottom>window.innerHeight)button.scrollIntoView({block:'nearest',behavior:'instant'})
+    button.focus({preventScroll:true})
+    // Restart only our own decoration, never replace the real header control.
+    const animation=window.matchMedia('(prefers-reduced-motion: reduce)').matches?null:button.animate(
+      [{outlineOffset:'1px',offset:0},{outlineOffset:'6px',offset:.5},{outlineOffset:'1px',offset:1}],
+      {duration:650,iterations:2,easing:'ease-in-out'})
+    const timer=window.setTimeout(()=>{button.removeAttribute('data-map-highlight');mapHintCleanup.current=null},2400)
+    mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}
+  }
+  useEffect(()=>()=>mapHintCleanup.current?.(),[activeSection,mapOpen])
   const closeMap=useCallback(()=>{
     if(hasBusyAppOperation()||pwa.updating)return
     setTour(null);setTourSpace(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
@@ -306,7 +323,7 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
         {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
