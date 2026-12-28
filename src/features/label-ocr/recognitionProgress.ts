@@ -8,6 +8,9 @@ export interface RecognitionProgress {
 export const preparingPhotos = (): RecognitionProgress => ({label:'Подготовка фото'})
 
 export function nextRecognitionProgress(previous: RecognitionProgress, message: Extract<RecognitionMessage,{kind:'progress'}>, imageCount: number): RecognitionProgress {
+  if(message.status==='paddle-loading')return {label:'Загружаем модели PaddleOCR'}
+  if(message.status==='paddle-recognizing')return {label:'Распознаёт PaddleOCR · '+(message.imageIndex+1)+' из '+imageCount}
+  if(message.status==='paddle-image-done')return {label:'Кадр распознан · '+(message.imageIndex+1)+' из '+imageCount,fraction:(message.imageIndex+1)/imageCount}
   if (message.status === 'recognizing text' && Number.isFinite(message.progress) &&
       Number.isInteger(message.imageIndex) && message.imageCount === imageCount &&
       imageCount > 0 && message.imageIndex >= 0 && message.imageIndex < imageCount) {

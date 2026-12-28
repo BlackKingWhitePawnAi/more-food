@@ -109,11 +109,17 @@ self.addEventListener('fetch', event => {
     const modelBase=absolute('ocr/lang/');
     // Only an exact allowlisted OCR model or the starter dataset may ask
     // for fresh bytes after its independent hash verifier rejects cache.
-    const reloadModel=request.cache==='reload'&&((url.href.startsWith(modelBase)&&
+    const paddleAsset=url.href.startsWith(absolute('ocr/paddle/'));
+    const reloadModel=request.cache==='reload'&&(paddleAsset||(url.href.startsWith(modelBase)&&
       /^[a-z0-9_]+\.traineddata\.gz$/.test(url.href.slice(modelBase.length)))||url.href===absolute('data/unitools-recipes-v2.json'));
     if(!reloadModel){
       const stored = await cache.match(request);
-      if (stored) return stored;
+      if (stored){
+        // Paddle code/imports bypass its fetch wrapper during module loading.
+        // Verify executable and cached model bytes at point of use.
+        if(!paddleAsset||optionalURLs.get(url.href).includes(await responseHash(stored)))return stored;
+        await cache.delete(request);
+      }
     }
     try {
       const response = await fetch(new Request(request,{redirect:'error',...(reloadModel?{cache:'reload'}:{})}));
