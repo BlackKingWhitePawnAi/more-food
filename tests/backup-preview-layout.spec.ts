@@ -13,8 +13,8 @@ test('backup preview counts fit narrow screens and enlarged wider system fonts w
   await backup.locator('input[type=file]').setInputFiles(file!)
   await expect(backup.getByText('Файл проверен')).toBeVisible()
   const counts=backup.locator('dl')
-  await expect(counts.locator('dt')).toHaveCount(14)
-  await expect(counts.locator('dd')).toHaveCount(14)
+  await expect(counts.locator('dt')).toHaveCount(15)
+  await expect(counts.locator('dd')).toHaveCount(15)
   const widths=isMobile?[320,360,393]:[1280]
   await page.addStyleTag({content:'html[data-wide-font] *{font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif!important}'})
   for(const wide of [false,true])for(const width of widths)for(const scale of [100,150,200]){
@@ -35,5 +35,6 @@ test('backup preview counts fit narrow screens and enlarged wider system fonts w
     await expect(counts.getByText('Импортированные позиции чеков',{exact:true})).toBeVisible()
     await expect(counts.getByText('Заведения',{exact:true})).toBeVisible()
     await expect(counts.getByText('Импорты меню',{exact:true})).toBeVisible()
+    await expect(counts.getByText('Передачи QR',{exact:true})).toBeVisible()
   }
 })

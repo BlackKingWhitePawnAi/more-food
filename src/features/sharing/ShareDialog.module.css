@@ -1,0 +1,8 @@
+.body,.form,.preview{display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
+.body p{margin:0}
+.actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--space-2)}
+.actions>*{flex:1 1 max-content;min-inline-size:0}
+.preview{padding:var(--space-2);border:1px solid var(--card-outline);border-radius:12px}
+.metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin:0}
+.metrics>div{min-inline-size:0;padding:var(--space-2);border:1px solid var(--card-outline);border-radius:8px}
+.metrics dd{margin:0;font-weight:600;overflow-wrap:anywhere}

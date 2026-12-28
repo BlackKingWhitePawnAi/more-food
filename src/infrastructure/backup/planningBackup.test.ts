@@ -129,7 +129,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(5)
+    expect(preview.sourceVersion).toBe(6)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -179,7 +179,7 @@ describe('generic ingredient snapshots', () => {
   })
   it('restores historical v3 backup without inventing receipt records',async()=>{
     const {backup}=await example()
-    const old=corrupt(backup,x=>{x.schemaVersion=3;delete x.tables.receiptImports;delete x.tables.receiptAliases;delete x.tables.venues;delete x.tables.menuImports})
+    const old=corrupt(backup,x=>{x.schemaVersion=3;delete x.tables.receiptImports;delete x.tables.receiptAliases;delete x.tables.venues;delete x.tables.menuImports;delete x.tables.shareTransfers})
     expect(inspectPlanningBackup(old).sourceVersion).toBe(3)
     const target=new TestDatabase();await restorePlanningBackup(target,old)
     expect(await exportPlanningBackup(target,now)).toBe(backup)
@@ -202,7 +202,7 @@ describe('generic ingredient snapshots', () => {
     const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
     await planning.markCooked('generic-only-cook',date)
     const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
-    expect(preview.sourceVersion).toBe(5)
+    expect(preview.sourceVersion).toBe(6)
     expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
     expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
     expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
@@ -212,7 +212,7 @@ describe('generic ingredient snapshots', () => {
     expect(actual.settings[0]?.nutritionGoals).toMatchObject({mode:'manual',targets:{kcal:2000}})
     const target=new TestDatabase();await restorePlanningBackup(target,text)
     expect(await exportPlanningBackup(target,now)).toBe(text)
-    const legacy4=corrupt(text,x=>{x.schemaVersion=4;delete x.tables.venues;delete x.tables.menuImports})
+    const legacy4=corrupt(text,x=>{x.schemaVersion=4;delete x.tables.venues;delete x.tables.menuImports;delete x.tables.shareTransfers})
     await restorePlanningBackup(target,legacy4)
     expect(await exportPlanningBackup(target,now)).toBe(text)
     const missing=corrupt(text,x=>{x.tables.stockOperations=x.tables.stockOperations!.filter(o=>o.referenceId!=='mixed-0')})
@@ -340,7 +340,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 6 })
+    const future = corrupt(backup, x => { x.schemaVersion = 7 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })

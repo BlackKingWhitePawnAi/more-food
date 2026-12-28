@@ -1,3 +1,5 @@
+import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
+import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
 import { useRef, useState } from 'react'
@@ -5,7 +7,7 @@ import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { PlanningWarning, Weekday } from '../../domain/forecast'
+import {directReservations,type PlanningWarning,type Weekday} from '../../domain/forecast'
 import { catalogue } from '../../infrastructure/catalogue/repository'
 import { planning, reversalReason } from '../../infrastructure/planning/repository'
 import { isExistingStockReceipt, operationLabel } from '../../infrastructure/planning/operationLabels'
@@ -28,6 +30,7 @@ export function Shopping(){
   const [purchaseOpen,setPurchaseOpen]=useState<{kind:ReceiptKind;productId?:string;quantity?:number}>(),[settingsOpen,setSettingsOpen]=useState(false)
   const purchaseTrigger=useRef<HTMLButtonElement|null>(null),adjustTrigger=useRef<HTMLButtonElement|null>(null)
   const notify=useNotify(),ask=useQuestion()
+  const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),meals=useLiveQuery(()=>planning.meals(),[],[])
   const forecast=useLiveQuery(async()=>{try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry]),a=useAction()
   const name=(id:string)=>products.find(p=>p.id===id)?.name??id
@@ -51,6 +54,16 @@ export function Shopping(){
   const purchaseDates=[...new Set(forecast?.value?.purchases.map(p=>p.date)??[])]
   const homeLots=new Set(ops.filter(isExistingStockReceipt).map(o=>o.id))
   const activeStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!l.expiresOn||l.expiresOn>=today))
+  const {held}=directReservations(stock,meals),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
+  const sharedLots=new Set(ops.filter(row=>row.kind==='share_in').flatMap(row=>row.lines.map(line=>line.lotId)))
+  function shareUnit(id:string){const product=products.find(row=>row.id===id),ingredient=ingredients.find(row=>row.id===product?.ingredientId);if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return}}
+  function openStockShare(id:string,selectedId:string,trigger:HTMLButtonElement){
+    const unit=shareUnit(id);if(!unit)return
+    const lots=activeStock.filter(row=>row.productId===id&&row.purchasedOn<=today&&freeQty(row)>=unit.qty)
+      .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.purchasedOn.localeCompare(b.purchasedOn)||a.id.localeCompare(b.id))
+      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.purchasedOn),max:Math.floor(freeQty(row)/unit.qty),expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'product_stock',productId:id,title:unit.product.name,lots,selectedId,unitLabel:unit.product.purchaseMode==='packaged'?'уп.':'шт.',baseQty:unit.qty,baseUnit:unit.ingredient.baseUnit})
+  }
   return <section className={styles.screen} aria-label="Закупки и фактические запасы" aria-busy={a.busy}>
     <div className={styles.summary}><div className={styles.metric}><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'} поз.</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{genericNeeds.length>0&&<small>Докупить без товара: {ingredientSuggestions.length} поз.</small>}</div><div className={styles.metric}><span className={styles.metricLabel}>Доступные партии</span><strong>{activeStock.length}</strong><small>Не просрочены</small></div></div>
 
@@ -97,8 +110,9 @@ export function Shopping(){
       </div></Card>
     {purchaseOpen&&<StockReceiptDialog initialKind={purchaseOpen.kind} initialProductId={purchaseOpen.productId} initialQuantity={purchaseOpen.quantity} returnFocusRef={purchaseTrigger} onCancel={()=>setPurchaseOpen(undefined)} onSaved={()=>setPurchaseOpen(undefined)}/>}
     {a.error&&<p className={styles.error}>{a.error}</p>}
-    <Card className={styles.card}><div className={styles.headingGroup}><Icon name="products"/><h2>Фактические остатки</h2></div>{stock.length===0?<p className={styles.emptyState}>Запас пуст. Подтвердите первую покупку.</p>:<div className={styles.groupList}>{[...new Set(stock.map(l=>l.productId))].map(id=><section key={id} className={styles.day}><h3>{name(id)}</h3><ul className={styles.list}>{stock.filter(l=>l.productId===id).map(l=><li key={l.id}><div className={styles.headerRow}><strong className={styles.itemTitle}>{name(l.productId)} · {quantityText(l.remainingQty,l.unit)}</strong><Badge tone={l.state==='discarded'?'neutral':l.expiresOn&&l.expiresOn<today?'error':l.remainingQty>0?'success':'neutral'} icon={l.state==='discarded'?'close':l.expiresOn&&l.expiresOn<today?'error':'products'}>{l.state==='discarded'?'Списано':l.expiresOn&&l.expiresOn<today?'Просрочено':l.remainingQty>0?'В запасе':'Исчерпано'}</Badge></div><small>{homeLots.has(l.id)?'Добавлено':'Куплено'} {displayDate(l.purchasedOn)} · {l.expiresOn?`годен до ${displayDate(l.expiresOn)}`:'срок не указан'}{l.state==='discarded'?' · списано':l.expiresOn&&l.expiresOn<today?' · просрочено':''}</small>{l.state==='active'&&<div className={styles.actions}><Button icon="edit" variant="tonal" disabled={a.busy} onClick={event=>beginAdjustment(l.id,l.remainingQty,event.currentTarget)} aria-label="Коррекция остатка">Коррекция</Button><Button variant="text" icon="delete" disabled={a.busy||adjustId===l.id} onClick={async()=>{if(await ask({title:'Списать остаток партии?',message:quantityText(l.remainingQty,l.unit)+' будет списано; история сохранится.',confirmLabel:'Списать',cancelLabel:'Оставить запас'}))void a.run(()=>planning.adjust({key:crypto.randomUUID(),lotId:l.id,remainingQty:0,discard:true}),'Партия списана.')}} aria-label="Списать остаток">Списать</Button></div>}
+    <Card className={styles.card}><div className={styles.headingGroup}><Icon name="products"/><h2>Фактические остатки</h2></div>{stock.length===0?<p className={styles.emptyState}>Запас пуст. Подтвердите первую покупку.</p>:<div className={styles.groupList}>{[...new Set(stock.map(l=>l.productId))].map(id=><section key={id} className={styles.day}><h3>{name(id)}</h3><ul className={styles.list}>{stock.filter(l=>l.productId===id).map(l=><li key={l.id}><div className={styles.headerRow}><strong className={styles.itemTitle}>{name(l.productId)} · {quantityText(l.remainingQty,l.unit)}</strong><Badge tone={l.state==='discarded'?'neutral':l.expiresOn&&l.expiresOn<today?'error':l.remainingQty>0?'success':'neutral'} icon={l.state==='discarded'?'close':l.expiresOn&&l.expiresOn<today?'error':'products'}>{l.state==='discarded'?'Списано':l.expiresOn&&l.expiresOn<today?'Просрочено':l.remainingQty>0?'В запасе':'Исчерпано'}</Badge></div><small>{sharedLots.has(l.id)?'Получено через QR · исходная покупка':homeLots.has(l.id)?'Добавлено':'Куплено'} {displayDate(l.purchasedOn)} · {l.expiresOn?`годен до ${displayDate(l.expiresOn)}`:'срок не указан'}{l.state==='discarded'?' · списано':l.expiresOn&&l.expiresOn<today?' · просрочено':''}</small>{l.state==='active'&&<div className={styles.actions}><Button icon="edit" variant="tonal" disabled={a.busy} onClick={event=>beginAdjustment(l.id,l.remainingQty,event.currentTarget)} aria-label="Коррекция остатка">Коррекция</Button><Button variant="text" icon="delete" disabled={a.busy||adjustId===l.id} onClick={async()=>{if(await ask({title:'Списать остаток партии?',message:quantityText(l.remainingQty,l.unit)+' будет списано; история сохранится.',confirmLabel:'Списать',cancelLabel:'Оставить запас'}))void a.run(()=>planning.adjust({key:crypto.randomUUID(),lotId:l.id,remainingQty:0,discard:true}),'Партия списана.')}} aria-label="Списать остаток">Списать</Button>{(!l.expiresOn||l.expiresOn>=today)&&l.purchasedOn<=today&&freeQty(l)>=(shareUnit(l.productId)?.qty??Infinity)&&<Button icon="scanner" variant="tonal" disabled={a.busy||Boolean(shareTarget)} onClick={event=>openStockShare(l.productId,l.id,event.currentTarget)}>Поделиться</Button>}</div>}
 </li>)}</ul></section>)}</div>}</Card>
+    {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
     {adjustId&&<EntityDialogShell title="Коррекция остатка" returnFocusRef={adjustTrigger} operation={{status:a.busy?'running':'draft'}} onCancel={()=>{setAdjustId('');setAdjustQty('');setNote('')}}>{close=><form className={styles.screen} noValidate onChange={e=>a.refresh(e.currentTarget,e.target,purchaseNames)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget;if(!a.validate(form,purchaseNames))return
       let remainingQty:number

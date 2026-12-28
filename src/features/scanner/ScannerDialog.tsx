@@ -1,3 +1,7 @@
+import {ShareAssembler} from '../../domain/sharing/codec'
+import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/schema'
+import {ShareReceivePanel} from '../sharing/ShareReceivePanel'
+import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
@@ -115,6 +119,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [candidate, setCandidate] = useState<Candidate | null>(() => smart?.initialProduct||smart?.initialGtin
     ? { gtin:smart.initialProduct?.gtin14 ?? smart.initialGtin ?? '', product:smart.initialProduct } : null)
   const [receipt, setReceipt] = useState<FiscalIdentity|undefined>(smart?.initialFiscal)
+  const assembler=useRef(new ShareAssembler(validateShareEnvelope)),shareJob=useRef<number|null>(null),hasPartial=useRef(false)
+  const [shareProgress,setShareProgress]=useState<{received:number;total:number}>(),[shareEnvelope,setShareEnvelope]=useState<ShareEnvelopeV1>()
   const [results, setResults] = useState<ScannerResult[]>([])
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
@@ -162,7 +168,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     clearCamera()
   }
   const registration=useInlineOperation({
-    label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||results.length?'ready':'draft',
+    label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
     dirty:true,onCancel:discardScanner,
     onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
@@ -214,8 +220,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setBusy(false)
   }
 
-  function begin(): number {
+  function begin(preserveShare=false): number {
     cancelOperation()
+    shareJob.current=null
+    setShareEnvelope(undefined)
+    if(!preserveShare){assembler.current=new ShareAssembler(validateShareEnvelope);hasPartial.current=false;setShareProgress(undefined)}
     setError('')
     setManualInvalid(false)
     setCandidate(null)
@@ -242,8 +251,29 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     } finally { if (token === generation.current) setBusy(false) }
   }
 
+  async function acceptShare(text:string,token:number){
+    if(!smart||token!==generation.current||accepted.current===token||shareJob.current!==null)return
+    shareJob.current=token
+    try{
+      const result=await assembler.current.accept(text)
+      if(token!==generation.current)return
+      setError('')
+      if(result.status==='partial'){
+        hasPartial.current=true;setShareProgress({received:result.received,total:result.total})
+        return
+      }
+      hasPartial.current=false;setShareProgress(undefined);accepted.current=token
+      stopMedia();clearCamera();setShareEnvelope(result.envelope)
+    }catch(cause){
+      if(token!==generation.current)return
+      setError(cause instanceof Error?'Ошибка передачи MoreFood: '+cause.message:'Некорректный QR MoreFood.')
+      if(!hasPartial.current){accepted.current=token;stopMedia();clearCamera()}
+    }finally{if(shareJob.current===token)shareJob.current=null}
+  }
+
   async function acceptScan(result: ScannerResult, token: number) {
     if(token!==generation.current||accepted.current===token)return
+    if(result.kind==='share'){await acceptShare(result.text,token);return}
     if(result.kind==='product'){await accept(result.gtin,token);return}
     if(!smart)return
     accepted.current=token
@@ -255,6 +285,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
     if(token!==generation.current||accepted.current===token)return
+    if(hasPartial.current){
+      for(const result of found)if(result.kind==='share')await acceptShare(result.text,token)
+      return
+    }
     if(found.length===1){await acceptScan(found[0]!,token);return}
     if(found.length>1){
       if(!smart){setError('На изображении несколько товаров. Наведите камеру на один штрихкод.');return}
@@ -270,7 +304,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   async function decodePhoto(file: File) {
-    const token=begin()
+    if(hasPendingAppOperation())return
+    const token=begin(hasPartial.current)
     setBusy(true)
     try {
       const pixels=await readScannerPhoto(file)
@@ -287,6 +322,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function submitManual(value: string) {
+    if(hasPartial.current){setError('Сначала завершите или отмените передачу QR.');return}
     let gtin: string
     try { gtin=manualGTIN(value,entryFormat) }
     catch(e) { setManualInvalid(true);setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
@@ -345,29 +381,34 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function discardScanner(){
+    if(hasPendingAppOperation()){notifyVisible('Дождитесь завершения сохранения.','info');return}
     cancelOperation()
     onClose()
   }
 
   async function close() {
-    if(closing.current)return
+    if(closing.current||hasPendingAppOperation())return
     closing.current=true
     try{
-      // A scan result or explicitly accepted manual lookup is reproducible;
-      // protect only an unsent/invalid manual entry, without storing its text.
-      const dirty=Boolean(manualInput.current?.value.trim())&&manualRevision.current!==acceptedManualRevision.current
+      // A completed scan result is reproducible; protect a partial transfer
+      // and unsent/invalid manual text before discarding their session.
+      const dirty=hasPartial.current||Boolean(manualInput.current?.value.trim())&&manualRevision.current!==acceptedManualRevision.current
       if(dirty&&!await ask(discardDraftQuestion))return
-      if(!shown.current||!dialog.current?.open)return
+      if(!shown.current||!dialog.current?.open||hasPendingAppOperation())return
       discardScanner()
     }finally{closing.current=false}
   }
+  async function cancelPartialShare(){
+    if(!hasPartial.current)return
+    if(await ask({title:'Прервать передачу QR?',message:'Полученные части будут забыты. Запасы и рецепты не изменятся.',confirmLabel:'Прервать',cancelLabel:'Продолжить сканирование'}))begin()
+  }
 
-  async function startCamera(requestedId?: string) {
-    if(!shown.current||document.hidden||!dialog.current?.open)return
+  async function startCamera(requestedId?: string,preserveShare=hasPartial.current) {
+    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation())return
     if (requestedId && requestedId === activeCameraId) return
     const previousId = activeCameraId
     const previousChoices = cameraChoices
-    const token = begin()
+    const token = begin(preserveShare)
     if (!navigator.mediaDevices?.getUserMedia) {
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
       return
@@ -507,7 +548,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function scanAgain() {
-    if(smart)void startCamera()
+    if(hasPendingAppOperation())return
+    if(smart)void startCamera(undefined,false)
     else begin()
   }
 
@@ -543,14 +585,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     {camera === 'active' && <>
       {!cameraChoices.length && <p className={styles.hint}>Не все браузеры показывают объективы отдельно. Если открыт неподходящий объектив, попробуйте другую камеру.</p>}
       {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
-      <Badge tone="success" icon="scanner" role="status">{smart?'Наведите камеру на штрихкод или QR чека.':'Наведите камеру на один товарный код.'}</Badge>
+      <Badge tone="success" icon="scanner" role="status">{smart?'Наведите камеру на штрихкод, QR чека или передачи MoreFood.':'Наведите камеру на один товарный код.'}</Badge>
       <p className={styles.hint}>Поместите код в рамку целиком. При бликах измените угол, при мелком коде поднесите камеру ближе.</p>
       {torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
       {zoom&&<label className={styles.file}>Приближение
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value}
           onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}} />
       </label>}
-      {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод или QR кассового чека.</p>}
+      {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод, QR кассового чека или MoreFood.</p>}
     </>}</Card>
     {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
@@ -575,8 +617,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
       </details>
-      {smart.onManualReceipt&&<Button variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}
+      {smart.onManualReceipt&&<Button disabled={busy||Boolean(shareProgress)} variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}
     </Card>}
+    {shareProgress&&<Card variant="outlined" className={styles.result} aria-label="Части передачи MoreFood"><h3>Получено {shareProgress.received} из {shareProgress.total}</h3><p className={styles.hint}>Покажите остальные части. Порядок не важен; повтор не добавит часть.</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>Отменить передачу</Button></Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
@@ -636,10 +679,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <h3>В кадре несколько кодов</h3>
       <p className={styles.hint}>Выберите нужный код или наведите камеру заново.</p>
       {results.map(result=><Button key={scannerResultKey(result)} variant="tonal" onClick={()=>void acceptScan(result,begin())}>
-        {result.kind==='product'?'Товар · '+displayGTIN(result.gtin):'Чек · '+result.fiscal.timestamp.replace('T',' ')+' · '+receiptAmount(result.fiscal.totalMinor)}
+        {result.kind==='share'?'Передача MoreFood':result.kind==='product'?'Товар · '+displayGTIN(result.gtin):'Чек · '+result.fiscal.timestamp.replace('T',' ')+' · '+receiptAmount(result.fiscal.totalMinor)}
       </Button>)}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
+    {shareEnvelope&&smart&&<><ShareReceivePanel key={shareEnvelope.transferId} envelope={shareEnvelope} onDone={()=>setBusy(false)} onBusyChange={setBusy}/><Button icon="repeat" variant="tonal" disabled={busy} onClick={scanAgain}>Сканировать ещё</Button></>}
     {receipt&&smart&&<Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>QR кассового чека</h3>
       <strong>{receiptAmount(receipt.totalMinor)}</strong>

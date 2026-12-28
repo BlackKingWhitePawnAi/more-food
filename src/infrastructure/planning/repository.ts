@@ -44,11 +44,12 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
   const nutrition=calculateNutrition({...recipe,items:enriched});if(!nutrition.ok) throw new Error(nutrition.error.message)
   const items=enriched.map(item=>({ingredientId:item.ingredientId,...(item.productId?{productId:item.productId}:{}),normalizedQty:item.normalizedQty.milli,normalizedUnit:item.normalizedQty.unit}))
 
-  return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing,...(recipe.category===undefined?{}:{category:recipe.category})}
+  return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing,...(recipe.recipeOrigin===undefined?{}:{recipeOrigin:structuredClone(recipe.recipeOrigin)}),...(recipe.category===undefined?{}:{category:recipe.category})}
 }
 /** Conservative, clock-independent reversal eligibility. Never infer ordering from equal or changed timestamps. */
 export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {
   if(operation.kind==='consume')return isDirectStockConsumption(operation)?'Фактическое употребление нельзя отменить через журнал.':'Фактическое приготовление нельзя отменить через журнал: сырьё могло быть приготовлено или употреблено.'
+  if(operation.kind==='share_in'||operation.kind==='share_out')return 'Передача через QR не отменяется через журнал. Изменение не отзовёт код у получателя.'
   if(operation.kind==='reversal')return 'Нельзя отменить отмену. Внесите новую корректировку.'
   if(operations.some(o=>o.kind==='reversal'&&o.referenceId===operation.id))return 'Операция уже отменена.'
   const line=operation.lines[0]

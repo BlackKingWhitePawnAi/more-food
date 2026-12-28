@@ -90,6 +90,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           { label: 'Импортированные позиции чеков', count: data.receiptImports.length },
           { label: 'Соответствия товаров из чеков', count: data.receiptAliases.length },
           { label: 'Настройки закупок', count: data.settings.length },
+          { label: 'Передачи QR', count: data.shareTransfers.length },
         ],
       })
     } catch (cause) {
