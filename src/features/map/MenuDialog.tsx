@@ -29,8 +29,18 @@ const labels={kcal:'ккал',proteinG:'Белки',fatG:'Жиры',carbsG:'Уг
 function summary(n:ReturnType<typeof calculateRestaurantNutrition>){return NUTRIENT_KEYS.map(k=>labels[k]+': '+(n.perServing[k].status==='unknown'?'—':(n.perServing[k].estimated?'≈ ':'')+fmt(n.perServing[k].known)+(n.perServing[k].status==='partial'?' + ?':''))).join(' · ')}
 export function DishEditor({initial,onCancel,onApply,onSave,label='Сохранить блюдо'}:{initial:RestaurantRecipeDraft;onCancel:()=>void;onApply?:(draft:RestaurantRecipeDraft)=>void;onSave?:(draft:RestaurantRecipeDraft)=>Promise<void>;label?:string}){
  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),[rows,setRows]=useState<RestaurantItemDraft[]>(()=>[...initial.items]),[preview,setPreview]=useState(''),[createFor,setCreateFor]=useState<string>(),plus=useRef<HTMLElement|null>(null)
- const a=useAction(),formRef=useRef<HTMLFormElement>(null)
+ const ask=useQuestion(),a=useAction(),formRef=useRef<HTMLFormElement>(null)
  const options=[{value:'',label:'Не сопоставлено'},...ingredients.map(i=>({value:i.id,label:i.name,keywords:i.aliases}))]
+ async function removeRow(row:RestaurantItemDraft,trigger:HTMLButtonElement){
+  const form=formRef.current;if(!form||a.busy)return
+  // Names and quantities are uncontrolled until explicit Save. Read the
+  // actual current controls, not the initial draft, before losing a row.
+  const data=new FormData(form)
+  const populated=Boolean(row.ingredientId||String(data.get('name-'+row.id)??'').trim()||String(data.get('amount-'+row.id)??'').trim()||data.get('unit-'+row.id)!=='g')
+  if(populated&&!await ask({title:'Убрать ингредиент?',message:'Несохранённые данные этой строки будут удалены из черновика блюда.',confirmLabel:'Убрать строку',cancelLabel:'Оставить строку'}))return
+  if(formRef.current!==form||!trigger.isConnected||a.busy)return
+  setRows(old=>old.filter(x=>x.id!==row.id));setPreview('')
+ }
  function read(form:HTMLFormElement):RestaurantRecipeDraft{
   const data=new FormData(form),get=(key:string)=>String(data.get(key)??''),portion=quantity(get('portion'),get('portionUnit') as BaseUnit),price=numeric(get('price')),currency=get('currency').trim().toUpperCase()
   const manual:Partial<Record<typeof NUTRIENT_KEYS[number],number|null>>={}
@@ -56,7 +66,7 @@ export function DishEditor({initial,onCancel,onApply,onSave,label='Сохран�
     <label>Ингредиент {index+1}: исходное название<input name={'name-'+r.id} defaultValue={r.ingredientName}/></label>
     <SearchSelect label={'Каталог '+(index+1)} options={options} value={r.ingredientId??''} onChange={id=>setRows(old=>old.map(x=>x.id===r.id?{...x,ingredientId:id||undefined}:x))} onCreate={trigger=>{plus.current=trigger;setCreateFor(r.id)}} createLabel="Добавить ингредиент"/>
     <div className={styles.coords}><label>Количество<input name={'amount-'+r.id} inputMode="decimal" defaultValue={r.amount?r.amount.milli/1000:''}/></label><label>Единица<select name={'unit-'+r.id} defaultValue={r.amount?.unit??'g'}>{units}</select></label></div>
-    <small>Источник: {r.ingredientSource} · количество: {r.amountSource}. Пустое количество — неизвестно.</small><Button variant="text" onClick={()=>setRows(old=>old.filter(x=>x.id!==r.id))}>Убрать строку</Button>
+    <small>Источник: {r.ingredientSource} · количество: {r.amountSource}. Пустое количество — неизвестно.</small><Button variant="text" disabled={a.busy} onClick={event=>void removeRow(r,event.currentTarget)}>Убрать строку</Button>
    </Card>)}
    <Button variant="tonal" icon="add" onClick={()=>setRows(old=>[...old,{id:crypto.randomUUID(),ingredientName:'',amount:null,ingredientSource:'manual',amountSource:'unknown'}])}>Добавить ингредиент</Button>
    <label><input type="checkbox" name="reviewed" defaultChecked={initial.compositionReviewed}/> Подтверждаю полноту состава</label>
