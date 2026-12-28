@@ -7,6 +7,7 @@ import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct, val
 import { initializeExpandedCatalogueSeed } from './seed-v2'
 import type { AnyRecipeRecord, AnyRecipeItemRecord } from '../recipes/types'
 import type {VenueRecord,MenuImportRecord} from '../../domain/venues'
+import type {NotificationRecord,NotificationSettings} from '../../domain/notifications'
 
 interface CatalogueMeta { key: string; value: string }
 
@@ -29,9 +30,15 @@ export class MoreFoodDatabase extends Dexie {
   declare receiptAliases: Table<ReceiptAliasRecord, string>
   declare shareTransfers:Table<ShareTransferRecord,string>
   declare cookingSeries:Table<CookingSeriesRecord,string>
+  declare notifications:Table<NotificationRecord,string>
+  declare notificationSettings:Table<NotificationSettings,string>
+
+  private populatedInThisSession = false
+  get freshlyPopulated():boolean { return this.populatedInThisSession }
 
   constructor(name = 'more-food') {
     super(name)
+    this.on('populate',()=>{this.populatedInThisSession=true})
     this.version(1).stores({
       ingredients: 'id,nameNormalized,*aliases',
       products: 'id,ingredientId,&gtin14,photoId',
@@ -49,6 +56,7 @@ export class MoreFoodDatabase extends Dexie {
     this.version(6).stores(SHARING_SCHEMA)
 
     this.version(7).stores(COOKING_SERIES_SCHEMA)
+    this.version(8).stores({notifications:'id,&dedupeKey,localDate,createdAt,readAt',notificationSettings:'id'})
   }
 }
 
