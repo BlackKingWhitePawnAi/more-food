@@ -88,7 +88,7 @@ test('shared expansion items work across actual pages, dialogs and keyboard with
   await page.getByRole('button',{name:'Карта',exact:true}).click()
   const map=page.getByRole('region',{name:'Карта заведений',exact:true})
   await expandAndCollapse(page,map,'Подходит под мой запрос')
-  await expandAndCollapse(page,map,'Выбрать область вручную')
+  await expect(map.getByText('Выбрать область вручную',{exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Назад к разделу'}).click()
 
   await page.getByRole('button',{name:'Открыть сканер',exact:true}).click()

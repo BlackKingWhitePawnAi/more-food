@@ -48,7 +48,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const preference=useRef(stored)
  const [view,setView]=useState(stored?.view??DEFAULT_MAP_VIEW),[bounds,setBounds]=useState<GeoBounds>(),[request,setRequest]=useState<MapPosition>(),[tiles,setTiles]=useState(stored?.tiles??true),[tileError,setTileError]=useState(false),[tileAttempt,setTileAttempt]=useState(0)
  const [cities,setCities]=useState<MapCity[]>([]),[cityActive,setCityActive]=useState(false),[cityQuery,setCityQuery]=useState(''),[cityError,setCityError]=useState(''),[cityRetry,setCityRetry]=useState(0)
- const [point,setPoint]=useState<GeoPoint|undefined>(stored?.point),[city,setCity]=useState(stored?.city),[lat,setLat]=useState(stored?.point?.lat.toFixed(6)??''),[lng,setLng]=useState(stored?.point?.lng.toFixed(6)??''),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
+ const [point,setPoint]=useState<GeoPoint|undefined>(stored?.point),[city,setCity]=useState(stored?.city),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
  const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
  const ask=useQuestion()
@@ -98,7 +98,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }
  function setArea(p:GeoPoint,cityName?:string,newView?:MapPosition){if(!clearLock.current&&validPoint(p)){
   const chosen={lat:p.lat,lng:p.lng}
-  setPoint(chosen);setCity(cityName);setLat(chosen.lat.toFixed(6));setLng(chosen.lng.toFixed(6))
+  setPoint(chosen);setCity(cityName)
   preference.current={version:1,tiles,view:newView??view,point:chosen,...(cityName?{city:cityName}:{})}
   writeMapPreference(preference.current)
  }}
@@ -121,7 +121,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    if(reset){
     const result=clearMapPreference(tiles)
     if(result==='failed'){notify('Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.','error');return}
-    setSelected('');setPoint(undefined);setCity(undefined);setLat('');setLng('');setCityQuery('');setQuery('')
+    setSelected('');setPoint(undefined);setCity(undefined);setCityQuery('');setQuery('')
     preference.current={version:1,view:DEFAULT_MAP_VIEW,tiles}
     if(result==='removed')notify('Местоположение удалено. Настройка подложки может не сохраниться.','info')
    }
@@ -138,7 +138,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   const id=++generation.current;setLocating(true);setError('');controller.current?.abort()
   // Pause the raster layer while permission is pending without overwriting
   // its user-controlled state; backing out or declining restores it.
-  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p))selectArea(p,16);else setError('Местоположение недоступно. Выберите точку вручную.')},()=>{if(id===generation.current&&visible.current){setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите точку вручную.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
+  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p))selectArea(p,16);else setError('Местоположение недоступно. Выберите город или точку на карте.')},()=>{if(id===generation.current&&visible.current){setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите город или точку на карте.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
  }
  async function search(nameQuery=''){
   if(clearLock.current||searching||controller.current||locating||request||!externalAvailable)return
@@ -161,14 +161,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
    <ExpansionItem heading={<>Подходит под мой запрос</>}><div className={styles.coords}><FloatingLabel caption={<>Ккал до</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Белок от, г</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</ExpansionItem>
   </Card>
-  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>При открытии карты OSM получает область карты и IP. Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку вручную.</p>
+  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>При открытии карты OSM получает область карты и IP. Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку на карте.</p>
    <a href="https://overpass.private.coffee/" target="_blank" rel="noopener noreferrer">Условия и приватность сервиса поиска</a>
    <div className={styles.actions}><Button variant="tonal" icon="location" disabled={cacheBusy||locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={cacheBusy||locating} onClick={changeTiles} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
    <FloatingLabel caption={<>Найти город</>}><input data-testid="tour-map-city" type="search" disabled={cacheBusy} placeholder="Например, Екатеринбург" value={cityQuery} onFocus={()=>setCityActive(true)} onChange={e=>{setCityQuery(e.target.value);setCityActive(true)}}/></FloatingLabel>
    {cityActive&&!cities.length&&!cityError&&<small role="status">Загрузка списка городов…</small>}
    {cityError&&<div className={styles.actions}><small>{cityError}</small><Button variant="text" onClick={()=>{setCityError('');setCityRetry(n=>n+1)}}>Повторить загрузку городов</Button></div>}
    {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" disabled={cacheBusy} key={city.id} onClick={()=>{selectArea(city,15,city.name+' · '+city.country);setCityQuery('')}}>{city.name} · {city.country}</Button>)}</div>}
-   {cityQuery.trim().length>=2&&cities.length>0&&!cityMatches.length&&<small>Город не найден. Можно указать координаты вручную.</small>}
+   {cityQuery.trim().length>=2&&cities.length>0&&!cityMatches.length&&<small>Город не найден. Можно выбрать точку на карте.</small>}
    {city&&<small aria-label="Выбранный город">{city}</small>}
    {(point||!defaultView(view))&&<Button variant="text" disabled={cacheBusy} onClick={()=>void clearLocationOrCache(true)}>Сбросить местоположение</Button>}
    <Button variant="text" disabled={cacheBusy} onClick={()=>void clearLocationOrCache(false)}>Очистить кэш поиска</Button>{cacheBusy&&<small role="status">Очищаем кэш поиска…</small>}
@@ -179,7 +179,6 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    {tileError&&<div className={styles.actions}><small role="status">Часть подложки недоступна.</small><Button variant="text" icon="repeat" onClick={()=>{setTileError(false);setTileAttempt(n=>n+1)}}>Повторить подложку</Button></div>}
    <div className={styles.actions}><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div>
    {searched&&!results.length&&!error&&<p role="status">{previousArea?'В предыдущем районе ничего не найдено.':'В этом районе ничего не найдено.'}</p>}
-   <ExpansionItem heading={<>Выбрать область вручную</>}><form className={styles.form} onSubmit={e=>{e.preventDefault();const p={lat:coordinate(lat),lng:coordinate(lng)};if(!validPoint(p)){setError('Проверьте координаты.');return}selectArea(p,16)}}><div className={styles.coords}><FloatingLabel caption={<>Широта области</>}><input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></FloatingLabel><FloatingLabel caption={<>Долгота области</>}><input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></FloatingLabel></div><Button type="submit" variant="tonal" disabled={cacheBusy}>Показать область</Button></form></ExpansionItem>
    {error&&<p role="alert" className={styles.error}>{error}</p>}
   </Card><div className={styles.side}>
    {(place||candidate)&&<Card className={styles.card} aria-label="Карточка заведения"><h2>{(place??candidate)!.name}</h2><Badge>{kinds[(place??candidate)!.kind]}</Badge>{(place??candidate)!.address&&<p>{(place??candidate)!.address}</p>}{point&&<small>{fmt(distanceKm(point,(place??candidate)!))} км по прямой</small>}

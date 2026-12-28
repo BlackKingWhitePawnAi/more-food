@@ -29,7 +29,7 @@ export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{
  const url=new URL(import.meta.env.BASE_URL+FILE,document.baseURI)
  if(url.origin!==location.origin)throw Error('Список городов недоступен.')
  const response=await fetch(url,{signal,credentials:'omit',redirect:'error'})
- if(response.status!==200||response.redirected||!response.body)throw Error('Список городов недоступен. Можно выбрать координаты вручную.')
+ if(response.status!==200||response.redirected||!response.body)throw Error('Список городов недоступен. Можно выбрать точку на карте.')
  const bytes=new Uint8Array(BYTES),reader=response.body.getReader();let offset=0
  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)throw Error('Список городов повреждён.');bytes.set(value,offset);offset+=value.length}}
  finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
