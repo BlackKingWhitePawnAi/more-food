@@ -1,3 +1,4 @@
+import {buildNutritionAnalytics} from '../../domain/analytics'
 import 'fake-indexeddb/auto'
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {CatalogueRepository,MoreFoodDatabase} from '../catalogue/repository'
@@ -260,6 +261,31 @@ describe('direct eating of actual stock without a recipe or cooked batch',()=>{
     await repo.addExistingStock({key:'drink',productId:'drink-p',quantity:q(500),unit:'ml',purchasedOn:MON})
     const drink=await repo.scheduleDirectEating({id:'drink',lotId:'purchase:drink',date:MON,quantity:q(125),unit:'ml'})
     expect(drink.snapshot.perServing).toMatchObject({kcal:{known:50,status:'complete'},proteinG:{known:0,status:'complete'},fatG:{status:'unknown'},carbsG:{known:12.5,status:'complete'}})
+  })
+  it('450ml actual intake with missing/incompatible data remains an event, exact compatible values and partial known subtotal survive',async()=>{
+    await cat.saveIngredient({id:'drink-i',name:'Напиток тест',aliases:[],baseUnit:'ml',source:'manual'})
+    const drink={id:'drink-incompatible',ingredientId:'drink-i',name:'Напиток на 100 г',purchaseMode:'packaged' as const,packageUnit:'ml' as const,packageQty:q(450),source:'manual' as const}
+    await cat.saveProduct({...drink,nutrition:{basis:'per100g',kcal:40,proteinG:0,fatG:1,carbsG:5}})
+    const lotId=await repo.purchase({key:'drink-unavailable',productId:drink.id,quantity:q(900),unit:'ml',purchasedOn:'2026-12-27'})
+    for(const [id,date] of [['prior-unknown','2026-12-27'],['today-unknown',MON]]){
+      const event=await repo.scheduleDirectEating({id:id!,lotId,date:date!,quantity:q(450),unit:'ml'})
+      expect(event.snapshot.perServing.kcal.status).toBe('unknown')
+      await repo.markCooked(id!,date!)
+    }
+    await cat.saveProduct({...drink,nutrition:{basis:'per100ml',kcal:22,proteinG:0,fatG:null,carbsG:4}})
+    const corrected=await repo.recordProductEating({id:'known-prior',productId:drink.id,date:'2026-12-27',quantity:q(100),unit:'ml'})
+    expect(corrected.snapshot.perServing.kcal).toMatchObject({known:22,status:'complete'})
+    const analytics=buildNutritionAnalytics(await repo.meals(),'2026-12-27',MON)
+    expect(analytics.days[0]?.actual).toMatchObject({events:2,totals:{kcal:{known:22,status:'partial'}}})
+    expect(analytics.days[1]?.actual).toMatchObject({events:1,totals:{kcal:{known:0,status:'unknown'}}})
+    expect((await repo.meals()).find(m=>m.id==='today-unknown')?.snapshot.perServing.kcal.status).toBe('unknown')
+    const known=await repo.recordProductEating({id:'new-known',productId:drink.id,date:TUE,quantity:q(450),unit:'ml'})
+    expect(known.snapshot.perServing).toMatchObject({kcal:{known:99,status:'complete'},proteinG:{known:0,status:'complete'},fatG:{status:'unknown'}})
+    await cat.saveIngredient({id:'fallback-i',name:'Напиток справочный',aliases:[],baseUnit:'ml',source:'manual',defaultNutrition:{basis:'per100ml',kcal:40,proteinG:0,fatG:null,carbsG:10}})
+    await cat.saveProduct({...drink,id:'fallback-p',ingredientId:'fallback-i',nutrition:undefined})
+    const fallback=await repo.recordProductEating({id:'fallback',productId:'fallback-p',date:TUE,quantity:q(450),unit:'ml'})
+    expect(fallback.snapshot.perServing).toMatchObject({kcal:{known:180,status:'complete',estimated:true},proteinG:{known:0,status:'complete',estimated:true},fatG:{status:'unknown'}})
+    expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(2);expect(await repo.batches()).toHaveLength(0)
   })
   it('reserves across dates and concurrent requests; copy freezes historical nutrition, move checks inclusive expiry, skip releases',async()=>{
     await repo.addExistingStock(receipt)
