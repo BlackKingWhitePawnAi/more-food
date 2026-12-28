@@ -16,7 +16,7 @@ async function checkHeaderRow(page:Page,name:string,width:number){
   for(const button of metrics.buttons){expect(button.width).toBeGreaterThanOrEqual(48);expect(button.height).toBeGreaterThanOrEqual(48);expect(Math.abs(button.centerY-metrics.titleCenterY),JSON.stringify({name,width,metrics})).toBeLessThanOrEqual(1);expect(button.left).toBeGreaterThanOrEqual(previousRight-.5);expect(button.right).toBeLessThanOrEqual(metrics.headerRight+.5);previousRight=button.right}
 }
 
-for(const width of [320,360,390,393,430,768,1024]) {
+for(const width of [320,360,361,375,390,393,430,768,1024]) {
   test(`Material shell at ${width}px stays navigable and fits viewport`,async ({page})=>{
     await page.setViewportSize({width,height:800})
     await page.goto('./')
