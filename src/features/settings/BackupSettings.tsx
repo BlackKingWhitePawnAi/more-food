@@ -92,6 +92,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           {label:'Серии приготовлений',count:data.cookingSeries.length},
           { label: 'Настройки закупок', count: data.settings.length },
           { label: 'Передачи QR', count: data.shareTransfers.length },
+          {label:'Уведомления',count:data.notifications.length},
         ],
       })
     } catch (cause) {
@@ -146,7 +147,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
         {preview.counts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>
       {preview.sourceVersion < 7 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
-      <p className={styles.warning}>Восстановление заменит все текущие данные, включая фото и историю. Сначала скачайте резервную копию, если хотите их сохранить.</p>
+      <p className={styles.warning}>Восстановление заменит текущие данные, включая фото. История уведомлений объединится, чтобы не отправить напоминания повторно. Системные уведомления потребуется включить снова. Сначала скачайте резервную копию.</p>
       <label className={styles.confirm}>
         <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
         <RequiredText>Подтверждаю замену всех данных</RequiredText>

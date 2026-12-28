@@ -2,7 +2,7 @@ import type {MoreFoodDatabase} from '../catalogue/repository'
 import {catalogue} from '../catalogue/repository'
 import {forecastProduct} from '../planning/repository'
 import {projectCookingOccurrences} from '../../domain/recurrence'
-import {defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
+import {defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,NOTIFICATION_TYPES,notificationKey,windowFor,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
 import {notificationSnapshot} from '../../domain/notifications/snapshot'
 import type {ForecastProduct} from '../../domain/forecast'
 
@@ -20,17 +20,20 @@ export class NotificationRepository{
  /** Serialize snapshot, eligibility and unique insertion across tabs. A
   * pending claim belongs only to the caller that INSERTED it; never retry
   * existing pending rows after a crash, restore or another tab's check. */
- async claim(clock:NotificationClock,systemAvailable:boolean):Promise<NotificationRecord[]>{
-  if(!clock.active)return []
+ async claim(clock:NotificationClock,systemAvailable:boolean,isCurrent:()=>boolean=()=>true):Promise<NotificationRecord[]>{
+  if(!clock.active||!isCurrent())return []
   const db=this.db
   return db.transaction('rw',[db.notificationSettings,db.notifications,db.settings,db.ingredients,db.products,db.stockLots,db.cookedBatches,db.mealPlans,db.cookingSeries],async()=>{
    const settings=await this.settings();if(!settings.enabled)return []
+   const due=NOTIFICATION_TYPES.filter(type=>settings.perType[type].enabled&&clock.minute>=windowFor(settings,type).start)
+   if(!due.length||!(await Promise.all(due.map(type=>db.notifications.get(notificationKey(type,clock.localDate))))).some(row=>!row))return []
    const [ingredients,products,stock,batches,existing,series,planningSettings]=await Promise.all([db.ingredients.toArray(),db.products.toArray(),db.stockLots.toArray(),db.cookedBatches.toArray(),db.mealPlans.toArray(),db.cookingSeries.toArray(),db.settings.get('planning')])
    let forecastProducts:ForecastProduct[]|undefined
    try{forecastProducts=products.map(p=>{const i=ingredients.find(i=>i.id===p.ingredientId);if(!i)throw Error('Missing ingredient');return forecastProduct(p,i)})}catch{/* invalid shopping data */}
    let projected:typeof existing=[]
    try{projected=projectCookingOccurrences(series,existing,clock.localDate,clock.localDate,clock.localDate) as typeof existing}catch{forecastProducts=undefined}
    const snapshot=notificationSnapshot({date:clock.localDate,meals:[...existing,...projected],stock,batches,products,ingredients,forecastProducts,targetKcal:planningSettings?.nutritionGoals?.targets.kcal})
+   if(!isCurrent())return []
    const inserted:NotificationRecord[]=[]
    for(const row of evaluateNotifications(clock,settings,snapshot,systemAvailable)){
     if(await db.notifications.get(row.id))continue

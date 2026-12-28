@@ -61,8 +61,8 @@ function EventSource({source,selected}:{source:MealPlanRecord|undefined;selected
 }
 function totalsText(t: NutritionTotals){return ([['kcal','ккал'],['proteinG','Б'],['fatG','Ж'],['carbsG','У']] as const).map(([k,label])=>`${label}: ${t[k].status==='unknown'?'—':fmt(t[k].known)+(t[k].status==='partial'?' + ?':'')+(t[k].estimated?' ≈':'')}`).join(' · ')}
 function totals(meals:MealPlanRecord[],actual=false){const result=calculateConsumption(meals.map(m=>({perServing:actual?effectiveActualNutrition(m):m.snapshot.perServing,consumedServings:m.eatServings})));return result.ok?totalsText(result.value):'Неполный расчёт'}
-export function MealPlan(){
-  const today=useCurrentLocalDate();const [selected,setSelected]=useState(today),[period,setPeriod]=useState<CalendarPeriod>('month'),[moveId,setMoveId]=useState(''),[moveDate,setMoveDate]=useState(today),[copyId,setCopyId]=useState(''),[copyDate,setCopyDate]=useState(today),[expiryDrafts,setExpiryDrafts]=useState<Record<string,string>>({})
+export function MealPlan({selectedDate,onSelectedDateChange}:{selectedDate?:string;onSelectedDateChange?:(day:string)=>void}={}){
+  const today=useCurrentLocalDate();const [localSelected,setLocalSelected]=useState(today),selected=selectedDate??localSelected,setSelected=onSelectedDateChange??setLocalSelected,[period,setPeriod]=useState<CalendarPeriod>('month'),[moveId,setMoveId]=useState(''),[moveDate,setMoveDate]=useState(today),[copyId,setCopyId]=useState(''),[copyDate,setCopyDate]=useState(today),[expiryDrafts,setExpiryDrafts]=useState<Record<string,string>>({})
   const [composer,setComposer]=useState<'cook'|'eat'|null>(null),composerTrigger=useRef<HTMLButtonElement|null>(null),editTrigger=useRef<HTMLButtonElement|null>(null)
   const ask=useQuestion()
   const [eatSource,setEatSource]=useState<EatingSource>('batch')
