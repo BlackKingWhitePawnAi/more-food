@@ -1,7 +1,9 @@
+import 'fake-indexeddb/auto'
 import {describe,it,expect,vi} from 'vitest'
-import {canSearch,distanceKm,parseOverpass,OverpassProvider} from './overpass'
+import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,matchesVenueCandidate,DexieVenueCache} from './overpass'
 const bounds={south:56.834,west:60.6,north:56.837,east:60.607},time='2026-12-27T10:00:00.000Z'
 const elements=[{type:'node',id:1,lat:56.835,lon:60.603,tags:{name:'Кафе',amenity:'cafe'}},{type:'way',id:1,center:{lat:56.835,lon:60.603},tags:{name:'<img>',shop:'supermarket'}},{type:'node',id:2,lat:900,lon:0,tags:{name:'invalid',amenity:'cafe'}}]
+const ok=()=>new Response(JSON.stringify({elements}))
 describe('bounded local map provider',()=>{
  it('safe bounds, unique source type ids and no fabricated points',()=>{
   expect(canSearch(bounds)).toBe(true);expect(canSearch({south:0,west:0,north:2,east:2})).toBe(false)
@@ -9,26 +11,66 @@ describe('bounded local map provider',()=>{
   const rows=parseOverpass({elements},bounds,time)
   expect(rows.map(x=>x.sourceId)).toEqual(['node/1','way/1']);expect(rows[1]).toMatchObject({name:'<img>',approximate:true})
  })
- it('explicit GET only, memory cache and limit, no network on invalid bounds',async()=>{
-  const request=vi.fn<typeof fetch>(async()=>new Response(JSON.stringify({elements})));let now=Date.parse(time)
+ it('Cyrillic alias/brand matching, expanded tags and safe metadata',()=>{
+  const rows=parseOverpass({elements:[{type:'relation',id:10,center:{lat:56.835,lon:60.603},tags:{name:'Pykh', 'name:ru':'Пых',brand:'Пятёрочка',alt_name:'Пекарня',shop:'bakery','addr:city':'Екатеринбург','addr:street':'Мира','addr:housenumber':'1',website:'javascript:alert(1)',phone:'+7 1',opening_hours:'24/7'}}]},bounds,time)
+  expect(rows[0]).toMatchObject({name:'Пых',kind:'grocery',address:'Екатеринбург, Мира 1',metadata:{brand:'Пятёрочка',altNames:['Pykh','Пекарня'],phone:'+7 1',openingHours:'24/7'}})
+  expect(rows[0]?.metadata?.website).toBeUndefined()
+  for(const query of ['пятерочка','ПЕКАРНЯ','Pykh'])expect(matchesVenueCandidate(rows[0]!,query)).toBe(true)
+ })
+ it('explicit POST only, memory cache and limit, no network on invalid bounds',async()=>{
+  const request=vi.fn<typeof fetch>(async()=>ok());let now=Date.parse(time)
   const provider=new OverpassProvider(request,()=>now)
   await expect(provider.search({south:0,west:0,north:2,east:2})).rejects.toThrow();expect(request).not.toHaveBeenCalled()
   expect(await provider.search(bounds)).toHaveLength(2);expect(request).toHaveBeenCalledTimes(1)
-  const [url,opts]=request.mock.calls[0]!;expect(new URL(String(url)).searchParams.get('data')).toContain('out center 80')
-  expect(opts).toMatchObject({credentials:'omit',redirect:'error'})
+  const [url,opts]=request.mock.calls[0]!;expect(String(url)).toBe('https://overpass.private.coffee/api/interpreter')
+  expect(opts?.body).toBeInstanceOf(URLSearchParams);expect((opts?.body as URLSearchParams).get('data')).toContain('out center 81')
+  expect(opts).toMatchObject({method:'POST',credentials:'omit',redirect:'error'})
   await provider.search(bounds);expect(request).toHaveBeenCalledTimes(1)
-  await expect(provider.search({...bounds,east:60.608})).rejects.toThrow(/15 секунд/)
+  await expect(provider.search({...bounds,east:60.608})).rejects.toThrow(/ограничил/)
   now+=15000;await provider.search({...bounds,east:60.608});expect(request).toHaveBeenCalledTimes(2)
  })
-})
-it('falls back once on availability failure, never on rate limit or cancellation',async()=>{
- const request=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:503})).mockResolvedValueOnce(new Response(JSON.stringify({elements})))
- expect(await new OverpassProvider(request).search(bounds)).toHaveLength(2)
- expect(request.mock.calls.map(c=>new URL(String(c[0])).hostname)).toEqual(['overpass.private.coffee','overpass-api.de'])
- const limited=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429}))
- await expect(new OverpassProvider(limited).search(bounds)).rejects.toThrow(/ограничил/)
- expect(limited).toHaveBeenCalledTimes(1)
- const canceled=new AbortController();canceled.abort()
- await expect(new OverpassProvider(limited).search(bounds,canceled.signal)).rejects.toThrow()
- expect(limited).toHaveBeenCalledTimes(1)
+ it('query and category use fixed selectors, escaped literal, never raw QL',()=>{
+  const q=buildOverpassQuery(bounds,{category:'grocery',query:'ПЯТЁРОЧКА" ]; out; .+*?'})
+  expect(q).toContain('[пП][яЯ][тТ][еЕёЁ]')
+  expect(q).toContain('["brand"~')
+  expect(q).not.toContain('fast_food')
+  expect(q).not.toContain('"]; out;')
+  expect(q).toContain('out center 81;')
+  expect(()=>buildOverpassQuery(bounds,{query:'a'})).toThrow()
+  expect(()=>buildOverpassQuery(bounds,{query:'a'.repeat(81)})).toThrow()
+ })
+ it('truncation probe, query cache identity, and final normalized match',async()=>{
+  const rows=Array.from({length:81},(_,i)=>({...elements[0],id:i+1,tags:{name:'Кафе Ёж',amenity:'cafe'}}))
+  const request=vi.fn<typeof fetch>(async()=>new Response(JSON.stringify({elements:rows})))
+  const provider=new OverpassProvider(request)
+  const result=await provider.searchDetailed(bounds,{category:'food',query:'еж'})
+  expect(result).toMatchObject({truncated:true,stale:false,fromCache:false});expect(result.rows).toHaveLength(80)
+  expect(await provider.searchDetailed(bounds,{category:'food',query:'ЁЖ'})).toMatchObject({fromCache:true});expect(request).toHaveBeenCalledTimes(1)
+ })
+ it('never falls back or bypasses retry-after on temporary failure and 429',async()=>{
+  let now=Date.parse(time)
+  const request=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:504,headers:{'Retry-After':'120'}})).mockResolvedValueOnce(ok())
+  const provider=new OverpassProvider(request,()=>now)
+  await expect(provider.search(bounds)).rejects.toMatchObject({retryAt:now+120000})
+  now+=15000;await expect(provider.search({...bounds,east:60.608})).rejects.toThrow();expect(request).toHaveBeenCalledTimes(1)
+  now+=105000;await expect(provider.search(bounds)).resolves.toHaveLength(2)
+  const limited=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429}))
+  await expect(new OverpassProvider(limited).search(bounds)).rejects.toThrow(/ограничил/)
+  expect(limited).toHaveBeenCalledTimes(1)
+  const canceled=new AbortController();canceled.abort()
+  await expect(new OverpassProvider(limited).search(bounds,canceled.signal)).rejects.toMatchObject({name:'AbortError'})
+  expect(limited).toHaveBeenCalledTimes(1)
+ })
+ it('persistent cache survives new provider and serves stale when offline, expires after seven days',async()=>{
+  let now=Date.parse(time)
+  const cache=new DexieVenueCache('poi-test-'+crypto.randomUUID()),request=vi.fn<typeof fetch>(async()=>ok()),offline=vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'))
+  try{
+   const first=await new OverpassProvider(request,()=>now,cache).searchDetailed(bounds)
+   expect(first.fromCache).toBe(false)
+   expect(await new OverpassProvider(offline,()=>now,cache).searchDetailed(bounds)).toMatchObject({fromCache:true,stale:false});expect(offline).not.toHaveBeenCalled()
+   now+=86400001;const stale=await new OverpassProvider(offline,()=>now,cache).searchDetailed(bounds)
+   expect(stale).toMatchObject({fromCache:true,stale:true,fetchedAt:first.fetchedAt,rows:first.rows})
+   now+=7*86400000;await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
+  }finally{cache.close()}
+ })
 })
