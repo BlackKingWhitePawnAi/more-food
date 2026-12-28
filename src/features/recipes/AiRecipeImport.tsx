@@ -4,7 +4,7 @@ import {Button,Badge} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import {useOperationReport} from '../../app/operations'
-import {AI_RECIPE_PROMPT,MAX_AI_JSON_BYTES,fetchAiRecipeJson,parseAiRecipeJson,type AiRecipe} from '../../infrastructure/import/aiRecipe'
+import {AI_RECIPE_PROMPT,MAX_AI_JSON_BYTES,fetchAiRecipeJson,parseAiRecipeJson,parsePastedAiRecipeJson,type AiRecipe} from '../../infrastructure/import/aiRecipe'
 import styles from './Recipes.module.css'
 
 function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;renderReview:(recipe:AiRecipe,complete:()=>void,cancel:()=>void,trigger:HTMLButtonElement)=>ReactNode;onDirtyChange:(dirty:boolean)=>void}){
@@ -29,7 +29,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
     setEntries(next);setSaved([]);setError('');setParsedText(sourceText)
   }
   async function replaceAllowed(replacingSource=false){return !(unfinished||replacingSource&&Boolean(text.trim()&&text!==parsedText))||await ask({title:'Заменить черновик рецептов?',message:'Несохранённые рецепты и правки будут потеряны.',confirmLabel:'Заменить черновик',cancelLabel:'Оставить прежний'})}
-  async function parse(){if(!await replaceAllowed())return;fileGeneration.current++;try{install(parseAiRecipeJson(text))}catch(error){setError(error instanceof Error?error.message:'Не удалось прочитать JSON.')}}
+  async function parse(){if(!await replaceAllowed())return;fileGeneration.current++;try{install(parsePastedAiRecipeJson(text))}catch(error){const message=error instanceof Error?error.message:'Не удалось прочитать JSON.';setError(message);notify(message,'error')}}
   async function getLink(){
     if(!await replaceAllowed(true))return
     fileGeneration.current++
@@ -50,7 +50,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
   return <div className={styles.aiImport}>
     <p>Скопируйте промпт в ChatGPT или другую модель и самостоятельно приложите рецепт. Приложение не передаёт ваши данные модели.</p>
     <details><summary>Промпт и формат JSON</summary><textarea aria-label="Промпт для ИИ" value={AI_RECIPE_PROMPT} readOnly rows={7}/><Button variant="secondary" icon="copy" onClick={async()=>{try{await navigator.clipboard.writeText(AI_RECIPE_PROMPT);notify('Промпт скопирован.')}catch{notify('Выделите и скопируйте промпт вручную.','info')}}}>Скопировать промпт</Button></details>
-    <label>JSON рецептов<textarea rows={6} value={text} disabled={busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} placeholder='{"schemaVersion":1,"recipes":[...]}'/></label>
+    <label>JSON рецептов<textarea rows={6} spellCheck={false} autoCapitalize="off" autoCorrect="off" value={text} disabled={busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} placeholder='{"schemaVersion":1,"recipes":[...]}'/></label>
     <div className={styles.actions}><Button disabled={busy||!text.trim()} onClick={parse}>Проверить JSON</Button><label className={styles.aiFile}>Открыть JSON-файл<input type="file" accept=".json,application/json" disabled={busy} onChange={event=>{void readFile(event.target.files?.[0]);event.target.value=''}}/></label></div>
     <details><summary>Загрузить по публичной HTTPS-ссылке</summary><p className={styles.hint}>Любой обладатель публичной ссылки может прочитать её содержимое. Не публикуйте личные данные. Ссылка должна разрешать CORS и не требовать входа; закрытые ссылки, параметры и редиректы не поддерживаются. При ошибке используйте файл или вставку.</p>
       <label>Публичная ссылка JSON<input type="url" value={url} disabled={busy} onChange={event=>setUrl(event.target.value)} placeholder="https://…/recipes.json"/></label>
