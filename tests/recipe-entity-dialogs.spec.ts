@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 async function savedRecords(page:Page){
@@ -33,7 +34,7 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   await addIngredient.click()
   const ingredient=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
   await ingredient.getByLabel('Название',{exact:true}).fill('Новый компонент для рецепта')
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape');await discardChangedDraft(page)
   await expect(ingredient).toHaveCount(0);await expect(addIngredient).toBeFocused()
   expect(await savedRecords(page)).toEqual(before)
   await addIngredient.click()
@@ -95,7 +96,7 @@ test('text import opens one modal, creates ingredient/product by explicit save a
   await expect(editor.getByRole('combobox',{name:'Ингредиент 1'})).toHaveValue('Редкий компонент')
   await expect(editor.getByRole('combobox',{name:'Товар 1'})).toHaveValue(/Пакет редкого компонента/)
   expect(await savedRecords(page)).toEqual(nested)
-  await editor.getByRole('button',{name:'Отмена',exact:true}).click()
+  await editor.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(editor).toHaveCount(0)
   expect(await savedRecords(page)).toEqual(nested)
 })

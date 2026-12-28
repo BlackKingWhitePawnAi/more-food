@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { chooseIngredient, chooseRecipe, recipeTrigger } from './search-select-helper'
 import { expect,test } from '@playwright/test'
 test('cook plan, shortage, actual purchase, cook and leftover; forecast never spends stock',async({page,isMobile},testInfo)=>{
@@ -48,7 +49,7 @@ test('cook plan, shortage, actual purchase, cook and leftover; forecast never sp
   await expect(movePanel.getByTestId('event-source')).toContainText('Гречка на два дня')
   await expect(movePanel.getByTestId('event-source')).toContainText(sourceDateLabel)
   await expect(movePanel.getByLabel('Новая дата')).toHaveValue(copyDestination)
-  await movePanel.getByRole('button',{name:'Отмена'}).click()
+  await movePanel.getByRole('button',{name:'Отмена'}).click();await discardChangedDraft(page)
   await expect(movePanel).not.toBeVisible()
   await page.getByRole('button',{name:'Сегодня',exact:true}).click()
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeVisible()

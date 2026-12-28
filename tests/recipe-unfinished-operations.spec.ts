@@ -1,3 +1,4 @@
+import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -58,7 +59,7 @@ test('FAB retains a nested recipe/product draft and prevents replacement while m
   await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Черновик товара FAB')
   await expect(product.getByLabel('Размер упаковки')).toHaveValue('250')
   await expect(product.getByRole('combobox',{name:'Ингредиент',exact:true})).toHaveValue('Гречневая крупа сухая')
-  await product.getByRole('button',{name:'Отмена',exact:true}).click()
+  await product.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(product).toHaveCount(0)
   await expect(recipe.getByLabel('Название рецепта')).toHaveValue('Черновик рецепта FAB')
   await expect(recipe.getByLabel('Порции')).toHaveValue('3')
@@ -110,11 +111,11 @@ test('FAB preserves text import and review status through navigation and cancels
   await go('Продукты');await fab.click()
   await expect(panel.getByText('Рецепт: Рецепт импорта FAB',{exact:true})).toBeVisible()
   await panel.getByRole('button',{name:'Отменить',exact:true}).click()
-  await expect(panel.getByText(/Несохранённые изменения будут потеряны/)).toBeVisible()
-  await panel.getByRole('button',{name:'Оставить',exact:true}).click()
+  await expect(fabDiscardQuestion(page).getByText(/Несохранённые изменения будут потеряны/)).toBeVisible()
+  await fabDiscardQuestion(page).getByRole('button',{name:'Оставить',exact:true}).click()
   await expect(fab).toBeVisible()
   await panel.getByRole('button',{name:'Отменить',exact:true}).click()
-  await panel.getByRole('button',{name:'Отменить операцию',exact:true}).click()
+  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
   await expect(fab).toHaveCount(0)
   await expect(page.locator('dialog[open]')).toHaveCount(0)
   expect(await records(page)).toEqual(before)

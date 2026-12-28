@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { presentBarcode, scanCamera } from './barcode-camera-helper'
 import { holdIngredientWrite } from './idb-write-lock'
 import { chooseIngredient } from './search-select-helper'
@@ -218,14 +219,14 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
     await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
     await expect(productDialog.getByLabel('Название',{exact:true})).toHaveValue('Unsaved own draft')
-    await productDialog.getByRole('button',{name:'Отмена',exact:true}).click()
+    await productDialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
     await update.click()
     await expect(page.getByText('Открыто окон и вкладок More Food: 2.',{exact:false})).toBeVisible()
     await expect(second.getByLabel('Название',{exact:true})).toHaveValue('Unsaved peer draft')
     expect(reloads).toBe(0)
     await expect(page.locator('meta[name=test-release]')).toHaveAttribute('content','v1')
     // Save/cancel the second tab ourselves; the app never reloads it.
-    await second.getByRole('button',{name:'Отмена',exact:true}).click()
+    await second.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(second)
     await second.close()
     const releaseWrite=await holdIngredientWrite(page)
     try{

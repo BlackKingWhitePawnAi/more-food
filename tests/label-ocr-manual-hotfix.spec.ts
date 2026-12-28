@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function counts(page:Page) {
@@ -52,6 +53,6 @@ test('manual review after raw text edit requires fresh confirmation but never fo
   await expect(catalogue.getByLabel('Размер упаковки')).toHaveValue('250')
   await expect(catalogue.getByLabel('Белки, г',{exact:true})).toHaveValue('12.5')
   expect(await counts(page)).toEqual(baseline)
-  await catalogue.getByRole('button',{name:'Отмена',exact:true}).click()
+  await catalogue.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await counts(page)).toEqual(baseline)
 })
