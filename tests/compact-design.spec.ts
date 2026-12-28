@@ -1,0 +1,135 @@
+import {test,expect,type Locator,type Page} from '@playwright/test'
+import {writeFileSync} from 'node:fs'
+import {chooseIngredient,chooseRecipe} from './search-select-helper'
+const baseline=process.env.COMPACT_BASELINE==='1'
+const go=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
+async function dismiss(page:Page){const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<5&&await close.isVisible();i++)await close.click()}
+async function radius(locator:Locator,pseudo=false){
+ return locator.evaluate((el,paint)=>parseFloat(getComputedStyle(el,paint?'::before':undefined).borderTopLeftRadius),pseudo)
+}
+async function geometry(scope:Locator){
+ return scope.evaluate(el=>{
+   const rect=el.getBoundingClientRect()
+   const buttons=[...el.querySelectorAll<HTMLElement>('button')].filter(button=>button.getClientRects().length&&!button.hidden&&!button.hasAttribute('data-calendar-day')&&!button.className.toString().includes('heatCell'))
+   const tooSmall=buttons.map(button=>({name:button.getAttribute('aria-label')??button.textContent,width:button.getBoundingClientRect().width,height:button.getBoundingClientRect().height}))
+     .filter(button=>button.width<47.9||button.height<47.9)
+   return {document:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,
+     scroll:el.scrollWidth,client:el.clientWidth,width:rect.width,tooSmall}
+ })
+}
+test('compact visual system uses the existing palette, consistent rectangular controls and readable populated charts',async({page,isMobile},info)=>{
+ test.setTimeout(120000)
+ await page.setViewportSize(isMobile?{width:390,height:844}:{width:1280,height:900})
+ await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
+ await page.goto('./')
+ await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+ const mode=baseline?'before':'after',metrics:Record<string,unknown>={}
+ async function capture(name:string,scope?:Locator){
+  await page.evaluate(()=>scrollTo(0,0))
+  if(scope){await scope.scrollIntoViewIfNeeded();await scope.screenshot({path:info.outputPath(mode+'-'+name+'.png')})}
+  else await page.screenshot({path:info.outputPath(mode+'-'+name+'.png')})
+ }
+ const tokens=await page.locator('html').evaluate(el=>{
+   const css=getComputedStyle(el);return Object.fromEntries(['--primary','--secondary','--on-primary','--surface','--radius-small','--radius-control','--radius-card','--radius-dialog','--target'].map(name=>[name,css.getPropertyValue(name).trim()]))
+ })
+ metrics.tokens=tokens
+ expect(tokens['--primary']).toBe('#2d7a40');expect(tokens['--secondary']).toBe('#ffd747')
+ expect(['#fff','#ffffff']).toContain(tokens['--on-primary']);expect(tokens['--target']).toBe('48px')
+ if(!baseline)expect(tokens).toMatchObject({'--radius-small':'4px','--radius-control':'8px','--radius-card':'12px','--radius-dialog':'16px'})
+ await go(page,'Продукты')
+ await page.getByRole('button',{name:'Добавить товар'}).click()
+ const product=page.getByRole('dialog',{name:'Новый товар'})
+ await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая')
+ await product.getByLabel('Название',{exact:true}).fill('Гречка для примера')
+ await product.getByLabel('Размер упаковки').fill('400')
+ metrics.productDialog={radius:await radius(product),input:await radius(product.getByLabel('Название',{exact:true})),button:await radius(product.getByRole('button',{name:'Сохранить',exact:true}),true)}
+ if(!baseline)expect(metrics.productDialog).toEqual({radius:16,input:8,button:8})
+ await capture('product-form',product)
+ await product.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(page.getByText('Гречка для примера',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
+ await capture('products')
+ await go(page,'Рецепты')
+ await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
+ await recipe.getByLabel('Название рецепта').fill('Гречка с овощами')
+ await recipe.getByLabel('Порции').fill('2')
+ await chooseIngredient(recipe,'Ингредиент 1','Гречневая крупа сухая')
+ await chooseIngredient(recipe,'Товар 1','Гречка для примера · 400 г')
+ await recipe.getByLabel('Количество 1').fill('200')
+ await recipe.getByRole('button',{name:'Обед',exact:true}).click()
+ await recipe.getByRole('button',{name:'Сохранить рецепт'}).click()
+ await expect(page.getByRole('heading',{name:'Гречка с овощами',exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
+ const recipeCard=page.getByRole('article').filter({hasText:'Гречка с овощами'})
+ metrics.recipeCard={radius:await radius(recipeCard),shadow:await recipeCard.evaluate(el=>getComputedStyle(el).boxShadow)}
+ if(!baseline)expect(metrics.recipeCard).toMatchObject({radius:12})
+ await capture('recipes')
+ await go(page,'Рацион')
+ await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+ await chooseRecipe(page,'Рецепт','Гречка с овощами')
+ await page.getByRole('button',{name:'Добавить приготовление'}).click()
+ await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText('Гречка с овощами');await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
+ await page.getByRole('button',{name:'Копировать',exact:true}).click()
+ await page.getByLabel('Дата копии').fill('2026-03-17')
+ await page.getByRole('button',{name:'Создать копию'}).click();await expect(page.locator('[data-notification-host]')).toContainText('Копия добавлена в календарь.');await dismiss(page)
+ await page.getByRole('button',{name:'Сегодня',exact:true}).click()
+ await go(page,'Закупки')
+ await page.getByRole('button',{name:'Заполнить форму покупки'}).first().click()
+ // Supply enough for both independent cooking dates.
+ await page.getByLabel(/Количество/).fill('400')
+ await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+ await expect(page.getByText('Гречка для примера · 400 г',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
+ await capture('shopping')
+ await go(page,'Рацион')
+ await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
+ await expect(page.locator('[data-notification-host]')).toContainText('Приготовление подтверждено; сырьё списано.');await dismiss(page)
+ await capture('calendar')
+ await go(page,'Графики')
+ const charts=page.getByRole('region',{name:'Графики рациона'}),summary=charts.getByRole('region',{name:'Итоги КБЖУ'})
+ await expect(summary).toContainText('факт: 1')
+ await capture('analytics')
+ const energy=charts.getByRole('region',{name:'Энергия по дням'})
+ await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15.03'});await capture('chart',energy)
+ if(isMobile){
+  await page.setViewportSize({width:320,height:800})
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  for(const section of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
+   await go(page,section)
+   const measured=await geometry(page.locator('main'))
+   const title=page.getByRole('heading',{level:1,name:section,exact:true})
+   const titleLines=await title.evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return [...r.getClientRects()].filter(rect=>rect.width>0&&rect.height>0).length})
+   metrics['320-200-'+section]={...measured,titleLines}
+   if(!baseline){expect(measured.document).toBeLessThanOrEqual(measured.viewport+1);expect(measured.scroll).toBeLessThanOrEqual(measured.client+1);expect(measured.tooSmall).toEqual([]);expect(titleLines,section).toBe(1)}
+  }
+  await capture('analytics-320-200')
+  await go(page,'Продукты')
+  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await expect(product).toBeVisible()
+  const modal=await geometry(product)
+  metrics.modal320=modal
+  if(!baseline){expect(modal.scroll).toBeLessThanOrEqual(modal.client+1);expect(modal.tooSmall).toEqual([])}
+  await capture('modal-320-200',product)
+  await product.getByLabel('Название',{exact:true}).fill('Черновик для вопроса')
+  const close=product.getByRole('button',{name:'Закрыть карточку товара'})
+  await close.click()
+  const question=page.getByRole('dialog',{name:'Закрыть без сохранения?',exact:true}),safe=question.getByRole('button',{name:'Продолжить редактирование'})
+  await expect(safe).toBeFocused()
+  const questionGeometry=await geometry(question);metrics.question320=questionGeometry
+  if(!baseline){expect(questionGeometry.scroll).toBeLessThanOrEqual(questionGeometry.client+1);expect(questionGeometry.tooSmall).toEqual([]);expect(await radius(question)).toBe(16)}
+  await capture('question-320-200',question)
+  await safe.click();await expect(close).toBeFocused();await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Черновик для вопроса')
+  // Validation notice at enlarged text: message stays readable, close remains ≥48px.
+  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
+  const host=page.locator('[data-notification-host]')
+  await expect(host).toBeVisible()
+  const notice=await host.evaluate(el=>{const message=el.querySelector<HTMLElement>('div[aria-hidden=true]')!,button=el.querySelector('button')!,box=message.getBoundingClientRect(),b=button.getBoundingClientRect()
+    return {messageWidth:box.width,hostWidth:el.getBoundingClientRect().width,dismissWidth:b.width,dismissHeight:b.height,textBelow:box.top>=b.bottom-1}})
+  metrics.notice320=notice
+  if(!baseline){expect(notice.textBelow).toBe(true);expect(notice.messageWidth).toBeGreaterThan(notice.hostWidth*.85);expect(notice.dismissWidth).toBeGreaterThanOrEqual(48);expect(notice.dismissHeight).toBeGreaterThanOrEqual(48)}
+  await capture('notice-320-200',host)
+  await dismiss(page)
+  await product.getByRole('button',{name:'Отмена',exact:true}).click()
+  await question.getByRole('button',{name:'Не сохранять'}).click()
+  await expect(product).toHaveCount(0)
+ }
+ writeFileSync(info.outputPath(mode+'-geometry.json'),JSON.stringify(metrics,null,2))
+})
