@@ -21,7 +21,7 @@ const starter='data/unitools-recipes-v2.json',starterLicense='data/unitools-cc-b
 for(const [path,expected] of [[starter,'393d236a6e1fa70ac069203fe6b8aa4be25a916df2d452085fefe81b70df4b8d'],[starterLicense,'28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5']]){
   if(createHash('sha256').update(await readFile(join(dist,path))).digest('hex')!==expected)throw new Error('Starter source digest mismatch: '+path)
 }
-const lazy=paths.filter(p=>(p.startsWith('ocr/')&&!p.startsWith('ocr/licenses/'))||p.endsWith('.wasm')||p==='data/unitools-recipes-v2.json')
+const lazy=paths.filter(p=>p.startsWith('food-vision/')||(p.startsWith('ocr/')&&!p.startsWith('ocr/licenses/'))||p.endsWith('.wasm')||p==='data/unitools-recipes-v2.json')
 const core=paths.filter(p=>!lazy.includes(p))
 if(!core.includes('index.html')||!core.includes('manifest.webmanifest')||!core.some(p=>p.startsWith('assets/')&&p.endsWith('.js')))throw new Error('PWA distribution shell missing')
 const template=await readFile(join(here,'service-worker.template.js'),'utf8')

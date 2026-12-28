@@ -1,3 +1,4 @@
+import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
@@ -10,6 +11,8 @@ import { scannerResultKey, type ScannerDetection, type ScannerResult } from '../
 import { createScannerDecoder, type ScannerDecoder } from '../../infrastructure/scanner/live-decoder'
 import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/live-frames'
 import styles from './ScannerDialog.module.css'
+import {FoodVisionPanel} from './vision/FoodVisionPanel'
+import {foodPixels} from '../../infrastructure/vision/pixels'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
@@ -103,6 +106,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const [foodMode,setFoodMode]=useState(false)
+  const foodCancel=useRef<(()=>void)|null>(null)
   const manualInput=useRef<HTMLInputElement>(null),manualRevision=useRef(0),acceptedManualRevision=useRef<number|null>(null),closing=useRef(false)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
@@ -153,6 +158,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   /** Pause hardware synchronously, even while permission is pending. Keep
    * an already decoded candidate/confirmed preview, but abort pending OFF. */
   function pauseScanner(){
+    foodCancel.current?.()
     generation.current++
     accepted.current=null
     stopMedia()
@@ -209,6 +215,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function cancelOperation() {
+    foodCancel.current?.()
     generation.current++
     cancelOff()
     accepted.current = null
@@ -259,6 +266,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
     if(token!==generation.current||accepted.current===token)return
+    if(found.length){foodCancel.current?.();setFoodMode(false)}
     if(found.length===1){await acceptScan(found[0]!,token);return}
     if(found.length>1){
       if(!smart){setError('На изображении несколько товаров. Наведите камеру на один штрихкод.');return}
@@ -288,6 +296,53 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     } finally {
       if(token===generation.current){stopMedia();setBusy(false)}
     }
+  }
+
+  /** Food capture is explicit. Decode the same complete frame for codes
+   * before allowing visual inference. No second stream is ever requested. */
+  async function prepareFood(file:File|undefined,signal:AbortSignal):Promise<ImageData|undefined>{
+    if(hasPendingAppOperation()||signal.aborted)return
+    let raw:ImageData|undefined
+    if(!file){
+      const source=video.current
+      if(!source||source.readyState<2||!source.videoWidth||!source.videoHeight)throw Error('Камера ещё не готова.')
+      const canvas=document.createElement('canvas'),scale=Math.min(1,1920/Math.max(source.videoWidth,source.videoHeight))
+      canvas.width=Math.max(1,Math.round(source.videoWidth*scale));canvas.height=Math.max(1,Math.round(source.videoHeight*scale))
+      const ctx=canvas.getContext('2d',{willReadFrequently:true})
+      if(!ctx)throw Error('Кадр недоступен.')
+      try{ctx.drawImage(source,0,0,canvas.width,canvas.height);raw=ctx.getImageData(0,0,canvas.width,canvas.height)}
+      finally{canvas.width=canvas.height=0}
+    }
+    // Invalidate the active code loop without cancelling the just-started
+    // Food request. All subsequent camera actions cancel via cancelOperation.
+    const token=++generation.current
+    accepted.current=null;cancelOff();stopMedia();clearCamera();setCandidate(null);setReceipt(undefined);setResults([]);setError('')
+    if(file)raw=await readScannerPhoto(file)
+    if(!raw||signal.aborted||token!==generation.current)return
+    const canvas=document.createElement('canvas')
+    canvas.width=raw.width;canvas.height=raw.height
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Кадр недоступен.')
+    let input:ImageData
+    try{ctx.putImageData(raw,0,0);input=foodPixels(canvas,canvas.width,canvas.height)}
+    finally{canvas.width=canvas.height=0}
+    const local=createScannerDecoder(true,true)
+    decoder.current=local
+    const abort=()=>local.close()
+    signal.addEventListener('abort',abort,{once:true})
+    try{
+      const detection=await local.decode(raw)
+      if(signal.aborted||token!==generation.current)return
+      if(detection.results.length){await handleDetection(detection,token,true);return}
+      if(detection.unsupported)throw Error('На изображении обнаружен неподдерживаемый или повреждённый код. Выберите фото без кода.')
+      return input
+    }finally{
+      signal.removeEventListener('abort',abort)
+      if(decoder.current===local){decoder.current=null;local.close()}
+    }
+  }
+
+  function selectFoodProduct(product:Product){
+    cancelOperation();setFoodMode(false);setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
   }
 
   function submitManual(value: string) {
@@ -566,11 +621,15 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       </label>}
       {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод или QR кассового чека.</p>}
     </>}</Card>
-    {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
+    {smart&&!candidate&&!receipt&&!results.length&&<>
+      <Button variant={foodMode?'primary':'tonal'} aria-pressed={foodMode} disabled={busy} onClick={()=>{if(foodMode){cancelOperation();setFoodMode(false)}else setFoodMode(true)}}>{foodMode?'Вернуться к кодам':'Еда (эксперимент)'}</Button>
+      {foodMode&&<FoodVisionPanel cameraActive={camera==='active'} prepare={prepareFood} cancelRef={foodCancel} onProduct={selectFoodProduct}/>}
+    </>}
+    {(onCreateManual||onCreateLabel)&&!foodMode&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
     </Card>}
-    {smart&&<Card variant="outlined" className={styles.manual}>
+    {smart&&!foodMode&&<Card variant="outlined" className={styles.manual}>
       <input ref={photoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={event=>{
         const file=event.currentTarget.files?.[0]
         event.currentTarget.value=''
