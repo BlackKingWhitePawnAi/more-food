@@ -154,6 +154,36 @@ describe('starter recipe source attribution',()=>{
     expect(copied.id).not.toBe(edited.id)
     expect(await recipes.list()).toHaveLength(2)
   })
+  it('copies exact frozen rows, source attribution and metadata with fresh IDs and no history',async()=>{
+    await catalogue.saveIngredient({...chicken,pieceWeightG:80})
+    const originalDraft:RecipeDraft={...draft,category:'lunch',instructions:'Исходная инструкция',cookedYieldG:700,recipeOrigin:origin,
+      items:[draft.items[0]!,{...draft.items[1]!,inputAmount:2,inputUnit:'pcs',rawText:'2 штуки'}]}
+    const original=await recipes.save(originalDraft)
+    await catalogue.saveIngredient({...chicken,pieceWeightG:100})
+    await catalogue.saveProduct({...pack,packageQty:900_000,nutrition:{...pack.nutrition,kcal:200}})
+    const copied=await recipes.copy(original,{...originalDraft,title:'Копия'})
+    expect(copied.id).not.toBe(original.id)
+    expect(copied.items.every((item,index)=>item.id!==original.items[index]?.id)).toBe(true)
+    expect(copied.items.map(({id,...item})=>{void id;return item})).toEqual(original.items.map(({id,...item})=>{void id;return item}))
+    expect(copied).toMatchObject({title:'Копия',category:'lunch',servings:2,cookedYield:{milli:700000,unit:'g'},instructions:'Исходная инструкция',recipeOrigin:origin})
+    expect(await recipes.get(original.id)).toEqual(original)
+    expect(await db.mealPlans.count()).toBe(0);expect(await db.cookedBatches.count()).toBe(0);expect(await db.stockOperations.count()).toBe(0)
+    const refreshed=await recipes.copy(original,{...originalDraft,title:'С новой фасовкой'},{refreshPackageBasisFor:['r1']})
+    expect(refreshed.items[0]?.normalizedQty.milli).toBe(450_000)
+    expect(refreshed.items[1]?.normalizedQty.milli).toBe(160_000)
+    await expect(recipes.copy(original,{...originalDraft,recipeOrigin:{...origin,sourceId:'unitools:different'}})).rejects.toThrow(/источник/)
+    const before=await recipes.list()
+    const fail=()=>{throw Error('synthetic row fault')}
+    db.recipeItems.hook('creating',fail)
+    try{await expect(recipes.copy(original,{...originalDraft,title:'Не сохраняется'})).rejects.toThrow('synthetic row fault')}
+    finally{db.recipeItems.hook('creating').unsubscribe(fail)}
+    expect(await recipes.list()).toEqual(before)
+    // Even if two edits share the fixed repository clock, stale source data
+    // cannot be silently substituted under an already reviewed copy.
+    await recipes.save({...originalDraft,title:'Изменённый исходник'})
+    await expect(recipes.copy(original,originalDraft)).rejects.toThrow(/изменился/)
+    expect(await recipes.list()).toHaveLength(3)
+  })
   it('does not attach invented origin to an existing manual recipe or accept malformed origin',async()=>{
     const manual=await recipes.save(draft)
     await expect(recipes.save({...draft,recipeOrigin:origin})).rejects.toThrow(/источник/)
