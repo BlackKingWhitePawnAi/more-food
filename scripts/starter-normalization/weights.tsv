@@ -12,3 +12,54 @@ salt|Salt|tbsp|173468|92595|direct|Table salt; level tablespoon.
 sugar|Sugar|tsp|169655|85287|direct|Granulated sugar; level teaspoon.
 honey|Honey|tbsp|169640|85265|direct|Honey; level tablespoon.
 blackpepper|Ground black pepper|tsp|170931|87560|direct|Ground black pepper.
+tomatopaste|Tomato paste|tbsp|170459|86698|direct|Unsalted canned tomato paste; representative tablespoon.
+turmeric|Turmeric|tsp|172231|90123|direct|Ground turmeric; spoon measure implies dried ground, distinguish fresh source rows.
+turmeric|Turmeric|tbsp|172231|90124|direct|Ground turmeric; spoon measure implies dried ground, distinguish fresh source rows.
+cinnamon|Cinnamon|tsp|171320|88429|direct|Ground cinnamon; spoon measure not a cinnamon stick.
+cinnamon|Cinnamon|tbsp|171320|88430|direct|Ground cinnamon; spoon measure not a cinnamon stick.
+cumin|Cumin seed|tsp|170923|87544|direct|Whole cumin seeds.
+cumin|Cumin seeds|tsp|170923|87544|direct|Whole cumin seeds.
+cumin|Cumin seeds|tbsp|170923|87545|direct|Whole cumin seeds.
+lemon|Lemon|piece|167746|81883|medium|Representative 2-1/8 inch edible fruit; not a juice or zest yield.
+lemon|Lemons|piece|167746|81883|medium|Representative 2-1/8 inch edible fruit; not a juice or zest yield.
+lime|Lime|piece|168155|82570|medium|Representative 2 inch edible fruit; not a juice or zest yield.
+lime|Limes|piece|168155|82570|medium|Representative 2 inch edible fruit; not a juice or zest yield.
+egg|Eggs|piece|171287|88374|large|Representative large egg edible weight; preserve count in count-based catalogue.
+egg|Egg|piece|171287|88374|large|Representative large egg edible weight; preserve count in count-based catalogue.
+egg|Whole egg|piece|171287|88374|large|Representative large egg edible weight; preserve count in count-based catalogue.
+eggs|Eggs|piece|171287|88374|large|Representative large egg edible weight; preserve count in count-based catalogue.
+eggyolk|Egg yolks|piece|172184|90045|large|One large egg yolk, not whole egg.
+yolks|Egg yolks|piece|172184|90045|large|One large egg yolk, not whole egg.
+pepper|Bell peppers|piece|170108|86066|medium|Representative medium bell pepper mass; color not inferred for nutrition.
+pepper|Bell pepper|piece|170108|86066|medium|Representative medium bell pepper mass; color not inferred for nutrition.
+pepper|Black pepper|tsp|170931|87560|direct|Representative ground black pepper measured in teaspoons; distinguish peppercorns.
+spring|Spring onions|piece|170005|85881|medium|Representative medium spring onion.
+springonion|Spring onion|piece|170005|85881|medium|Representative medium spring onion.
+onions|Onions|piece|170000|85860|medium|Representative medium onion.
+fishsauce|Fish sauce|tbsp|174531|94526|direct|Ready-to-serve fish sauce tablespoon.
+potato|Potatoes|piece|170026|85919|medium|Representative medium potato edible portion.
+potato|Potato|piece|170026|85919|medium|Representative medium potato edible portion.
+paprika|Paprika|tsp|171329|88447|direct|Ground paprika.
+paprika|Paprika|tbsp|171329|88448|direct|Ground paprika.
+paprika|Sweet paprika|tsp|171329|88447|direct|Representative ground paprika powder.
+cardamom|Ground cardamom|tsp|170919|87536|direct|Ground cardamom; not the pod.
+soda|Bicarbonate of soda|tsp|175040|95484|direct|Baking soda.
+aubergine|Aubergines|piece|169228|84476|medium|Representative unpeeled eggplant approx 1-1/4 lb; estimate.
+cucumber|Cucumber|piece|168409|83050|medium|Representative cucumber 8-1/4 inches with peel.
+cucumber|Cucumbers|piece|168409|83050|medium|Representative cucumber 8-1/4 inches with peel.
+celery|Celery|piece|169988|85828|medium|Representative celery stalk; not whole bunch.
+capers|Capers|tbsp|172238|90139|direct|Drained canned capers.
+avocado|Avocado|piece|171705|89226|medium|Representative edible avocado without pit/skin.
+soy|Soy sauce|tbsp|174277|94068|direct|Representative soy and wheat sauce; not a branded label.
+tomatoes|Tomatoes|piece|170457|86686|medium|Representative medium tomato.
+sesameoil|Sesame oil|tbsp|171016|87777|direct|Sesame oil.
+allspice|Ground allspice|tsp|171315|88417|direct|Ground allspice.
+nutmeg|Nutmeg|tsp|171326|88441|direct|Representative ground nutmeg.
+caraway|Caraway seeds|tsp|170918|87534|direct|Whole caraway seeds.
+leek|Leek|piece|169246|84504|medium|Representative edible leek bulb and lower leaves.
+bread|White bread|slice|174924|95169|direct|Representative slice white bread.
+oil|Olive oil|tbsp|171413|88667|direct|Olive oil.
+oliveoil|Olive oil|tbsp|171413|88667|direct|Olive oil.
+oliveoil|Olive oil for the sauce|tbsp|171413|88667|direct|Olive oil.
+vinegar|Wine vinegar|tbsp|172240|90142|direct|Representative red wine vinegar.
+vinegar|Vinegar|tbsp|172237|90136|direct|Representative distilled vinegar; no claim on acidity.

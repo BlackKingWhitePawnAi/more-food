@@ -8,6 +8,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from pathlib import Path
 import sys
 import zipfile
@@ -65,7 +66,19 @@ def main():
                 item.update(status='exactUnit', quantity=str(Decimal(str(qty))*scale), unit=normalized)
             elif qty is not None and key in weights:
                 amount, proof = weights[key]
-                item.update(status='estimatedMeasure', quantity=str(Decimal(str(qty))*amount), unit='g', evidence=proof)
+                note = (ingredient.get('note') or {}).get('en','').lower()
+                # No serving-size conversion across explicitly different sizes
+                # or edible forms. These are candidates for human review only.
+                ambiguous = (
+                    (proof['assumption'] in ('medium', 'large') and re.search(r'\b(?:small|large|medium|baby|mini|jumbo|whole head|bunch)\b', note))
+                    or (sid in ('lemon', 'lime') and re.search(r'\b(?:juice|juiced|zest|zested|rind|peel)\b', note))
+                    or (sid in ('egg','eggs') and re.search(r'\b(?:hard.boiled|boiled|fried|poached)\b', note))
+                    or (sid == 'celery' and re.search(r'\b(?:bunch|head|root)\b', note))
+                )
+                if ambiguous:
+                    unresolved[key] += 1
+                else:
+                    item.update(status='estimatedMeasure', quantity=str(Decimal(str(qty))*amount), unit='g', evidence=proof)
             else:
                 unresolved[key] += 1
             totals[item['status']] += 1
