@@ -27,7 +27,7 @@ export interface SharedSnapshot {
   items: { ingredientRef: string; productRef?: string; normalizedQty: number; normalizedUnit: Quantity['unit'] }[]
 }
 export interface SharedCookedLot { portions: number; cookedDate: string; expiresOn?: string; snapshot: SharedSnapshot }
-export interface SharedProductLot { units: number; quantity: number; purchasedOn: string; expiresOn?: string; openedOn?: string }
+export interface SharedProductLot { units?: number; quantity: number; purchasedOn: string; expiresOn?: string; openedOn?: string }
 export type ShareEnvelopeV1 = { schemaVersion: 1; transferId: string; createdAt: string } & (
   | { kind: 'recipe'; payload: ShareCatalog & { recipe: ShareRecipe } }
   | { kind: 'cooked_batch'; payload: ShareCatalog & { lots: SharedCookedLot[] } }
@@ -232,11 +232,15 @@ export function validateShareEnvelope(input: unknown): ShareEnvelopeV1 {
         const one = product!.purchaseMode === 'packaged' && product!.packageQty !== undefined
           ? convertQuantity({ milli: product!.packageQty, unit: product!.packageUnit }, ingredient.baseUnit, ingredient)
           : ingredient.baseUnit === 'pcs' && product!.purchaseMode === 'loose' ? { ok: true as const, value: { milli: 1000, unit: 'pcs' } } : undefined
-        if (!one?.ok || one.value.milli <= 0) invalid('нет целой упаковки или штуки')
         for (const value of lots) {
           const lot = object(value, ['units', 'quantity', 'purchasedOn', 'expiresOn', 'openedOn'], 'товарная партия')
-          const units = count(lot.units, 'целые единицы'), qty = count(lot.quantity, 'базовое количество')
-          if (BigInt(units) * BigInt(one!.ok ? one!.value.milli : 0) !== BigInt(qty)) invalid('фасовка не совпадает')
+          const qty = count(lot.quantity, 'базовое количество')
+          // Legacy whole-package snapshots retain the exact multiplicative
+          // check. A measured lot omits units; older clients reject it safely.
+          if(lot.units!==undefined){
+            const units=count(lot.units,'целые единицы')
+            if(!one?.ok||one.value.milli<=0||BigInt(units)*BigInt(one.value.milli)!==BigInt(qty))invalid('фасовка не совпадает')
+          }
           total += qty
           const purchased = date(lot.purchasedOn)
           if (lot.expiresOn !== undefined && date(lot.expiresOn) < purchased) invalid('срок товара')

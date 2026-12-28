@@ -54,7 +54,8 @@ export class ShareRepository {
     const selected = await Promise.all(selection.lots.map(async row => {
       const lot = await this.db.stockLots.get(row.lotId)
       if (!lot) return fail('Товарная партия не найдена.')
-      return { lot, units: row.units }
+      if((row.units===undefined)===(row.quantity===undefined))return fail('Укажите точно один вид количества.')
+      return row.units===undefined?{lot,quantity:row.quantity}:{lot,units:row.units}
     }))
     const {held}=directReservations(selected.map(row=>row.lot),meals)
     return stockEnvelope(identity, selection.productId, selected.map(row=>({...row,lot:{...row.lot,remainingQty:row.lot.remainingQty-(held.get(row.lot.id)??0)}})), c, this.today())

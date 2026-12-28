@@ -21,11 +21,13 @@ function selection(input: unknown, envelope: ShareEnvelopeV1): OutgoingSelection
   if (envelope.kind === 'product_stock') {
     exactKeys(row, ['kind', 'productId', 'lots'], 'selection')
     const lots = rowsField(row.lots, 'lots').map(value => {
-      const lot = asObject(value, 'lot'); exactKeys(lot, ['lotId', 'units'], 'lot')
-      return { lotId: stringField(lot.lotId, 'lotId', true), units: count(lot.units) }
+      const lot = asObject(value, 'lot'); exactKeys(lot, ['lotId', 'units','quantity'], 'lot')
+      const lotId=stringField(lot.lotId,'lotId',true)
+      if((lot.units===undefined)===(lot.quantity===undefined))return fail('единица передачи неоднозначна.')
+      return lot.units===undefined?{lotId,quantity:count(lot.quantity)}:{lotId,units:count(lot.units)}
     })
     requireUnique(lots, row => row.lotId, 'selected lots')
-    if (lots.length !== envelope.payload.lots.length || lots.some((lot, i) => lot.units !== envelope.payload.lots[i]!.units)) return fail('количество товара не совпадает.')
+    if (lots.length !== envelope.payload.lots.length || lots.some((lot, i) => {const wire=envelope.payload.lots[i]!;return lot.units!==wire.units||(lot.units===undefined&&lot.quantity!==wire.quantity)})) return fail('количество товара не совпадает.')
     return { kind: 'product_stock', productId: stringField(row.productId, 'productId', true), lots }
   }
   exactKeys(row, ['kind', 'lots'], 'selection')
