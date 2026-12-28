@@ -1,5 +1,7 @@
 import {expect,test,type Locator} from '@playwright/test'
 
+test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
+
 async function paintedGutters(first:Locator){
   return first.evaluate(button=>{
     const parent=button.parentElement!
@@ -120,6 +122,11 @@ test('shared button groups retain symmetric visual insets and one gutter across 
       groups+=await inspect(page.locator('main'))
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     }
+    await page.getByRole('button',{name:'Карта',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
+    await expect(page.getByRole('button',{name:'Моё местоположение'})).toBeVisible()
+    groups+=await inspect(page.locator('main'))
+    await page.getByRole('button',{name:'Назад к разделу'}).click()
     await page.getByRole('button',{name:'Открыть сканер',exact:true}).click()
     const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
     await expect(scanner).toBeVisible()
