@@ -168,7 +168,9 @@ dialog:modal { overscroll-behavior:contain; }
   background:var(--surface);
 }
 :root [data-mf-floating] > textarea { min-block-size:max(var(--mf-field-height),3rem); }
-:root [data-mf-floating] > :is(small,.mf-field-error) { margin-block-start:4px; }
+/* Inline errors/hints occupy a full row, not the autocomplete create-button
+   column. Otherwise an intrinsic error string can steal the input track. */
+:root [data-mf-floating] > :is(small,.mf-field-error) { grid-column:1/-1; margin-block-start:4px; }
 :root [data-mf-floating]:has(> :is(input,textarea,select):focus) > [data-mf-floating-caption] { color:var(--focus); }
 :root [data-mf-floating]:has(> :is(input,textarea,select)[aria-invalid=true]) > [data-mf-floating-caption] { color:var(--error); }
 :root [data-mf-floating]:has(> :is(input,textarea):placeholder-shown:not(:focus)) > [data-mf-floating-caption] {

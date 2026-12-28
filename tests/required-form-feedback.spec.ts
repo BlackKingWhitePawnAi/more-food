@@ -35,6 +35,13 @@ test('required planner and stock fields identify errors without writing until co
   await error(/Выберите рецепт/)
   await expect(recipe).toBeFocused()
   await expect(recipe).toHaveAttribute('aria-invalid','true')
+  // A validation message appended to the outlined combobox must not occupy
+  // the create button's auto column and squeeze the real editable input.
+  await expect.poll(()=>recipe.evaluate(el=>{
+    const field=el.closest('[data-mf-floating]')!,button=field.querySelector('button')!,error=field.querySelector('[data-mf-validation-message]')!
+    const i=el.getBoundingClientRect(),b=button.getBoundingClientRect(),e=error.getBoundingClientRect(),f=field.getBoundingClientRect()
+    return i.width>=48&&i.right<=b.left&&e.width>=f.width-2&&e.top>=i.bottom
+  })).toBe(true)
   expect(await count('mealPlans')).toBe(0)
   await chooseRecipe(page,'Рецепт','Тестовый план')
   await expect(recipe).not.toHaveAttribute('aria-invalid','true')
