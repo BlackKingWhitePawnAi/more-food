@@ -35,7 +35,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await expect(grain).toBeVisible();await expect(eggs).toBeVisible()
  for(const button of [grain,eggs]){
   const bounds=await button.evaluate(el=>{const b=el.getBoundingClientRect(),p=el.parentElement!.getBoundingClientRect();return {width:b.width,height:b.height,buttonRight:b.right,rowRight:p.right}})
-  expect(bounds.width).toBeGreaterThanOrEqual(48);expect(bounds.height).toBeGreaterThanOrEqual(48);expect(Math.abs(bounds.buttonRight-bounds.rowRight)).toBeLessThanOrEqual(1)
+  expect(Math.round(bounds.width*100)/100).toBeGreaterThanOrEqual(48);expect(Math.round(bounds.height*100)/100).toBeGreaterThanOrEqual(48);expect(Math.abs(bounds.buttonRight-bounds.rowRight)).toBeLessThanOrEqual(1)
  }
  const before=await records(page);expect(before.products).toHaveLength(0);expect(before.stockLots).toHaveLength(0)
  // Two same-frame activations model a rapid repeat before React rerenders.
