@@ -34,6 +34,7 @@ test('fresh cue is nonblocking, opt-in tour navigates nine anchors without write
    await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
    await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
   }
+  if(titles[i]==='Уведомления'&&!isMobile){const ring=dialog.getByTestId('tour-spotlight');await expect(ring).toBeVisible();expect(await ring.evaluate(el=>{const a=document.querySelector('[data-testid="tour-notifications"]')!.getBoundingClientRect(),b=el.getBoundingClientRect();return Math.abs(b.left-(a.left-3))<1&&Math.abs(b.top-(a.top-3))<1})).toBe(true)}
   if(i===1){await dialog.getByRole('button',{name:'Назад'}).click();await expect(dialog.getByRole('heading',{name:'Рацион'})).toBeFocused();await dialog.getByRole('button',{name:'Далее'}).click()}
   await dialog.getByRole('button',{name:i===titles.length-1?'Готово':'Далее'}).click()
  }
