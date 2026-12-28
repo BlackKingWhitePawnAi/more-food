@@ -5,6 +5,7 @@ import {PlanningRepository} from '../planning/repository'
 import {RecipeRepository} from '../recipes/repository'
 import {VenueRepository,RestaurantRecipeRepository} from './repository'
 import {exportPlanningBackup,restorePlanningBackup} from '../backup/planningBackup'
+import {buildNutritionAnalytics} from '../../domain/analytics'
 import type {RestaurantRecipeDraft} from '../../domain/venues'
 const now='2026-12-27T09:00:00.000Z',date='2026-12-27'
 describe('venue/import/event integration',()=>{
@@ -27,7 +28,17 @@ describe('venue/import/event integration',()=>{
    expect((await db.mealPlans.get('eat'))?.snapshot.title).toBe('Блюдо')
    expect(await planning.forecast(date)).toEqual(before)
    expect(await db.stockOperations.count()).toBe(0);expect(await db.cookedBatches.count()).toBe(0)
+   const actual=buildNutritionAnalytics(await planning.meals(),date,date)
+   expect(actual.summary.actual.totals.kcal.known).toBe(100);expect(actual.summary.actual.events).toBe(1)
    await planning.voidRestaurantConsumption('eat')
+   const voided=buildNutritionAnalytics(await planning.meals(),date,date)
+   expect(voided.summary.actual.events).toBe(0);expect(voided.summary.planned.events).toBe(0);expect(voided.groups.foods).toEqual([])
+   const current=(await recipes.get('r'))!,series={id:'series',recipeId:'r',expectedUpdatedAt:current.updatedAt,date,end:'2026-12-31',days:[1,2] as const,servings:1}
+   const repeated=await planning.scheduleRestaurantRepeat(series)
+   expect(repeated.map(m=>m.date)).toEqual(['2026-12-28','2026-12-29'])
+   expect(await planning.scheduleRestaurantRepeat(series)).toEqual(repeated)
+   await expect(planning.scheduleRestaurantRepeat({...series,days:[1]})).rejects.toThrow()
+   expect(await planning.forecast(date)).toEqual(before)
    const backup=await exportPlanningBackup(db,now);await restorePlanningBackup(target,backup)
    expect(await exportPlanningBackup(target,now)).toBe(backup)
    const invalid=JSON.parse(backup);invalid.tables.mealPlans[0].snapshot.perServing.kcal.known=999

@@ -50,7 +50,7 @@ interface ForecastMealBase {
 }
 export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never; restaurant?:never }
 export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never; restaurant?:never }
-export interface RestaurantForecastMeal extends ForecastMealBase { recipeId:string;cookServings:0;batchId?:never;directProduct?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string};voidedAt?:string} }
+export interface RestaurantForecastMeal extends ForecastMealBase { recipeId:string;cookServings:0;batchId?:never;directProduct?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
 export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | RestaurantForecastMeal;
 export function isVoidedRestaurantMeal(m:ForecastMeal){return m.restaurant?.voidedAt!==undefined}
 export function isActualConsumption(m:ForecastMeal){return m.status==='cooked'&&m.eatServings>0&&!isVoidedRestaurantMeal(m)}

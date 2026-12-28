@@ -14,3 +14,12 @@
 .coords input,.form input,.form select{width:100%;min-width:0}
 @media(min-width:900px){.columns{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 @media(max-width:360px){.coords{grid-template-columns:minmax(0,1fr)}}
+.screen[hidden]{display:none}
+/* Long labels must never determine implicit grid tracks or expand the mobile
+ * layout viewport, particularly with enlarged system text. */
+.screen,.card,.side,.form,.columns{grid-template-columns:minmax(0,1fr)}
+.screen>*,.card>*,.side>*,.form>*,.columns>*,.coords>label{min-inline-size:0;max-inline-size:100%}
+.actions>button,.heading>button,.filters>button,.form>button,.places button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.form label,.coords label{min-inline-size:0;overflow-wrap:anywhere}
+.form textarea,.screen input[type=search]{width:100%;min-inline-size:0;max-inline-size:100%}
+@media(min-width:900px){.columns{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}

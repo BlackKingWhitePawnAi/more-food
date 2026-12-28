@@ -7,10 +7,11 @@ import {Button,Card,Badge} from '../../ui/components'
 import {RestaurantRecipeDialog} from './MenuDialog'
 import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {useAction,fmt,quantityText} from '../planning/common'
+import type {RecipeDraft} from '../../domain/recipes'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import styles from './Map.module.css'
-export function RestaurantRecipes({visible=true}:{visible?:boolean}){
+export function RestaurantRecipes({visible=true,onHomeClone}:{visible?:boolean;onHomeClone:(draft:RecipeDraft)=>void}){
  const dishes=useLiveQuery(()=>restaurantRecipes.list(),[],[]),places=useLiveQuery(()=>venues.list(),[],[])
  const [venueId,setVenueId]=useState(''),[selected,setSelected]=useState(''),[editor,setEditor]=useState<StoredRestaurantRecipe>(),[eat,setEat]=useState<{dish:StoredRestaurantRecipe;actual:boolean}>(),[archive,setArchive]=useState('')
  const a=useAction(),notify=useNotify()
@@ -20,7 +21,7 @@ export function RestaurantRecipes({visible=true}:{visible?:boolean}){
   <SearchSelect label="Поиск ресторанных блюд" options={[{value:'',label:'Все блюда'},...filtered.map(d=>({value:d.id,label:d.title+' · '+(places.find(v=>v.id===d.venueId)?.name??'')}))]} value={selected} onChange={setSelected}/>
   {shown.length?shown.map(d=>{const venue=places.find(v=>v.id===d.venueId),n=calculateRestaurantNutrition(d)
    return <Card className={styles.card} key={d.id}><h3>{d.title}</h3><Badge>{venue?.name??'Заведение'}</Badge>{d.menuCategory&&<small>{d.menuCategory}</small>}{d.portion&&<small>{quantityText(d.portion.milli,d.portion.unit)}</small>}<p>{NUTRIENT_KEYS.map(k=>{const v=n.perServing[k];return k+': '+(v.status==='unknown'?'—':(v.estimated?'≈ ':'')+fmt(v.known)+(v.status==='partial'?' + ?':''))}).join(' · ')}</p>
-    <div className={styles.actions}><Button variant="tonal" onClick={()=>{if(editor)notify('Продолжите черновик блюда.','info');else setEditor(d)}}>Редактировать</Button><Button variant="tonal" onClick={()=>{if(!eat)setEat({dish:d,actual:true})}}>Съесть</Button><Button variant="text" onClick={()=>{if(!eat)setEat({dish:d,actual:false})}}>Запланировать</Button><Button variant="text" onClick={()=>setArchive(d.id)}>В архив</Button></div>
+    <div className={styles.actions}><Button variant="tonal" onClick={()=>{if(editor)notify('Продолжите черновик блюда.','info');else setEditor(d)}}>Редактировать</Button><Button variant="tonal" onClick={()=>{if(!eat)setEat({dish:d,actual:true})}}>Съесть</Button><Button variant="text" onClick={()=>{if(!eat)setEat({dish:d,actual:false})}}>Запланировать</Button><Button variant="text" onClick={()=>onHomeClone({id:crypto.randomUUID(),title:d.title+' — домашняя версия',servings:1,category:d.category,items:d.items.length?d.items.map(i=>({id:crypto.randomUUID(),ingredientId:i.ingredientId??'',inputAmount:i.amount?i.amount.milli/1000:'',inputUnit:i.amount?.unit??'g',rawText:i.ingredientName})):[],instructions:'Домашняя копия блюда заведения '+(venue?.name??'')+'. Проверьте ингредиенты и количества.'})}>Создать домашнюю копию</Button><Button variant="text" onClick={()=>setArchive(d.id)}>В архив</Button></div>
     {archive===d.id&&<div className={styles.actions}><p>Меню и история сохранятся, блюдо будет скрыто.</p><Button variant="danger" disabled={a.busy} onClick={()=>void a.run(async()=>{await restaurantRecipes.archive(d.id);setArchive('');setSelected('')},'Блюдо архивировано.')}>Архивировать блюдо</Button><Button variant="text" onClick={()=>setArchive('')}>Отмена</Button></div>}
    </Card>
   }):<p>Добавьте меню заведения через Карту.</p>}

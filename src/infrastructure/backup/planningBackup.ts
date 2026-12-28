@@ -2,7 +2,7 @@ import {validateVenueRecord,validateRestaurantRecord,validateRestaurantItemRecor
 import type {AnyRecipeRecord,AnyRecipeItemRecord} from '../recipes/types'
 import type Dexie from 'dexie'
 import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
-import { buildDemand, isLocalDate, type ForecastProduct, type Weekday } from '../../domain/forecast'
+import { buildDemand, isLocalDate,weekday,addDays, type ForecastProduct, type Weekday } from '../../domain/forecast'
 import type {
   PlanSnapshot, MealPlanRecord, CookedBatchRecord, StockLotRecord,
   StockOperationRecord, PlanningSettingsRecord, JournalLine,
@@ -491,9 +491,16 @@ function restaurantMeal(raw:unknown,recipes:Map<string,RestaurantRecipeRecord>,d
  if(!recipe||r.cookServings!==0||(status!=='planned'&&status!=='cooked'&&status!=='skipped')||(status==='cooked')!==(actualDate!==undefined))throw new BackupError('Некорректное ресторанное событие.')
  const f=asObject(r.restaurant,'restaurant');exactKeys(f,['venueId','creation','voidedAt'],'restaurant')
  if(f.venueId!==recipe.venueId)throw new BackupError('Некорректное заведение.')
- const c=asObject(f.creation,'creation');exactKeys(c,['date','servings','revision','slot','actualDate'],'creation')
+ const c=asObject(f.creation,'creation');exactKeys(c,['date','servings','revision','slot','actualDate','repeat'],'creation')
  const creationDate=localDate(c.date,'creation.date'),revision=isoTimestamp(c.revision,'creation.revision'),initialActual=c.actualDate===undefined?undefined:localDate(c.actualDate,'creation.actualDate')
  if(c.servings!==eatServings||c.slot!==slot||initialActual!==undefined&&(initialActual!==actualDate||creationDate!==date))throw new BackupError('Исходное событие не соответствует снимку.')
+ let repeat:{id:string;start:string;end:string;days:Weekday[]}|undefined
+ if(c.repeat!==undefined){
+  const q=asObject(c.repeat,'repeat');exactKeys(q,['id','start','end','days'],'repeat')
+  const seriesId=stringField(q.id,'repeat.id',true),start=localDate(q.start,'repeat.start'),end=localDate(q.end,'repeat.end'),days=rowsField(q.days,'repeat.days')
+  if(end<start||(Date.parse(end)-Date.parse(start))/86400000>30||!days.length||days.some((d,i)=>typeof d!=='number'||!Number.isInteger(d)||d<1||d>7||i>0&&Number(days[i-1])>=d)||creationDate<start||creationDate>end||!days.includes(weekday(creationDate))||id!==seriesId+':'+creationDate||initialActual!==undefined)throw new BackupError('Некорректная серия ресторана.')
+  repeat={id:seriesId,start,end,days:days as Weekday[]}
+ }
  const voidedAt=f.voidedAt===undefined?undefined:isoTimestamp(f.voidedAt,'voidedAt');if(voidedAt!==undefined&&status!=='cooked')throw new BackupError('Некорректная отмена.')
  const s=asObject(r.snapshot,'snapshot');exactKeys(s,['title','servings','items','perServing','category','restaurant'],'snapshot')
  if(s.servings!==1||rowsField(s.items,'items').length)throw new BackupError('Ресторанный снимок не содержит закупок.')
@@ -509,7 +516,7 @@ function restaurantMeal(raw:unknown,recipes:Map<string,RestaurantRecipeRecord>,d
  if(canonical(n.perServing)!==canonical(s.perServing)||canonical(n.sources)!==canonical(e.sources))throw new BackupError('КБЖУ не соответствуют снимку.')
  const evidence:RestaurantSnapshotEvidence={recipeId,venueId:recipe.venueId,venueName:stringField(e.venueName,'venueName',true),compositionReviewed:draft.compositionReviewed,components,sources:n.sources,
   ...(draft.menuCategory===undefined?{}:{menuCategory:draft.menuCategory}),...(draft.portion===undefined?{}:{portion:draft.portion}),...(draft.menuPrice===undefined?{}:{menuPrice:draft.menuPrice}),...(draft.menuNutrition===undefined?{}:{menuNutrition:draft.menuNutrition}),...(draft.nutritionOverrides===undefined?{}:{nutritionOverrides:draft.nutritionOverrides})}
- return {id,recipeId,date,status:status as MealPlanRecord['status'],cookServings:0,eatServings,restaurant:{venueId:recipe.venueId,creation:{date:creationDate,servings:eatServings,revision,...(slot===undefined?{}:{slot}),...(initialActual===undefined?{}:{actualDate:initialActual})},...(voidedAt===undefined?{}:{voidedAt})},snapshot:{title,servings:1,items:[],perServing:n.perServing,restaurant:evidence,...readRecipeCategory(s.category,'category')},...(slot===undefined?{}:{slot}),...(actualDate===undefined?{}:{actualDate})}
+ return {id,recipeId,date,status:status as MealPlanRecord['status'],cookServings:0,eatServings,restaurant:{venueId:recipe.venueId,creation:{date:creationDate,servings:eatServings,revision,...(slot===undefined?{}:{slot}),...(initialActual===undefined?{}:{actualDate:initialActual}),...(repeat?{repeat}:{})},...(voidedAt===undefined?{}:{voidedAt})},snapshot:{title,servings:1,items:[],perServing:n.perServing,restaurant:evidence,...readRecipeCategory(s.category,'category')},...(slot===undefined?{}:{slot}),...(actualDate===undefined?{}:{actualDate})}
 }
 export const planningBackupCodec:BackupCodec<MapBackupData>={
  version:5,
@@ -535,6 +542,13 @@ export const planningBackupCodec:BackupCodec<MapBackupData>={
   for(const x of restaurants)if(x.menuImportId&&!menuImports.some(i=>i.id===x.menuImportId&&i.venueId===x.venueId&&i.recipeIds.includes(x.id)))throw new BackupError('Некорректный источник блюда.')
   const mealPlans=[...base.mealPlans,...restaurantMeals.map(x=>restaurantMeal(x,byId,base))]
   requireUnique(mealPlans,x=>x.id,'mealPlans')
+  const series=new Map<string,MealPlanRecord[]>()
+  for(const m of mealPlans){const r=m.restaurant?.creation.repeat;if(r){const group=series.get(r.id)??[];group.push(m);series.set(r.id,group)}}
+  for(const group of series.values()){
+   const first=group[0]!,rule=first.restaurant!.creation.repeat!,dates:string[]=[]
+   for(let day=rule.start;;day=addDays(day,1)){if(rule.days.includes(weekday(day)))dates.push(rule.id+':'+day);if(day===rule.end)break}
+   if(group.length!==dates.length||dates.some(id=>!group.some(m=>m.id===id))||group.some(m=>canonical(m.restaurant?.creation.repeat)!==canonical(rule)||m.recipeId!==first.recipeId||m.eatServings!==first.eatServings||m.slot!==first.slot||canonical(m.snapshot)!==canonical(first.snapshot)||m.restaurant?.creation.revision!==first.restaurant?.creation.revision))throw new BackupError('Неполная серия ресторанных событий.')
+  }
   return {...base,recipes,recipeItems,mealPlans,venues,menuImports}
  }
 }

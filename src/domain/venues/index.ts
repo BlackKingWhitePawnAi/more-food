@@ -24,6 +24,7 @@ export function validateVenueDraft(draft:VenueDraft):VenueDraft{
  if(draft.sourceId!==undefined)text(draft.sourceId,'Источник',200)
  if(draft.source==='manual'&&draft.sourceId!==undefined||draft.source==='osm'&&(!draft.sourceId||!/^(node|way|relation)\/[1-9]\d{0,19}$/.test(draft.sourceId)))throw new Error('Некорректный источник заведения.')
  if(draft.sourceUrl!==undefined&&!safeVenueLink(draft.sourceUrl))throw new Error('Некорректная ссылка.')
+ if(draft.source==='osm'&&draft.sourceUrl!=='https://www.openstreetmap.org/'+draft.sourceId)throw new Error('Ссылка OSM не соответствует объекту.')
  if(draft.fetchedAt!==undefined)timestamp(draft.fetchedAt)
  return structuredClone(draft)
 }
@@ -132,4 +133,18 @@ export function validateMenuImportRecord(r:MenuImportRecord):MenuImportRecord{
  timestamp(r.importedAt)
  if(!['text','ocr','chatgpt','manual'].includes(r.method)||r.schemaVersion!==1||typeof r.sourceHash!=='string'||typeof r.intentHash!=='string'||!(/^[a-f0-9]{64}$/).test(r.sourceHash)||!(/^[a-f0-9]{64}$/).test(r.intentHash)||!Array.isArray(r.recipeIds)||!r.recipeIds.length||r.recipeIds.length>300||new Set(r.recipeIds).size!==r.recipeIds.length||!Array.isArray(r.warnings)||r.warnings.length>300)throw new Error('Некорректный импорт.')
  r.recipeIds.forEach(id=>text(id,'Рецепт',200));r.warnings.forEach(w=>text(w,'Предупреждение'));if(r.rawText!==undefined)text(r.rawText,'Текст',100000);return structuredClone(r)
+}
+export interface MenuThresholds {maxKcal?:number;minProteinG?:number;onlyMenu?:boolean}
+export type MenuMatch='match'|'no-match'|'unknown'
+/** One dish must satisfy every active threshold. Incomplete or non-menu
+ * values in only-menu mode never become false certainty. */
+export function matchMenuNutrition(n:RestaurantNutritionResult,filter:MenuThresholds):MenuMatch{
+ const keys:NutrientKey[]=[]
+ if(filter.maxKcal!==undefined)keys.push('kcal')
+ if(filter.minProteinG!==undefined)keys.push('proteinG')
+ if(!keys.length&&filter.onlyMenu)keys.push(...NUTRIENT_KEYS)
+ if([filter.maxKcal,filter.minProteinG].some(v=>v!==undefined&&(!Number.isFinite(v)||v<0)))throw new Error('Некорректные пороги.')
+ if(keys.some(k=>n.perServing[k].status!=='complete'||filter.onlyMenu&&n.sources[k]!=='menu'))return 'unknown'
+ if(filter.maxKcal!==undefined&&n.perServing.kcal.known>filter.maxKcal||filter.minProteinG!==undefined&&n.perServing.proteinG.known<filter.minProteinG)return 'no-match'
+ return 'match'
 }

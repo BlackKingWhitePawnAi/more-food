@@ -48,6 +48,7 @@ function totals(meals:MealPlanRecord[]){const result=calculateConsumption(meals.
 export function MealPlan(){
   const today=useCurrentLocalDate();const [selected,setSelected]=useState(today),[period,setPeriod]=useState<CalendarPeriod>('month'),[moveId,setMoveId]=useState(''),[moveDate,setMoveDate]=useState(today),[copyId,setCopyId]=useState(''),[copyDate,setCopyDate]=useState(today),[expiryDrafts,setExpiryDrafts]=useState<Record<string,string>>({})
   const [composer,setComposer]=useState<'cook'|'eat'|null>(null),composerTrigger=useRef<HTMLButtonElement|null>(null),editTrigger=useRef<HTMLButtonElement|null>(null)
+  const [voidId,setVoidId]=useState('')
   const [eatSource,setEatSource]=useState<EatingSource>('batch')
   const notify=useNotify()
   const [receipt,setReceipt]=useState<{productId:string;quantity:number}>(),receiptTrigger=useRef<HTMLButtonElement|null>(null)
@@ -135,7 +136,7 @@ export function MealPlan(){
         {weekdays.map(d=><span key={d.id} className={styles.calendarWeekday}>{d.label}</span>)}
         {calendar.cells.map((day,index)=>{
           if(!day)return <span aria-hidden="true" key={'blank-'+index} className={styles.calendarBlank}/>
-          const events=forDate(day),p=events.filter(m=>m.status==='planned').length,c=events.filter(m=>m.status==='cooked'&&(m.actualDate??m.date)===day).length,s=events.filter(m=>m.status==='skipped').length,h=events.filter(m=>m.status==='cooked'&&(m.actualDate??m.date)!==day).length
+          const events=forDate(day),p=events.filter(m=>m.status==='planned').length,c=events.filter(m=>m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&(m.actualDate??m.date)===day).length,s=events.filter(m=>m.status==='skipped').length,h=events.filter(m=>m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&(m.actualDate??m.date)!==day).length
           const count=p+c+s
           return <button type="button" key={day} data-calendar-day={day} aria-label={fullCalendarDate(day)+(count||h?` · Блюд: ${count}; план: ${p}; подтверждено: ${c}; пропущено: ${s}`+(h?`; факт в другой день: ${h}`:''):' · Нет блюд')} aria-current={day===today?'date':undefined} aria-pressed={day===selected} tabIndex={day===selected?0:-1} className={styles.calendarDate} onClick={()=>chooseDate(day)} onKeyDown={e=>calendarKey(e,day)}>
             <span className={styles.dateNumber}>{Number(day.slice(-2))}</span><span className={styles.dateMarks} aria-hidden="true">{p>0&&<span className={styles.plannedMark}>П{p}</span>}{c>0&&<span className={styles.cookedMark}>✓{c}</span>}{s>0&&<span className={styles.skippedMark}>×{s}</span>}{h>0&&<span className={styles.skippedMark}>↗{h}</span>}</span>
@@ -171,6 +172,7 @@ export function MealPlan(){
       if(row&&expiry&&!expiry.validity.valid){a.fail('Срок хранения не может быть раньше приготовления.',row,expiry);return}
       void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined),m.cookServings?'Приготовление подтверждено; сырьё списано.':m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.')
     }}>{m.cookServings?'Приготовлено':'Съедено'}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
+{m.restaurant&&m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&<div className={styles.actions}>{voidId===m.id?<><p>Отменить фактическое употребление? Запись останется в истории, КБЖУ не будут учтены.</p><Button variant="danger" onClick={()=>void a.run(async()=>{await planning.voidRestaurantConsumption(m.id);setVoidId('')},'Употребление отменено.')}>Подтвердить отмену</Button><Button variant="text" onClick={()=>setVoidId('')}>Отмена</Button></>:<Button variant="text" onClick={()=>setVoidId(m.id)}>Отменить факт</Button>}</div>}
 </li>)}</ul></>}
       {skippedEntries.length>0&&<details key={selected} className={styles.skippedDetails}>
         <summary><span>Пропущенные ({skippedEntries.length})</span><span className={styles.skippedShow}>Показать пропущенные</span><span className={styles.skippedHide}>Скрыть пропущенные</span></summary>

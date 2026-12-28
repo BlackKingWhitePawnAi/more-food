@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest'
 import type {Ingredient} from '../catalogue/types'
-import {calculateRestaurantNutrition,resolveRestaurantItem,validateRestaurantItem,validateRestaurantDraft,validateVenueDraft,menuIdentity,type RestaurantRecipeDraft} from './index'
+import {calculateRestaurantNutrition,resolveRestaurantItem,validateRestaurantItem,validateRestaurantDraft,validateVenueDraft,menuIdentity,matchMenuNutrition,type RestaurantRecipeDraft} from './index'
 const ingredient=(id:string,kcal:number,proteinG:number,fatG:number,carbsG:number):Ingredient=>({id,name:id,nameNormalized:id,aliases:[],baseUnit:'g',source:'manual',preferredProductId:'never-use',defaultNutrition:{basis:'per100g',kcal,proteinG,fatG,carbsG}})
 const fixtures=[[ingredient('курица',165,31,3.6,0),100000],[ingredient('рис',130,2.7,.3,28),120000],[ingredient('овощи',20,1,.2,4),65000],[ingredient('масло',900,0,100,0),15000]] as const
 const items=fixtures.map(([i,milli])=>resolveRestaurantItem({id:i.id,ingredientId:i.id,ingredientName:i.name,amount:{milli,unit:'g'},ingredientSource:'printed',amountSource:'estimated'},i))
@@ -24,6 +24,13 @@ describe('restaurant domain',()=>{
   const result=calculateRestaurantNutrition({...draft,items,menuNutrition,nutritionOverrides:{proteinG:0,carbsG:null}})
   expect(result.perServing.kcal.known).toBe(300);expect(result.perServing.proteinG.known).toBe(0);expect(result.perServing.carbsG.status).toBe('unknown')
   expect(calculateRestaurantNutrition({...draft,items:[],compositionReviewed:false,portion:{milli:300000,unit:'ml'},menuNutrition}).perServing.kcal.status).toBe('unknown')
+ })
+ it('joint thresholds apply to one complete dish and incomplete/estimated only-menu remain unknown',()=>{
+  const complete=calculateRestaurantNutrition({...draft,items})
+  expect(matchMenuNutrition(complete,{maxKcal:500,minProteinG:25})).toBe('match')
+  expect(matchMenuNutrition(complete,{maxKcal:400,minProteinG:25})).toBe('no-match')
+  expect(matchMenuNutrition(complete,{maxKcal:500,onlyMenu:true})).toBe('unknown')
+  expect(matchMenuNutrition(calculateRestaurantNutrition({...draft,items,compositionReviewed:false}),{maxKcal:500})).toBe('unknown')
  })
  it('strict malformed data and no fabricated quantities',()=>{
   expect(()=>validateRestaurantDraft(draft)).toThrow()

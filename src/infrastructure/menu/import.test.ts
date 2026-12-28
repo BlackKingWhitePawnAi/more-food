@@ -14,6 +14,10 @@ describe('menu import boundary',()=>{
   const data=parseMenuPages(['Боул 300 г 390 ₽\nКурица, рис, масло\nПицца 300/150 г 350 ₽\nтелефон 123456789'])
   expect(data.items).toHaveLength(1);expect(data.items[0]?.ingredients.every(i=>i.amount===null)).toBe(true);expect(data.unparsedLines).toHaveLength(2)
  })
+ it('printed macro lines never become phantom dishes, basis required',()=>{
+  const data=parseMenuPages(['Боул 300 г 390 ₽\nКБЖУ на порцию 469 ккал Б 35 г Ж 19 г У 36 г\nЧай 250 мл 120 ₽\nБелки 5 г'])
+  expect(data.items).toHaveLength(2);expect(data.items[0]?.nutrition).toEqual({basis:'perServing',source:'printed',kcal:469,proteinG:35,fatG:19,carbsG:36});expect(data.items[1]?.nutrition).toBeNull()
+ })
  it('strict unknown keys and incompatible amount, correct null/zero distinction',()=>{
   const data=parseMenuPages(['Чай 250 мл 100 ₽'])
   expect(parseMenuJson('\uFEFF```json\n'+JSON.stringify(data)+'\n```')).toEqual(data)
