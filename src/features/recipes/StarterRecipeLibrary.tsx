@@ -22,7 +22,7 @@ type CardGesture={slug:string;pointerId:number;x:number;y:number;blocked:boolean
 function nutrition(template:StarterRecipeTemplate){
   const n=template.nutritionPerServing
   return <div className={styles.metrics} aria-label="Справочное КБЖУ на порцию (оценка)">
-    <span><strong>{n.calories}</strong> ккал</span><span>Б <strong>{n.protein}</strong> г</span><span>Ж <strong>{n.fat}</strong> г</span><span>У <strong>{n.carbs}</strong> г</span>
+    {([['Калории',n.calories,'ккал'],['Белки',n.protein,'г'],['Жиры',n.fat,'г'],['Углеводы',n.carbs,'г']] as const).map(([label,value,unit])=><div className={styles.metric} key={label}><small>{label}</small><div className={styles.metricValue}><strong>{value}</strong> {unit}</div></div>)}
   </div>
 }
 function Attribution(){
