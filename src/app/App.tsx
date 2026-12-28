@@ -20,8 +20,8 @@ import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedO
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
 import {QuestionProvider} from '../ui/QuestionDialog'
-import {Onboarding,WelcomeCue} from '../features/onboarding/Onboarding'
-import {claimWelcome,freshTourEligible} from '../features/onboarding/eligibility'
+import {Onboarding,pageTourSteps} from '../features/onboarding/Onboarding'
+import {claimPageTour,freshTourEligible,initializePageTour,restartPageTour,skipAllPageTours,type TourPage} from '../features/onboarding/eligibility'
 import {NotificationCenter,NotificationSettingsPanel} from '../features/notifications/Notifications'
 import {useLocalNotifications} from './useLocalNotifications'
 import {validNotificationRoute,type NotificationRoute} from '../domain/notifications'
@@ -52,6 +52,9 @@ function AppShell() {
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
+  const tourPage:TourPage=mapOpen?'map':activeSection
+  const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
+  const tourInstance=useRef(0)
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const [selectedDate,setSelectedDate]=useState(()=>localToday())
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
@@ -83,30 +86,58 @@ function AppShell() {
   },[unfinished])
   const closeMap=useCallback(()=>{
     if(hasBusyAppOperation()||pwa.updating)return
-    operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
+    setTour(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения операции.','info');return}
-    operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
+    setTour(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
   },[mapOpen,pwa.updating,notify,operations,activeSection])
   const navigate=useCallback((next:SectionId,swiped=false)=>{
     if(next===activeSection&&!mapOpen||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
     if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(activeSection)
+    setTour(null)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
     setVisited(old=>old.includes(next)?old:[...old,next]);setNavigation({id:next,motion:forward?'forward':'backward'});window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
   },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const settingsTrigger=useRef<HTMLElement|null>(null)
-  const [welcome,setWelcome]=useState(false)
-  const [tour,setTour]=useState<{returnFocus:HTMLElement|null}|null>(null)
-  function startTour(trigger:HTMLElement|null){
-    if(pwa.updating||scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Сначала завершите открытые операции.','info');return}
-    setWelcome(false);setTour({returnFocus:trigger})
+  function tourBlocked(){
+    return pwa.updating||backupBusy||scannerOpening.current||Boolean(scannerSection)||operations.hasUnfinished()||hasBusyAppOperation()||Boolean(document.querySelector('dialog[open]'))
   }
+  function startTour(trigger:HTMLElement|null){
+    if(tourBlocked()){notify('Сначала завершите открытые операции.','info');return}
+    try{restartPageTour(window.localStorage,tourPage)}catch{/* explicit replay remains available */}
+    setTour({page:tourPage,returnFocus:trigger,auto:false,instance:++tourInstance.current})
+  }
+  const autoTour=useEffectEvent(()=>{
+    if(tourBlocked())return
+    try{
+      if(claimPageTour(window.localStorage,tourPage))setTour({page:tourPage,returnFocus:null,auto:true,instance:++tourInstance.current})
+    }catch{/* storage unavailable: do not repeat automatically */}
+  })
+  function skipAllTours(){
+    try{skipAllPageTours(window.localStorage)}catch{/* current coach still closes */}
+    setTour(null)
+  }
+  // Coach marks never block page controls and disappear when the person
+  // intentionally operates the application outside the coach or opens a dialog.
+  useEffect(()=>{
+    if(!tour)return
+    const dismiss=(event:MouseEvent)=>{
+      const target=event.target
+      if(target instanceof Element&&!target.closest('[data-testid="page-onboarding"]')&&target.closest('button,input,select,textarea,a,summary,[role="button"]'))setTour(null)
+    }
+    const observer=new MutationObserver(()=>{
+      if(document.querySelector('dialog[open]'))setTour(null)
+    })
+    observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+    document.addEventListener('click',dismiss,true)
+    return()=>{observer.disconnect();document.removeEventListener('click',dismiss,true)}
+  },[tour])
   const openSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
     settingsTrigger.current=event.currentTarget
@@ -123,12 +154,19 @@ function AppShell() {
     let stopped = false
     void catalogue.initialize().then(async () => {
       const eligible=await freshTourEligible(catalogue.db)
-      if(!stopped){setDatabase({ready:true});if(eligible){try{setWelcome(claimWelcome(window.localStorage))}catch{/* storage disabled */}}}
+      if(!stopped){try{initializePageTour(window.localStorage,eligible)}catch{/* storage disabled */}setDatabase({ready:true})}
     }).catch((error: unknown) => {
       if (!stopped) setDatabase({ ready: false, error: error instanceof Error ? error.message : 'Не удалось загрузить данные.' })
     })
     return () => { stopped = true }
   }, [])
+  // Schedule only on entering a section (including the initial landing after
+  // data initialization), not after every operation or render.
+  useEffect(()=>{
+    if(!database.ready)return
+    const frame=requestAnimationFrame(()=>autoTour())
+    return ()=>cancelAnimationFrame(frame)
+  },[database.ready,tourPage])
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
@@ -221,7 +259,8 @@ function AppShell() {
         <div className={pwa.online&&pwa.state==='ready'?styles.overviewReady:styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
-        {welcome&&!mapOpen&&!scannerSection&&<WelcomeCue onStart={()=>startTour(document.activeElement instanceof HTMLElement?document.activeElement:null)} onSkip={()=>setWelcome(false)}/>}
+        {tour?.page===tourPage&&!scannerSection&&!pwa.updating&&!unfinished&&!backupBusy&&
+          <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>setTour(null)} onSkipAll={skipAllTours}/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{
@@ -264,7 +303,6 @@ function AppShell() {
         }}>Повторить обзор</Button><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
       </dialog>
-      {tour&&<Onboarding returnFocus={tour.returnFocus} onClose={()=>setTour(null)}/>}
     </div>
   )
 }

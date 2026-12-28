@@ -519,7 +519,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
       <div className={styles.toolbarActions}>
         <Button className={styles.aiAction} icon="sparkles" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'ai'},event.currentTarget)}>Импорт с ИИ</Button>
         <Button variant="secondary" icon="upload" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'import'},event.currentTarget)}>Импорт из текста</Button>
-        <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
+        <Button data-testid="tour-recipes-new" icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
       </div>
     </header>
     <div className={styles.toolbarActions}><Chip selected={recipeScope==='all'} onClick={()=>setRecipeScope('all')}>Все</Chip><Chip selected={recipeScope==='home'} onClick={()=>setRecipeScope('home')}>Домашние</Chip><Chip selected={recipeScope==='restaurant'} onClick={()=>setRecipeScope('restaurant')}>Рестораны</Chip></div>
@@ -527,7 +527,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
     <div hidden={recipeScope==='restaurant'}>
-    {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
+    {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip data-testid="tour-recipes-library" selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
     {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
