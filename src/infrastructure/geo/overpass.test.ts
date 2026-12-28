@@ -70,6 +70,16 @@ describe('bounded local map provider',()=>{
   ctl.abort();finish(ok());await expect(pending).rejects.toMatchObject({name:'AbortError'})
   expect(request).toHaveBeenCalledTimes(1)
  })
+ it('distinguishes provider timeout from explicit cancellation',async()=>{
+  vi.useFakeTimers()
+  try{
+   const request=vi.fn<typeof fetch>((_url,opts)=>new Promise((_resolve,reject)=>opts?.signal?.addEventListener('abort',()=>reject(new DOMException('timeout','AbortError')))))
+   const operation=new OverpassProvider(request).search(bounds)
+   const assertion=expect(operation).rejects.toThrow(/не успел ответить/)
+   await vi.advanceTimersByTimeAsync(12000);await assertion
+   expect(request).toHaveBeenCalledTimes(1)
+  }finally{vi.useRealTimers()}
+ })
  it('persistent cache survives new provider and serves stale when offline, expires after seven days',async()=>{
   let now=Date.parse(time)
   const cache=new DexieVenueCache('poi-test-'+crypto.randomUUID()),request=vi.fn<typeof fetch>(async()=>ok()),offline=vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'))

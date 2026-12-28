@@ -145,7 +145,10 @@ export class OverpassProvider{
    return {...entry.result,stale:false,fromCache:false}
   }catch(e){
    check();const prior=stale();if(prior)return prior
+   if(controller.signal.aborted)throw new VenueSearchError('Сервис карты не успел ответить. Повторите поиск позже.')
    if(e instanceof VenueSearchError)throw e
+   if(e instanceof SyntaxError)throw new VenueSearchError('Сервис карты вернул некорректный ответ.')
+   if(e instanceof Error&&e.message==='Сервис карты не завершил поиск.')throw new VenueSearchError(e.message)
    throw new VenueSearchError('Поиск заведений недоступен. Повторите позже или добавьте место вручную.')
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);this.active=false}
  }
