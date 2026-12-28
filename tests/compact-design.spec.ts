@@ -141,10 +141,14 @@ test('narrow mobile heading and header actions stay readable with wide inherited
  await page.setViewportSize({width:320,height:800})
  await page.goto('./');await go(page,'Продукты')
  const header=page.locator('main > header'),title=header.getByRole('heading',{level:1,name:'Продукты',exact:true})
- const normalSize=await title.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))
- await page.addStyleTag({content:'html{font-size:200%;scrollbar-gutter:stable} main>header{font-family:"DejaVu Sans",system-ui,sans-serif}'})
+ await page.addStyleTag({content:'html{scrollbar-gutter:stable} main>header{font-family:"DejaVu Sans",system-ui,sans-serif}'})
  for(const width of [320,360]){
   await page.setViewportSize({width,height:800})
+  // The compact 320px breakpoint intentionally uses a smaller base title.
+  // Verify 200% relative to the baseline at each individual viewport.
+  await page.locator('html').evaluate(el=>{el.style.fontSize='100%'})
+  const normalSize=await title.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))
+  await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
   const measured=await header.evaluate(el=>{
    const h=el.querySelector('h1')!,range=document.createRange();range.selectNodeContents(h)
    const head=el.getBoundingClientRect(),text=h.getBoundingClientRect()
