@@ -1,9 +1,17 @@
+import {formatChartNumber} from './chartNumber'
 import {describe,expect,it} from 'vitest'
 import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from './NutritionCharts'
 
 describe('nutrition chart accessible representations',()=>{
+  it('formats decimal noise, zero and unknown without changing the numeric data',()=>{
+    expect(formatChartNumber(313.84999999999997)).toBe('313,85')
+    expect(formatChartNumber(0)).toBe('0')
+    expect(formatChartNumber(null)).toBe('—')
+    expect(formatChartNumber(NaN)).toBe('—')
+    expect(formatChartNumber('0')).toBe('—')
+  })
   it('keeps zero, unknown, estimate and partial values distinct in the data table',()=>{
     const text=renderToStaticMarkup(createElement(TrendChart,{title:"Калории",unit:"ккал",points:[
       {label:'01.01',planned:0,actual:null},

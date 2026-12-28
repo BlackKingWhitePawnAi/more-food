@@ -71,10 +71,15 @@
     .header .subtitle { grid-column:1/-1;grid-row:3; }
   }
 }
-/* Use a smaller base title on narrow phones so wider system fonts fit
-   beside a classic scrollbar while still scaling with the root font size. */
-@media(max-width:359px) {
-  .header h1 { font-size:1.75rem; }
+/* Narrow phones get a full-width title followed by a separate action row.
+   Arial-compatible heading metrics avoid the unusually wide bold system-font
+   fallback on 320px screens with a classic scrollbar. Keep rem scaling and
+   natural wrapping at extreme text sizes; never shrink or clip the text. */
+@media(max-width:360px) {
+  .header { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .header>div:first-child { display:block; grid-column:1; grid-row:1; }
+  .header .headerActions { grid-column:1; grid-row:2; justify-self:end; flex-wrap:wrap; }
+  .header h1 { font-family:Arial,system-ui,sans-serif; font-size:1.75rem; }
 }
 @media(max-width:340px) {
   .main { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
