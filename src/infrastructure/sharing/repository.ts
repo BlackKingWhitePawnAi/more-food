@@ -6,7 +6,7 @@ import { localToday } from '../planning/repository'
 import { ShareError } from '../../domain/sharing/codec'
 import { validateShareEnvelope, type ShareEnvelopeV1, type SharedSnapshot } from '../../domain/sharing/schema'
 import { canonicalJson, cookedEnvelope, recipeEnvelope, stockEnvelope, freeCookedServings } from './snapshots'
-import { matchShareCatalog, type CatalogueMatch, type ShareMatchChoices } from './matching'
+import { matchShareCatalog, ShareMatchConflict, type CatalogueMatch, type ShareMatchChoices } from './matching'
 import type { OutgoingSelection, OutgoingTransferRecord, IncomingTransferRecord } from './records'
 
 const fail = (message: string): never => { throw new ShareError(message) }
@@ -101,6 +101,16 @@ export class ShareRepository {
       const next: OutgoingTransferRecord = { ...record, status: 'committed', committedAt }
       await this.db.shareTransfers.put(next)
       return next
+    })
+  }
+  async previewIncoming(input:unknown,choices:ShareMatchChoices={}):Promise<{status:'ready'|'alreadyImported'|'own'|'idConflict'}|{status:'catalogConflict';conflict:ShareMatchConflict}>{
+    const envelope=validateShareEnvelope(input)
+    return this.db.transaction('r',[this.db.shareTransfers,this.db.ingredients,this.db.products],async()=>{
+      const prior=await this.db.shareTransfers.get(envelope.transferId)
+      if(prior)return {status:prior.direction==='outgoing'?'own':same(prior.envelope,envelope)?'alreadyImported':'idConflict'}
+      try{matchShareCatalog(envelope.payload,await this.db.ingredients.toArray(),await this.db.products.toArray(),this.clock(),choices,this.uuid)}
+      catch(error){if(error instanceof ShareMatchConflict)return {status:'catalogConflict',conflict:error};throw error}
+      return {status:'ready'}
     })
   }
   async import(input: unknown, choices: ShareMatchChoices = {}): Promise<ImportTransferResult> {

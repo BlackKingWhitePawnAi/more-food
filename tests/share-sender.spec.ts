@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs'
+import { expect,test,type Page,type Locator } from '@playwright/test'
+import { prepareZXingModule,readBarcodes } from 'zxing-wasm/reader'
+import { ShareAssembler } from '../src/domain/sharing/codec'
+import { validateShareEnvelope } from '../src/domain/sharing/schema'
+import { chooseIngredient,chooseRecipe } from './search-select-helper'
+
+prepareZXingModule({overrides:{wasmBinary:Uint8Array.from(readFileSync(new URL('../node_modules/zxing-wasm/dist/reader/zxing_reader.wasm',import.meta.url))).buffer}})
+async function scanShown(dialog:Locator){
+  const assembler=new ShareAssembler(validateShareEnvelope)
+  for(let i=0;i<32;i++){
+    const canvas=dialog.getByRole('img',{name:/^QR \d+ из \d+$/})
+    await expect(canvas).toBeVisible()
+    const png=await canvas.screenshot({scale:'css'})
+    const decoded=await readBarcodes(new Blob([Uint8Array.from(png)],{type:'image/png'}),{formats:['QRCode'],textMode:'Plain',tryHarder:true})
+    expect(decoded).toHaveLength(1)
+    const result=await assembler.accept(decoded[0]!.text)
+    if(result.status==='complete')return result.envelope
+    await dialog.getByRole('button',{name:'Далее',exact:true}).click()
+  }
+  throw Error('Неполный QR')
+}
+async function stock(page:Page){
+  return page.evaluate(async()=>{
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{const open=indexedDB.open('more-food');open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)})
+    try{return await new Promise<number>((resolve,reject)=>{const request=db.transaction('stockLots').objectStore('stockLots').getAll();request.onsuccess=()=>resolve(request.result.reduce((sum,row)=>sum+row.remainingQty,0));request.onerror=()=>reject(request.error)})}finally{db.close()}
+  })
+}
+test('actual sender QR shows two packages before debit, close keeps stock, new code exact commit and local journal',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.goto('./')
+  const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
+  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
+  await page.getByLabel('Название',{exact:true}).fill('QR тест товар')
+  await page.getByLabel('Размер упаковки').fill('150')
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await expect(page.getByText('QR тест товар',{exact:true})).toBeVisible()
+  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+  await chooseIngredient(page,'Товар','QR тест товар')
+  await page.getByLabel(/Количество/).fill('750')
+  await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(page.getByText('QR тест товар · 750 г',{exact:true})).toBeVisible()
+  const open=()=>page.getByRole('button',{name:'Поделиться',exact:true}).click()
+  const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
+  async function prepare(){
+    await open();await dialog.getByRole('textbox').fill('2')
+    await dialog.getByRole('button',{name:'Показать QR'}).click()
+    await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+    expect(await stock(page)).toBe(750000)
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    const envelope=await scanShown(dialog)
+    expect(envelope.kind).toBe('product_stock')
+    if(envelope.kind!=='product_stock')throw Error()
+    expect(envelope.payload.lots[0]).toMatchObject({units:2,quantity:300000})
+    return envelope
+  }
+  const first=await prepare()
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(dialog).not.toBeVisible();expect(await stock(page)).toBe(750000)
+  const next=await prepare();expect(next.transferId).not.toBe(first.transferId)
+  await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+  expect(await stock(page)).toBe(450000)
+  await page.getByRole('button',{name:'Показать журнал (2)'}).click()
+  await expect(page.getByText(/Передано через QR/)).toBeVisible()
+  await page.reload();await go('Закупки');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+})
+test('actual recipe and cooked share QR preserve pinned content; no false consumption on generation',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:360,height:760})
+  await page.goto('./')
+  const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
+  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
+  await page.getByLabel('Название',{exact:true}).fill('QR крупа')
+  await page.getByLabel('Размер упаковки').fill('150')
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await page.getByLabel('Название рецепта').fill('QR каша')
+  await page.getByLabel('Порции').fill('1')
+  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
+  await chooseIngredient(page,'Товар 1','QR крупа · 150 г')
+  await page.getByRole('combobox',{name:'Единица 1',exact:true}).selectOption('package')
+  await page.getByLabel('Количество 1').fill('1/2')
+  await page.getByRole('button',{name:'Сохранить рецепт'}).click()
+  await expect(page.getByRole('heading',{name:'QR каша'})).toBeVisible()
+  await page.getByRole('button',{name:'Поделиться',exact:true}).click()
+  const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
+  const recipe=await scanShown(dialog)
+  expect(recipe.kind).toBe('recipe');if(recipe.kind!=='recipe')throw Error()
+  expect(recipe.payload.recipe.items[0]).toMatchObject({inputAmount:'1/2',normalizedQty:{milli:75000,unit:'g'},packageBasis:{quantity:{milli:150000,unit:'g'}}})
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toHaveCount(0)
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'QR каша'})).toBeVisible()
+  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
+  await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click();await chooseRecipe(page,'Рецепт','QR каша')
+  await page.getByLabel('Приготовить порций').fill('6');await page.getByLabel('Съесть в этот день').fill('0');await page.getByRole('button',{name:'Добавить приготовление'}).click()
+  await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
+  const rawAfterCooking=await stock(page)
+  await page.getByRole('button',{name:'Поделиться',exact:true}).click();await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+  const cooked=await scanShown(dialog);expect(cooked.kind).toBe('cooked_batch');if(cooked.kind!=='cooked_batch')throw Error()
+  expect(cooked.payload.lots[0]?.portions).toBe(2)
+  await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
+  await expect(dialog).not.toBeVisible()
+  await expect(page.getByText('4 порц.',{exact:true})).toBeVisible()
+  expect(await stock(page)).toBe(rawAfterCooking)
+})

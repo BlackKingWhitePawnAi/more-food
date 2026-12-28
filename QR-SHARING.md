@@ -98,3 +98,22 @@ Conflicting existing GTIN/card attributes fail closed without writes; a
 reviewer can select a compatible existing match. Full UX for unresolved
 incompatible-card choices, writer/reader integration and physical device
 testing remain outstanding.
+
+## Sender UI and recipient preview
+
+Uses the pinned local ZXing 3.1.9 writer WASM with EC level M; the responsive
+canvas adds four white modules around each raw symbol at integer scale. A
+software test encodes and decodes a 1200-ASCII-byte frame using the actual
+writer/reader; this is not a physical-screen reliability claim. The sender
+can choose several explicit lots, display parts manually, and commit only
+after displaying a QR. Prepared IDs remain registered when closed. Changing
+the quantity or generating a new code never revokes the old code.
+
+The recipient preview uses read-only local matching, distinguishes own
+transfer/replay/conflicting payload, presents frozen nutrition and expiry,
+and has one explicit save. Incompatible local records are never overwritten.
+A separate card may be created by explicit choice; if a GTIN already belongs
+to a different card, the new local card has no barcode, with the original
+GTIN preserved in the immutable transfer envelope and the consequence
+explained in the preview. A later compatible separated card may be selected
+explicitly. No network API or automatic writes from a scanner frame.
