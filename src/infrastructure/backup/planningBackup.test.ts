@@ -598,3 +598,39 @@ describe('direct-stock eating and existing inventory backup',()=>{
     expect(await exportPlanningBackup(db,now)).toBe(backup)
   })
 })
+
+describe('starter recipe provenance in backups',()=>{
+  const origin={kind:'starter',sourceId:'unitools:spaghetti-carbonara',revision:'2f554073f7e730b18d707fe1164d18308f6ec16c',
+    sourceUrl:'https://theunitools.com/en/data',license:'CC BY-SA 4.0',attribution:'UniTools — theunitools.com',
+    originNutrition:{kcal:500,proteinG:null,fatG:0,carbsG:10,estimated:true}} as const
+  it('roundtrips optional origin including true zero and null, rejects unsafe or fabricated provenance atomically',async()=>{
+    const {db}=await example()
+    await db.recipes.update('r1',{recipeOrigin:origin})
+    const backup=await exportPlanningBackup(db,now)
+    const preview=inspectPlanningBackup(backup)
+    expect(preview.data.recipes[0]?.recipeOrigin).toEqual(origin)
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const {recipes,recipeItems,ingredients,products,photos,catalogueMeta}=preview.data
+    const legacyCompatible=await serializeBackup(recipeBackupCodec,{recipes,recipeItems,ingredients,products,photos,catalogueMeta},now)
+    expect(inspectPlanningBackup(legacyCompatible).data.recipes[0]?.recipeOrigin).toEqual(origin)
+    for (const invalid of [
+      null,{...origin,sourceUrl:'https://example.org/'},{...origin,sourceId:'unitools:../malicious'},
+      {...origin,license:'MIT'},{...origin,attribution:''},{...origin,revision:'unverified'},
+      {...origin,unexpected:true},{...origin,originNutrition:{...origin.originNutrition,estimated:false}},
+      {...origin,originNutrition:{...origin.originNutrition,kcal:-1}},
+      {...origin,originNutrition:{...origin.originNutrition,proteinG:'0'}},
+      {...origin,originNutrition:{...origin.originNutrition,carbsG:undefined}},
+    ]){
+      const tampered=corrupt(backup,envelope=>{envelope.tables.recipes![0]!.recipeOrigin=invalid})
+      expect(()=>inspectPlanningBackup(tampered)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,tampered)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(db,now)).toBe(backup)
+    }
+  })
+  it('old backups remain valid without source metadata',async()=>{
+    const {backup}=await example()
+    expect(inspectPlanningBackup(backup).data.recipes.every(recipe=>!Object.hasOwn(recipe,'recipeOrigin'))).toBe(true)
+  })
+})

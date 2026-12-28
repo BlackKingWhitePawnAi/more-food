@@ -1,0 +1,75 @@
+import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
+import {EntityDialogShell} from '../../ui/EntityDialogShell'
+import {Button,Badge} from '../../ui/components'
+import {useNotify} from '../../ui/notify'
+import {useOperationReport} from '../../app/operations'
+import {AI_RECIPE_PROMPT,MAX_AI_JSON_BYTES,fetchAiRecipeJson,parseAiRecipeJson,type AiRecipe} from '../../infrastructure/import/aiRecipe'
+import styles from './Recipes.module.css'
+
+function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;renderReview:(recipe:AiRecipe,complete:()=>void,cancel:()=>void,trigger:HTMLButtonElement)=>ReactNode;onDirtyChange:(dirty:boolean)=>void}){
+  const [text,setText]=useState('')
+  const [url,setUrl]=useState('')
+  const [parsedText,setParsedText]=useState('')
+  const [entries,setEntries]=useState<AiRecipe[]>([])
+  const [saved,setSaved]=useState<number[]>([])
+  const [selection,setSelection]=useState<{index:number;trigger:HTMLButtonElement}|null>(null)
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  const controller=useRef<AbortController|null>(null)
+  const fileGeneration=useRef(0)
+  const notify=useNotify()
+  const unfinished=entries.length>saved.length
+  const stale=entries.length>0&&text!==parsedText
+  const hasDraft=Boolean(unfinished||stale||(!entries.length&&(text.trim()||url.trim())))
+  useLayoutEffect(()=>{onDirtyChange(hasDraft)},[onDirtyChange,hasDraft])
+  useOperationReport({label:'Импорт рецептов с ИИ',dirty:hasDraft,status:busy?'running':error?'error':entries.length?'ready':'draft'})
+  useEffect(()=>()=>{controller.current?.abort();fileGeneration.current++},[])
+  function install(next:AiRecipe[],sourceText=text){
+    setEntries(next);setSaved([]);setError('');setParsedText(sourceText)
+  }
+  function replaceAllowed(){return !unfinished||window.confirm('Заменить ещё не сохранённые рецепты новым JSON?')}
+  function parse(){if(!replaceAllowed())return;fileGeneration.current++;try{install(parseAiRecipeJson(text))}catch(error){setError(error instanceof Error?error.message:'Не удалось прочитать JSON.')}}
+  async function getLink(){
+    if(!replaceAllowed())return
+    fileGeneration.current++
+    controller.current?.abort()
+    const current=new AbortController();controller.current=current
+    setBusy(true);setError('')
+    try{const next=await fetchAiRecipeJson(url,current.signal);if(!current.signal.aborted)install(next)}
+    catch(error){if(!current.signal.aborted)setError(error instanceof Error?error.message:'Не удалось загрузить JSON. Попробуйте файл или вставку.')}
+    finally{if(controller.current===current){controller.current=null;setBusy(false)}}
+  }
+  async function readFile(file:File|undefined){
+    if(!file||!replaceAllowed())return
+    const generation=++fileGeneration.current
+    if(file.size>MAX_AI_JSON_BYTES){setError('JSON больше 2 МиБ.');return}
+    try{const raw=await file.text();if(generation!==fileGeneration.current)return;const next=parseAiRecipeJson(raw);setText(raw);install(next,raw)}
+    catch(error){if(generation===fileGeneration.current)setError(error instanceof Error?error.message:'Не удалось прочитать файл.')}
+  }
+  return <div className={styles.aiImport}>
+    <p>Скопируйте промпт в ChatGPT или другую модель и самостоятельно приложите рецепт. Приложение не передаёт ваши данные модели.</p>
+    <details><summary>Промпт и формат JSON</summary><textarea aria-label="Промпт для ИИ" value={AI_RECIPE_PROMPT} readOnly rows={7}/><Button variant="secondary" icon="copy" onClick={async()=>{try{await navigator.clipboard.writeText(AI_RECIPE_PROMPT);notify('Промпт скопирован.')}catch{notify('Выделите и скопируйте промпт вручную.','info')}}}>Скопировать промпт</Button></details>
+    <label>JSON рецептов<textarea rows={6} value={text} disabled={busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} placeholder='{"schemaVersion":1,"recipes":[...]}'/></label>
+    <div className={styles.actions}><Button disabled={busy||!text.trim()} onClick={parse}>Проверить JSON</Button><label className={styles.aiFile}>Открыть JSON-файл<input type="file" accept=".json,application/json" disabled={busy} onChange={event=>{void readFile(event.target.files?.[0]);event.target.value=''}}/></label></div>
+    <details><summary>Загрузить по публичной HTTPS-ссылке</summary><p className={styles.hint}>Любой обладатель публичной ссылки может прочитать её содержимое. Не публикуйте личные данные. Ссылка должна разрешать CORS и не требовать входа; закрытые ссылки, параметры и редиректы не поддерживаются. При ошибке используйте файл или вставку.</p>
+      <label>Публичная ссылка JSON<input type="url" value={url} disabled={busy} onChange={event=>setUrl(event.target.value)} placeholder="https://…/recipes.json"/></label>
+      <Button disabled={busy||!url.trim()} onClick={()=>void getLink()}>Загрузить JSON</Button>
+      {busy&&<Button variant="secondary" onClick={()=>{controller.current?.abort();setBusy(false)}}>Отменить загрузку</Button>}
+    </details>
+    {error&&<p role="alert" className={styles.error}>{error}</p>}
+    {stale&&<p className={styles.hint}>JSON изменён; представлен прежний набор. Проверьте новый JSON или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний JSON</Button>.</p>}
+    {entries.length>0&&<section className={styles.aiPreview} aria-label="Предпросмотр рецептов"><h3>Рецепты в JSON: {entries.length}</h3><p className={styles.hint}>Каждый рецепт можно проверить и сохранить отдельно. КБЖУ рассчитывается из ваших ингредиентов; неизвестные количества надо уточнить или оставить в заметках.</p>
+      {entries.map((recipe,index)=><article key={index}><strong>{recipe.title??'Рецепт без названия'}</strong><span>{recipe.servings===null?'Порции неизвестны':recipe.servings+' порц.'} · {recipe.items.length} ингредиентов</span>
+        {saved.includes(index)?<Badge tone="success">Сохранён</Badge>:<Button variant="secondary" disabled={Boolean(selection)||busy||stale} onClick={event=>setSelection({index,trigger:event.currentTarget})}>Проверить рецепт «{recipe.title??'Без названия'}»</Button>}</article>)}
+    </section>}
+    <Button variant="secondary" disabled={busy} onClick={close}>{entries.length&&saved.length===entries.length&&!stale?'Готово':'Закрыть импорт'}</Button>
+    {selection&&renderReview(entries[selection.index]!,()=>{setSaved(previous=>[...previous,selection.index]);setSelection(null)},()=>setSelection(null),selection.trigger)}
+  </div>
+}
+export function AiRecipeImport({onCancel,returnFocusRef,renderReview}:{onCancel:()=>void;returnFocusRef:{readonly current:HTMLElement|null};renderReview:Parameters<typeof ImportContent>[0]['renderReview']}){
+  const dirty=useRef(false)
+  return <EntityDialogShell title="Импорт рецептов с ИИ" returnFocusRef={returnFocusRef} onCancel={onCancel}
+    beforeClose={()=>!dirty.current||window.confirm('Закрыть импорт и потерять несохранённые рецепты?')}>
+    {close=><ImportContent close={close} renderReview={renderReview} onDirtyChange={value=>{dirty.current=value}}/>}
+  </EntityDialogShell>
+}

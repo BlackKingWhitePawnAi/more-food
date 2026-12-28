@@ -10,6 +10,8 @@ import {
 } from '../quantities'
 import { err, ok, type Result } from '../quantities/result'
 import type { NutritionItem, NutritionSources } from '../nutrition'
+import { cloneRecipeOrigin,isRecipeOrigin,type RecipeOrigin } from './origin'
+export { cloneRecipeOrigin,isRecipeOrigin,sameRecipeOrigin,STARTER_RECIPE_REVISION,STARTER_RECIPE_SOURCE_URL,STARTER_RECIPE_LICENSE,STARTER_RECIPE_ATTRIBUTION,type RecipeOrigin } from './origin'
 
 export const RECIPE_CATEGORIES = ['breakfast', 'lunch', 'dinner', 'dessert', 'snack'] as const
 export type RecipeCategory = typeof RECIPE_CATEGORIES[number]
@@ -49,6 +51,7 @@ export interface RecipeDraft {
   instructions?: string
   cookedYieldG?: number
   category?: RecipeCategory
+  recipeOrigin?:RecipeOrigin
 }
 
 export interface ResolvedRecipe {
@@ -59,6 +62,7 @@ export interface ResolvedRecipe {
   instructions?: string
   cookedYield?: Quantity
   category?: RecipeCategory
+  recipeOrigin?:RecipeOrigin
 }
 
 export interface ScaledRecipeItem extends NutritionItem {
@@ -141,6 +145,7 @@ export function resolveRecipe(
   if (draft.category !== undefined && !isRecipeCategory(draft.category)) {
     return err('INVALID_RECIPE', 'Неизвестная категория рецепта')
   }
+  if(draft.recipeOrigin!==undefined&&!isRecipeOrigin(draft.recipeOrigin))return err('INVALID_RECIPE','Некорректный источник рецепта')
   if (!Number.isFinite(draft.servings) || draft.servings <= 0) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
   }
@@ -170,6 +175,7 @@ export function resolveRecipe(
     ...(draft.instructions === undefined ? {} : { instructions: draft.instructions }),
     ...(cookedYield === undefined ? {} : { cookedYield }),
     ...(draft.category === undefined ? {} : { category: draft.category }),
+    ...(draft.recipeOrigin===undefined?{}:{recipeOrigin:cloneRecipeOrigin(draft.recipeOrigin)}),
   })
 }
 
