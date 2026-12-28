@@ -6,7 +6,7 @@ import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
 import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
-import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
+import type { Ingredient, Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
 import { applyScannerTrackControls, cameraChoiceLabels, getScannerTrackControls, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
@@ -44,12 +44,14 @@ interface ScannerDialogProps {
   onClose: () => void
   smart?: {
     initialProduct?: Product
+    initialIngredient?:Ingredient
     initialGtin?: string
     initialOffDraft?: OffDraft
     initialFiscal?: FiscalIdentity
     autoStart?: boolean
     onBuy(product: Product): void
     onEat(product: Product): void
+    onIngredient(ingredient:Ingredient,action:'buy'|'eat'):void
     onUnknownAction?(intent:UnknownProductAction,gtin:string,offDraft?:OffDraft):void
     onReceipt(fiscal: FiscalIdentity): void
     onManualReceipt?(): void
@@ -151,6 +153,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [busy, setBusy] = useState(false)
   const [candidate, setCandidate] = useState<Candidate | null>(() => smart?.initialProduct||smart?.initialGtin
     ? { gtin:smart.initialProduct?.gtin14 ?? smart.initialGtin ?? '', product:smart.initialProduct } : null)
+  const [foodIngredient,setFoodIngredient]=useState(smart?.initialIngredient)
   const [receipt, setReceipt] = useState<FiscalIdentity|undefined>(smart?.initialFiscal)
   const assembler=useRef(new ShareAssembler(validateShareEnvelope)),shareJob=useRef<number|null>(null),hasPartial=useRef(false)
   const [shareProgress,setShareProgress]=useState<{received:number;total:number}>(),[shareEnvelope,setShareEnvelope]=useState<ShareEnvelopeV1>()
@@ -263,6 +266,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setError('')
     setManualInvalid(false)
     setCandidate(null)
+    setFoodIngredient(undefined)
     setReceipt(undefined)
     setResults([])
     return generation.current
@@ -386,7 +390,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function selectFoodProduct(product:Product){
-    cancelOperation();setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
+    setFoodIngredient(undefined);cancelOperation();setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
+  }
+
+  function actOnFoodIngredient(ingredient:Ingredient,action:'buy'|'eat'){
+    if(!smart)return
+    cancelOperation();smart.onIngredient(ingredient,action)
   }
 
   function submitManual(value: string) {
@@ -686,8 +695,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       </label>}
       {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод, QR кассового чека или MoreFood.</p>}
     </>}</Card>
-    {smart&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&
-      <FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} photoDisabled={busy||camera==='requesting'} onPhoto={file=>void decodeFoodPhoto(file)} onProduct={selectFoodProduct} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>Съесть</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&
+      <FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} photoDisabled={busy||camera==='requesting'} onPhoto={file=>void decodeFoodPhoto(file)} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
       {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}

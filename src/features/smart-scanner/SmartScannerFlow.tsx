@@ -10,13 +10,15 @@ import {Button} from '../../ui/components'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { StockReceiptDialog } from '../planning/StockReceiptDialog'
 import { ScannerDialog,type UnknownProductAction } from '../scanner/ScannerDialog'
+import { IngredientScanActionDialog } from './IngredientScanActionDialog'
 import { EatScannedProduct } from './EatScannedProduct'
 import { ReceiptImportDialog } from './ReceiptImportDialog'
 
 type Stage =
-  | { kind:'scan'; product?: Product; gtin?:string; offDraft?:OffDraft; fiscal?:FiscalIdentity; autoStart?:boolean }
+  | { kind:'scan'; product?: Product; ingredient?:Ingredient; gtin?:string; offDraft?:OffDraft; fiscal?:FiscalIdentity; autoStart?:boolean }
   | { kind:'edit'; product?: Product; gtin?: string; offDraft?: OffDraft; label?: boolean; intent?:UnknownProductAction }
   | { kind:'buy' | 'eat'; product: Product; ingredient?:Ingredient }
+  | { kind:'ingredient';ingredient:Ingredient;action:'buy'|'eat' }
   | { kind:'receipt'; fiscal?: FiscalIdentity }
 
 export function SmartScannerFlow({ onClose, trigger }: {
@@ -40,9 +42,10 @@ export function SmartScannerFlow({ onClose, trigger }: {
     onCreateLabel={(gtin, offDraft) => setStage({ kind:'edit', gtin, offDraft, label:true })}
     onSupplementLabel={product => setStage({ kind:'edit', product, label:true })}
     smart={{
-      initialProduct:stage.product,initialGtin:stage.gtin,initialOffDraft:stage.offDraft,initialFiscal:stage.fiscal,autoStart:stage.autoStart,
+      initialProduct:stage.product,initialIngredient:stage.ingredient,initialGtin:stage.gtin,initialOffDraft:stage.offDraft,initialFiscal:stage.fiscal,autoStart:stage.autoStart,
       onBuy:product => setStage({ kind:'buy', product }),
       onEat:product => setStage({ kind:'eat', product }),
+      onIngredient:(ingredient,action)=>setStage({kind:'ingredient',ingredient,action}),
       onUnknownAction:(intent,gtin,offDraft)=>setStage({kind:'edit',gtin,offDraft,intent}),
       onReceipt:fiscal => setStage({ kind:'receipt', fiscal }),
       onManualReceipt:() => setStage({ kind:'receipt' }),
@@ -61,6 +64,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       else recognizeAgain(product)
     }} />
 
+  if(stage.kind==='ingredient')return <IngredientScanActionDialog ingredient={stage.ingredient} kind={stage.action} onDone={()=>setStage({kind:'scan',ingredient:stage.ingredient,autoStart:false})}/>
   if (stage.kind === 'receipt') return <ReceiptImportDialog fiscal={stage.fiscal} onClose={() => setStage({kind:'scan',fiscal:stage.fiscal,autoStart:false})} />
   if (stage.kind === 'buy') return <StockReceiptDialog fixedProduct allowPackageAmount initialProductId={stage.product.id} initialSavedProduct={stage.product} initialSavedIngredient={stage.ingredient}
     onCancel={() => recognizeAgain(stage.product)} onSaved={() => recognizeAgain(stage.product)} />

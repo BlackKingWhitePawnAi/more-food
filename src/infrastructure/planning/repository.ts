@@ -540,17 +540,47 @@ export class PlanningRepository {
       const forecast=await this.forecast(input.purchasedOn,input.expectedIngredientExpiry)
       const row=forecast.ingredientNetDemand.find(row=>row.ingredientId===input.ingredientId&&row.date===input.date&&row.unit===input.unit)
       if(!row||row.additionalShort!==input.quantity)throw new Error('Потребность изменилась. Проверьте новое количество.')
-      const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
-      const existing=await this.productsTable.get(productId)
-      if(existing){
+      await this.ensureGenericIngredientProduct(ingredient)
+      return this.purchase(receipt)
+    })
+  }
+  /** A confirmed loose ingredient receipt creates the canonical no-brand
+   * reference and stock journal in the same transaction. */
+  async purchaseIngredient(input:{key:string;ingredientId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
+    const productId='generic-ingredient:'+input.ingredientId
+    const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn,expiresOn:input.expiresOn}
+    return this.db.transaction('rw',[this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable],async()=>{
+      if(await this.operationsTable.where('idempotencyKey').equals(input.key).first())return this.purchase(receipt)
+      const ingredient=await this.ingredientsTable.get(input.ingredientId)
+      if(!ingredient||ingredient.baseUnit!==input.unit)throw new Error('Ингредиент или единица изменились.')
+      await this.ensureGenericIngredientProduct(ingredient)
+      return this.purchase(receipt)
+    })
+  }
+  /** An explicit outside-stock ingredient consumption preserves the existing
+   * immutable product snapshot and never writes a stock operation. */
+  async recordIngredientEating(input:{id:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{
+    const productId='generic-ingredient:'+input.ingredientId
+    const eating={id:input.id,productId,date:input.date,quantity:input.quantity,unit:input.unit}
+    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+      if(await this.mealsTable.get(input.id))return this.recordProductEating(eating)
+      const ingredient=await this.ingredientsTable.get(input.ingredientId)
+      if(!ingredient||ingredient.baseUnit!==input.unit)throw new Error('Ингредиент или единица изменились.')
+      await this.ensureGenericIngredientProduct(ingredient)
+      return this.recordProductEating(eating)
+    })
+  }
+  private async ensureGenericIngredientProduct(ingredient:Ingredient):Promise<void>{
+    const productId='generic-ingredient:'+ingredient.id
+    const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
+    const existing=await this.productsTable.get(productId)
+    if(existing){
         // A reserved ID cannot accidentally become another real SKU. If the
         // user subsequently edited its card, use ordinary explicit purchase.
         const allowed=new Set(Object.keys(canonical))
         if(Object.keys(existing).some(key=>!allowed.has(key))||existing.ingredientId!==canonical.ingredientId||existing.packageUnit!==canonical.packageUnit||existing.purchaseMode!==canonical.purchaseMode||existing.source!==canonical.source||existing.name!==canonical.name)
-          throw new Error('Карточка «Без марки» уже изменена. Внесите покупку вручную.')
-      }else await this.productsTable.add(canonical)
-      return this.purchase(receipt)
-    })
+          throw new Error('Карточка «Без марки» уже изменена. Выберите конкретный товар.')
+    }else await this.productsTable.add(canonical)
   }
   private async receiveStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string},existing:boolean):Promise<string>{
     dateCheck(input.purchasedOn);if(input.purchasedOn>this.today())throw new Error(existing?'Запас нельзя внести будущей датой.':'Фактическая покупка не может быть в будущем.');if(input.expiresOn){dateCheck(input.expiresOn);if(input.expiresOn<input.purchasedOn)throw new Error(existing?'Срок годности раньше даты добавления запаса.':'Срок годности раньше даты покупки.')}
