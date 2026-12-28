@@ -9,7 +9,7 @@ async function snapshot(page:Page){return page.evaluate(()=>new Promise<Record<s
 const cue=(page:Page)=>page.getByRole('complementary',{name:'Добро пожаловать в More Food'})
 async function settings(page:Page){await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click();return page.getByRole('dialog',{name:'Настройки'})}
 
-test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writes or opening optional screens',async({page,context,isMobile})=>{
+test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writes or opening optional screens',async({page,context,isMobile},info)=>{
  test.setTimeout(60000)
  if(isMobile)await page.setViewportSize({width:320,height:760})
  const requests:string[]=[]
@@ -17,6 +17,7 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
  await page.goto('./')
  await expect(cue(page)).toBeVisible()
  expect(await page.locator('dialog[open]').count()).toBe(0)
+ await page.screenshot({path:info.outputPath('welcome.png')})
  const before=await snapshot(page),networkBefore=requests.length
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await cue(page).getByRole('button',{name:'Начать обзор'}).click()
@@ -28,6 +29,7 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
   await expect(dialog.getByText('Шаг '+(i+1)+' из 8')).toBeVisible()
   expect(await dialog.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1})).toBe(true)
   if(i===0){
+   await page.screenshot({path:info.outputPath('tour-first.png')})
    if(!isMobile){const ring=dialog.getByTestId('tour-spotlight');await expect(ring).toBeVisible();expect(await ring.evaluate(el=>{const a=document.querySelector('[data-testid="tour-calendar-title"]')!.getBoundingClientRect(),b=el.getBoundingClientRect();return Math.abs(b.left-(a.left-3))<1&&Math.abs(b.top-(a.top-3))<1})).toBe(true)}
    await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
    await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
