@@ -1,4 +1,5 @@
-import {materializeCookingOccurrence,normalizeSeriesWeekdays,planDisableCookingSeries,projectCookingOccurrences,validateCookingSeries,type DisableSeriesPlan} from '../../domain/recurrence'
+import {dateSeries} from '../../domain/analytics'
+import {materializeCookingOccurrence,MAX_SERIES_PROJECTION_DAYS,normalizeSeriesWeekdays,planDisableCookingSeries,projectCookingOccurrences,validateCookingSeries,type DisableSeriesPlan} from '../../domain/recurrence'
 import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
@@ -110,6 +111,24 @@ export class PlanningRepository {
       const existing=await this.meals(),series=await this.cookingSeries()
       return [...existing,...projectCookingOccurrences(series,existing,start,end,this.today())]
         .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
+    })
+  }
+  /** Analytics may explicitly request up to 366 dates; include its equal
+   * prior comparison and trailing-seven context, but in bounded 62-day
+   * chunks only from today, never backfill historical missing occurrences. */
+  async analyticsMeals(start:string,end:string):Promise<MealPlanRecord[]>{
+    const count=dateSeries(start,end).length,today=this.today()
+    const earliest=addDays(start,-Math.max(count,6))
+    return this.db.transaction('r',[this.mealsTable,this.cookingSeriesTable],async()=>{
+      const existing=await this.meals(),series=await this.cookingSeries(),projected:MealPlanRecord[]=[]
+      for(let cursor=today>earliest?today:earliest;cursor<=end;){
+        const remaining=(Date.parse(end)-Date.parse(cursor))/86400000
+        const chunkEnd=addDays(cursor,Math.min(MAX_SERIES_PROJECTION_DAYS-1,remaining))
+        projected.push(...projectCookingOccurrences(series,existing,cursor,chunkEnd,today))
+        if(chunkEnd===end)break
+        cursor=addDays(chunkEnd,1)
+      }
+      return [...existing,...projected].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
     })
   }
   private async readOrMaterializeMeal(id:string):Promise<MealPlanRecord|undefined>{

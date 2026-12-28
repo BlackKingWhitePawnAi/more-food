@@ -395,3 +395,29 @@ describe('indefinite cooking series persistence and atomic occurrence actions',(
    await expect(cat.deleteIngredient('i')).rejects.toThrow(/серии/)
  })
 })
+
+describe('analytics future series projection',()=>{
+ it('projects explicit selected period and its prior/rolling context in bounded chunks, without history backfill or writes',async()=>{
+  const {addDays,weekday}=await import('../../domain/forecast')
+  const {buildNutritionAnalytics,dateSeries}=await import('../../domain/analytics')
+  repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+  const recipe=(await new RecipeRepository(db).get('r'))!
+  await repo.createCookingSeries({id:'analytics-weekly',recipe,start:MON,days:[1,4],cookServings:2,eatServings:2})
+  const start='2027-01-04',end=addDays(start,365)
+  const projected=await repo.analyticsMeals(start,end)
+  const a=buildNutritionAnalytics(projected,start,end)
+  expect(a.summary.dayCount).toBe(366)
+  expect(a.summary.planned.events).toBe(dateSeries(start,end).filter(d=>[1,4].includes(weekday(d))).length)
+  expect(a.summary.actual.events).toBe(0)
+  expect(a.previous.planned.events).toBe(2) // only Monday/Thursday from today onward
+  expect(a.days[0]?.rolling7.planned.kcal.recordedDays).toBe(2) // Thursday + Monday
+  expect(await repo.meals()).toEqual([]);expect(await repo.operations()).toEqual([])
+  await expect(repo.analyticsMeals(start,addDays(start,366))).rejects.toThrow(/366/)
+  await repo.skipMeal('analytics-weekly:'+MON)
+  repo=new PlanningRepository(db,()=>FRI+'T12:00:00.000Z',()=>FRI)
+  const past=await repo.analyticsMeals(MON,THU)
+  expect(past).toMatchObject([{id:'analytics-weekly:'+MON,status:'skipped'}])
+  expect(buildNutritionAnalytics(past,MON,THU).summary.completion).toEqual({intended:1,confirmed:0,skipped:1,pending:0})
+  expect(await repo.meals()).toHaveLength(1);expect(await repo.operations()).toEqual([])
+ })
+})
