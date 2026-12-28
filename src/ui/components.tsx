@@ -44,3 +44,5 @@ export function Field({ label, hint, error, children, className='' }: {label:Rea
     {hint&&<small id={hintId}>{hint}</small>}{error&&<small id={errorId} className={styles.fieldError}>{error}</small>}
   </div>
 }
+
+export { ExpansionItem } from "./ExpansionItem"

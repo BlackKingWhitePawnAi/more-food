@@ -5,7 +5,7 @@ import type { ShareEnvelopeV1 } from '../../domain/sharing/schema'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionTotals } from '../../domain/nutrition'
 import type { ShareMatchChoices } from '../../infrastructure/sharing/matching'
 import { type ShareRepository } from '../../infrastructure/sharing/repository'
-import { Button, Card } from '../../ui/components'
+import { Button, Card, ExpansionItem } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 import { displayDate, quantityText, fmt, useCurrentLocalDate } from '../planning/common'
 import { sharing } from './ShareDialog'
@@ -20,7 +20,7 @@ export function SharePayloadPreview({envelope}:{envelope:ShareEnvelopeV1}){
   if(envelope.kind==='recipe'){
     const recipe=envelope.payload.recipe,nutrition=calculateNutrition({servings:recipe.servings,items:recipe.items.map((item,i)=>({id:String(i),normalizedQty:item.normalizedQty,conversionFactors:item.conversionFactors,nutritionSources:item.nutritionSources})),cookedYield:recipe.cookedYield})
     return <div className={styles.body}><h3>{recipe.title}</h3><p>{fmt(recipe.servings)} порц. · копия рецепта</p>{recipe.recipeOrigin&&<p>Адаптированная копия: {recipe.recipeOrigin.attribution} · {recipe.recipeOrigin.license}. Исходная оценка и фактические КБЖУ не взаимозаменяемы.</p>}<ul>{recipe.items.map((row,i)=><li key={i}>{ingredients.get(row.ingredientRef)?.name}{row.productRef?' · '+products.get(row.productRef)?.name:''} · {quantityText(row.normalizedQty.milli,row.normalizedQty.unit)}</li>)}</ul>
-      {recipe.instructions&&<details><summary>Приготовление</summary><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></details>}
+      {recipe.instructions&&<ExpansionItem heading={<>Приготовление</>}><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></ExpansionItem>}
       {nutrition.ok&&<><strong>КБЖУ на порцию</strong><FrozenNutrition totals={nutrition.value.perServing}/></>}
     </div>
   }

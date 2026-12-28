@@ -14,7 +14,7 @@ import { initialTransform, prepareLabelFrame } from '../../infrastructure/ocr/im
 import { receiptRepository } from '../../infrastructure/planning/receiptRepository'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { SearchSelect } from '../../ui/SearchSelect'
-import { Button } from '../../ui/components'
+import { Button, ExpansionItem } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
@@ -225,14 +225,14 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         </div>
         {ocr&&<p role="status">{ocrStatus}</p>}
         {staleText&&<p>Исходный текст изменён. Извлеките позиции заново или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний текст</Button>.</p>}
-        <details><summary>Импорт электронного JSON-чека</summary><p>JSON остаётся на устройстве. Не отправляйте фискальные реквизиты внешним сервисам без отдельного согласия.</p>
+        <ExpansionItem heading={<>Импорт электронного JSON-чека</>}><p>JSON остаётся на устройстве. Не отправляйте фискальные реквизиты внешним сервисам без отдельного согласия.</p>
           <FloatingLabel caption={<> JSON чека </>}><textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>{fileGeneration.current++;setJson(event.target.value)}} /></FloatingLabel>
           {staleJson&&<p>JSON изменён. Проверьте его заново или <Button variant="text" onClick={()=>setJson(parsedJson)}>Вернуть прежний JSON</Button>.</p>}
           <Button variant="tonal" disabled={ocr||action.busy||!json.trim()} onClick={()=>void parseJson(json)}>Проверить JSON чека</Button>
           <Button variant="secondary" disabled={ocr||action.busy} onClick={()=>jsonInput.current?.click()}>Выбрать JSON-файл чека</Button>
           <input ref={jsonInput} type="file" hidden accept="application/json,.json" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void readJson(file)}}/>
-          <details><summary>Формат JSON v1</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE}</pre></details>
-        </details>
+          <ExpansionItem heading={<>Формат JSON v1</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE}</pre></ExpansionItem>
+        </ExpansionItem>
         {fiscal&&!receiptProviderConfig.available&&<p className={styles.muted}>{receiptProviderConfig.reason}</p>}
         {receipt.items.length>0&&<div className={styles.grid}>
           <FloatingLabel caption={<> Магазин </>}><input disabled={ocr||action.busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></FloatingLabel>

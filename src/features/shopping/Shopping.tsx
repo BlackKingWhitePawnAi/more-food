@@ -14,7 +14,7 @@ import { planning, reversalReason } from '../../infrastructure/planning/reposito
 import { isExistingStockReceipt, operationLabel } from '../../infrastructure/planning/operationLabels'
 import { amountInput, displayDate, fmt, quantityText, useAction, useCurrentLocalDate, weekdays } from '../planning/common'
 import styles from '../planning/Planning.module.css'
-import { Badge, Button, Card, IconButton } from '../../ui/components'
+import { Badge, Button, Card, IconButton, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import type {NotificationRoute} from '../../domain/notifications'
 import {notifications} from '../../infrastructure/notifications/repository'
@@ -97,10 +97,10 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       {genericNeeds.length>0&&<section className={styles.panel} aria-label="Потребности без выбранного товара">
         <div className={styles.headerRow}><h3>Потребности по ингредиентам</h3><Badge tone="info" icon="info">Без товара</Badge></div>
         <p className={styles.muted}>Кнопка корзины сразу вносит указанное дополнительное количество как покупку без марки. Количество по рецептам само по себе не означает фактический дефицит. Сначала учтены конкретные товары и зарезервированные партии; свободные подходящие остатки идут на ингредиенты. Расчёт не выбирает товар и не списывает запасы.</p>
-        <details><summary>Уточнить срок годности для объединения покупок</summary><p className={styles.muted}>Если знаете срок будущей покупки, укажите его. Это только условие текущего прогноза; оно не меняет каталог, партии или рецепты.</p>
+        <ExpansionItem heading={<>Уточнить срок годности для объединения покупок</>}><p className={styles.muted}>Если знаете срок будущей покупки, укажите его. Это только условие текущего прогноза; оно не меняет каталог, партии или рецепты.</p>
           {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><FloatingLabel key={id} caption={<> Ожидаемый срок годности — {ingredientName(id)} </>}><input type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
           </FloatingLabel>)}
-        </details>
+        </ExpansionItem>
         {ingredientSuggestions.length>0?<section className={styles.groupList} aria-label="Сколько докупить по ингредиентам"><h4>Сколько докупить</h4>
           <ul className={styles.list}>{ingredientSuggestions.map(row=><li key={JSON.stringify([row.buyOn,row.ingredientId,row.unit,row.neededBy])}>
             <div className={styles.headerRow}><strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><Badge tone="info">{row.evidence==='conditional'?'Условно':row.dates.length>1?'Объединить':'Отдельно'}</Badge></div>
@@ -113,14 +113,14 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
             {row.catalogueProductIds?.length&&<small>Подходящий срок в каталоге: {row.catalogueProductIds.map(name).join(', ')}</small>}
           </li>)}</ul>
         </section>:<p className={styles.muted}>Дополнительных покупок по этим ингредиентам сейчас не требуется по прогнозу. Проверьте сроки и выполните запланированные покупки товаров.</p>}
-        <details open><summary>Потребности и покрытие по датам</summary><ul className={styles.list}>{genericNeeds.map(row=><li key={JSON.stringify([row.date,row.ingredientId,row.unit])}>
+        <ExpansionItem open heading={<>Потребности и покрытие по датам</>}><ul className={styles.list}>{genericNeeds.map(row=><li key={JSON.stringify([row.date,row.ingredientId,row.unit])}>
           <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
           <small>Из фактических запасов: {quantityText(row.coveredActual,row.unit)}{row.coverageUnknownExpiry>0?' · без срока '+quantityText(row.coverageUnknownExpiry,row.unit)+' (проверьте свежесть)':''}</small>
           <small>Не хватает сейчас: {quantityText(row.short,row.unit)}{row.coveredProjected>0?' · остаток уже предложенной покупки '+quantityText(row.coveredProjected,row.unit)+' (ещё не куплено)':''}</small>
           <div className={styles.quickIngredientRow}><Badge tone={row.additionalShort?'info':'success'}>{row.additionalShort?'Дополнительно докупить: '+quantityText(row.additionalShort,row.unit):'Покрыто по прогнозу'}</Badge>
             {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
           </div>
-        </li>)}</ul></details>
+        </li>)}</ul></ExpansionItem>
       </section>}
       {leftoverSuggestions.length>0&&<section className={styles.panel} aria-label="Варианты с готовыми порциями"><h3>Можно использовать готовые порции</h3><p className={styles.muted}>Это вариант для самостоятельного изменения рациона. Закупки ещё не пересчитаны под замену приготовления.</p><ul className={styles.list}>{leftoverSuggestions.map(row=><li key={row.mealId}><strong>{mealNames([row.mealId])} · {fmt(row.servings)} порц.</strong><small>{displayDate(row.date)} · готовая партия годна до {displayDate(row.expiresOn)}</small></li>)}</ul></section>}
       {!forecast?<p>Расчёт…</p>:forecast.value&&<>{forecast.value.purchases.length===0?<p className={styles.emptyState}>{genericNeeds.length>0?'Дополнительных покупок выбранных товаров нет; потребности без товара показаны выше.':'Закупок в периоде нет. Проверьте неполные расчёты и предупреждения ниже.'}</p>:<div className={styles.groupList}>{purchaseDates.map(date=><section key={date} className={styles.day}><div className={styles.headerRow}><h3>{displayDate(date)}</h3><Badge tone="neutral" icon="shopping">Позиций: {forecast.value!.purchases.filter(p=>p.date===date).length}</Badge></div><ul className={styles.list}>{forecast.value!.purchases.filter(p=>p.date===date).map(p=><li key={`${p.date}:${p.productId}`}><strong className={styles.itemTitle}>{name(p.productId)}</strong><small>{p.packCount!==undefined?`${p.packCount} уп. · `:''}{quantityText(p.purchaseQty,p.unit)} · нужно {quantityText(p.neededQty,p.unit)} к {displayDate(p.neededBy)}</small><Button variant="tonal" icon="add" aria-label="Заполнить форму покупки" onClick={event=>beginReceipt({kind:'purchase',productId:p.productId,quantity:p.purchaseQty},event.currentTarget)}>Внести покупку</Button></li>)}</ul></section>)}</div>}

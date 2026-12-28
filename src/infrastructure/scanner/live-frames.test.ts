@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
-import { scannerRegion } from './live-frames'
+import { expect, it, vi } from 'vitest'
+import { scanLiveFrames,scannerRegion } from './live-frames'
+import type { ScannerDetection } from './classification'
 
 function rect(x:number,y:number,width:number,height:number): DOMRectReadOnly {
   return { x,y,width,height,left:x,top:y,right:x+width,bottom:y+height,toJSON:()=>({}) }
@@ -103,4 +104,126 @@ it('uses increasing rVFC frame number and mediaTime; timeout, invalid or repeate
     await frame(12,2);expect(detection).toHaveBeenCalledExactlyOnceWith(enhanced)
     stop();expect(error).not.toHaveBeenCalled()
   }finally{vi.useRealTimers();vi.unstubAllGlobals()}
+})
+
+/** Each draw leaves a different pixel marker on the backing canvas. The
+ * decoder can simulate its real transferable-buffer path without altering
+ * that backing canvas, so the second read must yield the same marker. */
+function cleanFrameHarness(){
+  vi.useFakeTimers()
+  const callbacks:VideoFrameRequestCallback[]=[]
+  let marker=0
+  const draw=vi.fn(()=>{marker++})
+  const read=vi.fn((_x:number,_y:number,width:number,height:number)=>({
+    width,height,data:new Uint8ClampedArray([marker,0,0,255]),colorSpace:'srgb',
+  }) as ImageData)
+  const canvas={width:0,height:0,getContext:()=>({canvas,drawImage:draw,getImageData:read})}
+  const video={videoWidth:480,videoHeight:320,readyState:2,currentTime:0,
+    getBoundingClientRect:()=>rect(0,0,480,320),
+    requestVideoFrameCallback:(fn:VideoFrameRequestCallback)=>{callbacks.push(fn);return callbacks.length},cancelVideoFrameCallback:()=>{},
+  } as unknown as HTMLVideoElement
+  vi.stubGlobal('document',{createElement:()=>canvas})
+  vi.stubGlobal('window',{setTimeout,clearTimeout,cancelAnimationFrame:()=>{},requestAnimationFrame:()=>0})
+  async function frame(number:number,time=number){
+    callbacks.shift()!(0,{presentedFrames:number,mediaTime:time} as VideoFrameCallbackMetadata)
+    await Promise.resolve();await Promise.resolve();await vi.advanceTimersByTimeAsync(110)
+  }
+  async function timeout(){callbacks.shift();await vi.advanceTimersByTimeAsync(255)}
+  function restore(){vi.useRealTimers();vi.unstubAllGlobals()}
+  return {video,draw,read,frame,timeout,restore,callbacks}
+}
+const clearDetection:ScannerDetection={results:[],unsupported:false}
+
+it('offers only a clean full frame, re-reading the exact canvas pixels after decode transferred its buffer',async()=>{
+  const h=cleanFrameHarness(),decoded:number[]=[]
+  const decode=vi.fn(async(image:ImageData)=>{
+    decoded.push(image.data[0]!)
+    const bytes=image.data.buffer as ArrayBuffer
+    structuredClone(bytes,{transfer:[bytes]})
+    expect(bytes.byteLength).toBe(0)
+    return clearDetection
+  })
+  const samples:ImageData[]=[],onDetection=vi.fn(),onError=vi.fn(),wantsClearFrame=vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+  try{
+    const stop=scanLiveFrames({video:h.video,
+      guide:()=>({getBoundingClientRect:()=>rect(120,80,240,160)}) as HTMLElement,
+      decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection,onError,wantsClearFrame,onClearFrame:pixels=>samples.push(pixels)})
+    await h.frame(1);await h.frame(2)
+    expect(samples).toHaveLength(0);expect(wantsClearFrame).not.toHaveBeenCalled()
+    expect(h.read).toHaveBeenCalledTimes(2)
+    await h.frame(3)
+    expect(samples).toHaveLength(1)
+    expect(samples[0]).toMatchObject({width:480,height:320})
+    expect(samples[0]!.data[0]).toBe(decoded[2])
+    expect(samples[0]!.data.byteLength).toBe(4)
+    expect(h.draw).toHaveBeenCalledTimes(3) // No later video draw.
+    expect(h.read).toHaveBeenCalledTimes(4)
+    await h.frame(4);await h.frame(5);await h.frame(6)
+    expect(wantsClearFrame).toHaveBeenCalledTimes(2)
+    expect(samples).toHaveLength(1)
+    expect(h.read).toHaveBeenCalledTimes(7) // declined full frame made no copy
+    expect(onDetection).toHaveBeenCalledTimes(6)
+    stop();expect(onError).not.toHaveBeenCalled()
+  }finally{h.restore()}
+})
+
+it('gives any code evidence priority, and resumes only on a fresh full presentation without codes',async()=>{
+  const h=cleanFrameHarness(),enhanced:ScannerDetection={results:[{kind:'product',gtin:'04670167514250'}],unsupported:false,enhanced:true}
+  const ordinary:ScannerDetection={results:enhanced.results,unsupported:false}
+  const decode=vi.fn().mockResolvedValueOnce(clearDetection).mockResolvedValueOnce(clearDetection)
+    .mockResolvedValueOnce(enhanced).mockResolvedValueOnce(clearDetection).mockResolvedValueOnce(clearDetection)
+    .mockResolvedValueOnce({results:[],unsupported:true}).mockResolvedValueOnce(clearDetection)
+    .mockResolvedValueOnce(clearDetection).mockResolvedValueOnce(ordinary)
+  const onDetection=vi.fn(),onError=vi.fn(),onClearFrame=vi.fn(),onCodeEvidence=vi.fn()
+  try{
+    const stop=scanLiveFrames({video:h.video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection,onError,onClearFrame,onCodeEvidence})
+    await h.frame(1);expect(onClearFrame).toHaveBeenCalledTimes(1)
+    await h.frame(1);expect(onClearFrame).toHaveBeenCalledTimes(1) // repeated presentation
+    await h.frame(2);expect(onCodeEvidence).toHaveBeenCalledTimes(1)
+    expect(onDetection).not.toHaveBeenCalledWith(enhanced) // still unconfirmed
+    await h.frame(2);expect(onClearFrame).toHaveBeenCalledTimes(1) // stale clean cannot clear evidence
+    await h.timeout();expect(onClearFrame).toHaveBeenCalledTimes(1) // no rVFC metadata
+    await h.frame(3);expect(onCodeEvidence).toHaveBeenCalledTimes(2)
+    expect(onClearFrame).toHaveBeenCalledTimes(1) // unsupported
+    await h.frame(4,NaN);expect(onClearFrame).toHaveBeenCalledTimes(1) // invalid metadata
+    await h.frame(4);expect(onClearFrame).toHaveBeenCalledTimes(2)
+    await h.frame(5);expect(onCodeEvidence).toHaveBeenCalledTimes(3)
+    expect(onDetection).toHaveBeenLastCalledWith(ordinary)
+    expect(onClearFrame).toHaveBeenCalledTimes(2)
+    stop();expect(onError).not.toHaveBeenCalled()
+  }finally{h.restore()}
+})
+
+it('does not copy or deliver a food sample after cancellation during decode or the code callback',async()=>{
+  const h=cleanFrameHarness(),onClearFrame=vi.fn(),onError=vi.fn(),wantsClearFrame=vi.fn().mockReturnValue(true)
+  let resolve!:(value:ScannerDetection)=>void,current=true
+  const decode=vi.fn(()=>new Promise<ScannerDetection>(done=>{resolve=done}))
+  try{
+    const stop=scanLiveFrames({video:h.video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>current,onDetection:()=>{},onError,onClearFrame,wantsClearFrame})
+    h.callbacks.shift()!(0,{presentedFrames:1,mediaTime:1} as VideoFrameCallbackMetadata)
+    current=false;resolve(clearDetection)
+    await Promise.resolve();await Promise.resolve();await vi.advanceTimersByTimeAsync(110)
+    expect(h.read).toHaveBeenCalledTimes(1)
+    expect(wantsClearFrame).not.toHaveBeenCalled();expect(onClearFrame).not.toHaveBeenCalled();expect(onError).not.toHaveBeenCalled()
+    stop()
+    current=true;decode.mockResolvedValue(clearDetection)
+    const stopSecond=scanLiveFrames({video:h.video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>current,onDetection:()=>{current=false},onError,onClearFrame,wantsClearFrame})
+    await h.frame(2)
+    expect(h.read).toHaveBeenCalledTimes(2)
+    expect(wantsClearFrame).not.toHaveBeenCalled();expect(onClearFrame).not.toHaveBeenCalled()
+    stopSecond()
+  }finally{h.restore()}
+})
+
+it('optional visual callback failures cannot stop or block the barcode loop',async()=>{
+  const h=cleanFrameHarness(),decode=vi.fn().mockResolvedValue(clearDetection),onDetection=vi.fn(),onError=vi.fn()
+  const wantsClearFrame=vi.fn().mockImplementationOnce(()=>{throw Error('consumer unavailable')}).mockReturnValue(true)
+  const onClearFrame=vi.fn().mockImplementationOnce(()=>{throw Error('consumer unavailable')}).mockRejectedValueOnce(Error('async failure')).mockImplementationOnce(()=>new Promise(()=>{})).mockReturnValue(undefined)
+  try{
+    const stop=scanLiveFrames({video:h.video,guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection,onError,wantsClearFrame,onClearFrame})
+    for(let i=1;i<=5;i++)await h.frame(i)
+    expect(decode).toHaveBeenCalledTimes(5);expect(onDetection).toHaveBeenCalledTimes(5)
+    expect(onClearFrame).toHaveBeenCalledTimes(4);expect(onError).not.toHaveBeenCalled()
+    stop()
+  }finally{h.restore()}
 })

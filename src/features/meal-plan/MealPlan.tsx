@@ -22,7 +22,7 @@ import { catalogue } from '../../infrastructure/catalogue/repository'
 import type { MealPlanRecord } from '../../infrastructure/planning/types'
 import { displayDate, fmt, quantityText, useAction, useCurrentLocalDate, weekdays } from '../planning/common'
 import styles from '../planning/Planning.module.css'
-import { Badge, Button, Card } from '../../ui/components'
+import { Badge, Button, Card, ExpansionItem } from '../../ui/components'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { recipeCategoryLabels, type RecipeCategory } from '../../domain/recipes'
 import { UnallocatedIngredients, CookingStockReceipts } from './CookingStock'
@@ -173,12 +173,12 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     <div className={styles.composerActions}><Button icon="add" variant={composer==='cook'?'tonal':'primary'} data-testid="tour-plan-cook" aria-label="Запланировать приготовление" aria-expanded={composer==='cook'} onClick={event=>openComposer('cook',event.currentTarget)}>Готовить</Button><Button icon="recipes" variant="secondary" data-testid="tour-plan-eat" aria-label="Запланировать съесть" aria-expanded={composer==='eat'} onClick={event=>openComposer('eat',event.currentTarget)}>Съесть</Button></div>
 
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
-    {series.length>0&&<Card className={styles.card} aria-label="Серии приготовлений"><details><summary>Еженедельные повторения · активных: {series.filter(rule=>!rule.disabledFrom).length}</summary>
+    {series.length>0&&<Card className={styles.card} aria-label="Серии приготовлений"><ExpansionItem heading={<>Еженедельные повторения · активных: {series.filter(rule=>!rule.disabledFrom).length}</>}>
       <ul className={styles.list}>{series.map(rule=><li key={rule.id}><div className={styles.headerRow}><strong>{rule.snapshot.title}</strong><Badge tone={rule.disabledFrom?'neutral':'info'}>{rule.disabledFrom?'Остановлено':'Без последней даты'}</Badge></div>
         <small>С {displayDate(rule.start)} · {weekdays.filter(day=>rule.weekdays.includes(day.id)).map(day=>day.label).join(', ')} · готовить {fmt(rule.cookServings)} порц., съесть {fmt(rule.eatServings)} порц.</small>
         {rule.disabledFrom?<small>Остановлено с {displayDate(rule.disabledFrom)}. История сохраняется.</small>:<Button variant="text" icon="close" disabled={a.busy||stopBusy} onClick={()=>void stopSeries(rule.id)}>Остановить повторение</Button>}
       </li>)}</ul>
-    </details></Card>}
+    </ExpansionItem></Card>}
     {composer==='cook'&&<PlannedCookingDialog initialDate={selected} returnFocusRef={composerTrigger} onCancel={()=>setComposer(null)} onSaved={(rows,firstSeriesDate)=>{setComposer(null);const day=firstSeriesDate??rows[0]?.date;if(day)setSelected(day)}}/>}
     {composer==='eat'&&<PlannedEatingDialog initialDate={selected} source={eatSource} onSource={setEatSource} returnFocusRef={composerTrigger} onCancel={()=>setComposer(null)} onSaved={day=>{setComposer(null);setSelected(day)}}/>}
 
@@ -205,13 +205,12 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     }}>{m.cookServings?'Приготовлено':'Съедено'}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
 {m.restaurant&&m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить фактическое употребление?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidRestaurantConsumption(m.id),'Употребление отменено.')}}>Отменить факт</Button></div>}
 </li>)}</ul></>}
-      {skippedEntries.length>0&&<details key={selected} className={styles.skippedDetails}>
-        <summary><span>Пропущенные ({skippedEntries.length})</span><span className={styles.skippedShow}>Показать пропущенные</span><span className={styles.skippedHide}>Скрыть пропущенные</span></summary>
+      {skippedEntries.length>0&&<ExpansionItem key={selected} className={styles.skippedDetails} heading={<><span>Пропущенные ({skippedEntries.length})</span><span className={styles.skippedShow}>Показать пропущенные</span><span className={styles.skippedHide}>Скрыть пропущенные</span></>}>
         <ul className={styles.skippedList} aria-label="Пропущенные события">{skippedEntries.map(m=><li key={m.id}>
           <strong>{m.snapshot.title}</strong><RecipeCategoryBadge category={m.snapshot.category}/>
           <small>{m.slot&&`${m.slot} · `}{m.cookServings?`Приготовить: ${fmt(m.cookServings)} · `:''}{eatingSummary(m)}</small>
         </li>)}</ul>
-      </details>}
+      </ExpansionItem>}
     </Card>
     {copyId&&<EntityDialogShell title="Копировать событие" returnFocusRef={editTrigger} onCancel={()=>setCopyId('')} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.screen} id="calendar-event-edit" aria-label="Копировать событие" noValidate onChange={e=>a.refresh(e.currentTarget,e.target,mealNames)} onSubmit={e=>{e.preventDefault();const form=e.currentTarget;if(!a.validate(form,mealNames))return;if(copySource?.status!=='planned')return;void a.run(async()=>{await planning.copyMeal({sourceId:copyId,id:crypto.randomUUID(),date:copyDate});setCopyId('');setSelected(copyDate)},'Копия добавлена в календарь.',message=>{if(/дата|порци|партия/i.test(message))return mealFieldError(form,message,'copyDate')})}}><EventSource source={copySource} selected={selected}/><p className={styles.muted}>{copySource?.restaurant?'Копия ресторанного употребления не влияет на запасы.':copySource?.directProduct?'Копия резервирует указанное количество той же партии товара.':'Состав блюда не меняется. Копия приготовления создаст отдельную готовку, а копия готовой порции использует дополнительные порции той же партии.'}</p><FloatingLabel caption={<> <RequiredText>Дата копии</RequiredText> </>}><input name="copyDate" required type="date" value={copyDate} onChange={e=>setCopyDate(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy||copySource?.status!=='planned'} type="submit">Создать копию</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>}
     {moveId&&<EntityDialogShell title="Перенести событие" returnFocusRef={editTrigger} onCancel={()=>setMoveId('')} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.screen} id="calendar-event-edit" aria-label="Перенести событие" noValidate onChange={e=>a.refresh(e.currentTarget,e.target,mealNames)} onSubmit={e=>{e.preventDefault();const form=e.currentTarget;if(!a.validate(form,mealNames))return;if(moveSource?.status!=='planned')return;void a.run(async()=>{await planning.moveMeal(moveId,moveDate);setMoveId('');setSelected(moveDate)},'Дата перенесена.',message=>{if(/дата|партия|приготовлен/i.test(message))return mealFieldError(form,message,'moveDate')})}}><EventSource source={moveSource} selected={selected}/><FloatingLabel caption={<> <RequiredText>Новая дата</RequiredText> </>}><input name="moveDate" required type="date" value={moveDate} onChange={e=>setMoveDate(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy||moveSource?.status!=='planned'} type="submit">Сохранить перенос</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>}

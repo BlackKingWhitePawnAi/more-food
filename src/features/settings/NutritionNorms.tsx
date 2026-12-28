@@ -7,7 +7,7 @@ import {
 } from '../../domain/nutrition/targets'
 import {planning} from '../../infrastructure/planning/repository'
 import {trackAppOperation} from '../../app/updateGuard'
-import {Badge,Button,Card,Field} from '../../ui/components'
+import {Badge,Button,Card,Field, ExpansionItem } from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import styles from './NutritionNorms.module.css'
@@ -86,8 +86,7 @@ function completeProfile(partial:Partial<NutritionProfile>):NutritionProfile|und
 
 function MethodDetails({draft}:{draft:FormDraft}){
   const sexConstant=draft.sex?SEX_CONSTANTS[draft.sex]:undefined
-  return <details className={styles.method}>
-    <summary>Как рассчитано</summary>
+  return <ExpansionItem className={styles.method} heading={<>Как рассчитано</>}>
     <div className={styles.methodContent}>
       <p>Формула Миффлина — Сан Жеора (1990): REE = 10 × вес (кг) + 6,25 × рост (см) − 5 × возраст (лет) + константа пола ({SEX_CONSTANTS.male} для мужского, {SEX_CONSTANTS.female} для женского{sexConstant!==undefined?'; выбрано '+sexConstant:''}). Это оценка расхода энергии в покое, а не измерение.</p>
       <p>TDEE = REE × активность{draft.activity?' ('+factor.format(ACTIVITY_FACTORS[draft.activity])+')':''}. Калорийность = TDEE × коэффициент цели ({factor.format(GOAL_FACTORS[draft.goal])}). Эти множители — приближённые допущения калькулятора, не часть исследования Миффлина.</p>
@@ -100,7 +99,7 @@ function MethodDetails({draft}:{draft:FormDraft}){
         <li><a href="https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner" target="_blank" rel="noopener noreferrer">NIH/NIDDK Body Weight Planner — ограничения применимости (другая модель)</a></li>
       </ul>
     </div>
-  </details>
+  </ExpansionItem>
 }
 function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous?:NutritionProfile}){
   const [draft,setDraft]=useState(()=>initialDraft(previous))

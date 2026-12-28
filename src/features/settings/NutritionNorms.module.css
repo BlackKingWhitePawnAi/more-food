@@ -20,9 +20,6 @@
 .warning{padding:var(--space-3);background:var(--surface-container);border:1px solid var(--outline-variant);border-radius:var(--radius-card);line-height:1.45;overflow-wrap:anywhere}
 .error{color:var(--error);font-size:.875rem;overflow-wrap:anywhere}
 .method{border:1px solid var(--outline-variant);border-radius:var(--radius-card);padding:var(--space-2) var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
-.method summary{display:flex;align-items:center;min-height:48px;color:var(--primary);font-weight:650;cursor:pointer;overflow-wrap:anywhere}
-.method summary::after{content:'›';margin-inline-start:auto}
-.method[open] summary::after{transform:rotate(90deg)}
 .methodContent{font-size:.875rem;color:var(--on-surface-variant);padding-block:var(--space-2)}
 .methodContent ul{margin:0;padding-inline-start:1.25rem;display:grid;gap:8px;min-inline-size:0}
 .methodContent a{overflow-wrap:anywhere}
