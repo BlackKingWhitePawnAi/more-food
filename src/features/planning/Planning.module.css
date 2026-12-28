@@ -7,8 +7,8 @@
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8.625rem,100%),1fr));gap:var(--space-2);min-width:0}
 .screen label{display:grid;gap:4px;min-width:0;font-size:.82rem;font-weight:600;color:var(--on-surface-variant)}
 .screen :is(input,select){font:inherit;font-size:max(16px,.875rem);max-width:100%;min-width:0}
-.screen :is(input:not([type=checkbox]),select){width:100%;padding:9px 10px;border:1px solid var(--outline);border-radius:12px;color:var(--on-surface);background:var(--surface);min-height:48px;box-sizing:border-box;font-weight:400}
-.screen fieldset{margin:0;min-width:0;border:1px solid var(--outline-variant);border-radius:12px;padding:8px 10px;display:grid;gap:8px}
+.screen :is(input:not([type=checkbox]),select){width:100%;padding:9px 10px;border:1px solid var(--outline);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface);min-height:48px;box-sizing:border-box;font-weight:400}
+.screen fieldset{margin:0;min-width:0;border:1px solid var(--outline-variant);border-radius:var(--radius-card);padding:8px 10px;display:grid;gap:8px}
 .screen legend{font-size:.82rem;color:var(--on-surface-variant);font-weight:600;padding:0 4px}
 .actions,.composerActions{display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:stretch;min-width:0}
 .actions>button{max-width:100%}
@@ -17,28 +17,28 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .check{display:flex!important;flex-direction:row;align-items:center;gap:5px;min-height:48px;cursor:pointer}
 .check input{accent-color:var(--primary);width:18px;height:18px;flex:none;margin:0}
 .weekdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(max(var(--target),2rem),100%),1fr));gap:var(--space-2)}
-.weekdays .check{position:relative;justify-content:center;gap:var(--space-1);min-width:var(--target);min-height:var(--target);border-radius:14px;border:0;box-shadow:inset 0 0 0 1px var(--outline-variant);font-size:.8rem}
+.weekdays .check{position:relative;justify-content:center;gap:var(--space-1);min-width:var(--target);min-height:var(--target);border-radius:var(--radius-control);border:0;box-shadow:inset 0 0 0 1px var(--outline-variant);font-size:.8rem}
 .weekdays .check:has(input:checked){background:var(--primary-container);color:var(--on-primary-container);box-shadow:inset 0 0 0 1px var(--primary)}
 .weekdays .check input{position:absolute;width:100%;height:100%;inset:0;opacity:0;cursor:pointer}
 .weekdays .check:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
 .list{display:grid;gap:var(--space-2);list-style:none;padding:0;margin:0;min-width:0}
-.list li{display:grid;gap:var(--space-2);border:1px solid var(--outline-variant);border-radius:14px;background:var(--surface-container-low);padding:10px;overflow-wrap:anywhere;min-width:0}
+.list li{display:grid;gap:var(--space-2);border:1px solid var(--outline-variant);border-radius:var(--radius-card);background:var(--surface-container-low);padding:var(--space-2);overflow-wrap:anywhere;min-width:0}
 .list li:last-child{margin-bottom:0}
 .headerRow{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0}
 .headingGroup{display:flex;align-items:center;gap:8px;min-width:0}
 .headingGroup svg{flex:none;color:var(--primary)}
-.error{display:block;color:var(--on-error-container);background:var(--error-container);border-radius:12px;padding:10px 12px;overflow-wrap:anywhere;font-size:.875rem}
-.warning{display:grid;gap:6px;background:var(--secondary-container);border-radius:12px;color:var(--on-secondary-container);padding:10px;font-size:.875rem;min-width:0;overflow-wrap:anywhere}
+.error{display:block;color:var(--on-error-container);background:var(--error-container);border-radius:var(--radius-card);padding:10px 12px;overflow-wrap:anywhere;font-size:.875rem}
+.warning{display:grid;gap:6px;background:var(--secondary-container);border-radius:var(--radius-card);color:var(--on-secondary-container);padding:10px;font-size:.875rem;min-width:0;overflow-wrap:anywhere}
 .muted{color:var(--on-surface-variant);font-size:.84rem;line-height:1.45}
 .summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
-.metric{min-width:0;padding:9px 10px;border-radius:14px;color:var(--on-primary-container);background:var(--primary-container);display:grid;gap:5px;overflow-wrap:anywhere}
+.metric{min-width:0;padding:9px 10px;border-radius:var(--radius-control);color:var(--on-primary-container);background:var(--primary-container);display:grid;gap:5px;overflow-wrap:anywhere}
 .metric:nth-child(even){background:var(--secondary-container);color:var(--on-secondary-container)}
 .metric strong{font-size:1rem;line-height:1.35}
 .metricLabel{font-size:.78rem;font-weight:650}
 .day{display:grid;gap:8px;min-width:0}
 .day h3::first-letter{text-transform:uppercase}
 .dayGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;min-width:0}
-.emptyDay{background:var(--surface-container-low);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:10px 12px;border-radius:14px;border:1px solid var(--outline-variant);min-width:0}
+.emptyDay{background:var(--surface-container-low);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:10px 12px;border-radius:var(--radius-card);border:1px solid var(--outline-variant);min-width:0}
 .today{border-color:var(--primary);box-shadow:inset 3px 0 var(--primary)}
 .screen small,.screen strong{overflow-wrap:anywhere;min-width:0}
 .subtle{font-size:.84rem}
@@ -46,13 +46,13 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .toolbarActions{display:flex;gap:var(--space-2);justify-content:flex-start;align-items:center;grid-column:1/-1}
 .previous svg{transform:rotate(180deg)}
 .compactButton{font-size:.8rem!important;padding-inline:10px!important}
-.nutritionDetails{border:1px solid var(--outline-variant);border-radius:12px;padding:0 10px;background:var(--surface-container-low)}
+.nutritionDetails{border:1px solid var(--outline-variant);border-radius:var(--radius-card);padding:0 10px;background:var(--surface-container-low)}
 .nutritionDetails summary{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;cursor:pointer;min-height:48px;font-weight:650;font-size:.84rem;list-style:none}
 .nutritionDetails summary::before{content:"›";font-size:1.3em;color:var(--primary)}
 .nutritionDetails[open] summary::before{transform:rotate(90deg)}
 .nutritionSummary{display:grid;gap:8px;margin-bottom:8px;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr))}
 .itemTitle{font-weight:700;font-size:.95rem}
-.emptyState{padding:16px;border:1px dashed var(--outline);border-radius:14px;background:var(--surface-container-low);color:var(--on-surface-variant);line-height:1.45;font-size:.9rem}
+.emptyState{padding:16px;border:1px dashed var(--outline);border-radius:var(--radius-card);background:var(--surface-container-low);color:var(--on-surface-variant);line-height:1.45;font-size:.9rem}
 .groupList{display:grid;gap:10px;min-width:0}
 @media(min-width:900px){.dayGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.day:has(.list){grid-column:span 1}.toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.toolbarActions{grid-column:auto;justify-content:flex-end}}
 @media(max-width:359px){.card{padding:var(--space-3)!important}.toolbar{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}.toolbarActions{grid-column:1/-1}.metricLabel{font-size:.72rem}.metric small{font-size:.72rem}.weekdays .check{font-size:.75rem}.screen :is(input:not([type=checkbox]),select){padding-inline:6px}}
@@ -67,7 +67,7 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .calendarGrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;min-width:0;margin-inline:-4px;container-type:inline-size}
 .calendarWeekday{display:flex;justify-content:center;align-items:center;min-height:24px;color:var(--on-surface-variant);font-size:min(.77rem,8vw);font-size:min(.77rem,8cqi);font-weight:650;min-width:0;overflow-wrap:anywhere}
 .calendarBlank{min-height:52px}
-.calendarDate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;min-height:52px;padding:5px 1px 3px;container-type:inline-size;border:1px solid var(--outline-variant);border-radius:11px;background:var(--surface-container-low);color:var(--on-surface);font-size:.92rem;font-weight:700;line-height:1.2;touch-action:manipulation}
+.calendarDate{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-width:0;width:100%;min-height:52px;padding:5px 1px 3px;container-type:inline-size;border:1px solid var(--outline-variant);border-radius:var(--radius-small);background:var(--surface-container-low);color:var(--on-surface);font-size:.92rem;font-weight:700;line-height:1.2;touch-action:manipulation}
 .calendarDate:hover{background:var(--surface-container)}
 .calendarDate[aria-current="date"]{border:2px solid var(--primary)}
 .calendarDate[aria-current="date"] .dateNumber{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
@@ -95,7 +95,7 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
   .calendarTools>label:nth-child(2){flex:1 1 min(6rem,100%)}
   .todayButton{margin-inline:auto}
   .calendarGrid{margin-inline:-12px;gap:1px}
-  .calendarDate{min-height:52px;border-radius:9px}
+  .calendarDate{min-height:52px;border-radius:var(--radius-small)}
 }
 @media(max-width:359px){
   .calendarGrid{gap:1px}
@@ -124,7 +124,7 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .weekdays>:global(.mf-field-error){grid-column:1/-1}
 /* Skipped events remain in the calendar/history, but never crowd active cards.
    Native disclosure resets on date change and works with keyboard/touch. */
-.skippedDetails{min-width:0;background:var(--surface-container-low);border-radius:12px;padding:0 10px;overflow-wrap:anywhere}
+.skippedDetails{min-width:0;background:var(--surface-container-low);border-radius:var(--radius-card);padding:0 10px;overflow-wrap:anywhere}
 .skippedDetails summary{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:48px;cursor:pointer;list-style:none;font-weight:650}
 .skippedDetails summary::-webkit-details-marker{display:none}
 .skippedDetails summary::before{content:"›";color:var(--primary);font-size:1.3em}
@@ -133,9 +133,13 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .skippedHide,.skippedDetails[open] .skippedShow{display:none}
 .skippedDetails[open] .skippedHide{display:inline}
 .skippedList{list-style:none;margin:0;padding:0 0 10px;display:grid;gap:8px;min-width:0}
-.skippedList li{display:grid;gap:4px;min-width:0;padding:8px;border-radius:8px;background:var(--surface);overflow-wrap:anywhere}
+.skippedList li{display:grid;gap:4px;min-width:0;padding:8px;border-radius:var(--radius-control);background:var(--surface);overflow-wrap:anywhere}
 
 /* A shared modal owns the elevation; content cards or panels inside it are flat. */
 :where(dialog) .screen > :is(.card,.panel),:where(dialog) .screen .today {
   border:1px solid var(--card-outline);background:var(--card-flat-surface);box-shadow:none;
 }
+
+.quickIngredientRow{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-width:0}
+.quickIngredientRow>span{min-width:0;overflow-wrap:anywhere}
+.quickIngredientRow>button{flex:0 0 var(--target);margin-inline-start:auto}

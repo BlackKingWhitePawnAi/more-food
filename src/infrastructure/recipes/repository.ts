@@ -64,7 +64,7 @@ export class RecipeRepository {
           const productIds = [...new Set(draft.items.flatMap(item => item.productId ? [item.productId] : []))]
           const ingredients = (await this.db.ingredients.bulkGet(ingredientIds)).filter(item => item !== undefined)
           const products = (await this.db.products.bulkGet(productIds)).filter(item => item !== undefined)
-          const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.map(itemFromRecord), options)
+          const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.map(itemFromRecord), {...options,preserveCopySnapshot:false})
           if (!resolved.ok) throw new RecipeError(resolved.error.message)
           const { items, ...base } = resolved.value
           const timestamp = this.clock()
@@ -84,6 +84,37 @@ export class RecipeRepository {
       if (error instanceof Error && (error.name === 'ConstraintError' || error.name === 'BulkError')) {
         throw new RecipeError('Не удалось сохранить рецепт: конфликт идентификаторов строк.')
       }
+      throw error
+    }
+  }
+
+  /** Create an independent recipe from a reviewed copy. Source IDs and
+   * historical row snapshots are trusted only from this transaction. */
+  async copy(expected:StoredRecipe,draft:Omit<RecipeDraft,'id'>,options:RecipeSaveOptions={}):Promise<StoredRecipe>{
+    const sourceId=expected.id
+    try{
+      return await this.db.transaction('rw',[this.db.recipes,this.db.recipeItems,this.db.ingredients,this.db.products],async()=>{
+        const source=await this.db.recipes.get(sourceId)
+        if(!source||source.updatedAt!==expected.updatedAt)throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.')
+        if(draft.recipeOrigin!==undefined&&(!source.recipeOrigin||!isRecipeOrigin(draft.recipeOrigin)||!sameRecipeOrigin(source.recipeOrigin,draft.recipeOrigin)))
+          throw new RecipeError('Нельзя менять источник копии рецепта.')
+        const storedRows=await this.db.recipeItems.where('recipeId').equals(sourceId).sortBy('order')
+        const canonical=(v:unknown)=>JSON.stringify(v,(_key,x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x)
+        if(canonical(assembleRecipe(source,storedRows))!==canonical(expected))throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.')
+        const oldRows=storedRows.map(itemFromRecord)
+        const ingredients=(await this.db.ingredients.bulkGet([...new Set(draft.items.map(item=>item.ingredientId))])).filter(i=>i!==undefined)
+        const products=(await this.db.products.bulkGet([...new Set(draft.items.flatMap(item=>item.productId?[item.productId]:[]))])).filter(i=>i!==undefined)
+        const resolved=resolveCatalogueRecipe({...draft,id:sourceId,recipeOrigin:source.recipeOrigin},ingredients,products,oldRows,{...options,preserveCopySnapshot:true})
+        if(!resolved.ok)throw new RecipeError(resolved.error.message)
+        const {items,...base}=resolved.value,id=crypto.randomUUID(),timestamp=this.clock()
+        const copied=items.map(item=>({...structuredClone(item),id:crypto.randomUUID()}))
+        const record:RecipeRecord={...base,id,createdAt:timestamp,updatedAt:timestamp}
+        await this.db.recipes.add(record)
+        await this.db.recipeItems.bulkAdd(copied.map((item,order)=>({...item,recipeId:id,order})))
+        return {...record,items:copied}
+      })
+    }catch(error){
+      if(error instanceof Error&&(error.name==='ConstraintError'||error.name==='BulkError'))throw new RecipeError('Не удалось создать копию: конфликт идентификаторов.')
       throw error
     }
   }

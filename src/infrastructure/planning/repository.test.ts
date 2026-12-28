@@ -161,8 +161,25 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect(m!.snapshot.items).toEqual([{ingredientId:'solo',normalizedQty:q(200),normalizedUnit:'g'}])
     expect(m!.snapshot.perServing.kcal.known).toBe(100)
     const r=await repo.forecast(MON);expect(r.ingredientDemand).toMatchObject([{ingredientId:'solo',quantity:q(200)}]);expect(r.purchases).toEqual([])
-    await expect(repo.markCooked('solo',MON)).rejects.toThrow(/Выберите товары для списания ингредиентов/)
-    expect(await repo.operations()).toEqual([]);expect((await repo.mealsTable.get('solo'))?.status).toBe('planned')
+    await Promise.all([repo.markCooked('solo',MON),repo.markCooked('solo',MON)])
+    expect(await repo.operations()).toEqual([]);expect(await repo.stock()).toEqual([])
+    expect((await repo.mealsTable.get('solo'))?.status).toBe('cooked')
+    expect(await repo.batches()).toMatchObject([{id:'solo',producedServings:2,remainingServings:0,snapshot:m!.snapshot}])
+  })
+  it('cooks mixed ingredients only once, deducts selected stock by FEFO and preserves frozen nutrition',async()=>{
+    const recipe=await genericRecipe()
+    const [meal]=await repo.scheduleCooking({id:'mixed',recipe,date:MON,cookServings:2,eatServings:1})
+    await repo.purchase({key:'short',productId:'p',quantity:q(25),unit:'g',purchasedOn:MON,expiresOn:MON})
+    await expect(repo.markCooked('mixed',MON)).rejects.toThrow(/Не хватает/)
+    expect((await repo.stock())[0]?.remainingQty).toBe(q(25));expect((await repo.operations()).filter(o=>o.kind==='consume')).toEqual([])
+    expect(await repo.batches()).toEqual([]);expect((await repo.mealsTable.get('mixed'))?.status).toBe('planned')
+    await repo.purchase({key:'more',productId:'p',quantity:q(100),unit:'g',purchasedOn:MON,expiresOn:TUE})
+    await Promise.all([repo.markCooked('mixed',MON),repo.markCooked('mixed',MON)])
+    const ops=(await repo.operations()).filter(o=>o.kind==='consume')
+    expect(ops).toHaveLength(1)
+    expect(ops[0]?.lines).toMatchObject([{lotId:'purchase:short',productId:'p',consumedQty:q(25)},{lotId:'purchase:more',productId:'p',consumedQty:q(25)}])
+    expect((await repo.batches())[0]?.snapshot).toEqual(meal!.snapshot)
+    expect((await repo.mealsTable.get('mixed'))?.snapshot).toEqual(meal!.snapshot)
   })
   it('binding is partial, preserves frozen nutrition, propagates dependents incl skipped, keeps copies independent and actual stock atomic',async()=>{
     const recipe=await genericRecipe('lunch')
@@ -191,10 +208,10 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect((await repo.mealsTable.get('copy'))?.snapshot).toEqual(source.snapshot)
     expect((await new RecipeRepository(db).get('generic'))?.items.map(i=>i.productId)).toEqual([undefined,undefined,undefined,'p'])
     expect((await db.ingredients.get('grain'))?.preferredProductId).toBeUndefined()
-    await repo.purchase({key:'grain',productId:'grainSKU',quantity:q(500),unit:'g',purchasedOn:MON})
+    await repo.purchase({key:'grain',productId:'grainSKU',quantity:q(250),unit:'g',purchasedOn:MON})
     await repo.purchase({key:'pinned',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
     const lots=await repo.stock();const ops=await repo.operations()
-    await expect(repo.markCooked(source.id,MON)).rejects.toThrow(/Курица/)
+    await expect(repo.markCooked(source.id,MON)).rejects.toThrow(/Крупа 500г/)
     expect(await repo.stock()).toEqual(lots);expect(await repo.operations()).toEqual(ops);expect((await repo.mealsTable.get(source.id))?.status).toBe('planned')
     await repo.assignProduct({mealId:source.id,ingredientId:'i',productId:'p2'})
     updated=(await repo.mealsTable.get(source.id))!
@@ -202,9 +219,10 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect(updated.snapshot.perServing).toEqual(nutrition)
     await expect(repo.assignProduct({mealId:source.id,ingredientId:'i',productId:'p'})).rejects.toThrow(/уже распределён/)
     expect(await repo.stock()).toEqual(lots);expect(await repo.operations()).toEqual(ops)
+    await repo.purchase({key:'grain-topup',productId:'grainSKU',quantity:q(250),unit:'g',purchasedOn:MON})
     await repo.purchase({key:'other',productId:'p2',quantity:q(500),unit:'g',purchasedOn:MON})
     await Promise.all([repo.markCooked(source.id,MON),repo.markCooked(source.id,MON)])
-    expect((await repo.stock()).find(x=>x.productId==='grainSKU')?.remainingQty).toBe(q(200))
+    expect((await repo.stock()).filter(x=>x.productId==='grainSKU').reduce((sum,x)=>sum+x.remainingQty,0)).toBe(q(200))
     expect((await repo.stock()).find(x=>x.productId==='p2')?.remainingQty).toBe(q(300))
     expect((await repo.stock()).find(x=>x.productId==='p')?.remainingQty).toBe(q(400))
     expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)
@@ -347,4 +365,90 @@ describe('direct eating of actual stock without a recipe or cooked batch',()=>{
     await repo.skipMeal('direct');await repo.markCooked('cook',MON)
     expect((await repo.stock())[0]?.remainingQty).toBe(q(300))
   })
+})
+
+describe('net ingredient shopping forecast remains read-only',()=>{
+ it('counts free actual lots, combines remaining Mon/Thu on explicit expiry and preserves every actual record',async()=>{
+  await cat.setPreferredProduct('i',undefined)
+  const recipe=await new RecipeRepository(db).save({id:'generic-net',title:'Котлеты',servings:2,items:[{id:'generic-net-row',ingredientId:'i',inputAmount:200,inputUnit:'g'}]})
+  await repo.scheduleCooking({id:'monday',recipe,date:MON,cookServings:2,eatServings:2})
+  await repo.scheduleCooking({id:'thursday',recipe,date:THU,cookServings:2,eatServings:2})
+  await repo.purchase({key:'receipt-net',productId:'p',quantity:q(100),unit:'g',purchasedOn:MON,expiresOn:FRI})
+  const before={stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals(),settings:await repo.settings(),batches:await repo.batches()}
+  const f=await repo.forecast(MON,{i:FRI})
+  expect(f.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:q(100)},{date:THU,coveredActual:0,short:q(200)}])
+  expect(f.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(300),dates:[MON,THU],evidence:'entered-date',expiresOn:FRI}])
+  expect(f.purchases).toEqual([])
+  expect({stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals(),settings:await repo.settings(),batches:await repo.batches()}).toEqual(before)
+  // Optional actual cooking records nutrition and a batch but does not
+  // retroactively consume the free stock that the forecast had projected.
+  await repo.markCooked('monday',MON)
+  expect(await repo.stock()).toEqual(before.stock)
+  expect(await repo.operations()).toEqual(before.ops)
+  expect(await repo.batches()).toMatchObject([{id:'monday',producedServings:2,remainingServings:0}])
+  const after=await repo.forecast(MON,{i:FRI})
+  expect(after.ingredientNetDemand).toMatchObject([{date:THU,coveredActual:q(100),additionalShort:q(100)}])
+  expect(after.ingredientNetDemand).toHaveLength(1)
+  expect(after.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(100),dates:[THU]}])
+  expect(await repo.operations()).toEqual(before.ops)
+ })
+})
+
+describe('explicit ingredient quick purchase',()=>{
+ async function setupGeneric(){
+  repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+  await cat.setPreferredProduct('i',undefined)
+  await cat.saveIngredient({id:'eggs',name:'Яйца тест',aliases:[],baseUnit:'pcs',source:'manual'})
+  const recipe=await new RecipeRepository(db).save({id:'generic-quick',title:'Гречка и яйца',servings:1,items:[
+    {id:'quick-grain',ingredientId:'i',inputAmount:80,inputUnit:'g'},
+    {id:'quick-eggs',ingredientId:'eggs',inputAmount:2,inputUnit:'pcs'}
+  ]})
+  await repo.scheduleCooking({id:'quick-plan',recipe,date:MON,cookServings:1,eatServings:1})
+  await cat.setPreferredProduct('i','p') // preserve existing unassigned plan; never select this SKU
+ }
+ const grain={key:'quick-grain',ingredientId:'i',date:MON,quantity:q(80),unit:'g' as const,purchasedOn:MON}
+ it('records 80g and 2 pieces in canonical loose lots; idempotent retry, stale distinct keys reject; strict backup round-trip',async()=>{
+  await setupGeneric();const before=await repo.meals()
+  const forecast=await repo.forecast(MON)
+  expect(forecast.ingredientNetDemand).toMatchObject([{ingredientId:'eggs',additionalShort:q(2),unit:'pcs'},{ingredientId:'i',additionalShort:q(80),unit:'g'}])
+  expect(await Promise.all([repo.purchaseIngredientNeed(grain),repo.purchaseIngredientNeed(grain)])).toEqual(['purchase:quick-grain','purchase:quick-grain'])
+  await expect(repo.purchaseIngredientNeed({...grain,key:'quick-again'})).rejects.toThrow(/Потребность изменилась/)
+  await repo.purchaseIngredientNeed({key:'quick-eggs',ingredientId:'eggs',date:MON,quantity:q(2),unit:'pcs',purchasedOn:MON})
+  expect((await cat.products()).find(p=>p.id==='generic-ingredient:i')).toMatchObject({name:'Курица · Без марки',ingredientId:'i',source:'manual',purchaseMode:'loose',packageUnit:'g'})
+  const generic=(await cat.products()).filter(p=>p.id.startsWith('generic-ingredient:'))
+  expect(generic).toHaveLength(2);for(const item of generic){expect(item).not.toHaveProperty('brand');expect(item).not.toHaveProperty('gtin14');expect(item).not.toHaveProperty('nutrition');expect(item).not.toHaveProperty('packageQty');expect(item).not.toHaveProperty('shelfLifeDays')}
+  expect(await repo.stock()).toEqual(expect.arrayContaining([expect.objectContaining({productId:'generic-ingredient:i',remainingQty:q(80),unit:'g',expiresOn:undefined}),expect.objectContaining({productId:'generic-ingredient:eggs',remainingQty:q(2),unit:'pcs'})]))
+  expect(await repo.operations()).toHaveLength(2)
+  expect((await repo.forecast(MON)).ingredientNetDemand.map(r=>r.additionalShort)).toEqual([0,0])
+  expect(await repo.meals()).toEqual(before);expect(await repo.batches()).toEqual([])
+  expect((await cat.ingredients()).find(i=>i.id==='i')?.preferredProductId).toBe('p')
+  const {exportPlanningBackup,restorePlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+  const stamp=MON+'T12:00:00.000Z',backup=await exportPlanningBackup(db,stamp)
+  expect(inspectPlanningBackup(backup).data.stockLots).toHaveLength(2)
+  const target=new MoreFoodDatabase('quick-restore-'+crypto.randomUUID())
+  try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,stamp)).toBe(backup)}finally{await target.delete()}
+ })
+ it('rolls back new canonical product and stock on journal failure; prohibits altered canonical and stale qty',async()=>{
+  await setupGeneric()
+  await expect(repo.purchaseIngredientNeed({...grain,quantity:q(79)})).rejects.toThrow(/Потребность изменилась/)
+  expect(await repo.stock()).toEqual([])
+  const fail=()=>{throw new Error('simulated journal failure')}
+  db.stockOperations.hook('creating',fail)
+  try{await expect(repo.purchaseIngredientNeed(grain)).rejects.toThrow(/simulated journal failure/)}finally{db.stockOperations.hook('creating').unsubscribe(fail)}
+  expect(await db.products.get('generic-ingredient:i')).toBeUndefined()
+  expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+  await cat.saveProduct({id:'generic-ingredient:i',ingredientId:'i',name:'Курица · Без марки',brand:'Не тот SKU',purchaseMode:'loose',packageUnit:'g',source:'manual'})
+  await expect(repo.purchaseIngredientNeed(grain)).rejects.toThrow(/изменена/)
+  expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+ })
+ it('reuses only a canonical product for later distinct remaining demand',async()=>{
+  await setupGeneric();await repo.purchaseIngredientNeed(grain)
+  const recipe=(await new RecipeRepository(db).get('generic-quick'))!
+  await cat.setPreferredProduct('i',undefined)
+  await repo.scheduleCooking({id:'quick-later',recipe,date:TUE,cookServings:1,eatServings:1})
+  const next={...grain,key:'quick-later',date:TUE}
+  await repo.purchaseIngredientNeed(next)
+  expect((await cat.products()).filter(p=>p.id==='generic-ingredient:i')).toHaveLength(1)
+  expect((await repo.stock()).filter(l=>l.productId==='generic-ingredient:i').map(l=>l.remainingQty)).toEqual([q(80),q(80)])
+ })
 })

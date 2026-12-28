@@ -7,6 +7,7 @@ import { calculateNutrition } from '../../domain/nutrition'
 import { convertQuantity } from '../../domain/quantities'
 import { isRecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
+import {validateProduct} from '../../domain/catalogue/validation'
 import { catalogue } from '../catalogue/repository'
 import type { RecipeRecord, RecipeItemRecord } from '../recipes/types'
 import { isDirectStockConsumption, isExistingStockReceipt } from './operationLabels'
@@ -290,17 +291,19 @@ export class PlanningRepository {
         await this.batchesTable.update(batch.id,{remainingServings:(servingMilli(batch.remainingServings)-servingMilli(meal.eatServings))/1000})
       } else {
         const {forecast,products,ingredients}=await this.catalog()
-        const unresolved=meal.snapshot.items.filter(item=>!item.productId)
-        if(unresolved.length)throw new Error('Выберите товары для списания ингредиентов в плане: '+[...new Set(unresolved.map(item=>ingredients.find(i=>i.id===item.ingredientId)?.name??item.ingredientId))].join(', ')+'. Остатки не изменены.')
+        if(!meal.snapshot.items.length||meal.snapshot.items.some(item=>!ingredients.some(i=>i.id===item.ingredientId&&i.baseUnit===item.normalizedUnit)))throw new Error('Снимок рецепта неполон; фактическое списание недоступно.')
         const built=buildDemand({start:meal.date,end:meal.date,meals:[meal],products:forecast,stock:[]})
-        if(built.warnings.length||!built.demand.length)throw new Error('Снимок рецепта неполон; фактическое списание недоступно.')
-        const stock=await this.stock(),{held}=directReservations(stock,await this.mealsTable.toArray())
-        const allocation=allocateActualStock({date:actualDate,products:forecast,stock:stock.map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),requirements:built.demand.map(x=>({productId:x.productId,unit:x.unit,quantity:x.quantity}))})
-        if(!allocation.ok)throw new Error('Не хватает фактических продуктов: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
-        const lines=allocation.lines.map(line=>{const reserved=held.get(line.lotId)??0;return {...line,beforeQty:line.beforeQty+reserved,afterQty:line.afterQty+reserved}})
-        for(const line of lines)await this.stockTable.update(line.lotId,{remainingQty:line.afterQty})
-        const key=`cook:${id}`
-        await this.operationsTable.add({id:key,kind:'consume',occurredAt:this.clock(),referenceId:id,idempotencyKey:key,lines,intent:key})
+        if(built.warnings.some(w=>w.code!=='select-product'))throw new Error('Снимок рецепта неполон; фактическое списание недоступно.')
+        // No selected SKU is an actual meal/batch, not a stock movement.
+        if(built.demand.length){
+          const stock=await this.stock(),{held}=directReservations(stock,await this.mealsTable.toArray())
+          const allocation=allocateActualStock({date:actualDate,products:forecast,stock:stock.map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),requirements:built.demand.map(x=>({productId:x.productId,unit:x.unit,quantity:x.quantity}))})
+          if(!allocation.ok)throw new Error('Не хватает фактических продуктов: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
+          const lines=allocation.lines.map(line=>{const reserved=held.get(line.lotId)??0;return {...line,beforeQty:line.beforeQty+reserved,afterQty:line.afterQty+reserved}})
+          for(const line of lines)await this.stockTable.update(line.lotId,{remainingQty:line.afterQty})
+          const key=`cook:${id}`
+          await this.operationsTable.add({id:key,kind:'consume',occurredAt:this.clock(),referenceId:id,idempotencyKey:key,lines,intent:key})
+        }
         await this.batchesTable.add({id:meal.id,mealPlanId:meal.id,recipeId:meal.recipeId,snapshot:meal.snapshot,producedServings:meal.cookServings,remainingServings:(servingMilli(meal.cookServings)-servingMilli(meal.eatServings))/1000,cookedDate:actualDate,...(expiresOn?{expiresOn}:{})})
       }
       await this.mealsTable.update(id,{status:'cooked',actualDate})
@@ -314,6 +317,34 @@ export class PlanningRepository {
   }
   purchase(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
     return this.receiveStock(input,false)
+  }
+  /** Explicit quick receipt for an unassigned ingredient. The forecast
+   * row, canonical unbranded catalogue record and journal become one
+   * transaction; any stale row or collision rolls back without a purchase. */
+  async purchaseIngredientNeed(input:{key:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit;purchasedOn:string;expectedIngredientExpiry?:Readonly<Record<string,string>>}):Promise<string>{
+    dateCheck(input.date);dateCheck(input.purchasedOn)
+    if(!input.key||!input.ingredientId||!validQty(input.quantity)||input.purchasedOn!==this.today()||input.date<input.purchasedOn)throw new Error('Потребность изменилась. Обновите прогноз.')
+    const productId='generic-ingredient:'+input.ingredientId
+    const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn}
+    return this.db.transaction('rw',[this.settingsTable,this.mealsTable,this.batchesTable,this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable],async()=>{
+      const prior=await this.operationsTable.where('idempotencyKey').equals(input.key).first()
+      if(prior)return this.purchase(receipt)
+      const ingredient=await this.ingredientsTable.get(input.ingredientId)
+      if(!ingredient||ingredient.baseUnit!==input.unit)throw new Error('Ингредиент или единица изменились.')
+      const forecast=await this.forecast(input.purchasedOn,input.expectedIngredientExpiry)
+      const row=forecast.ingredientNetDemand.find(row=>row.ingredientId===input.ingredientId&&row.date===input.date&&row.unit===input.unit)
+      if(!row||row.additionalShort!==input.quantity)throw new Error('Потребность изменилась. Проверьте новое количество.')
+      const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
+      const existing=await this.productsTable.get(productId)
+      if(existing){
+        // A reserved ID cannot accidentally become another real SKU. If the
+        // user subsequently edited its card, use ordinary explicit purchase.
+        const allowed=new Set(Object.keys(canonical))
+        if(Object.keys(existing).some(key=>!allowed.has(key))||existing.ingredientId!==canonical.ingredientId||existing.packageUnit!==canonical.packageUnit||existing.purchaseMode!==canonical.purchaseMode||existing.source!==canonical.source||existing.name!==canonical.name)
+          throw new Error('Карточка «Без марки» уже изменена. Внесите покупку вручную.')
+      }else await this.productsTable.add(canonical)
+      return this.purchase(receipt)
+    })
   }
   private async receiveStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string},existing:boolean):Promise<string>{
     dateCheck(input.purchasedOn);if(input.purchasedOn>this.today())throw new Error(existing?'Запас нельзя внести будущей датой.':'Фактическая покупка не может быть в будущем.');if(input.expiresOn){dateCheck(input.expiresOn);if(input.expiresOn<input.purchasedOn)throw new Error(existing?'Срок годности раньше даты добавления запаса.':'Срок годности раньше даты покупки.')}
@@ -354,13 +385,13 @@ export class PlanningRepository {
         lines:[{lotId:line.lotId,productId:line.productId,unit:line.unit,beforeQty:line.afterQty,afterQty:line.beforeQty,consumedQty:Math.max(0,line.afterQty-line.beforeQty)}],note:input.note,intent})
     })
   }
-  async forecast(start:string):Promise<PlanningResult>{
+  async forecast(start:string,expectedIngredientExpiry?:Readonly<Record<string,string>>):Promise<PlanningResult>{
     dateCheck(start)
-    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable],async()=>{
+    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable,this.batchesTable],async()=>{
       const settings=await this.settings(),{forecast}=await this.catalog()
-      const stock=await this.stock(),meals=await this.meals()
+      const stock=await this.stock(),meals=await this.meals(),cookedBatches=await this.batches()
       if(stock.some(l=>l.state==='active'&&l.purchasedOn>start))throw new Error('Начало прогноза раньше фактических покупок. Выберите более позднюю дату.')
-      return planPurchases({start,end:addDays(start,settings.horizonDays-1),products:forecast,stock,meals,shoppingWeekdays:settings.shoppingWeekdays})
+      return planPurchases({start,end:addDays(start,settings.horizonDays-1),products:forecast,stock,meals,cookedBatches,expectedIngredientExpiry,shoppingWeekdays:settings.shoppingWeekdays})
     })
   }
 }
