@@ -55,6 +55,7 @@ function AppShell() {
   const tourPage:TourPage=mapOpen?'map':activeSection
   const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
   const tourInstance=useRef(0)
+  const [tourSpace,setTourSpace]=useState<{page:TourPage;height:number}|null>(null)
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const [selectedDate,setSelectedDate]=useState(()=>localToday())
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
@@ -86,19 +87,19 @@ function AppShell() {
   },[unfinished])
   const closeMap=useCallback(()=>{
     if(hasBusyAppOperation()||pwa.updating)return
-    setTour(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
+    setTour(null);setTourSpace(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения операции.','info');return}
-    setTour(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
+    setTour(null);setTourSpace(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
   },[mapOpen,pwa.updating,notify,operations,activeSection])
   const navigate=useCallback((next:SectionId,swiped=false)=>{
     if(next===activeSection&&!mapOpen||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
     if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(activeSection)
-    setTour(null)
+    setTour(null);setTourSpace(null)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
     setVisited(old=>old.includes(next)?old:[...old,next]);setNavigation({id:next,motion:forward?'forward':'backward'});window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
@@ -111,17 +112,45 @@ function AppShell() {
   function startTour(trigger:HTMLElement|null){
     if(tourBlocked()){notify('Сначала завершите открытые операции.','info');return}
     try{restartPageTour(window.localStorage,tourPage)}catch{/* explicit replay remains available */}
-    setTour({page:tourPage,returnFocus:trigger,auto:false,instance:++tourInstance.current})
+    setTourSpace(null);setTour({page:tourPage,returnFocus:trigger,auto:false,instance:++tourInstance.current})
   }
   const autoTour=useEffectEvent(()=>{
     if(tourBlocked())return
     try{
-      if(claimPageTour(window.localStorage,tourPage))setTour({page:tourPage,returnFocus:null,auto:true,instance:++tourInstance.current})
+      if(claimPageTour(window.localStorage,tourPage)){setTourSpace(null);setTour({page:tourPage,returnFocus:null,auto:true,instance:++tourInstance.current})}
     }catch{/* storage unavailable: do not repeat automatically */}
   })
+  // Replacing the inline coach with nothing while a dialog opens moves every
+  // control beneath it before the native scroll lock can hold the viewport.
+  // Retire its exact flow slot while the page is scrolled; it is released on
+  // navigation or when the person scrolls all the way back to the page top.
+  const dismissTour=useCallback(()=>{
+    const coach=mainRef.current?.querySelector<HTMLElement>('[data-testid="page-onboarding"]')
+    if(coach){
+      const height=coach.getBoundingClientRect().height
+      if(window.scrollY>0&&height>0)setTourSpace({page:tourPage,height})
+      else setTourSpace(null)
+    }
+    setTour(null)
+  },[tourPage])
+  useEffect(()=>{
+    if(!tourSpace)return
+    let previousY=window.scrollY
+    const release=()=>{
+      const y=window.scrollY
+      // Ignore modal lock/restoration and downward scrolling; never collapse
+      // the background underneath a form or its follow-up question.
+      // Intermediate scroll positions can be measured just before a click.
+      // Collapsing here would reintroduce a race with opening the next dialog.
+      if(y<=0&&y<previousY&&!document.querySelector('dialog[open]'))setTourSpace(null)
+      previousY=y
+    }
+    window.addEventListener('scroll',release,{passive:true})
+    return()=>window.removeEventListener('scroll',release)
+  },[tourSpace])
   function skipAllTours(){
     try{skipAllPageTours(window.localStorage)}catch{/* current coach still closes */}
-    setTour(null)
+    setTour(null);setTourSpace(null)
   }
   // Coach marks never block page controls and disappear when the person
   // intentionally operates the application outside the coach or opens a dialog.
@@ -129,15 +158,21 @@ function AppShell() {
     if(!tour)return
     const dismiss=(event:MouseEvent)=>{
       const target=event.target
-      if(target instanceof Element&&!target.closest('[data-testid="page-onboarding"]')&&target.closest('button,input,select,textarea,a,summary,[role="button"]'))setTour(null)
+      if(target instanceof Element&&!target.closest('[data-testid="page-onboarding"]')&&target.closest('button,input,select,textarea,a,summary,[role="button"]'))dismissTour()
     }
     const observer=new MutationObserver(()=>{
-      if(document.querySelector('dialog[open]'))setTour(null)
+      if(document.querySelector('dialog[open]'))dismissTour()
     })
     observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
     document.addEventListener('click',dismiss,true)
     return()=>{observer.disconnect();document.removeEventListener('click',dismiss,true)}
-  },[tour])
+  },[tour,dismissTour])
+  useEffect(()=>{
+    if(!tour||(!scannerSection&&!pwa.updating&&!unfinished&&!backupBusy))return
+    // Keep it in the render tree until dismissal has measured the flow slot.
+    const frame=requestAnimationFrame(dismissTour)
+    return()=>cancelAnimationFrame(frame)
+  },[tour,scannerSection,pwa.updating,unfinished,backupBusy,dismissTour])
   const openSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
     settingsTrigger.current=event.currentTarget
@@ -259,8 +294,9 @@ function AppShell() {
         <div className={pwa.online&&pwa.state==='ready'?styles.overviewReady:styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
-        {tour?.page===tourPage&&!scannerSection&&!pwa.updating&&!unfinished&&!backupBusy&&
-          <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>setTour(null)} onSkipAll={skipAllTours}/>}
+        {tour?.page===tourPage
+          ? <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>{setTour(null);setTourSpace(null)}} onSkipAll={skipAllTours}/>
+          : tourSpace?.page===tourPage&&<div style={{height:tourSpace.height,flexShrink:0}} aria-hidden="true" data-testid="dismissed-tour-space"/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{
