@@ -21,7 +21,7 @@ describe('nutrition chart accessible representations',()=>{
     expect(empty).not.toContain('conic-gradient')
     expect(empty).toContain('Неизвестно')
     const total=renderToStaticMarkup(createElement(DistributionChart,{title:"Энергия",unit:"ккал",donut:true,items:[{label:'Белок',value:100},{label:'Жир',value:100,estimated:true}]}))
-    expect(total).toContain('conic-gradient')
+    expect(total).toContain('data-local-chart')
     expect(total).toContain('≈ 50%')
   })
   it('includes local date labels and explicit unknown days in the calendar table',()=>{
