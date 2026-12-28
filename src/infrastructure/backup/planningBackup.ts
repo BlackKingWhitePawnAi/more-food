@@ -507,7 +507,7 @@ function cookingSeriesRow(input:unknown,index:number,data:RecipeBackupData):Cook
   })
   const series:CookingSeriesRecord={id,recipeId,start:localDate(row.start,path+'.start'),weekdays:days,
     cookServings:servings(row.cookServings,path+'.cookServings'),eatServings:servings(row.eatServings,path+'.eatServings',true),
-    snapshot:snapshot(row.snapshot,data,path+'.snapshot',false),createdAt:isoTimestamp(row.createdAt,path+'.createdAt'),
+    snapshot:snapshot(row.snapshot,data,path+'.snapshot',true),createdAt:isoTimestamp(row.createdAt,path+'.createdAt'),
     updatedAt:isoTimestamp(row.updatedAt,path+'.updatedAt'),...optionalString(row,'slot',path),
     ...(row.recipeRevision===undefined?{}:{recipeRevision:isoTimestamp(row.recipeRevision,path+'.recipeRevision')}),
     ...(row.disabledFrom===undefined?{}:{disabledFrom:localDate(row.disabledFrom,path+'.disabledFrom')}),...(retainedOccurrences===undefined?{}:{retainedOccurrences})}

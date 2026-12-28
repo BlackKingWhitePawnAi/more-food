@@ -391,6 +391,23 @@ describe('indefinite cooking series persistence and atomic occurrence actions',(
    expect((await repo.calendarMeals('2027-01-04','2027-01-10')).map(r=>r.date)).toEqual(['2027-01-04','2027-01-07'])
    expect(await repo.meals()).toEqual([])
  })
+ it('projects generic ingredient net shortage and optional cooking without a SKU or stock write',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   await cat.setPreferredProduct('i',undefined)
+   const recipe=await new RecipeRepository(db).save({id:'recurring-generic',title:'Котлеты без товара',servings:2,items:[{id:'generic-ingredient',ingredientId:'i',inputAmount:200,inputUnit:'g'}]})
+   const rule=await repo.createCookingSeries({id:'weekly-generic',recipe,start:MON,days:[1,4],cookServings:2,eatServings:2})
+   await repo.purchase({key:'weekly-generic-receipt',productId:'p',quantity:q(100),unit:'g',purchasedOn:MON,expiresOn:FRI})
+   const before={stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals()}
+   const forecast=await repo.forecast(MON,{i:FRI})
+   expect(forecast.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:q(100)},{date:THU,coveredActual:0,short:q(200)}])
+   expect(forecast.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(300),dates:[MON,THU],evidence:'entered-date'}])
+   expect({stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals()}).toEqual(before)
+   await repo.markCooked(rule.id+':'+MON,MON)
+   expect(await repo.stock()).toEqual(before.stock);expect(await repo.operations()).toEqual(before.ops)
+   const after=await repo.forecast(MON,{i:FRI})
+   expect(after.ingredientNetDemand).toMatchObject([{date:THU,coveredActual:q(100),additionalShort:q(100)}])
+   expect(await repo.meals()).toHaveLength(1)
+ })
  it('failed cook rolls back implicit materialization, retry actual stock debits once, skips/moves do not regenerate',async()=>{
    await startSeries()
    const id=SERIES+':'+MON

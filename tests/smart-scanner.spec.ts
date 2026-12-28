@@ -17,9 +17,13 @@ async function counts(page: Page) {
   }))
 }
 
-async function seed(page: Page) {
+async function seed(page: Page, waitForOffline = false) {
   await page.goto('./')
   await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+  // An immediate fixture reload can interrupt the first worker installation
+  // on a slow CI browser. The offline scenario waits for the real app status
+  // (active worker controlling the page) before replacing that first page.
+  if(waitForOffline)await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
   await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
     const request=indexedDB.open('more-food')
     request.onerror=()=>reject(request.error)
@@ -36,6 +40,7 @@ async function seed(page: Page) {
   // so all live catalogue queries observe the same already-persisted data.
   await page.reload()
   await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+  if(waitForOffline)await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
 }
 
 test('header scans product from video, buying affects stock and eating affects only the diary',async({page})=>{
@@ -81,15 +86,19 @@ test('header scans product from video, buying affects stock and eating affects o
 })
 
 test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{
-  await seed(page)
+  test.setTimeout(90000)
+  await seed(page,true)
   const before=await counts(page)
   await presentBarcode(page,'fiscal-qr.svg')
   await page.getByRole('button',{name:'Открыть сканер'}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
-  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов')
+  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+  await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
   await context.setOffline(true)
+  await expect(page.getByTestId('pwa-status')).toContainText('Без сети',{timeout:30000})
   await scanner.getByRole('button',{name:'Сканировать ещё'}).click()
+  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
   await scanner.getByRole('button',{name:'Добавить позиции чека'}).click()
   const receipt=page.getByRole('dialog',{name:'Импорт чека'})
   await expect(receipt.getByText(/Реквизиты распознаны/)).toBeVisible()

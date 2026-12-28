@@ -85,6 +85,12 @@ export function MealPlan(){
   const remember=(row:MealPlanRecord)=>{if(row.recurrence)setDraftRows(previous=>({...previous,[row.id]:row}))}
   async function stopSeries(id:string){
     if(stopLock.current)return
+    // Stopping may invalidate projected rows; do not silently discard an
+    // open or minimized edit for one of those same occurrences.
+    const affectedDraft=meals.some(row=>row.recurrence?.seriesId===id&&row.status==='planned'&&(
+      row.id===copyId||row.id===moveId||productCreate?.mealId===row.id||expiryIds.includes(row.id)||hasPendingSku(row)
+    ))
+    if(affectedDraft){notify('Сначала завершите или отмените черновики событий этой серии.','info');return}
     stopLock.current=true;setStopBusy(true)
     try{
       const preview=await planning.previewDisableCookingSeries(id)

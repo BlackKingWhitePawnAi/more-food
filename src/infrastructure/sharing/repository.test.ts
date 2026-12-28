@@ -113,7 +113,7 @@ describe('offline transfer registry and atomic local effects', () => {
   })
   it('opens v3 backup with no sharing table and rejects altered physical receipt', async () => {
     const a = await sender(), b = client()
-    const old = JSON.parse(await snapshot(a.db)); delete old.tables.shareTransfers; delete old.tables.receiptImports; delete old.tables.receiptAliases;delete old.tables.venues;delete old.tables.menuImports; old.schemaVersion = 3
+    const old = JSON.parse(await snapshot(a.db)); delete old.tables.shareTransfers; delete old.tables.receiptImports; delete old.tables.receiptAliases;delete old.tables.venues;delete old.tables.menuImports;delete old.tables.cookingSeries; old.schemaVersion = 3
     await restorePlanningBackup(b.db, JSON.stringify(old))
     expect(await b.db.stockLots.count()).toBe(1); expect(await b.db.shareTransfers.count()).toBe(0)
     expect(inspectPlanningBackup(await snapshot(b.db)).sourceVersion).toBe(7)

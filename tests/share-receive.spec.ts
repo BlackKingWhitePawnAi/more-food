@@ -1,8 +1,8 @@
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
-import { chooseIngredient } from './search-select-helper'
+import { chooseIngredient,chooseRecipe } from './search-select-helper'
 
 const base='http://127.0.0.1:4174/more-food/'
-async function warm(page:Page,context:BrowserContext){
+async function warm(page:Page,context:BrowserContext,starter=false){
   await page.goto(base)
   await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
   await expect.poll(()=>page.evaluate(()=>!!navigator.serviceWorker.controller)).toBe(true)
@@ -13,13 +13,17 @@ async function warm(page:Page,context:BrowserContext){
     return Promise.all(assets.map(async path=>({path,ok:(await fetch(path)).ok})))
   })
   expect(verified).toHaveLength(2);expect(verified.every(value=>value.ok)).toBe(true)
+  if(starter){
+    expect(await page.evaluate(async()=>{const response=await fetch('data/unitools-recipes-v2.json');return {ok:response.ok,bytes:(await response.arrayBuffer()).byteLength}})).toEqual({ok:true,bytes:2022191})
+    await expect.poll(()=>page.evaluate(async()=>{for(const name of await caches.keys())if(await (await caches.open(name)).match(new URL('data/unitools-recipes-v2.json',location.href)))return true;return false})).toBe(true)
+  }
   await context.setOffline(true)
   await page.reload();await expect(page.getByTestId('pwa-status')).toContainText('Без сети')
 }
 async function tables(page:Page){
   return page.evaluate(async()=>{
     const db=await new Promise<IDBDatabase>((resolve,reject)=>{const req=indexedDB.open('more-food');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})
-    const names=['recipes','recipeItems','stockLots','stockOperations','mealPlans','shareTransfers']
+    const names=['recipes','recipeItems','stockLots','stockOperations','mealPlans','cookedBatches','shareTransfers']
     try{return await new Promise<Record<string,unknown[]>>((resolve,reject)=>{const tx=db.transaction(names),requests=names.map(name=>[name,tx.objectStore(name).getAll()] as const);tx.oncomplete=()=>resolve(Object.fromEntries(requests.map(([name,req])=>[name,req.result])));tx.onerror=()=>reject(tx.error)})}finally{db.close()}
   })
 }
@@ -148,5 +152,71 @@ test('multipart actual sender recipe: photo fallback accepts out-of-order parts 
     await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
     await b.reload();await b.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты'}).click()
     await expect(b.getByRole('heading',{name:'Большой QR рецепт'})).toBeVisible()
+  }finally{await recipient.close()}
+})
+test('attributed cooked portions transfer between offline profiles, B consumes existing batch without fictitious cook or purchase',async({page,context,browser,isMobile})=>{
+  test.setTimeout(120000)
+  const recipient=await browser.newContext({viewport:{width:isMobile?360:1280,height:800},isMobile,hasTouch:isMobile})
+  const b=await recipient.newPage()
+  const go=(p:Page,name:string)=>p.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
+  try{
+    await warm(page,context,true);await warm(b,recipient)
+    await go(page,'Рецепты')
+    const shelf=page.getByRole('region',{name:'Готовые рецепты UniTools'})
+    await expect(shelf.getByRole('status')).toContainText('Найдено: 501 из 501',{timeout:30000})
+    await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
+    await shelf.getByRole('button',{name:'Открыть рецепт Спагетти карбонара'}).click()
+    await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Перенести в мои рецепты'}).click()
+    const review=page.getByRole('dialog',{name:'Проверка готового рецепта'})
+    await chooseIngredient(review,'Ингредиент строки 1','Макароны сухие')
+    for(let index=2;index<=7;index++){
+      await review.getByRole('checkbox',{name:'Исключить строку '+index+' из количественного рецепта'}).check()
+      await review.getByLabel('Причина исключения '+index).fill('Не использую в этой версии')
+    }
+    await review.getByRole('button',{name:'Перенести в форму рецепта'}).click()
+    const form=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+    await form.getByLabel('Название рецепта').fill('QR адаптация карбонары')
+    await form.getByRole('button',{name:'Сохранить рецепт'}).click()
+    await expect(page.getByRole('heading',{name:'QR адаптация карбонары'})).toBeVisible()
+    await go(page,'Рацион')
+    await page.getByRole('button',{name:'Запланировать приготовление'}).click()
+    await chooseRecipe(page,'Рецепт','QR адаптация карбонары')
+    await page.getByLabel('Приготовить порций').fill('6');await page.getByLabel('Съесть в этот день').fill('0')
+    await page.getByRole('button',{name:'Добавить приготовление'}).click()
+    await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
+    await expect(page.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
+    const before=await tables(page)
+    expect(before.stockOperations).toHaveLength(0);expect(before.cookedBatches).toMatchObject([{remainingServings:6,snapshot:{recipeOrigin:{license:'CC BY-SA 4.0'}}}])
+    await page.getByRole('button',{name:'Поделиться',exact:true}).click()
+    const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
+    await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+    const images=await frames(dialog)
+    expect((await tables(page)).cookedBatches).toEqual(before.cookedBatches)
+    await cameraFrame(b,images[0]!,true);await b.getByRole('button',{name:'Открыть сканер'}).click()
+    const scanner=b.getByRole('dialog',{name:'Сканер',exact:true}),preview=scanner.getByRole('region',{name:'Передача MoreFood'})
+    for(let i=1;i<images.length;i++){
+      await expect(scanner.getByText('Получено '+i+' из '+images.length,{exact:true})).toBeVisible({timeout:20000})
+      await cameraFrame(b,images[i]!,false)
+    }
+    await expect(preview.getByText(/Источник снимка: UniTools/)).toBeVisible({timeout:20000})
+    expect((await tables(b)).cookedBatches).toHaveLength(0)
+    await preview.getByRole('button',{name:'Добавить в запасы'}).click()
+    await expect(preview.getByText('Уже добавлено',{exact:true})).toBeVisible()
+    const received=await tables(b)
+    expect(received.cookedBatches).toMatchObject([{remainingServings:2,snapshot:{recipeOrigin:{license:'CC BY-SA 4.0'}}}])
+    expect(received.mealPlans).toHaveLength(0);expect(received.recipes).toHaveLength(0);expect(received.stockOperations).toHaveLength(0)
+    await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
+    await expect(page.getByText('4 порц.',{exact:true})).toBeVisible()
+    expect((await tables(page)).stockOperations).toHaveLength(0)
+    await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+    await go(b,'Рацион');await expect(b.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
+    await b.getByRole('button',{name:'Запланировать съесть'}).click()
+    await b.getByRole('combobox',{name:'Партия',exact:true}).click()
+    await b.getByRole('listbox',{name:'Партия'}).getByRole('option',{name:/QR адаптация карбонары/}).click()
+    await b.getByRole('button',{name:'Добавить употребление'}).click();await b.getByRole('button',{name:'Съедено',exact:true}).click()
+    await expect(b.getByText('1 порц.',{exact:true})).toBeVisible()
+    const consumed=await tables(b)
+    expect(consumed.mealPlans).toMatchObject([{cookServings:0,eatServings:1,status:'cooked'}])
+    expect(consumed.stockOperations).toHaveLength(0);expect(consumed.recipes).toHaveLength(0)
   }finally{await recipient.close()}
 })
