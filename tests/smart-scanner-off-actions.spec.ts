@@ -1,6 +1,7 @@
 import {expect,test,type Page,type Route} from '@playwright/test'
 import {presentBarcode} from './barcode-camera-helper'
 import {chooseIngredient} from './search-select-helper'
+import {discardChangedDraft} from './question-helper'
 
 const code='4640164718685',other='4601234567893'
 const api='https://world.openfoodfacts.org/api/v3.6/product/**'
@@ -52,6 +53,11 @@ for(const intent of ['Купить','Съесть сейчас'] as const){
   await expect(form.getByLabel('Размер упаковки')).toHaveValue('500')
   expect(await read(page)).toEqual(before)
   await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  const question=page.getByRole('dialog',{name:'Закрыть без сохранения?'})
+  await question.getByRole('button',{name:'Продолжить редактирование'}).click()
+  await expect(form.getByLabel('Название',{exact:true})).toHaveValue('Индейка тест')
+  await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  await discardChangedDraft(page)
   await expect(preview).toContainText('Индейка тест');expect(get).toHaveLength(1)
   expect(await read(page)).toEqual(before)
   await scanner.getByRole('button',{name:intent,exact:true}).click()
@@ -119,6 +125,7 @@ test('partial OFF draft has no invented package or nutrition; manual decline doe
  await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Индейка без фасовки')
  await expect(product.getByLabel('Размер упаковки')).toHaveValue('')
  await product.getByRole('button',{name:'Отмена',exact:true}).click()
+ await discardChangedDraft(page)
  await scanner.getByRole('button',{name:'Без данных OFF'}).click()
  await expect(product.getByLabel('Название',{exact:true})).toHaveValue('')
  await product.getByRole('button',{name:'Отмена',exact:true}).click()
