@@ -116,7 +116,7 @@ const requiredLinks = ['licenses/openlayers/LICENSE.md','licenses/zod/LICENSE.tx
 for (const link of requiredLinks) if (!destinations.has(link)) throw new Error('License index omits ' + link)
 await assertPaddleNotices()
 const visionManifest=JSON.parse((await nonempty(join(root,'src/infrastructure/vision/manifest.json'))).toString())
-for(const [name,expected] of Object.entries({...visionManifest.runtime,'worker.js':visionManifest.worker,'model.onnx':visionManifest.model})){
+for(const [name,expected] of Object.entries({...visionManifest.runtime,'worker.js':visionManifest.worker,'model.onnx':visionManifest.model,'products.onnx':visionManifest.products})){
   const bytes=await nonempty(join(dist,'food-vision',name))
   if(bytes.length!==expected.bytes||digest(bytes)!==expected.sha256)throw new Error('Food Vision distribution integrity mismatch: '+name)
 }

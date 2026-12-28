@@ -15,7 +15,8 @@ import { createScannerDecoder, type ScannerDecoder } from '../../infrastructure/
 import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/live-frames'
 import styles from './ScannerDialog.module.css'
 import {FoodVisionPanel} from './vision/FoodVisionPanel'
-import {foodPixels} from '../../infrastructure/vision/pixels'
+import {foodPixels,productPixels} from '../../infrastructure/vision/pixels'
+import type {VisionMode} from '../../infrastructure/vision/model'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
@@ -334,7 +335,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   /** Food capture is explicit. Decode the same complete frame for codes
    * before allowing visual inference. No second stream is ever requested. */
-  async function prepareFood(file:File|undefined,signal:AbortSignal):Promise<ImageData|undefined>{
+  async function prepareFood(file:File|undefined,signal:AbortSignal,mode:VisionMode):Promise<ImageData|undefined>{
     if(hasPartial.current||hasPendingAppOperation()||signal.aborted)return
     let raw:ImageData|undefined
     if(!file){
@@ -357,7 +358,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     canvas.width=raw.width;canvas.height=raw.height
     const ctx=canvas.getContext('2d');if(!ctx)throw Error('Кадр недоступен.')
     let input:ImageData
-    try{ctx.putImageData(raw,0,0);input=foodPixels(canvas,canvas.width,canvas.height)}
+    try{ctx.putImageData(raw,0,0);input=(mode==='products'?productPixels:foodPixels)(canvas,canvas.width,canvas.height)}
     finally{canvas.width=canvas.height=0}
     const local=createScannerDecoder(true,true)
     decoder.current=local
