@@ -72,6 +72,12 @@ test('header scans product from video, buying affects stock and eating affects o
   expect(saved).toBe(125000)
   const stock=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('stockLots'),all=tx.objectStore('stockLots').getAll();tx.oncomplete=()=>{db.close();resolve(all.result[0].remainingQty)}}}))
   expect(stock).toBe(1000000)
+  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+  await page.getByRole('button',{name:'Рацион',exact:true}).click()
+  const day=page.getByRole('region',{name:'Блюда выбранной даты'})
+  await expect(day.getByText('Съедено: 125 мл · вне запасов',{exact:true})).toBeVisible()
+  expect(await counts(page)).toEqual({...purchased,mealPlans:before.mealPlans!+1})
+
 })
 
 test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{
