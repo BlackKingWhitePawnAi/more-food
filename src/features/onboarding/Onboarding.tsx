@@ -4,14 +4,14 @@ import {TOUR_VERSION_KEY} from './eligibility'
 import styles from './Onboarding.module.css'
 
 const steps=[
- {anchor:['tour-calendar-title','tour-nav-meal-plan'],title:'Рацион',text:'Планируйте блюда по дням и отмечайте то, что действительно приготовили или съели.'},
- {anchor:['tour-scanner'],title:'Сканер',text:'Сканируйте штрихкод товара или QR чека. Перед сохранением всегда проверьте результат.'},
- {anchor:['tour-nav-products'],title:'Продукты',text:'Здесь ингредиенты, упаковки и КБЖУ. Добавляйте товары и проверяйте данные этикетки.'},
- {anchor:['tour-nav-recipes'],title:'Рецепты',text:'Выбирайте готовые рецепты или создавайте свои. Укажите количество ингредиентов и порций.'},
- {anchor:['tour-nav-shopping'],title:'Закупки',text:'Проверяйте потребность, добавляйте реальные покупки и запасы дома.'},
- {anchor:['tour-nav-analytics'],title:'Графики',text:'Сравнивайте план и факт питания. Неизвестные КБЖУ не считаются нулём.'},
- {anchor:['tour-map'],title:'Карта',text:'Сохраняйте места и меню заведений. Поиск на карте открывается только по вашему действию.'},
- {anchor:['tour-settings'],title:'Настройки',text:'Настройте нормы питания, резервные копии и установку приложения. Обзор можно повторить здесь.'},
+ {anchor:['tour-calendar-title','tour-nav-meal-plan'],title:'Рацион',text:'Планируйте блюда, отмечайте приготовленное и съеденное.'},
+ {anchor:['tour-scanner'],title:'Сканер',text:'Сканируйте штрихкоды и QR чеков. Проверяйте результат.'},
+ {anchor:['tour-nav-products'],title:'Продукты',text:'Добавляйте ингредиенты, товары и КБЖУ с этикеток.'},
+ {anchor:['tour-nav-recipes'],title:'Рецепты',text:'Выбирайте готовые рецепты или создавайте свои.'},
+ {anchor:['tour-nav-shopping'],title:'Закупки',text:'Проверяйте потребность, добавляйте покупки и запасы.'},
+ {anchor:['tour-nav-analytics'],title:'Графики',text:'Сравнивайте план и факт питания. Проверяйте КБЖУ.'},
+ {anchor:['tour-map'],title:'Карта',text:'Сохраняйте любимые места и меню заведений.'},
+ {anchor:['tour-settings'],title:'Настройки',text:'Настройте нормы, резервные копии. Повторяйте обзор здесь.'},
 ] as const
 function visibleAnchor(ids:readonly string[]){
  for(const id of ids){
