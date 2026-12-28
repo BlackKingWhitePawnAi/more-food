@@ -17,11 +17,11 @@ async function files(dir, prefix='') {
   return found.sort()
 }
 const paths=await files(dist)
-const starter='data/unitools-recipes-v2.json',starterLicense='data/unitools-cc-by-sa-4.0.txt',normalizedStarter='data/starter-normalized-v1.json'
-for(const [path,expected] of [[starter,'393d236a6e1fa70ac069203fe6b8aa4be25a916df2d452085fefe81b70df4b8d'],[starterLicense,'28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5'],[normalizedStarter,'c31e66b4efb26a239cbc19060fd03982e3a8934835844028dc04c8b3d0dfa5fe']]){
+const starter='data/unitools-recipes-v2.json',starterLicense='data/unitools-cc-by-sa-4.0.txt',normalizedStarter='data/starter-normalized-v1.json',mapCities='data/map-cities-v1.json'
+for(const [path,expected] of [[starter,'393d236a6e1fa70ac069203fe6b8aa4be25a916df2d452085fefe81b70df4b8d'],[starterLicense,'28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5'],[normalizedStarter,'c31e66b4efb26a239cbc19060fd03982e3a8934835844028dc04c8b3d0dfa5fe'],[mapCities,'c380d7cc0caa2e9d0c8311c771881579d2dd764bb651d29fcc7d3657a9b2bedf']]){
   if(createHash('sha256').update(await readFile(join(dist,path))).digest('hex')!==expected)throw new Error('Starter source digest mismatch: '+path)
 }
-const lazy=paths.filter(p=>p.startsWith('food-vision/')||(p.startsWith('ocr/')&&!p.startsWith('ocr/licenses/'))||p.endsWith('.wasm')||p===starter||p===normalizedStarter)
+const lazy=paths.filter(p=>p.startsWith('food-vision/')||(p.startsWith('ocr/')&&!p.startsWith('ocr/licenses/'))||p.endsWith('.wasm')||p===starter||p===normalizedStarter||p===mapCities)
 const core=paths.filter(p=>!lazy.includes(p))
 if(!core.includes('index.html')||!core.includes('manifest.webmanifest')||!core.some(p=>p.startsWith('assets/')&&p.endsWith('.js')))throw new Error('PWA distribution shell missing')
 const template=await readFile(join(here,'service-worker.template.js'),'utf8')

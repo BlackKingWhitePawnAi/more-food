@@ -12,7 +12,7 @@ import styles from './Map.module.css'
 export interface MarkerCount{match:number;unknown:number;all:number}
 export interface MapMarker extends GeoPoint{id:string;name:string;kind:VenueKind;hasMenu:boolean;selected:boolean;count?:MarkerCount}
 export interface MapPosition{point:GeoPoint;zoom:number}
-interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:()=>void}
+interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:()=>void}
 const glyph={grocery:'🛒',cafe:'☕',restaurant:'🍴',fastFood:'🍔',other:'🍽'}
 export default function MapCanvas(props:Props){
  const host=useRef<HTMLDivElement>(null),map=useRef<Map|null>(null),overlays=useRef(new globalThis.Map<string,Overlay>()),latest=useRef(props),initial=useRef(props.initial)
@@ -35,7 +35,7 @@ export default function MapCanvas(props:Props){
   tiles.on('tileloaderror',()=>latest.current.onTileError())
   const layer=new TileLayer({source:tiles,preload:0});instance.getLayers().insertAt(0,layer)
   return ()=>{instance.removeLayer(layer);tiles.dispose();layer.dispose()}
- },[props.tiles])
+ },[props.tiles,props.tileAttempt])
  // OpenLayers positions actual focusable marker buttons. They expose the
  // same count as the venue list to keyboard/assistive technology users.
  useEffect(()=>{

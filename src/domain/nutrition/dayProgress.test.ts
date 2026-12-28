@@ -18,11 +18,12 @@ describe('day ration progress',()=>{
     expect(result.carbsG.ratio).toBe(.8)
   })
   it('never fills missing nutrients as zero or shows an exact remaining balance for an incomplete day',()=>{
-    expect(dayNutrientProgress(unknown,2000)).toMatchObject({actual:null,ratio:null,difference:null,incomplete:true})
+    expect(dayNutrientProgress(unknown,2000)).toMatchObject({actual:null,ratio:null,difference:null,knownDifference:2000,incomplete:true})
     const partial={...complete(600,true),status:'partial' as const,missingItems:1}
-    expect(dayNutrientProgress(partial,2000)).toMatchObject({actual:600,ratio:.3,difference:null,estimated:true,incomplete:true})
+    expect(dayNutrientProgress(partial,2000)).toMatchObject({actual:600,ratio:.3,difference:null,knownDifference:1400,estimated:true,incomplete:true})
     for(const target of [undefined,0,-2,NaN,Infinity])expect(dayNutrientProgress(complete(123),target)).toMatchObject({actual:123,ratio:null,difference:null})
-    expect(dayNutrientProgress(undefined,2000)).toMatchObject({actual:null,ratio:null,difference:null})
+    expect(dayNutrientProgress(undefined,2000)).toMatchObject({actual:null,ratio:null,difference:null,knownDifference:2000})
+    expect(dayNutrientProgress({...partial,known:2400},2000)).toMatchObject({difference:null,knownDifference:-400,over:true})
   })
   it('empty recorded day is zero, but a wholly unknown fact remains unknown',()=>{
     expect(actualNutritionForDay([],day)?.kcal).toMatchObject({known:0,status:'complete'})

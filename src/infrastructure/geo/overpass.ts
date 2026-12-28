@@ -35,21 +35,34 @@ export class OverpassProvider{
   if(cached&&now>=cached.at&&now-cached.at<300000)return structuredClone(cached.rows)
   if(now-this.last<15000)throw new Error('Подождите 15 секунд перед новым поиском.')
   this.last=now
-  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,10000)
-  signal?.addEventListener('abort',abort,{once:true})
-  try{
-   const url=new URL('https://overpass-api.de/api/interpreter')
-   url.searchParams.set('data','[out:json][timeout:5][maxsize:10000000];(nwr["amenity"~"^(cafe|restaurant|fast_food|food_court)$"]('+box+');nwr["shop"~"^(supermarket|convenience|grocery)$"]('+box+'););out center 80;')
-   const response=await this.request(url.toString(),{signal:controller.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin'})
-   if(response.status===429)throw new Error('Сервис карты ограничил число запросов. Повторите позже.')
-   if(!response.ok||!response.body)throw new Error('Сервис карты недоступен.')
-   const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',bytes=0
-   try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2*1024*1024)throw new Error('Слишком большой ответ.');raw+=decoder.decode(part.value,{stream:true})}raw+=decoder.decode()}catch(e){void reader.cancel();throw e}finally{reader.releaseLock()}
-   if(controller.signal.aborted)throw new DOMException('Отменено','AbortError')
-   const rows=parseOverpass(JSON.parse(raw),bounds,new Date(now).toISOString())
-   this.cache.set(box,{at:now,rows:structuredClone(rows)});while(this.cache.size>8){const first=this.cache.keys().next().value;if(first!==undefined)this.cache.delete(first)}
-   return rows
-  }catch(e){if(signal?.aborted)throw new DOMException('Отменено','AbortError');if(controller.signal.aborted)throw new Error('Поиск занял слишком много времени.',{cause:e});throw e}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+  // The community fallback was verified with a generic public test area.
+  // Only a single user-triggered search can reach either instance, with
+  // bounded bbox, one fallback on availability failure, never evade 429.
+  const providers=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter']
+  for(const endpoint of providers){
+   if(signal?.aborted)throw new DOMException('Отменено','AbortError')
+   const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,12000)
+   signal?.addEventListener('abort',abort,{once:true})
+   try{
+    const url=new URL(endpoint)
+    url.searchParams.set('data','[out:json][timeout:8][maxsize:10000000];(nwr["amenity"~"^(cafe|restaurant|fast_food|food_court)$"]('+box+');nwr["shop"~"^(supermarket|convenience|grocery)$"]('+box+'););out center 80;')
+    const response=await this.request(url.toString(),{signal:controller.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin'})
+    if(response.status===429){throw new Error('Сервис карты ограничил число запросов. Повторите позже.')}
+    if(!response.ok||!response.body)throw new Error('Сервис карты недоступен.')
+    const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',bytes=0
+    try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2*1024*1024)throw new Error('Слишком большой ответ.');raw+=decoder.decode(part.value,{stream:true})}raw+=decoder.decode()}catch(e){void reader.cancel();throw e}finally{reader.releaseLock()}
+    if(controller.signal.aborted)throw new DOMException('Отменено','AbortError')
+    const rows=parseOverpass(JSON.parse(raw),bounds,new Date(now).toISOString())
+    this.cache.set(box,{at:now,rows:structuredClone(rows)});while(this.cache.size>8){const first=this.cache.keys().next().value;if(first!==undefined)this.cache.delete(first)}
+    return rows
+   }catch(e){
+    if(signal?.aborted)throw new DOMException('Отменено','AbortError')
+    if(e instanceof Error&&e.message.includes('ограничил число запросов'))throw e
+    if(endpoint===providers.at(-1))throw new Error('Поиск заведений недоступен. Повторите позже или добавьте место вручную.',{cause:e})
+   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+  }
+  throw new Error('Поиск заведений недоступен.')
+
  }
 }
 export const venueProvider=new OverpassProvider()

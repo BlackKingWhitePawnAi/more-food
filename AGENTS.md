@@ -29,3 +29,5 @@
 | Тестирование, ревью, CI, PR и Pages | [more-food-release](.agents/skills/more-food-release/SKILL.md) |
 
 Основные документы: [README](README.md), [дизайн](DESIGN.md), [OFF](OFF-SCANNER.md), [OCR и лицензии](OCR-NOTICES.md), [источники USDA](USDA-SEED.md). Для текущего релиза доверять коду и [CI](.github/workflows/ci.yml), а не историческим отчётам.
+
+- Рацион: всегда показывать остаток до заданной калькулятором цели; при неполных данных обозначать предел, а не точное КБЖУ. Карта: OpenLayers, явное открытие подложки, локальный GeoNames autocomplete, только ограниченный запрос POI.

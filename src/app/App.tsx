@@ -203,7 +203,6 @@ function AppShell() {
           <div className={styles.headerCopy}>
             <p className={styles.eyebrow}>More Food</p>
             <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
-            <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
           <div className={styles.headerActions}>
             <NotificationCenter disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
@@ -220,7 +219,7 @@ function AppShell() {
               onClick={openSettings} />
           </div>
         </header>
-        <div className={styles.overview}>
+        <div className={pwa.online&&pwa.state==='ready'?styles.overviewReady:styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
         {welcome&&!mapOpen&&!scannerSection&&<WelcomeCue onStart={()=>startTour(document.activeElement instanceof HTMLElement?document.activeElement:null)} onSkip={()=>setWelcome(false)}/>}

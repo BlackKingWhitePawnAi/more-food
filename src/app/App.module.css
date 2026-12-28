@@ -22,6 +22,7 @@
 .header h1 { overflow-wrap:anywhere; text-wrap:balance; font-size:clamp(1.75rem,4vw,2.4rem); font-weight:750; line-height:1.13; letter-spacing:-.035em; }
 .subtitle { overflow-wrap:anywhere; color:var(--on-surface-variant); line-height:1.5; margin-top:6px; }
 .mobileSettings { display:none!important; }
+.overviewReady { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
 .overview { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
 .update { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:8px; min-width:0; overflow-wrap:anywhere; padding:12px 16px; color:var(--on-secondary-container); background:var(--secondary-container); border-radius:var(--radius-card); font-size:.875rem; line-height:1.5; }
 .emptyCard { background:var(--surface); border:1px solid transparent; box-shadow:var(--shadow-1); border-radius:var(--radius-card); padding:clamp(2rem,6vw,5rem) 1.5rem; min-height:min(400px,52vh); display:grid; place-items:center; align-content:center; text-align:center; gap:16px; }
@@ -59,27 +60,18 @@
   .emptyCard { min-height:320px; }
   .dialog { padding:16px; }
 }
-/* At enlarged text, keep the page heading full-width; Settings can sit
-   beside the eyebrow instead of splitting a Russian title mid-word. */
+/* Compact title and icon group on ordinary phones. At larger text or a
+   narrow viewport give the heading and actions separate rows, no clipping. */
 @media(max-width:599px) {
-  .header { display:grid; grid-template-columns:minmax(0,1fr) auto;container:page-header / inline-size; }
-  @container page-header (max-width:18rem) {
-    .header>.headerCopy { display:contents; }
-    .header .eyebrow { grid-column:1;grid-row:1;align-self:center; }
-    .header .headerActions { grid-column:1/-1;grid-row:2;justify-self:start; }
-    .header h1 { grid-column:1/-1;grid-row:3; }
-    .header .subtitle { grid-column:1/-1;grid-row:4; }
+  .header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; container:page-header / inline-size; align-items:center; }
+  .headerActions { gap:4px; justify-content:flex-end; }
+  .header h1 { font-size:clamp(1.4rem,4.5vw,1.8rem); line-height:1.12; }
+  .header .eyebrow { font-size:.62rem; padding:2px 6px; margin-bottom:3px; letter-spacing:.08em; }
+  @container page-header (max-width:20rem) {
+    .header>.headerCopy { grid-column:1/-1;grid-row:1; }
+    .header .headerActions { grid-column:1/-1;grid-row:2;justify-self:end; }
   }
-}
-/* Narrow phones get a full-width title followed by a separate action row.
-   Arial-compatible heading metrics avoid the unusually wide bold system-font
-   fallback on 320px screens with a classic scrollbar. Keep rem scaling and
-   natural wrapping at extreme text sizes; never shrink or clip the text. */
-@media(max-width:360px) {
-  .header { grid-template-columns:minmax(0,1fr); gap:8px; }
-  .header>div:first-child { display:block; grid-column:1; grid-row:1; }
-  .header .headerActions { grid-column:1; grid-row:2; justify-self:end; flex-wrap:wrap; }
-  .header h1 { font-family:Arial,system-ui,sans-serif; font-size:1.75rem; }
+  .main { padding-top:max(10px,env(safe-area-inset-top));gap:var(--space-2); }
 }
 @media(max-width:340px) {
   .main { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }

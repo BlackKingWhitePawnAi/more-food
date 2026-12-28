@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test'
+test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
 const nav=(page:Page)=>page.getByRole('navigation',{name:'Основная навигация'})
 const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений',exact:true})
 async function records(page:Page){return page.evaluate(()=>new Promise<Record<string,Record<string,unknown>[]>>((resolve,reject)=>{
@@ -10,7 +11,7 @@ test('OpenLayers header map and local restaurant menu import, explicit intake no
  test.setTimeout(90000)
  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
  if(isMobile)await page.setViewportSize({width:320,height:760})
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await expect(nav(page).getByRole('button')).toHaveCount(5)
  await page.getByRole('button',{name:'Карта',exact:true}).click()
@@ -91,7 +92,7 @@ test('OpenLayers header map and local restaurant menu import, explicit intake no
 test('scanner opens above map and returns to same local map, no unexpected network or records',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await page.getByRole('button',{name:'Карта',exact:true}).click()
  await expect(map(page)).toBeVisible()
@@ -151,7 +152,7 @@ test('restaurant dish remove asks only for a populated live row and decline pres
 
 test('map markers and venue list count same-dish nutrition matches and distinguish unavailable data',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await page.getByRole('button',{name:'Карта',exact:true}).click()
  async function cafe(name:string,latitude:string){
@@ -203,12 +204,32 @@ test('map markers and venue list count same-dish nutrition matches and distingui
  expect(await records(page)).toEqual(before);expect(external).toEqual([])
  // Synthetic local routing, no real Overpass or tile call. The contributor
  // attribution is shown for POIs even when the OSM raster layer stays off.
- await expect(map(page).getByRole('link',{name:'© OpenStreetMap contributors'})).toHaveCount(0)
- await page.route(/https:\/\/overpass-api\.de\/api\/interpreter/,route=>route.fulfill({json:{elements:[{type:'node',id:987654321,lat:56.835,lon:60.603,tags:{name:'OSM тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}}))
+ await expect(map(page).getByRole('link',{name:'© OpenStreetMap contributors'})).toHaveCount(1)
+ await page.route(/https:\/\/overpass\.private\.coffee\/api\/interpreter/,route=>route.fulfill({json:{elements:[{type:'node',id:987654321,lat:56.835,lon:60.603,tags:{name:'OSM тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}}))
  await map(page).getByRole('button',{name:'Искать здесь'}).click()
  await expect(region.getByRole('button',{name:'Метка OSM тест: нет данных меню'})).toBeVisible()
  await expect(map(page).getByRole('link',{name:'© OpenStreetMap contributors'})).toHaveAttribute('href','https://www.openstreetmap.org/copyright')
- await expect(map(page).getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
- expect(external).toHaveLength(1);expect(external[0]).toContain('https://overpass-api.de/api/interpreter')
+ await expect(map(page).getByRole('button',{name:'Скрыть подложку'})).toHaveAttribute('aria-pressed','true')
+ expect(external).toHaveLength(1);expect(external[0]).toContain('https://overpass.private.coffee/api/interpreter')
+ expect(await records(page)).toEqual(before)
+})
+
+test('city search uses verified local data and bounded POI fallback',async({page})=>{
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://'))external.push(r.url())})
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}))
+ await page.route('https://overpass-api.de/api/interpreter*',route=>{
+  const data=new URL(route.request().url()).searchParams.get('data')!,b=data.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  expect(Number(b[1])).toBeGreaterThan(56);expect(Number(b[2])).toBeGreaterThan(60)
+  return route.fulfill({json:{elements:[{type:'node',id:987654322,lat:(Number(b[1])+Number(b[3]))/2,lon:(Number(b[2])+Number(b[4]))/2,tags:{name:'Городское кафе',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),before=await records(page)
+ await region.getByLabel('Найти город').fill('Екатеринбург')
+ await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
+ await expect(region.getByRole('button',{name:'Городское кафе',exact:true})).toBeVisible()
+ expect(external.some(url=>url.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
+ expect(external.filter(url=>!url.startsWith('https://tile.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee','overpass-api.de'])
  expect(await records(page)).toEqual(before)
 })
