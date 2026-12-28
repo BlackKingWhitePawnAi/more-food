@@ -24,13 +24,18 @@ async function expectCentered(control: Locator, width?: number) {
 }
 
 for (const width of [320,360,393,430,768]) {
-  test(`shared control alignment at ${width}px with normal and enlarged text`, async ({page}) => {
+  test(`shared control alignment at ${width}px with normal and enlarged text`, async ({page,context}) => {
     await page.setViewportSize({width,height:800})
     await page.goto('./')
     const nav = page.getByRole('navigation',{name:'Основная навигация'})
     const cook = page.getByRole('button',{name:'Запланировать приготовление'})
     const eat = page.getByRole('button',{name:'Запланировать съесть'})
     const badge = page.getByTestId('pwa-status')
+    await expect(badge).toHaveText('Офлайн-доступ готов',{timeout:30000})
+    // The ready announcement remains available to assistive technology, but
+    // the compact header no longer paints it. Measure the real offline badge.
+    await context.setOffline(true)
+    await expect(badge).toHaveText('Без сети')
     for (const fontSize of ['100%', '125%']) {
       await page.locator('html').evaluate((element, value) => { element.style.fontSize=value },fontSize)
       for(const button of [cook,eat]) {
@@ -61,7 +66,11 @@ for (const width of [320,360,393,430,768]) {
     }
     // Exercise a genuinely multiline badge in a compact card.
     await page.locator('html').evaluate(element=>{element.style.fontSize='200%'})
-    const multiline = await expectCentered(badge,135)
+    await context.setOffline(false)
+    await expect(badge).toHaveText('Офлайн-доступ готов')
+    await page.getByRole('button',{name:'Настройки',exact:true}).click()
+    const readyBadge=page.getByRole('dialog',{name:'Настройки'}).getByText('Офлайн-доступ готов',{exact:true}).locator('..')
+    const multiline = await expectCentered(readyBadge,135)
     expect(multiline.labelHeight).toBeGreaterThan(32)
   })
 }

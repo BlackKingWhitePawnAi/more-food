@@ -20,7 +20,7 @@ function progressAttributes(data:DayNutrientProgress,label:string,unit:string){
 function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;settingsReady:boolean;onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}){
   const center=data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(Math.abs(data.difference)),label:data.difference<0?'Сверх цели':'Осталось'}:
     data.knownDifference!==null?{number:(data.knownDifference<0?'≥ ':'≤ ')+fmt(data.knownDifference<0?Math.floor(-data.knownDifference*100)/100:Math.ceil(data.knownDifference*100)/100),label:data.knownDifference<0?'Сверх цели':'Осталось'}:
-    {number:actualText(data),label:'ккал'}
+    {number:data.incomplete?'?':actualText(data),label:'ккал'}
   return <div className={styles.energy}>
     <div className={styles.side}><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actualText(data)}</strong><small>ккал</small></div>
     <div className={styles.energyCenter} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
@@ -78,7 +78,7 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
     </div>
     {loading?<small role="status" className={styles.notice}>Загрузка данных…</small>:
       !totals?<small className={styles.notice}>Не удалось рассчитать КБЖУ</small>:
-      Object.values(data).some(item=>item.incomplete)&&<small className={styles.notice}>КБЖУ неполные · остаток по известным данным</small>}
+      Object.values(data).some(item=>item.incomplete)&&<small className={styles.notice}>КБЖУ неполные{data.kcal.knownDifference!==null?' · остаток по известным данным':''}</small>}
     <DateNavigation selected={selected} today={today} onChange={onChange}/>
   </Card>
 }
