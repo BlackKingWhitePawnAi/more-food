@@ -8,8 +8,14 @@
 .filters label {display:grid;gap:4px;min-inline-size:0;font-weight:650}
 .filters input {min-inline-size:0;max-inline-size:100%;width:100%;min-block-size:var(--target);padding:8px 12px;border:1px solid var(--outline);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface);font-size:max(16px,1rem)}
 .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--space-3);min-inline-size:0}
-.card {display:grid;align-content:start;gap:var(--space-2);min-inline-size:0}
+.card {display:grid;align-content:start;gap:var(--space-2);min-inline-size:0;cursor:pointer}
 .card h3 {margin:0;line-height:1.3}
+.openCard {display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-block-size:var(--target);min-inline-size:0;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:inherit;font:inherit;text-align:start}
+.openCard span {min-inline-size:0;overflow-wrap:anywhere}
+.openCard svg {flex:none;color:var(--primary)}
+.card:has(.openCard:focus-visible) {border-color:var(--focus)}
+.card:active {border-color:var(--primary);background:var(--surface-container-low)}
+@media(hover:hover){.card:hover{border-color:var(--primary)}}
 .badges {display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);min-inline-size:0}
 .badges > * {min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
 .metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5rem),1fr));gap:4px;min-inline-size:0}
