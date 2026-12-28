@@ -13,6 +13,7 @@ import styles from './ScannerDialog.module.css'
 import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
+import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
   return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
@@ -88,7 +89,7 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
 }
 
 export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart }: ScannerDialogProps) {
-  const notify = useNotify()
+  const notify = useNotify(),ask=useQuestion()
   const errorId=useId()
   const shown=useRef(true)
   function notifyVisible(message:string,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(message,tone)}
@@ -99,6 +100,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const manualInput=useRef<HTMLInputElement>(null),manualRevision=useRef(0),acceptedManualRevision=useRef<number|null>(null),closing=useRef(false)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
   const offController = useRef<AbortController | null>(null)
@@ -161,7 +163,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
   const registration=useInlineOperation({
     label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||results.length?'ready':'draft',
-    dirty:true,onCancel:close,
+    dirty:true,onCancel:discardScanner,
     onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
   })
@@ -222,7 +224,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     return generation.current
   }
 
-  async function accept(gtin: string, token: number) {
+  async function accept(gtin: string, token: number, submittedRevision?:number) {
     if (token !== generation.current || accepted.current === token) return
     accepted.current = token
     setError('')
@@ -233,6 +235,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       const product = onBarcode?undefined:await lookup(gtin)
       if (token !== generation.current) return
       setCandidate({ gtin, ...(product ? { product } : {}) })
+      if(submittedRevision!==undefined)acceptedManualRevision.current=submittedRevision
       notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
     } catch {
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
@@ -287,7 +290,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     let gtin: string
     try { gtin=manualGTIN(value,entryFormat) }
     catch(e) { setManualInvalid(true);setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
-    void accept(gtin,begin())
+    void accept(gtin,begin(),manualRevision.current)
   }
 
   async function searchOff() {
@@ -341,9 +344,22 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     onCreateManual?.()
   }
 
-  function close() {
+  function discardScanner(){
     cancelOperation()
     onClose()
+  }
+
+  async function close() {
+    if(closing.current)return
+    closing.current=true
+    try{
+      // A scan result or explicitly accepted manual lookup is reproducible;
+      // protect only an unsent/invalid manual entry, without storing its text.
+      const dirty=Boolean(manualInput.current?.value.trim())&&manualRevision.current!==acceptedManualRevision.current
+      if(dirty&&!await ask(discardDraftQuestion))return
+      if(!shown.current||!dialog.current?.open)return
+      discardScanner()
+    }finally{closing.current=false}
   }
 
   async function startCamera(requestedId?: string) {
@@ -554,8 +570,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{if(manualInvalid){setManualInvalid(false);setError('')}}} /></label>
-          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>setEntryFormat(event.currentTarget.checked?'upce':'gtin')} />Формат UPC-E</label>
+          <label className={styles.file}>Штрихкод<input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></label>
+          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.currentTarget.checked?'upce':'gtin')}} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
       </details>

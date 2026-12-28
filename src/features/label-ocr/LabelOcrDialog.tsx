@@ -52,6 +52,9 @@ interface Frame {
   result?: RecognizedImage
   diagnostics?: FrameDiagnostics
 }
+function populatedFrame(frame:Frame):boolean {
+  return Boolean(frame.picture||frame.raw.trim()||frame.parsed.trim()||frame.result)
+}
 const initialFrames = (): Frame[] => [
   { id: 'front', label: 'Лицевая сторона', textLabel: 'Текст лицевой стороны', kind: 'front', raw: '', parsed: '' },
   { id: 'back', label: 'Оборотная сторона', textLabel: 'Текст оборотной стороны', kind: 'other', raw: '', parsed: '' },
@@ -89,7 +92,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   requireNet?: boolean
 }) {
   const notify = useNotify(),ask=useQuestion()
-  const closing=useRef(false)
+  const closing=useRef(false),mounted=useRef(true)
   const scopeId = useId()
   const visible = useOperationVisibilityCheck()
   const [languages, setLanguages] = useState(readOcrLanguagePreference)
@@ -135,9 +138,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   })
   useEffect(() => onDraftChange?.(hasUserEdits), [hasUserEdits, onDraftChange])
   useEffect(() => {
+    mounted.current=true
     const urls = pictureUrls.current
     const requests = photoRequests.current
     return () => {
+      mounted.current=false
       controller.current?.abort()
       for (const url of urls) URL.revokeObjectURL(url)
       urls.clear()
@@ -201,8 +206,16 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     const request = Symbol()
     photoRequests.current.set(id, request)
     try {
+      // Invalid files must not ask to discard a usable frame. Validate before
+      // opening the question, but do not revoke or change old data yet.
       await inspectLabelPhoto(file)
-      if (photoRequests.current.get(id) !== request) return
+      if (photoRequests.current.get(id) !== request || controller.current) return
+      const previous = currentFrames.current.find(frame => frame.id === id)
+      if (!previous) return
+      if (populatedFrame(previous)) {
+        if (!visible() || document.hidden || !await ask({title:'Заменить кадр?',message:'Прежнее фото и распознанные данные кадра будут заменены. Ручной текст и правки полей сохранятся.',confirmLabel:'Заменить кадр',cancelLabel:'Оставить прежний'})) return
+      }
+      if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
       pictureUrls.current.add(url)
       invalidateFrame(id, { file, url, transform:initialTransform() })
@@ -213,13 +226,25 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }
 
-  function removePhoto(id: string) {
+  function removePhotoUnchecked(id: string) {
     if (photoChoice === id) setPhotoChoice('none')
     invalidateFrame(id)
   }
 
-  function removeFrame(id: string) {
-    removePhoto(id)
+  async function removePhoto(id: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current)return
+    if(populatedFrame(previous)&&!await ask({title:'Убрать кадр?',message:'Фото и распознанные данные кадра будут удалены. Ручной текст и правки полей останутся.',confirmLabel:'Убрать кадр',cancelLabel:'Оставить фото'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
+    removePhotoUnchecked(id)
+  }
+
+  async function removeFrame(id: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current)return
+    if(populatedFrame(previous)&&!await ask({title:'Удалить слот фото?',message:'Фото, текст и распознанные данные этого слота будут удалены. Ручные правки полей останутся.',confirmLabel:'Удалить слот',cancelLabel:'Оставить слот'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
+    removePhotoUnchecked(id)
     storeFrames(currentFrames.current.filter(frame => frame.id !== id))
     if (cameraFrame === id) setCameraFrame(undefined)
   }
@@ -331,7 +356,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     setError('')
   }
 
-  function replaceRawWithRecognition(id: string, text: string) {
+  async function replaceRawWithRecognition(id: string, text: string) {
+    const previous=currentFrames.current.find(frame=>frame.id===id)
+    if(!previous||controller.current||previous.result?.text!==text)return
+    if(previous.rawManual&&previous.raw!==text&&!await ask({title:'Заменить ручной текст?',message:'Ручной текст этого кадра будет заменён результатом OCR. Правки полей останутся.',confirmLabel:'Заменить текст',cancelLabel:'Оставить ручной текст'}))return
+    if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     const next = updateFrame(id, frame => ({ ...frame, raw:text, parsed:text, rawManual:false }))
     reparse(next)
   }

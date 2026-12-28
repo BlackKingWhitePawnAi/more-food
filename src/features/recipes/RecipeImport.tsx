@@ -5,9 +5,9 @@ import { useOperationReport } from '../../app/operations'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
 import { productSizeMatches } from '../../infrastructure/import/matching'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
-import type { InputUnit } from '../../domain/quantities'
+import {normalizeQuantity,type InputUnit} from '../../domain/quantities'
 import type { ResolvedRecipe } from '../../domain/recipes'
 import {
   parseRecipeText, reviewImportedDraft,
@@ -32,6 +32,7 @@ interface RowState {
   excluded: boolean
   reason: string
   confirmPackageSizeCorrection: boolean
+  conversionNote?:string
   /** Only the decision fields are changed by one-tap removal; undo restores them. */
   quickRemoval?: Pick<RowState,'excluded'|'reason'>
 }
@@ -62,6 +63,39 @@ function productLabel(product: Product): string {
 function parsePositive(value: string): number {
   const text = value.trim().replace(',', '.')
   return /^\d+(?:\.\d+)?$/.test(text) ? Number(text) : NaN
+}
+
+function gramsText(milli:number){const fraction=String(milli%1000).padStart(3,'0').replace(/0+$/,'');return String(Math.floor(milli/1000))+(fraction?'.'+fraction:'')}
+
+/** Explicit row-local measurement: never a new global catalogue coefficient.
+ * The existing quantity domain handles exact fractions and milli rounding. */
+function PieceMassRemedy({number,amount,onApply}:{number:number;amount:string;onApply:(grams:string,note:string)=>void}){
+  const [mode,setMode]=useState<'total'|'measured'|'estimated'>('total')
+  const [mass,setMass]=useState('')
+  const [error,setError]=useState('')
+  const input=useRef<HTMLInputElement>(null),notify=useNotify()
+  const id=useId(),errorId=id+'-error'
+  function apply(){
+    const weight=parsePositive(mass)
+    if(!Number.isFinite(weight)||weight<=0){const message='Укажите положительную массу в граммах.';setError(message);notify(message,'error');input.current?.focus({preventScroll:true});return}
+    const result=mode==='total'?normalizeQuantity({amount:mass,unit:'g'},{baseUnit:'g'}):normalizeQuantity({amount,unit:'pcs'},{baseUnit:'g',pieceWeightG:weight})
+    if(!result.ok||result.value.milli<=0){const message=result.ok?'Масса должна быть больше нуля.':result.error.message;setError(message);notify(message,'error');input.current?.focus({preventScroll:true});return}
+    const grams=gramsText(result.value.milli)
+    const note=mode==='total'?'фактическая масса всей строки: '+grams+' г':
+      amount+' шт. × '+mass.trim()+' г/шт. = '+grams+' г ('+(mode==='estimated'?'оценка по введённой массе':'измеренная масса одной штуки')+')'
+    onApply(grams,note)
+  }
+  return <section className={styles.massRemedy} aria-label={'Уточнение массы строки '+number}>
+    <p className={styles.hint}>Для перевода штук в граммы нужен вес съедобной части. Уточните массу только для этого рецепта; каталог не изменится.</p>
+    <label>Способ уточнения массы строки {number}<select value={mode} onChange={event=>{setMode(event.target.value as typeof mode);setMass('');setError('')}}>
+      <option value="total">Фактическая масса всей строки</option><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option>
+    </select></label>
+    <label>{mode==='total'?'Масса всей строки '+number+', г':'Вес одной штуки строки '+number+', г'}
+      <input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Введите массу" />
+      {error&&<small id={errorId} className="mf-field-error">{error}</small>}
+    </label>
+    <Button variant="tonal" icon="check" onClick={apply}>Применить граммы строки {number}</Button>
+  </section>
 }
 
 function ReviewRow({
@@ -103,8 +137,19 @@ function ReviewRow({
   const hasPackage = selectedProduct?.purchaseMode === 'packaged' && selectedProduct.packageQty !== undefined
   const mismatch=Boolean(packageMode&&selectedProduct&&source.packageSize&&!productSizeMatches(selectedProduct,source.packageSize))
   const field=(name:string)=>'import-row-'+number+'-'+name
+  const selectedIngredient=linkedIngredients.get(row.ingredientId)
+  const needsPieceMass=row.unit==='pcs'&&selectedIngredient?.baseUnit==='g'&&!(Number.isFinite(selectedIngredient.pieceWeightG)&&selectedIngredient.pieceWeightG!>0)
+  const preview=row.ingredientId&&row.unit&&row.amount.trim()?previewCatalogueItem({id:source.id,ingredientId:row.ingredientId,productId:row.productId||undefined,inputAmount:row.amount,inputUnit:row.unit},ingredients,products):undefined
+  const issues=source.issues.filter(issue=>issue.code!=='conversion-required'||!preview?.ok)
   function edit(patch: Partial<RowState>) {
-    change({ ...row, ...patch })
+    const replaced=(patch.ingredientId!==undefined&&patch.ingredientId!==row.ingredientId)||(patch.amount!==undefined&&patch.amount!==row.amount)||(patch.unit!==undefined&&patch.unit!==row.unit)
+    change({ ...row,...(replaced?{conversionNote:undefined}:{}),...patch })
+  }
+  function applyMass(grams:string,note:string){
+    const rowElement=fieldset.current
+    if(rowElement)for(const name of ['amount','unit']){const target=rowElement.querySelector<HTMLElement>('#'+field(name));if(target)clearFieldError(rowElement,target)}
+    edit({amount:grams,unit:'g',conversionNote:note,confirmPackageSizeCorrection:false})
+    requestAnimationFrame(()=>fieldset.current?.querySelector<HTMLInputElement>('#'+field('amount'))?.focus({preventScroll:true}))
   }
   function selectProduct(product:Product){
     edit({ingredientId:product.ingredientId,productId:product.id,confirmPackageSizeCorrection:false})
@@ -136,8 +181,8 @@ function ReviewRow({
       {source.range && ` · Диапазон: ${source.range.min}–${source.range.max}`}
       {source.packageSize && ` · В исходнике упаковка ${source.packageSize.amount} ${units[source.packageSize.unit]}`}
     </p>
-    {source.issues.length > 0 && <ul className={styles.issues}>
-      {source.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
+    {issues.length > 0 && <ul className={styles.issues}>
+      {issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
     </ul>}
     <label className={styles.check}>
       <input type="checkbox" checked={row.excluded} onChange={event => edit({ excluded: event.target.checked })} />
@@ -173,6 +218,8 @@ function ReviewRow({
             </select>
           </label>
         </div>
+        {needsPieceMass&&<PieceMassRemedy number={number} amount={row.amount} onApply={applyMass}/>}
+        {row.conversionNote&&<p className={styles.hint}>Уточнено: {row.conversionNote}. Исходная строка сохранена.</p>}
         {source.unit === 'tbsp' || source.unit === 'tsp' || source.unit === 'glass'
           ? <p className={styles.hint}>Введите подтверждённый итоговый объём в мл или массу в граммах; ложка/стакан не переводятся автоматически.</p> : null}
         {packageMode && !hasPackage && <p className={styles.hint}>Для доли упаковки необходимо выбрать товар с заданной фасовкой.</p>}
@@ -286,9 +333,11 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       }
     }
     if(first){setReviewError(true);focusField(first.target);notify(first.message,'error');return}
+    const conversions=rows.flatMap((row,index)=>!row.excluded&&row.conversionNote?['- '+draft.items[index]?.rawText+' — '+row.conversionNote]:[])
+    const notes=[instructions,conversions.length?'Уточнение массы при импорте:\n'+conversions.join('\n'):''].filter(Boolean).join('\n\n')
     const reviewed = reviewImportedDraft(draft, {
       recipeId: crypto.randomUUID(), title, servings: parsePositive(servings),
-      instructions, rows: decisions,
+      instructions:notes, rows: decisions,
     }, { ingredients, products })
     if (!reviewed.ok) { setReviewError(true);notify(reviewed.error.message,'error'); return }
     onAccept(reviewed.value)
