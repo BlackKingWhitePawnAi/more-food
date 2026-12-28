@@ -114,7 +114,7 @@ test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page
   await expectSection(page,'Закупки')
   await swipe(page,'left')
   await expectSection(page,'Рецепты')
-  await page.getByRole('button',{name:/Импорт/}).click()
+  await page.getByRole('button',{name:'Импорт из текста',exact:true}).click()
   const text=page.getByLabel('Текст рецепта')
   await text.fill('Черновик супа')
   await page.getByRole('heading',{name:'Импорт рецепта из текста'}).click()
