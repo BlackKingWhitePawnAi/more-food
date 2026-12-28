@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, focusField, markFieldError } from '../../ui/formValidation'
 import { useNotify } from '../../ui/notify'
@@ -87,13 +88,12 @@ function PieceMassRemedy({number,amount,onApply}:{number:number;amount:string;on
   }
   return <section className={styles.massRemedy} aria-label={'Уточнение массы строки '+number}>
     <p className={styles.hint}>Для перевода штук в граммы нужен вес съедобной части. Уточните массу только для этого рецепта; каталог не изменится.</p>
-    <label>Способ уточнения массы строки {number}<select value={mode} onChange={event=>{setMode(event.target.value as typeof mode);setMass('');setError('')}}>
+    <FloatingLabel caption={<>Способ уточнения массы строки {number}</>}><select value={mode} onChange={event=>{setMode(event.target.value as typeof mode);setMass('');setError('')}}>
       <option value="total">Фактическая масса всей строки</option><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option>
-    </select></label>
-    <label>{mode==='total'?'Масса всей строки '+number+', г':'Вес одной штуки строки '+number+', г'}
-      <input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Введите массу" />
+    </select></FloatingLabel>
+    <FloatingLabel caption={<>{mode==='total'?'Масса всей строки '+number+', г':'Вес одной штуки строки '+number+', г'}</>}><input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Введите массу" />
       {error&&<small id={errorId} className="mf-field-error">{error}</small>}
-    </label>
+    </FloatingLabel>
     <Button variant="tonal" icon="check" onClick={apply}>Применить граммы строки {number}</Button>
   </section>
 }
@@ -189,9 +189,8 @@ function ReviewRow({
       <span>Исключить строку {number} из количественного рецепта</span>
     </label>
     {row.excluded
-      ? <label><RequiredText>Причина исключения {number}</RequiredText>
-        <input id={field('reason')} required value={row.reason} onChange={event => edit({ reason: event.target.value })} placeholder="Например, по вкусу" />
-      </label>
+      ? <FloatingLabel caption={<><RequiredText>Причина исключения {number}</RequiredText></>}><input id={field('reason')} required value={row.reason} onChange={event => edit({ reason: event.target.value })} placeholder="Например, по вкусу" />
+      </FloatingLabel>
       : <>
         <div className={styles.rowGrid}>
           <SearchSelect id={field('ingredient')} label={'Ингредиент строки '+number} required value={row.ingredientId}
@@ -208,15 +207,13 @@ function ReviewRow({
               const product=products.find(item=>item.id===id)
               if(product)selectProduct(product)
             }}/>
-          <label><RequiredText>Количество строки {number}</RequiredText>
-            <input id={field('amount')} required value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
-          </label>
-          <label><RequiredText>Единица строки {number}</RequiredText>
-            <select id={field('unit')} required value={row.unit} onChange={event => edit({ unit: event.target.value as InputUnit | '', confirmPackageSizeCorrection: false })}>
+          <FloatingLabel caption={<><RequiredText>Количество строки {number}</RequiredText></>}><input id={field('amount')} required value={row.amount} onChange={event => edit({ amount: event.target.value })} autoComplete="off" placeholder="Например, 100 или 1/2" />
+          </FloatingLabel>
+          <FloatingLabel caption={<><RequiredText>Единица строки {number}</RequiredText></>}><select id={field('unit')} required value={row.unit} onChange={event => edit({ unit: event.target.value as InputUnit | '', confirmPackageSizeCorrection: false })}>
               <option value="">Уточните единицу</option>
               {Object.entries(units).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
             </select>
-          </label>
+          </FloatingLabel>
         </div>
         {needsPieceMass&&<PieceMassRemedy number={number} amount={row.amount} onApply={applyMass}/>}
         {row.conversionNote&&<p className={styles.hint}>Уточнено: {row.conversionNote}. Исходная строка сохранена.</p>}
@@ -347,12 +344,11 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
     {!hideTitle&&<h2 id="recipe-import-title">Импорт рецепта из текста</h2>}
     {initialSource==='starter'?<p className={styles.hint}>Проверьте исходные строки готового рецепта. Неизвестное количество и меры нужно уточнить либо явно исключить. Рецепт сохраняется только после окончательного подтверждения.</p>:<>
     <p className={styles.hint}>Вставьте текст рецепта на русском и проверьте ингредиенты. Рецепт сохранится только после нажатия «Сохранить рецепт». Новые ингредиенты и товары сохраняются отдельно при подтверждении их карточек.</p>
-    <label><RequiredText>Текст рецепта</RequiredText>
-      <textarea id="import-text" required rows={7} value={text} onChange={event => {
+    <FloatingLabel caption={<><RequiredText>Текст рецепта</RequiredText></>}><textarea id="import-text" required rows={7} value={text} onChange={event => {
         setText(event.target.value)
         setNotice('')
           }} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'} />
-    </label>
+    </FloatingLabel>
     <div className={styles.actions}>
       <button type="button" className={styles.primary} onClick={parse}>Распознать текст</button>
       <button type="button" className={styles.secondary} onClick={onCancel}>Отмена импорта</button>
@@ -365,8 +361,8 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
         {draft.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
       </ul>}
       <div className={styles.rowGrid}>
-        <label><RequiredText>Название {sourceLabel}</RequiredText><input id="import-title" required value={title} onChange={event => setTitle(event.target.value)} /></label>
-        <label><RequiredText>Порции {sourceLabel}</RequiredText><input id="import-servings" required value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></label>
+        <FloatingLabel caption={<><RequiredText>Название {sourceLabel}</RequiredText></>}><input id="import-title" required value={title} onChange={event => setTitle(event.target.value)} /></FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>Порции {sourceLabel}</RequiredText></>}><input id="import-servings" required value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" /></FloatingLabel>
       </div>
       {draft.items.map((source, index) => {
         const row = rows[index]
@@ -386,7 +382,7 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
             setRows(current => current.map((entry, i) => i === index ? next : entry))
                   }} />
       })}
-      <label>Приготовление {sourceLabel}<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
+      <FloatingLabel caption={<>Приготовление {sourceLabel}</>}><textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></FloatingLabel>
       <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
       <div className={styles.actions}>
         <button type="button" className={styles.primary} disabled={text!==parsedText} onClick={accept}>Перенести в форму рецепта</button>

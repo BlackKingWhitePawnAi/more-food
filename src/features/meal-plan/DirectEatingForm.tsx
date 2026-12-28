@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useId, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -57,15 +58,15 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
   }}>
     <p className={styles.muted}>Выберите имеющуюся партию и количество. Запас спишется только после подтверждения «Съедено».</p>
     {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
-    <label><RequiredText>Дата</RequiredText><input name="date" required type="date" value={date} onChange={event=>changeDate(event.target.value)}/></label>
+    <FloatingLabel caption={<><RequiredText>Дата</RequiredText></>}><input name="date" required type="date" value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     <SearchSelect id={lotControlId} label="Партия товара" required value={lotId} options={choices} disabled={busy}
       placeholder="Выберите партию товара" error={lotId&&!current?'Выбранный запас больше недоступен. Выберите другой.':undefined}
       onChange={id=>{clearLotError();setLotId(id);setAmount('')}} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Добавить партию товара"/>
     {loading?<p role="status">Проверяем запасы…</p>:!choices.length&&<p className={styles.muted}>Нет доступных товаров на выбранную дату. Проверьте запасы, сроки хранения или выберите другую дату.</p>}
     {current&&<p className={styles.muted}>Доступно: {quantityText(current.availableQty,current.lot.unit)}</p>}
     <div className={styles.grid}>
-      <label><RequiredText>Количество товара{current?', '+unitLabel(current.lot.unit):''}</RequiredText><input name="quantity" ref={amountRef} required type="number" min="0.001" max={current?current.availableQty/1000:undefined} step="0.001" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
-      <label>Приём пищи (необязательно)<input value={slot} onChange={event=>setSlot(event.target.value)}/></label>
+      <FloatingLabel caption={<><RequiredText>Количество товара{current?', '+unitLabel(current.lot.unit):''}</RequiredText></>}><input name="quantity" ref={amountRef} required type="number" min="0.001" max={current?current.availableQty/1000:undefined} step="0.001" value={amount} onChange={event=>setAmount(event.target.value)}/></FloatingLabel>
+      <FloatingLabel caption={<>Приём пищи (необязательно)</>}><input value={slot} onChange={event=>setSlot(event.target.value)}/></FloatingLabel>
     </div>
     {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit} onEdit={busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(current)}}/>}
     <Button icon="add" type="submit" disabled={busy||loading}>Добавить употребление товара</Button>

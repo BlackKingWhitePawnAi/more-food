@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ShareAssembler} from '../../domain/sharing/codec'
 import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/schema'
 import {ShareReceivePanel} from '../sharing/ShareReceivePanel'
@@ -704,7 +705,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <label className={styles.file}>Штрихкод<input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></label>
+          <FloatingLabel className={styles.file} caption={<>Штрихкод</>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></FloatingLabel>
           <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.currentTarget.checked?'upce':'gtin')}} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>

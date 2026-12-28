@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
@@ -74,12 +75,11 @@ function refreshCatalogueError(form:HTMLFormElement,target:EventTarget) {
 
 function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutrition }) {
   return <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
-    <label>На <select name="basis" defaultValue={nutrition.basis}>
+    <FloatingLabel caption={<>На</>}><select name="basis" defaultValue={nutrition.basis}>
       <option value="per100g">100 г</option><option value="per100ml">100 мл</option>
-    </select></label>
-    <div className={styles.grid}>{nutrientKeys.map(key => <label key={key}>{nutrientLabels[key]}
-      <input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
-    </label>)}</div>
+    </select></FloatingLabel>
+    <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
+    </FloatingLabel>)}</div>
   </fieldset>
 }
 
@@ -130,13 +130,13 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
     {!hideTitle&&<h3>{initial ? 'Редактировать ингредиент' : copy ? 'Копия ингредиента' : 'Новый ингредиент'}</h3>}
     {copy && <p className={styles.note}>Сохранится новый независимый ингредиент. Синонимы и связи с товарами не копируются; при необходимости добавьте свои синонимы. Исходный справочный источник сохраняется, но ваши изменения им не проверены.</p>}
-    <label><RequiredText>Название</RequiredText><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></label>
-    <label>Синонимы через запятую <input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></label>
+    <FloatingLabel caption={<><RequiredText>Название</RequiredText></>}><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></FloatingLabel>
+    <FloatingLabel caption={<>Синонимы через запятую</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
-      <label>Категория <input name="category" defaultValue={defaults?.category ?? ''} /></label>
-      <label>{initial?'Базовая единица':<RequiredText>Базовая единица</RequiredText>}<select name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></label>
-      <label>Плотность, г/мл (необязательно) <input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></label>
-      <label>Вес съедобной части штуки, г <input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></label>
+      <FloatingLabel caption={<>Категория</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{initial?'Базовая единица':<RequiredText>Базовая единица</RequiredText>}</>}><select name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
+      <FloatingLabel caption={<>Плотность, г/мл (необязательно)</>}><input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>Вес съедобной части штуки, г</>}><input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
     <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
@@ -422,8 +422,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         createLabel="Создать ингредиент" onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
-        <label><RequiredText>Название</RequiredText><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</label>
-        <label>Бренд <input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</label>
+        <FloatingLabel caption={<><RequiredText>Название</RequiredText></>}><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
+        <FloatingLabel caption={<>Бренд</>}><input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</FloatingLabel>
         <div className={styles.sourceNotice} role="group" aria-label="Штрихкод GTIN (необязательно)">
           <span>Штрихкод{values.gtin?' · '+displayGTIN(values.gtin):' не указан'}</span>
           <input type="hidden" name="gtin" value={values.gtin}/>
@@ -439,13 +439,13 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}
             aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><RequiredText>Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.</RequiredText></label>
         </div>}
-        <label><RequiredText>Режим покупки</RequiredText><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
-        {mode==='packaged'?<><label><RequiredText>Размер упаковки</RequiredText><input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</label>
-          <label><RequiredText>Единица фасовки</RequiredText><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
-          <label>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно) <input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></label>}
-        <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
+        <FloatingLabel caption={<><RequiredText>Режим покупки</RequiredText></>}><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></FloatingLabel>
+        {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>Размер упаковки</RequiredText></>}><input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
+          <FloatingLabel caption={<><RequiredText>Единица фасовки</RequiredText></>}><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
+          <FloatingLabel caption={<>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно)</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
+        <FloatingLabel caption={<>Расчётный срок хранения, дней</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
-      <label>Состав <textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</label>
+      <FloatingLabel caption={<>Состав</>}><textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       {offDraft&&<OffPhotoImport draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote('')}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
@@ -485,9 +485,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       </section>}
       <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
         {inheritedFields.size>0&&<p className={styles.note}>По ингредиенту — справочная оценка, не данные упаковки. При смене ингредиента обновятся только эти подсказки; ручные значения останутся.</p>}
-        <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
+        <FloatingLabel caption={<>На</>}><select name="basis" aria-label="На" aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</FloatingLabel>
         {basisHint&&<p className={styles.note}>{basisHint}</p>}
-        <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>
+        <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
     </form>
@@ -638,7 +638,6 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
       <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>
-    {(form||labelOpen||scannerOpen)&&<p className={styles.note}>Продолжите незавершённую карточку или сканирование через список операций.</p>}
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}

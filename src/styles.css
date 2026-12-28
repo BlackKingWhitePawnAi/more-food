@@ -121,3 +121,77 @@ a { color: var(--primary); text-underline-offset: 3px; }
 :root { scrollbar-gutter:stable; }
 :root:has(dialog:modal) { overflow:hidden; overscroll-behavior:none; }
 dialog:modal { overscroll-behavior:contain; }
+
+/* Material outlined floating labels. The caption's natural first grid row
+   reserves room even when it is translated inside an empty control: focus
+   and clearing values do not change the height of the field or page scroll.
+   Select/date/time keep their notch because native value masks/options are
+   already visible. Only editable text-style native controls use this layout. */
+:root [data-mf-floating] {
+  display:grid;
+  grid-auto-rows:auto;
+  row-gap:0;
+  min-inline-size:0;
+  --mf-field-height:max(var(--target),2.8rem);
+  --mf-caption-size:.875rem;
+}
+:root label[data-mf-floating] { grid-template-columns:minmax(0,1fr); }
+:root [data-mf-floating] > [data-mf-floating-caption] {
+  display:block;
+  grid-area:1/1;
+  align-self:end;
+  justify-self:start;
+  position:relative;
+  z-index:1;
+  max-inline-size:calc(100% - 16px);
+  min-inline-size:0;
+  margin-inline-start:8px;
+  padding-inline:4px;
+  margin-block-end:-.625em;
+  background:var(--surface);
+  color:var(--on-surface-variant);
+  font-size:var(--mf-caption-size);
+  font-weight:600;
+  line-height:1.25;
+  overflow-wrap:anywhere;
+  transform:scale(.875);
+  transform-origin:left center;
+  transition:transform .15s ease, color .15s ease, background-color .15s ease;
+  pointer-events:none;
+}
+:root [data-mf-floating] > :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=range]),select,textarea) {
+  grid-area:2/1;
+  min-block-size:var(--mf-field-height);
+  min-inline-size:0;
+  inline-size:100%;
+  max-inline-size:100%;
+  background:var(--surface);
+}
+:root [data-mf-floating] > textarea { min-block-size:max(var(--mf-field-height),3rem); }
+/* Inline errors/hints occupy a full row, not the autocomplete create-button
+   column. Otherwise an intrinsic error string can steal the input track. */
+:root [data-mf-floating] > :is(small,.mf-field-error) { grid-column:1/-1; margin-block-start:4px; }
+:root [data-mf-floating]:has(> :is(input,textarea,select):focus) > [data-mf-floating-caption] { color:var(--focus); }
+:root [data-mf-floating]:has(> :is(input,textarea,select)[aria-invalid=true]) > [data-mf-floating-caption] { color:var(--error); }
+:root [data-mf-floating]:has(> :is(input,textarea):placeholder-shown:not(:focus)) > [data-mf-floating-caption] {
+  background:transparent;
+  transform:translateY(calc(50% - .625em + max(24px,1.4rem)));
+}
+:root [data-mf-floating]:has(> textarea:placeholder-shown:not(:focus)) > [data-mf-floating-caption] {
+  transform:translateY(calc(100% - .625em + 10px));
+}
+:root [data-mf-floating] > :is(input,textarea):placeholder-shown:not(:focus)::placeholder { color:transparent; opacity:0; }
+:root [data-mf-floating]:has(> :is(input,textarea,select):disabled) > [data-mf-floating-caption] { opacity:.7; }
+@media (prefers-reduced-motion: reduce) {
+  :root [data-mf-floating] > [data-mf-floating-caption] { transition:none!important; }
+}
+/* An empty-valued native option is a prompt, not a selected answer. Keep
+   its useful text in the option list and on focus; while idle, the real
+   floating caption takes its place. Native date/time masks remain notched. */
+:root [data-mf-floating]:has(> select:not(:focus) option:checked[value=""]) > [data-mf-floating-caption] {
+  background:transparent;
+  transform:translateY(calc(50% - .625em + max(24px,1.4rem)));
+}
+:root [data-mf-floating] > select:has(option:checked[value=""]):not(:focus) { color:transparent; }
+:root [data-mf-floating] > select option { color:var(--on-surface); }
+:root [data-mf-floating]:has(> select,> input[role=combobox]) > [data-mf-floating-caption] { max-inline-size:calc(100% - 40px); }

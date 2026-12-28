@@ -22,7 +22,7 @@ import { NotifyProvider, useNotify } from '../ui/notify'
 import {QuestionProvider} from '../ui/QuestionDialog'
 import {Onboarding,pageTourSteps} from '../features/onboarding/Onboarding'
 import {claimPageTour,freshTourEligible,initializePageTour,restartPageTour,skipAllPageTours,type TourPage} from '../features/onboarding/eligibility'
-import {NotificationCenter,NotificationSettingsPanel} from '../features/notifications/Notifications'
+import {NotificationCenter,NotificationPermissionCue,NotificationSettingsPanel} from '../features/notifications/Notifications'
 import {useLocalNotifications} from './useLocalNotifications'
 import {validNotificationRoute,type NotificationRoute} from '../domain/notifications'
 import {notifications} from '../infrastructure/notifications/repository'
@@ -297,6 +297,7 @@ function AppShell() {
         {tour?.page===tourPage
           ? <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>{setTour(null);setTourSpace(null)}} onSkipAll={skipAllTours}/>
           : tourSpace?.page===tourPage&&<div style={{height:tourSpace.height,flexShrink:0}} aria-hidden="true" data-testid="dismissed-tour-space"/>}
+        {database.ready&&<NotificationPermissionCue blocked={Boolean(tour)||tourSpace?.page===tourPage||Boolean(scannerSection)||pwa.updating||unfinished||backupBusy}/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
           <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{

@@ -66,6 +66,214 @@ test('active app creates three today reminders, read-all persists, open dated st
  expect((await history(page)).length).toBe(3)
 })
 
+test('reminder settings keep each checkbox and time in a dense row, with outlined labels and accessible large-text fallback',async({page})=>{
+ await page.setViewportSize({width:320,height:760})
+ await page.goto('./');await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ const panel=await settings(page)
+ const types=['Покупки','Сроки годности','Калории']
+ const geometry=()=>panel.evaluate(el=>Array.from(el.querySelectorAll<HTMLInputElement>('input[type=time]'),input=>{
+  const label=input.closest('label')!,check=label.parentElement!.querySelector('label')!,notch=label.querySelector('span')!
+  const a=check.getBoundingClientRect(),b=input.getBoundingClientRect(),c=notch.getBoundingClientRect()
+  return {sameRow:Math.abs(a.top+a.height/2-b.top-b.height/2)<=2,separate:a.right<=b.left+1,hit:Math.min(a.height,b.height),notched:c.top<b.top&&c.bottom>b.top,notchFits:c.left>=b.left&&c.right<=b.right,stacked:a.bottom<=b.top+1}
+ }))
+ for(const width of [320,360,390]){
+  await page.setViewportSize({width,height:760})
+  const rows=await geometry()
+  expect(rows).toHaveLength(3)
+  for(const row of rows){expect(row.sameRow).toBe(true);expect(row.separate).toBe(true);expect(row.hit).toBeGreaterThanOrEqual(48);expect(row.notched).toBe(true);expect(row.notchFits).toBe(true)}
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ }
+ await page.setViewportSize({width:320,height:760})
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ for(const row of await geometry()){expect(row.stacked).toBe(true);expect(row.hit).toBeGreaterThanOrEqual(48);expect(row.notched).toBe(true);expect(row.notchFits).toBe(true)}
+ expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ for(const type of types){
+  await expect(panel.getByRole('checkbox',{name:type,exact:true})).toBeEnabled()
+  await expect(panel.getByLabel('Время: '+type.toLowerCase(),{exact:true})).toBeEnabled()
+ }
+ const buy=panel.getByRole('checkbox',{name:'Покупки',exact:true})
+ await buy.focus();await expect(buy).toBeFocused();await buy.press('Space');await expect(buy).not.toBeChecked()
+ await panel.getByLabel('Время: покупки',{exact:true}).fill('08:30')
+ await panel.getByRole('button',{name:'Сохранить напоминания'}).click()
+ await expect(page.getByText('Настройки уведомлений сохранены.',{exact:true}).first()).toBeVisible()
+ await page.reload();const restored=await settings(page)
+ await expect(restored.getByRole('checkbox',{name:'Покупки',exact:true})).not.toBeChecked()
+ await expect(restored.getByLabel('Время: покупки',{exact:true})).toHaveValue('08:30')
+})
+
+type PermissionTestState={requests:number;activated:boolean}
+async function mockPermission(page:Page,result:NotificationPermission,initial:NotificationPermission='default',blockedStorage=false,unsupported=false){
+ await page.addInitScript(({result,initial,blockedStorage,unsupported})=>{
+  const key='more-food:notification-permission:v1'
+  const state:PermissionTestState={requests:0,activated:false}
+  Object.defineProperty(window,'testPermissionState',{value:state})
+  Object.defineProperty(Notification,'permission',{configurable:true,get:()=>localStorage.getItem('mock-notification-permission')??initial})
+  Object.defineProperty(Notification,'requestPermission',{configurable:true,value:unsupported?undefined:async()=>{
+   state.requests++
+   state.activated=navigator.userActivation.isActive
+   localStorage.setItem('mock-notification-permission',result)
+   return result
+  }})
+  if(blockedStorage){
+   const original=Storage.prototype.setItem
+   Storage.prototype.setItem=function(name,value){if(name===key)throw new DOMException('Blocked','QuotaExceededError');return original.call(this,name,value)}
+  }
+ },{result,initial,blockedStorage,unsupported})
+}
+function permissionState(page:Page){return page.evaluate(()=> (window as unknown as {testPermissionState:PermissionTestState}).testPermissionState)}
+function permissionCue(page:Page){return page.getByRole('region',{name:'Разрешение уведомлений'})}
+async function finishFirstTour(page:Page){
+ await page.goto('./')
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await expect(page.getByRole('button',{name:'Пропустить все обзоры'})).toBeVisible()
+ await expect(permissionCue(page)).toHaveCount(0)
+ await page.getByRole('button',{name:'Пропустить все обзоры'}).click()
+ await expect(page.getByTestId('page-onboarding')).toHaveCount(0)
+ // A compact viewport may scroll to the skip button. The cue must wait
+ // until the person returns to the real page top.
+ await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}))
+}
+for(const choice of ['granted','denied','default','later'] as const)test('first launch notification cue: '+choice,async({page})=>{
+ await mockPermission(page,choice==='later'?'granted':choice)
+ await page.setViewportSize({width:320,height:760})
+ await finishFirstTour(page)
+ const cue=permissionCue(page)
+ await expect(cue).toBeVisible()
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ expect(await cue.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ expect(await cue.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await cue.getByRole('button',{name:choice==='later'?'Позже':'Разрешить',exact:true}).click()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:choice==='later'?0:1,activated:choice!=='later'})
+ const panel=await settings(page)
+ await expect(panel.getByText(choice==='granted'?'Системные включены':'Только в приложении',{exact:true})).toBeVisible()
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ expect(await page.evaluate(()=>localStorage.getItem('more-food:notification-permission:v1'))).toBe('seen')
+ const restored=await settings(page)
+ await expect(restored.getByText(choice==='granted'?'Системные включены':'Только в приложении',{exact:true})).toBeVisible()
+})
+for(const existing of ['granted','denied','blocked-storage','unsupported'] as const)test('first launch omits notification cue: '+existing,async({page})=>{
+ await mockPermission(page,'granted',existing==='blocked-storage'||existing==='unsupported'?'default':existing,existing==='blocked-storage',existing==='unsupported')
+ await finishFirstTour(page)
+ // Wait for the claim effect's two animation frames before asserting absence.
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
+ await expect(permissionCue(page)).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
+ await expect(permissionCue(page)).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+})
+
+const permissionSlot=(page:Page)=>page.getByTestId('notification-permission-slot')
+const waitForCueFrames=(page:Page)=>page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))))
+test('notification invitation keeps the exact background position when a scrolled form opens',async({page,isMobile})=>{
+ await mockPermission(page,'granted')
+ await page.setViewportSize(isMobile?{width:320,height:720}:{width:1000,height:650})
+ await finishFirstTour(page)
+ await expect(permissionCue(page)).toBeVisible()
+ await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
+ const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
+ await trigger.scrollIntoViewIfNeeded()
+ await trigger.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-60))
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0)
+ const background=()=>page.evaluate(()=>({y:window.scrollY,width:document.documentElement.clientWidth,locked:getComputedStyle(document.documentElement).overflowY==='hidden'}))
+ const before=await background()
+ const slotHeight=await permissionSlot(page).evaluate(el=>el.getBoundingClientRect().height)
+ expect(slotHeight).toBeGreaterThan(0)
+ await trigger.click()
+ const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
+ await expect(dialog).toBeVisible()
+ await expect(permissionSlot(page)).toHaveAttribute('data-inactive','true')
+ expect(await permissionSlot(page).evaluate(el=>el.getBoundingClientRect().height)).toBe(slotHeight)
+ await expect.poll(background).toEqual({...before,locked:true})
+ await expect(dialog.getByRole('button',{name:'Отмена',exact:true})).toBeVisible()
+ await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+ await expect(dialog).toHaveCount(0)
+ await expect(permissionSlot(page)).not.toHaveAttribute('data-inactive','true')
+ await expect.poll(background).toEqual(before)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+})
+test('notification invitation waits for the native settings dialog to close at the page top',async({page,isMobile})=>{
+ await mockPermission(page,'granted')
+ await page.setViewportSize(isMobile?{width:320,height:760}:{width:1000,height:650})
+ await page.goto('./')
+ await expect(page.getByRole('button',{name:'Пропустить все обзоры'})).toBeVisible()
+ await expect(permissionSlot(page)).toHaveCount(0)
+ await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
+ const dialog=page.getByRole('dialog',{name:'Настройки',exact:true})
+ await expect(dialog).toBeVisible()
+ await waitForCueFrames(page)
+ await expect(permissionSlot(page)).toHaveCount(0)
+ expect(await page.evaluate(()=>localStorage.getItem('more-food:notification-permission:v1'))).toBeNull()
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ await dialog.getByRole('button',{name:'Закрыть настройки',exact:true}).click()
+ await expect(dialog).toBeHidden()
+ await page.evaluate(()=>window.scrollTo(0,0))
+ await expect(permissionCue(page)).toBeVisible()
+ expect(await page.evaluate(()=>localStorage.getItem('more-food:notification-permission:v1'))).toBe('seen')
+})
+test('notification invitation waits while a scrolled dismissed guide owns its layout slot',async({page,isMobile})=>{
+ await mockPermission(page,'granted')
+ await page.setViewportSize(isMobile?{width:320,height:720}:{width:1000,height:650})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ await expect(page.getByTestId('page-onboarding')).toBeVisible()
+ const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
+ await trigger.scrollIntoViewIfNeeded()
+ await trigger.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-60))
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0)
+ const before=await page.evaluate(()=>window.scrollY)
+ await trigger.click()
+ const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
+ await expect(dialog).toBeVisible()
+ await expect(page.getByTestId('dismissed-tour-space')).toBeVisible()
+ await waitForCueFrames(page)
+ await expect(permissionSlot(page)).toHaveCount(0)
+ await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBe(before)
+ await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+ await expect(dialog).toHaveCount(0)
+ await waitForCueFrames(page)
+ await expect(permissionSlot(page)).toHaveCount(0)
+ expect(await page.evaluate(()=>localStorage.getItem('more-food:notification-permission:v1'))).toBeNull()
+ await page.evaluate(()=>window.scrollTo(0,0))
+ await expect(page.getByTestId('dismissed-tour-space')).toHaveCount(0)
+ await expect(permissionCue(page)).toBeVisible()
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+})
+
+test('disabled reminders omit automatic permission cue; manual settings remain available',async({page})=>{
+ await mockPermission(page,'granted')
+ await finishFirstTour(page)
+ const cue=permissionCue(page)
+ await cue.getByRole('button',{name:'Позже',exact:true}).click()
+ const panel=await settings(page)
+ await panel.getByRole('checkbox',{name:'Напоминания',exact:true}).uncheck()
+ await panel.getByRole('button',{name:'Сохранить напоминания'}).click()
+ await expect(page.getByText('Настройки уведомлений сохранены.',{exact:true}).first()).toBeVisible()
+ // Simulate an upgrade that has never shown this version's invitation.
+ await page.evaluate(()=>localStorage.removeItem('more-food:notification-permission:v1'))
+ await page.reload()
+ await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
+ const restored=await settings(page)
+ await expect(restored.getByRole('checkbox',{name:'Напоминания',exact:true})).not.toBeChecked()
+ await page.getByRole('button',{name:'Закрыть настройки',exact:true}).click()
+ await expect(cue).toHaveCount(0)
+ expect(await permissionState(page)).toEqual({requests:0,activated:false})
+ const manual=await settings(page)
+ await manual.getByRole('button',{name:'Разрешить системные уведомления',exact:true}).click()
+ await expect(manual.getByText('Системные включены',{exact:true})).toBeVisible()
+ await expect(manual.getByRole('checkbox',{name:'Напоминания',exact:true})).not.toBeChecked()
+ expect(await permissionState(page)).toEqual({requests:1,activated:true})
+})
+
 test('explicit system opt-in calls permission once; denied leaves history; ordered settings validation',async({page})=>{
  await page.addInitScript(()=>{
   const state={requests:0};Object.defineProperty(window,'testNotificationPermission',{value:state})

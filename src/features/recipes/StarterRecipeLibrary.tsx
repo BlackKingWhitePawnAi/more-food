@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useMemo,useState,useRef,type MouseEvent,type PointerEvent} from 'react'
 import {normalizeSearch} from '../../domain/catalogue/validation'
 import {STARTER_SOURCE,STARTER_LICENSE_FILE,starterCategories,type StarterCategory,type StarterRecipeTemplate} from '../../domain/recipe-templates'
@@ -84,7 +85,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
     <Attribution/>
     {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>Повторить загрузку</Button></div>:<p role="status">Загружаем подборку рецептов…</p>)}
     {catalog&&<>
-      <div className={styles.filters}><label>Поиск готовых рецептов<input type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(24)}} placeholder="Название, ингредиент, страна"/></label>
+      <div className={styles.filters}><FloatingLabel caption={<>Поиск готовых рецептов</>}><input type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(24)}} placeholder="Название, ингредиент, страна"/></FloatingLabel>
         <div className={styles.badges} role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
         <div className={styles.badges} role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>Сбросить фильтры</Button>}

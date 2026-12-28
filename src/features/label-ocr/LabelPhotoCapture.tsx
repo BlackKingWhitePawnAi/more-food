@@ -1,3 +1,4 @@
+import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { useOperationVisibility } from '../../app/operations'
 import { Button, ExpansionItem } from '../../ui/components'
@@ -269,15 +270,14 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
     {!ready && !error && <p role="status">Камера открывается…</p>}
     {error && <p role="status">{error}</p>}
     {resolution && <p>Кадр камеры {resolution.width} × {resolution.height} пикселей</p>}
-    {choices.length > 1 && <label>Камера
-      <select value={active} disabled={!ready || capture} onChange={event => {
+    {choices.length > 1 && <FloatingLabel caption={<>Камера</>}><select value={active} disabled={!ready || capture} onChange={event => {
         const requested = event.currentTarget.value
         if (requested && requested !== active) void start(requested, true)
       }}>
         {!choices.some(choice => choice.deviceId === active) && <option value="">Текущая камера</option>}
         {cameraChoiceLabels(choices).map((label, index) => <option key={choices[index]!.deviceId} value={choices[index]!.deviceId}>{label}</option>)}
       </select>
-    </label>}
+    </FloatingLabel>}
     <PhotoWarnings quality={quality} />
     <div className={styles.actions}>
       {error && !ready

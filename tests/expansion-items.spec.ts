@@ -84,7 +84,7 @@ test('shared expansion items work across actual pages, dialogs and keyboard with
   await expandAndCollapse(page,importer,'Промпт и формат JSON')
   await page.keyboard.press('Escape')
   await expect(importer).toHaveCount(0)
-  
+
   await page.getByRole('button',{name:'Карта',exact:true}).click()
   const map=page.getByRole('region',{name:'Карта заведений',exact:true})
   await expandAndCollapse(page,map,'Подходит под мой запрос')
