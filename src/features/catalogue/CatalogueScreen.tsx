@@ -638,7 +638,6 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
       <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
     </div>
-    {(form||labelOpen||scannerOpen)&&<p className={styles.note}>Продолжите незавершённую карточку или сканирование через список операций.</p>}
     <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}

@@ -94,9 +94,9 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   await scroll(page,main,1,isMobile)
   await expect.poll(async()=>(await background(page)).y).toBeGreaterThan(before.y)
   const minimized=await background(page)
-  // Closing the operation removes its guidance note above the catalogue.
-  // Compare an actual catalogue card's viewport position, not raw scrollY
-  // across that content-height change (native scroll anchoring compensates).
+  // Closing a resumed operation must not move the visible catalogue card.
+  // The FAB already advertises pending operations; no transient in-flow
+  // guidance above the list may shift the background when a dialog closes.
   const anchor=await page.locator('main li').evaluateAll(items=>items.findIndex(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.top<innerHeight}))
   expect(anchor).toBeGreaterThanOrEqual(0)
   const anchorCard=page.locator('main li').nth(anchor)
