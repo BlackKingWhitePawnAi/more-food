@@ -1,5 +1,5 @@
 import {discardChangedDraft} from './question-helper'
-import { scanCamera, scanProductBarcode } from './barcode-camera-helper'
+import { scanProductBarcode,presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Route} from '@playwright/test'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
@@ -48,9 +48,10 @@ async function openDraft(page:Page){
   await page.getByTestId('pwa-status').waitFor()
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
+  await presentBarcode(page,gtin)
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,gtin,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const draft=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await draft.getByRole('checkbox').check()

@@ -1,3 +1,4 @@
+import {consumptionAction} from '../../planning/consumptionLabels'
 import { FloatingLabel } from '../../../ui/FloatingLabel'
 import {useEffect,useId,useRef,useState} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
@@ -100,7 +101,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
   {Boolean(search.trim()&&!options.length)&&<p>В каталоге нет совпадений.</p>}
   {selected&&<div>
    <p>Выбрано: {selected.name}</p>
-   {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>Продолжить с выбранным товаром</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>Съесть</Button><Button variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>Купить</Button></div>:<p className={styles.hint}>Для блюда используйте обычный раздел питания. Эта оценка не создаёт запись.</p>}
+   {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>Продолжить с выбранным товаром</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{consumptionAction(selected.ingredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>Купить</Button></div>:<p className={styles.hint}>Для блюда используйте обычный раздел питания. Эта оценка не создаёт запись.</p>}
   </div>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
   <ExpansionItem heading="Модели и лицензии"><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">Детектор продуктов</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">Модель блюд</a></p></ExpansionItem>

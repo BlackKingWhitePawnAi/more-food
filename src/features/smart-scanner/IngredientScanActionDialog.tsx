@@ -1,3 +1,4 @@
+import {consumptionAction} from '../planning/consumptionLabels'
 import {useState} from 'react'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
 import {planning} from '../../infrastructure/planning/repository'
@@ -18,7 +19,7 @@ export function IngredientScanActionDialog({ingredient,kind,onDone}:{ingredient:
  let previewQuantity:number|undefined
  try{previewQuantity=amountInput(quantity)}catch{/* incomplete amount */}
  const genericPreview:Product={id:'generic-ingredient:'+ingredient.id,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual',updatedAt:''}
- return <EntityDialogShell title={buy?'Фактическая покупка':'Съесть сейчас'} onCancel={onDone} operation={{status:a.busy?'running':'draft'}}>
+ return <EntityDialogShell title={buy?'Фактическая покупка':consumptionAction(ingredient.baseUnit)+' сейчас'} onCancel={onDone} operation={{status:a.busy?'running':'draft'}}>
   {close=><form className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target)} onSubmit={e=>{
    e.preventDefault();const form=e.currentTarget
    if(!a.validate(form))return

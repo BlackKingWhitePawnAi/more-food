@@ -45,6 +45,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       initialProduct:stage.product,initialIngredient:stage.ingredient,initialGtin:stage.gtin,initialOffDraft:stage.offDraft,initialFiscal:stage.fiscal,autoStart:stage.autoStart,
       onBuy:product => setStage({ kind:'buy', product }),
       onEat:product => setStage({ kind:'eat', product }),
+      ingredientUnit:product=>ingredients.find(i=>i.id===product.ingredientId)?.baseUnit,
       onIngredient:(ingredient,action)=>setStage({kind:'ingredient',ingredient,action}),
       onUnknownAction:(intent,gtin,offDraft)=>setStage({kind:'edit',gtin,offDraft,intent}),
       onReceipt:fiscal => setStage({ kind:'receipt', fiscal }),
@@ -72,5 +73,5 @@ export function SmartScannerFlow({ onClose, trigger }: {
   const ingredient = ingredients.find(item => item.id === stage.product.ingredientId)??stage.ingredient
   return ingredient
     ? <EatScannedProduct product={stage.product} ingredient={ingredient} onDone={saved => recognizeAgain(saved??stage.product)} />
-    : <EntityDialogShell title="Съесть сейчас" onCancel={()=>recognizeAgain(stage.product)}><p role="status">Ингредиент товара не найден. Проверьте карточку товара.</p><Button onClick={()=>setStage({kind:'edit',product:stage.product})}>Открыть карточку товара</Button></EntityDialogShell>
+    : <EntityDialogShell title="Употребить сейчас" onCancel={()=>recognizeAgain(stage.product)}><p role="status">Ингредиент товара не найден. Проверьте карточку товара.</p><Button onClick={()=>setStage({kind:'edit',product:stage.product})}>Открыть карточку товара</Button></EntityDialogShell>
 }

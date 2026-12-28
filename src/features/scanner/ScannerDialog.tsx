@@ -1,3 +1,4 @@
+import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ShareAssembler} from '../../domain/sharing/codec'
 import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/schema'
@@ -52,6 +53,7 @@ interface ScannerDialogProps {
     onBuy(product: Product): void
     onEat(product: Product): void
     onIngredient(ingredient:Ingredient,action:'buy'|'eat'):void
+    ingredientUnit?(product:Product):Ingredient['baseUnit']|undefined
     onUnknownAction?(intent:UnknownProductAction,gtin:string,offDraft?:OffDraft):void
     onReceipt(fiscal: FiscalIdentity): void
     onManualReceipt?(): void
@@ -657,7 +659,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label="Действия с товаром">
           <Button icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>Создать товар</Button>
           <Button icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>Купить</Button>
-          <Button icon="meal-plan" variant="secondary" disabled={offLoading} onClick={()=>openUnknownAction('eat')}>Съесть сейчас</Button>
+          <Button icon="meal-plan" variant="secondary" disabled={offLoading} onClick={()=>openUnknownAction('eat')}>{consumptionAction(undefined,'Употребить')} сейчас</Button>
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>Без данных OFF</Button>}
         </div>:null
 
@@ -705,7 +707,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       </label>}
       {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод, QR кассового чека или MoreFood.</p>}
     </>}</Card>
-    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>Съесть</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{consumptionAction(foodIngredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
     {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&
       <FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} photoDisabled={busy||camera==='requesting'} onPhoto={file=>void decodeFoodPhoto(file)} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
@@ -747,7 +749,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <SourcePreview provenance={candidate.product} />
         {smart?<div className={styles.controls}>
           <Button icon="check" onClick={()=>{cancelOperation();smart.onBuy(candidate.product!)}}>Купил</Button>
-          <Button icon="meal-plan" variant="secondary" onClick={()=>{cancelOperation();smart.onEat(candidate.product!)}}>Съесть сейчас</Button>
+          <Button icon="meal-plan" variant="secondary" onClick={()=>{cancelOperation();smart.onEat(candidate.product!)}}>{consumptionAction(smart.ingredientUnit?.(candidate.product),'Употребить')} сейчас</Button>
         </div>:<Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>}
         {onSupplementLabel && needsLabel(candidate.product) && <Button icon="camera" variant="tonal" onClick={() => {
           cancelOperation()

@@ -1,4 +1,4 @@
-import { scanCamera } from './barcode-camera-helper'
+import {presentBarcode} from './barcode-camera-helper'
 import { expect, test } from '@playwright/test'
 
 test('compact settings, scanner and inline OCR stay within a 320px mobile viewport', async ({ page, isMobile }, testInfo) => {
@@ -16,10 +16,11 @@ test('compact settings, scanner and inline OCR stay within a 320px mobile viewpo
   await settings.getByRole('button', { name: 'Готово' }).tap()
 
   await nav.getByRole('button', { name: 'Продукты', exact: true }).tap()
+  await presentBarcode(page,'4006381333931')
   await page.getByRole('button', { name: 'Сканировать товар', exact: true }).tap()
   const scanner = page.getByRole('dialog', { name: 'Сканировать товар' })
   expect(await scanner.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
-  await scanCamera(page,'4006381333931',scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: 4006381333931')
   await expect(scanner.getByRole('status')).toContainText('Код распознан')
   await expect(scanner.locator('[data-notification-host]')).toContainText('Код распознан')

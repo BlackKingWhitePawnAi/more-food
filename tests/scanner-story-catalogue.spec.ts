@@ -1,4 +1,4 @@
-import { scanCamera, scanProductBarcode } from './barcode-camera-helper'
+import { scanProductBarcode,presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
@@ -37,9 +37,10 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
   const baseline=await tables(page)
+  await presentBarcode(page,code)
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,code,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   expect(calls).toBe(0)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const off=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
@@ -156,8 +157,9 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
   await expect(ingredientTrigger(draft,'Ингредиент')).toHaveValue('Гречневая крупа сухая')
   await draft.getByRole('button',{name:'Отмена',exact:true}).click()
   expect(await tables(page)).toEqual(baseline)
+  await presentBarcode(page,code)
   await page.getByRole('button',{name:'Сканировать товар 1'}).click()
-  await scanCamera(page,code,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   await scanner.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
   const ocr=draft.getByRole('region',{name:'Распознавание этикетки'})
   await fillReview(ocr,'Наименование: Проверенная гречка\nМасса нетто: 500 г','Пищевая ценность на 100 г\nБелки: 12 г')
@@ -181,9 +183,10 @@ test('changing an OFF GTIN requires explicit renewed confirmation and keeps hist
   })
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await presentBarcode(page,code)
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,code,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const review=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
   await review.getByRole('checkbox').check()

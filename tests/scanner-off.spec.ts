@@ -1,4 +1,4 @@
-import {scanCamera} from './barcode-camera-helper'
+import {presentBarcode} from './barcode-camera-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page, type Locator, type Route } from '@playwright/test'
 
@@ -21,14 +21,14 @@ async function reply(route:Route,status:number,body:unknown,headers:Record<strin
   await route.fulfill({status,headers:{...cors,...headers},contentType:'application/json',body:JSON.stringify(body)})
 }
 
-async function openScanner(page:Page) {
+async function openScanner(page:Page,code=gtin) {
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await presentBarcode(page,code.startsWith('(01)')?'gs1.png':code)
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   return page.getByRole('dialog',{name:'Сканировать товар'})
 }
-async function localMiss(scanner:Locator, code=gtin) {
-  await scanCamera(scanner.page(),code.startsWith('(01)')?'gs1.png':code,scanner)
+async function localMiss(scanner:Locator) {
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Товар не найден в каталоге')
   return result
@@ -95,10 +95,10 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   })
   const external:string[]=[]
   page.on('request',req=>{if(!req.url().startsWith('http://127.0.0.1:'))external.push(req.url())})
-  const scanner=await openScanner(page)
+  const scanner=await openScanner(page,`(01)${gtin}(21)${serial}`)
   await page.evaluate(size=>{document.documentElement.style.fontSize=size}, isMobile?'200%':'150%')
   const before=await counts(page)
-  await localMiss(scanner,`(01)${gtin}(21)${serial}`)
+  await localMiss(scanner)
   expect(requests).toEqual([])
   expect(external).toEqual([])
   await expect(scanner.getByRole('textbox',{name:'Штрихкод'})).toHaveCount(0)
@@ -150,9 +150,10 @@ test('local match never offers OFF search or overwrites existing data',async({pa
   await page.getByLabel('Размер упаковки').fill('500')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Мой локальный товар',{exact:true})).toBeVisible()
+  await presentBarcode(page,gtin)
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,gtin,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Мой локальный товар')
   await expect(result).toContainText('Источник: Ручной ввод')

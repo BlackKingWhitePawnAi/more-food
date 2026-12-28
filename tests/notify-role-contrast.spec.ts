@@ -1,5 +1,5 @@
 import {expect,test,type Locator} from '@playwright/test'
-import {scanCamera} from './barcode-camera-helper'
+import {presentBarcode} from './barcode-camera-helper'
 
 async function contrast(close:Locator){
   return close.evaluate(button=>{
@@ -66,9 +66,10 @@ test('inverse and error snackbar close icons use paired on-colors and readable s
   await expect(notice).toContainText('Ингредиент сохранён')
   await expect(notice.locator('svg').first()).toHaveCSS('color','rgb(216, 245, 194)')
   await check('rgb(37, 54, 41)','rgb(255, 253, 245)','success-close')
+  await presentBarcode(page,'4006381333931')
   await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,'4006381333931',scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   await expect(notice).toContainText('Код распознан')
   await check('rgb(37, 54, 41)','rgb(255, 253, 245)','dark-scanner-close')
   await scanner.getByRole('button',{name:'Сканировать другой код'}).click()

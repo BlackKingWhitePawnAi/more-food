@@ -32,8 +32,10 @@ export async function presentBarcode(page:Page,code:string){
       ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(100+i*8,80,8,340)
     }
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
-    let available=true
+    let available=true,requests=0
+    Object.defineProperty(window,'testBarcodeRequests',{configurable:true,value:()=>requests})
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
+      requests++
       if(!available)throw new DOMException('No prepared test camera scene','NotReadableError')
       available=false
       const stream=canvas.captureStream(12)

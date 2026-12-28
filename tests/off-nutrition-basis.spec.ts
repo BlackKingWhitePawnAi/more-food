@@ -1,5 +1,5 @@
 import {discardChangedDraft} from './question-helper'
-import { scanCamera } from './barcode-camera-helper'
+import {presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -43,9 +43,10 @@ async function openScanner(page:Page,body:unknown){
   await screen.getByLabel('Название',{exact:true}).fill('Шоколадное печенье (тест)')
   await screen.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(screen.getByText('Шоколадное печенье (тест)',{exact:true})).toBeVisible()
+  await presentBarcode(page,normalized)
   await screen.getByRole('button',{name:'Сканировать товар',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanCamera(page,normalized,scanner)
+  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   expect(network).toBe(0)
   await scanner.getByRole('button',{name:'Найти в Open Food Facts'}).click()
   const preview=scanner.getByRole('region',{name:'Черновик Open Food Facts'})
