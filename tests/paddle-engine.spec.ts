@@ -126,7 +126,12 @@ test.describe('cancel experimental engine',()=>{
     await run.click()
     await expect(dialog.getByTestId('ocr-error')).toBeVisible({timeout:120000})
     await expect(run).toBeEnabled()
-    expect(requestTypes).toEqual(['fetch','fetch'])
+    // ORT can retry its own loading strategy; every attempt must use the
+    // bounded verified fetch, never its synchronous XMLHttpRequest fallback.
+    const rejectedRequests=requestTypes.length
+    expect(rejectedRequests).toBeGreaterThanOrEqual(2)
+    expect(rejectedRequests).toBeLessThanOrEqual(4)
+    expect(requestTypes.every(type=>type==='fetch')).toBe(true)
     await expect(raw).toHaveValue('')
     await expect(dialog.getByRole('radio',{name:'PaddleOCR (экспериментальный)'})).toBeChecked()
     await expect.poll(()=>page.workers().filter(worker=>worker.url().includes('/ocr/paddle/verified-worker.js')).length).toBe(0)
@@ -135,7 +140,8 @@ test.describe('cancel experimental engine',()=>{
     await run.click()
     await expect(raw).toHaveValue(/МОЛОКО/i,{timeout:120000})
     await expect(run).toBeEnabled()
-    expect(requestTypes).toEqual(['fetch','fetch','fetch'])
+    expect(requestTypes.length).toBeGreaterThan(rejectedRequests)
+    expect(requestTypes.every(type=>type==='fetch')).toBe(true)
     expect(requests.filter(url=>url.includes('/ocr/lang/'))).toEqual([])
     expect(await records(page)).toEqual(before)
   })
