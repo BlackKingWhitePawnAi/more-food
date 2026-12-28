@@ -8,32 +8,38 @@ export type OnboardingStep={anchor:readonly string[];title:string;text:string}
 
 export const pageTourSteps:Record<TourPage,readonly OnboardingStep[]>={
  'meal-plan':[
-  {anchor:['day-ration-dashboard','tour-calendar-title','tour-nav-meal-plan'],title:'Ваш день под контролем',text:'Следите за КБЖУ, отмечайте съеденное и сравнивайте результат с дневной целью.'},
-  {anchor:['tour-plan-cook','tour-calendar-title','tour-nav-meal-plan'],title:'Запланируйте готовку',text:'Выберите рецепт и день приготовления. Приложение поможет рассчитать, сколько продуктов потребуется.'},
-  {anchor:['tour-plan-eat','tour-calendar-title','tour-nav-meal-plan'],title:'Отметьте, что съели',text:'Добавьте готовое блюдо или продукт из запасов в дневник питания.'},
+  {anchor:['tour-calendar-title'],title:'Рацион — ваш дневник',text:'Здесь собраны планы приготовления, съеденные блюда и цели питания.'},
+  {anchor:['day-ration-dashboard'],title:'Ваш день под контролем',text:'Следите за КБЖУ, отмечайте съеденное и сравнивайте результат с дневной целью.'},
+  {anchor:['tour-plan-cook'],title:'Запланируйте готовку',text:'Выберите рецепт и день приготовления. Приложение поможет рассчитать, сколько продуктов потребуется.'},
+  {anchor:['tour-plan-eat'],title:'Отметьте, что съели',text:'Добавьте готовое блюдо или продукт из запасов в дневник питания.'},
   {anchor:['tour-scanner'],title:'Быстрое добавление',text:'Сканируйте продукт или блюдо камерой. Проверьте распознавание и выберите нужное действие.'},
   {anchor:['tour-notifications'],title:'Важные напоминания',text:'Здесь собраны подсказки о покупках, сроках годности и питании.'},
   {anchor:['tour-settings'],title:'Всё по вашим правилам',text:'Настройте цели питания, уведомления и резервные копии. Здесь же можно повторить обзор.'},
  ],
  shopping:[
-  {anchor:['tour-shopping-plan','tour-nav-shopping'],title:'Покупайте по плану',text:'Прогноз подскажет, каких ингредиентов не хватает для запланированной готовки.'},
-  {anchor:['tour-shopping-buy','tour-nav-shopping'],title:'Пополняйте запасы',text:'Отмечайте фактические покупки и срок годности, чтобы учитывать доступные продукты.'},
+  {anchor:['tour-page-heading'],title:'Закупки без лишнего',text:'В этом разделе вы увидите план покупок и сможете пополнять запасы.'},
+  {anchor:['tour-shopping-plan'],title:'Покупайте по плану',text:'Прогноз подскажет, каких ингредиентов не хватает для запланированной готовки.'},
+  {anchor:['tour-shopping-buy'],title:'Пополняйте запасы',text:'Отмечайте фактические покупки и срок годности, чтобы учитывать доступные продукты.'},
  ],
  recipes:[
-  {anchor:['tour-recipes-library','tour-nav-recipes'],title:'Выберите готовое блюдо',text:'В библиотеке можно найти рецепт для завтрака, обеда или ужина.'},
-  {anchor:['tour-recipes-new','tour-nav-recipes'],title:'Добавьте любимый рецепт',text:'Запишите ингредиенты и порции или создайте копию существующего рецепта.'},
+  {anchor:['tour-page-heading'],title:'Идеи для каждого дня',text:'Здесь можно собрать свою книгу рецептов и выбрать блюдо из готовой подборки.'},
+  {anchor:['tour-recipes-library'],title:'Выберите готовое блюдо',text:'В библиотеке можно найти рецепт для завтрака, обеда или ужина.'},
+  {anchor:['tour-recipes-new'],title:'Добавьте любимый рецепт',text:'Запишите ингредиенты и порции или создайте копию существующего рецепта.'},
  ],
  products:[
-  {anchor:['tour-products-ingredient','tour-nav-products'],title:'Основа ваших рецептов',text:'Ингредиенты описывают продукты, которые нужны для приготовления, и их пищевую ценность.'},
-  {anchor:['tour-products-product','tour-nav-products'],title:'Товары с полки магазина',text:'Свяжите конкретный товар с ингредиентом, чтобы учитывать фасовку, КБЖУ и покупки.'},
+  {anchor:['tour-page-heading'],title:'Ваш каталог продуктов',text:'Здесь хранятся ингредиенты для рецептов и конкретные товары из магазина.'},
+  {anchor:['tour-products-ingredient'],title:'Основа ваших рецептов',text:'Ингредиенты описывают продукты, которые нужны для приготовления, и их пищевую ценность.'},
+  {anchor:['tour-products-product'],title:'Товары с полки магазина',text:'Свяжите конкретный товар с ингредиентом, чтобы учитывать фасовку, КБЖУ и покупки.'},
  ],
  analytics:[
-  {anchor:['tour-analytics-period','tour-nav-analytics'],title:'Выберите период',text:'Посмотрите, как меняется ваше питание за неделю, месяц или выбранные даты.'},
-  {anchor:['tour-analytics-summary','tour-analytics-period','tour-nav-analytics'],title:'План и факт',text:'Сравнивайте запланированное и фактическое питание по калориям и макронутриентам.'},
+  {anchor:['tour-page-heading'],title:'Смотрите на питание целиком',text:'Графики помогут увидеть динамику и сравнить план с фактом.'},
+  {anchor:['tour-analytics-period'],title:'Выберите период',text:'Посмотрите, как меняется ваше питание за неделю, месяц или выбранные даты.'},
+  {anchor:['tour-analytics-summary'],title:'План и факт',text:'Сравнивайте запланированное и фактическое питание по калориям и макронутриентам.'},
  ],
  map:[
-  {anchor:['tour-map-city','tour-map'],title:'Найдите свой город',text:'Выберите город и посмотрите магазины и заведения поблизости.'},
-  {anchor:['tour-map-search','tour-map-city','tour-map'],title:'Исследуйте эту область',text:'Запускайте поиск в нужной области карты и сохраняйте интересные места.'},
+  {anchor:['tour-map'],title:'Еда рядом с вами',text:'В этом разделе можно выбрать город, найти заведения и сохранить интересные места.'},
+  {anchor:['tour-map-city'],title:'Найдите свой город',text:'Выберите город и посмотрите магазины и заведения поблизости.'},
+  {anchor:['tour-map-search'],title:'Исследуйте эту область',text:'Запускайте поиск в нужной области карты и сохраняйте интересные места.'},
  ],
 }
 
@@ -48,6 +54,16 @@ function anchors(ids:readonly string[]){
   return bounds.width>0&&bounds.height>0&&getComputedStyle(el).visibility!=='hidden'&&!el.closest('[hidden],[inert],[aria-hidden="true"]')
  })
 }
+function targetViewport(anchor?:HTMLElement):Viewport{
+ const v=viewport(),nav=document.querySelector('nav[aria-label="Основная навигация"]')?.parentElement
+ if(nav&&(!anchor||!nav.contains(anchor))&&getComputedStyle(nav).position==='fixed'){
+  const top=nav.getBoundingClientRect().top
+  if(top>v.top&&top<v.bottom)v.bottom=top
+ }
+ return v
+}
+function intersects(a:DOMRect,b:DOMRect){return a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top}
+function scrollBehavior():ScrollBehavior{return window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'}
 function inside(bounds:DOMRect,v:Viewport){
  return bounds.left>=v.left&&bounds.top>=v.top&&bounds.right<=v.right&&bounds.bottom<=v.bottom
 }
@@ -71,7 +87,8 @@ interface OnboardingProps{
 }
 
 export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnFocus}:OnboardingProps){
- const [index,setIndex]=useState(0),cardRef=useRef<HTMLElement>(null),ringRef=useRef<SVGSVGElement>(null),heading=useRef<HTMLHeadingElement>(null),revealNext=useRef(false)
+ const [index,setIndex]=useState(0),[showReveal,setShowReveal]=useState(false),[showReturn,setShowReturn]=useState(false)
+ const cardRef=useRef<HTMLElement>(null),ringRef=useRef<SVGSVGElement>(null),heading=useRef<HTMLHeadingElement>(null),revealNext=useRef(false),jumped=useRef(false),focusForward=useRef(false),focusReturn=useRef(false)
  const titleId=useId(),descriptionId=useId(),step=steps[index]
  const callbacks=useRef({onClose,onSkipAll,returnFocus,auto})
  useLayoutEffect(()=>{callbacks.current={onClose,onSkipAll,returnFocus,auto}},[onClose,onSkipAll,returnFocus,auto])
@@ -87,6 +104,8 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
  useLayoutEffect(()=>{
   if(!auto)heading.current?.focus({preventScroll:true})
  },[auto])
+ useLayoutEffect(()=>{if(focusForward.current){focusForward.current=false;cardRef.current?.querySelector<HTMLElement>('[data-testid="tour-forward"]')?.focus({preventScroll:true})}},[index])
+ useLayoutEffect(()=>{if(showReturn&&focusReturn.current){focusReturn.current=false;cardRef.current?.querySelector<HTMLElement>('[data-testid="tour-return"]')?.focus({preventScroll:true})}},[showReturn])
  useEffect(()=>{
   const escape=(event:KeyboardEvent)=>{
    if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return
@@ -103,41 +122,75 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
   return()=>document.removeEventListener('keydown',escape)
  },[])
  useLayoutEffect(()=>{
-  const candidateRing=ringRef.current,card=cardRef.current
-  if(!candidateRing||!card||!step)return
-  const ring:SVGSVGElement=candidateRing,paths=ring.querySelectorAll('path')
-  let frame=0,until=0,observed:HTMLElement|undefined
+  const candidateRing=ringRef.current,candidateCard=cardRef.current
+  if(!candidateRing||!candidateCard||!step)return
+  const ring:SVGSVGElement=candidateRing,card:HTMLElement=candidateCard,paths=ring.querySelectorAll('path')
+  let frame=0,until=0,scrollPendingUntil=0,observed:HTMLElement|undefined
   const observer=new ResizeObserver(()=>schedule())
   observer.observe(card)
-  const hide=()=>{ring.dataset.hidden='true';ring.removeAttribute('data-anchor-testid')}
+  const hide=()=>{ring.dataset.hidden='true';ring.removeAttribute('data-anchor-testid');delete ring.dataset.partial}
   function place(){
-   const vv=viewport()
-   const candidates=anchors(step!.anchor)
-   const primary=candidates[0]
+   // A step may have several responsive instances of the *same* anchor
+   // (mobile/desktop settings); never fall back to another, unrelated control.
+   const primary=anchors(step!.anchor)[0]
+   const vv=targetViewport(primary),height=vv.bottom-vv.top
+   if(observed!==primary){if(observed)observer.unobserve(observed);observed=primary;if(primary)observer.observe(primary)}
+   const cardBox=card.getBoundingClientRect()
+   if(card.dataset.sticky==='true'&&cardBox.height>height*.48)delete card.dataset.sticky
    if(revealNext.current&&primary){
     revealNext.current=false
-    if(!inside(primary.getBoundingClientRect(),vv)){
-     primary.scrollIntoView({block:'nearest',inline:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
+    const box=primary.getBoundingClientRect(),fits=cardBox.height<=height*.48&&box.height+cardBox.height+34<=height
+    if(!inside(box,vv)||intersects(box,cardBox)||!inside(cardBox,vv)){
+     if(fits){
+      card.dataset.sticky='true'
+      scrollPendingUntil=performance.now()+600
+      // Header targets precede the coach in normal flow; return to the top
+      // instead of placing them beneath a sticky card.
+      if(primary.compareDocumentPosition(card)&Node.DOCUMENT_POSITION_FOLLOWING){
+       window.scrollTo({top:0,behavior:scrollBehavior()})
+      }else{
+       const freeTop=vv.top+cardBox.height+18
+       const destination=freeTop+Math.max(0,(vv.bottom-freeTop-box.height-8)/2)
+       window.scrollBy({top:box.top-destination,behavior:scrollBehavior()})
+      }
+     }else delete card.dataset.sticky
     }
    }
-   const anchor=candidates.find(el=>inside(el.getBoundingClientRect(),vv))
-   if(observed!==anchor){if(observed)observer.unobserve(observed);observed=anchor;if(anchor)observer.observe(anchor)}
-   // A hidden/off-screen target is not replaced by a fictitious duplicate.
-   if(!anchor||document.querySelector('dialog[open]')){hide();return}
-   const box=anchor.getBoundingClientRect(),padding=7
-   const left=Math.max(vv.left,box.left-padding),top=Math.max(vv.top,box.top-padding)
-   const width=Math.min(vv.right,box.right+padding)-left,height=Math.min(vv.bottom,box.bottom+padding)-top
-   if(width<16||height<16){hide();return}
-   Object.assign(ring.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'})
-   ring.setAttribute('viewBox',`0 0 ${width} ${height}`)
-   markerPaths(width,height).forEach((path,i)=>paths[i]?.setAttribute('d',path))
-   ring.dataset.anchorTestid=anchor.dataset.testid
+   const actualCard=card.getBoundingClientRect(),box=primary?.getBoundingClientRect()
+   const canShow=box&&inside(box,vv)&&!intersects(box,actualCard)
+   // A large target may exceed even the full viewport; after a deliberate
+   // jump only, outline its visible part rather than an unrelated fallback.
+   const canPartial=jumped.current&&box&&box.height>height&&box.bottom>vv.top&&box.top<vv.bottom&&!intersects(box,actualCard)
+   const returnNeeded=jumped.current
+   const reveal=Boolean(primary&&!jumped.current&&performance.now()>=scrollPendingUntil)
+   const returnButton=card.querySelector<HTMLElement>('[data-testid="tour-return"]')
+   if(returnButton&&box){
+    const returnHeight=returnButton.offsetHeight||48
+    card.dataset.returnEdge=box.top<vv.top+returnHeight+16?'bottom':'top'
+    card.style.setProperty('--tour-return-bottom',Math.max(8,window.innerHeight-vv.bottom+8)+'px')
+   }
+   if(!primary||!box||(!canShow&&!canPartial)||document.querySelector('dialog[open]')){
+    hide()
+    return {reveal,returnNeeded}
+   }
+   const padding=7,left=Math.max(vv.left,box.left-padding),top=Math.max(vv.top,box.top-padding)
+   const width=Math.min(vv.right,box.right+padding)-left,markerHeight=Math.min(vv.bottom,box.bottom+padding)-top
+   if(width<16||markerHeight<16){hide();return {reveal,returnNeeded}}
+   Object.assign(ring.style,{left:left+'px',top:top+'px',width:width+'px',height:markerHeight+'px'})
+   ring.setAttribute('viewBox',`0 0 ${width} ${markerHeight}`)
+   markerPaths(width,markerHeight).forEach((path,i)=>paths[i]?.setAttribute('d',path))
+   ring.dataset.anchorTestid=primary.dataset.testid
+   if(canPartial)ring.dataset.partial='true';else delete ring.dataset.partial
    delete ring.dataset.hidden
+   return {reveal:false,returnNeeded}
   }
   function draw(time:number){
-   frame=0;place()
+   frame=0
+   const result=place()
+   setShowReveal(result.reveal)
+   setShowReturn(result.returnNeeded)
    // Follow the short section entrance or a resized layout until it settles.
-   if(time<until)frame=requestAnimationFrame(draw)
+   if(time<Math.max(until,scrollPendingUntil))frame=requestAnimationFrame(draw)
   }
   function schedule(){
    until=performance.now()+380
@@ -158,7 +211,26 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
   }
  },[step])
  if(!step)return null
- function advance(next:number){revealNext.current=true;setIndex(next)}
+ function advance(next:number,fromBack=false){
+  jumped.current=false;setShowReveal(false);setShowReturn(false)
+  focusForward.current=fromBack&&next===0
+  revealNext.current=true;setIndex(next)
+ }
+ function reveal(){
+  const primary=anchors(step!.anchor)[0],card=cardRef.current
+  if(!primary||!card)return
+  // A deliberate jump is allowed when enlarged text or a large card makes
+  // simultaneous visibility impossible. Keep a small return affordance.
+  delete card.dataset.sticky;jumped.current=true;focusReturn.current=true
+  setShowReveal(false);setShowReturn(true)
+  primary.scrollIntoView({block:'center',inline:'nearest',behavior:scrollBehavior()})
+ }
+ function returnToCoach(){
+  const card=cardRef.current;if(!card)return
+  jumped.current=false;focusReturn.current=false;setShowReturn(false)
+  card.scrollIntoView({block:'start',inline:'nearest',behavior:scrollBehavior()})
+  card.querySelector<HTMLElement>('[data-testid="tour-forward"]')?.focus({preventScroll:true})
+ }
  return <aside ref={cardRef} className={styles.coach} aria-label={'Обзор раздела: '+pageTitle} data-testid="page-onboarding" data-step-index={index+1} data-step-count={steps.length}>
   <div className={styles.meta}>
    <span className={styles.badge}>Короткий обзор</span>
@@ -171,14 +243,16 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
   </div>
   <div className={styles.actions}>
    <div className={styles.navigation}>
-    {index>0&&<Button variant="tonal" aria-label="Назад в обзоре" onClick={()=>advance(index-1)}>Назад</Button>}
-    {index===steps.length-1?<Button aria-label="Завершить обзор" onClick={()=>finish()}>Готово</Button>:<Button aria-label="Далее в обзоре" onClick={()=>advance(index+1)}>Далее</Button>}
+    {index>0&&<Button key="back" variant="tonal" aria-label="Назад в обзоре" onClick={()=>advance(index-1,true)}>Назад</Button>}
+    <Button key="forward" data-testid="tour-forward" aria-label={index===steps.length-1?'Завершить обзор':'Далее в обзоре'} onClick={()=>index===steps.length-1?finish():advance(index+1)}>{index===steps.length-1?'Готово':'Далее'}</Button>
    </div>
    <div className={styles.dismiss}>
     <Button variant="text" aria-label="Пропустить этот обзор" onClick={()=>finish()}>Пропустить</Button>
     <Button variant="text" aria-label="Пропустить все обзоры" onClick={()=>finish(true)}>Пропустить все</Button>
    </div>
   </div>
+  {showReveal&&<Button variant="tonal" className={styles.reveal} aria-label="Показать элемент обзора" onClick={reveal}>Показать элемент</Button>}
+  <Button variant="tonal" className={styles.return} data-testid="tour-return" aria-label="Вернуться к обзору" hidden={!showReturn} onClick={returnToCoach}>К обзору</Button>
   {createPortal(<svg key={index} ref={ringRef} className={styles.marker} data-testid="tour-spotlight" aria-hidden="true" focusable="false" data-hidden="true">
    <path data-testid="tour-marker-stroke" className={styles.markerWash} pathLength="1" fill="none"/>
    <path data-testid="tour-marker-stroke" className={styles.markerInk} pathLength="1" fill="none"/>

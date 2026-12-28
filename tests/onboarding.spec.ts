@@ -5,13 +5,15 @@ const V1='more-food:onboarding:v1',V2='more-food:onboarding:v2'
 const pages=[['meal-plan','Рацион'],['shopping','Закупки'],['recipes','Рецепты'],['products','Продукты'],['analytics','Графики'],['map','Карта']] as const
 type TourPage=typeof pages[number][0]
 const pageTitles=Object.fromEntries(pages)
-const firstAnchors:Record<TourPage,string[]>={
- 'meal-plan':['day-ration-dashboard','tour-calendar-title','tour-nav-meal-plan'],
- shopping:['tour-shopping-plan','tour-nav-shopping'],recipes:['tour-recipes-library','tour-nav-recipes'],
- products:['tour-products-ingredient','tour-nav-products'],analytics:['tour-analytics-period','tour-nav-analytics'],
- map:['tour-map-city','tour-map']
+const stepAnchors:Record<TourPage,string[]>={
+ 'meal-plan':['tour-calendar-title','day-ration-dashboard','tour-plan-cook','tour-plan-eat','tour-scanner','tour-notifications','tour-settings'],
+ shopping:['tour-page-heading','tour-shopping-plan','tour-shopping-buy'],
+ recipes:['tour-page-heading','tour-recipes-library','tour-recipes-new'],
+ products:['tour-page-heading','tour-products-ingredient','tour-products-product'],
+ analytics:['tour-page-heading','tour-analytics-period','tour-analytics-summary'],
+ map:['tour-map','tour-map-city','tour-map-search']
 }
-const count:Record<TourPage,number>={'meal-plan':6,shopping:2,recipes:2,products:2,analytics:2,map:2}
+const count=Object.fromEntries(pages.map(([id])=>[id,stepAnchors[id].length]))
 const tile='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII='
 
 function coach(page:Page){return page.getByTestId('page-onboarding')}
@@ -64,7 +66,7 @@ async function expectMarker(page:Page,reduced=false,idPage?:TourPage){
  const marker=page.getByTestId('tour-spotlight')
  await expect(marker).toBeVisible()
  const id=await marker.getAttribute('data-anchor-testid')
- expect(id).toBeTruthy();if(idPage)expect(firstAnchors[idPage]).toContain(id)
+ expect(id).toBeTruthy();if(idPage)expect(id).toBe(stepAnchors[idPage][0])
  const anchor=page.getByTestId(id!).filter({visible:true})
  await expect(anchor).toHaveCount(1)
  await expect.poll(()=>marker.evaluate((el,id)=>{
@@ -101,6 +103,52 @@ async function complete(page:Page){
  throw Error('Page tour did not reach completion within ten steps')
 }
 
+/** An explicit progression must point at the real feature, not a visible but
+ * unrelated tab. When the coach and target cannot coexist in the viewport, the
+ * reveal-and-return affordance still makes the step usable. */
+async function verifyExplicitStep(page:Page,id:TourPage,index:number){
+ const targetId=stepAnchors[id][index]!
+ const target=page.getByTestId(targetId).filter({visible:true})
+ const marker=page.getByTestId('tour-spotlight')
+ const reveal=button(page,'Показать элемент обзора')
+ const backToCoach=page.getByRole('button',{name:'Вернуться к обзору',exact:true})
+ const forward=button(page,index===count[id]!-1?'Завершить обзор':'Далее в обзоре')
+ await expect(coach(page)).toHaveAttribute('data-step-index',String(index+1))
+ await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг '+(index+1)+' из '+count[id])
+ await expect(target).toHaveCount(1);await expect(target).toBeVisible()
+ await expect.poll(async()=>{
+  if(await marker.isVisible())return (await marker.getAttribute('data-anchor-testid'))===targetId
+  return await reveal.isVisible()
+ }).toBe(true)
+ // A scroll request is explicit when a target cannot fit next to the card;
+ // the user must still be able to get back to the guidance.
+ if(await reveal.isVisible()){
+  await reveal.focus();await page.keyboard.press('Enter')
+  await expect(target).toBeInViewport()
+ }
+ if(await marker.isVisible())await expect(marker).toHaveAttribute('data-anchor-testid',targetId)
+ const reachable=async()=>page.evaluate(({targetId,forwardName})=>{
+  const target=Array.from(document.querySelectorAll<HTMLElement>('[data-testid]')).find(el=>el.dataset.testid===targetId&&el.getClientRects().length>0)!
+  const marker=document.querySelector<SVGSVGElement>('[data-testid="tour-spotlight"]')
+  const controls=[...document.querySelectorAll<HTMLButtonElement>('button')].filter(el=>[forwardName,'Вернуться к обзору'].includes(el.getAttribute('aria-label')??el.textContent?.trim()??''))
+  const isReachable=(el:Element)=>{const r=el.getBoundingClientRect();if(r.width<=0||r.height<=0||r.top<0||r.bottom>innerHeight+1||r.left<0||r.right>innerWidth+1)return false;const at=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!at&&el.contains(at)}
+  if(!controls.some(isReachable))return false
+  if(!marker||getComputedStyle(marker).display==='none')return controls.some(el=>(el.getAttribute('aria-label')??el.textContent?.trim())==='Вернуться к обзору'&&isReachable(el))
+  if(marker.dataset.anchorTestid!==targetId)return false
+  const a=target.getBoundingClientRect(),b=marker.getBoundingClientRect()
+  if(marker.dataset.partial==='true'){
+   const returnReachable=controls.some(el=>(el.getAttribute('aria-label')??el.textContent?.trim())==='Вернуться к обзору'&&isReachable(el))
+   return returnReachable&&a.left<innerWidth&&a.right>0&&a.top<innerHeight&&a.bottom>0&&b.left<=Math.max(0,a.left)+2&&b.top<=Math.max(0,a.top)+2&&b.right>=Math.min(innerWidth,a.right)-2&&b.bottom>=Math.min(innerHeight,a.bottom)-2
+  }
+  return isReachable(target)&&b.left<=a.left+2&&b.top<=a.top+2&&b.right>=a.right-2&&b.bottom>=a.bottom-2
+ },{targetId,forwardName:index===count[id]!-1?'Завершить обзор':'Далее в обзоре'})
+ await expect.poll(reachable).toBe(true)
+ if(await backToCoach.isVisible()){
+  await backToCoach.focus();await page.keyboard.press('Enter')
+  await expect(forward).toBeInViewport()
+ }
+}
+
 test('automatic nonmodal guides follow all six actual pages, highlight real yellow hand-drawn anchors and never alter data',async({page,context,isMobile},info)=>{
  test.setTimeout(90000)
  if(isMobile)await page.setViewportSize({width:320,height:760})
@@ -112,7 +160,7 @@ test('automatic nonmodal guides follow all six actual pages, highlight real yell
  await expectMarker(page,false,'meal-plan')
  await page.screenshot({path:info.outputPath('page-tour-marker.png')})
  await button(page,'Далее в обзоре').click()
- await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 6')
+ await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
  await expect(button(page,'Назад в обзоре')).toBeVisible()
  await button(page,'Назад в обзоре').click()
  await expectCoach(page,'meal-plan');await expectMarker(page,false,'meal-plan')
@@ -134,6 +182,44 @@ test('automatic nonmodal guides follow all six actual pages, highlight real yell
  for(const [id] of pages){await go(page,id);await expect(coach(page)).toHaveCount(0)}
  await page.reload();await ready(page);await expect(coach(page)).toHaveCount(0)
  expect(await snapshot(page)).toEqual(before)
+})
+
+test('keyboard progression keeps focus and every explicit step points to its real feature or an accessible reveal target',async({page,context,isMobile})=>{
+ test.setTimeout(90000)
+ await page.setViewportSize(isMobile?{width:390,height:840}:{width:1280,height:900})
+ await mockExternal(context)
+ await preventSensors(page)
+ await page.goto('./');await ready(page);await expectCoach(page,'meal-plan')
+ const before=await snapshot(page)
+ await button(page,'Пропустить этот обзор').click()
+ const panel=await settings(page);await panel.getByRole('button',{name:'Повторить обзор'}).click()
+ await expectCoach(page,'meal-plan')
+ await expect(coach(page).getByRole('heading')).toBeFocused()
+ await page.keyboard.press('Tab');await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await page.keyboard.press('Enter')
+ await expect(coach(page)).toHaveAttribute('data-step-index','2')
+ await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await button(page,'Назад в обзоре').focus();await page.keyboard.press('Enter')
+ await expect(coach(page)).toHaveAttribute('data-step-index','1')
+ // Back disappears at the first step. Its removal must not leave body focus.
+ await expect(button(page,'Далее в обзоре')).toBeFocused()
+ for(const [id] of pages){
+  if(id!=='meal-plan'){await go(page,id);await expectCoach(page,id)}
+  for(let i=0;i<count[id]!;i++){
+   await verifyExplicitStep(page,id,i)
+   const forward=button(page,i===count[id]!-1?'Завершить обзор':'Далее в обзоре')
+   await forward.focus();await page.keyboard.press('Enter')
+   if(i<count[id]!-1){
+    await expect(coach(page)).toHaveAttribute('data-step-index',String(i+2))
+    // Next becomes Done in the last step; one stable control retains focus.
+    await expect(button(page,i===count[id]!-2?'Завершить обзор':'Далее в обзоре')).toBeFocused()
+   }
+  }
+  await expect(coach(page)).toHaveCount(0)
+  if(id==='meal-plan')await expect(page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true})).toBeFocused()
+ }
+ expect(await snapshot(page)).toEqual(before)
+ await expectNoSensors(page)
 })
 
 test('skip is per page, skip all persists, explicit settings replay re-enables and resets without deleting data',async({page})=>{
@@ -206,6 +292,31 @@ test('320px at 200% font scale and reduced motion remain readable, skip controls
  await expect.poll(()=>coach(page).evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1&&el.scrollWidth<=el.clientWidth+1})).toBe(true)
  await button(page,'Пропустить все обзоры').click()
  await expect(coach(page)).toHaveCount(0)
+})
+
+test('large text and a short viewport use an explicit reveal with a reachable return rather than highlighting a different feature',async({page})=>{
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await page.setViewportSize({width:320,height:500})
+ await page.goto('./');await ready(page);await expectCoach(page,'meal-plan')
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ await button(page,'Далее в обзоре').focus();await page.keyboard.press('Enter')
+ await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
+ const target=page.getByTestId('day-ration-dashboard')
+ const reveal=button(page,'Показать элемент обзора')
+ const marker=page.getByTestId('tour-spotlight')
+ const returnButton=page.getByRole('button',{name:'Вернуться к обзору',exact:true})
+ await expect(reveal).toBeVisible()
+ // An offscreen dashboard must not be represented by an unrelated nav tab.
+ if(await marker.isVisible())await expect(marker).toHaveAttribute('data-anchor-testid','day-ration-dashboard')
+ await reveal.focus();await page.keyboard.press('Enter')
+ await expect(target).toBeInViewport()
+ await expect(returnButton).toBeInViewport({ratio:1})
+ if(await marker.isVisible())await expect(marker).toHaveAttribute('data-anchor-testid','day-ration-dashboard')
+ await returnButton.focus();await page.keyboard.press('Enter')
+ await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
+ await expect(returnButton).toHaveCount(0)
+ await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await button(page,'Пропустить этот обзор').click();await expect(coach(page)).toHaveCount(0)
 })
 
 test.describe('first-run scanner and map safety',()=>{

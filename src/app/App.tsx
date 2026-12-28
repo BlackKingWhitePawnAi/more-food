@@ -238,7 +238,7 @@ function AppShell() {
 
       <main ref={mainRef} className={styles.main} id="main-content" tabIndex={-1}>
         <header className={styles.header} inert={pwa.updating}>
-          <div className={styles.headerCopy}>
+          <div className={styles.headerCopy} data-testid="tour-page-heading">
             <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
           </div>
           <div className={styles.headerActions}>
