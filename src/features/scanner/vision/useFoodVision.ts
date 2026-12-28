@@ -82,9 +82,10 @@ export function useFoodVision(){
    setProgress({message:'Распознавание еды'})
    const next=await sessionRef.current.run(inputs(raw))
    if(!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
-   setStatus(next.status);setResult(next);setCompleted(true)
-   if(Object.values(next.status).every(s=>s.state==='error'))blockedRef.current=true
-   if(explicitPhoto){popupRef.current=true;setPopupOpen(true)}
+   const allFailed=Object.values(next.status).every(s=>s.state==='error')
+   setStatus(next.status);setResult(allFailed?undefined:next);setCompleted(!allFailed)
+   if(allFailed)blockedRef.current=true
+   if(explicitPhoto&&!allFailed){popupRef.current=true;setPopupOpen(true)}
   }catch(e){
    if(isCurrent(run)){blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
   }finally{
