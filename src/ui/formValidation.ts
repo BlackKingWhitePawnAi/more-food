@@ -72,10 +72,16 @@ function isNative(target:HTMLElement):target is NativeControl {
 function nameOf(control:NativeControl,names:Record<string,string>):string {
   const named=names[control.name]
   if(named)return named
-  const original=control.labels?.[0]
-  const copy=original?.cloneNode(true) as HTMLLabelElement|undefined
-  copy?.querySelectorAll('[data-mf-validation-message],[aria-hidden=true]').forEach(child=>child.remove())
-  const label=control.getAttribute('aria-label')??copy?.textContent
+  // Floating captions explicitly identify the label text. Avoid including
+  // nested select options, hint text or inline errors in validation messages.
+  const clean=(node:HTMLElement|undefined)=>{
+    const copy=node?.cloneNode(true) as HTMLElement|undefined
+    copy?.querySelectorAll('[data-mf-validation-message],[aria-hidden=true]').forEach(child=>child.remove())
+    return copy?.textContent?.trim()
+  }
+  const referenced=(control.getAttribute('aria-labelledby')??'').split(/\s+/)
+    .map(id=>id?clean(control.ownerDocument.getElementById(id)??undefined):undefined).filter(Boolean).join(' ')
+  const label=referenced||control.getAttribute('aria-label')||clean(control.labels?.[0])
   return label?.replace(/\s*\*\s*$/,'').trim()??''
 }
 function issue(control:NativeControl,names:Record<string,string>):string|undefined {
