@@ -22,6 +22,7 @@ import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { Badge, Button, Chip, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
+import {RestaurantRecipes} from '../map/RestaurantRecipes'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 
 const units: Record<InputUnit, string> = {
@@ -434,6 +435,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
   catalogueRepository?: CatalogueRepository
 } = {}) {
   const [form, setForm] = useState<FormState>(null)
+  const [recipeScope,setRecipeScope]=useState<'all'|'home'|'restaurant'>('all')
   const [notice, setNotice] = useState('')
   const [selectedId,setSelectedId]=useState('')
   const heading=useRef<HTMLHeadingElement>(null)
@@ -474,10 +476,11 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
         <Button icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
       </div>
     </header>
+    <div className={styles.toolbarActions}><Chip selected={recipeScope==='all'} onClick={()=>setRecipeScope('all')}>Все</Chip><Chip selected={recipeScope==='home'} onClick={()=>setRecipeScope('home')}>Домашние</Chip><Chip selected={recipeScope==='restaurant'} onClick={()=>setRecipeScope('restaurant')}>Рестораны</Chip></div>
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
-    {saved&&<div className={styles.searchBar}>
+    <div hidden={recipeScope==='restaurant'}>{saved&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
       <Badge>Найдено: {visible.length}</Badge>
@@ -489,6 +492,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
       )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>setSelectedId('')}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
+    </div><RestaurantRecipes visible={recipeScope!=='home'}/>
     {form&&<RecipeFormDialog key={form.kind==='edit'?form.initial.id:form.kind}
       initial={form.kind==='edit'?form.initial:undefined} startWithImport={form.kind==='import'} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       repository={repository} catalogueRepository={catalogueRepository}
