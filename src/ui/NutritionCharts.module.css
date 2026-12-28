@@ -54,3 +54,9 @@
 .seriesControls input{width:20px;height:20px;flex:none;accent-color:var(--primary)}
 .multiAxis{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px;align-items:stretch;min-width:0}
 .multiAxis .axis{max-width:4rem;word-break:break-word}
+.unknownDates{display:grid;gap:6px;min-width:0;max-width:100%;padding:8px;background:var(--secondary-container);color:var(--on-secondary-container);border-radius:12px}
+.unknownMarkers{display:flex;gap:8px;overflow-x:auto;max-width:100%;min-width:0;padding:4px}
+.unknownMarker{display:flex;align-items:center;gap:8px;flex:0 0 auto;min-height:48px;max-width:min(100%,16rem);padding:8px 12px;border:1px solid var(--outline);border-radius:12px;background:var(--surface);color:var(--on-surface);text-align:start;cursor:pointer;overflow-wrap:anywhere}
+.unknownMarker>span:last-child{display:grid;gap:2px;min-width:0}
+.markerSymbol{display:grid;place-items:center;min-width:24px;min-height:24px;border-radius:50%;background:var(--secondary);color:var(--on-secondary);font-weight:700}
+.unknownMarker:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
