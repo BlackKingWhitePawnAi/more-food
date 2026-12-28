@@ -7,6 +7,12 @@ import { chooseIngredient } from './search-select-helper'
 async function paintedControls(scope:Locator) {
   return scope.locator('button, span[class*="_badge_"]').evaluateAll(elements=>elements.flatMap(el=>{
     if(!(el instanceof HTMLElement)||el.getClientRects().length===0)return []
+    // A screen-reader-only announcement lives in a clipped 1px region.
+    // Exclude that genuinely unpainted subtree, not visible badges by label.
+    for(let ancestor:HTMLElement|null=el;ancestor;ancestor=ancestor.parentElement){
+      const style=getComputedStyle(ancestor),box=ancestor.getBoundingClientRect()
+      if(style.clipPath==='inset(50%)'&&style.overflow==='hidden'&&box.width<=1&&box.height<=1)return []
+    }
     const isButton=el.tagName==='BUTTON'
     const style=getComputedStyle(el)
     const paint=isButton?getComputedStyle(el,'::before'):style
