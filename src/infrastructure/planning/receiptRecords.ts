@@ -1,4 +1,5 @@
-import type { ReceiptAlias } from '../../domain/receipt/types'
+import type {FiscalIdentity} from '../../domain/receipt/fiscal'
+import type { ReceiptAlias,ReceiptProvenance } from '../../domain/receipt/types'
 
 export const RECEIPT_SCHEMA = {
   receiptImports:'id,receiptId,&lotId',
@@ -14,6 +15,9 @@ export interface ReceiptImportRecord {
   rawText: string
   priceMinor: number | null
   lineTotalMinor: number | null
+  provenance?:ReceiptProvenance
+  /** Local normalized QR evidence; optional for older draft-v4 records. */
+  fiscal?:FiscalIdentity
 }
 
 export interface ReceiptAliasRecord extends ReceiptAlias { id: string }

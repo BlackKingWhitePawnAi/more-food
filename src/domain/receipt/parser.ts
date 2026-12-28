@@ -1,5 +1,5 @@
 import { normalizeGTIN } from '../catalogue/validation'
-import { fiscalReceiptId, parseFiscalQr, validReceiptDate, type FiscalIdentity, type FiscalOperation } from './fiscal'
+import { fiscalReceiptId, parseFiscalQr, sameFiscalIdentity, validReceiptDate, type FiscalIdentity, type FiscalOperation } from './fiscal'
 import { decimalInteger, parseMoneyMinor } from './numbers'
 import type { NormalizedReceipt, ReceiptItem, ReceiptProvenance, ReceiptUnit } from './types'
 
@@ -130,10 +130,10 @@ export function parseReceiptText(
   text: string, {fiscal: explicitFiscal, provenance = 'text'}: {fiscal?: FiscalIdentity | null; provenance?: ReceiptProvenance} = {},
 ): NormalizedReceipt {
   const limit = 120000
-  const lines = visibleText(text.slice(0, limit)).split('\n').map(line => line.trim()).filter(Boolean)
+  if(text.length>limit)throw new Error('Текст чека слишком длинный. Разделите исходник, не теряя строки чека.')
+  const lines = visibleText(text).split('\n').map(line => line.trim()).filter(Boolean)
   const warnings = new Set<string>()
   const items: ReceiptItem[] = []
-  if (text.length > limit) warnings.add('Текст чека слишком длинный. Показан только начальный фрагмент.')
   let pending: ReceiptItem | undefined
   let fiscal = explicitFiscal ?? null
   let merchant: string | null = null
@@ -146,10 +146,11 @@ export function parseReceiptText(
   for (const line of lines) {
     const fiscalLine = parseFiscalQr(line)
     if (fiscalLine) {
-      if (fiscal && fiscalReceiptId(fiscal) !== fiscalReceiptId(fiscalLine)) warnings.add('В тексте указаны реквизиты другого чека.')
+      if (fiscal && !sameFiscalIdentity(fiscal,fiscalLine)) throw new Error('Реквизиты в тексте не совпадают с выбранным QR. Используйте именно этот чек.')
       fiscal ??= fiscalLine
       continue
     }
+    if(/^(?:t|s|fn|i|fp|n)=/.test(line)&&line.includes('&fn='))throw new Error('Фискальные реквизиты в тексте повреждены.')
     const sign = operationFromText(line)
     if (sign) {
       if (operation === 'unknown' || operation === 'sale' && sign !== 'sale') operation = sign
@@ -220,7 +221,7 @@ export function parseReceiptText(
   }
 
   return {
-    id:fiscal ? fiscalReceiptId(fiscal) : receiptFingerprint(text.slice(0, limit)), fiscal, operation, merchant, inn,
+    id:fiscal ? fiscalReceiptId(fiscal) : receiptFingerprint(text), fiscal, operation, merchant, inn,
     date, totalMinor, items, warnings:[...warnings], provenance,
   }
 }

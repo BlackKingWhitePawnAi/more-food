@@ -77,6 +77,15 @@ describe('local receipt purchase import', () => {
     expect(await db.mealPlans.count()).toBe(0)
   })
 
+  it('cannot attach more positions to a prior fiscal receipt with changed date or sum',async()=>{
+    const {db,repository}=await setup()
+    const draft=receipt()
+    await repository.import({receipt:draft,purchasedOn:date,lines:[firstLine]})
+    const altered={...draft,fiscal:{...draft.fiscal!,totalMinor:1},totalMinor:1}
+    await expect(repository.import({receipt:altered,purchasedOn:date,lines:[secondLine]})).rejects.toThrow(/Фискальные реквизиты/)
+    expect(await db.receiptImports.count()).toBe(1);expect(await db.stockLots.count()).toBe(1)
+    expect((await repository.importedLines(draft.id))[0]?.fiscal).toEqual(draft.fiscal)
+  })
   it('rolls back purchases, stock, aliases and journal when a subsequent line is invalid', async () => {
     const {db,apple,repository} = await setup()
     const draft = receipt()
@@ -89,7 +98,7 @@ describe('local receipt purchase import', () => {
     const {db,repository} = await setup()
     const id = receiptFingerprint('Учебное яблоко  0,2 кг\nУчебная груша 0,3 кг')
     const draft: NormalizedReceipt = {...receipt(),id,fiscal:null,operation:'unknown'}
-    const input = {receipt:draft,purchasedOn:date,lines:[firstLine]}
+    const input = {receipt:draft,purchasedOn:date,lines:[firstLine],acceptUnknownSale:true}
     expect(await repository.import(input)).toEqual({added:['line-1'],alreadyImported:[]})
     const sameId = receiptFingerprint('учебное яблоко 0,2 кг Учебная груша 0,3 кг')
     expect(await repository.import({...input,receipt:{...draft,id:sameId}})).toEqual({added:[],alreadyImported:['line-1']})
@@ -126,14 +135,26 @@ describe('local receipt purchase import', () => {
     const draft: NormalizedReceipt = {...receipt(),id:receiptFingerprint('Две ручные позиции'),fiscal:null,operation:'unknown',provenance:'manual'}
     const [apple,pear] = draft.items
     const reviewed = {...draft,items:[{...apple!,rawName:'Исправленное яблоко',priceMinor:1200},pear!]}
-    await repository.import({receipt:reviewed,purchasedOn:date,lines:[firstLine],sourceItems:draft.items})
-    const partial = {receipt:{...reviewed,items:[pear!]},purchasedOn:date,lines:[secondLine]}
+    await repository.import({receipt:reviewed,purchasedOn:date,lines:[firstLine],sourceItems:draft.items,acceptUnknownSale:true})
+    const partial = {receipt:{...reviewed,items:[pear!]},purchasedOn:date,lines:[secondLine],acceptUnknownSale:true}
     await expect(repository.import(partial)).rejects.toThrow(/Проверьте полный чек/)
     expect(await db.stockLots.count()).toBe(1)
     expect(await repository.import({...partial,sourceItems:draft.items})).toEqual({added:['line-2'],alreadyImported:[]})
     expect(await db.stockLots.count()).toBe(2)
   })
 
+  it('requires explicit confirmation for unknown operation and another source receipt on same date',async()=>{
+    const {db,repository}=await setup()
+    const first=receipt()
+    await repository.import({receipt:first,purchasedOn:date,lines:[firstLine]})
+    const other:NormalizedReceipt={...first,id:receiptFingerprint('another source'),fiscal:null,operation:'unknown'}
+    await expect(repository.import({receipt:other,purchasedOn:date,lines:[firstLine]})).rejects.toThrow(/чек продажи/)
+    await expect(repository.import({receipt:other,purchasedOn:date,lines:[firstLine],acceptUnknownSale:true})).rejects.toThrow(/покупка/)
+    expect(await db.stockLots.count()).toBe(1)
+    await repository.import({receipt:other,purchasedOn:date,lines:[firstLine],acceptUnknownSale:true,acceptPossibleOverlap:true})
+    expect(await db.stockLots.count()).toBe(2)
+    expect((await repository.importedLines(other.id))[0]?.provenance).toBe('ocr')
+  })
   it('blocks returns and excluded rows and requires confirmation for a manual purchase on the same day', async () => {
     const {db,planning,repository} = await setup()
     const draft = receipt()

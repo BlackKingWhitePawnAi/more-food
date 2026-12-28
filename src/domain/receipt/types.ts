@@ -1,7 +1,7 @@
 import type { FiscalIdentity, FiscalOperation } from './fiscal'
 
 export type ReceiptUnit = 'g' | 'kg' | 'ml' | 'l' | 'pcs'
-export type ReceiptProvenance = 'text' | 'ocr' | 'manual'
+export type ReceiptProvenance = 'text' | 'ocr' | 'manual' | 'json'
 
 export interface ReceiptItem {
   id: string

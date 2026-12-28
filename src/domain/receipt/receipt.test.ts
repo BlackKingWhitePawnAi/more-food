@@ -121,6 +121,10 @@ describe('receipt matcher', () => {
     expect(receiptLineSignature(item)).toBe(receiptLineSignature(row('Пастер. Мол. 0,5 кг')))
   })
 
+  it('does not reuse a remembered package alias after the selected SKU size changes',()=>{
+    const source=row('Пастер. Мол. 0,5 кг'),alias=createReceiptAlias(source,merchant,milk)!
+    expect(matchReceiptItem(source,merchant,[{...milk,packageQty:1000000}],[alias]).productId).toBeNull()
+  })
   it('does not automatically accept ambiguous exact names or approximate matches', () => {
     expect(matchReceiptItem(row('молоко'), merchant, [milk, large], []))
       .toEqual({productId:null, candidates:['milk','large'], method:'name'})

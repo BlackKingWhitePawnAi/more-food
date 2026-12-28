@@ -1,12 +1,12 @@
 import type { BaseUnit } from '../../domain/catalogue/types'
-import { fiscalReceiptId } from '../../domain/receipt/fiscal'
+import { fiscalReceiptId,sameFiscalIdentity,validFiscalIdentity } from '../../domain/receipt/fiscal'
 import type { NormalizedReceipt, ReceiptAlias, ReceiptItem } from '../../domain/receipt/types'
 import { createReceiptAlias, receiptLineSignature } from '../../domain/receipt/matcher'
 import { isLocalDate } from '../../domain/forecast'
 import { isExistingStockReceipt } from './operationLabels'
 import { planning, type PlanningRepository } from './repository'
 import {
-  importedLotPrefix, importedPurchasePrefix, isReceiptAliasKey, isReceiptItemId, isReceiptKey, isReceiptMoney, isReceiptText,
+  importedPurchasePrefix, isReceiptAliasKey, isReceiptItemId, isReceiptKey, isReceiptMoney, isReceiptText,
   receiptAliasId, receiptImportId, type ReceiptAliasRecord, type ReceiptImportRecord,
 } from './receiptRecords'
 
@@ -28,6 +28,7 @@ interface ReceiptImportInput {
   /** Complete original receipt, in source order, including skipped and imported rows. */
   sourceItems?: readonly ReceiptItem[]
   acceptPossibleOverlap?: boolean
+  acceptUnknownSale?: boolean
 }
 
 export class ReceiptRepository {
@@ -44,24 +45,27 @@ export class ReceiptRepository {
     return (await this.aliasesTable.toArray()).map(({merchantKey,nameKey,packageKey,productId}) => ({merchantKey,nameKey,packageKey,productId}))
   }
 
-  async possibleOverlaps(purchasedOn: string, productIds: readonly string[]): Promise<string[]> {
+  async possibleOverlaps(purchasedOn: string, productIds: readonly string[],receiptId?:string): Promise<string[]> {
     if (!productIds.length || !isLocalDate(purchasedOn)) return []
     const {db,stockTable,operationsTable} = this.planning
-    return db.transaction('r', [stockTable,operationsTable], async () => {
+    return db.transaction('r', [stockTable,operationsTable,this.importsTable], async () => {
       const lots = await stockTable.where('productId').anyOf([...new Set(productIds)]).filter(lot =>
-        lot.purchasedOn === purchasedOn && !lot.id.startsWith(importedLotPrefix)).toArray()
+        lot.purchasedOn === purchasedOn).toArray()
+      const sameReceiptLots=new Set(receiptId?(await this.importedLines(receiptId)).map(row=>row.lotId):[])
       const operations = lots.length ? await operationsTable.where('referenceId').anyOf(lots.map(lot => lot.id)).toArray() : []
       const reversed = new Set(operations.filter(operation => operation.kind === 'reversal').map(operation => operation.referenceId))
       const manualLots = new Set(operations.filter(operation => operation.kind === 'purchase' && !isExistingStockReceipt(operation) && !reversed.has(operation.id)).map(operation => operation.referenceId))
-      return [...new Set(lots.filter(lot => manualLots.has(lot.id)).map(lot => lot.productId))]
+      return [...new Set(lots.filter(lot => manualLots.has(lot.id)&&!sameReceiptLots.has(lot.id)).map(lot => lot.productId))]
     })
   }
 
-  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap}: ReceiptImportInput): Promise<{added:string[];alreadyImported:string[]}> {
+  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap,acceptUnknownSale}: ReceiptImportInput): Promise<{added:string[];alreadyImported:string[]}> {
     if (receipt.fiscal && (receipt.fiscal.operation !== 'sale' || receipt.fiscal.n !== 1) ||
         receipt.operation !== 'sale' && receipt.operation !== 'unknown') {
       throw new Error('Добавить в покупки можно только чек продажи.')
     }
+    if(receipt.operation==='unknown'&&!acceptUnknownSale)throw new Error('Подтвердите, что это чек продажи, а не возврат или коррекция.')
+    if(receipt.fiscal&&(!validFiscalIdentity(receipt.fiscal)||receipt.date!==receipt.fiscal.date||receipt.totalMinor!==receipt.fiscal.totalMinor))throw new Error('Реквизиты чека не совпадают с фискальными данными.')
     if (!isReceiptKey(receipt.id) || receipt.id.startsWith('fiscal:') !== Boolean(receipt.fiscal) ||
         receipt.fiscal && receipt.id !== fiscalReceiptId(receipt.fiscal) || !isLocalDate(purchasedOn)) {
       throw new Error('Проверьте реквизиты и дату чека.')
@@ -76,7 +80,7 @@ export class ReceiptRepository {
     const selected = lines.map(line => {
       const item = items.get(line.itemId)
       const original = originals.get(line.itemId)
-      if (!item || !original || item.kind !== 'item' || !isReceiptItemId(item.id) || !isReceiptText(item.rawText,4000) ||
+      if (!item || !original || item.kind !== 'item' || !['text','ocr','manual','json'].includes(item.provenance) || !isReceiptText(item.rawName,600) || !isReceiptItemId(item.id) || !isReceiptText(item.rawText,4000) ||
           !isReceiptMoney(item.priceMinor) || !isReceiptMoney(item.lineTotalMinor)) {
         throw new Error('В выбранных позициях есть строки, которые нельзя добавить в покупки.')
       }
@@ -93,6 +97,7 @@ export class ReceiptRepository {
       const pending: typeof selected = []
       const existing = new Map((await this.importedLines(receipt.id)).map(row => [row.id,row]))
       for (const recorded of existing.values()) {
+        if(recorded.fiscal&&(!receipt.fiscal||!sameFiscalIdentity(recorded.fiscal,receipt.fiscal)))throw new Error('Фискальные реквизиты ранее импортированного чека отличаются. Проверьте исходник.')
         const original = originals.get(recorded.itemId)
         if (!original || receiptLineSignature(original) !== recorded.signature) {
           throw new Error('В ранее импортированной позиции изменился исходный текст или порядок строк. Проверьте полный чек.')
@@ -102,7 +107,7 @@ export class ReceiptRepository {
         if (!existing.has(entry.id)) pending.push(entry)
         else alreadyImported.push(entry.item.id)
       }
-      if (!acceptPossibleOverlap && (await this.possibleOverlaps(purchasedOn,pending.map(({line}) => line.productId))).length) {
+      if (!acceptPossibleOverlap && (await this.possibleOverlaps(purchasedOn,pending.map(({line}) => line.productId),receipt.id)).length) {
         throw new Error('На эту дату уже есть ручная покупка выбранного товара. Проверьте, что это другая покупка.')
       }
       const added: string[] = []
@@ -111,7 +116,7 @@ export class ReceiptRepository {
           key:importedPurchasePrefix + crypto.randomUUID(), productId:line.productId, quantity:line.quantity, unit:line.unit, purchasedOn,
         })
         await this.importsTable.add({id,receiptId:receipt.id,itemId:item.id,signature,lotId,rawText:item.rawText,
-          priceMinor:item.priceMinor,lineTotalMinor:item.lineTotalMinor})
+          priceMinor:item.priceMinor,lineTotalMinor:item.lineTotalMinor,provenance:item.provenance,...(receipt.fiscal?{fiscal:receipt.fiscal}:{})})
         if (line.alias) {
           const product = await productsTable.get(line.productId)
           const expected = product && createReceiptAlias(item,receipt,product)

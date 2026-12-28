@@ -56,3 +56,16 @@ export function parseFiscalQr(input: string): FiscalIdentity | undefined {
 export function fiscalReceiptId({fn, i, fp}: FiscalIdentity): string {
   return 'fiscal:' + fn + ':' + i + ':' + fp
 }
+
+/** Validate the full normalized identity; receipt IDs alone omit amount,
+ * date and operation. No coerced numbers or leading-zero loss. */
+export function sameFiscalIdentity(a:FiscalIdentity,b:FiscalIdentity):boolean {
+  return a.fn===b.fn&&a.i===b.i&&a.fp===b.fp&&a.n===b.n&&a.operation===b.operation&&
+    a.date===b.date&&a.timestamp===b.timestamp&&a.totalMinor===b.totalMinor
+}
+export function validFiscalIdentity(value:FiscalIdentity):boolean {
+  if(!value||typeof value.timestamp!=='string'||!Number.isSafeInteger(value.totalMinor)||value.totalMinor<0)return false
+  const money=BigInt(value.totalMinor)
+  const parsed=parseFiscalQr('t='+value.timestamp.replace(/[:-]/g,'')+'&s='+String(money/100n)+'.'+String(money%100n).padStart(2,'0')+'&fn='+value.fn+'&i='+value.i+'&fp='+value.fp+'&n='+value.n)
+  return Boolean(parsed&&sameFiscalIdentity(value,parsed)&&typeof value.fn==='string'&&typeof value.i==='string'&&typeof value.fp==='string')
+}

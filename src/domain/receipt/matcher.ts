@@ -78,9 +78,9 @@ export function matchReceiptItem(
   if (identified.length) return {productId:identified.length === 1 ? identified[0]! : null, candidates:identified, method:'gtin'}
   const {name, packageKey} = nameAndPackage(item.rawName)
   const merchantKey = receiptMerchantKey(merchant)
-  const currentIds = new Set(products.map(product => product.id))
+  const currentProducts = new Map(products.map(product => [product.id,product]))
   const matchedAliases = [...new Set(aliases.filter(alias => alias.merchantKey === merchantKey && alias.nameKey === name &&
-    (!packageKey || packageKey === alias.packageKey) && currentIds.has(alias.productId)).map(alias => alias.productId))]
+    (!packageKey || packageKey === alias.packageKey) && currentProducts.has(alias.productId)&&productPackage(currentProducts.get(alias.productId)!)===alias.packageKey).map(alias => alias.productId))]
   if (matchedAliases.length) return {productId:!gtin && matchedAliases.length === 1 ? matchedAliases[0]! : null, candidates:matchedAliases, method:'alias'}
 
   const productNames = products.map(product => ({

@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect,useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { fiscalReceiptId, type FiscalIdentity } from '../../domain/receipt/fiscal'
 import { createReceiptAlias, matchReceiptItem, receiptLineSignature } from '../../domain/receipt/matcher'
-import { parseMoneyMinor } from '../../domain/receipt/numbers'
+import { decimalInteger,parseMoneyMinor } from '../../domain/receipt/numbers'
 import { parseReceiptText, receiptFingerprint, receiptLineId } from '../../domain/receipt/parser'
+import {parseReceiptJson,RECEIPT_JSON_EXAMPLE,MAX_RECEIPT_JSON_BYTES} from '../../domain/receipt/json'
+import {receiptProviderConfig} from '../../domain/receipt/provider'
 import type { NormalizedReceipt, ReceiptItem } from '../../domain/receipt/types'
 import { convertQuantity } from '../../domain/quantities'
 import { catalogue } from '../../infrastructure/catalogue/repository'
@@ -14,7 +16,7 @@ import { SearchSelect } from '../../ui/SearchSelect'
 import { Button } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
-import { amountInput, unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
+import { unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
 const units = ['g','kg','ml','l','pcs','pack'] as const
@@ -38,14 +40,16 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
   const [receipt,setReceipt]=useState(()=>emptyReceipt(fiscal))
   const [date,setDate]=useState(fiscal?.date ?? today)
   const [rows,setRows]=useState<Record<string,Row>>({})
-  const [text,setText]=useState('')
+  const [text,setText]=useState(''),[parsedText,setParsedText]=useState(''),[json,setJson]=useState(''),[parsedJson,setParsedJson]=useState('')
+  const [unknownSale,setUnknownSale]=useState(false),[summaryChecked,setSummaryChecked]=useState(false)
   const [ocr,setOcr]=useState(false)
   const [ocrStatus,setOcrStatus]=useState('')
   const [overlap,setOverlap]=useState(false)
   const [saved,setSaved]=useState(false)
   const [createItem,setCreateItem]=useState<ReceiptItem>()
-  const activeRun=useRef<AbortController | null>(null)
-  const fileInput=useRef<HTMLInputElement>(null)
+  const activeRun=useRef<AbortController | null>(null),fileGeneration=useRef(0)
+  const fileInput=useRef<HTMLInputElement>(null),jsonInput=useRef<HTMLInputElement>(null)
+  useEffect(()=>()=>{activeRun.current?.abort();activeRun.current=null;fileGeneration.current++},[])
   const supported=receipt.operation==='sale'||receipt.operation==='unknown'
   const productOptions=products.map(product=>({value:product.id,label:[product.name,product.brand].filter(Boolean).join(' · '),keywords:[product.gtin14??'']}))
   const match=useMemo(()=>new Map(receipt.items.map(item=>[item.id,matchReceiptItem(
@@ -57,24 +61,38 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
   }).join('\n'))
   const imported=useLiveQuery(()=>receiptRepository.importedLines(receiptId),[receiptId],[])
   const already=new Set(imported.map(record=>record.itemId))
-  const dirty=Boolean(text.trim()||receipt.items.length||ocr)
+  const dirty=Boolean(text.trim()||json.trim()||receipt.items.length||ocr)
+  const staleText=(receipt.provenance==='text'||receipt.provenance==='ocr')&&text!==parsedText
+  const staleJson=receipt.provenance==='json'&&json!==parsedJson
+  const summaryMismatch=receipt.warnings.some(w=>/отличается от.*QR/.test(w))
   function update(itemId:string,change:Row) {
     setSaved(false)
     setOverlap(false)
     setRows(previous=>({...previous,[itemId]:{...previous[itemId],...change}}))
   }
 
+  function replaceReceipt(next:NormalizedReceipt){
+    fileGeneration.current++
+    setReceipt(next);setRows({});setSaved(false);setOverlap(false);setUnknownSale(false);setSummaryChecked(false)
+    if(next.date)setDate(next.date)
+  }
+  function confirmReplace(){return !receipt.items.length||window.confirm('Заменить проверяемые позиции чека? Несохранённые исправления будут потеряны.')}
   function parse(value:string, provenance:'text'|'ocr') {
     try {
-      const next = parseReceiptText(value, {fiscal,provenance})
-      setReceipt(next)
-      setRows({})
-      setSaved(false)
-      setOverlap(false)
-      if (next.date) setDate(next.date)
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Проверьте текст чека.','error')
-    }
+      const next=parseReceiptText(value,{fiscal,provenance})
+      replaceReceipt(next);setText(value);setParsedText(value)
+    }catch(error){notify(error instanceof Error?error.message:'Проверьте текст чека.','error')}
+  }
+  function parseJson(value:string){
+    try{const next=parseReceiptJson(value,fiscal);if(!confirmReplace())return;replaceReceipt(next);setJson(value);setParsedJson(value)}
+    catch(error){notify(error instanceof Error?error.message:'Проверьте JSON чека.','error')}
+  }
+  async function readJson(file?:File){
+    if(!file)return
+    const generation=++fileGeneration.current
+    try{if(file.size>MAX_RECEIPT_JSON_BYTES)throw new Error('JSON чека больше 2 МиБ.');const bytes=await file.arrayBuffer()
+      if(generation===fileGeneration.current)parseJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
+    catch(error){if(generation===fileGeneration.current)notify(error instanceof Error?error.message:'Не удалось прочитать JSON.','error')}
   }
 
   function addItem() {
@@ -86,7 +104,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
   }
 
   async function recognize(files:File[]) {
-    if (!files.length || activeRun.current) return
+    if (!files.length || activeRun.current || !confirmReplace()) return
     const abort=new AbortController()
     activeRun.current=abort
     setOcr(true)
@@ -106,15 +124,13 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
       if (abort.signal.aborted) return
       const recognized=result.filter(value=>value.trim()).join('\n')
       if (!recognized) throw new Error('Текст чека не распознан. Попробуйте новый кадр или введите позиции.')
-      setText(recognized)
       parse(recognized,'ocr')
       setOcrStatus('')
     } catch (error) {
       if (!abort.signal.aborted) notify(error instanceof Error ? error.message : 'Распознавание недоступно.','error')
       setOcrStatus('')
     } finally {
-      activeRun.current=null
-      setOcr(false)
+      if(activeRun.current===abort){activeRun.current=null;setOcr(false)}
     }
   }
 
@@ -122,6 +138,10 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
     const selected=receipt.items.filter(item=>rows[item.id]?.enabled&&!already.has(item.id))
     if (!selected.length) { action.fail('Выберите позиции для покупки.'); return }
     void action.run(async()=>{
+      if(staleJson)throw new Error('JSON изменён. Проверьте его заново.')
+      if(summaryMismatch&&!summaryChecked)throw new Error('Сверьте расхождение итоговых реквизитов с QR.')
+      if(staleText)throw new Error('Текст изменён. Извлеките позиции заново или верните исходный текст.')
+      if(receipt.operation==='unknown'&&!unknownSale)throw new Error('Подтвердите, что это чек продажи.')
       if (!supported) throw new Error('Эта операция не добавляет товары в запасы.')
       const reviewed = new Map<string,ReceiptItem>()
       const lines=selected.map(item=>{
@@ -131,18 +151,19 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         const name=(row.name??item.rawName).trim()
         if (!product||!ingredient||!name) throw new Error('Укажите название и товар для каждой выбранной позиции.')
         const sourceUnit=row.unit??(product.purchaseMode==='packaged'&&item.unit==='pcs'?null:item.unit)
-        const rawQuantity=amountInput(row.quantity??String(item.quantity??''))
+        const rawQuantity=decimalInteger((row.quantity??String(item.quantity??'')).trim(),3)
         if (!rawQuantity||!sourceUnit||!units.some(unit=>unit===sourceUnit)) throw new Error('Проверьте количество и единицу позиции «'+name+'».')
         let milli=rawQuantity
         let fromUnit:'g'|'ml'|'pcs'
         if (sourceUnit==='pack') {
           if (product.purchaseMode!=='packaged'||!product.packageQty) throw new Error('У товара «'+name+'» не указана фасовка.')
           const scaled=BigInt(rawQuantity)*BigInt(product.packageQty)
-          if (scaled%1000n) throw new Error('Уточните количество упаковок позиции «'+name+'».')
+          if (scaled%1000n||scaled/1000n>BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('Уточните количество упаковок позиции «'+name+'».')
           milli=Number(scaled/1000n)
           fromUnit=product.packageUnit
         } else {
           if (sourceUnit==='kg'||sourceUnit==='l') milli*=1000
+          if(!Number.isSafeInteger(milli)||milli<=0)throw new Error('Количество «'+name+'» слишком велико.')
           fromUnit=sourceUnit==='kg'?'g':sourceUnit==='l'?'ml':sourceUnit as 'g'|'ml'|'pcs'
         }
         const converted=convertQuantity({milli,unit:fromUnit},ingredient.baseUnit,ingredient)
@@ -162,13 +183,13 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         return {itemId:item.id,productId:product.id,quantity:converted.value.milli,unit:ingredient.baseUnit,
           ...(item.rawName.trim()?{sourceItem:item}:{}),...(alias?{alias}:{})}
       })
-      if (!overlap && (await receiptRepository.possibleOverlaps(date,lines.map(line=>line.productId))).length) {
+      if (!overlap && (await receiptRepository.possibleOverlaps(date,lines.map(line=>line.productId),receiptId)).length) {
         throw new Error('По этой дате уже есть покупка одного из товаров. Сверьте журнал и отметьте подтверждение, если это другой приход.')
       }
       await receiptRepository.import({
         receipt:{...receipt,id:receiptId,items:receipt.items.map(item=>reviewed.get(item.id)??item)},
         sourceItems:receipt.items.map(item=>item.rawName.trim()?item:reviewed.get(item.id)??item),
-        purchasedOn:date,lines,acceptPossibleOverlap:overlap,
+        purchasedOn:date,lines,acceptPossibleOverlap:overlap,acceptUnknownSale:unknownSale,
       })
       setReceipt(previous=>({...previous,id:receiptId,items:previous.items.map(item=>
         item.rawName.trim()?item:reviewed.get(item.id)??item)}))
@@ -178,7 +199,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
   }
 
   return <EntityDialogShell title="Импорт чека" onCancel={() => { activeRun.current?.abort(); onClose() }}
-    beforeClose={() => saved||!dirty||window.confirm('Закрыть черновик чека?')}
+    beforeClose={() => saved&&!staleText&&!staleJson&&receipt.items.every(item=>already.has(item.id)||item.kind==='excluded')||!dirty||window.confirm('Закрыть черновик чека?')}
     operation={{status:action.busy||ocr?'running':'draft'}}>
     {close=><div className={styles.screen}>
       {fiscal&&<section aria-label="Реквизиты чека">
@@ -188,7 +209,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
       {(!fiscal||fiscal.operation==='sale')&&<>
         <label>Текст электронного чека<textarea rows={5} value={text} disabled={ocr||action.busy} onChange={event=>setText(event.target.value)} /></label>
         <div className={styles.actions}>
-          <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={()=>parse(text,'text')}>Извлечь позиции</Button>
+          <Button variant="tonal" disabled={ocr||action.busy||!text.trim()} onClick={()=>{if(confirmReplace())parse(text,'text')}}>Извлечь позиции</Button>
           <Button icon="camera" variant="tonal" disabled={ocr||action.busy} onClick={()=>fileInput.current?.click()}>Распознать фото чека</Button>
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
             const files=Array.from(event.currentTarget.files??[])
@@ -200,11 +221,22 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
           {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>Отменить OCR</Button>}
         </div>
         {ocr&&<p role="status">{ocrStatus}</p>}
+        {staleText&&<p>Исходный текст изменён. Извлеките позиции заново или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний текст</Button>.</p>}
+        <details><summary>Импорт электронного JSON-чека</summary><p>JSON остаётся на устройстве. Не отправляйте фискальные реквизиты внешним сервисам без отдельного согласия.</p>
+          <label>JSON чека<textarea rows={4} value={json} disabled={ocr||action.busy} onChange={event=>setJson(event.target.value)} /></label>
+          {staleJson&&<p>JSON изменён. Проверьте его заново или <Button variant="text" onClick={()=>setJson(parsedJson)}>Вернуть прежний JSON</Button>.</p>}
+          <Button variant="tonal" disabled={ocr||action.busy||!json.trim()} onClick={()=>parseJson(json)}>Проверить JSON чека</Button>
+          <Button variant="secondary" disabled={ocr||action.busy} onClick={()=>jsonInput.current?.click()}>Выбрать JSON-файл чека</Button>
+          <input ref={jsonInput} type="file" hidden accept="application/json,.json" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void readJson(file)}}/>
+          <details><summary>Формат JSON v1</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE}</pre></details>
+        </details>
+        {fiscal&&!receiptProviderConfig.available&&<p className={styles.muted}>{receiptProviderConfig.reason}</p>}
         {receipt.items.length>0&&<div className={styles.grid}>
-          <label>Магазин<input value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></label>
-          <label>ИНН магазина<input inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></label>
+          <label>Магазин<input disabled={ocr||action.busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></label>
+          <label>ИНН магазина<input disabled={ocr||action.busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></label>
         </div>}
         {receipt.warnings.map(warning=><p key={warning}>{warning}</p>)}
+        {summaryMismatch&&<label><input type="checkbox" disabled={ocr||action.busy} checked={summaryChecked} onChange={event=>setSummaryChecked(event.target.checked)}/> Сверил исходный чек с QR, распознаны именно его позиции</label>}
         {receipt.items.map(item=>{
           const row=rows[item.id]??{}
           const matched=match.get(item.id)
@@ -214,7 +246,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
           const previousImport=imported.find(record=>record.itemId===item.id)
           const isImported=Boolean(previousImport)
           const sourceChanged=previousImport&&previousImport.signature!==receiptLineSignature(item)
-          return <fieldset key={item.id} disabled={action.busy||isImported}>
+          return <fieldset key={item.id} disabled={action.busy||ocr||isImported}>
             <legend>{item.rawName||'Позиция чека'}</legend>
             {isImported?<p>{sourceChanged?'Эта позиция уже занимала строку с другим названием. Сверьте порядок строк чека.':'Уже добавлено'}</p>:<>
               <label><input type="checkbox" disabled={item.kind==='excluded'&&!row.food} checked={row.enabled??false} onChange={event=>update(item.id,{enabled:event.target.checked})} /> Добавить в покупки</label>
@@ -241,9 +273,10 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
           </fieldset>
         })}
         {receipt.items.length>0&&<>
-          <label>Дата покупки<input type="date" max={today} value={date} disabled={action.busy} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></label>
-          <label><input type="checkbox" checked={overlap} disabled={action.busy} onChange={event=>setOverlap(event.target.checked)} /> Это отдельная покупка, если товар уже есть в журнале за этот день</label>
-          <Button icon="check" disabled={!supported||action.busy||ocr} onClick={save}>Добавить в покупки</Button>
+          <label>Дата покупки<input type="date" max={today} value={date} disabled={action.busy||ocr} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></label>
+          <label><input type="checkbox" checked={overlap} disabled={action.busy||ocr} onChange={event=>setOverlap(event.target.checked)} /> Это отдельная покупка, если товар уже есть в журнале за этот день</label>
+          {receipt.operation==='unknown'&&<label><input type="checkbox" disabled={ocr||action.busy} checked={unknownSale} onChange={event=>setUnknownSale(event.target.checked)}/> Подтверждаю, что это чек продажи, не возврат или коррекция</label>}
+          <Button icon="check" disabled={!supported||action.busy||ocr||staleText||staleJson||summaryMismatch&&!summaryChecked||receipt.operation==='unknown'&&!unknownSale} onClick={save}>Добавить в покупки</Button>
         </>}
       </>}
       {!supported&&!fiscal&&<p>Этот вид расчёта не создаёт приход товаров. Проверьте исходный чек.</p>}
