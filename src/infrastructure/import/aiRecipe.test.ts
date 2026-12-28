@@ -1,5 +1,5 @@
 import {describe,it,expect,vi,afterEach} from 'vitest'
-import {AI_RECIPE_PROMPT,aiRecipeImportDraft,fetchAiRecipeJson,parseAiRecipeJson,publicRecipeJsonUrl,MAX_AI_JSON_BYTES} from './aiRecipe'
+import {AI_RECIPE_PROMPT,aiRecipeImportDraft,fetchAiRecipeJson,parseAiRecipeJson,parsePastedAiRecipeJson,publicRecipeJsonUrl,MAX_AI_JSON_BYTES} from './aiRecipe'
 const source={schemaVersion:1,recipes:[{title:'Салат',servings:null,category:'lunch',instructions:null,items:[{name:'Масло',amount:1,unit:'tbsp',rawText:'1 ложка масла'},{name:'Соль',amount:null,unit:null,rawText:'Соль по вкусу'}]}]}
 afterEach(()=>vi.unstubAllGlobals())
 describe('strict AI recipe interchange',()=>{
@@ -12,6 +12,25 @@ describe('strict AI recipe interchange',()=>{
   expect(draft.items[0]?.issues.some(issue=>issue.code==='measure-volume-required')).toBe(true)
   expect(draft.items.every(item=>!item.productId)).toBe(true)
   expect(()=>parseAiRecipeJson(AI_RECIPE_PROMPT.split('Строго формат:\n')[1]!)).not.toThrow()
+ })
+
+ it('accepts pasted Markdown fences and escaped structural brackets without changing string values',()=>{
+  const recipe={...source.recipes[0]!,instructions:'Сохранить [скобки], {текст}, \\ и "кавычки".',items:[...source.recipes[0]!.items,{name:'Укроп',amount:null,unit:null,rawText:'укроп'}]}
+  const raw=JSON.stringify({...source,recipes:[recipe]})
+  const escaped=raw.slice(0,-4)+String.raw`\]\}\]\}`
+  for(const text of [raw,'\uFEFF'+raw,'```json\n'+raw+'\n```',escaped,'```JSON\r\n'+escaped+'\r\n```']){
+    expect(parsePastedAiRecipeJson(text)).toEqual([recipe])
+  }
+  expect(()=>parseAiRecipeJson(escaped)).toThrow()
+  expect(()=>parseAiRecipeJson('```json\n'+raw+'\n```')).toThrow()
+ })
+ it('does not repair malformed content, execute prose, bypass schema or accept multiple documents',()=>{
+  const raw=JSON.stringify(source)
+  for(const text of [raw.slice(0,-1),raw+raw,'prose '+raw,'```json\n'+raw+'\n```\n```json\n'+raw+'\n```',
+    raw.replace('Соль по вкусу',String.raw`Соль \] по вкусу`),raw.replace('"schemaVersion":1','"schemaVersion":2'),
+    JSON.stringify({...source,id:'forbidden'}),' '.repeat(MAX_AI_JSON_BYTES)+raw]){
+    expect(()=>parsePastedAiRecipeJson(text)).toThrow()
+  }
  })
  it('rejects unexpected ids, types, units, versions, sizes',()=>{
   for(const value of [{...source,schemaVersion:2},{...source,recipes:[]},{...source,recipes:[{...source.recipes[0],id:'abc'}]},
