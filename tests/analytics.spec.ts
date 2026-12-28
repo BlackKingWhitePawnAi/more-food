@@ -1,4 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
+
+test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
 import type {MealPlanRecord,PlanSnapshot} from '../src/infrastructure/planning/types'
 import type {NutrientTotal} from '../src/domain/nutrition'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'

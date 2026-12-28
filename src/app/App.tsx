@@ -98,7 +98,7 @@ function AppShell() {
     button.focus({preventScroll:true})
     // Restart only our own decoration, never replace the real header control.
     const animation=window.matchMedia('(prefers-reduced-motion: reduce)').matches?null:button.animate(
-      [{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 7px var(--secondary)',offset:0},{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 10px var(--secondary)',offset:.5},{boxShadow:'0 0 0 4px var(--surface-container-low), 0 0 0 7px var(--secondary)',offset:1}],
+      [{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary)',offset:0},{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 10px var(--secondary)',offset:.5},{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary)',offset:1}],
       {duration:650,iterations:2,easing:'ease-in-out'})
     const timer=window.setTimeout(()=>{button.removeAttribute('data-map-highlight');mapHintCleanup.current=null},2400)
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}
@@ -310,6 +310,7 @@ function AppShell() {
               onClick={openSettings} />
           </div>
         </header>
+        <div className={styles.contentSheet} data-testid="main-content-sheet">
         <div className={pwa.online&&pwa.state==='ready'?styles.overviewReady:styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
         </div>
@@ -327,6 +328,7 @@ function AppShell() {
         </section>}
         {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
         {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
       {scannerSection && <OperationScope section={scannerSection} active={scannerSection===(mapOpen?'map':activeSection)}>

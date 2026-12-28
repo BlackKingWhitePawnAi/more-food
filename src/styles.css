@@ -197,6 +197,18 @@ dialog:modal { overscroll-behavior:contain; }
 :root [data-mf-floating] > select option { color:var(--on-surface); }
 :root [data-mf-floating]:has(> select,> input[role=combobox]) > [data-mf-floating-caption] { max-inline-size:calc(100% - 40px); }
 
+/* Tapping controls is an action, not a text selection. Keep actual editing
+   and explicitly copyable data selectable, including read-only fields.
+   Do not suppress touch events, scrolling, zooming or the clipboard. */
+:where(button, label, summary, nav, h1, h2, h3, h4, [role="button"], [role="tab"], [role="option"], [data-testid="starter-recipe-card"]) {
+  -webkit-user-select:none;
+  user-select:none;
+}
+:where(input, textarea, select, [contenteditable]:not([contenteditable="false"]), pre, code, [data-selectable-text], [data-selectable-text] *) {
+  -webkit-user-select:text;
+  user-select:text;
+}
+
 /* Dark Material 3 semantic roles. Keep More Food green and yellow; never invert media. */
 :root[data-theme="dark"] {
   color-scheme:dark;

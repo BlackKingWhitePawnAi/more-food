@@ -452,7 +452,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
         </li>
       })}
     </ul>
-    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
+    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
