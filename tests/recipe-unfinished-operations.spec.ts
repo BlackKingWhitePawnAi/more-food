@@ -96,7 +96,6 @@ test('FAB preserves text import and review status through navigation and cancels
   await expect(imported.getByLabel('Текст рецепта')).toHaveValue(source)
   await expect(imported.getByLabel('Количество строки 1')).toHaveValue('125')
   await expect(imported.getByRole('combobox',{name:'Ингредиент строки 1'})).toHaveValue('Гречневая крупа сухая')
-  await imported.getByLabel('Подтверждаю данные строки 1').check()
   await imported.getByRole('button',{name:'Свернуть',exact:true}).click()
   await fab.click()
   await expect(panel.getByText('Готово к проверке',{exact:true})).toBeVisible()

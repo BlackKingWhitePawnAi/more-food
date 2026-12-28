@@ -7,11 +7,11 @@ export const MAX_AI_RECIPES = 20
 const units = ['g','kg','ml','l','pcs','tbsp','tsp','glass','unknown'] as const
 type AiUnit = typeof units[number]
 export interface AiRecipe {
-  title: string
+  title: string | null
   servings: number | null
   category: RecipeCategory | null
   instructions: string | null
-  items: {name:string; amount:number|null; unit:AiUnit|null; rawText:string}[]
+  items: {name:string|null; amount:number|null; unit:AiUnit|null; rawText:string}[]
 }
 
 export const AI_RECIPE_PROMPT = `Преобразуй мои заметки или фото рецептов в JSON без Markdown. Не выдумывай граммы, объём, порции, категорию или КБЖУ. Неизвестное = null. Сохраняй исходную строку ингредиента; ложки и стаканы не переводить в граммы. Не добавляй идентификаторы, ссылки, продукты базы или другие поля. Допустимые category: breakfast, lunch, dinner, dessert, snack или null. Допустимые unit: g, kg, ml, l, pcs, tbsp, tsp, glass, unknown или null. Максимум 20 рецептов. Строго формат:
@@ -43,20 +43,20 @@ export function parseAiRecipeJson(text:string):AiRecipe[] {
     const recipe=record(value,['title','servings','category','instructions','items'])
     if(recipe.category!==null&&!isRecipeCategory(recipe.category))throw new Error('Неизвестная категория рецепта.')
     if(!Array.isArray(recipe.items)||recipe.items.length<1||recipe.items.length>100)throw new Error('Нужно от 1 до 100 ингредиентов на рецепт.')
-    return {title:boundedText(recipe.title,200),servings:optionalPositive(recipe.servings,10000),
+    return {title:recipe.title===null?null:boundedText(recipe.title,200),servings:optionalPositive(recipe.servings,10000),
       category:recipe.category as RecipeCategory|null,
       instructions:recipe.instructions===null?null:boundedText(recipe.instructions,20000),
       items:recipe.items.map(value=>{
         const item=record(value,['name','amount','unit','rawText'])
         if(item.unit!==null&&!units.some(unit=>unit===item.unit))throw new Error('Неизвестная единица измерения.')
-        return {name:boundedText(item.name,200),amount:optionalPositive(item.amount,1000000),unit:item.unit as AiUnit|null,rawText:boundedText(item.rawText,1000)}
+        return {name:item.name===null?null:boundedText(item.name,200),amount:optionalPositive(item.amount,1000000),unit:item.unit as AiUnit|null,rawText:boundedText(item.rawText,1000)}
       })}
   })
 }
 export function aiRecipeImportDraft(recipe:AiRecipe,catalog:CatalogIndex):ImportedRecipeDraft {
   let offset=0
   const items:ExtractedItem[]=recipe.items.map((item,index)=>{
-    const match=linkIngredient(item.name,catalog.ingredients)
+    const match=linkIngredient(item.name??'',catalog.ingredients)
     const start=offset; offset+=item.rawText.length+1
     const issues:ExtractedItem['issues']=[]
     if(item.amount===null)issues.push({code:'missing-amount',message:'Количество не указано в источнике.',blocking:true})

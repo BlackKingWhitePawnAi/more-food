@@ -154,3 +154,12 @@ button:disabled { opacity: .6; }
 }
 .card > .actions { justify-content:flex-end; gap:var(--space-2); }
 .form.dialogForm{padding:0;background:transparent;border:0;box-shadow:none;min-inline-size:0}
+.smartFilters { display:grid; gap:var(--space-2); min-width:0; }
+.aiAction[class] { color:#fff; }
+.aiAction[class]::before { background:linear-gradient(105deg,#851d6c,#5231a6); border-color:transparent; }
+.aiImport,.aiPreview { display:grid; gap:var(--space-3); min-width:0; }
+.aiImport :is(label,details) { display:grid; gap:var(--space-2); min-width:0; }
+.aiImport :is(input,textarea) { width:100%; min-width:0; }
+.aiImport summary { min-height:var(--target); cursor:pointer; }
+.aiFile { max-width:100%; overflow-wrap:anywhere; }
+.aiPreview article { display:grid; gap:var(--space-2); border:1px solid var(--outline-variant); padding:var(--space-3); border-radius:var(--radius-card); overflow-wrap:anywhere; }

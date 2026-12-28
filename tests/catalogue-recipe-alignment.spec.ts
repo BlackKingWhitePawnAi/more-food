@@ -78,7 +78,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await page.getByLabel('Текст рецепта').fill('Рецепт с длинным названием (2 порции)\nГречка — 160 г\nСоль — по вкусу')
   await page.getByRole('button',{name:'Распознать текст'}).click()
   for(const width of widths)await resize(page,width)
-  await expect(page.getByLabel('Подтверждаю данные строки 1')).toBeVisible()
+  await expect(page.getByLabel('Количество строки 1')).toBeVisible()
   await page.setViewportSize({width:393,height:900})
   await page.screenshot({path:testInfo.outputPath('long-import-393.png')})
 })

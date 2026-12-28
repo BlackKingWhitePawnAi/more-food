@@ -28,12 +28,11 @@ interface RowState {
   productId: string
   amount: string
   unit: InputUnit | ''
-  confirmed: boolean
   excluded: boolean
   reason: string
   confirmPackageSizeCorrection: boolean
   /** Only the decision fields are changed by one-tap removal; undo restores them. */
-  quickRemoval?: Pick<RowState,'confirmed'|'excluded'|'reason'>
+  quickRemoval?: Pick<RowState,'excluded'|'reason'>
 }
 
 function initialRow(source: ExtractedItem): RowState {
@@ -47,7 +46,6 @@ function initialRow(source: ExtractedItem): RowState {
     productId: source.productId ?? '',
     amount: requiresNewAmount ? '' : source.amountText ?? '',
     unit: !requiresNewAmount && source.unit !== null && source.unit in units ? source.unit as InputUnit : '',
-    confirmed: false,
     excluded: false,
     reason: '',
     confirmPackageSizeCorrection: false,
@@ -105,15 +103,15 @@ function ReviewRow({
   const mismatch=Boolean(packageMode&&selectedProduct&&source.packageSize&&!productSizeMatches(selectedProduct,source.packageSize))
   const field=(name:string)=>'import-row-'+number+'-'+name
   function edit(patch: Partial<RowState>) {
-    change({ ...row, ...patch, confirmed: false })
+    change({ ...row, ...patch })
   }
   function selectProduct(product:Product){
     edit({ingredientId:product.ingredientId,productId:product.id,confirmPackageSizeCorrection:false})
   }
   function removeRow() {
     restoreFocus.current=true
-    change({...row,quickRemoval:{confirmed:row.confirmed,excluded:row.excluded,reason:row.reason},
-      excluded:true,confirmed:true,reason:'Неверно распознано'})
+    change({...row,quickRemoval:{excluded:row.excluded,reason:row.reason},
+      excluded:true,reason:'Неверно распознано'})
   }
   function restoreRow() {
     const {quickRemoval,...previous}=row
@@ -191,27 +189,26 @@ function ReviewRow({
       returnFocusRef={entityTrigger} initialIngredientId={row.ingredientId} ingredients={[...ingredients]}
       lookupLocal={code=>catalogueRepository.findByBarcode(code)} cancel={()=>setCreateEntity(null)}
       save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);selectProduct(saved);setCreateEntity(null);notify('Товар сохранён.')}}/>}
-    <label className={styles.check}>
-      <input id={field('confirm')} type="checkbox" required checked={row.confirmed} onChange={event => change({ ...row, confirmed: event.target.checked })} />
-      <RequiredText>{row.excluded ? `Подтверждаю исключение строки ${number}` : `Подтверждаю данные строки ${number}`}</RequiredText>
-    </label>
+
   </fieldset>
 }
 
-export function RecipeImport({ ingredients, products, catalogueRepository=catalogue, hideTitle=false, onAccept, onCancel }: {
+export function RecipeImport({ ingredients, products, catalogueRepository=catalogue, hideTitle=false, initialDraft, onAccept, onCancel }: {
   ingredients: readonly Ingredient[]
   products: readonly Product[]
   catalogueRepository?:CatalogueRepository
   hideTitle?:boolean
+  initialDraft?:ImportedRecipeDraft
   onAccept: (recipe: ResolvedRecipe) => void
   onCancel: () => void
 }) {
-  const [text, setText] = useState('')
-  const [draft, setDraft] = useState<ImportedRecipeDraft | null>(null)
-  const [title, setTitle] = useState('')
-  const [servings, setServings] = useState('')
-  const [instructions, setInstructions] = useState('')
-  const [rows, setRows] = useState<RowState[]>([])
+  const [text, setText] = useState(initialDraft?.rawText??'')
+  const [parsedText,setParsedText]=useState(initialDraft?.rawText??'')
+  const [draft, setDraft] = useState<ImportedRecipeDraft | null>(initialDraft??null)
+  const [title, setTitle] = useState(initialDraft?.title??'')
+  const [servings, setServings] = useState(initialDraft?.servings==null?'':String(initialDraft.servings))
+  const [instructions, setInstructions] = useState([initialDraft?.instructions,initialDraft?.notes].filter(Boolean).join('\n\n'))
+  const [rows, setRows] = useState<RowState[]>(()=>initialDraft?.items.map(initialRow)??[])
   const scope=useRef<HTMLElement>(null)
   const notify=useNotify()
   const [notice, setNotice] = useState('')
@@ -228,7 +225,9 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       if(scope.current&&target)markFieldError(scope.current,target,message)
       setReviewError(true);notify(message,'error');return
     }
+    if(draft&&!window.confirm('Заменить проверяемый черновик новым распознаванием?'))return
     const next = parseRecipeText(text, { ingredients, products })
+    setParsedText(text)
     setDraft(next)
     setTitle(next.title ?? '')
     setServings(next.servings === null ? '' : String(next.servings))
@@ -238,7 +237,7 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
   }
 
   function accept() {
-    if(!draft||!scope.current)return
+    if(!draft||!scope.current||text!==parsedText)return
     const panel=scope.current
     clearFieldError(panel)
     let first:{target:HTMLElement;message:string}|undefined
@@ -282,7 +281,6 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
           ...(row.productId?{productId:row.productId}:{}),amount:row.amount,unit:row.unit,
           ...(row.confirmPackageSizeCorrection?{confirmPackageSizeCorrection:true}:{})})
       }
-      if(!row.confirmed)invalid(field('confirm'),'Подтвердите данные или исключение строки '+number+'.')
     }
     if(first){setReviewError(true);focusField(first.target);notify(first.message,'error');return}
     const reviewed = reviewImportedDraft(draft, {
@@ -299,7 +297,6 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
     <label><RequiredText>Текст рецепта</RequiredText>
       <textarea id="import-text" required rows={7} value={text} onChange={event => {
         setText(event.target.value)
-        setDraft(null)
         setNotice('')
           }} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'} />
     </label>
@@ -307,7 +304,8 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
       <button type="button" className={styles.primary} onClick={parse}>Распознать текст</button>
       <button type="button" className={styles.secondary} onClick={onCancel}>Отмена импорта</button>
     </div>
-    {notice && <p role="status" className={styles.hint}>{notice}</p>}
+    {draft&&text!==parsedText&&<p className={styles.hint}>Исходник изменён. Распознайте новый текст или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть исходник</Button>.</p>}
+    {notice && <p role="status"  className={styles.hint}>{notice}</p>}
     {draft && <>
       {draft.issues.length > 0 && <ul className={styles.issues}>
         {draft.issues.map(issue => <li key={issue.code}>{issue.message}</li>)}
@@ -335,9 +333,9 @@ export function RecipeImport({ ingredients, products, catalogueRepository=catalo
                   }} />
       })}
       <label>Приготовление из текста<textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></label>
-      <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. Подтверждено строк: {rows.filter(row => row.confirmed).length} из {rows.length}. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
+      <p className={styles.hint}>Удалённые строки не участвуют в расчётах; их исходный текст остаётся в заметках. После переноса можно редактировать рецепт; для записи в браузер нажмите «Сохранить рецепт».</p>
       <div className={styles.actions}>
-        <button type="button" className={styles.primary} onClick={accept}>Перенести в форму рецепта</button>
+        <button type="button" className={styles.primary} disabled={text!==parsedText} onClick={accept}>Перенести в форму рецепта</button>
       </div>
     </>}
   </section>
