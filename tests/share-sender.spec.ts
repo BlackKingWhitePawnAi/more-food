@@ -148,3 +148,39 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await page.getByRole('button',{name:'Показать журнал (3)'}).click()
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
 })
+
+for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as const)test(`actual sender shares loose ${unit} without package and cancellation never debits`,async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.goto('./')
+  const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
+  await go('Закупки');await expect(page.getByRole('heading',{name:'Фактические остатки'})).toBeVisible()
+  await page.evaluate(({unit})=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction(['ingredients','products'],'readwrite'),name='QR развес '+unit
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+      tx.objectStore('ingredients').add({id:'qr-ingredient',name,nameNormalized:name.toLowerCase(),aliases:[],baseUnit:unit,source:'manual'})
+      tx.objectStore('products').add({id:'qr-product',ingredientId:'qr-ingredient',name,source:'manual',purchaseMode:'loose',packageUnit:unit,updatedAt:new Date().toISOString()})
+    }
+  }),{unit})
+  await page.reload();await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
+  await chooseIngredient(page,'Товар','QR развес '+unit)
+  await page.getByLabel(/Количество/).fill('30')
+  await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(page.getByText(`QR развес ${unit} · 30 ${label}`,{exact:true})).toBeVisible()
+  const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
+  const prepare=async()=>{
+    await page.getByRole('button',{name:'Поделиться',exact:true}).click()
+    await dialog.getByRole('textbox').fill(String(quantity))
+    await dialog.getByRole('button',{name:'Показать QR'}).click()
+    await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+    const envelope=await scanShown(dialog)
+    if(envelope.kind!=='product_stock')throw Error()
+    expect(envelope.payload.lots[0]).toMatchObject({quantity:quantity*1000})
+    expect(envelope.payload.lots[0]!.units).toBeUndefined()
+    expect(await stock(page)).toBe(30000)
+  }
+  await prepare();await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(dialog).not.toBeVisible();expect(await stock(page)).toBe(30000)
+  await prepare();await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
+  await expect.poll(()=>stock(page)).toBe(30000-quantity*1000)
+})
