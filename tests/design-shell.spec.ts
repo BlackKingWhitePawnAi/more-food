@@ -20,6 +20,7 @@ for(const width of [320,360,361,375,390,393,430,768,1024]) {
   test(`Material shell at ${width}px stays navigable and fits viewport`,async ({page})=>{
     await page.setViewportSize({width,height:800})
     await page.goto('./')
+    if(width===320)await page.addStyleTag({content:'html{scrollbar-gutter:stable} header h1 {font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif}'})
     const nav=page.getByRole('navigation',{name:'Основная навигация'})
     await expect(nav.getByRole('button')).toHaveCount(5)
     for(const name of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
@@ -125,7 +126,12 @@ test('short landscape rail scrolls independently so every destination and settin
 
 test('shell removes repetitive technical badges but keeps offline and backup guidance',async({page})=>{
   await page.goto('./')
-  await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
+  const readyStatus=page.getByTestId('pwa-status')
+  await expect(readyStatus).toContainText('Офлайн-доступ готов',{timeout:30000})
+  expect(await readyStatus.evaluate(el=>{
+    const parent=el.parentElement!,style=getComputedStyle(parent),box=parent.getBoundingClientRect()
+    return style.clipPath==='inset(50%)'&&style.overflow==='hidden'&&box.width<=1&&box.height<=1
+  })).toBe(true)
   await expect(page.getByText('Локальная версия',{exact:true})).toHaveCount(0)
   await page.getByRole('button',{name:'Настройки',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Настройки'})

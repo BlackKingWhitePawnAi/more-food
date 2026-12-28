@@ -77,7 +77,10 @@
 }
 @media(max-width:340px) {
   .main { padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
-  .header { margin-left:calc(max(8px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-left))); margin-right:calc(max(8px,env(safe-area-inset-right)) - max(12px,env(safe-area-inset-right))); }
+  .header { margin-left:calc(max(4px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-left))); margin-right:calc(max(4px,env(safe-area-inset-right)) - max(12px,env(safe-area-inset-right))); }
+  /* Reserve enough inline room for wide Cyrillic system fonts even when a
+     desktop scrollbar occupies 15px. Keep all four 48px controls intact. */
+  .header h1 { font-size:1.0625rem; }
 }
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */

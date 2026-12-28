@@ -26,10 +26,35 @@ async function expectSection(page:Page,name:string){
   await expect(nav(page).getByRole('button',{name,exact:true})).toHaveAttribute('aria-current','page')
   await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()
 }
+// The compact header now puts icon actions on the title row. Start swipes
+// on the real, noninteractive title area, not a fixed pixel that may hit an
+// action or toast. Keep ample travel in either direction and verify the
+// hit target before testing that a draft blocks otherwise valid navigation.
+async function swipePoints(page:Page,direction:'left'|'right'){
+  const points=await page.evaluate(dir=>{
+    const main=document.querySelector('main')!
+    const heading=main.querySelector('h1')!
+    const rect=heading.parentElement!.getBoundingClientRect()
+    const y=Math.round(rect.top+rect.height/2),width=document.documentElement.clientWidth
+    const endX=dir==='left'?24:width-24
+    const interactive='button,a,input,select,textarea,label,summary,[contenteditable],[role=button],[role=link],[role=combobox],[role=listbox],[role=option],[role=slider],[role=gridcell],video,audio,[data-no-swipe]'
+    const candidates=Array.from({length:Math.max(0,Math.floor(rect.width)-8)},(_,i)=>Math.ceil(rect.left)+4+i)
+    if(dir==='left')candidates.reverse()
+    const dialog=Boolean(document.querySelector('dialog[open],[role=dialog][aria-modal=true]'))
+    const x=candidates.find(candidate=>{
+      if(candidate<24||candidate>width-24||(dir==='left'?candidate-endX:endX-candidate)<90)return false
+      if(dialog)return true // modal overlay is deliberately hit in modal-guard tests
+      const target=document.elementFromPoint(candidate,y)
+      return Boolean(target&&main.contains(target)&&!target.closest(interactive))
+    })
+    return x===undefined?null:{start:{x,y},end:{x:endX,y}}
+  },direction)
+  expect(points,'A noninteractive title-area gesture with >=90px horizontal travel must exist').not.toBeNull()
+  return points!
+}
 async function swipe(page:Page,direction:'left'|'right',mode:'normal'|'multitouch'|'cancel'|'vertical-first'='normal'){
-  const width=page.viewportSize()!.width
-  const [x1,x2]=direction==='left'?[width-38,45]:[45,width-38]
-  await touchSwipe(page,{x:x1,y:25},{x:x2,y:25},mode)
+  const points=await swipePoints(page,direction)
+  await touchSwipe(page,points.start,points.end,mode)
 }
 
 test('touch gestures navigate in order both ways, animate actual changes and never wrap',async({page,isMobile})=>{
@@ -74,8 +99,28 @@ test('vertical, multitouch, cancel, system edge and interactive starts never nav
     await expectSection(page,'Рацион')
     await page.evaluate(()=>window.scrollTo(0,0))
   }
-  await touchSwipe(page,{x:385,y:25},{x:100,y:25})
+  const edge=await page.evaluate(()=>{
+    const width=document.documentElement.clientWidth
+    const main=document.querySelector('main')!
+    const header=main.querySelector('header')!.getBoundingClientRect()
+    const x=width-8
+    const ys=[Math.round(header.top+header.height/2),Math.round(header.top-2),Math.round(header.bottom+2)]
+    const y=ys.find(y=>{
+      const target=document.elementFromPoint(x,y)
+      return target&&main.contains(target)&&!target.closest('button,a,input,select,textarea,label,summary,[role=button],[role=link],[data-no-swipe]')
+    })
+    return y===undefined?null:{x,y}
+  })
+  expect(edge,'the protected browser-edge gesture starts on passive content').not.toBeNull()
+  await touchSwipe(page,edge!,{x:100,y:edge!.y})
   await expectSection(page,'Рацион')
+  // The new header actions are not swipe surfaces.
+  const settingsAction=await page.getByRole('button',{name:'Настройки',exact:true}).boundingBox()
+  expect(settingsAction).not.toBeNull()
+  const settingsPoint={x:settingsAction!.x+settingsAction!.width/2,y:settingsAction!.y+settingsAction!.height/2}
+  await touchSwipe(page,settingsPoint,{x:24,y:settingsPoint.y})
+  await expectSection(page,'Рацион')
+  await expect(page.getByRole('dialog',{name:'Настройки'})).toHaveCount(0)
   const day=page.getByLabel('Выбранная дата')
   await day.scrollIntoViewIfNeeded()
   const dayBox=await day.boundingBox()
@@ -197,10 +242,6 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await expect(expiry).toBeVisible()
   await dismissNotice('Приготовление добавлено в календарь.')
   const calendar=page.getByRole('region',{name:'Календарь рациона'})
-  const swipeStartWithinMain=async()=>expect(await page.evaluate(()=>{
-    const target=document.elementFromPoint(innerWidth-38,25)
-    return Boolean(target&&target.closest('main')&&!target.closest('button,a,input,select,textarea,label,summary,[role=button],[role=link]'))
-  })).toBe(true)
   const today=await page.getByLabel('Выбранная дата').inputValue()
   const tomorrow=new Date(Date.parse(today+'T00:00:00Z')+86400000).toISOString().slice(0,10)
   await expiry.fill(tomorrow)
@@ -208,7 +249,6 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await page.getByLabel('Выбранная дата').fill(tomorrow)
   await page.getByRole('heading',{name:'Рацион',exact:true}).click()
   await page.evaluate(()=>window.scrollTo(0,0))
-  await swipeStartWithinMain()
   await swipe(page,'left')
   await expectSection(page,'Рацион')
   await expect(calendar).toHaveAttribute('data-no-swipe','true')
@@ -219,7 +259,6 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await expect(calendar).toHaveAttribute('aria-busy','false')
   await page.getByRole('heading',{name:'Рацион',exact:true}).click()
   await page.evaluate(()=>window.scrollTo(0,0))
-  await swipeStartWithinMain()
   await swipe(page,'left')
   await expectSection(page,'Закупки')
 })
