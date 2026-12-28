@@ -1,0 +1,38 @@
+import manifest from './manifest.json'
+
+export type VisionProgress = {message:string;done?:number;total?:number}
+export const visionModel = manifest.model
+const base=new URL(import.meta.env.BASE_URL,document.baseURI)
+function assertActive(signal:AbortSignal){if(signal.aborted)throw new DOMException('Отменено','AbortError')}
+export async function verifyModel(bytes:ArrayBuffer,signal:AbortSignal){
+  assertActive(signal)
+  if(bytes.byteLength!==visionModel.bytes)throw Error('Размер ONNX-файла не соответствует модели.')
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('')
+  assertActive(signal)
+  if(hash!==visionModel.sha256)throw Error('Выбран другой ONNX-файл. Скачайте указанную модель автора.')
+  return bytes
+}
+/** The exact repository model is fetched only on entrance to Food mode.
+ * The existing scoped optional SW cache supplies it offline when warmed. */
+export async function downloadModel(signal:AbortSignal,report:(p:VisionProgress)=>void,reload=false):Promise<ArrayBuffer>{
+  assertActive(signal)
+  const url=new URL('food-vision/model.onnx',base).href
+  const response=await fetch(url,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'})
+  if(response.status!==200||response.redirected||!response.body)throw Error('Модель недоступна. Для первой загрузки нужен интернет.')
+  const data=new Uint8Array(visionModel.bytes),reader=response.body.getReader()
+  let offset=0
+  try{
+    for(;;){
+      assertActive(signal)
+      const {done,value}=await reader.read()
+      if(done)break
+      if(offset+value.length>data.length)throw Error('Некорректный размер модели.')
+      data.set(value,offset);offset+=value.length
+      report({message:'Загрузка модели еды',done:offset,total:data.length})
+    }
+  }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+  report({message:'Проверка модели'})
+  try{return await verifyModel(offset===data.length?data.buffer:data.buffer.slice(0,offset),signal)}
+  catch(error){if(!reload&&!signal.aborted)return downloadModel(signal,report,true);throw error}
+}
+export function visionWorkerURL(){return new URL('food-vision/worker.js',base).href}

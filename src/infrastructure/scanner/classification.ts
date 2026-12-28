@@ -14,12 +14,12 @@ export function scannerResultKey(result: ScannerResult): string {
   return result.kind === 'product' ? 'product:'+result.gtin : 'receipt:'+fiscalReceiptId(result.fiscal)
 }
 
-export function classifyBarcodes(values: readonly DetectedBarcode[], smart: boolean): ScannerDetection {
+export function classifyBarcodes(values: readonly DetectedBarcode[], smart: boolean, evidence=false): ScannerDetection {
   const valid = new Map<string, ScannerResult>()
   let unsupported = false
   const conflicts=new Set<string>()
   for (const value of values) {
-    if (value.isValid === false) continue
+    if (value.isValid === false) { if(evidence)unsupported=true;continue }
     let result: ScannerResult | undefined
     if (value.format === 'QRCode') {
       const fiscal = smart ? parseFiscalQr(value.text) : undefined

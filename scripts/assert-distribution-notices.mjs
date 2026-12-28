@@ -109,4 +109,19 @@ const requiredLinks = ['LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
   ...ocrFiles.filter(([, target]) => target.startsWith('licenses/')).map(([,target]) => 'ocr/' + target),
   'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name),...chartNotices.map(([,name])=>'licenses/echarts/'+name)]
 for (const link of requiredLinks) if (!destinations.has(link)) throw new Error('License index omits ' + link)
+const visionManifest=JSON.parse((await nonempty(join(root,'src/infrastructure/vision/manifest.json'))).toString())
+for(const [name,expected] of Object.entries({...visionManifest.runtime,'worker.js':visionManifest.worker,'model.onnx':visionManifest.model})){
+  const bytes=await nonempty(join(dist,'food-vision',name))
+  if(bytes.length!==expected.bytes||digest(bytes)!==expected.sha256)throw new Error('Food Vision distribution integrity mismatch: '+name)
+}
+const visionNotices=JSON.parse((await nonempty(join(root,'public/licenses/food-vision/notice-manifest.json'))).toString())
+await same('public/licenses/food-vision/notice-manifest.json','licenses/food-vision/notice-manifest.json')
+if(!destinations.has('licenses/food-vision/notice-manifest.json'))throw Error('Food Vision notice index missing')
+for(const entry of visionNotices.files){
+  const path='licenses/food-vision/'+entry.name
+  const bytes=await nonempty(join(dist,path))
+  if(bytes.length!==entry.bytes||digest(bytes)!==entry.sha256)throw Error('Food Vision notice hash mismatch: '+entry.name)
+  await same('public/'+path,path)
+  if(!destinations.has(path))throw new Error('Food Vision license link missing: '+path)
+}
 console.log('Distribution notices, native hashes, model/worker and ZXing assets verified.')
