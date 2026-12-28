@@ -348,6 +348,7 @@ export function RecipeFormDialog({initial,imported,startWithImport=false,returnF
   const notify=useNotify()
   const title=importOpen?'Импорт рецепта из текста':initial?'Редактировать рецепт':'Новый рецепт'
   return <EntityDialogShell title={title} onCancel={onCancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
+    dirtyOnClose={!importOpen&&transferred?true:undefined}
     closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={startWithImport&&!importOpen?'header h2':undefined}>
     {close=>!ingredients||!products?<p role="status">Загрузка каталога…</p>:importOpen?
       <RecipeImport hideTitle ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}

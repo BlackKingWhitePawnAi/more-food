@@ -18,6 +18,7 @@ import { Badge, Button, Card, IconButton } from '../ui/components'
 import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations } from './operations'
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
+import {QuestionProvider} from '../ui/QuestionDialog'
 
 const screens = {
   'meal-plan': MealPlan,
@@ -27,7 +28,7 @@ const screens = {
   analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><OperationProvider><AppShell /></OperationProvider></NotifyProvider> }
+export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
   const operations=useOperationStore()

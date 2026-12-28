@@ -13,6 +13,7 @@ import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLangu
 import { PhotoInput } from '../../ui/PhotoInput'
 import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
+import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
   return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
@@ -36,7 +37,9 @@ const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientL
 export function LabelOcrDialog({ onApply, onCancel }: {
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void
 }) {
-  const notify = useNotify()
+  const notify = useNotify(),ask=useQuestion()
+  const [manualChanged,setManualChanged]=useState(false)
+  const closing=useRef(false)
   const visible=useOperationVisibilityCheck()
   const [languages,setLanguages]=useState(()=>readOcrLanguagePreference())
   const [pictures, setPictures] = useState<Pictures>({front:null,back:null})
@@ -154,9 +157,12 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     }
     setValidationWarnings([])
   }
-  function cancel() {
-    controller.current?.abort()
-    onCancel()
+  const dirty=Boolean(pictures.front||pictures.back||rawFront.trim()||rawBack.trim()||manualChanged||busy)
+  async function cancel() {
+    if(closing.current)return
+    closing.current=true
+    try{if(dirty&&!await ask(discardDraftQuestion))return;onCancel()}
+    finally{closing.current=false}
   }
   function showErrors(form:HTMLFormElement,errors:ReviewErrors) {
     let first:HTMLElement|undefined
@@ -195,7 +201,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
     } catch(e) {notify(e instanceof Error?e.message:'Проверьте черновик.','error')}
   }
 
-  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe>
+  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe data-draft-ignore data-ocr-draft data-draft-dirty={dirty||undefined}>
     <header className={styles.header}><div><h3>Распознавание этикетки</h3><p>Фото → текст → проверка → карточка товара.</p></div></header>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">1 · Фото</Badge><h3>Фото этикетки</h3></div>
     <p>Выберите одну или обе стороны упаковки. Фото и текст не отправляются.</p>
@@ -237,6 +243,7 @@ export function LabelOcrDialog({ onApply, onCancel }: {
       {draft.issues.length>0&&<ul className={styles.warnings}>{draft.issues.map((issue,index)=><li key={index}>{issue}</li>)}</ul>}
     </fieldset></Card>
     <Card className={styles.step}><div className={styles.stepTitle}><Badge tone="info">3 · Проверка</Badge><h3>Данные товара</h3></div><form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={event=>{
+      setManualChanged(true)
       const form=event.currentTarget
       const target=event.target
       if (!(target instanceof HTMLInputElement && ['confirmed','acceptWarnings'].includes(target.name))) {
