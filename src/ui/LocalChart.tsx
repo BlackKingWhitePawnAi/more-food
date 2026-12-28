@@ -17,7 +17,7 @@ export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOpt
     try{
       if(previous.height!==height)chart.resize({width:Math.max(1,element.clientWidth),height})
       if(previous.options!==options)chart.setOption({animation:false,...options},{replaceMerge:['series']})
-    }catch{chart.dispose();instance.current=undefined;setStatus('error')}
+    }catch{chart.dispose();instance.current=undefined;queueMicrotask(()=>{if(host.current===element&&!instance.current)setStatus('error')})}
   },[options,height,onSelect])
   useEffect(()=>{
     const element=host.current
