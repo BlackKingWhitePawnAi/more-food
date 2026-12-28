@@ -329,7 +329,8 @@ test('zooming out does not send an earlier selected point as the current search 
 test('map location, viewport and hidden tiles restore across navigation and reload without GPS or POI requests',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.addInitScript(()=>{
-  Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:()=>{throw Error('Unexpected geolocation request')}})
+  Object.defineProperty(window,'__mapRestoreGeoCalls',{value:0,writable:true})
+  Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:()=>{Reflect.set(window,'__mapRestoreGeoCalls',Reflect.get(window,'__mapRestoreGeoCalls')+1)}})
  })
  const requests:string[]=[]
  page.on('request',r=>{if(r.url().startsWith('https://tile.openstreetmap.org/')||r.url().includes('/api/interpreter'))requests.push(r.url())})
@@ -363,6 +364,7 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  await expect(region.getByLabel('Долгота области')).toHaveValue(point.lng.toFixed(6))
  await expect.poll(async()=> (await stored()).view.zoom).toBeCloseTo(saved.view.zoom,1)
  expect(requests).toEqual([])
+ expect(await page.evaluate(()=>Reflect.get(window,'__mapRestoreGeoCalls'))).toBe(0)
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
   const query=new URL(route.request().url()).searchParams.get('data')!
   const b=query.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!

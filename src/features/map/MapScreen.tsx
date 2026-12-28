@@ -19,6 +19,7 @@ import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
 const MapCanvas=lazy(()=>import('./MapCanvas'))
 const kinds:Record<VenueKind,string>={grocery:'Магазин',cafe:'Кафе',restaurant:'Ресторан',fastFood:'Быстрая еда',other:'Готовая еда'}
+const defaultView=(v:MapPosition)=>Math.abs(v.point.lat)<1e-7&&Math.abs(v.point.lng)<1e-7&&v.zoom===2
 const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?Number(s.replace(',','.')):NaN
 const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
 type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
@@ -87,7 +88,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }
  function persistView(v:MapPosition){
   // Ignore the unselected default; a view change is not the device's location.
-  if(!preference.current&&Math.abs(v.point.lat)<1e-7&&Math.abs(v.point.lng)<1e-7&&v.zoom===2)return
+  if(!preference.current&&defaultView(v))return
   preference.current={...preference.current,version:1,view:v}
   writeMapPreference(preference.current)
  }
@@ -146,7 +147,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" key={city.id} onClick={()=>{selectArea(city,15,city.name+' · '+city.country);setCityQuery('')}}>{city.name} · {city.country}</Button>)}</div>}
    {cityQuery.trim().length>=2&&cities.length>0&&!cityMatches.length&&<small>Город не найден. Можно указать координаты вручную.</small>}
    {city&&<small aria-label="Выбранный город">{city}</small>}
-   {(point||view.zoom!==2)&&<Button variant="text" onClick={()=>void resetLocation()}>Сбросить местоположение</Button>}
+   {(point||!defaultView(view))&&<Button variant="text" onClick={()=>void resetLocation()}>Сбросить местоположение</Button>}
    {cityActive&&<small><a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames · CC BY 4.0</a></small>}
    <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} onPoint={p=>{if(locating)cancel();setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&distanceKm(requestCenter.current,v.point)>.75)controller.current.abort()}}/>}</Suspense>
    {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
