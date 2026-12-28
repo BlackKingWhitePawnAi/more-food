@@ -61,6 +61,15 @@ describe('bounded local map provider',()=>{
   await expect(new OverpassProvider(limited).search(bounds,canceled.signal)).rejects.toMatchObject({name:'AbortError'})
   expect(limited).toHaveBeenCalledTimes(1)
  })
+ it('only one active request, abort does not cache or start another provider',async()=>{
+  let finish!: (response:Response)=>void
+  const request=vi.fn<typeof fetch>(()=>new Promise(resolve=>{finish=resolve})),provider=new OverpassProvider(request)
+  const ctl=new AbortController(),pending=provider.search(bounds,ctl.signal)
+  await vi.waitFor(()=>expect(request).toHaveBeenCalledTimes(1))
+  await expect(provider.search({...bounds,east:60.608})).rejects.toThrow(/текущего/)
+  ctl.abort();finish(ok());await expect(pending).rejects.toMatchObject({name:'AbortError'})
+  expect(request).toHaveBeenCalledTimes(1)
+ })
  it('persistent cache survives new provider and serves stale when offline, expires after seven days',async()=>{
   let now=Date.parse(time)
   const cache=new DexieVenueCache('poi-test-'+crypto.randomUUID()),request=vi.fn<typeof fetch>(async()=>ok()),offline=vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'))
@@ -71,6 +80,8 @@ describe('bounded local map provider',()=>{
    now+=86400001;const stale=await new OverpassProvider(offline,()=>now,cache).searchDetailed(bounds)
    expect(stale).toMatchObject({fromCache:true,stale:true,fetchedAt:first.fetchedAt,rows:first.rows})
    now+=7*86400000;await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
+   expect(await new OverpassProvider(offline,()=>now,cache).clearCache()).toBe(true)
+   now=Date.parse(time);await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
   }finally{cache.close()}
  })
 })

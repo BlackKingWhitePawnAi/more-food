@@ -25,7 +25,7 @@ export function matchesVenueCandidate(v:VenueCandidate,query:string){
 }
 function normalizedOptions(options:VenueSearchOptions){
  const category=options.category??'all',query=normalizeMenuText(options.query??'')
- if(!['all','grocery','food'].includes(category)||query.length>80||query.length===1||/[\u0000-\u001f\u007f]/.test(query))throw new Error('Укажите от 2 до 80 символов названия.')
+ if(!['all','grocery','food'].includes(category)||query.length>80||query.length===1||Array.from(options.query??'').some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127))throw new Error('Укажите от 2 до 80 символов названия.')
  return {category,query}
 }
 // POSIX regex literal with explicit case/ё equivalence; no user syntax reaches QL.
@@ -35,7 +35,7 @@ function nameRegex(query:string){
   if(c==='е')return '[еЕёЁ]'
   const upper=c.toUpperCase()
   if(upper!==c&&Array.from(upper).length===1&&/[\p{L}]/u.test(c))return '['+c+upper+']'
-  return c.replace(/[.\\+*?\[\]^$(){}|]/g,'\\$&')
+  return '.\\+*?[]^$(){}|'.includes(c)?'\\'+c:c
  }).join('')
 }
 export function buildOverpassQuery(bounds:GeoBounds,options:VenueSearchOptions={}){
@@ -60,10 +60,18 @@ export function parseOverpass(raw:unknown,bounds:GeoBounds,time:string):VenueCan
   const props=[['brand',tags.brand],['nameRu',tags['name:ru']],['openingHours',tags.opening_hours],['phone',tags.phone??tags['contact:phone']],['cuisine',tags.cuisine]] as const
   for(const [key,value] of props){const v=str(value,200);if(v)metadata[key]=v}
   const aliases=[str(tags.name),...(str(tags.alt_name,2400)?.split(';')??[])].flatMap(v=>{const t=str(v);return t&&t!==name?[t]:[]});if(aliases.length)metadata.altNames=[...new Set(aliases)].slice(0,12)
-  const website=safeVenueLink(str(tags.website??tags['contact:website'],1000));if(website)metadata.website=website
+  const website=safeVenueLink(str(tags.website??tags['contact:website'],1000));if(website&&website.length<=1000)metadata.website=website
   result.set(sourceId,{name,kind:k,lat,lng,source:'osm',sourceId,sourceUrl:'https://www.openstreetmap.org/'+sourceId,fetchedAt:time,approximate:r.type!=='node',...(address?{address}:{}),...(Object.keys(metadata).length?{metadata}:{})})
  }
  return [...result.values()]
+}
+function validCachedRow(v:VenueCandidate,bounds:GeoBounds,time:string){
+ if(!v||!validPoint(v)||v.lat<bounds.south||v.lat>bounds.north||v.lng<bounds.west||v.lng>bounds.east||typeof v.name!=='string'||!v.name.trim()||v.name.length>200||!['grocery','cafe','restaurant','fastFood','other'].includes(v.kind)||v.source!=='osm'||typeof v.sourceId!=='string'||!(/^(node|way|relation)\/[1-9]\d*$/.test(v.sourceId))||v.sourceUrl!=='https://www.openstreetmap.org/'+v.sourceId||v.fetchedAt!==time||typeof v.approximate!=='boolean'||v.address!==undefined&&typeof v.address!=='string')return false
+ const m=v.metadata;if(m===undefined)return true
+ if(!object(m))return false
+ for(const key of ['brand','nameRu','openingHours','phone','cuisine'] as const){if(m[key]!==undefined&&(typeof m[key]!=='string'||m[key].length>200))return false}
+ if(m.altNames!==undefined&&(!Array.isArray(m.altNames)||m.altNames.length>12||m.altNames.some(x=>typeof x!=='string'||x.length>200)))return false
+ return m.website===undefined||Boolean(safeVenueLink(m.website)&&m.website.length<=1000)
 }
 class MemoryCache implements VenueCache{
  private entries=new Map<string,VenueCacheEntry>()
@@ -108,7 +116,7 @@ export class OverpassProvider{
   const memory=await this.fallback.get(key);if(memory&&(!cached||memory.at>cached.at))cached=memory
   check()
   // Cache can fail or be corrupted. Only exact key/shape/time and bounded rows are usable.
-  if(cached&&(cached.key!==key||!Number.isFinite(cached.at)||now<cached.at||!cached.result||!Array.isArray(cached.result.rows)||cached.result.rows.length>maxRows||typeof cached.result.truncated!=='boolean'||!Number.isFinite(Date.parse(cached.result.fetchedAt))||cached.result.rows.some(v=>!v||!validPoint(v)||typeof v.name!=='string'||typeof v.sourceId!=='string'||!(/^(node|way|relation)\/[1-9]\d*$/.test(v.sourceId)))))cached=undefined
+  if(cached&&(cached.key!==key||!Number.isFinite(cached.at)||now<cached.at||!cached.result||!Array.isArray(cached.result.rows)||cached.result.rows.length>maxRows||typeof cached.result.truncated!=='boolean'||!Number.isFinite(Date.parse(cached.result.fetchedAt))||cached.result.rows.some(v=>!validCachedRow(v,bounds,cached!.result.fetchedAt))))cached=undefined
   const cachedResult=(stale:boolean):VenueSearchResult=>({...structuredClone(cached!.result),fromCache:true,stale})
   if(cached&&now-cached.at<maxAge)return cachedResult(false)
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
