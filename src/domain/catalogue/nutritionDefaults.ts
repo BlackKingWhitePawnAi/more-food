@@ -12,7 +12,7 @@ export function ingredientNutritionSuggestions(input:{actual:Readonly<Record<Nut
   if(displayBasis===ingredient.basis)for(const key of NUTRIENT_KEYS){
     if(!actual[key].trim()&&!touched.has(key)&&known(ingredient[key]))inherited[key]=String(ingredient[key])
   }
-  return {basis:Object.keys(inherited).length?displayBasis:basis,inherited}
+  return {basis:displayBasis,inherited}
 }
 
 /** Card presentation, never a persisted Product nutrition value. Different
