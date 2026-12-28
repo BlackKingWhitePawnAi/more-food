@@ -69,10 +69,13 @@ export function QuestionProvider({children}:{children:ReactNode}){
     const entry=pending.current
     if(!entry)return
     pending.current=null;setQuestion(null);entry.resolve(answer)
-    if(!answer)requestAnimationFrame(()=>{
+    // QuestionDialog closes its native top layer before finish. Restore now,
+    // not in a later animation frame that could steal focus from the next
+    // input or capture the wrong origin for a subsequent Question.
+    if(!answer){
       const target=entry.focus
       if(target?.isConnected&&!target.matches(':disabled')&&!target.closest('[hidden],[inert],dialog:not([open])'))target.focus({preventScroll:true})
-    })
+    }
   }
   return <QuestionContext.Provider value={ask}>{children}{question&&<QuestionDialog key={question.id} {...question.options} onAnswer={finish}/>}</QuestionContext.Provider>
 }

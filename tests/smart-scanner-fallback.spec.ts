@@ -49,7 +49,12 @@ test('scanner discards only unsubmitted manual text after a Question, accepted c
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();const barcode=scanner.getByRole('textbox',{name:'Штрихкод',exact:true}),close=scanner.getByRole('button',{name:'Закрыть сканер'})
   await barcode.fill('4006381333');await close.click();await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused();await question.getByRole('button',{name:'Продолжить редактирование'}).click();await expect(close).toBeFocused();await expect(barcode).toHaveValue('4006381333')
-  await barcode.focus();await page.keyboard.press('Escape');await expect(question).toBeVisible();await page.keyboard.press('Escape');await expect(question).toHaveCount(0);await expect(barcode).toBeFocused();await expect(barcode).toHaveValue('4006381333')
+  // Alternate keyboard and button refusal rapidly; a delayed restoration from
+  // the previous question must not steal the next input's focus.
+  for(let attempt=0;attempt<5;attempt++){
+    await barcode.focus();await expect(barcode).toBeFocused();await page.keyboard.press('Escape');await expect(question).toBeVisible();await page.keyboard.press('Escape');await expect(question).toHaveCount(0);await expect(barcode).toBeFocused();await expect(barcode).toHaveValue('4006381333')
+    await close.click();await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused();await question.getByRole('button',{name:'Продолжить редактирование'}).click();await expect(close).toBeFocused()
+  }
   await barcode.fill('4006381333931');await scanner.getByRole('button',{name:'Проверить штрихкод'}).click();await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4006381333931');await close.click();await expect(scanner).toHaveCount(0);await expect(question).toHaveCount(0)
   await trigger.click();await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна');await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();await barcode.fill('1234');await close.click();await question.getByRole('button',{name:'Не сохранять'}).click();await expect(scanner).toHaveCount(0);await expect(trigger).toBeFocused();await expect(question).toHaveCount(0)
 })
