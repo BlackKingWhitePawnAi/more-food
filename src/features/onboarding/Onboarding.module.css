@@ -18,6 +18,14 @@
   overflow-wrap: anywhere;
   animation: cardEnter 230ms cubic-bezier(.2,.7,.2,1) both;
 }
+/* Only explicit step navigation may activate this measured sticky mode.
+   The controller disables it whenever the coach would occupy >48% of the
+   usable viewport. Normal-flow entry never covers active content. */
+.coach[data-sticky="true"] { position:sticky; top:max(8px,env(safe-area-inset-top)); z-index:22; }
+.reveal { justify-self:start; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
+.return { position:fixed!important; inset:auto max(8px,env(safe-area-inset-right)) auto auto; top:max(8px,env(safe-area-inset-top)); z-index:26; max-inline-size:calc(100vw - 16px); white-space:normal; box-shadow:var(--shadow-2); }
+.coach[data-return-edge="bottom"] .return { top:auto; bottom:var(--tour-return-bottom,8px); }
+.return[hidden]{display:none!important;}
 .meta { display:flex; align-items:center; gap:8px 12px; justify-content:space-between; flex-wrap:wrap; min-inline-size:0; }
 .badge {
   background:var(--secondary-container);
