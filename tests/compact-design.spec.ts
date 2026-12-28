@@ -22,7 +22,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.setViewportSize(isMobile?{width:390,height:844}:{width:1280,height:900})
  await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
  await page.goto('./')
- await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+ await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
  const mode=baseline?'before':'after',metrics:Record<string,unknown>={}
  async function capture(name:string,scope?:Locator){
   await page.evaluate(()=>scrollTo(0,0))
@@ -71,7 +71,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.getByRole('button',{name:'Копировать',exact:true}).click()
  await page.getByLabel('Дата копии').fill('2026-03-17')
  await page.getByRole('button',{name:'Создать копию'}).click();await expect(page.locator('[data-notification-host]')).toContainText('Копия добавлена в календарь.');await dismiss(page)
- await page.getByRole('button',{name:'Сегодня',exact:true}).click()
+ await page.getByLabel('Выбранная дата').fill('2026-03-15')
  await go(page,'Закупки')
  await page.getByRole('button',{name:'Заполнить форму покупки'}).first().click()
  // Supply enough for both independent cooking dates.

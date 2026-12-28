@@ -15,7 +15,9 @@ import type {
 } from '../planning/types'
 import { catalogueBackupCodec } from './catalogueBackup'
 import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive, readRecipeCategory } from './recipeBackup'
-import { exportDatabaseBackup, restoreDatabaseBackup } from './databaseBackup'
+import { exportDatabaseBackup, assertDatabaseTables } from './databaseBackup'
+import {readNotificationBackup,mergeRestoredNotifications,type NotificationBackupData} from './notificationBackup'
+import type {NotificationRecord} from '../../domain/notifications'
 import type { ReceiptAliasRecord, ReceiptImportRecord } from '../planning/receiptRecords'
 import { readReceiptBackup } from './receiptBackup'
 import {
@@ -612,7 +614,9 @@ export interface MapBackupData extends Omit<PlanningBackupData,'recipes'|'recipe
 const MAP_TABLES_V5=[...PLANNING_TABLES_V4,'venues','menuImports'] as const
 export interface ShareBackupData extends MapBackupData{shareTransfers:ShareTransferRecord[]}
 const SHARE_TABLES_V6=[...MAP_TABLES_V5,'shareTransfers'] as const
-export const ALL_BACKUP_TABLES=[...SHARE_TABLES_V6,'cookingSeries'] as const
+const SHARE_TABLES_V8=[...SHARE_TABLES_V6,'cookingSeries'] as const
+export const ALL_BACKUP_TABLES=[...SHARE_TABLES_V8,'notifications','notificationSettings'] as const
+export interface NotificationPlanningBackupData extends ShareBackupData,NotificationBackupData{}
 function checked<T>(fn:()=>T):T{try{return fn()}catch(e){if(e instanceof BackupError)throw e;throw new BackupError(e instanceof Error?e.message:'Некорректные данные карты.')}}
 const canonical=(v:unknown)=>JSON.stringify(v,(_k,x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x)
 function restaurantMeal(raw:unknown,recipes:Map<string,RestaurantRecipeRecord>,data:RecipeBackupData):MealPlanRecord{
@@ -687,14 +691,19 @@ function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSerie
   }
   return {...base,recipes,recipeItems,mealPlans,venues,menuImports}
 }
-function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?ALL_BACKUP_TABLES:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection),shareTransfers}}
-export const planningBackupCodec:BackupCodec<ShareBackupData>={
+function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?SHARE_TABLES_V8:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection),shareTransfers}}
+const legacyPlanningBackupV8Codec:BackupCodec<ShareBackupData>={
  version:8,
  async encode(data){const {shareTransfers,cookingSeries,...base}=data;return {...asObject(await legacyPlanningBackupV5Codec.encode({...base,cookingSeries:[]}), 'tables'),shareTransfers,cookingSeries}},
  decode:input=>readShareTables(input,true,true)
 }
+export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
+ version:9,
+ async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
+ decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...legacyPlanningBackupV8Codec.decode(base),...readNotificationBackup({notifications,notificationSettings})}}
+}
 export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt)
-export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:ShareBackupData}
+export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData}
 export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  const {schemaVersion,exportedAt,tables}=readBackupEnvelope(text)
  let data:ShareBackupData
@@ -704,7 +713,18 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  }else if(schemaVersion===3||schemaVersion===4)data={...readPlanningTables(tables,schemaVersion===4),venues:[],menuImports:[],shareTransfers:[]}
  else if(schemaVersion===5)data={...legacyPlanningBackupV5Codec.decode(tables),shareTransfers:[]}
  else if(schemaVersion===6||schemaVersion===7||schemaVersion===8)data=readShareTables(tables,schemaVersion>=7,schemaVersion===8)
+ else if(schemaVersion===9)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
  else throw new BackupError('Версия резервной копии не поддерживается.')
- return {sourceVersion:schemaVersion,exportedAt,data}
+ return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }
-export const restorePlanningBackup=(db:Dexie,text:string)=>restoreDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,text,value=>inspectPlanningBackup(value).data)
+export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{
+ assertDatabaseTables(db,ALL_BACKUP_TABLES)
+ const data=inspectPlanningBackup(text).data,tables=ALL_BACKUP_TABLES.map(name=>db.table(name))
+ await db.transaction('rw',tables,async()=>{
+  const local=await db.table<NotificationRecord,string>('notifications').toArray()
+  data.notifications=mergeRestoredNotifications(local,data.notifications)
+  data.notificationSettings=data.notificationSettings.map(row=>({...row,systemEnabled:false}))
+  for(const table of tables)await table.clear()
+  for(const name of ALL_BACKUP_TABLES)await db.table(name).bulkAdd(data[name])
+ })
+}

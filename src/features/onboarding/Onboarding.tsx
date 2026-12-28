@@ -4,13 +4,14 @@ import {TOUR_VERSION_KEY} from './eligibility'
 import styles from './Onboarding.module.css'
 
 const steps=[
- {anchor:['tour-calendar-title','tour-nav-meal-plan'],title:'Рацион',text:'Планируйте блюда, отмечайте приготовленное и съеденное.'},
- {anchor:['tour-scanner'],title:'Сканер',text:'Сканируйте штрихкоды и QR чеков. Проверяйте результат.'},
+ {anchor:['tour-calendar-title','tour-nav-meal-plan'],title:'Рацион',text:'Следите за КБЖУ дня, планируйте блюда и отмечайте съеденное.'},
+ {anchor:['tour-scanner'],title:'Сканер',text:'Распознавайте еду, сканируйте штрихкоды и QR. Проверяйте результат.'},
  {anchor:['tour-nav-products'],title:'Продукты',text:'Добавляйте ингредиенты, товары и КБЖУ с этикеток.'},
  {anchor:['tour-nav-recipes'],title:'Рецепты',text:'Выбирайте готовые рецепты или создавайте свои.'},
  {anchor:['tour-nav-shopping'],title:'Закупки',text:'Проверяйте потребность, добавляйте покупки и запасы.'},
  {anchor:['tour-nav-analytics'],title:'Графики',text:'Сравнивайте план и факт питания. Проверяйте КБЖУ.'},
  {anchor:['tour-map'],title:'Карта',text:'Сохраняйте любимые места и меню заведений.'},
+ {anchor:['tour-notifications'],title:'Уведомления',text:'Смотрите напоминания о покупках, сроках и калориях. Настройте их в приложении.'},
  {anchor:['tour-settings'],title:'Настройки',text:'Настройте нормы, резервные копии. Повторяйте обзор здесь.'},
 ] as const
 function visibleAnchor(ids:readonly string[]){

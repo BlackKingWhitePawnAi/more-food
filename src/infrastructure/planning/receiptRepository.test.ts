@@ -201,7 +201,7 @@ describe('local receipt purchase import', () => {
     expect((await db.stockLots.toArray())[0]?.remainingQty).toBe(firstLine.quantity)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(8)
+    expect(preview.sourceVersion).toBe(9)
     expect(preview.data.settings).toEqual([settings])
     expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
     expect(preview.data.mealPlans).toMatchObject([{id:'optional-adapted-cook',status:'cooked'}])
@@ -235,7 +235,7 @@ describe('local receipt purchase import', () => {
     expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
     const legacy4=structuredClone(legacyShape)
-    legacy4.schemaVersion=4;delete legacy4.tables.cookingSeries
+    legacy4.schemaVersion=4;delete legacy4.tables.notifications;delete legacy4.tables.notificationSettings;delete legacy4.tables.cookingSeries
     delete legacy4.tables.venues;delete legacy4.tables.menuImports;delete legacy4.tables.shareTransfers
     await restorePlanningBackup(target,JSON.stringify(legacy4))
     expect(inspectPlanningBackup(await exportPlanningBackup(target,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacyShape)).data)
@@ -283,7 +283,7 @@ describe('local receipt purchase import', () => {
     await planning.purchase({key:'manual',productId:'apple',quantity:200_000,unit:'g',purchasedOn:date})
     await saveAttributedRecipe(db)
     const historical = JSON.parse(await exportPlanningBackup(db,timestamp))
-    historical.schemaVersion = 3
+    historical.schemaVersion = 3;delete historical.tables.notifications;delete historical.tables.notificationSettings
     delete historical.tables.receiptImports
     delete historical.tables.receiptAliases
     delete historical.tables.venues;delete historical.tables.menuImports;delete historical.tables.shareTransfers
@@ -316,7 +316,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
   const source=new ShareRepository(db,()=>timestamp,()=>date)
   await expect(source.prepare({kind:'recipe',recipeId:saved.id})).rejects.toThrow(/Ресторанные/)
   expect(await db.shareTransfers.count()).toBe(0)
-  const historical=JSON.parse(await exportPlanningBackup(db,timestamp));historical.schemaVersion=5;delete historical.tables.shareTransfers;delete historical.tables.cookingSeries
+  const historical=JSON.parse(await exportPlanningBackup(db,timestamp));historical.schemaVersion=5;delete historical.tables.notifications;delete historical.tables.notificationSettings;delete historical.tables.shareTransfers;delete historical.tables.cookingSeries
   const before=inspectPlanningBackup(JSON.stringify(historical)).data
   expect(before.shareTransfers).toEqual([])
   const oldName='actual-v5-sharing-'+crypto.randomUUID(),older=new Dexie(oldName)
@@ -325,7 +325,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
     venues:'id,kind,nameNormalized,&[source+sourceId]',menuImports:'id,venueId,&[venueId+requestKey],sourceHash'})
   await older.open()
   try{await older.transaction('rw',older.tables,async()=>{for(const table of older.tables)await table.bulkAdd(historical.tables[table.name])})}finally{older.close()}
-  const migrated=database(oldName);await migrated.open();expect(migrated.verno).toBe(7)
+  const migrated=database(oldName);await migrated.open();expect(migrated.verno).toBe(8)
   expect(inspectPlanningBackup(await exportPlanningBackup(migrated,timestamp)).data).toEqual(before)
   const target=database();await restorePlanningBackup(target,JSON.stringify(historical))
   expect(inspectPlanningBackup(await exportPlanningBackup(target,timestamp)).data).toEqual(before)
@@ -349,7 +349,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
   await source.commitOutgoing(cooked.id)
   // Build an actual v6 backup containing receipt/MAP/QR and verify the additive
   // v7 migration preserves every historical row without creating a rule.
-  const legacy6=JSON.parse(await exportPlanningBackup(target,timestamp));legacy6.schemaVersion=6;delete legacy6.tables.cookingSeries
+  const legacy6=JSON.parse(await exportPlanningBackup(target,timestamp));legacy6.schemaVersion=6;delete legacy6.tables.notifications;delete legacy6.tables.notificationSettings;delete legacy6.tables.cookingSeries
   const from6=database();await restorePlanningBackup(from6,JSON.stringify(legacy6))
   expect(await from6.cookingSeries.count()).toBe(0)
   expect(inspectPlanningBackup(await exportPlanningBackup(from6,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacy6)).data)
@@ -360,7 +360,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
     venues:'id,kind,nameNormalized,&[source+sourceId]',menuImports:'id,venueId,&[venueId+requestKey],sourceHash'})
   await older6.open()
   try{await older6.transaction('rw',older6.tables,async()=>{for(const table of older6.tables)await table.bulkAdd(legacy6.tables[table.name])})}finally{older6.close()}
-  const migrated6=database(historical6Name);await migrated6.open();expect(migrated6.verno).toBe(7)
+  const migrated6=database(historical6Name);await migrated6.open();expect(migrated6.verno).toBe(8)
   expect(inspectPlanningBackup(await exportPlanningBackup(migrated6,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacy6)).data)
   expect(()=>inspectPlanningBackup(JSON.stringify({...legacy6,tables:{...legacy6.tables,cookingSeries:[]}}))).toThrow()
   // A new rule based on the attributed recipe received via QR freezes its

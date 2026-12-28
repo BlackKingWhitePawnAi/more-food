@@ -53,16 +53,16 @@ it('stale preview cannot write and current density must never reinterpret actual
 })
 it('v8 strict backup preserves correction audit independent of mutable catalogue; old v7 excludes new field',async()=>{
   await repo.recordProductEating({id:'eat',productId:'p',date,quantity:450000,unit:'ml'})
-  const legacy=JSON.parse(await exportPlanningBackup(db,now));legacy.schemaVersion=7
+  const legacy=JSON.parse(await exportPlanningBackup(db,now));legacy.schemaVersion=7;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
   expect(inspectPlanningBackup(JSON.stringify(legacy)).data.mealPlans[0]).not.toHaveProperty('actualNutritionCorrection')
   await updateSources();await repo.applyNutritionCorrection('eat',(await repo.previewNutritionCorrection('eat'))!)
   const corrected=(await db.mealPlans.get('eat'))!
   await db.products.update('p',{nutrition:undefined});await db.ingredients.update('i',{defaultNutrition:undefined})
   const text=await exportPlanningBackup(db,now),raw=JSON.parse(text)
-  expect(raw.schemaVersion).toBe(8);expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
+  expect(raw.schemaVersion).toBe(9);expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
   await db.mealPlans.clear();await restorePlanningBackup(db,text);expect(await db.mealPlans.get('eat')).toEqual(corrected)
   for(const mutate of [
-    (v:typeof raw)=>{v.schemaVersion=7},
+    (v:typeof raw)=>{v.schemaVersion=7;delete v.tables.notifications;delete v.tables.notificationSettings},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.context.quantity=451000},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.entries[0].basis='per100g'},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.entries[0].nutrient='proteinG'},
@@ -91,4 +91,54 @@ it('direct stock correction affects actual analytics only, not planned frozen in
   expect(analytics.summary.actual.totals.fatG.estimated).toBe(true)
   const text=await exportPlanningBackup(db,now)
   expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
+})
+
+it('offers all compatible direct facts for an edited SKU; only explicit atomic correction fills wholly unknown values',async()=>{
+  await db.products.update('p',{nutrition:{basis:'per100g',kcal:30,proteinG:0,fatG:0,carbsG:7.5}})
+  await repo.purchase({key:'buy',productId:'p',quantity:900000,unit:'ml',purchasedOn:date})
+  await repo.scheduleDirectEating({id:'stock-eat',lotId:'purchase:buy',date,quantity:450000,unit:'ml'})
+  await repo.markCooked('stock-eat',date)
+  await repo.scheduleDirectEating({id:'planned',lotId:'purchase:buy',date,quantity:450000,unit:'ml'})
+  await repo.recordProductEating({id:'outside',productId:'p',date,quantity:200000,unit:'ml'})
+  await db.products.update('p',{nutrition:{basis:'per100ml',kcal:30,proteinG:0,fatG:0,carbsG:7.5}})
+  await repo.recordProductEating({id:'known',productId:'p',date,quantity:450000,unit:'ml'})
+  await cat.saveProduct({id:'other',ingredientId:'i',name:'Другой напиток',source:'manual',purchaseMode:'packaged',packageUnit:'ml',packageQty:450000})
+  await repo.recordProductEating({id:'other-fact',productId:'other',date,quantity:450000,unit:'ml'})
+  const before=await repo.meals(),stock=await repo.stock(),operations=await repo.operations()
+  const offered=await repo.previewProductNutritionCorrections('p')
+  expect(offered.map(r=>r.mealId)).toEqual(['outside','stock-eat'])
+  expect(offered[1]!.preview.after).toMatchObject({kcal:{known:135,status:'complete'},proteinG:{known:0,status:'complete'},fatG:{known:0,status:'complete'},carbsG:{known:33.75,status:'complete'}})
+  expect(await repo.meals()).toEqual(before) // decline or close preview leaves all facts intact
+  expect(await repo.applyProductNutritionCorrections('p',offered)).toBe(2)
+  const after=await repo.meals()
+  for(const original of before){
+    const next=after.find(row=>row.id===original.id)!
+    if(!offered.some(row=>row.mealId===original.id))expect(next).toEqual(original)
+    else{
+      expect(next).toEqual({...original,actualNutritionCorrection:next.actualNutritionCorrection})
+      expect(effectiveActualNutrition(next)).toEqual(offered.find(row=>row.mealId===original.id)!.preview.after)
+    }
+  }
+  expect(await repo.stock()).toEqual(stock);expect(await repo.operations()).toEqual(operations)
+  expect(await repo.applyProductNutritionCorrections('p',offered)).toBe(0)
+  expect(await repo.meals()).toEqual(after);expect(await repo.previewProductNutritionCorrections('p')).toEqual([])
+  const text=await exportPlanningBackup(db,now),raw=JSON.parse(text)
+  expect(raw.schemaVersion).toBe(9);expect(inspectPlanningBackup(text).data.mealPlans).toEqual(after)
+  await db.mealPlans.clear();await restorePlanningBackup(db,text);expect(await repo.meals()).toEqual(after)
+})
+
+it('rejects a stale or duplicated batch without correcting any other event',async()=>{
+  await repo.recordProductEating({id:'first',productId:'p',date,quantity:450000,unit:'ml'})
+  await repo.recordProductEating({id:'second',productId:'p',date,quantity:200000,unit:'ml'})
+  await updateSources()
+  const offered=await repo.previewProductNutritionCorrections('p')
+  // Both initially eligible, but the second was independently corrected using updated evidence.
+  await db.products.update('p',{nutrition:{basis:'per100ml',kcal:90,proteinG:10,fatG:8,carbsG:9}})
+  await repo.applyNutritionCorrection('second',(await repo.previewNutritionCorrection('second'))!)
+  await updateSources()
+  const before=await repo.meals()
+  await expect(repo.applyProductNutritionCorrections('p',offered)).rejects.toThrow(/изменились/)
+  expect(await repo.meals()).toEqual(before)
+  await expect(repo.applyProductNutritionCorrections('p',[offered[0]!,offered[0]!])).rejects.toThrow(/Некорректный выбор/)
+  expect(await repo.meals()).toEqual(before)
 })

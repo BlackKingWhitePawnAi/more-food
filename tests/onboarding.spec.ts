@@ -9,7 +9,7 @@ async function snapshot(page:Page){return page.evaluate(()=>new Promise<Record<s
 const cue=(page:Page)=>page.getByRole('complementary',{name:'Добро пожаловать в More Food'})
 async function settings(page:Page){await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click();return page.getByRole('dialog',{name:'Настройки'})}
 
-test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writes or opening optional screens',async({page,context,isMobile},info)=>{
+test('fresh cue is nonblocking, opt-in tour navigates nine anchors without writes or opening optional screens',async({page,context,isMobile},info)=>{
  test.setTimeout(60000)
  if(isMobile)await page.setViewportSize({width:320,height:760})
  const requests:string[]=[]
@@ -22,11 +22,11 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await cue(page).getByRole('button',{name:'Начать обзор'}).click()
  const dialog=page.locator('dialog[open]')
- const titles=['Рацион','Сканер','Продукты','Рецепты','Закупки','Графики','Карта','Настройки']
+ const titles=['Рацион','Сканер','Продукты','Рецепты','Закупки','Графики','Карта','Уведомления','Настройки']
  for(let i=0;i<titles.length;i++){
   await expect(dialog).toHaveCount(1)
   await expect(dialog.getByRole('heading',{name:titles[i],exact:true})).toBeFocused()
-  await expect(dialog.getByText('Шаг '+(i+1)+' из 8')).toBeVisible()
+  await expect(dialog.getByText('Шаг '+(i+1)+' из '+titles.length)).toBeVisible()
   expect(await dialog.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.top>=0&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&el.scrollWidth<=el.clientWidth+1})).toBe(true)
   if(i===0){
    await page.screenshot({path:info.outputPath('tour-first.png')})
@@ -35,7 +35,7 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
    await page.keyboard.press('Tab');expect(await dialog.evaluate(el=>el.contains(document.activeElement))).toBe(true)
   }
   if(i===1){await dialog.getByRole('button',{name:'Назад'}).click();await expect(dialog.getByRole('heading',{name:'Рацион'})).toBeFocused();await dialog.getByRole('button',{name:'Далее'}).click()}
-  await dialog.getByRole('button',{name:i===7?'Готово':'Далее'}).click()
+  await dialog.getByRole('button',{name:i===titles.length-1?'Готово':'Далее'}).click()
  }
  await expect(dialog).toHaveCount(0);await expect(page.getByTestId('tour-scanner')).toBeFocused()
  expect(await snapshot(page)).toEqual(before)
@@ -43,7 +43,7 @@ test('fresh cue is nonblocking, opt-in tour navigates eight anchors without writ
  await expect(page.getByRole('heading',{name:'Рацион',exact:true,level:1})).toBeVisible()
  await page.reload();await expect(page.getByTestId('tour-scanner')).toBeEnabled();await expect(cue(page)).toHaveCount(0)
  const panel=await settings(page);await panel.getByRole('button',{name:'Повторить обзор'}).click()
- await expect(page.locator('dialog[open]').getByText('Шаг 1 из 8')).toBeVisible()
+ await expect(page.locator('dialog[open]').getByText('Шаг 1 из '+titles.length)).toBeVisible()
  await page.keyboard.press('Escape');await expect(page.locator('dialog[open]')).toHaveCount(0)
 })
 

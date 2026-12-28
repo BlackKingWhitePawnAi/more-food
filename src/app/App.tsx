@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
@@ -22,6 +22,12 @@ import { NotifyProvider, useNotify } from '../ui/notify'
 import {QuestionProvider} from '../ui/QuestionDialog'
 import {Onboarding,WelcomeCue} from '../features/onboarding/Onboarding'
 import {claimWelcome,freshTourEligible} from '../features/onboarding/eligibility'
+import {NotificationCenter,NotificationSettingsPanel} from '../features/notifications/Notifications'
+import {useLocalNotifications} from './useLocalNotifications'
+import {validNotificationRoute,type NotificationRoute} from '../domain/notifications'
+import {notifications} from '../infrastructure/notifications/repository'
+import {trustedNotificationMessage} from '../infrastructure/notifications/system'
+import {localToday} from '../infrastructure/planning/repository'
 
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
   .then(module => ({ default:module.SmartScannerFlow })))
@@ -42,10 +48,12 @@ function AppShell() {
   const pwa = usePwa()
   const notify = useNotify()
   const [backupBusy,setBackupBusy] = useState(false)
+  const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
+  const [selectedDate,setSelectedDate]=useState(()=>localToday())
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
   const scannerTrigger=useRef<HTMLButtonElement>(null)
   const scannerOpening=useRef(false)
@@ -104,6 +112,10 @@ function AppShell() {
     settingsTrigger.current=event.currentTarget
     settingsDialog.current?.showModal()
   }
+  const openNutritionSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    openSettings(event)
+    if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[aria-label="Нормы КБЖУ"]')?.scrollIntoView({block:'nearest'}))
+  }
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
   const [database, setDatabase] = useState<{ ready: boolean; error?: string }>({ ready: false })
@@ -117,6 +129,37 @@ function AppShell() {
     })
     return () => { stopped = true }
   }, [])
+  useLocalNotifications(database.ready,backupBusy||pwa.updating)
+  const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
+    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    else {setNotificationFilter(route);navigate('shopping')}
+    void notifications.read(route.id).catch(()=>{})
+  })
+  useEffect(()=>{
+    if(!database.ready)return
+    const frame=requestAnimationFrame(()=>{
+      const params=new URLSearchParams(location.search),route={type:params.get('notificationType'),date:params.get('notificationDate'),id:params.get('notificationId')}
+      if(validNotificationRoute(route)){
+        params.delete('notificationType');params.delete('notificationDate');params.delete('notificationId')
+        history.replaceState(history.state,'',location.pathname+(params.size?'?'+params.toString():'')+location.hash)
+        notificationOpen(route)
+      }
+    })
+    let stopped=false
+    const receive=async(event:MessageEvent)=>{
+      if(event.data?.kind!=='more-food-notification'||!validNotificationRoute(event.data.route)||!navigator.serviceWorker)return
+      const route=event.data.route
+      if(await trustedNotificationMessage(event.source,navigator.serviceWorker,document.baseURI)&&!stopped)notificationOpen(route)
+    }
+    navigator.serviceWorker?.addEventListener('message',receive)
+    return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
+  },[database.ready])
+  function openNotification(route:NotificationRoute){
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
+    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    else {setNotificationFilter(route);navigate('shopping')}
+  }
   useEffect(()=>{
     const main=mainRef.current
     if(!main||!database.ready||pwa.updating||mapOpen)return
@@ -163,6 +206,7 @@ function AppShell() {
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
           <div className={styles.headerActions}>
+            <NotificationCenter disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
             <IconButton icon="scanner" label="Открыть сканер" variant="tonal" data-testid="tour-scanner"
               disabled={!database.ready || Boolean(scannerSection)}
               onClick={event => {
@@ -188,7 +232,7 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
         {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
@@ -213,6 +257,7 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
+        {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
