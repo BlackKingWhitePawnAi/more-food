@@ -1,8 +1,11 @@
-import {useEffect,useMemo,useState,useRef} from 'react'
+import {useMemo,useState,useRef} from 'react'
 import {normalizeSearch} from '../../domain/catalogue/validation'
-import {STARTER_SOURCE,STARTER_LICENSE_FILE,starterCategories,type StarterCatalog,type StarterCategory,type StarterRecipeTemplate} from '../../domain/recipe-templates'
+import {STARTER_SOURCE,STARTER_LICENSE_FILE,starterCategories,type StarterCategory,type StarterRecipeTemplate} from '../../domain/recipe-templates'
 import {matchesSmartRecipe,type SmartRecipeFilter} from '../../domain/recipes/smartFilters'
-import {loadStarterRecipes} from '../../infrastructure/recipe-templates/load'
+import {useReadyStarterCatalog} from './useReadyStarterCatalog'
+import {normalizedStarterRows,normalizedStarterUnitLabels} from '../../domain/recipe-templates/normalized'
+import type {ReadyStarterSelection} from '../../infrastructure/recipe-templates/repository'
+import {useAction} from '../planning/common'
 import {starterUnitLabels} from '../../infrastructure/recipe-templates/importDraft'
 import {Badge,Button,Card,Chip} from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -21,23 +24,14 @@ function nutrition(template:StarterRecipeTemplate){
 function Attribution(){
   return <p className={styles.credit}><a href={STARTER_SOURCE.homepage} target="_blank" rel="noopener noreferrer">{STARTER_SOURCE.attribution}</a> · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. КБЖУ — оценка источника на порцию.</p>
 }
-export function StarterRecipeLibrary({onChoose,blocked=false}:{onChoose:(template:StarterRecipeTemplate,trigger:HTMLButtonElement|null)=>void;blocked?:boolean}){
-  const [catalog,setCatalog]=useState<StarterCatalog>()
-  const [error,setError]=useState('')
-  const [attempt,setAttempt]=useState(0)
+export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onChoose:(template:StarterRecipeTemplate,trigger:HTMLButtonElement|null)=>void;onSaveReady:(selection:ReadyStarterSelection)=>Promise<void>;blocked?:boolean}){
+  const ready=useReadyStarterCatalog(),catalog=ready.data?.source,error=ready.error,a=useAction()
   const [query,setQuery]=useState('')
   const [category,setCategory]=useState<StarterCategory[]>([])
   const [smart,setSmart]=useState<SmartRecipeFilter[]>([])
   const [limit,setLimit]=useState(24)
   const [selected,setSelected]=useState<StarterRecipeTemplate>()
   const trigger=useRef<HTMLButtonElement|null>(null)
-  useEffect(()=>{
-    const abort=new AbortController()
-    void loadStarterRecipes(abort.signal).then(value=>{if(!abort.signal.aborted)setCatalog(value)}).catch(problem=>{
-      if(!abort.signal.aborted)setError(problem instanceof Error?problem.message:'Не удалось загрузить готовые рецепты.')
-    })
-    return ()=>abort.abort()
-  },[attempt])
   const countryNames=useMemo(()=>new Map(catalog?.countries.map(country=>[country.code,[country.name.ru,country.name.en]])),[catalog])
   const matches=useMemo(()=>{
     const tokens=normalizeSearch(query).split(' ').filter(Boolean)
@@ -51,9 +45,9 @@ export function StarterRecipeLibrary({onChoose,blocked=false}:{onChoose:(templat
     })
   },[catalog,query,category,countryNames,smart])
   return <section className={styles.library} aria-label="Готовые рецепты UniTools">
-    <header className={styles.header}><div><h2>Готовые рецепты</h2><p>501 блюдо из 127 стран. Откройте рецепт или перенесите его в свой каталог после проверки.</p></div><Icon name="recipes"/></header>
+    <header className={styles.header}><div><h2>Готовые рецепты</h2><p>501 блюдо из 127 стран с готовыми количествами.</p></div><Icon name="recipes"/></header>
     <Attribution/>
-    {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={()=>{setError('');setAttempt(n=>n+1)}}>Повторить загрузку</Button></div>:<p role="status">Загружаем подборку рецептов…</p>)}
+    {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>Повторить загрузку</Button></div>:<p role="status">Загружаем подборку рецептов…</p>)}
     {catalog&&<>
       <div className={styles.filters}><label>Поиск готовых рецептов<input type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(24)}} placeholder="Название, ингредиент, страна"/></label>
         <div className={styles.badges} role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
@@ -67,22 +61,27 @@ export function StarterRecipeLibrary({onChoose,blocked=false}:{onChoose:(templat
           <h3>{template.name.ru}</h3><small>{countryNames.get(template.country)?.[0]??template.country}</small>
           <div className={styles.badges}><Badge>{categories[template.category]}</Badge><Badge icon="meal-plan">{template.prepMinutes+template.cookMinutes} мин.</Badge>{template.diets.map(diet=><Badge key={diet}>{dietLabels[diet]}</Badge>)}</div>
           <small>≈ КБЖУ на порцию по источнику</small>{nutrition(template)}
-          {template.ingredients.some(item=>item.quantity===null||!['g','kg','ml','l','piece'].includes(item.unit))&&<small>Для закупок нужно уточнить меры и количество.</small>}
+          {ready.data?.normalized.recipes.get(template.slug)?.rows.some(item=>item.kind==='note')&&<small>Есть ингредиенты без точного количества.</small>}
           <Button variant="tonal" icon="recipes" onClick={event=>{trigger.current=event.currentTarget;setSelected(template)}} aria-label={'Открыть рецепт '+template.name.ru}>Открыть рецепт</Button>
         </Card>)}</div>}
       {limit<matches.length&&<Button variant="secondary" onClick={()=>setLimit(n=>n+24)}>Показать ещё ({matches.length-limit})</Button>}
     </>}
-    {selected&&<EntityDialogShell title={selected.name.ru} onCancel={()=>setSelected(undefined)} returnFocusRef={trigger} operation={{enabled:false}} closeLabel="Закрыть готовый рецепт">
+    {selected&&ready.data&&<EntityDialogShell title={selected.name.ru} onCancel={()=>setSelected(undefined)} returnFocusRef={trigger} operation={{enabled:false}} beforeClose={()=>!a.busy} closeLabel="Закрыть готовый рецепт">
       <article className={styles.detail} aria-label="Состав готового рецепта">
         <p>{selected.summary.ru}</p>
         <div className={styles.badges}><Badge>{categories[selected.category]}</Badge><Badge>{selected.baseServings} порц.</Badge><Badge>Подготовка: {selected.prepMinutes} мин.</Badge><Badge>Готовка: {selected.cookMinutes} мин.</Badge>{selected.diets.map(diet=><Badge key={diet}>{dietLabels[diet]}</Badge>)}</div>
         {nutrition(selected)}<Attribution/>
         <h3>Ингредиенты</h3>
-        <ul className={styles.ingredients}>{selected.ingredients.map((item,index)=><li key={item.id+'-'+index}><span>{item.name.ru}</span><strong>{item.quantity===null?'По вкусу':item.quantity+' '+starterUnitLabels[item.unit]}</strong>{item.note&&<small>{item.note.ru}</small>}{item.scaling!=='linear'&&<small>{item.scaling==='fixed'?'Фиксированное количество':'Умеренное масштабирование'}</small>}</li>)}</ul>
+        <ul className={styles.ingredients}>{normalizedStarterRows(selected,ready.data.normalized).map(({row,source,ingredient})=><li key={row.row}><span>{ingredient?.name??source.name.ru}</span><strong>{row.kind==='note'?(source.quantity===null?'По вкусу':'Уточнить'):(row.kind==='estimatedMass'||row.kind==='estimatedVolume'?'≈ ':'')+row.milli/1000+' '+normalizedStarterUnitLabels[ingredient!.unit]}</strong>
+          {row.kind==='note'&&<small>{source.quantity===null?'Не входит в количественные закупки':source.quantity+' '+starterUnitLabels[source.unit]+' · уточнить по упаковке/рецепту'}</small>}
+          {row.kind==='estimatedMass'&&<small>Оценка массы по <a href={'https://fdc.nal.usda.gov/food-details/'+row.weight!.fdcId+'/nutrients'} target="_blank" rel="noopener noreferrer">USDA</a></small>}{row.kind==='estimatedVolume'&&<small>Мерный объём, масса неизвестна</small>}
+          {source.note&&<small>{source.note.ru}</small>}{source.scaling!=='linear'&&<small>{source.scaling==='fixed'?'Фиксированное количество':'Умеренное масштабирование'}</small>}</li>)}</ul>
         <h3>Приготовление</h3>
         <ol className={styles.steps}>{selected.steps.map((step,index)=><li key={index}>{step.text.ru}{step.minutes!==null&&<small>{step.minutes} мин.</small>}</li>)}</ol>
-        <p>Перенос откроет проверку исходных строк. Неизвестные количества и меры нужно уточнить либо явно исключить из количественного рецепта.</p>
-        <Button icon="add" disabled={blocked} onClick={()=>{const template=selected;setSelected(undefined);onChoose(template,trigger.current)}}>Перенести в мои рецепты</Button>
+        <p>Количества с ≈ оценочные. Без точного количества ингредиенты остаются в инструкции и не входят в расчёт закупок. КБЖУ источника — справочные.</p>
+        {a.error&&<p role="alert">{a.error}</p>}
+        <Button icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},'Готовый рецепт сохранён.')}>Перенести в мои рецепты</Button>
+        <Button variant="text" disabled={blocked||a.busy} onClick={()=>{const template=selected;setSelected(undefined);onChoose(template,trigger.current)}}>Проверить исходные меры</Button>
       </article>
     </EntityDialogShell>}
   </section>

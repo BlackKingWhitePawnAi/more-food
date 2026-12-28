@@ -14,6 +14,9 @@ import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {RecipeFormDialog} from '../recipes/Recipes'
+import {useReadyStarterCatalog} from '../recipes/useReadyStarterCatalog'
+import {readyStarterRecipes} from '../../infrastructure/recipe-templates/repository'
+import {isRecipeCategory} from '../../domain/recipes'
 import {useAction,useCurrentLocalDate,weekdays} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 type FocusRef={readonly current:HTMLElement|null}
@@ -22,6 +25,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  initialDate:string;forBatch?:boolean;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(rows:MealPlanRecord[],firstSeriesDate?:string)=>void
 }){
  const a=useAction(),liveList=useLiveQuery(()=>recipes.list(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+ const ready=useReadyStarterCatalog()
  const today=useCurrentLocalDate(),[requestId]=useState(()=>crypto.randomUUID())
  const [indefinite,setIndefinite]=useState(false)
  const [created,setCreated]=useState<StoredRecipe>()
@@ -30,8 +34,11 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  const [cookEdited,setCookEdited]=useState(false),[eatEdited,setEatEdited]=useState(false)
  const [creating,setCreating]=useState(false),createTrigger=useRef<HTMLButtonElement|null>(null),formRef=useRef<HTMLFormElement>(null)
  const recipeControl=useId(),daysId=useId(),recipe=list.find(r=>r.id===recipeId)
+ const selectedReady=ready.data?.source.recipes.find(r=>'ready:'+r.slug===recipeId)
+ const selectedCategory=recipe?.category??(selectedReady&&isRecipeCategory(selectedReady.category)?selectedReady.category:undefined)
  const ingredientMap=new Map(ingredients.map(i=>[i.id,i]))
- const options=list.map(r=>({value:r.id,label:r.title,keywords:[...r.items.flatMap(item=>{const i=ingredientMap.get(item.ingredientId);return i?[i.name,...i.aliases]:[]}),...(r.category?[recipeCategoryLabels[r.category]]:[])],group:r.category?recipeCategoryLabels[r.category]:undefined}))
+ const options=[...list.map(r=>({value:r.id,label:r.title,keywords:[...r.items.flatMap(item=>{const i=ingredientMap.get(item.ingredientId);return i?[i.name,...i.aliases]:[]}),...(r.category?[recipeCategoryLabels[r.category]]:[]),'Мои рецепты'],group:r.category?recipeCategoryLabels[r.category]:'Мои рецепты'})),
+  ...(ready.data?.source.recipes??[]).map(r=>({value:'ready:'+r.slug,label:r.name.ru,keywords:[r.name.en,r.nativeName??'',...r.ingredients.flatMap(item=>[item.name.ru,item.name.en]),'Готовые рецепты'],group:'Готовые рецепты'}))]
  function choose(id:string,servings:number){
   const target=document.getElementById(recipeControl)
   if(target&&formRef.current)clearFieldError(formRef.current,target)
@@ -40,7 +47,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  return <EntityDialogShell title={forBatch?'Запланировать готовую партию':'Новое приготовление'} closeLabel="Закрыть форму приготовления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
  {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
   e.preventDefault();const form=e.currentTarget
-  if(!recipe){validateRequiredFields(form,{names,focus:false});a.fail('Выберите рецепт.',form,document.getElementById(recipeControl)??undefined);return}
+  if(!recipe&&!selectedReady){validateRequiredFields(form,{names,focus:false});a.fail('Выберите рецепт.',form,document.getElementById(recipeControl)??undefined);return}
   if(!a.validate(form,names))return
   if(Number(eat)>Number(cook)||forBatch&&Number(eat)>=Number(cook)){a.fail(forBatch?'Оставьте часть порций для запланированного употребления.':'Съедаемые порции не могут превышать приготовленные.',form,form.elements.namedItem('eatServings') as HTMLElement);return}
   if(repeat&&!repeatDays.length){a.fail('Выберите дни повторения.',form,document.getElementById(daysId)??undefined);return}
@@ -53,11 +60,15 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
   }
   void a.run(async()=>{
     if(repeat&&indefinite){
-      await planning.createCookingSeries({id:requestId,recipe,start:date,days:repeatDays,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined})
+      const input={id:requestId,start:date,days:repeatDays,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined}
+      if(selectedReady&&ready.data)await readyStarterRecipes.createSeries({template:selectedReady,normalized:ready.data.normalized},input)
+      else await planning.createCookingSeries({...input,recipe:recipe!})
       // The rule is already committed. The selected date is derived before saving.
       onSaved([],firstSeriesDate)
     }else{
-      const rows=await planning.scheduleCooking({id:requestId,recipe,date,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined,...(repeat?{repeat:{end:repeatEnd,days:repeatDays}}:{})});onSaved(rows)
+      const input={id:requestId,date,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined,...(repeat?{repeat:{end:repeatEnd,days:repeatDays}}:{})}
+      const rows=selectedReady&&ready.data?await readyStarterRecipes.schedule({template:selectedReady,normalized:ready.data.normalized},input):await planning.scheduleCooking({...input,recipe:recipe!})
+      onSaved(rows)
     }
   },repeat&&indefinite?'Бессрочное повторение добавлено.':'Приготовление добавлено в календарь.',message=>{
     const field=/повторени|подходящих дат/i.test(message)?'repeatEnd':/порци/i.test(message)?'cookServings':/дат/i.test(message)?'date':undefined
@@ -65,10 +76,12 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
     if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   })
  }}>
-  {!list.length&&<p>Выберите или создайте рецепт. Приготовление сохранится только после подтверждения.</p>}
+  {!options.length&&!ready.error&&<p>Выберите или создайте рецепт.</p>}
   <SearchSelect id={recipeControl} label="Рецепт" placeholder="Выберите рецепт" required options={options} value={recipeId} disabled={a.busy}
-   error={recipeId&&!recipe?'Рецепт больше недоступен. Выберите другой рецепт.':undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings)}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel="Создать рецепт"/>
-  {recipe?.category&&<Badge icon={recipeCategoryIcons[recipe.category]}>{recipeCategoryLabels[recipe.category]}</Badge>}
+   error={recipeId&&!recipe&&!selectedReady?'Рецепт больше недоступен. Выберите другой рецепт.':undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings);else{const starter=ready.data?.source.recipes.find(r=>'ready:'+r.slug===id);if(starter)choose(id,starter.baseServings)}}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel="Создать рецепт"/>
+  {selectedCategory&&<Badge icon={recipeCategoryIcons[selectedCategory]}>{recipeCategoryLabels[selectedCategory]}</Badge>}
+  {ready.error?<div className={styles.actions}><small>Готовые рецепты не загружены.</small><Button variant="text" icon="repeat" onClick={ready.retry}>Повторить</Button></div>:!ready.data?<small role="status">Загружаем готовые рецепты…</small>:null}
+  {selectedReady&&<div><Badge>Готовый рецепт</Badge><small className={styles.muted}>Количество уже подготовлено. Оценочные меры и строки без точного количества указаны в рецепте; последние не учитываются в закупках.</small></div>}
   <div className={styles.grid}><label><RequiredText>Дата</RequiredText><input name="date" required type="date" min={repeat&&indefinite?today:undefined} max={forBatch?initialDate:undefined} value={date} onChange={e=>setDate(e.target.value)}/></label>
    <label><RequiredText>Приготовить порций</RequiredText><input name="cookServings" required type="number" min="0.001" step="0.001" value={cook} onChange={e=>{setCook(e.target.value);setCookEdited(true)}}/></label>
    <label><RequiredText>Съесть в этот день</RequiredText><input name="eatServings" required type="number" min="0" step="0.001" value={eat} onChange={e=>{setEat(e.target.value);setEatEdited(true)}}/></label>

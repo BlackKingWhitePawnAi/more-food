@@ -22,6 +22,7 @@ import { RecipeImport } from './RecipeImport'
 import {StarterRecipeLibrary} from './StarterRecipeLibrary'
 import {starterRecipeOrigin,STARTER_LICENSE_FILE,type StarterRecipeTemplate} from '../../domain/recipe-templates'
 import {starterTemplateImportDraft} from '../../infrastructure/recipe-templates/importDraft'
+import {ReadyStarterRepository} from '../../infrastructure/recipe-templates/repository'
 import { AiRecipeImport } from './AiRecipeImport'
 import { aiRecipeImportDraft } from '../../infrastructure/import/aiRecipe'
 import type { ImportedRecipeDraft } from '../../infrastructure/import'
@@ -527,7 +528,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
     {notice && <p className={styles.savedNotice}>{notice}</p>}
     <div hidden={recipeScope==='restaurant'}>
     {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
-    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)}/>}
+    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
         createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
