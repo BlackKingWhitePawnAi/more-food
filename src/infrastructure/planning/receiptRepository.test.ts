@@ -23,9 +23,9 @@ const manualTargets={kcal:2000,proteinG:100,fatG:50,carbsG:250}
 const historicalSettings:PlanningSettingsRecord={id:'planning',shoppingWeekdays:[1,3],horizonDays:14,nutritionGoals:{mode:'manual',targets:manualTargets}}
 const origin:RecipeOrigin={kind:'starter',sourceId:'unitools:spaghetti-carbonara',revision:STARTER_RECIPE_REVISION,sourceUrl:STARTER_RECIPE_SOURCE_URL,
   license:STARTER_RECIPE_LICENSE,attribution:STARTER_RECIPE_ATTRIBUTION,originNutrition:{kcal:500,proteinG:null,fatG:0,carbsG:10,estimated:true}}
-async function saveAttributedRecipe(db:MoreFoodDatabase){
+async function saveAttributedRecipe(db:MoreFoodDatabase,pinned=true){
   return new RecipeRepository(db,()=>timestamp).save({id:'origin-recipe',title:'Адаптированное блюдо',servings:2,recipeOrigin:origin,
-    items:[{id:'origin-row',ingredientId:'fruit',productId:'apple',inputAmount:'100',inputUnit:'g'}]})
+    items:[{id:'origin-row',ingredientId:'fruit',...(pinned?{productId:'apple'}:{}),inputAmount:'100',inputUnit:'g'}]})
 }
 const databases: Dexie[] = []
 
@@ -194,12 +194,20 @@ describe('local receipt purchase import', () => {
     await Promise.all([planning.saveManualNutritionTargets(manualTargets),planning.saveSettings([2,4],21)])
     const settings=await planning.settings()
     expect(settings).toMatchObject({shoppingWeekdays:[2,4],horizonDays:21,nutritionGoals:{mode:'manual',profile,targets:manualTargets}})
-    await saveAttributedRecipe(db)
+    const adapted=await saveAttributedRecipe(db,false)
+    await planning.scheduleCooking({id:'optional-adapted-cook',recipe:adapted,date,cookServings:2,eatServings:1})
+    await planning.markCooked('optional-adapted-cook',date)
+    expect(await db.stockOperations.count()).toBe(1)
+    expect((await db.stockLots.toArray())[0]?.remainingQty).toBe(firstLine.quantity)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
     expect(preview.sourceVersion).toBe(5)
     expect(preview.data.settings).toEqual([settings])
     expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
+    expect(preview.data.mealPlans).toMatchObject([{id:'optional-adapted-cook',status:'cooked'}])
+    expect(preview.data.mealPlans[0]?.snapshot.items[0]).not.toHaveProperty('productId')
+    expect(preview.data.cookedBatches).toMatchObject([{id:'optional-adapted-cook',producedServings:2,remainingServings:1}])
+    expect(preview.data.stockOperations).toHaveLength(1)
     const storedLine = preview.data.receiptImports[0]!
     expect(storedLine).toMatchObject({receiptId:draft.id,itemId:'line-1',priceMinor:100_000,lineTotalMinor:20_000})
     expect(preview.data.stockOperations.some(operation => operation.id === storedLine.lotId)).toBe(true)
@@ -216,6 +224,8 @@ describe('local receipt purchase import', () => {
     const restoredPlanning=new PlanningRepository(target,() => timestamp,() => date)
     expect(await restoredPlanning.settings()).toEqual(settings)
     expect((await new RecipeRepository(target).get('origin-recipe'))?.recipeOrigin).toEqual(origin)
+    expect(await restoredPlanning.batches()).toEqual(preview.data.cookedBatches)
+    expect(await restoredPlanning.stock()).toEqual(preview.data.stockLots)
     const restored = new ReceiptRepository(restoredPlanning)
     expect(await restored.aliases()).toEqual([alias])
     expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
