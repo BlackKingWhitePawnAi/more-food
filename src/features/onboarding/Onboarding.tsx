@@ -1,4 +1,4 @@
-import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react'
+import {useId,useLayoutEffect,useRef,useState} from 'react'
 import {Button} from '../../ui/components'
 import {TOUR_VERSION_KEY} from './eligibility'
 import styles from './Onboarding.module.css'
