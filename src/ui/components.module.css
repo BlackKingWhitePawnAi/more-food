@@ -1,7 +1,9 @@
-/* A 48px hit area contains a compact 38px painted rectangle. Bounded
-   corners keep large wrapped text inside its semantic background. */
+/* A 48px hit area contains a compact 40px painted rectangle. Bounded
+   corners keep large wrapped text inside its semantic background. Equal
+   inset on all four sides preserves the same painted gutter as the layout
+   gap in wrapped rows/columns, without shrinking the 48px hit target. */
 .button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(8px,.4em) clamp(8px,2.5vw,12px); border: 0; border-radius:var(--radius-control); background: transparent; font-size: .875rem; font-weight: 650; color: var(--primary); line-height: 1.3; text-align:center; }
-.button::before { content:""; position:absolute; z-index:-1; inset:5px 0; border-radius:var(--radius-control); background:transparent; border:1px solid transparent; transition:filter .15s ease; }
+.button::before { content:""; position:absolute; z-index:-1; inset:4px; border-radius:var(--radius-control); background:transparent; border:1px solid transparent; transition:filter .15s ease; }
 .button:hover:not(:disabled)::before { filter:brightness(.93); }
 .buttonContents { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:32px; min-width:0; max-width:100%; }
 .buttonContents svg, .badge svg { flex:none; display:block; }

@@ -81,6 +81,42 @@ test('the ready-recipe card opens from its body or title, with a single keyboard
   }
   expect(await records(page)).toEqual(before)
 })
+test('ready recipe nutrition metrics use two equal columns and two rows at normal and enlarged text',async({page,isMobile},testInfo)=>{
+  await openRecipes(page)
+  const shelf=library(page)
+  await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
+  await expect(shelf.getByRole('status')).toContainText('Найдено: 1 из 501')
+  const card=shelf.getByTestId('starter-recipe-card')
+  const metrics=card.locator('[aria-label="Справочное КБЖУ на порцию (оценка)"]')
+  const check=async()=>{
+    const geometry=await metrics.evaluate(el=>{
+      const cells=[...el.children].map(cell=>{const r=cell.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,overflow:cell.scrollWidth>cell.clientWidth+1}})
+      return {cells,overflow:el.scrollWidth>el.clientWidth+1,documentOverflow:document.documentElement.scrollWidth>innerWidth+1}
+    })
+    const [k,b,f,c]=geometry.cells
+    expect(geometry.cells).toHaveLength(4)
+    expect(Math.abs(k!.y-b!.y)).toBeLessThan(1)
+    expect(Math.abs(f!.y-c!.y)).toBeLessThan(1)
+    expect(f!.y).toBeGreaterThan(k!.y)
+    expect(Math.abs(k!.x-f!.x)).toBeLessThan(1)
+    expect(Math.abs(b!.x-c!.x)).toBeLessThan(1)
+    expect(Math.abs(k!.w-b!.w)).toBeLessThan(1)
+    expect(geometry.cells.every(cell=>!cell.overflow)).toBe(true)
+    expect(geometry.overflow).toBe(false)
+    expect(geometry.documentOverflow).toBe(false)
+  }
+  for(const [label,value] of [['Калории','690 ккал'],['Белки','32 г'],['Жиры','34 г'],['Углеводы','62 г']]){
+    const cell=metrics.getByText(label!,{exact:true}).locator('..')
+    await expect(cell).toContainText(value!)
+  }
+  if(isMobile)await page.setViewportSize({width:393,height:800})
+  await check()
+  await card.screenshot({path:testInfo.outputPath('nutrition-card-normal.png')})
+  if(isMobile)await page.setViewportSize({width:320,height:800})
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await check()
+  await card.screenshot({path:testInfo.outputPath('nutrition-card-large.png')})
+})
 test('dragging on a recipe card does not open it or intercept a real section swipe',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:393,height:800})
   await openRecipes(page)
@@ -151,7 +187,7 @@ test('dragging on a recipe card does not open it or intercept a real section swi
     await expect(detail).toHaveCount(0)
     await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
     // A subsequent real tap must work (no stale cancellation state).
-    await metrics.locator('span').last().tap()
+    await metrics.getByText('Углеводы',{exact:true}).tap()
   }else{
     await card.getByText('≈ КБЖУ на порцию по источнику',{exact:true}).click()
   }

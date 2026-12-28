@@ -30,3 +30,5 @@
 .marker:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
 
 .screen select{width:100%;min-inline-size:0;max-inline-size:100%}
+
+.mapHintLink{font:inherit;text-align:start;overflow-wrap:anywhere;max-inline-size:100%;color:var(--primary);text-decoration:underline;font-weight:650;border:0;padding:0 4px;background:transparent;min-block-size:var(--target);min-inline-size:var(--target);border-radius:var(--radius-control)}

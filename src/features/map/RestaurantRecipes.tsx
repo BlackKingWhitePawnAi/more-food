@@ -13,7 +13,7 @@ import type {RecipeDraft} from '../../domain/recipes'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import styles from './Map.module.css'
-export function RestaurantRecipes({visible=true,onHomeClone}:{visible?:boolean;onHomeClone:(draft:RecipeDraft)=>void}){
+export function RestaurantRecipes({visible=true,onHomeClone,onHighlightMap}:{visible?:boolean;onHomeClone:(draft:RecipeDraft)=>void;onHighlightMap?:()=>void}){
  const dishes=useLiveQuery(()=>restaurantRecipes.list(),[],[]),places=useLiveQuery(()=>venues.list(),[],[])
  const ask=useQuestion()
  const [venueId,setVenueId]=useState(''),[selected,setSelected]=useState(''),[editor,setEditor]=useState<StoredRestaurantRecipe>(),[eat,setEat]=useState<{dish:StoredRestaurantRecipe;actual:boolean}>()
@@ -27,7 +27,7 @@ export function RestaurantRecipes({visible=true,onHomeClone}:{visible?:boolean;o
     <div className={styles.actions}><Button variant="tonal" onClick={()=>{if(editor)notify('Продолжите черновик блюда.','info');else setEditor(d)}}>Редактировать</Button><Button variant="tonal" onClick={()=>{if(!eat)setEat({dish:d,actual:true})}}>{consumptionAction(d.portion?.unit)}</Button><Button variant="text" onClick={()=>{if(!eat)setEat({dish:d,actual:false})}}>Запланировать</Button><Button variant="text" onClick={()=>onHomeClone({id:crypto.randomUUID(),title:d.title+' — домашняя версия',servings:1,category:d.category,items:d.items.length?d.items.map(i=>({id:crypto.randomUUID(),ingredientId:i.ingredientId??'',inputAmount:i.amount?i.amount.milli/1000:'',inputUnit:i.amount?.unit??'g',rawText:i.ingredientName})):[],instructions:'Домашняя копия блюда заведения '+(venue?.name??'')+'. Проверьте ингредиенты и количества.'})}>Создать домашнюю копию</Button><Button variant="text" onClick={async()=>{if(await ask({title:'Архивировать блюдо?',message:'Меню и история сохранятся, блюдо будет скрыто.',confirmLabel:'Архивировать блюдо'}))void a.run(async()=>{await restaurantRecipes.archive(d.id);setSelected('')},'Блюдо архивировано.')}}>В архив</Button></div>
 
    </Card>
-  }):<p>Добавьте меню заведения через Карту.</p>}
+  }):<p>{onHighlightMap?<button type="button" className={styles.mapHintLink} onClick={onHighlightMap}>Добавьте меню заведения через Карту.</button>:<>Добавьте меню заведения через Карту.</>}</p>}
   {editor&&places.find(v=>v.id===editor.venueId)&&<RestaurantRecipeDialog venue={places.find(v=>v.id===editor.venueId)!} initial={editor} onCancel={()=>setEditor(undefined)} onSaved={()=>setEditor(undefined)}/>}
   {eat&&<RestaurantEatingDialog recipe={eat.dish} actual={eat.actual} onCancel={()=>setEat(undefined)} onSaved={()=>setEat(undefined)}/>}
  </section>
