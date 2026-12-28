@@ -71,26 +71,43 @@ function markPermissionCue():boolean{
  * platform needs an explicit user activation to request its permission. */
 export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
  const settings=useLiveQuery(()=>notifications.settings(),[])
- const [offered,setOffered]=useState(false)
+ const [offered,setOffered]=useState(false),[dismissed,setDismissed]=useState(false)
  const checked=useRef(false),requesting=useRef(false)
  const notify=useNotify()
+ const eligible=Boolean(settings?.enabled&&!settings.systemEnabled&&systemPermission()==='default'&&typeof Notification.requestPermission==='function')
  useEffect(()=>{
-  if(!settings||blocked||checked.current)return
-  // Allow the initial page tour to settle before claiming and displaying.
-  let second=0
-  const frame=requestAnimationFrame(()=>{second=requestAnimationFrame(()=>{
-   if(checked.current)return
-   checked.current=true
-   if(settings.enabled&&!settings.systemEnabled&&systemPermission()==='default'&&typeof Notification.requestPermission==='function'&&markPermissionCue())setOffered(true)
-  })})
-  return()=>{cancelAnimationFrame(frame);cancelAnimationFrame(second)}
- },[settings,blocked])
+  if(!settings||(!offered&&checked.current))return
+  // Only insert or retire a flow slot at the actual page top, never while
+  // the user is in a native dialog, viewing a guide spacer, or mid-operation.
+  // A pending first offer retries on return to the top/closing the dialog.
+  let first=0,second=0
+  const schedule=()=>{
+   if(first||second)return
+   first=requestAnimationFrame(()=>{first=0;second=requestAnimationFrame(()=>{
+    second=0
+    if(blocked||window.scrollY>0||document.querySelector('dialog[open]'))return
+    if(offered){if(dismissed||!eligible)setOffered(false);return}
+    if(checked.current)return
+    checked.current=true
+    if(eligible&&systemPermission()==='default'&&typeof Notification.requestPermission==='function'&&markPermissionCue())setOffered(true)
+   })})
+  }
+  const observer=new MutationObserver(schedule)
+  observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open']})
+  document.addEventListener('close',schedule,true)
+  window.addEventListener('scroll',schedule,{passive:true})
+  schedule()
+  return()=>{
+   cancelAnimationFrame(first);cancelAnimationFrame(second);observer.disconnect()
+   document.removeEventListener('close',schedule,true);window.removeEventListener('scroll',schedule)
+  }
+ },[settings,blocked,offered,dismissed,eligible])
  async function enable(){
   if(requesting.current)return
   requesting.current=true
   // No await before requestSystemPermission: keep the user's activation.
   const request=requestSystemPermission()
-  setOffered(false)
+  setDismissed(true)
   try{
    const result=await request
    if(result==='granted'){
@@ -101,13 +118,16 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
   }catch{notify('Не удалось изменить системные уведомления.','error')}
   finally{requesting.current=false}
  }
- if(!offered||blocked||!settings?.enabled||settings.systemEnabled||systemPermission()!=='default')return null
- return <Card variant="outlined" className={styles.permissionCue} aria-label="Разрешение уведомлений">
+ // Once inserted, preserve the exact layout slot whenever it is unsafe to
+ // remove. Visibility/inert disable the cue without shifting a scrolled page.
+ if(!offered)return null
+ const inactive=blocked||dismissed||!eligible
+ return <Card variant="outlined" className={styles.permissionCue} aria-label="Разрешение уведомлений" inert={inactive} aria-hidden={inactive||undefined} data-testid="notification-permission-slot" data-inactive={inactive||undefined}>
   <div className={styles.permissionCopy}>
    <span className={styles.permissionIcon}><Icon name="bell" size={24}/></span>
    <div><h2>Включить уведомления?</h2><p>Напоминания о покупках, сроках годности и целях питания.</p></div>
   </div>
-  <div className={styles.permissionActions}><Button variant="text" onClick={()=>setOffered(false)}>Позже</Button><Button onClick={()=>void enable()}>Разрешить</Button></div>
+  <div className={styles.permissionActions}><Button variant="text" onClick={()=>setDismissed(true)}>Позже</Button><Button onClick={()=>void enable()}>Разрешить</Button></div>
  </Card>
 }
 

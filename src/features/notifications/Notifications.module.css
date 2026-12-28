@@ -37,3 +37,4 @@
 .permissionCopy p{font-size:.875rem;line-height:1.4;margin:4px 0 0}
 .permissionActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:4px;min-width:0;margin-inline-start:auto}
 .permissionActions>button{max-width:100%;min-height:48px;white-space:normal;overflow-wrap:anywhere}
+.permissionCue[data-inactive]{visibility:hidden;pointer-events:none}
