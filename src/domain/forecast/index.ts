@@ -61,6 +61,8 @@ export interface PlanningInput {
   meals: readonly ForecastMeal[];
   /** Omit to allow any day; empty means no shopping dates. */
   shoppingWeekdays?: readonly Weekday[];
+  /** Optional forecast-only expiry evidence for a contemplated ingredient purchase. Never copied from a stock lot. */
+  expectedIngredientExpiry?: Readonly<Record<string, LocalDate>>;
 }
 export type WarningCode = 'select-product' | 'unknown-product' | 'invalid-quantity' | 'incompatible-unit' |
   'ingredient-mismatch' | 'unknown-shelf-life' | 'expired-stock' | 'buy-earlier' | 'expiry-shortage' |
@@ -92,6 +94,29 @@ export interface IngredientDemand {
   recipeIds: readonly string[];
   mealIds: readonly string[];
 }
+export interface IngredientNetDemand extends IngredientDemand {
+  /** Actual residual inventory after direct reservations and concrete SKU forecasts. */
+  coveredActual: Milli;
+  /** Part of coveredActual from lots with no recorded expiry; check freshness. */
+  coverageUnknownExpiry: Milli;
+  short: Milli;
+  /** Residual already suggested SKU purchase, not physical inventory. */
+  coveredProjected:Milli;
+  additionalShort:Milli;
+}
+export interface IngredientPurchaseSuggestion {
+  ingredientId:string;
+  unit:BaseUnit;
+  quantity:Milli;
+  buyOn:LocalDate;
+  neededBy:LocalDate;
+  dates:readonly LocalDate[];
+  mealIds:readonly string[];
+  evidence:'entered-date'|'catalogue'|'conditional'|'insufficient-date';
+  expiresOn?:LocalDate;
+  catalogueProductIds?:readonly string[];
+  needsExtraShoppingDay:boolean;
+}
 export interface Purchase {
   date: LocalDate;
   productId: string;
@@ -122,6 +147,8 @@ export interface ProjectedDay {
 export interface PlanningResult {
   demand: readonly Demand[];
   ingredientDemand: readonly IngredientDemand[];
+  ingredientNetDemand:readonly IngredientNetDemand[];
+  ingredientPurchaseSuggestions:readonly IngredientPurchaseSuggestion[];
   purchases: readonly Purchase[];
   days: readonly ProjectedDay[];
   warnings: readonly PlanningWarning[];
@@ -329,6 +356,85 @@ export function directReservations(stock: readonly ForecastStockLot[], meals: re
   return {held,claims};
 }
 
+/** Concrete SKU simulation has already reserved all of its actual lots across
+ * the horizon. Use truly residual physical lots for unassigned needs, then
+ * separately account for already proposed usable pack surplus. Forecast packs
+ * are deliberately never treated as current stock. */
+function coverIngredientNeeds(gross:readonly IngredientDemand[],residual:readonly Lot[],products:ReadonlyMap<string,ForecastProduct>,days:ProjectedDay[],warnings:PlanningWarning[]):IngredientNetDemand[]{
+  const lots=residual.filter(lot=>lot.remainingQty>0).map(lot=>({...lot})).sort((a,b)=>Number(Boolean(a.virtual))-Number(Boolean(b.virtual))||fefo(a,b));
+  return gross.map(need=>{
+    let short=need.quantity,coverageUnknownExpiry=0,coveredProjected=0;
+    for(const lot of lots){
+      if(!short)break;
+      if(lot.remainingQty<=0||lot.unit!==need.unit||products.get(lot.productId)?.ingredientId!==need.ingredientId
+        ||lot.purchasedOn>need.date||(lot.expiresOn&&lot.expiresOn<need.date)||lot.virtual&&!lot.expiresOn&&lot.purchasedOn<need.date)continue;
+      const use=Math.min(short,lot.remainingQty);
+      lot.remainingQty-=use;short-=use;
+      if(lot.virtual)coveredProjected=addQty(coveredProjected,use);
+      else if(!lot.expiresOn)coverageUnknownExpiry=addQty(coverageUnknownExpiry,use);
+      // Match the projected lot balance too; never present the same residual
+      // quantity as both available stock and generic coverage.
+      for(const day of days){
+        if(day.date<need.date)continue;
+        const record=lot.expiresOn&&lot.expiresOn<day.date?day.expired:day.remaining;
+        const remaining=record[lot.productId]??0;
+        if(remaining<use)throw new RangeError('Inconsistent ingredient stock projection');
+        record[lot.productId]=remaining-use;
+      }
+      if(lot.expiresOn){
+        let left=use;
+        for(const warning of warnings){
+          if(!left)break;
+          if(warning.code!=='expired-stock'||warning.productId!==lot.productId||warning.date!==addDays(lot.expiresOn,1)||warning.qty===undefined)continue;
+          const reduce=Math.min(left,warning.qty);warning.qty-=reduce;left-=reduce;
+        }
+      }
+    }
+    return {...need,coveredActual:need.quantity-short-coveredProjected,coverageUnknownExpiry,short:short+coveredProjected,coveredProjected,additionalShort:short};
+  });
+}
+function groupIngredientPurchases(needs:readonly IngredientNetDemand[],input:PlanningInput,dates:readonly LocalDate[],shopping:Set<Weekday>):IngredientPurchaseSuggestion[]{
+  const groups=new Map<string,IngredientNetDemand[]>();
+  for(const row of needs){
+    if(!row.additionalShort)continue;
+    const key=JSON.stringify([row.ingredientId,row.unit]),group=groups.get(key)??[];
+    group.push(row);groups.set(key,group);
+  }
+  const result:IngredientPurchaseSuggestion[]=[];
+  for(const rows of groups.values()){
+    const first=rows[0]!,entered=input.expectedIngredientExpiry&&Object.hasOwn(input.expectedIngredientExpiry,first.ingredientId)
+      ?input.expectedIngredientExpiry[first.ingredientId]:undefined;
+    if(entered!==undefined)assertDate(entered);
+    const candidates=input.products.filter(p=>p.ingredientId===first.ingredientId&&p.unit===first.unit&&p.shelfLifeDays!==undefined);
+    for(let i=0;i<rows.length;){
+      const row=rows[i]!;
+      let permitted=dates.filter(date=>date<=row.date&&shopping.has(weekday(date))).at(-1);
+      let buyOn=permitted??row.date;
+      const shelf=(date:LocalDate)=>candidates.map(product=>({id:product.id,expiresOn:addDays(date,Math.max(1,product.shelfLifeDays!)-1)}));
+      let shelfDates=shelf(buyOn),longest=shelfDates.map(x=>x.expiresOn).sort(compare).at(-1);
+      if(entered===undefined&&longest!==undefined&&longest<row.date){
+        permitted=undefined;buyOn=row.date;shelfDates=shelf(buyOn);longest=shelfDates.map(x=>x.expiresOn).sort(compare).at(-1);
+      }
+      const evidence:IngredientPurchaseSuggestion['evidence']=entered!==undefined
+        ?entered>=row.date?'entered-date':'insufficient-date'
+        :longest===undefined?'conditional':'catalogue';
+      const expiresOn=entered??longest;
+      // Unknown expiry is an explicitly conditional option only. A known
+      // too-short expiry never groups later dates into the same purchase.
+      let end=i+1;
+      if(evidence==='conditional')end=rows.length;
+      else if(expiresOn!==undefined&&expiresOn>=row.date)while(end<rows.length&&rows[end]!.date<=expiresOn)end++;
+      const assigned=rows.slice(i,end),neededBy=assigned.at(-1)!.date;
+      result.push({ingredientId:row.ingredientId,unit:row.unit,quantity:assigned.reduce((sum,x)=>addQty(sum,x.additionalShort),0),
+        buyOn,neededBy,dates:assigned.map(x=>x.date),mealIds:uniqueSorted(assigned.flatMap(x=>x.mealIds)),evidence,
+        ...(expiresOn===undefined?{}:{expiresOn}),...(evidence!=='catalogue'?{}:{catalogueProductIds:shelfDates.filter(x=>x.expiresOn>=neededBy).map(x=>x.id).sort(compare)}),
+        needsExtraShoppingDay:permitted===undefined});
+      i=end;
+    }
+  }
+  return result.sort((a,b)=>compare(a.buyOn,b.buyOn)||compare(a.ingredientId,b.ingredientId)||compare(a.unit,b.unit)||compare(a.neededBy,b.neededBy));
+}
+
 /**
  * Simulate each permitted shopping window independently, revisiting its lots with candidate virtual buys.
  * Purchases are minimal step multiples attaining the maximum possible fulfilled demand in that window.
@@ -436,7 +542,9 @@ export function planPurchases(input: PlanningInput): PlanningResult {
     const prior=gross.get(key);
     gross.set(key,prior?{...prior,quantity:addQty(prior.quantity,direct.quantity),mealIds:uniqueSorted([...prior.mealIds,...direct.mealIds])}:direct);
   }
-  return {demand:[...gross.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId)),ingredientDemand:built.ingredientDemand,purchases,days,warnings:warnings.sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
+  const ingredientNetDemand=coverIngredientNeeds(built.ingredientDemand,[...lotsByProduct.values()].flat(),products,days,warnings);
+  const ingredientPurchaseSuggestions=groupIngredientPurchases(ingredientNetDemand,input,dates,shopping);
+  return {demand:[...gross.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId)),ingredientDemand:built.ingredientDemand,ingredientNetDemand,ingredientPurchaseSuggestions,purchases,days,warnings:warnings.filter(w=>w.code!=='expired-stock'||w.qty!==0).sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
 }
 
 /** Actual stock use case can apply these changes inside a single IndexedDB transaction. */

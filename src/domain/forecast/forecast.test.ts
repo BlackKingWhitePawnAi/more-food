@@ -182,7 +182,8 @@ describe('generic ingredient demand without a concrete SKU',()=>{
       [MON,'buckwheat','g',q(220),['mix','shared']],[TUE,'buckwheat','g',q(160),['other']],[TUE,'buckwheat','ml',q(160),['other']]])
     expect(result.demand.map(row=>[row.productId,row.quantity])).toEqual([['chicken',q(1000)]])
     expect(result.purchases.every(row=>row.productId==='chicken')).toBe(true)
-    expect(result.days.at(-1)?.remaining.buckwheat).toBe(q(1000))
+    expect(result.days.at(-1)?.remaining.buckwheat).toBe(q(620))
+    expect(result.ingredientNetDemand.map(row=>[row.unit,row.coveredActual,row.short])).toEqual([['g',q(220),0],['g',q(160),0],['ml',0,q(160)]])
     expect(result.warnings.some(w=>w.code==='shortage'&&w.productId==='buckwheat')).toBe(false)
   })
   it('does not invent a SKU with no catalog and warns on invalid quantity or unit',()=>{
@@ -220,4 +221,61 @@ describe('exact-stock direct reservations in cooking forecast',()=>{
     const expired=planPurchases({...input,stock:[lot('actual','chicken',300,MON,MON),lot('other','chicken',800)]})
     expect(expired.purchases).toEqual([]);expect(expired.days.at(-1)?.remaining.chicken).toBe(q(800));expect(expired.days.at(-1)?.expired.chicken).toBe(q(300))
   })
+})
+
+describe('ingredient net shortages and safe consolidated purchases',()=>{
+ const generic=(date:string,id:string,amount=100,ingredientId='chicken')=>meal(date,id,{},{
+   snapshot:{servings:2,items:[{ingredientId,normalizedQty:q(amount),normalizedUnit:'g'}]}
+ })
+ const base:PlanningInput={start:MON,end:SUN,products:[],stock:[],meals:[generic(MON,'mon'),generic(THU,'thu')]}
+ it('combines Monday + Thursday only on entered Friday expiry; otherwise conditional or separate',()=>{
+   const input={...base,expectedIngredientExpiry:{chicken:FRI}}
+   const before=structuredClone(input),result=planPurchases(input)
+   expect(result.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:0,short:q(100),additionalShort:q(100)},{date:THU,short:q(100)}])
+   expect(result.ingredientPurchaseSuggestions).toMatchObject([{ingredientId:'chicken',quantity:q(200),buyOn:MON,neededBy:THU,dates:[MON,THU],evidence:'entered-date',expiresOn:FRI}])
+   expect(result.purchases).toEqual([]);expect(input).toEqual(before)
+   expect(planPurchases(base).ingredientPurchaseSuggestions).toMatchObject([{quantity:q(200),evidence:'conditional',dates:[MON,THU]}])
+   const tooShort=planPurchases({...base,expectedIngredientExpiry:{chicken:TUE}})
+   expect(tooShort.ingredientPurchaseSuggestions).toMatchObject([
+     {buyOn:MON,neededBy:MON,quantity:q(100),evidence:'entered-date'},
+     {buyOn:THU,neededBy:THU,quantity:q(100),evidence:'insufficient-date'}])
+ })
+ it('respects existing FEFO stock and leaves no unnecessary extra purchase',()=>{
+   const input={...base,products:[product('chicken',500)],stock:[lot('later','chicken',100,MON,FRI),lot('earlier','chicken',100,MON,TUE)]}
+   const result=planPurchases(input)
+   expect(result.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:0},{date:THU,coveredActual:q(100),short:0}])
+   expect(result.ingredientPurchaseSuggestions).toEqual([])
+   expect(result.days[0]?.remaining.chicken).toBe(q(100))
+   expect(result.days.at(-1)?.remaining.chicken).toBe(0)
+   expect(result.warnings.filter(w=>w.code==='expired-stock')).toEqual([])
+   expect(input.stock.map(l=>l.remainingQty)).toEqual([q(100),q(100)])
+ })
+ it('excludes expired and wrong ingredient/unit lots; marks actual unknown expiry without pretending guaranteed freshness',()=>{
+   const input={...base,products:[product('chicken',500),{...product('other-brand',500),ingredientId:'chicken'},product('different',500)],
+     stock:[lot('expired','chicken',100,'2026-12-26','2026-12-27'),lot('unknown','other-brand',70),lot('other','different',999)]}
+   const result=planPurchases(input)
+   expect(result.ingredientNetDemand).toMatchObject([{coveredActual:q(70),coverageUnknownExpiry:q(70),short:q(30)},{coveredActual:0,short:q(100)}])
+   expect(result.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(130),evidence:'conditional'}])
+   expect(result.days.at(-1)?.expired.chicken).toBe(q(100))
+   expect(result.days.at(-1)?.remaining.different).toBe(q(999))
+ })
+ it('reserves concrete SKU and future exact-lot demands before generic allocation',()=>{
+   const direct={id:'exact',date:FRI,status:'planned' as const,cookServings:0,eatServings:1,directProduct:{lotId:'actual',productId:'chicken',ingredientId:'chicken',quantity:q(100),unit:'g' as const},snapshot:{servings:1,items:[]}}
+   const result=planPurchases({...base,products:[product('chicken',100,10)],stock:[lot('actual','chicken',200,MON,SUN)],meals:[...base.meals,meal(THU,'concrete',{chicken:100}),direct]})
+   expect(result.purchases).toEqual([])
+   expect(result.ingredientNetDemand).toMatchObject([{coveredActual:0,short:q(100)},{coveredActual:0,short:q(100)}])
+   expect(result.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(200),evidence:'catalogue'}])
+   expect(result.days.at(-1)?.remaining.chicken).toBe(0)
+ })
+ it('separates actual coverage and residual already suggested pack; avoids duplicate purchases',()=>{
+   const result=planPurchases({...base,products:[product('chicken',500,7)],meals:[...base.meals,meal(MON,'concrete',{chicken:300})]})
+   expect(result.purchases).toMatchObject([{purchaseQty:q(500),neededQty:q(300)}])
+   expect(result.ingredientNetDemand).toMatchObject([{coveredActual:0,short:q(100),coveredProjected:q(100),additionalShort:0},{coveredActual:0,short:q(100),coveredProjected:q(100),additionalShort:0}])
+   expect(result.ingredientPurchaseSuggestions).toEqual([])
+   expect(result.days.at(-1)?.remaining.chicken).toBe(0)
+ })
+ it('short catalogue life separates dates and recommends additional day when no permitted purchase can cover',()=>{
+   const result=planPurchases({...base,shoppingWeekdays:[1],products:[product('chicken',500,1)]})
+   expect(result.ingredientPurchaseSuggestions).toMatchObject([{buyOn:MON,neededBy:MON,quantity:q(100),needsExtraShoppingDay:false,evidence:'catalogue'},{buyOn:THU,neededBy:THU,quantity:q(100),needsExtraShoppingDay:true,evidence:'catalogue'}])
+ })
 })
