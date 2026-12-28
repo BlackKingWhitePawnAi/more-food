@@ -1,6 +1,6 @@
 import {useId,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
-import {addDays,isLocalDate,type Weekday} from '../../domain/forecast'
+import {addDays,isLocalDate,weekday,type Weekday} from '../../domain/forecast'
 import {recipes} from '../../infrastructure/recipes/repository'
 import type {StoredRecipe} from '../../infrastructure/recipes/types'
 import {planning} from '../../infrastructure/planning/repository'
@@ -14,14 +14,16 @@ import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {RecipeFormDialog} from '../recipes/Recipes'
-import {useAction,weekdays} from '../planning/common'
+import {useAction,useCurrentLocalDate,weekdays} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 type FocusRef={readonly current:HTMLElement|null}
 const names={date:'дату',cookServings:'число порций приготовления',eatServings:'число съедаемых порций',repeatEnd:'последнюю дату повторения'}
 export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,onCancel,onSaved}:{
- initialDate:string;forBatch?:boolean;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(rows:MealPlanRecord[])=>void
+ initialDate:string;forBatch?:boolean;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(rows:MealPlanRecord[],firstSeriesDate?:string)=>void
 }){
  const a=useAction(),liveList=useLiveQuery(()=>recipes.list(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+ const today=useCurrentLocalDate(),[requestId]=useState(()=>crypto.randomUUID())
+ const [indefinite,setIndefinite]=useState(false)
  const [created,setCreated]=useState<StoredRecipe>()
  const list=created&&!liveList.some(r=>r.id===created.id)?[...liveList,created]:liveList
  const [recipeId,setRecipeId]=useState(''),[date,setDate]=useState(initialDate),[cook,setCook]=useState('2'),[eat,setEat]=useState(forBatch?'0':'2'),[slot,setSlot]=useState(''),[repeat,setRepeat]=useState(false),[repeatEnd,setRepeatEnd]=useState(addDays(initialDate,6)),[repeatDays,setRepeatDays]=useState<Weekday[]>([1,2,3,4,5,6,7])
@@ -42,7 +44,22 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
   if(!a.validate(form,names))return
   if(Number(eat)>Number(cook)||forBatch&&Number(eat)>=Number(cook)){a.fail(forBatch?'Оставьте часть порций для запланированного употребления.':'Съедаемые порции не могут превышать приготовленные.',form,form.elements.namedItem('eatServings') as HTMLElement);return}
   if(repeat&&!repeatDays.length){a.fail('Выберите дни повторения.',form,document.getElementById(daysId)??undefined);return}
-  void a.run(async()=>{const rows=await planning.scheduleCooking({id:crypto.randomUUID(),recipe,date,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined,...(repeat?{repeat:{end:repeatEnd,days:repeatDays}}:{})});onSaved(rows)},'Приготовление добавлено в календарь.',message=>{
+  if(repeat&&indefinite&&date<today){a.fail('Бессрочное повторение можно начать только сегодня или в будущем.',form,form.elements.namedItem('date') as HTMLElement);return}
+  let firstSeriesDate:string|undefined
+  if(repeat&&indefinite){
+    try{for(let offset=0;offset<7;offset++){const day=addDays(date,offset);if(repeatDays.includes(weekday(day))){firstSeriesDate=day;break}}}
+    catch{a.fail('Выберите корректную начальную дату повторения.',form,form.elements.namedItem('date') as HTMLElement);return}
+    if(!firstSeriesDate){a.fail('Нет подходящих дат повторения.');return}
+  }
+  void a.run(async()=>{
+    if(repeat&&indefinite){
+      await planning.createCookingSeries({id:requestId,recipe,start:date,days:repeatDays,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined})
+      // The rule is already committed. The selected date is derived before saving.
+      onSaved([],firstSeriesDate)
+    }else{
+      const rows=await planning.scheduleCooking({id:requestId,recipe,date,cookServings:Number(cook),eatServings:Number(eat),slot:slot.trim()||undefined,...(repeat?{repeat:{end:repeatEnd,days:repeatDays}}:{})});onSaved(rows)
+    }
+  },repeat&&indefinite?'Бессрочное повторение добавлено.':'Приготовление добавлено в календарь.',message=>{
     const field=/повторени|подходящих дат/i.test(message)?'repeatEnd':/порци/i.test(message)?'cookServings':/дат/i.test(message)?'date':undefined
     const target=field?form.elements.namedItem(field):undefined
     if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
@@ -52,12 +69,12 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
   <SearchSelect id={recipeControl} label="Рецепт" placeholder="Выберите рецепт" required options={options} value={recipeId} disabled={a.busy}
    error={recipeId&&!recipe?'Рецепт больше недоступен. Выберите другой рецепт.':undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings)}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel="Создать рецепт"/>
   {recipe?.category&&<Badge icon={recipeCategoryIcons[recipe.category]}>{recipeCategoryLabels[recipe.category]}</Badge>}
-  <div className={styles.grid}><label><RequiredText>Дата</RequiredText><input name="date" required type="date" max={forBatch?initialDate:undefined} value={date} onChange={e=>setDate(e.target.value)}/></label>
+  <div className={styles.grid}><label><RequiredText>Дата</RequiredText><input name="date" required type="date" min={repeat&&indefinite?today:undefined} max={forBatch?initialDate:undefined} value={date} onChange={e=>setDate(e.target.value)}/></label>
    <label><RequiredText>Приготовить порций</RequiredText><input name="cookServings" required type="number" min="0.001" step="0.001" value={cook} onChange={e=>{setCook(e.target.value);setCookEdited(true)}}/></label>
    <label><RequiredText>Съесть в этот день</RequiredText><input name="eatServings" required type="number" min="0" step="0.001" value={eat} onChange={e=>{setEat(e.target.value);setEatEdited(true)}}/></label>
    <label>Приём пищи (необязательно)<input value={slot} onChange={e=>setSlot(e.target.value)}/></label></div>
   {!forBatch&&<label className={styles.check}><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> Повторять как новое приготовление</label>}
-  {repeat&&<fieldset><legend>Повторение до даты</legend><label><RequiredText>Последняя дата</RequiredText><input name="repeatEnd" type="date" min={date} max={isLocalDate(date)?addDays(date,30):undefined} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></label><RequiredText>Дни повторения</RequiredText><div id={daysId} role="group" aria-label="Дни повторения" className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" checked={repeatDays.includes(d.id)} onChange={e=>setRepeatDays(old=>e.target.checked?[...old,d.id]:old.filter(x=>x!==d.id))}/>{d.label}</label>)}</div></fieldset>}
+  {repeat&&<fieldset><legend>Повторение</legend><label className={styles.check}><input type="checkbox" checked={indefinite} onChange={e=>setIndefinite(e.target.checked)}/> Без последней даты</label>{indefinite?<p className={styles.muted}>Каждую неделю до остановки серии. Прошлые неподтверждённые даты не создаются автоматически. Каждое приготовление отдельное.</p>:<label><RequiredText>Последняя дата</RequiredText><input name="repeatEnd" type="date" min={date} max={isLocalDate(date)?addDays(date,30):undefined} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></label>}<RequiredText>Дни повторения</RequiredText><div id={daysId} role="group" aria-label="Дни повторения" className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" checked={repeatDays.includes(d.id)} onChange={e=>setRepeatDays(old=>e.target.checked?[...old,d.id]:old.filter(x=>x!==d.id))}/>{d.label}</label>)}</div></fieldset>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
   <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">Добавить приготовление</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
  </form>{creating&&<RecipeFormDialog returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={saved=>{setCreated(saved);choose(saved.id,saved.servings);setCreating(false)}}/>}</>}

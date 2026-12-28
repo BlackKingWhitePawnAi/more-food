@@ -1,4 +1,5 @@
 import {useId,useRef,useState} from 'react'
+import {addDays,isLocalDate} from '../../domain/forecast'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {planning} from '../../infrastructure/planning/repository'
 import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planning/types'
@@ -8,7 +9,7 @@ import {RequiredText} from '../../ui/RequiredText'
 import {Button,Chip} from '../../ui/components'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {useNotify} from '../../ui/notify'
-import {displayDate,fmt,useAction} from '../planning/common'
+import {displayDate,fmt,useAction,useCurrentLocalDate} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 import {PlannedCookingDialog} from './PlannedCookingDialog'
 import {DirectEatingForm} from './DirectEatingForm'
@@ -24,8 +25,11 @@ const names={eatDate:'дату употребления',eatCount:'число п
 export function PlannedEatingDialog({initialDate,source,onSource,returnFocusRef,onCancel,onSaved}:{
  initialDate:string;source:EatingSource;onSource:(source:EatingSource)=>void;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(day:string)=>void
 }){
- const a=useAction(),notify=useNotify(),meals=useLiveQuery(()=>planning.meals(),[],[]),batches=useLiveQuery(()=>planning.batches(),[],[])
+ const a=useAction(),notify=useNotify(),today=useCurrentLocalDate(),batches=useLiveQuery(()=>planning.batches(),[],[])
  const [date,setDate]=useState(initialDate),[batchId,setBatchId]=useState(''),[count,setCount]=useState('1'),[creating,setCreating]=useState(false)
+ const rangeEnd=isLocalDate(date)?date:initialDate
+ const rangeStart=rangeEnd<today?rangeEnd:today>addDays(rangeEnd,-61)?today:addDays(rangeEnd,-61)
+ const meals=useLiveQuery(()=>planning.calendarMeals(rangeStart,rangeEnd),[rangeStart,rangeEnd,today],[])
  const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null),controlId=useId()
  const options=availableBatches(meals,batches,date),current=options.find(b=>b.value===batchId)
  function choose(id:string){const field=document.getElementById(controlId);if(field&&formRef.current)clearFieldError(formRef.current,field);setBatchId(id)}
