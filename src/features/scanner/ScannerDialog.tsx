@@ -1,5 +1,5 @@
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useEffectEvent, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
@@ -89,6 +89,7 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
 
 export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart }: ScannerDialogProps) {
   const notify = useNotify()
+  const errorId=useId()
   const shown=useRef(true)
   function notifyVisible(message:string,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(message,tone)}
   const dialog = useRef<HTMLDialogElement>(null)
@@ -116,6 +117,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
   const [zoom, setZoom] = useState<{min:number;max:number;step:number;value:number}>()
+  const [manualInvalid,setManualInvalid]=useState(false)
   const [entryFormat, setEntryFormat] = useState<'gtin' | 'upce'>('gtin')
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
@@ -213,6 +215,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function begin(): number {
     cancelOperation()
     setError('')
+    setManualInvalid(false)
     setCandidate(null)
     setReceipt(undefined)
     setResults([])
@@ -283,7 +286,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function submitManual(value: string) {
     let gtin: string
     try { gtin=manualGTIN(value,entryFormat) }
-    catch(e) { setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
+    catch(e) { setManualInvalid(true);setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
     void accept(gtin,begin())
   }
 
@@ -551,7 +554,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required inputMode="numeric" aria-describedby={error?"scanner-manual-error":undefined} /></label>
+          <label className={styles.file}>Штрихкод<input type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{if(manualInvalid){setManualInvalid(false);setError('')}}} /></label>
           <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>setEntryFormat(event.currentTarget.checked?'upce':'gtin')} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
@@ -560,7 +563,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
-    {error && <p id="scanner-manual-error" className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
+    {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : 'Товар не найден в каталоге'}</h3>
       {candidate.gtin&&<Badge tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>}

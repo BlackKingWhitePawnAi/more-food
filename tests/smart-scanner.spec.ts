@@ -45,6 +45,12 @@ test('header scans product from video, buying affects stock and eating affects o
   await scanner.getByRole('button',{name:'Купил',exact:true}).click()
   const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
   await expect(purchase.getByRole('textbox',{name:/Количество/})).toHaveValue('500')
+  await purchase.getByRole('radio',{name:'Упаковки по 500 мл'}).check()
+  await purchase.getByRole('textbox',{name:'Количество упаковок'}).fill('1.5')
+  await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await expect(purchase.getByRole('textbox',{name:'Количество упаковок'})).toHaveAttribute('aria-invalid','true')
+  expect(await counts(page)).toEqual(before)
+  await purchase.getByRole('textbox',{name:'Количество упаковок'}).fill('2')
   await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(scanner.getByRole('button',{name:'Съесть сейчас'})).toBeVisible()
   const purchased={...before,stockLots:before.stockLots!+1,stockOperations:before.stockOperations!+1}
@@ -58,6 +64,8 @@ test('header scans product from video, buying affects stock and eating affects o
   expect(await counts(page)).toEqual({...purchased,mealPlans:before.mealPlans!+1})
   const saved=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('mealPlans'),all=tx.objectStore('mealPlans').getAll();tx.oncomplete=()=>{db.close();resolve(all.result[0].snapshot.items[0].normalizedQty)}}}))
   expect(saved).toBe(125000)
+  const stock=await page.evaluate(()=>new Promise<number>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,tx=db.transaction('stockLots'),all=tx.objectStore('stockLots').getAll();tx.oncomplete=()=>{db.close();resolve(all.result[0].remainingQty)}}}))
+  expect(stock).toBe(1000000)
 })
 
 test('fiscal QR decodes offline and one selected receipt line can only be imported once',async({page,context})=>{

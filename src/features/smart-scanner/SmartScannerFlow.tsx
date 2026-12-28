@@ -57,7 +57,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
     }} />
 
   if (stage.kind === 'receipt') return <ReceiptImportDialog fiscal={stage.fiscal} onClose={() => setStage({kind:'scan',fiscal:stage.fiscal,autoStart:false})} />
-  if (stage.kind === 'buy') return <StockReceiptDialog fixedProduct initialProductId={stage.product.id}
+  if (stage.kind === 'buy') return <StockReceiptDialog fixedProduct allowPackageAmount initialProductId={stage.product.id}
     onCancel={() => recognizeAgain(stage.product)} onSaved={() => recognizeAgain(stage.product)} />
 
   const ingredient = ingredients.find(item => item.id === stage.product.ingredientId)
