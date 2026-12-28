@@ -47,6 +47,7 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
 /** Conservative, clock-independent reversal eligibility. Never infer ordering from equal or changed timestamps. */
 export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {
   if(operation.kind==='consume')return isDirectStockConsumption(operation)?'Фактическое употребление нельзя отменить через журнал.':'Фактическое приготовление нельзя отменить через журнал: сырьё могло быть приготовлено или употреблено.'
+  if(operation.kind==='share_in'||operation.kind==='share_out')return 'Передача через QR не отменяется через журнал. Изменение не отзовёт код у получателя.'
   if(operation.kind==='reversal')return 'Нельзя отменить отмену. Внесите новую корректировку.'
   if(operations.some(o=>o.kind==='reversal'&&o.referenceId===operation.id))return 'Операция уже отменена.'
   const line=operation.lines[0]

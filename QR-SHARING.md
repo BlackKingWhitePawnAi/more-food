@@ -68,3 +68,32 @@ publishing verify writer API/assets, actual camera integration, two isolated
 browser contexts and physical Android/iOS. No claim of globally one-time,
 authenticated, delivered or revoked QR: independent clients have separate
 local state, QR is plaintext and transfer is trust-based.
+
+## Transaction core checkpoint
+
+The isolated story branch now implements the reserved additive v6 table
+`shareTransfers`, explicit preparation/commit and transactional incoming
+import. Preparation persists the exact local selection and immutable wire
+snapshot; repeated committed IDs return the same result, prepared IDs block
+self-import. Incoming registry stores the original snapshot, recipient
+mapping and result IDs, never the sender's DB IDs.
+
+Product transfers use explicit `share_in` / `share_out` stock journal rows
+(not purchase or eating). Their legacy amount-difference field is a movement
+amount, not actual food consumption. Ready lots use the transfer registry as
+their journal; a received cooked batch has `sharedFrom` and local snapshot
+identity, no `mealPlanId`, no fake recipe or cook event. The normal existing
+eating path consumes that batch later. Committed outgoing portions reduce
+remaining portions without altering the original amount or frozen nutrition.
+Existing planned reservations are not deleted; actual deficits must remain
+visible. A transfer is deliberately not reversible through stock history.
+
+The v6 codec validates links, stock journal continuity, receipt snapshots,
+shared batch provenance and portion balance including outgoing transfers.
+Old v1–3 backups acquire an empty registry. This branch is based on the v3
+main; integration with receipts v4, venues v5 and their legacy codecs must
+happen before publication, with an exact migration/round-trip audit.
+Conflicting existing GTIN/card attributes fail closed without writes; a
+reviewer can select a compatible existing match. Full UX for unresolved
+incompatible-card choices, writer/reader integration and physical device
+testing remain outstanding.

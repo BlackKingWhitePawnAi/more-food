@@ -86,6 +86,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           { label: 'Партии продуктов', count: data.stockLots.length },
           { label: 'Записи журнала', count: data.stockOperations.length },
           { label: 'Настройки закупок', count: data.settings.length },
+          { label: 'Передачи QR', count: data.shareTransfers.length },
         ],
       })
     } catch (cause) {
