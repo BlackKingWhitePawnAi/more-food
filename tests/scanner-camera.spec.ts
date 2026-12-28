@@ -235,3 +235,27 @@ for(const width of [320,393]){
     await expect(choices).not.toBeVisible()
   })
 }
+
+test('camera view keeps controls and actionable status without persistent long descriptions in either scanner',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await mockCameras(page,true)
+  const product=await openScanner(page)
+  if(isMobile)await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+  await product.getByRole('button',{name:'Включить камеру'}).click()
+  async function check(scanner:Locator,status:string){
+    await expect(scanner.getByRole('group',{name:'Камера / объектив'}).getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
+    await expect(scanner.getByRole('status').filter({hasText:status})).toBeVisible()
+    await expect(scanner.getByText(/Выберите заднюю камеру|По номеру камеры нельзя|Поместите код в рамку|При бликах измените угол/)).toHaveCount(0)
+    await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+    expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  }
+  await check(product,'Наведите камеру на один товарный код.')
+  await product.getByRole('button',{name:'Закрыть сканер'}).click()
+  await expect(product).toHaveCount(0)
+  await page.getByRole('button',{name:'Открыть сканер'}).click()
+  const header=page.getByRole('dialog',{name:'Сканер',exact:true})
+  await check(header,'Наведите камеру на штрихкод или QR чека.')
+  await header.getByRole('button',{name:'Закрыть сканер'}).click()
+  await expect(header).toHaveCount(0)
+  expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+})
