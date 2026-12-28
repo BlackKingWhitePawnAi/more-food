@@ -25,3 +25,14 @@ it('snackbar standard icon state layers keep icon contrast in inverse and error 
     for(const alpha of [0,.12,.18])expect(contrast(blend(bg,fg,alpha),fg)).toBeGreaterThanOrEqual(7)
   }
 })
+
+it('dark theme semantic text pairs and control outlines meet contrast thresholds',()=>{
+ const dark=css.split(':root[data-theme="dark"]')[1]!
+ function darkRgb(role:string):Rgb{
+  const match=new RegExp('--'+role+':\\s*#([0-9a-f]{6})\\b','i').exec(dark)?.[1]
+  if(!match)throw Error('Missing dark role '+role)
+  return [0,2,4].map(i=>Number.parseInt(match.slice(i,i+2),16)) as Rgb
+ }
+ for(const [bg,fg] of [['primary','on-primary'],['primary-container','on-primary-container'],['secondary','on-secondary'],['secondary-container','on-secondary-container'],['surface','on-surface'],['surface-container','on-surface-variant'],['surface-container-low','on-surface-variant'],['error','on-error'],['error-container','on-error-container'],['inverse-surface','inverse-on-surface'],['inverse-surface','inverse-primary']] as const)expect(contrast(darkRgb(bg),darkRgb(fg)),bg+'/'+fg).toBeGreaterThanOrEqual(4.5)
+ for(const role of ['outline','primary','error'])expect(contrast(darkRgb(role),darkRgb('surface')),role).toBeGreaterThanOrEqual(3)
+})

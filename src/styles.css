@@ -28,6 +28,7 @@
   --inverse-surface: #253629;
   --inverse-on-surface: #fffdf5;
   --inverse-primary: #d8f5c2;
+  --camera-reticle: #fffdf5;
   --focus: var(--primary);
   --scrim: rgb(24 43 27 / 52%);
   --space-1: 4px;
@@ -195,3 +196,33 @@ dialog:modal { overscroll-behavior:contain; }
 :root [data-mf-floating] > select:has(option:checked[value=""]):not(:focus) { color:transparent; }
 :root [data-mf-floating] > select option { color:var(--on-surface); }
 :root [data-mf-floating]:has(> select,> input[role=combobox]) > [data-mf-floating-caption] { max-inline-size:calc(100% - 40px); }
+
+/* Dark Material 3 semantic roles. Keep More Food green and yellow; never invert media. */
+:root[data-theme="dark"] {
+  color-scheme:dark;
+  --primary:#a1d9a4;
+  --on-primary:#12391d;
+  --primary-container:#284d2d;
+  --on-primary-container:#d8f5c2;
+  --secondary:#ffd747;
+  --on-secondary:#302600;
+  --secondary-container:#594600;
+  --on-secondary-container:#fff0a3;
+  --surface:#162019;
+  --on-surface:#e7f0e2;
+  --surface-container:#222e25;
+  --surface-container-low:#1a261e;
+  --on-surface-variant:#c0cebc;
+  --outline:#94a38e;
+  --outline-variant:#465448;
+  --error:#ffb4ab;
+  --on-error:#580008;
+  --error-container:#5c1719;
+  --on-error-container:#ffdad6;
+  --inverse-surface:#e7f0e2;
+  --inverse-on-surface:#1a261e;
+  --inverse-primary:#285d35;
+  --scrim:rgb(0 0 0 / 62%);
+  --shadow-1:0 1px 3px rgb(0 0 0 / 25%),0 3px 10px rgb(0 0 0 / 20%);
+  --shadow-2:0 3px 10px rgb(0 0 0 / 32%),0 12px 28px rgb(0 0 0 / 34%);
+}

@@ -1,0 +1,4 @@
+.card{display:grid;gap:var(--space-3);min-inline-size:0}
+.heading{display:flex;gap:var(--space-2);align-items:center;justify-content:space-between;flex-wrap:wrap}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:var(--space-2)}
+.times>*{min-width:0}

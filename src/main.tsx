@@ -2,11 +2,14 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './app/App'
 import './styles.css'
+import {applyTheme,readTheme,resolveTheme} from './features/settings/theme'
+import {ThemeProvider} from './features/settings/ThemeProvider'
+applyTheme(resolveTheme(readTheme(),new Date()))
 
 const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ThemeProvider><App /></ThemeProvider>
   </StrictMode>,
 )

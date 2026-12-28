@@ -11,6 +11,7 @@ import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
 import { Analytics } from '../features/analytics/Analytics'
 import { ShareApp } from '../features/settings/ShareApp'
+import {ThemeSettings} from '../features/settings/ThemeSettings'
 import { BackupSettings } from '../features/settings/BackupSettings'
 import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
@@ -349,6 +350,7 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><ExpansionItem heading={<>Что работает без сети</>}><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></ExpansionItem>
         </Card>
+        <ThemeSettings/>
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
