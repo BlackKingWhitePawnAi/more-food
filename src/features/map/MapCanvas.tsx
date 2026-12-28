@@ -12,7 +12,15 @@ import styles from './Map.module.css'
 export interface MarkerCount{match:number;unknown:number;all:number}
 export interface MapMarker extends GeoPoint{id:string;name:string;kind:VenueKind;hasMenu:boolean;selected:boolean;count?:MarkerCount}
 export interface MapPosition{point:GeoPoint;zoom:number}
-interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:()=>void}
+interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:(view:MapPosition,bounds?:GeoBounds)=>void}
+function measure(instance:Map){
+ const olView=instance.getView(),center=olView.getCenter(),zoom=olView.getZoom(),size=instance.getSize()
+ if(!center||zoom===undefined)return
+ const [lng,lat]=toLonLat(center),view={point:{lat:lat!,lng:lng!},zoom}
+ if(!size||!size[0]||!size[1])return {view}
+ const [west,south,east,north]=transformExtent(olView.calculateExtent(size),'EPSG:3857','EPSG:4326')
+ return {view,bounds:{west:west!,south:south!,east:east!,north:north!}}
+}
 const glyph={grocery:'🛒',cafe:'☕',restaurant:'🍴',fastFood:'🍔',other:'🍽'}
 export default function MapCanvas(props:Props){
  const host=useRef<HTMLDivElement>(null),map=useRef<Map|null>(null),overlays=useRef(new globalThis.Map<string,Overlay>()),latest=useRef(props),initial=useRef(props.initial)
@@ -22,9 +30,7 @@ export default function MapCanvas(props:Props){
   const start=initial.current,markers=overlays.current
   const instance=new Map({target:host.current,layers:[],view:new View({center:fromLonLat([start.point.lng,start.point.lat]),zoom:start.zoom,minZoom:2,maxZoom:19,constrainRotation:true,multiWorld:false})})
   map.current=instance
-  const update=()=>{const view=instance.getView(),center=view.getCenter(),zoom=view.getZoom(),size=instance.getSize();if(!center||zoom===undefined||!size)return
-   const [lng,lat]=toLonLat(center),[west,south,east,north]=transformExtent(view.calculateExtent(size),'EPSG:3857','EPSG:4326')
-   latest.current.onView({point:{lat:lat!,lng:lng!},zoom}, {west:west!,south:south!,east:east!,north:north!})}
+  const update=()=>{const measured=measure(instance);if(measured?.bounds)latest.current.onView(measured.view,measured.bounds)}
   instance.on('moveend',update)
   instance.on('singleclick',event=>{const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
   const observer=new ResizeObserver(()=>{instance.updateSize();update()});observer.observe(host.current);update()
@@ -59,6 +65,8 @@ export default function MapCanvas(props:Props){
    overlay.setPosition(fromLonLat([m.lng,m.lat]))
   }
  },[props.markers])
- useEffect(()=>{if(!props.request||!map.current)return;const view=map.current.getView(),p=props.request;view.setCenter(fromLonLat([p.point.lng,p.point.lat]));view.setZoom(p.zoom);latest.current.onRequestApplied()},[props.request])
+ // Publish the applied viewport and bounds before clearing the request;
+ // moveend can arrive later (or be absent for an unchanged programmatic view).
+ useEffect(()=>{const instance=map.current,p=props.request;if(!p||!instance)return;const view=instance.getView();view.setCenter(fromLonLat([p.point.lng,p.point.lat]));view.setZoom(p.zoom);const measured=measure(instance);latest.current.onRequestApplied(measured?.view??p,measured?.bounds)},[props.request])
  return <div ref={host} className={styles.canvas} tabIndex={0} aria-label="Интерактивная карта" role="region" data-no-swipe/>
 }

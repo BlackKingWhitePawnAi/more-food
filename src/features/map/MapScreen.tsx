@@ -48,7 +48,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
  const ask=useQuestion()
- const [searching,setSearching]=useState(false),[searched,setSearched]=useState(false),[results,setResults]=useState<VenueCandidate[]>([]),[error,setError]=useState(''),[form,setForm]=useState<{draft:FormDraft;editing:boolean}>()
+ const [searching,setSearching]=useState(false),[searched,setSearched]=useState(false),[results,setResults]=useState<VenueCandidate[]>([]),[resultsCenter,setResultsCenter]=useState<GeoPoint>(),[error,setError]=useState(''),[form,setForm]=useState<{draft:FormDraft;editing:boolean}>()
  const controller=useRef<AbortController|null>(null),requestCenter=useRef<GeoPoint|undefined>(undefined),generation=useRef(0),visible=useRef(active)
  const [eat,setEat]=useState<{recipe:StoredRestaurantRecipe;actual:boolean}>()
  const [menuEditor,setMenuEditor]=useState<{venue:VenueRecord;mode:'import'|'dish';dish?:StoredRestaurantRecipe}>()
@@ -59,7 +59,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  useEffect(()=>{
   if(!active||!cityActive||cities.length)return
   const c=new AbortController()
-  void loadMapCities(c.signal).then(rows=>{if(!c.signal.aborted)setCities(rows)}).catch(e=>{if(!c.signal.aborted)setCityError(e instanceof Error?e.message:'Не удалось загрузить список городов.')})
+  void loadMapCities(c.signal).then(rows=>{if(!c.signal.aborted){setCities(rows);setCityError('')}}).catch(e=>{if(!c.signal.aborted)setCityError(e instanceof Error?e.message:'Не удалось загрузить список городов.')})
   return ()=>c.abort()
  },[active,cityActive,cities.length,cityRetry])
  const cityMatches=useMemo(()=>searchCities(cities,cityQuery),[cities,cityQuery])
@@ -76,23 +76,35 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const markerCount=(id?:string)=>thresholdActive&&validThresholds?counts(id??''):undefined
  const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...candidates.map(v=>({id:'osm:'+v.sourceId,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='osm:'+v.sourceId,hasMenu:false,count:markerCount()}))]
  const place=visibleSaved.find(v=>'saved:'+v.id===selected),candidate=candidates.find(v=>'osm:'+v.sourceId===selected)
- function choose(id:string,move=false){setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}}
+ function clearResults(){setResults([]);setResultsCenter(undefined);setSearched(false);setSelected(id=>id.startsWith('osm:')?'':id)}
+ function choose(id:string,move=false){
+  // A subsequent explicit selection wins over an old geolocation callback.
+  if(locating)cancel()
+  setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}
+ }
  function setArea(p:GeoPoint){if(validPoint(p)){setPoint(p);setLat(p.lat.toFixed(6));setLng(p.lng.toFixed(6))}}
+ function selectArea(p:GeoPoint,zoom:number){
+  cancel();clearResults();setArea(p);setRequest({point:p,zoom});setTileError(false);setError('')
+ }
  function locate(){
   if(!navigator.geolocation){setError('Геолокация недоступна.');return}
-  const id=++generation.current,previousTiles=tiles;setLocating(true);setTiles(false);setError('');controller.current?.abort()
-  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p)){setArea(p);setTiles(true);setTileError(false);setRequest({point:p,zoom:16})}else setTiles(previousTiles)},()=>{if(id===generation.current&&visible.current){setLocating(false);setTiles(previousTiles);setError('Местоположение недоступно или разрешение отклонено. Выберите точку вручную.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
+  const id=++generation.current;setLocating(true);setError('');controller.current?.abort()
+  // Pause the raster layer while permission is pending without overwriting
+  // its user-controlled state; backing out or declining restores it.
+  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p))selectArea(p,16);else setError('Местоположение недоступно. Выберите точку вручную.')},()=>{if(id===generation.current&&visible.current){setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите точку вручную.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
  }
  async function search(){
-  if(searching||locating)return
-  if(view.zoom<10&&!point){setError('Выберите город или приблизьте карту к нужному району.');return}
-  const center=request?.point??(view.zoom<10&&point?point:view.point)
-  const area=request||view.zoom<10?localBounds(center):bounds&&canSearch(bounds)?bounds:localBounds(center)
+  if(searching||locating||request)return
+  // A previous reference point is used for distances, never as a substitute
+  // for the current visible viewport after panning or zooming out.
+  if(view.zoom<10){setError('Выберите город или приблизьте карту к нужному району.');return}
+  const center=view.point
+  const area=bounds&&canSearch(bounds)?bounds:localBounds(center)
   if(!canSearch(area)){setError('Выберите небольшой район.');return}
-  const c=new AbortController();controller.current?.abort();controller.current=c;requestCenter.current=center;setSearching(true);setError('');setSearched(false)
-  try{const rows=await venueProvider.search(area,c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearched(true)}}catch(e){if(!c.signal.aborted&&visible.current)setError(e instanceof Error?e.message:'Поиск недоступен.')}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
- 
+  const c=new AbortController();controller.current?.abort();controller.current=c;requestCenter.current=center;setSearching(true);setError('');clearResults()
+  try{const rows=await venueProvider.search(area,c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setResultsCenter(center);setSearched(true)}}catch(e){if(!c.signal.aborted&&visible.current)setError(e instanceof Error?e.message:'Поиск недоступен.')}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
  }
+ const previousArea=resultsCenter&&distanceKm(resultsCenter,view.point)>.75
  function openForm(draft:FormDraft,editing=false){if(form){notify('Продолжите открытый черновик через незавершённые операции.','info');return}setForm({draft,editing})}
  function addCandidate(v:VenueCandidate){const {approximate,...d}=v;void approximate;openForm({...d,id:crypto.randomUUID(),favorite:false})}
  const menu=place?menuByVenue.get(place.id)??[]:[],presentation=menu.map(d=>({dish:d,n:calculateRestaurantNutrition(d)})).sort((a,b)=>{if(menuSort==='default')return 0;const key=menuSort==='kcal'?'kcal':'proteinG',x=a.n.perServing[key],y=b.n.perServing[key];if(x.status!=='complete')return y.status==='complete'?1:0;if(y.status!=='complete')return -1;return menuSort==='kcal'?x.known-y.known:y.known-x.known}),complete=presentation.filter(({n})=>NUTRIENT_KEYS.every(k=>n.perServing[k].status==='complete')).length
@@ -106,16 +118,16 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    <label>Найти город<input type="search" placeholder="Например, Екатеринбург" value={cityQuery} onFocus={()=>setCityActive(true)} onChange={e=>{setCityQuery(e.target.value);setCityActive(true)}}/></label>
    {cityActive&&!cities.length&&!cityError&&<small role="status">Загрузка списка городов…</small>}
    {cityError&&<div className={styles.actions}><small>{cityError}</small><Button variant="text" onClick={()=>{setCityError('');setCityRetry(n=>n+1)}}>Повторить загрузку городов</Button></div>}
-   {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" key={city.id} onClick={()=>{controller.current?.abort();setArea(city);setRequest({point:city,zoom:15});setCityQuery('');setError('');setTiles(true)}}>{city.name} · {city.country}</Button>)}</div>}
+   {cityMatches.length>0&&<div role="group" aria-label="Города">{cityMatches.map(city=><Button variant="text" key={city.id} onClick={()=>{selectArea(city,15);setCityQuery('')}}>{city.name} · {city.country}</Button>)}</div>}
    {cityQuery.trim().length>=2&&cities.length>0&&!cityMatches.length&&<small>Город не найден. Можно указать координаты вручную.</small>}
    {cityActive&&<small><a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames · CC BY 4.0</a></small>}
-   <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles} tileAttempt={tileAttempt} markers={markers} onPoint={setArea} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={()=>setRequest(undefined)} onView={(v,b)=>{setView(v);setBounds(b);if(controller.current&&requestCenter.current&&distanceKm(requestCenter.current,v.point)>.75)controller.current.abort()}}/>}</Suspense>
+   <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} onPoint={p=>{if(locating)cancel();setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{setView(v);setBounds(b);if(controller.current&&requestCenter.current&&distanceKm(requestCenter.current,v.point)>.75)controller.current.abort()}}/>}</Suspense>
    {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
    <small className={styles.muted}>🛒 Магазин · ☕ Кафе · 🍴 Ресторан · {thresholdActive&&validThresholds?'Число — подходящие блюда; ? — неизвестно':'● С меню'}</small>
    {tileError&&<div className={styles.actions}><small role="status">Часть подложки недоступна.</small><Button variant="text" icon="repeat" onClick={()=>{setTileError(false);setTileAttempt(n=>n+1)}}>Повторить подложку</Button></div>}
-   <div className={styles.actions}><Button icon="search" disabled={searching||locating} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div>
-   {searched&&!results.length&&!error&&<p role="status">В этом районе ничего не найдено.</p>}
-   <details><summary>Выбрать область вручную</summary><form className={styles.form} onSubmit={e=>{e.preventDefault();const p={lat:coordinate(lat),lng:coordinate(lng)};if(!validPoint(p)){setError('Проверьте координаты.');return}setArea(p);setRequest({point:p,zoom:16});setTiles(true);setError('')}}><div className={styles.coords}><label>Широта области<input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></label><label>Долгота области<input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></label></div><Button type="submit" variant="tonal">Показать область</Button></form></details>
+   <div className={styles.actions}><Button icon="search" disabled={searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div>
+   {searched&&!results.length&&!error&&<p role="status">{previousArea?'В предыдущем районе ничего не найдено.':'В этом районе ничего не найдено.'}</p>}
+   <details><summary>Выбрать область вручную</summary><form className={styles.form} onSubmit={e=>{e.preventDefault();const p={lat:coordinate(lat),lng:coordinate(lng)};if(!validPoint(p)){setError('Проверьте координаты.');return}selectArea(p,16)}}><div className={styles.coords}><label>Широта области<input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></label><label>Долгота области<input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></label></div><Button type="submit" variant="tonal">Показать область</Button></form></details>
    {error&&<p role="alert" className={styles.error}>{error}</p>}
   </Card><div className={styles.side}>
    {(place||candidate)&&<Card className={styles.card} aria-label="Карточка заведения"><h2>{(place??candidate)!.name}</h2><Badge>{kinds[(place??candidate)!.kind]}</Badge>{(place??candidate)!.address&&<p>{(place??candidate)!.address}</p>}{point&&<small>{fmt(distanceKm(point,(place??candidate)!))} км по прямой</small>}
@@ -127,7 +139,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
     {place?.kind==='grocery'?<><p className={styles.muted}>Наличие товаров здесь не проверяется.</p><Button onClick={onShopping}>Посмотреть закупки</Button></>:place&&<><h3>Меню</h3>{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню через незавершённые операции.','info');return}setMenuEditor({venue:place,mode:'import'})}}>Импортировать меню</Button><Button variant="tonal" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню через незавершённые операции.','info');return}setMenuEditor({venue:place,mode:'dish'})}}>Добавить блюдо вручную</Button></div>}<div className={styles.actions}><Badge>Блюд: {menu.length}</Badge><Badge>Полное КБЖУ: {complete}</Badge><Badge>Неполное: {menu.length-complete}</Badge>{thresholdActive&&validThresholds&&<><Badge tone="success">Подходит: {counts(place.id).match}</Badge><Badge>Неизвестно: {counts(place.id).unknown}</Badge></>}</div><label>Сортировка меню<select value={menuSort} onChange={e=>setMenuSort(e.target.value as typeof menuSort)}><option value="default">По меню</option><option value="kcal">По возрастанию ккал</option><option value="protein">По убыванию белка</option></select></label>{presentation.length?<ul className={styles.places}>{presentation.map(({dish,n})=><li key={dish.id}><strong>{dish.title}</strong>{thresholdActive&&validThresholds&&<Badge tone={matchMenuNutrition(n,thresholds)==='match'?'success':'neutral'}>{({match:'Подходит','no-match':'Не подходит',unknown:'Неизвестно'})[matchMenuNutrition(n,thresholds)]}</Badge>}{dish.menuCategory&&<small>{dish.menuCategory}</small>}{dish.portion&&<small>{quantityText(dish.portion.milli,dish.portion.unit)}</small>}{dish.menuPrice&&<small>{fmt(dish.menuPrice.amount)} {dish.menuPrice.currency??'валюта неизвестна'}</small>}<small>{NUTRIENT_KEYS.map((k,i)=>{const v=n.perServing[k];return ['ккал','Б','Ж','У'][i]+': '+(v.status==='unknown'?'—':(v.estimated?'≈ ':'')+fmt(v.known)+(v.status==='partial'?' + ?':''))}).join(' · ')}</small>{!place.archivedAt&&<Button variant="text" onClick={()=>{if(menuEditor){notify('Продолжите черновик меню.','info');return}setMenuEditor({venue:place,mode:'dish',dish})}}>Редактировать блюдо</Button>}{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(!eat)setEat({recipe:dish,actual:true})}}>Съесть</Button><Button variant="text" onClick={()=>{if(!eat)setEat({recipe:dish,actual:false})}}>Запланировать</Button></div>}</li>)}</ul>:<p>Меню пока не добавлено.</p>}</>}
    </Card>}
    <Card className={styles.card}><h2>{archived?'Архив мест':'Сохранённые места'}</h2>{visibleSaved.length?<ul className={styles.places}>{visibleSaved.map(v=><li key={v.id}><Button variant="text" onClick={()=>choose('saved:'+v.id,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.favorite?' · Избранное':''}{menuByVenue.get(v.id)?.length?' · С меню':''}</small>{thresholdActive&&validThresholds&&<small>{counts(v.id).all?'Подходит: '+counts(v.id).match+' · неизвестно: '+counts(v.id).unknown:'Нет данных меню'}</small>}</li>)}</ul>:<p>Нет подходящих сохранённых мест.</p>}</Card>
-   {results.length>0&&!archived&&<Card className={styles.card}><h2>Результаты поиска</h2><small>OpenStreetMap · ограниченная выборка, данные могут быть неполными.</small>{!candidates.length&&<p>Нет совпадений с выбранными фильтрами.</p>}<ul className={styles.places}>{candidates.map(v=><li key={v.sourceId}><Button variant="text" onClick={()=>choose('osm:'+v.sourceId,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.approximate?' · приблизительная точка':''}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>Сохранить место</Button></li>)}</ul></Card>}
+   {results.length>0&&!archived&&<Card className={styles.card}><h2>Результаты поиска</h2>{previousArea&&<p role="status">Результаты предыдущей области. Чтобы обновить их, нажмите «Искать здесь».</p>}<small>OpenStreetMap · ограниченная выборка, данные могут быть неполными.</small>{!candidates.length&&<p>Нет совпадений с выбранными фильтрами.</p>}<ul className={styles.places}>{candidates.map(v=><li key={v.sourceId}><Button variant="text" onClick={()=>choose('osm:'+v.sourceId,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.approximate?' · приблизительная точка':''}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>Сохранить место</Button></li>)}</ul></Card>}
   </div></div>
   {eat&&<RestaurantEatingDialog recipe={eat.recipe} actual={eat.actual} onCancel={()=>setEat(undefined)} onSaved={()=>setEat(undefined)}/>}
   {menuEditor&&(menuEditor.mode==='import'?<MenuImportDialog venue={menuEditor.venue} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>:<RestaurantRecipeDialog venue={menuEditor.venue} initial={menuEditor.dish} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>)}
