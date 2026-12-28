@@ -9,7 +9,7 @@ import {normalizeQuantity,type Quantity,type BaseUnit} from '../../domain/quanti
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
-import {Button,Card} from '../../ui/components'
+import {Button,Card, ExpansionItem } from '../../ui/components'
 import {IngredientFormDialog} from '../catalogue/CatalogueScreen'
 import {useNotify} from '../../ui/notify'
 import {useAction,fmt} from '../planning/common'
@@ -70,9 +70,9 @@ export function DishEditor({initial,onCancel,onApply,onSave,label='Сохран�
    </Card>)}
    <Button variant="tonal" icon="add" onClick={()=>setRows(old=>[...old,{id:crypto.randomUUID(),ingredientName:'',amount:null,ingredientSource:'manual',amountSource:'unknown'}])}>Добавить ингредиент</Button>
    <label><input type="checkbox" name="reviewed" defaultChecked={initial.compositionReviewed}/> Подтверждаю полноту состава</label>
-   <details><summary>КБЖУ из меню</summary><small>Только опубликованные значения с меню; оценки вводите в ручном уточнении или составе.</small><label>База<select name="basis" defaultValue={initial.menuNutrition?.basis??''}><option value="">Не указана</option><option value="perServing">На порцию</option><option value="per100g">На 100 г</option><option value="per100ml">На 100 мл</option></select></label>
-    {NUTRIENT_KEYS.map(k=><label key={k}>{labels[k]}<input name={'printed-'+k} inputMode="decimal" defaultValue={initial.menuNutrition?.[k]??''}/></label>)}</details>
-   <details><summary>Ручное уточнение КБЖУ на порцию</summary>{NUTRIENT_KEYS.map(k=><label key={k}>{labels[k]}<input name={'manual-'+k} inputMode="decimal" defaultValue={initial.nutritionOverrides?.[k]??''}/>{Object.hasOwn(initial.nutritionOverrides??{},k)&&<span><input type="checkbox" name={'reset-'+k}/> Сбросить уточнение</span>}</label>)}</details>
+   <ExpansionItem heading={<>КБЖУ из меню</>}><small>Только опубликованные значения с меню; оценки вводите в ручном уточнении или составе.</small><label>База<select name="basis" defaultValue={initial.menuNutrition?.basis??''}><option value="">Не указана</option><option value="perServing">На порцию</option><option value="per100g">На 100 г</option><option value="per100ml">На 100 мл</option></select></label>
+    {NUTRIENT_KEYS.map(k=><label key={k}>{labels[k]}<input name={'printed-'+k} inputMode="decimal" defaultValue={initial.menuNutrition?.[k]??''}/></label>)}</ExpansionItem>
+   <ExpansionItem heading={<>Ручное уточнение КБЖУ на порцию</>}>{NUTRIENT_KEYS.map(k=><label key={k}>{labels[k]}<input name={'manual-'+k} inputMode="decimal" defaultValue={initial.nutritionOverrides?.[k]??''}/>{Object.hasOwn(initial.nutritionOverrides??{},k)&&<span><input type="checkbox" name={'reset-'+k}/> Сбросить уточнение</span>}</label>)}</ExpansionItem>
    <Button variant="tonal" onClick={()=>{try{if(formRef.current)check(formRef.current)}catch(e){a.fail(e instanceof Error?e.message:'Проверьте состав.');setPreview('')}}}>Проверить КБЖУ</Button>{preview&&<p role="status">{preview}</p>}
    <div className={styles.actions}><Button type="submit" disabled={a.busy}>{label}</Button><Button variant="text" onClick={close}>Отмена</Button></div>
   </form>{createFor&&<IngredientFormDialog returnFocusRef={plus} cancel={()=>setCreateFor(undefined)} onSaved={ingredient=>{setRows(old=>old.map(x=>x.id===createFor?{...x,ingredientId:ingredient.id}:x));setCreateFor(undefined)}}/>}</>}</EntityDialogShell>
@@ -113,7 +113,7 @@ export function MenuImportDialog({venue,onCancel,onSaved}:{venue:VenueRecord;onC
     {row.existing&&<label>Совпадение<select value={row.action} onChange={e=>{const action=e.target.value as ReviewRow['action'];setRows(old=>old.map((r,i)=>i===index?{...r,action,draft:action==='create'?{...r.draft,id:crypto.randomUUID(),variant:'Новый вариант'}:{...r.draft,id:r.existing!.id}}:r))}}><option value="keep">Оставить</option><option value="update">Обновить</option><option value="create">Создать вариант</option></select></label>}
     <small>{(()=>{try{const d=row.action==='keep'&&row.existing?editableDish(row.existing):row.draft;return summary(calculateRestaurantNutrition({...d,items:d.items.map(i=>resolveRestaurantItem(i,ingredients.find(x=>x.id===i.ingredientId)))}))}catch{return 'Проверьте состав'}})()}</small><Button variant="tonal" icon="edit" disabled={row.action==='keep'} onClick={()=>setEditing(index)}>Редактировать черновик</Button>{row.action==='keep'&&<small>Для правки явно выберите «Обновить» или «Создать вариант».</small>}{row.warnings.map((w,i)=><small key={i}>{w}</small>)}{row.raw&&<small>{row.raw}</small>}
    </Card>)}<label><input type="checkbox" checked={retainRaw} onChange={e=>setRetainRaw(e.target.checked)}/> Сохранить исходный текст меню вместе с импортом</label><Button variant="tonal" onClick={()=>setRows(old=>[...old,{draft:empty(venue.id),action:'create',included:true,warnings:['Добавлено вручную']}])}>Добавить пропущенное блюдо</Button><Button icon="check" disabled={a.busy} onClick={commit}>Подтвердить выбранные блюда</Button></>}
-  {unparsed.length>0&&<details><summary>Неразобранные строки: {unparsed.length}</summary><ul>{unparsed.map((line,i)=><li key={i}>{line}</li>)}</ul></details>}
+  {unparsed.length>0&&<ExpansionItem heading={<>Неразобранные строки: {unparsed.length}</>}><ul>{unparsed.map((line,i)=><li key={i}>{line}</li>)}</ul></ExpansionItem>}
   <Button variant="text" onClick={close}>Отмена</Button>
   {editing!==undefined&&rows[editing]&&<DishEditor initial={rows[editing]!.draft} label="Применить к черновику" onCancel={()=>setEditing(undefined)} onApply={draft=>{setRows(old=>old.map((r,i)=>i===editing?{...r,draft}:r));setEditing(undefined)}}/>}
  </section>}</EntityDialogShell>

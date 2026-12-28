@@ -1,3 +1,4 @@
+import { ExpansionItem } from './ExpansionItem'
 import {useState} from 'react'
 import {LocalChart} from './LocalChart'
 import {formatChartNumber} from './chartNumber'
@@ -26,7 +27,7 @@ const maxOf=(values:(number|null)[])=>Math.max(1,...values.filter(valid))
 const tone=(index:number)=>['var(--primary)','var(--on-secondary-container)','var(--outline)','var(--on-surface)','var(--secondary)'][index%5]
 
 function Table({title,headers,rows}:{title:string;headers:string[];rows:string[][]}){
-  return <details className={styles.tableDetails}><summary>Данные: {title}</summary><div className={styles.tableScroll}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></details>
+  return <ExpansionItem className={styles.tableDetails} heading={<>Данные: {title}</>}><div className={styles.tableScroll}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></ExpansionItem>
 }
 function PartialNote({partial}:{partial:boolean}){return partial?<small>Часть — известный итог: некоторые данные отсутствуют. Неизвестно или нет записей — не ноль.</small>:null}
 

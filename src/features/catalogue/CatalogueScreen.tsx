@@ -17,7 +17,7 @@ import {ProductHistoryCorrectionDialog} from '../planning/ProductHistoryCorrecti
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
-import { Badge, Button, IconButton, Field, Chip } from '../../ui/components'
+import { Badge, Button, IconButton, Field, Chip, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
@@ -402,7 +402,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       {provenance.source==='label'&&<p className={styles.note}>Источник карточки: этикетка товара.</p>}
       <Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
       <small>Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</small>
-      {lastLabel&&<details><summary>Распознанный текст (для проверки, не сохраняется)</summary><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></details>}
+      {lastLabel&&<ExpansionItem heading={<>Распознанный текст (для проверки, не сохраняется)</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
       {(['label','off'] as const).map(source=>{
         const options=conflicts.filter(item=>(item.source??'label')===source)
         if(!options.length)return null
@@ -562,13 +562,13 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
 function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product,inherited=[],alternate}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition}) {
   const fields=(n:Nutrition,estimated:readonly NutrientKey[])=> <><p>На {n.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
     {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{n[key]===null?'Неизвестно':<>{estimated.includes(key)?'≈ ':''}{n[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{estimated.includes(key)&&<small className={styles.fieldSource}>По ингредиенту</small>}</>}</dd></div>)}</dl></>
-  return <details className={styles.detail}><summary>КБЖУ и источники</summary>
+  return <ExpansionItem className={styles.detail} heading={<>КБЖУ и источники</>}>
     {nutrition?fields(nutrition,inherited):<p>КБЖУ неизвестны.</p>}
     {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p>{fields(alternate,nutrientKeys.filter(key=>alternate[key]!==null))}</>}
     {sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({sourceId})</a></p>}
     {product&&<ProductOrigins product={product}/>}
     {aliases&&aliases.length>0&&<p>Синонимы: {aliases.join(', ')}</p>}
-  </details>
+  </ExpansionItem>
 }
 function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0

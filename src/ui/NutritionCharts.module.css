@@ -23,7 +23,6 @@
 .readout dt{font-size:.875rem;color:var(--on-surface-variant)}
 .readout dd{margin:4px 0 0;font-weight:700}
 .chart small{color:var(--on-surface-variant);line-height:1.4}
-.tableDetails summary{min-height:48px;display:list-item;align-content:center;cursor:pointer;color:var(--primary);font-weight:600}
 .tableScroll{max-inline-size:100%;overflow:auto}
 .tableScroll table{width:100%;border-collapse:collapse;font-size:.875rem;text-align:start;overflow-wrap:anywhere}
 .tableScroll th,.tableScroll td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--outline-variant)}

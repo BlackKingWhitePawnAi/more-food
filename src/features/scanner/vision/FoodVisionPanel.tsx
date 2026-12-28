@@ -5,7 +5,7 @@ import {planning} from '../../../infrastructure/planning/repository'
 import type {Product} from '../../../domain/catalogue/types'
 import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
-import {Badge,Button,Card} from '../../../ui/components'
+import {Badge,Button,Card,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
 import type {FoodVisionController} from './useFoodVision'
 
@@ -102,6 +102,6 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct}:{id:string;vision:Foo
    {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>Продолжить с выбранным товаром</Button>:<p className={styles.hint}>Для блюда или ингредиента используйте обычный раздел питания. Эта оценка не создаёт запись.</p>}
   </div>}
   {error&&<p role="alert" className={styles.error}>{error}</p>}
-  <details><summary>Модели и лицензии</summary><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">Детектор продуктов</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">Модель блюд</a></p></details>
+  <ExpansionItem heading="Модели и лицензии"><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">Детектор продуктов</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">Модель блюд</a></p></ExpansionItem>
  </section>
 }

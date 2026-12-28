@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { useOperationVisibility } from '../../app/operations'
-import { Button } from '../../ui/components'
+import { Button, ExpansionItem } from '../../ui/components'
 import { PhotoInput } from '../../ui/PhotoInput'
 import {
   labelFrameGeometry, mapLabelSourcePointToFrame, maxLabelCropFraction, prepareLabelPreview,
@@ -390,8 +390,7 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
       })}>Повернуть 90°</Button>
       <Button type="button" icon="delete" variant="text" disabled={disabled} onClick={onRemove}>Убрать кадр</Button>
     </div>
-    {preview && <details>
-      <summary>Кадрирование и приближение</summary>
+    {preview && <ExpansionItem heading={<>Кадрирование и приближение</>}>
       <div className={styles.crop}>
         {cropEdges.map((edge, index) => {
           const sourceEdge = cropEdges[(index + 4 - transform.rotate / 90) % 4]!
@@ -408,7 +407,7 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
           <input type="range" min="1" max="3" step=".5" value={zoom} disabled={disabled} onChange={event => setZoom(Number(event.currentTarget.value))} />
         </label>
       </div>
-    </details>}
+    </ExpansionItem>}
   </div>
 }
 

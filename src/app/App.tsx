@@ -15,7 +15,7 @@ import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
-import { Badge, Button, Card, IconButton } from '../ui/components'
+import { Badge, Button, Card, IconButton, ExpansionItem } from '../ui/components'
 import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations,type OperationLocation } from './operations'
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
@@ -326,9 +326,9 @@ function AppShell() {
           <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "В браузере"}</Badge></div>
           {!pwa.installed && <>
             {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
-            <details><summary>Как установить на телефон</summary><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></details>
+            <ExpansionItem heading={<>Как установить на телефон</>}><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></ExpansionItem>
           </>}
-          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><ExpansionItem heading={<>Что работает без сети</>}><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></ExpansionItem>
         </Card>
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }

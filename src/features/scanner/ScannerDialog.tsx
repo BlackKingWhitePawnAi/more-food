@@ -16,7 +16,7 @@ import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/l
 import styles from './ScannerDialog.module.css'
 import {FoodCandidateTrigger,FoodVisionPanel} from './vision/FoodVisionPanel'
 import {useFoodVision} from './vision/useFoodVision'
-import { Badge, Button as M3Button, Card, IconButton } from '../../ui/components'
+import { Badge, Button as M3Button, Card, IconButton, ExpansionItem } from '../../ui/components'
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
@@ -698,8 +698,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         if(file)void decodePhoto(file)
       }} />
       <Button icon="upload" variant="tonal" disabled={busy} onClick={()=>photoInput.current?.click()}>Загрузить фото кода</Button>
-      <details>
-        <summary>Ввести штрихкод вручную</summary>
+      <ExpansionItem heading={<>Ввести штрихкод вручную</>}>
         <form className={styles.fallbackForm} noValidate onSubmit={event=>{
           event.preventDefault();event.stopPropagation()
           const value=new FormData(event.currentTarget).get('code')
@@ -709,7 +708,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.currentTarget.checked?'upce':'gtin')}} />Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
-      </details>
+      </ExpansionItem>
       {smart.onManualReceipt&&<Button disabled={busy||Boolean(shareProgress)} variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}
     </Card>}
     {shareProgress&&<Card variant="outlined" className={styles.result} aria-label="Части передачи MoreFood"><h3>Получено {shareProgress.received} из {shareProgress.total}</h3><p className={styles.hint}>Покажите остальные части. Порядок не важен; повтор не добавит часть.</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>Отменить передачу</Button></Card>}

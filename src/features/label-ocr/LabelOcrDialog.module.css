@@ -44,7 +44,6 @@
 .dialog p{text-wrap:pretty}
 .dialog legend{max-width:100%}
 .dialog details{min-width:0}
-.dialog summary{min-height:48px;padding-block:12px;cursor:pointer}
 .dialog .check{align-items:flex-start;gap:8px;padding-block:12px}
 .check input{margin:0;align-self:flex-start}
 @media(max-width:430px){

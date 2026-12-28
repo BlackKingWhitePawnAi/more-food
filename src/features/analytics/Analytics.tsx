@@ -10,7 +10,7 @@ import {catalogue} from '../../infrastructure/catalogue/repository'
 import {popularProductsByCategory} from '../../domain/analytics/popularity'
 import {planning} from '../../infrastructure/planning/repository'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
-import {Badge,Button,Card,Chip} from '../../ui/components'
+import {Badge,Button,Card,Chip, ExpansionItem } from '../../ui/components'
 import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from '../../ui/NutritionCharts'
 import {RequiredText} from '../../ui/RequiredText'
 import {calendarSpan,fullCalendarDate} from '../planning/calendar'
@@ -92,7 +92,7 @@ function Summary({analytics}:{analytics:NutritionAnalytics}){
       <span className={styles.metricCaption}>План</span><span>{formatTotal(summary.planned.totals[key],summary.planned.events,key)}</span>
 
     </section>)}</div>
-    <details className={styles.details}><summary>Сравнение с предыдущим периодом</summary>
+    <ExpansionItem className={styles.details} heading={<>Сравнение с предыдущим периодом</>}>
       <p className={styles.muted}>{periodText(previous)} · та же длительность. Сравнение средних только по дням с полными данными записанных блюд для каждого показателя.</p>
       <div className={styles.compareList}>{NUTRIENT_KEYS.map(key=>{
         const cmp=comparison[key],currentEstimated=summary.averages.actual[key].estimatedCompleteDays>0,previousEstimated=previous.averages.actual[key].estimatedCompleteDays>0
@@ -102,7 +102,7 @@ function Summary({analytics}:{analytics:NutritionAnalytics}){
           <span>Разница: {cmp.delta!==null&&(currentEstimated||previousEstimated)?'≈ ':''}{signed(cmp.delta,labels[key].unit)}{cmp.percent!==null?' ('+(cmp.percent>0?'+':'')+number.format(cmp.percent)+'%)':''}</span>
         </div>
       })}</div>
-    </details>
+    </ExpansionItem>
   </Card>
 }
 function currentProductEvidence(event:MealPlanRecord,catalog?:{products:Product[];ingredients:Ingredient[]}){
@@ -145,14 +145,14 @@ function Completion({analytics}:{analytics:NutritionAnalytics}){
     {c.intended>0&&<><progress className={styles.progress} aria-label="Доля подтверждённых событий" value={c.confirmed} max={c.intended}/><small>{number.format(c.confirmed/c.intended*100)}% подтверждено</small></>}
     {c.intended===0&&<p className={styles.muted}>Нет запланированных событий в периоде.</p>}
     <p className={styles.muted}>Считаем события употребления с количеством больше нуля по плановой дате. Подтверждение позже может относиться к плану, хотя факт попадёт в другой период.</p>
-    <details className={styles.details}><summary>Разница план / факт по полным дням</summary>
+    <ExpansionItem className={styles.details} heading={<>Разница план / факт по полным дням</>}>
       <p className={styles.muted}>Только парные дни с полными данными записанных блюд и по плану, и по факту. Разница = факт − план, не оценка качества питания.</p>
       <div className={styles.compareList}>{NUTRIENT_KEYS.map(key=><div key={key} className={styles.compareRow}>
         <strong>{labels[key].name}</strong><span>{v[key].estimated&&v[key].delta!==null?'≈ ':''}{signed(v[key].delta,labels[key].unit)}</span>
         <small>Сопоставимых дней: {v[key].comparableDays}</small>
         {v[key].planned!==null&&v[key].actual!==null&&<small>План: {number.format(v[key].planned)} {labels[key].unit} · факт: {number.format(v[key].actual)} {labels[key].unit}</small>}
       </div>)}</div>
-    </details>
+    </ExpansionItem>
   </Card>
 }
 function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:NutrientKey}){
@@ -166,12 +166,12 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
     <h2>Больше всего по факту</h2>
     <p className={styles.muted}>Первые 8 блюд или товаров по известному итогу: {labels[metric].name.toLowerCase()}. Неполный итог — лишь известная часть.</p>
     {top.length>0?<DistributionChart title={'Топ: '+labels[metric].name.toLowerCase()} unit={labels[metric].unit} items={top.map(group=>({label:(group.kind==='product'?'Товар: ':'Блюдо: ')+group.label,...keyPoint(group.actual,metric)}))}/>:<p className={styles.empty}>Нет известных фактических значений показателя.</p>}
-    {ranked.length>0&&<details className={styles.details}><summary>Все съеденные блюда и товары ({ranked.length})</summary>
+    {ranked.length>0&&<ExpansionItem className={styles.details} heading={<>Все съеденные блюда и товары ({ranked.length})</>}>
       <ul className={styles.events}>{ranked.map(group=><li key={group.key}><strong>{group.label}</strong>
         <small>{group.kind==='product'?'Товар':'Блюдо'} · событий: {group.actual.events}</small>
         <span>{formatTotal(group.actual.totals[metric],group.actual.events,metric)}</span>
       </li>)}</ul>
-    </details>}
+    </ExpansionItem>}
   </Card>
 }
 

@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
-import {Button,Badge} from '../../ui/components'
+import {Button,Badge, ExpansionItem } from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import {useOperationReport} from '../../app/operations'
@@ -49,14 +49,14 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
   }
   return <div className={styles.aiImport}>
     <p>Скопируйте промпт в ChatGPT или другую модель и самостоятельно приложите рецепт. Приложение не передаёт ваши данные модели.</p>
-    <details><summary>Промпт и формат JSON</summary><textarea aria-label="Промпт для ИИ" value={AI_RECIPE_PROMPT} readOnly rows={7}/><Button variant="secondary" icon="copy" onClick={async()=>{try{await navigator.clipboard.writeText(AI_RECIPE_PROMPT);notify('Промпт скопирован.')}catch{notify('Выделите и скопируйте промпт вручную.','info')}}}>Скопировать промпт</Button></details>
+    <ExpansionItem heading={<>Промпт и формат JSON</>}><textarea aria-label="Промпт для ИИ" value={AI_RECIPE_PROMPT} readOnly rows={7}/><Button variant="secondary" icon="copy" onClick={async()=>{try{await navigator.clipboard.writeText(AI_RECIPE_PROMPT);notify('Промпт скопирован.')}catch{notify('Выделите и скопируйте промпт вручную.','info')}}}>Скопировать промпт</Button></ExpansionItem>
     <label>JSON рецептов<textarea rows={6} spellCheck={false} autoCapitalize="off" autoCorrect="off" value={text} disabled={busy} onChange={event=>{fileGeneration.current++;setText(event.target.value)}} placeholder='{"schemaVersion":1,"recipes":[...]}'/></label>
     <div className={styles.actions}><Button disabled={busy||!text.trim()} onClick={parse}>Проверить JSON</Button><label className={styles.aiFile}>Открыть JSON-файл<input type="file" accept=".json,application/json" disabled={busy} onChange={event=>{void readFile(event.target.files?.[0]);event.target.value=''}}/></label></div>
-    <details><summary>Загрузить по публичной HTTPS-ссылке</summary><p className={styles.hint}>Любой обладатель публичной ссылки может прочитать её содержимое. Не публикуйте личные данные. Ссылка должна разрешать CORS и не требовать входа; закрытые ссылки, параметры и редиректы не поддерживаются. При ошибке используйте файл или вставку.</p>
+    <ExpansionItem heading={<>Загрузить по публичной HTTPS-ссылке</>}><p className={styles.hint}>Любой обладатель публичной ссылки может прочитать её содержимое. Не публикуйте личные данные. Ссылка должна разрешать CORS и не требовать входа; закрытые ссылки, параметры и редиректы не поддерживаются. При ошибке используйте файл или вставку.</p>
       <label>Публичная ссылка JSON<input type="url" value={url} disabled={busy} onChange={event=>setUrl(event.target.value)} placeholder="https://…/recipes.json"/></label>
       <Button disabled={busy||!url.trim()} onClick={()=>void getLink()}>Загрузить JSON</Button>
       {busy&&<Button variant="secondary" onClick={()=>{controller.current?.abort();setBusy(false)}}>Отменить загрузку</Button>}
-    </details>
+    </ExpansionItem>
     {error&&<p role="alert" className={styles.error}>{error}</p>}
     {stale&&<p className={styles.hint}>JSON изменён; представлен прежний набор. Проверьте новый JSON или <Button variant="text" onClick={()=>setText(parsedText)}>Вернуть прежний JSON</Button>.</p>}
     {entries.length>0&&<section className={styles.aiPreview} aria-label="Предпросмотр рецептов"><h3>Рецепты в JSON: {entries.length}</h3><p className={styles.hint}>Каждый рецепт можно проверить и сохранить отдельно. КБЖУ рассчитывается из ваших ингредиентов; неизвестные количества надо уточнить или оставить в заметках.</p>
