@@ -53,3 +53,9 @@ describe('outgoing share snapshots and catalog match', () => {
     expect(() => matchShareCatalog(value.payload, [{ ...ingredient, baseUnit: 'ml' }], catalogue.products, createdAt)).toThrow(ShareMatchConflict)
   })
 })
+it('supports actual USDA seed civil retrieval dates and rejects forged provenance links',()=>{
+  const seed = {...ingredient,source:'seed' as const,sourceId:'12345',sourceUrl:'https://fdc.nal.usda.gov/food-details/12345/nutrients',retrievedAt:'2026-12-27',license:'CC0-1.0'}
+  const value=stockEnvelope(id,product.id,[{lot,units:1}],{ingredients:[seed],products:[product]},today)
+  expect(value.payload.ingredients[0]?.retrievedAt).toBe('2026-12-27')
+  expect(()=>stockEnvelope(id,product.id,[{lot,units:1}],{ingredients:[{...seed,sourceUrl:'javascript:alert(1)'}],products:[product]},today)).toThrow(/ссылка/)
+})

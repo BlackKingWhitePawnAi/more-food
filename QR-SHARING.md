@@ -85,8 +85,9 @@ their journal; a received cooked batch has `sharedFrom` and local snapshot
 identity, no `mealPlanId`, no fake recipe or cook event. The normal existing
 eating path consumes that batch later. Committed outgoing portions reduce
 remaining portions without altering the original amount or frozen nutrition.
-Existing planned reservations are not deleted; actual deficits must remain
-visible. A transfer is deliberately not reversible through stock history.
+Outstanding exact-lot and ready-batch reservations are deducted before
+prepare and rechecked atomically at commit; existing planned reservations
+are never deleted or consumed by a transfer. A transfer is deliberately not reversible through stock history.
 
 The v6 codec validates links, stock journal continuity, receipt snapshots,
 shared batch provenance and portion balance including outgoing transfers.

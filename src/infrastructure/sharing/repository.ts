@@ -1,10 +1,11 @@
 import type { MoreFoodDatabase } from '../catalogue/repository'
 import type { RecipeItemRecord, RecipeRecord } from '../recipes/types'
 import type { PlanSnapshot, StockLotRecord, JournalLine } from '../planning/types'
+import { directReservations } from '../../domain/forecast'
 import { localToday } from '../planning/repository'
 import { ShareError } from '../../domain/sharing/codec'
 import { validateShareEnvelope, type ShareEnvelopeV1, type SharedSnapshot } from '../../domain/sharing/schema'
-import { canonicalJson, cookedEnvelope, recipeEnvelope, stockEnvelope } from './snapshots'
+import { canonicalJson, cookedEnvelope, recipeEnvelope, stockEnvelope, freeCookedServings } from './snapshots'
 import { matchShareCatalog, type CatalogueMatch, type ShareMatchChoices } from './matching'
 import type { OutgoingSelection, OutgoingTransferRecord, IncomingTransferRecord } from './records'
 
@@ -28,7 +29,7 @@ export class ShareRepository {
   constructor(readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString(),
     private readonly today = () => localToday(), private readonly uuid: () => string = () => crypto.randomUUID()) {}
   private get tables() { return [this.db.shareTransfers, this.db.ingredients, this.db.products, this.db.recipes,
-    this.db.recipeItems, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations] }
+    this.db.recipeItems, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.mealPlans] }
   async get(id: string) { return this.db.shareTransfers.get(id) }
   private async build(selection: OutgoingSelection, transferId: string, createdAt: string): Promise<ShareEnvelopeV1> {
     const c = { ingredients: await this.db.ingredients.toArray(), products: await this.db.products.toArray() }
@@ -39,11 +40,12 @@ export class ShareRepository {
       const rows = await this.db.recipeItems.where('recipeId').equals(recipe.id).sortBy('order')
       return recipeEnvelope(identity, { ...recipe, items: rows }, c)
     }
+    const meals=await this.db.mealPlans.toArray()
     if (selection.kind === 'cooked_batch') {
       const selected = await Promise.all(selection.lots.map(async row => {
         const batch = await this.db.cookedBatches.get(row.batchId)
         if (!batch) return fail('Готовая партия не найдена.')
-        return { batch, portions: row.portions }
+        return { batch:{...batch,remainingServings:freeCookedServings(batch,meals)}, portions: row.portions }
       }))
       return cookedEnvelope(identity, selected, c, this.today())
     }
@@ -52,7 +54,8 @@ export class ShareRepository {
       if (!lot) return fail('Товарная партия не найдена.')
       return { lot, units: row.units }
     }))
-    return stockEnvelope(identity, selection.productId, selected, c, this.today())
+    const {held}=directReservations(selected.map(row=>row.lot),meals)
+    return stockEnvelope(identity, selection.productId, selected.map(row=>({...row,lot:{...row.lot,remainingQty:row.lot.remainingQty-(held.get(row.lot.id)??0)}})), c, this.today())
   }
   async prepare(selection: OutgoingSelection, id = crypto.randomUUID()): Promise<OutgoingTransferRecord> {
     const intent = structuredClone(selection)

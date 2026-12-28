@@ -1,5 +1,5 @@
-import type { IngredientDraft, ProductDraft, Nutrition } from '../catalogue/types'
-import { normalizeGTIN, validateIngredient, validateProduct } from '../catalogue/validation'
+import type { IngredientDraft, ProductDraft, Nutrition, Provenance } from '../catalogue/types'
+import { normalizeGTIN, validateIngredient, validateProduct, hasValidOffFieldProvenance } from '../catalogue/validation'
 import { isLocalDate } from '../forecast'
 import { NUTRIENT_KEYS, type NutritionSources, type NutritionTotals } from '../nutrition'
 import { normalizeQuantity, convertQuantity, type Quantity, type ConversionFactors, type InputUnit, type PackageBasis } from '../quantities'
@@ -24,7 +24,6 @@ export interface ShareRecipe {
 export interface SharedSnapshot {
   title: string; servings: number; category?: RecipeCategory; perServing: NutritionTotals
   items: { ingredientRef: string; productRef?: string; normalizedQty: number; normalizedUnit: Quantity['unit'] }[]
-  cookedYield?: Quantity
 }
 export interface SharedCookedLot { portions: number; cookedDate: string; expiresOn?: string; snapshot: SharedSnapshot }
 export interface SharedProductLot { units: number; quantity: number; purchasedOn: string; expiresOn?: string; openedOn?: string }
@@ -88,8 +87,19 @@ function nutrition(value: unknown): Nutrition {
 }
 const provenance = ['source', 'sourceId', 'sourceUrl', 'retrievedAt', 'license']
 function validateProvenance(row: Row): void {
-  for (const key of ['sourceId', 'sourceUrl', 'license']) optionalText(row, key, 2000)
-  if (row.retrievedAt !== undefined) timestamp(row.retrievedAt)
+  if(row.source==='manual'||row.source==='label'){
+    if(['sourceId','sourceUrl','license','retrievedAt'].some(key=>row[key]!==undefined))invalid('лишние сведения источника')
+    return
+  }
+  if(row.source==='off'){
+    if(!hasValidOffFieldProvenance(row as unknown as Provenance))invalid('источник OFF')
+    return
+  }
+  if(row.source!=='seed')invalid('источник')
+  if(row.sourceId!==undefined&&!/^[a-zA-Z0-9_-]{1,200}$/.test(string(row.sourceId,'источник')))invalid('источник')
+  if(row.sourceUrl!==undefined&&(typeof row.sourceId!=='string'||!/^\d+$/.test(row.sourceId)||row.sourceUrl!=='https://fdc.nal.usda.gov/food-details/'+row.sourceId+'/nutrients'))invalid('ссылка справочника')
+  if(row.license!==undefined&&row.license!=='MIT'&&row.license!=='CC0-1.0')invalid('лицензия справочника')
+  if(row.retrievedAt!==undefined&&!(typeof row.retrievedAt==='string'&&isLocalDate(row.retrievedAt)))timestamp(row.retrievedAt)
 }
 function catalog(payload: Row) {
   const ingredients = new Map<string, ShareIngredient>(), products = new Map<string, ShareProduct>(), gtins = new Set<string>()
@@ -171,7 +181,7 @@ function recipe(value: unknown, c: ReturnType<typeof catalog>): void {
   }
 }
 function snapshot(value: unknown, c: ReturnType<typeof catalog>): void {
-  const row = object(value, ['title', 'servings', 'category', 'items', 'perServing', 'cookedYield'], 'снимок')
+  const row = object(value, ['title', 'servings', 'category', 'items', 'perServing'], 'снимок')
   commonRecipe(row)
   const items = array(row.items, 256, 'состав снимка')
   if (!items.length) invalid('состав снимка')
@@ -204,7 +214,9 @@ export function validateShareEnvelope(input: unknown): ShareEnvelopeV1 {
       if (row.kind === 'cooked_batch') {
         for (const value of lots) {
           const lot = object(value, ['portions', 'cookedDate', 'expiresOn', 'snapshot'], 'готовая партия')
-          total += count(lot.portions, 'порции')
+          const portions=count(lot.portions,'порции')
+          if(!Number.isSafeInteger(portions*1000))invalid('слишком много порций')
+          total += portions*1000
           const cooked = date(lot.cookedDate)
           if (lot.expiresOn !== undefined && date(lot.expiresOn) < cooked) invalid('срок партии')
           snapshot(lot.snapshot, c)

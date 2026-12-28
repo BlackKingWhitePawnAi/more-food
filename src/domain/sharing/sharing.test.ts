@@ -96,3 +96,12 @@ describe('additional DTO boundaries', () => {
     expect((await reader.accept('MF1:J:' + body)).status).toBe('complete')
   })
 })
+it('rejects cooked portions beyond native fixed-point storage and unsupported cooked yield',()=>{
+ const f=fixture(),zero={known:0,status:'unknown' as const,estimated:false,knownItems:0,missingItems:1}
+ const snapshot={title:'Тест',servings:1,items:[{ingredientRef:'i1',productRef:'p1',normalizedQty:75000,normalizedUnit:'g' as const}],perServing:{kcal:zero,proteinG:zero,fatG:zero,carbsG:zero}}
+ const payload={ingredients:f.payload.ingredients,products:f.payload.products,lots:[{portions:Number.MAX_SAFE_INTEGER,cookedDate:'2026-12-28',snapshot}]}
+ const value={schemaVersion:1,transferId:f.transferId,createdAt:f.createdAt,kind:'cooked_batch',payload}
+ expect(()=>validateShareEnvelope(value)).toThrow(/порций/)
+ payload.lots[0]!.portions=1
+ expect(()=>validateShareEnvelope({...value,payload:{...payload,lots:[{...payload.lots[0],snapshot:{...snapshot,cookedYield:{milli:1000,unit:'g'}}}]}})).toThrow(/снимок/)
+})

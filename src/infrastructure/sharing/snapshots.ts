@@ -1,6 +1,6 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import type { ResolvedRecipe } from '../../domain/recipes'
-import type { PlanSnapshot, CookedBatchRecord, StockLotRecord } from '../planning/types'
+import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
 import { ShareError, isTransferId } from '../../domain/sharing/codec'
 import { validateShareEnvelope, type ShareCatalog, type ShareEnvelopeV1, type ShareIngredient, type ShareProduct, type ShareRecipe, type SharedSnapshot } from '../../domain/sharing/schema'
@@ -86,6 +86,14 @@ export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, 
       ...(item.rawText === undefined ? {} : { rawText: item.rawText }),
     })) }
   return validateShareEnvelope({ ...envelope(identity), kind: 'recipe', payload: { ...catalog.data, recipe: dto } })
+}
+/** Outstanding planned servings are reserved even before confirmation.
+ * Use integer thousandths to avoid fractional drift. */
+export function freeCookedServings(batch:CookedBatchRecord,meals:readonly MealPlanRecord[]):number{
+  const reserved=meals.filter(meal=>meal.status==='planned'&&meal.cookServings===0&&!meal.directProduct&&meal.batchId===batch.id)
+    .reduce((sum,meal)=>sum+BigInt(Math.round(meal.eatServings*1000)),0n)
+  const available=BigInt(Math.round(batch.remainingServings*1000))-reserved
+  return available<=0n?0:Number(available)/1000
 }
 export interface CookedSelection { batch: CookedBatchRecord; portions: number }
 export interface StockSelection { lot: StockLotRecord; units: number }
