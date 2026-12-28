@@ -126,6 +126,8 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption('5')
   await expect(heatmap.getByRole('combobox',{name:'Дата',exact:true})).toHaveValue('5')
   await expect(details).toContainText('На эту дату нет событий.')
+  await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
+  await expect(view.getByRole('region',{name:'КБЖУ по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
   await chooseCustom(page,'2025-03-02','2026-03-02')
   const annual=view.getByRole('region',{name:'Калории по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})
   await expect(annual.locator('option')).toHaveCount(366)
@@ -134,7 +136,9 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await annual.selectOption({label:'02.03.2026'})
   await expect(annual).toHaveValue('365')
   await root(page).getByRole('button',{name:'Месяц',exact:true}).click()
-  await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('30')
+  // Returning to the month focuses the latest recorded actual, not a future empty day.
+  await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('4')
+  await expect(daily.getByRole('region',{name:'Записи с неизвестными значениями'}).getByRole('button',{name:/05\.03.*Факт.*записей: 1/})).toBeVisible()
 
   const metric=view.getByRole('group',{name:'Линии КБЖУ'})
   await expect(metric.getByRole('checkbox')).toHaveCount(4)

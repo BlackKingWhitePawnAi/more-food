@@ -71,3 +71,24 @@ it('v8 strict backup preserves correction audit independent of mutable catalogue
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.entries[0].at='yesterday'},
   ]){const bad=structuredClone(raw);mutate(bad);await expect(restorePlanningBackup(db,JSON.stringify(bad))).rejects.toThrow();expect(await db.mealPlans.get('eat')).toEqual(corrected)}
 })
+
+it('direct stock correction affects actual analytics only, not planned frozen intent or lot journal',async()=>{
+  await repo.purchase({key:'buy',productId:'p',quantity:900000,unit:'ml',purchasedOn:date})
+  await repo.scheduleDirectEating({id:'stock-eat',lotId:'purchase:buy',date,quantity:450000,unit:'ml'})
+  await repo.markCooked('stock-eat',date)
+  const original=(await db.mealPlans.get('stock-eat'))!,stock=await repo.stock(),operations=await repo.operations()
+  await updateSources()
+  const preview=(await repo.previewNutritionCorrection('stock-eat'))!
+  await repo.applyNutritionCorrection('stock-eat',preview)
+  const corrected=(await db.mealPlans.get('stock-eat'))!
+  expect(corrected.snapshot).toEqual(original.snapshot)
+  expect(await repo.stock()).toEqual(stock);expect(await repo.operations()).toEqual(operations)
+  const {buildNutritionAnalytics}=await import('../../domain/analytics')
+  const analytics=buildNutritionAnalytics([corrected],date,date)
+  expect(analytics.summary.actual.totals.kcal).toMatchObject({known:225,status:'complete'})
+  expect(analytics.summary.planned.totals.kcal.status).toBe('unknown')
+  expect(analytics.summary.actual.totals.proteinG.known).toBe(0)
+  expect(analytics.summary.actual.totals.fatG.estimated).toBe(true)
+  const text=await exportPlanningBackup(db,now)
+  expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
+})

@@ -1,12 +1,13 @@
 /** Historical nutrition analytics only: no catalogue reads, targets or mutations. */
 import {addDays,isLocalDate,weekday,isVoidedRestaurantMeal,type ForecastMeal,type Weekday} from '../forecast'
 import {calculateConsumption,NUTRIENT_KEYS,type NutrientKey,type NutritionTotals} from '../nutrition'
+import {effectiveActualNutrition,type ActualNutritionCorrection} from '../nutrition/actualCorrection'
 import {isRecipeCategory,recipeCategoryLabels,type RecipeCategory} from '../recipes'
 
 export const MAX_ANALYTICS_DAYS=366
 export type AnalyticsMeal=ForecastMeal&{
  snapshot:ForecastMeal['snapshot']&{title:string;perServing:NutritionTotals;category?:RecipeCategory}
- slot?:string;actualDate?:string
+ slot?:string;actualDate?:string;actualNutritionCorrection?:ActualNutritionCorrection
 }
 export interface MacroEnergy {
  /** Approximate energy from grams × 4/9/4 only; not the declared kcal. */
@@ -71,15 +72,15 @@ function macroEnergy(totals:NutritionTotals):MacroEnergy|null{
  if(!Number.isFinite(kcal)||kcal<=0)return null
  return {kcal,proteinPct:p/kcal*100,fatPct:f/kcal*100,carbsPct:c/kcal*100,estimated:proteinG.estimated||fatG.estimated||carbsG.estimated}
 }
-function bucket(meals:readonly AnalyticsMeal[]):AnalyticsBucket{
- const result=calculateConsumption(meals.map(m=>({perServing:m.snapshot.perServing,consumedServings:m.eatServings})))
+function bucket(meals:readonly AnalyticsMeal[],actual=false):AnalyticsBucket{
+ const result=calculateConsumption(meals.map(m=>({perServing:actual?effectiveActualNutrition(m):m.snapshot.perServing,consumedServings:m.eatServings})))
  if(!result.ok)throw new RangeError(result.error.message)
  return {events:meals.length,totals:result.value,macroEnergy:macroEnergy(result.value)}
 }
 type BucketMeals={planned:AnalyticsMeal[];actual:AnalyticsMeal[];outstanding:AnalyticsMeal[]}
 const emptyMeals=():BucketMeals=>({planned:[],actual:[],outstanding:[]})
 function buckets(rows:BucketMeals):AnalyticsBuckets{
- return {planned:bucket(rows.planned),actual:bucket(rows.actual),outstanding:bucket(rows.outstanding)}
+ return {planned:bucket(rows.planned),actual:bucket(rows.actual,true),outstanding:bucket(rows.outstanding)}
 }
 function completion(meals:readonly AnalyticsMeal[]):Completion{
  return {intended:meals.length,confirmed:meals.filter(m=>m.status==='cooked').length,skipped:meals.filter(m=>m.status==='skipped').length,pending:meals.filter(m=>m.status==='planned').length}
