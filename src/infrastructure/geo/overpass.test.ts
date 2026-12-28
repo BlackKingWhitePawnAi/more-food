@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import {describe,it,expect,vi} from 'vitest'
-import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,matchesVenueCandidate,DexieVenueCache} from './overpass'
+import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,matchesVenueCandidate,DexieVenueCache,type VenueCache,type VenueCacheEntry} from './overpass'
 const bounds={south:56.834,west:60.6,north:56.837,east:60.607},time='2026-12-27T10:00:00.000Z'
 const elements=[{type:'node',id:1,lat:56.835,lon:60.603,tags:{name:'Кафе',amenity:'cafe'}},{type:'way',id:1,center:{lat:56.835,lon:60.603},tags:{name:'<img>',shop:'supermarket'}},{type:'node',id:2,lat:900,lon:0,tags:{name:'invalid',amenity:'cafe'}}]
 const ok=()=>new Response(JSON.stringify({elements}))
@@ -80,6 +80,24 @@ describe('bounded local map provider',()=>{
    expect(request).toHaveBeenCalledTimes(1)
   }finally{vi.useRealTimers()}
  })
+ it('rejects corrupted cache fields, metadata, timestamp and unsafe source IDs',async()=>{
+  const at=Date.parse(time),key='osm-v1|https://overpass.private.coffee/api/interpreter|'+buildOverpassQuery(bounds)
+  const row=parseOverpass({elements},bounds,time)[0]!
+  const valid:VenueCacheEntry={key,at,result:{rows:[row],fetchedAt:time,truncated:false}}
+  const bad=[
+   {...valid,result:{...valid.result,extra:true}},
+   {...valid,result:{...valid.result,rows:[{...row,privateField:'x'}]}},
+   {...valid,result:{...valid.result,rows:[{...row,metadata:{hidden:'x'}}]}},
+   {...valid,result:{...valid.result,fetchedAt:'2026-12-27T10:00:00Z',rows:[{...row,fetchedAt:'2026-12-27T10:00:00Z'}]}},
+   {...valid,result:{...valid.result,rows:[{...row,sourceId:'node/99999999999999999999999999',sourceUrl:'https://www.openstreetmap.org/node/99999999999999999999999999'}]}}
+  ]
+  const request=vi.fn<typeof fetch>(async()=>ok())
+  for(const entry of bad){
+   const cache:VenueCache={get:async()=>entry as unknown as VenueCacheEntry,put:async()=>{},clear:async()=>{}}
+   expect(await new OverpassProvider(request,()=>at,cache).searchDetailed(bounds)).toMatchObject({fromCache:false})
+  }
+  expect(request).toHaveBeenCalledTimes(bad.length)
+ })
  it('persistent cache survives new provider and serves stale when offline, expires after seven days',async()=>{
   let now=Date.parse(time)
   const cache=new DexieVenueCache('poi-test-'+crypto.randomUUID()),request=vi.fn<typeof fetch>(async()=>ok()),offline=vi.fn<typeof fetch>().mockRejectedValue(new TypeError('network'))
@@ -90,6 +108,8 @@ describe('bounded local map provider',()=>{
    now+=86400001;const stale=await new OverpassProvider(offline,()=>now,cache).searchDetailed(bounds)
    expect(stale).toMatchObject({fromCache:true,stale:true,fetchedAt:first.fetchedAt,rows:first.rows})
    now+=7*86400000;await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
+   // Expired rows are physically evicted on read, even while offline.
+   now=Date.parse(time);await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
    expect(await new OverpassProvider(offline,()=>now,cache).clearCache()).toBe(true)
    now=Date.parse(time);await expect(new OverpassProvider(offline,()=>now,cache).search(bounds)).rejects.toThrow(/недоступен/)
   }finally{cache.close()}

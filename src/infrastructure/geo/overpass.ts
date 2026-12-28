@@ -7,7 +7,7 @@ export type VenueCandidate=GeoPoint&{name:string;kind:VenueKind;source:'osm';sou
 export interface VenueSearchOptions{category?:'all'|'grocery'|'food';query?:string}
 export interface VenueSearchResult{rows:VenueCandidate[];fetchedAt:string;truncated:boolean;stale:boolean;fromCache:boolean}
 export interface VenueCacheEntry{key:string;at:number;result:Omit<VenueSearchResult,'stale'|'fromCache'>}
-export interface VenueCache{get(key:string):Promise<VenueCacheEntry|undefined>;put(entry:VenueCacheEntry):Promise<void>;clear():Promise<void>}
+export interface VenueCache{get(key:string,now?:number):Promise<VenueCacheEntry|undefined>;put(entry:VenueCacheEntry):Promise<void>;clear():Promise<void>}
 const endpoint='https://overpass.private.coffee/api/interpreter',maxRows=80,maxAge=24*3600000,maxStale=7*maxAge,maxEntries=8
 export function validPoint(p:GeoPoint){return Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180}
 export function canSearch(b:GeoBounds){return validPoint({lat:b.south,lng:b.west})&&validPoint({lat:b.north,lng:b.east})&&b.north>b.south&&b.east>b.west&&b.north-b.south<=.08&&b.east-b.west<=.08}
@@ -65,18 +65,24 @@ export function parseOverpass(raw:unknown,bounds:GeoBounds,time:string):VenueCan
  }
  return [...result.values()]
 }
+const exactKeys=(v:unknown,keys:readonly string[])=>Boolean(object(v)&&Object.keys(v as object).every(k=>keys.includes(k)))
+const canonicalTime=(v:unknown):v is string=>typeof v==='string'&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString()===v
+const validText=(v:unknown,max:number):v is string=>typeof v==='string'&&Boolean(v.trim())&&v.length<=max
 function validCachedRow(v:VenueCandidate,bounds:GeoBounds,time:string){
- if(!v||!validPoint(v)||v.lat<bounds.south||v.lat>bounds.north||v.lng<bounds.west||v.lng>bounds.east||typeof v.name!=='string'||!v.name.trim()||v.name.length>200||!['grocery','cafe','restaurant','fastFood','other'].includes(v.kind)||v.source!=='osm'||typeof v.sourceId!=='string'||!(/^(node|way|relation)\/[1-9]\d*$/.test(v.sourceId))||v.sourceUrl!=='https://www.openstreetmap.org/'+v.sourceId||v.fetchedAt!==time||typeof v.approximate!=='boolean'||v.address!==undefined&&typeof v.address!=='string')return false
+ if(!exactKeys(v,['name','kind','lat','lng','source','sourceId','sourceUrl','fetchedAt','approximate','address','metadata'])||!validPoint(v)||v.lat<bounds.south||v.lat>bounds.north||v.lng<bounds.west||v.lng>bounds.east||!validText(v.name,200)||!['grocery','cafe','restaurant','fastFood','other'].includes(v.kind)||v.source!=='osm'||typeof v.sourceId!=='string'||!(/^(node|way|relation)\/[1-9]\d{0,15}$/.test(v.sourceId))||!Number.isSafeInteger(Number(v.sourceId.split('/')[1]))||v.sourceUrl!=='https://www.openstreetmap.org/'+v.sourceId||v.fetchedAt!==time||typeof v.approximate!=='boolean'||v.approximate!==(v.sourceId.split('/')[0]!=='node')||v.address!==undefined&&!validText(v.address,4000))return false
  const m=v.metadata;if(m===undefined)return true
- if(!object(m))return false
- for(const key of ['brand','nameRu','openingHours','phone','cuisine'] as const){if(m[key]!==undefined&&(typeof m[key]!=='string'||m[key].length>200))return false}
- if(m.altNames!==undefined&&(!Array.isArray(m.altNames)||m.altNames.length>12||m.altNames.some(x=>typeof x!=='string'||x.length>200)))return false
- return m.website===undefined||Boolean(safeVenueLink(m.website)&&m.website.length<=1000)
+ if(!exactKeys(m,['brand','nameRu','altNames','openingHours','website','phone','cuisine']))return false
+ for(const key of ['brand','nameRu','openingHours','phone','cuisine'] as const){if(m[key]!==undefined&&!validText(m[key],200))return false}
+ if(m.altNames!==undefined&&(!Array.isArray(m.altNames)||m.altNames.length>12||m.altNames.some(x=>!validText(x,200))))return false
+ return m.website===undefined||Boolean(validText(m.website,1000)&&safeVenueLink(m.website)===m.website)
+}
+function validCacheEntry(entry:VenueCacheEntry,key:string,now:number,bounds:GeoBounds){
+ return exactKeys(entry,['key','at','result'])&&entry.key===key&&Number.isFinite(entry.at)&&now>=entry.at&&now-entry.at<=maxStale&&exactKeys(entry.result,['rows','fetchedAt','truncated'])&&Array.isArray(entry.result.rows)&&entry.result.rows.length<=maxRows&&typeof entry.result.truncated==='boolean'&&canonicalTime(entry.result.fetchedAt)&&Date.parse(entry.result.fetchedAt)<=entry.at&&entry.result.rows.every(v=>validCachedRow(v,bounds,entry.result.fetchedAt))&&new Set(entry.result.rows.map(v=>v.sourceId)).size===entry.result.rows.length
 }
 class MemoryCache implements VenueCache{
  private entries=new Map<string,VenueCacheEntry>()
  async clear(){this.entries.clear()}
- async get(key:string){return this.entries.get(key)}
+ async get(key:string,now=Date.now()){for(const [k,v] of this.entries)if(v.at<now-maxStale)this.entries.delete(k);return this.entries.get(key)}
  async put(entry:VenueCacheEntry){this.entries.delete(entry.key);this.entries.set(entry.key,structuredClone(entry));while(this.entries.size>maxEntries){const first=this.entries.keys().next().value;if(first!==undefined)this.entries.delete(first)}}
 }
 // Isolated disposable cache database is not included in the personal catalogue backup.
@@ -84,7 +90,7 @@ export class DexieVenueCache implements VenueCache{
  private readonly db:Dexie
  private readonly table:Table<VenueCacheEntry,string>
  constructor(name='more-food-poi-cache'){this.db=new Dexie(name);this.db.version(1).stores({results:'key,at'});this.table=this.db.table('results')}
- get(key:string){return this.table.get(key)}
+ async get(key:string,now=Date.now()){return this.db.transaction('rw',this.table,async()=>{await this.table.where('at').below(now-maxStale).delete();return this.table.get(key)})}
  async clear(){await this.table.clear()}
  async put(entry:VenueCacheEntry){await this.db.transaction('rw',this.table,async()=>{await this.table.where('at').below(entry.at-maxStale).delete();await this.table.put(entry);const keys=await this.table.orderBy('at').primaryKeys();if(keys.length>maxEntries)await this.table.bulkDelete(keys.slice(0,-maxEntries))})}
  close(){this.db.close()}
@@ -112,11 +118,11 @@ export class OverpassProvider{
   check()
   const key='osm-v1|'+endpoint+'|'+q,now=this.now(),generation=this.cacheGeneration
   let cached:VenueCacheEntry|undefined
-  try{cached=await this.cache.get(key)}catch{/* private/blocked storage */}
-  const memory=await this.fallback.get(key);if(memory&&(!cached||memory.at>cached.at))cached=memory
+  try{cached=await this.cache.get(key,now)}catch{/* private/blocked storage */}
+  const memory=await this.fallback.get(key,now);if(memory&&(!cached||memory.at>cached.at))cached=memory
   check()
   // Cache can fail or be corrupted. Only exact key/shape/time and bounded rows are usable.
-  if(cached&&(cached.key!==key||!Number.isFinite(cached.at)||now<cached.at||!cached.result||!Array.isArray(cached.result.rows)||cached.result.rows.length>maxRows||typeof cached.result.truncated!=='boolean'||!Number.isFinite(Date.parse(cached.result.fetchedAt))||cached.result.rows.some(v=>!validCachedRow(v,bounds,cached!.result.fetchedAt))))cached=undefined
+  if(cached&&!validCacheEntry(cached,key,now,bounds))cached=undefined
   const cachedResult=(stale:boolean):VenueSearchResult=>({...structuredClone(cached!.result),fromCache:true,stale})
   if(cached&&now-cached.at<maxAge)return cachedResult(false)
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
