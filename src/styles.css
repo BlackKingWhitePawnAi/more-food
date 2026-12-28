@@ -186,7 +186,7 @@ dialog:modal { overscroll-behavior:contain; }
 /* An empty-valued native option is a prompt, not a selected answer. Keep
    its useful text in the option list and on focus; while idle, the real
    floating caption takes its place. Native date/time masks remain notched. */
-:root [data-mf-floating]:has(> select:has(option:checked[value=""]):not(:focus)) > [data-mf-floating-caption] {
+:root [data-mf-floating]:has(> select:not(:focus) option:checked[value=""]) > [data-mf-floating-caption] {
   background:transparent;
   transform:translateY(calc(50% - .625em + max(24px,1.4rem)));
 }
