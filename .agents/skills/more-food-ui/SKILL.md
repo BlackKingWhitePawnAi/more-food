@@ -27,4 +27,4 @@ description: Разработка и проверка интерфейса More 
 
 - Обзор первого запуска: только подтверждённый новый DB populate после seed; не считать пустую старую базу новой. Приветствие ненавязчивое, затем добровольный нативный модальный обзор с реальными устойчивыми `data-testid` якорями, без клика сквозь диалог и автоматических операций. Версионная отметка localStorage, повтор из настроек после закрытия всех черновиков. Проверять 320 px/200%, Escape/Tab, возврат фокуса и отсутствие записей/сетевых действий.
 
-- Compact header: keep 48px minimum touch targets, do not show persistent technical copy when ready; preserve accessibility and 320px/200% layout.
+- Compact header: page title and notification, scanner, map and settings controls share a single row at ordinary mobile widths; omit duplicate decorative app name. 48px minimum targets, accessible two-row fallback for insufficient space at 200% text. Preserve onboarding anchors and focus restoration; hide persistent technical copy when ready.
