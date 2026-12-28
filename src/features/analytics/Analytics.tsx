@@ -193,7 +193,7 @@ export function Analytics(){
   const analytics=calculated?.value
   const catalog=useLiveQuery(async()=>({products:await catalogue.products(),ingredients:await catalogue.ingredients()}),[])
   const popularity=useMemo(()=>result?.meals&&catalog?popularProductsByCategory(result.meals,catalog.products,catalog.ingredients,range.start,range.end):[],[result,catalog,range.start,range.end])
-  const focusedDay=day>=range.start&&day<=range.end?day:analytics?.days.filter(d=>d.actual.events>0).at(-1)?.date??range.end
+  const focusedDay=day>=range.start&&day<=range.end?day:analytics?.days.filter(d=>d.actual.events>0).at(-1)?.date??analytics?.days.filter(d=>d.planned.events>0).at(-1)?.date??range.end
   const chosen=analytics?.days.find(item=>item.date===focusedDay)
   const noRecords=analytics&&analytics.summary.completion.intended===0&&analytics.summary.actual.events===0&&analytics.summary.planned.events===0
   function choosePeriod(next:PeriodKind){
@@ -228,7 +228,7 @@ export function Analytics(){
       {noRecords?<Card className={styles.card}><h2>Пока нет данных</h2><p className={styles.muted}>В выбранном периоде нет планов и подтверждённых событий. Добавьте рацион или выберите другой период. Неизвестное количество не показывается как ноль.</p></Card>:<>
         <Card className={styles.card} aria-label="Энергия по дням">
           <h2>Калории · план и факт</h2>
-          <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" mode="lines" points={analytics.days.map(d=>{
+          <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" mode="lines" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} points={analytics.days.map(d=>{
             const p=keyPoint(d.planned,'kcal'),a=keyPoint(d.actual,'kcal')
             return {label:chartDate(d.date,range),planned:p.value,actual:a.value,plannedPartial:p.partial,actualPartial:a.partial,plannedEstimated:p.estimated,actualEstimated:a.estimated,plannedEmpty:p.empty,actualEmpty:a.empty,plannedEvents:p.events,actualEvents:a.events}
           })} onSelect={index=>setDay(analytics.days[index]!.date)}/>
@@ -238,7 +238,7 @@ export function Analytics(){
           <h2>Динамика КБЖУ</h2>
           <div className={styles.choices} role="group" aria-label="Данные динамики"><Chip selected={trendKind==='actual'} onClick={()=>setTrendKind('actual')}>Факт</Chip><Chip selected={trendKind==='planned'} onClick={()=>setTrendKind('planned')}>План</Chip></div>
           <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>setRolling(false)}>По дням</Chip><Chip selected={rolling} onClick={()=>setRolling(true)}>Среднее 7 дней</Chip></div>
-          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
+          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
               const avg=d.rolling7[trendKind][key]
               return rolling?{value:avg.average,estimated:avg.estimatedCompleteDays>0,empty:avg.recordedDays===0}:keyPoint(d[trendKind],key)

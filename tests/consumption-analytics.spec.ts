@@ -25,14 +25,16 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
   const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
   await chooseIngredient(purchase,'Товар',name)
   await expect(purchase.getByLabel(/^Количество/)).toHaveValue('450')
+  if(name==='Напиток известный')await purchase.getByLabel(/^Количество/).fill('900')
   await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(purchase).toHaveCount(0)
  }
- async function eat(name:string,known:boolean){
+ async function eat(name:string,known:boolean,future?:string){
   await go('Рацион')
   await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
   const form=page.getByRole('dialog',{name:'Запланировать употребление'})
   await form.getByRole('button',{name:'Товар из запасов'}).click()
+  if(future)await form.getByLabel('Дата',{exact:true}).fill(future)
   await form.getByRole('combobox',{name:'Партия товара',exact:true}).click()
   await form.getByRole('combobox',{name:'Партия товара',exact:true}).fill(name)
   await form.getByRole('option',{name:new RegExp(name)}).click()
@@ -42,6 +44,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
   if(!known)await expect(preview).toContainText('100 мл или укажите подтверждённую плотность')
   await form.getByRole('button',{name:'Добавить употребление товара'}).click()
   await expect(form).toHaveCount(0)
+  if(future)return
   await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name}).getByRole('button',{name:'Съедено',exact:true}).click()
   await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name})).toContainText('Съедено')
  }
@@ -63,5 +66,14 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
  await expect(day).toContainText('Фактических употреблений: 2')
  await expect(day).toContainText('Факт: 180 ккал + ?')
  const after=await readMeals(page);expect(after).toHaveLength(2);expect(after.find(m=>m.id===before[0]?.id)).toEqual(before[0])
+ await eat('Напиток известный',true,'2026-12-30')
+ await go('Графики');await page.getByRole('button',{name:'Неделя',exact:true}).click();await page.getByRole('button',{name:'Месяц',exact:true}).click()
+ const mainDate=daily.getByRole('combobox',{name:'Дата / период'}),multi=page.getByRole('region',{name:'КБЖУ по дням',exact:true}).getByRole('combobox',{name:'Дата / период'}),heat=page.getByRole('region',{name:'Фактические калории, ккал'}).getByRole('combobox',{name:'Дата',exact:true})
+ await expect(mainDate).toHaveValue('27');await expect(multi).toHaveValue('27');await expect(heat).toHaveValue('27')
+ await expect(day).toContainText('Фактических употреблений: 2')
+ await multi.selectOption({label:'30.12'});await expect(mainDate).toHaveValue('29');await expect(heat).toHaveValue('29')
+ await expect(day).toContainText('Фактических употреблений: 0')
+ await heat.selectOption({label:'28.12.2026'});await expect(mainDate).toHaveValue('27');await expect(multi).toHaveValue('27')
+ await expect(day).toContainText('Фактических употреблений: 2')
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
 })

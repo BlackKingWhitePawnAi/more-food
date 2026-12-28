@@ -42,11 +42,12 @@ function RecordedUnknownDates({items,onSelect}:{items:readonly {index:number;lab
 }
 const eventText=(events:number)=>'записей: '+events
 
-export function TrendChart({title,unit,points,mode='bars',onSelect}:{title:string;unit:string;points:readonly TrendPoint[];mode?:'bars'|'lines';onSelect?:(index:number)=>void}){
+export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect}:{title:string;unit:string;points:readonly TrendPoint[];mode?:'bars'|'lines';selectedIndex?:number;onSelect?:(index:number)=>void}){
   const [selected,setSelected]=useState<number|null>(null)
   if(!points.length)return <p>Нет данных: {title}</p>
-  const latest=points.map(p=>Boolean(p.actualEvents||p.plannedEvents)).lastIndexOf(true)
-  const index=Math.min(points.length-1,selected??(latest>=0?latest:points.length-1)),point=points[index]!
+  const latestActual=points.map(p=>Boolean(p.actualEvents)).lastIndexOf(true)
+  const latest=latestActual>=0?latestActual:points.map(p=>Boolean(p.plannedEvents)).lastIndexOf(true)
+  const index=Math.min(points.length-1,selectedIndex??selected??(latest>=0?latest:points.length-1)),point=points[index]!
   const select=(i:number)=>{setSelected(i);onSelect?.(i)}
   const max=maxOf(points.flatMap(p=>[p.planned,p.actual]))
   const values=(key:'planned'|'actual')=>points.map(p=>({value:valid(p[key])?p[key]:null,symbol:p[key==='planned'?'plannedPartial':'actualPartial']?'emptyCircle':'circle'}))
@@ -100,20 +101,21 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
 
 /** Shared chart model, independent of the renderer. Two labelled scales keep
  * energy and grams separate; controls/table remain native and accessible. */
-export function MultiTrendChart({title,dates,series}:{title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[]}){
+export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
   const [hidden,setHidden]=useState<string[]>([]),[selected,setSelected]=useState<number|null>(null)
   if(!dates.length)return <p>Нет данных: {title}</p>
-  const index=Math.min(dates.length-1,selected??dates.length-1)
+  const index=Math.min(dates.length-1,selectedIndex??selected??dates.length-1)
+  const select=(i:number)=>{setSelected(i);onSelect?.(i)}
   const visible=series.filter(item=>!hidden.includes(item.id))
   const maxEnergy=maxOf(series.filter(s=>s.unit==='ккал').flatMap(s=>s.values.map(v=>v.value)))
   const maxGrams=maxOf(series.filter(s=>s.unit==='г').flatMap(s=>s.values.map(v=>v.value)))
   const colors=['#2d7a40','#633c00','#182b1b','#73836b']
   return <section className={styles.chart} aria-label={title}>
     <div className={styles.seriesControls} role="group" aria-label="Линии КБЖУ">{series.map((s,i)=><label key={s.id}><input type="checkbox" checked={!hidden.includes(s.id)} onChange={e=>setHidden(old=>e.target.checked?old.filter(id=>id!==s.id):[...old,s.id])}/><span aria-hidden="true" style={{color:colors[i%4]}}>●</span>{s.label}, {s.unit}</label>)}</div>
-    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:'ккал',min:0,max:maxEnergy},{type:'value',name:'г',min:0,max:maxGrams}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={setSelected}/>
-    <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={setSelected}/>
+    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:'ккал',min:0,max:maxEnergy},{type:'value',name:'г',min:0,max:maxGrams}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={select}/>
+    <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{dates[0]}</span><span>{dates.at(-1)}</span></div>
-    <label className={styles.selector}>Дата / период <select value={index} onChange={e=>setSelected(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></label>
+    <label className={styles.selector}>Дата / период <select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></label>
     <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
     <PartialNote partial={series.some(s=>s.values.some(p=>p.partial))}/><small>Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</small>
