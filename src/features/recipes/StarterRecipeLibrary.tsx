@@ -22,7 +22,7 @@ type CardGesture={slug:string;pointerId:number;x:number;y:number;blocked:boolean
 function nutrition(template:StarterRecipeTemplate){
   const n=template.nutritionPerServing
   return <div className={styles.metrics} aria-label="Справочное КБЖУ на порцию (оценка)">
-    <span><strong>{n.calories}</strong> ккал</span><span>Б <strong>{n.protein}</strong> г</span><span>Ж <strong>{n.fat}</strong> г</span><span>У <strong>{n.carbs}</strong> г</span>
+    {([['Калории',n.calories,'ккал'],['Белки',n.protein,'г'],['Жиры',n.fat,'г'],['Углеводы',n.carbs,'г']] as const).map(([label,value,unit])=><div className={styles.metric} key={label}><small>{label}</small><div className={styles.metricValue}><strong>{value}</strong> {unit}</div></div>)}
   </div>
 }
 function Attribution(){
@@ -124,7 +124,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
           {row.kind==='estimatedMass'&&<small>Оценка массы по <a href={'https://fdc.nal.usda.gov/food-details/'+row.weight!.fdcId+'/nutrients'} target="_blank" rel="noopener noreferrer">USDA</a></small>}{row.kind==='estimatedVolume'&&<small>Мерный объём, масса неизвестна</small>}
           {source.note&&<small>{source.note.ru}</small>}{source.scaling!=='linear'&&<small>{source.scaling==='fixed'?'Фиксированное количество':'Умеренное масштабирование'}</small>}</li>)}</ul>
         <h3>Приготовление</h3>
-        <ol className={styles.steps}>{selected.steps.map((step,index)=><li key={index}>{step.text.ru}{step.minutes!==null&&<small>{step.minutes} мин.</small>}</li>)}</ol>
+        <ol data-selectable-text className={styles.steps}>{selected.steps.map((step,index)=><li key={index}>{step.text.ru}{step.minutes!==null&&<small>{step.minutes} мин.</small>}</li>)}</ol>
         <p>Количества с ≈ оценочные. Без точного количества ингредиенты остаются в инструкции и не входят в расчёт закупок. КБЖУ источника — справочные.</p>
         {a.error&&<p role="alert">{a.error}</p>}
         <Button icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},'Готовый рецепт сохранён.')}>Перенести в мои рецепты</Button>

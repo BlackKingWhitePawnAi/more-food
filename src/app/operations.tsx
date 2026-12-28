@@ -1,5 +1,6 @@
 import {createContext,useCallback,useContext,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from 'react'
 import type {SectionId} from './navigation'
+import {cancelMinimizeMotion,minimizeMotion} from './minimizeMotion'
 export type OperationLocation=SectionId|'map'
 
 export interface OperationDetails {
@@ -60,6 +61,7 @@ export function createOperationStore(){
     },
     suspendSection(section:OperationLocation){for(const entry of [...entries.values()])if(entry.section===section&&root(entry.id)===entry.id)this.minimize(entry.id)},
     resume(id:string){
+      cancelMinimizeMotion()
       const rootId=root(id)
       if(!hidden.delete(rootId))return
       for(const entry of stack(id))entry.resume()
@@ -129,5 +131,5 @@ export function useInlineOperation(details:Registration){
   },[store,section,parent,id,enabled])
   useLayoutEffect(()=>{if(enabled)store?.update(id,details)},[store,id,enabled,details])
   const visible=useSyncExternalStore(store?.subscribe??noopSubscribe,()=>active&&(!store||((!parent||store.visible(parent))&&store.visible(id))))
-  return {id,visible,managed:Boolean(store&&section&&enabled),minimize:()=>store?.minimize(id)}
+  return {id,visible,managed:Boolean(store&&section&&enabled),minimize:()=>{if(!store||!store.visible(id))return;const animate=minimizeMotion();store.minimize(id);animate()}}
 }

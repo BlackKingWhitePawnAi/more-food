@@ -1,7 +1,7 @@
 import type { SectionId } from './navigation'
 import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell'
+export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell' | 'share'
 
 export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
   breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
@@ -29,10 +29,12 @@ export function Icon({ name, size = 24 }: IconProps) {
     add: <path d="M12 5v14M5 12h14" />,
     check: <path d="m5 12 4 4L19 6" />,
     edit: <><path d="m4 17-1 4 4-1L20 7l-4-4L4 17Z" /><path d="m13 6 4 4" /></>,
+    share: <><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="m9 10.5 6-4m-6 7 6 4"/></>,
     copy: <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></>,
     delete: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" /></>,
     search: <><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 5 5" /></>,
     info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6m0-10v.2" /></>,
+    question: <><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4 2c-1 .8-1.5 1.3-1.5 2.5m0 3v.2"/></>,
     error: <><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4v.2" /></>,
     offline: <><path d="M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M3 3l18 18" /><circle cx="12" cy="20" r=".7" /></>,
     'cloud-done': <><path d="M5 18a4 4 0 0 1-1-8 7 7 0 0 1 13-2 5 5 0 0 1 2 10" /><path d="m9 15 3 3 6-6" /></>,

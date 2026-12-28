@@ -90,7 +90,6 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   function minimize(){
     if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return}
     registration.minimize()
-    requestAnimationFrame(()=>document.querySelector<HTMLElement>("[data-operation-fab-trigger]")?.focus({preventScroll:true}))
   }
   const element=<dialog id={dialogId} ref={dialogRef} className={styles.dialog} aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();event.stopPropagation();close()}} onSubmit={event=>event.stopPropagation()}>

@@ -452,7 +452,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
         </li>
       })}
     </ul>
-    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
+    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
@@ -467,9 +467,10 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
 
 type FormState = { kind: 'new'; selectAfter?:boolean; imported?:RecipeDraft } | { kind: 'import' } | { kind:'ai' } | {kind:'starter';template:StarterRecipeTemplate} | { kind: 'edit'; initial: StoredRecipe } | {kind:'copy';source:StoredRecipe} | null
 
-export function Recipes({ repository = recipes, catalogueRepository = catalogue }: {
+export function Recipes({ repository = recipes, catalogueRepository = catalogue, onHighlightMap }: {
   repository?: RecipeRepository
   catalogueRepository?: CatalogueRepository
+  onHighlightMap?: ()=>void
 } = {}) {
   const [form, setForm] = useState<FormState>(null)
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
@@ -547,7 +548,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue 
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
       )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
-    </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes visible={recipeScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense>
+    </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={recipeScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense>
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} repository={new ShareRepository(catalogueRepository.db)} onDone={()=>setShareTarget(undefined)}/>}
     {form?.kind==='ai'&&ingredients&&products&&<AiRecipeImport returnFocusRef={formTrigger} onCancel={()=>setForm(null)} renderReview={(recipe,complete,cancel,trigger)=>
       <RecipeFormDialog initialImport={aiRecipeImportDraft(recipe,{ingredients,products})} initialCategory={recipe.category??undefined} returnFocusRef={{current:trigger}}

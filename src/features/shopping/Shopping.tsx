@@ -1,3 +1,4 @@
+import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
@@ -95,15 +96,14 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       {overdue.length>0&&<p role="status" className={styles.warning}>Есть {overdue.length} прошлых неподтверждённых событий. Перенесите или подтвердите их в «Рационе»; они не превращены в сегодняшние покупки.</p>}
       {forecast?.error&&<p role="alert" className={styles.error}>{forecast.error}</p>}
       {genericNeeds.length>0&&<section className={styles.panel} aria-label="Потребности без выбранного товара">
-        <div className={styles.headerRow}><h3>Потребности по ингредиентам</h3><Badge tone="info" icon="info">Без товара</Badge></div>
-        <p className={styles.muted}>Кнопка корзины сразу вносит указанное дополнительное количество как покупку без марки. Количество по рецептам само по себе не означает фактический дефицит. Сначала учтены конкретные товары и зарезервированные партии; свободные подходящие остатки идут на ингредиенты. Расчёт не выбирает товар и не списывает запасы.</p>
+        <div className={styles.headerRow}><h3>Потребности по ингредиентам</h3><InfoBadgePopover label="Без товара">Кнопка корзины сразу вносит указанное дополнительное количество как покупку без марки. Количество по рецептам само по себе не означает фактический дефицит. Сначала учтены конкретные товары и зарезервированные партии; свободные подходящие остатки идут на ингредиенты. Расчёт не выбирает товар и не списывает запасы.</InfoBadgePopover></div>
         <ExpansionItem heading={<>Уточнить срок годности для объединения покупок</>}><p className={styles.muted}>Если знаете срок будущей покупки, укажите его. Это только условие текущего прогноза; оно не меняет каталог, партии или рецепты.</p>
-          {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><FloatingLabel key={id} caption={<>Ожидаемый срок годности — {ingredientName(id)}</>}><input type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
+          {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><FloatingLabel key={id} caption={<>{ingredientName(id)}</>}><input aria-label={'Ожидаемый срок годности — '+ingredientName(id)} type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
           </FloatingLabel>)}
         </ExpansionItem>
         {ingredientSuggestions.length>0?<section className={styles.groupList} aria-label="Сколько докупить по ингредиентам"><h4>Сколько докупить</h4>
           <ul className={styles.list}>{ingredientSuggestions.map(row=><li key={JSON.stringify([row.buyOn,row.ingredientId,row.unit,row.neededBy])}>
-            <div className={styles.headerRow}><strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><Badge tone="info">{row.evidence==='conditional'?'Условно':row.dates.length>1?'Объединить':'Отдельно'}</Badge></div>
+            <div className={styles.headerRow}><strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><Badge tone="info">{row.evidence==='conditional'?(row.dates.length>1?'Если годен до '+displayDate(row.neededBy):'Срок неизвестен'):row.evidence==='insufficient-date'?'Нужна свежая покупка':row.evidence==='catalogue'?(row.dates.length>1?'Объединить по каталогу':'Срок по каталогу'):row.dates.length>1?'Объединить по указанному сроку':'Срок указан'}</Badge></div>
             <small>{row.dates.length>1?'Дни приготовления: ': 'Нужно к: '}{row.dates.map(displayDate).join(', ')} · {mealNames(row.mealIds)}</small>
             <span>{row.evidence==='entered-date'?'Можно купить '+displayDate(row.buyOn)+', если срок годности действительно до '+displayDate(row.expiresOn!)+'.':
               row.evidence==='catalogue'?'Вариант покупки '+displayDate(row.buyOn)+'; срок по каталогу до '+displayDate(row.expiresOn!)+'. Проверьте фактическую упаковку.':
