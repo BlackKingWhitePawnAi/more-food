@@ -17,3 +17,4 @@ coverage/
 
 /public/food-vision/*
 !/public/food-vision/model.onnx
+!/public/food-vision/products.onnx

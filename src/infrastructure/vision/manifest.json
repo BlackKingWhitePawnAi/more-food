@@ -23,7 +23,15 @@
     }
   },
   "worker": {
-    "bytes": 6121,
-    "sha256": "df3542e822d4fd8e848fd562007bfd23b49259e1e28de3cba5e0d4be45dbffb0"
+    "bytes": 8746,
+    "sha256": "2ce082d18317fd4bed623e994d2950a239a046b05289730d1af90f1d89130b28"
+  },
+  "products": {
+    "id": "onnxmodelzoo-ssd-mobilenet-v1-coco-int8",
+    "revision": "929618539097dbeb779c13aed75dfe346d016d48",
+    "sha256": "2b79e6a7fb1ec6a33f332b9b10d82d9de4b7b49dcd26b5946921bb356895c954",
+    "bytes": 9540809,
+    "source": "https://huggingface.co/onnxmodelzoo/ssd_mobilenet_v1_12-int8/blob/929618539097dbeb779c13aed75dfe346d016d48/ssd_mobilenet_v1_12-int8.onnx",
+    "license": "Apache-2.0 (model hub), MIT (upstream model README); экспериментальная оценка, COCO training rights separate"
   }
 }
