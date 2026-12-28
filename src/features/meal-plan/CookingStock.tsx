@@ -3,9 +3,7 @@ import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { forecastProduct } from '../../infrastructure/planning/repository'
 import type { MealPlanRecord, StockLotRecord } from '../../infrastructure/planning/types'
 import { Button, Badge } from '../../ui/components'
-import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
-import { clearFieldError, markFieldError } from '../../ui/formValidation'
 import { quantityText } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
@@ -13,14 +11,13 @@ export function UnallocatedIngredients({meal,ingredients,products,busy,choices,o
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];busy:boolean;
   choices:Readonly<Record<string,string>>;onChoice:(ingredientId:string,value:string)=>void;onCreate:(ingredient:Ingredient,trigger:HTMLButtonElement)=>void;onAssign:(ingredientId:string,productId:string)=>Promise<void>
 }){
-  const notify=useNotify()
   const ids=[...new Set(meal.snapshot.items.filter(item=>!item.productId).map(item=>item.ingredientId))]
   if(!ids.length)return null
   let ingredientDemand:IngredientDemand[]=[]
   try {ingredientDemand=buildDemand({start:meal.date,end:meal.date,products:[],stock:[],meals:[meal]}).ingredientDemand} catch { /* Unknown quantities never become guesses. */ }
   return <section className={styles.panel} aria-label="Ингредиенты без выбранного товара" data-no-swipe={ids.some(id=>Boolean(choices[id]))||busy||undefined}>
     <div className={styles.headerRow}><h3>Товары для приготовления</h3><Badge tone="info" icon="info">Без товара: {ids.length}</Badge></div>
-    <p className={styles.muted}>План и КБЖУ уже сохранены. Выберите или создайте товар перед списанием запасов.</p>
+    <p className={styles.muted}>Выбор товара необязателен. Без товара ингредиент учитывается в КБЖУ, но не списывается из запасов. Можно подтвердить приготовление без выбора.</p>
     {ids.map(id=>{
       const ingredient=ingredients.find(i=>i.id===id),name=ingredient?.name??id
       const options=products.filter(p=>p.ingredientId===id)
@@ -28,19 +25,13 @@ export function UnallocatedIngredients({meal,ingredients,products,busy,choices,o
       const choice=choices[id]??''
       return <div className={styles.panel} key={id}>
         <strong>{name} · {qty}</strong>
-        <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={'Товар для '+name} required value={choice} disabled={busy}
+        <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={'Товар для '+name} value={choice} disabled={busy}
           options={options.map(p=>({value:p.id,label:[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
-          placeholder="Выберите товар" onChange={value=>{const field=document.getElementById('meal-sku-'+meal.id+'-'+id),panel=field?.closest('section');if(panel&&field)clearFieldError(panel,field);onChoice(id,value)}}
+          placeholder="Без товара" onChange={value=>onChoice(id,value)}
           onCreate={ingredient?trigger=>onCreate(ingredient,trigger):undefined} createLabel={'Создать товар для '+name}/>
         {!options.length&&<p className={styles.muted}>В каталоге пока нет товаров для этого ингредиента.</p>}
-        <Button variant="tonal" icon="check" disabled={busy} onClick={event=>{
-          if(!options.some(p=>p.id===choice)){
-            const panel=event.currentTarget.parentElement,field=document.getElementById('meal-sku-'+meal.id+'-'+id)
-            if(panel&&field)markFieldError(panel,field,'Выберите товар для ингредиента.')
-            notify('Выберите товар для ингредиента.','error');return
-          }
-          void onAssign(id,choice)
-        }}>Выбрать товар</Button>
+        <Button variant="tonal" icon="check" disabled={busy||!options.some(p=>p.id===choice)} onClick={()=>void onAssign(id,choice)}>Выбрать товар</Button>
+        {choice&&<Button variant="text" disabled={busy} onClick={()=>onChoice(id,'')}>Оставить без товара</Button>}
       </div>
     })}
   </section>
