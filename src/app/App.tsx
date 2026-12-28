@@ -13,6 +13,7 @@ import { Analytics } from '../features/analytics/Analytics'
 import { BackupSettings } from '../features/settings/BackupSettings'
 import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
+import {localToday} from '../infrastructure/planning/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
 import { Badge, Button, Card, IconButton } from '../ui/components'
@@ -46,6 +47,7 @@ function AppShell() {
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
+  const [selectedDate,setSelectedDate]=useState(()=>localToday())
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
   const scannerTrigger=useRef<HTMLButtonElement>(null)
   const scannerOpening=useRef(false)
@@ -103,6 +105,10 @@ function AppShell() {
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
     settingsTrigger.current=event.currentTarget
     settingsDialog.current?.showModal()
+  }
+  const openNutritionSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
+    openSettings(event)
+    if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[aria-label="Нормы КБЖУ"]')?.scrollIntoView({block:'nearest'}))
   }
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
@@ -188,7 +194,7 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
         {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
