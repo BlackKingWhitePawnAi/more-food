@@ -206,6 +206,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [busy,setBusy]=useState(false)
   const notify=useNotify()
   const ingredient=ingredients.find(item=>item.id===ingredientId)
+  // A preselected ingredient may arrive after the dialog mounts. Derive the
+  // package unit only while neither an actual quantity nor unit was chosen.
+  const shownPackageUnit=!unitChosen&&!values.qty.trim()?ingredient?.baseUnit??values.unit:values.unit
   const provenance:Provenance=offDraft?.provenance??(initial?{
     source:initial.source,...(initial.sourceId?{sourceId:initial.sourceId}:{}),...(initial.sourceUrl?{sourceUrl:initial.sourceUrl}:{}),
     ...(initial.retrievedAt?{retrievedAt:initial.retrievedAt}:{}),...(initial.license?{license:initial.license}:{}),
@@ -236,6 +239,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       // The first real product-specific edit uses the displayed reference basis.
       // The other displayed defaults are not promoted to product data.
       if(nutrient&&String(next).trim()&&!productNutrientKeys.some(name=>old.values[name].trim())&&!basisChosen)values.basis=shownNutrition.basis
+      if(key==='qty'&&!old.values.qty.trim()&&!unitChosen)values.unit=shownPackageUnit
       if(field==='package'){if(values.qty.trim())sources.package='manual';else delete sources.package}
       else if(field==='basis'){
         if(productNutrientKeys.some(name=>values[name].trim())){
@@ -370,7 +374,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       for(const key of productNutrientKeys)if(nutrition?.[key]===null||nutrition?.[key]===undefined)delete fieldSources[key]
       const draft:ProductDraft={
         id:initial?.id??crypto.randomUUID(),ingredientId,name:value(data,'name'),
-        packageUnit:mode==='loose'?ingredient.baseUnit:values.unit,purchaseMode:mode,
+        packageUnit:mode==='loose'?ingredient.baseUnit:shownPackageUnit,purchaseMode:mode,
         ...provenance,fieldSources,
         ...(brand?{brand}:{}),...(gtin?{gtin}:{}),...(composition?{composition}:{}),...(nutrition?{nutrition}:{}),
         ...(photoId?{photoId}:{}),...(shelfLifeDays!==undefined?{shelfLifeDays}:{}),
@@ -433,7 +437,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         </div>}
         <label><RequiredText>Режим покупки</RequiredText><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
         {mode==='packaged'?<><label><RequiredText>Размер упаковки</RequiredText><input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</label>
-          <label><RequiredText>Единица фасовки</RequiredText><select name="unit" required value={values.unit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
+          <label><RequiredText>Единица фасовки</RequiredText><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
           <label>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно) <input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></label>}
         <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
       </div>

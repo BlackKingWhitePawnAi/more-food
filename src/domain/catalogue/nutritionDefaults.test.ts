@@ -13,6 +13,7 @@ describe('reference nutrition defaults for product fields',()=>{
  it('preserves real source fields including zero, explicit clear, and chosen basis',()=>{
   expect(ingredientNutritionSuggestions({...input,basis:'per100ml',actual:{...empty,kcal:'0'},touched:new Set<NutrientKey>(['proteinG'])})).toEqual({basis:'per100ml',inherited:{fatG:'0'}})
   expect(ingredientNutritionSuggestions({...input,basisChosen:true})).toEqual({basis:'per100g',inherited:{}})
+  expect(ingredientNutritionSuggestions({...input,touched:new Set<NutrientKey>(['kcal','proteinG','fatG','carbsG'])})).toEqual({basis:'per100ml',inherited:{}})
   expect(ingredientNutritionSuggestions({...input,actual:{...empty,proteinG:'12'}})).toEqual({basis:'per100g',inherited:{}})
  })
  it('keeps unconfirmed OFF separate from ingredient suggestions',()=>{
