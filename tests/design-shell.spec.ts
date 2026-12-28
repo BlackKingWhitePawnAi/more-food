@@ -150,7 +150,11 @@ for(const width of [320,390]){
     for(const b of normal.buttonBounds){expect(b.width).toBeGreaterThanOrEqual(48);expect(b.height).toBeGreaterThanOrEqual(48);expect(b.lines).toBe(1);expect(b.fit,JSON.stringify(b)).toBe(true)}
     await nav.getByRole('button',{name:'Продукты',exact:true}).click()
     expect((await metrics()).buttonBounds.every(b=>b.lines===1&&b.fit)).toBe(true)
-    await page.addStyleTag({content:'nav[aria-label="Основная навигация"]{font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif}'})
+    await page.addStyleTag({content:`
+      nav[aria-label="Основная навигация"], header h1 {
+        font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif;
+      }
+    `})
     for(const name of ['Рацион','Закупки','Рецепты','Продукты','Графики']){
       await nav.getByRole('button',{name,exact:true}).click()
       const fallback=await metrics()
@@ -165,13 +169,15 @@ for(const width of [320,390]){
     const fab=page.getByRole('button',{name:'Незавершённые операции: 1',exact:true})
     await expect(fab).toBeVisible()
     await nav.getByRole('button',{name:'Графики',exact:true}).click()
-    await expect(page.getByRole('heading',{name:'Графики',exact:true,level:1})).toBeVisible()
+    const heading=page.getByRole('heading',{name:'Графики',exact:true,level:1})
+    await expect(heading).toBeVisible()
+    const normalHeadingSize=await heading.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))
     await page.addStyleTag({content:'html{font-size:200%}'})
     await expect.poll(async()=>(await metrics()).rows).toEqual([3,2])
     await expect.poll(async()=>{const m=await metrics();return m.mainClearance>=m.railHeight+7}).toBe(true)
     await expect.poll(async()=>{const m=await metrics();return m.fabBottom!==undefined&&m.fabBottom<=m.railTop-7}).toBe(true)
-    const heading=page.getByRole('heading',{name:'Графики',exact:true,level:1})
     await expect(heading).toBeVisible()
+    expect(await heading.evaluate(el=>parseFloat(getComputedStyle(el).fontSize))).toBe(normalHeadingSize*2)
     expect(await heading.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);return range.getClientRects().length})).toBe(1)
     await expect(page.getByRole('button',{name:'Настройки',exact:true})).toBeVisible()
     const enlarged=await metrics()
