@@ -4,7 +4,8 @@ import {convertQuantity,isQuantity,type Quantity,type ConversionFactors,type Bas
 import {isRecipeCategory,type RecipeCategory} from '../recipes'
 export const VENUE_KINDS=['grocery','cafe','restaurant','fastFood','other'] as const
 export type VenueKind=typeof VENUE_KINDS[number]
-export interface VenueDraft{id:string;kind:VenueKind;name:string;lat:number;lng:number;address?:string;source:'manual'|'osm'|'other';sourceId?:string;sourceUrl?:string;fetchedAt?:string;favorite:boolean}
+export interface VenueMetadata{brand?:string;nameRu?:string;altNames?:string[];openingHours?:string;website?:string;phone?:string;cuisine?:string}
+export interface VenueDraft{id:string;kind:VenueKind;name:string;lat:number;lng:number;address?:string;source:'manual'|'osm'|'other';sourceId?:string;sourceUrl?:string;fetchedAt?:string;favorite:boolean;metadata?:VenueMetadata}
 export interface VenueRecord extends VenueDraft{nameNormalized:string;createdAt:string;updatedAt:string;archivedAt?:string}
 export const normalizeMenuText=(value:string)=>value.normalize('NFKC').trim().toLowerCase().replace(/ё/g,'е').replace(/\s+/g,' ')
 export function exact(value:unknown,keys:readonly string[],path:string):asserts value is Record<string,unknown>{
@@ -16,7 +17,7 @@ export function safeVenueLink(value:unknown):string|undefined{
  if(typeof value!=='string')return
  try{const url=new URL(value);if(url.protocol==='https:'&&!url.username&&!url.password)return url.href}catch{/* invalid */}
 }
-const venueKeys=['id','kind','name','lat','lng','address','source','sourceId','sourceUrl','fetchedAt','favorite'] as const
+const venueKeys=['id','kind','name','lat','lng','address','source','sourceId','sourceUrl','fetchedAt','favorite','metadata'] as const
 export function validateVenueDraft(draft:VenueDraft):VenueDraft{
  exact(draft,venueKeys,'Заведение');text(draft.id,'ID',200);text(draft.name,'Название',200)
  if(!VENUE_KINDS.includes(draft.kind)||!['manual','osm','other'].includes(draft.source)||typeof draft.favorite!=='boolean'||!Number.isFinite(draft.lat)||Math.abs(draft.lat)>90||!Number.isFinite(draft.lng)||Math.abs(draft.lng)>180)throw new Error('Некорректное заведение.')
@@ -26,6 +27,12 @@ export function validateVenueDraft(draft:VenueDraft):VenueDraft{
  if(draft.sourceUrl!==undefined&&!safeVenueLink(draft.sourceUrl))throw new Error('Некорректная ссылка.')
  if(draft.source==='osm'&&draft.sourceUrl!=='https://www.openstreetmap.org/'+draft.sourceId)throw new Error('Ссылка OSM не соответствует объекту.')
  if(draft.fetchedAt!==undefined)timestamp(draft.fetchedAt)
+ if(draft.metadata!==undefined){
+  const m=draft.metadata;exact(m,['brand','nameRu','altNames','openingHours','website','phone','cuisine'],'Метаданные заведения')
+  for(const key of ['brand','nameRu','openingHours','phone','cuisine'] as const)if(m[key]!==undefined)text(m[key],key,200)
+  if(m.website!==undefined){text(m.website,'Сайт',1000);if(!safeVenueLink(m.website))throw new Error('Некорректная ссылка сайта.')}
+  if(m.altNames!==undefined){if(!Array.isArray(m.altNames)||m.altNames.length>12)throw new Error('Некорректные альтернативные названия.');for(const name of m.altNames)text(name,'Название',200)}
+ }
  return structuredClone(draft)
 }
 export function validateVenueRecord(record:VenueRecord):VenueRecord{
