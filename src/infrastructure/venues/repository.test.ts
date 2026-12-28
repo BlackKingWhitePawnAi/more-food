@@ -24,6 +24,11 @@ describe('venue/import/event integration',()=>{
    expect(await db.menuImports.count()).toBe(1)
    expect(await new RecipeRepository(db).list()).toEqual([])
    const saved=(await recipes.get('r'))!,before=await planning.forecast(date)
+   // Home recipe copy must not accept a restaurant ID, even when a client
+   // presents its current timestamp and a fabricated home-shaped snapshot.
+   const home=new RecipeRepository(db), fakeHome={id:saved.id,title:saved.title,servings:saved.servings,items:[],createdAt:saved.createdAt,updatedAt:saved.updatedAt}
+   await expect(home.copy(fakeHome,{title:'Не домашняя копия',servings:1,items:[]})).rejects.toThrow(/Исходный рецепт изменился/)
+   expect(await home.list()).toEqual([]);expect(await db.recipes.count()).toBe(1)
    const input={id:'eat',recipeId:'r',expectedUpdatedAt:saved.updatedAt,date,servings:.5}
    const row=await planning.scheduleRestaurantEating(input);expect(row.snapshot.perServing.kcal.known).toBe(200)
    expect(await planning.scheduleRestaurantEating(input)).toEqual(row)

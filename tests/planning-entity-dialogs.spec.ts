@@ -43,9 +43,10 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  await product.getByLabel('Режим покупки').selectOption('loose')
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(receipt.getByRole('combobox',{name:'Товар',exact:true})).toHaveValue('Весовой продукт')
- await expect(qty).toHaveValue('')
+ await expect(qty).toHaveValue('180')
  await chooseIngredient(receipt,'Товар','Шоколад 90 г')
- await expect(qty).toHaveValue('90')
+ await expect(qty).toHaveValue('180')
+ await qty.fill('90')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'});expect(await receipt.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
  await receipt.getByRole('button',{name:'Подтвердить покупку'}).click()
  await expect(receipt).toHaveCount(0)

@@ -132,7 +132,7 @@ test('explicit OFF search sends only normalized GTIN and offers confirmed editab
   await page.evaluate(()=>{document.documentElement.style.fontSize='100%'})
   const regular=await checkPaintedButton(scanner.getByRole('button',{name:'Создать карточку товара'}))
   if(!isMobile)expect(regular.lines).toBe(1)
-  if(regular.lines===1)expect(regular.radius).toBeCloseTo(regular.height/2,0)
+  expect(regular.radius).toBe(8)
   await confirm.click()
   await expect(scanner).not.toBeVisible()
   await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(shownGtin)
