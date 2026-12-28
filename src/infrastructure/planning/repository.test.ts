@@ -322,3 +322,19 @@ describe('direct eating of actual stock without a recipe or cooked batch',()=>{
     expect((await repo.stock())[0]?.remainingQty).toBe(q(300))
   })
 })
+
+describe('net ingredient shopping forecast remains read-only',()=>{
+ it('counts free actual lots, combines remaining Mon/Thu on explicit expiry and preserves every actual record',async()=>{
+  await cat.setPreferredProduct('i',undefined)
+  const recipe=await new RecipeRepository(db).save({id:'generic-net',title:'Котлеты',servings:2,items:[{id:'generic-net-row',ingredientId:'i',inputAmount:200,inputUnit:'g'}]})
+  await repo.scheduleCooking({id:'monday',recipe,date:MON,cookServings:2,eatServings:2})
+  await repo.scheduleCooking({id:'thursday',recipe,date:THU,cookServings:2,eatServings:2})
+  await repo.purchase({key:'receipt-net',productId:'p',quantity:q(100),unit:'g',purchasedOn:MON,expiresOn:FRI})
+  const before={stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals(),settings:await repo.settings(),batches:await repo.batches()}
+  const f=await repo.forecast(MON,{i:FRI})
+  expect(f.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:q(100)},{date:THU,coveredActual:0,short:q(200)}])
+  expect(f.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(300),dates:[MON,THU],evidence:'entered-date',expiresOn:FRI}])
+  expect(f.purchases).toEqual([])
+  expect({stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals(),settings:await repo.settings(),batches:await repo.batches()}).toEqual(before)
+ })
+})

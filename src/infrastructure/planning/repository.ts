@@ -361,13 +361,13 @@ export class PlanningRepository {
         lines:[{lotId:line.lotId,productId:line.productId,unit:line.unit,beforeQty:line.afterQty,afterQty:line.beforeQty,consumedQty:Math.max(0,line.afterQty-line.beforeQty)}],note:input.note,intent})
     })
   }
-  async forecast(start:string):Promise<PlanningResult>{
+  async forecast(start:string,expectedIngredientExpiry?:Readonly<Record<string,string>>):Promise<PlanningResult>{
     dateCheck(start)
-    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable],async()=>{
+    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable,this.batchesTable],async()=>{
       const settings=await this.settings(),{forecast}=await this.catalog()
-      const stock=await this.stock(),meals=await this.meals()
+      const stock=await this.stock(),meals=await this.meals(),cookedBatches=await this.batches()
       if(stock.some(l=>l.state==='active'&&l.purchasedOn>start))throw new Error('Начало прогноза раньше фактических покупок. Выберите более позднюю дату.')
-      return planPurchases({start,end:addDays(start,settings.horizonDays-1),products:forecast,stock,meals,shoppingWeekdays:settings.shoppingWeekdays})
+      return planPurchases({start,end:addDays(start,settings.horizonDays-1),products:forecast,stock,meals,cookedBatches,expectedIngredientExpiry,shoppingWeekdays:settings.shoppingWeekdays})
     })
   }
 }

@@ -53,12 +53,19 @@ export interface ExternalProductMeal extends ForecastMealBase {
   directProduct?: never; recipeId?: never; batchId?: never
 }
 export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | ExternalProductMeal;
+export interface ForecastCookedBatch {
+  id:string;recipeId:string;snapshot:RecipeSnapshot;remainingServings:number;cookedDate:LocalDate;expiresOn?:LocalDate;
+}
+export interface LeftoverSuggestion {
+  mealId:string;batchId:string;recipeId:string;date:LocalDate;servings:number;expiresOn:LocalDate;
+}
 export interface PlanningInput {
   start: LocalDate;
   end: LocalDate;
   products: readonly ForecastProduct[];
   stock: readonly ForecastStockLot[];
   meals: readonly ForecastMeal[];
+  cookedBatches?:readonly ForecastCookedBatch[];
   /** Omit to allow any day; empty means no shopping dates. */
   shoppingWeekdays?: readonly Weekday[];
   /** Optional forecast-only expiry evidence for a contemplated ingredient purchase. Never copied from a stock lot. */
@@ -149,6 +156,7 @@ export interface PlanningResult {
   ingredientDemand: readonly IngredientDemand[];
   ingredientNetDemand:readonly IngredientNetDemand[];
   ingredientPurchaseSuggestions:readonly IngredientPurchaseSuggestion[];
+  leftoverSuggestions:readonly LeftoverSuggestion[];
   purchases: readonly Purchase[];
   days: readonly ProjectedDay[];
   warnings: readonly PlanningWarning[];
@@ -435,6 +443,36 @@ function groupIngredientPurchases(needs:readonly IngredientNetDemand[],input:Pla
   return result.sort((a,b)=>compare(a.buyOn,b.buyOn)||compare(a.ingredientId,b.ingredientId)||compare(a.unit,b.unit)||compare(a.neededBy,b.neededBy));
 }
 
+/** An optional suggestion only; never changes a cooking event or its demand.
+ * Require the same frozen snapshot, known valid expiry, sufficient whole
+ * intended consumption, and no dependent planned batch uses. */
+export function suggestCookedLeftovers(input:PlanningInput):LeftoverSuggestion[]{
+  const canonical=(value:unknown)=>JSON.stringify(value,(_key,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)
+    ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>compare(a,b))):v);
+  const ticks=(servings:number)=>Number.isFinite(servings)&&servings>=0&&Number.isSafeInteger(Math.round(servings*1000))?Math.round(servings*1000):0;
+  const available=new Map<string,number>();
+  const batches=(input.cookedBatches??[]).filter(b=>b.expiresOn!==undefined&&isLocalDate(b.expiresOn)&&isLocalDate(b.cookedDate)&&b.expiresOn>=b.cookedDate&&b.cookedDate<=input.start)
+    .slice().sort((a,b)=>compare(a.expiresOn!,b.expiresOn!)||compare(a.cookedDate,b.cookedDate)||compare(a.id,b.id));
+  for(const batch of batches){
+    const reserved=input.meals.filter(m=>m.status==='planned'&&m.cookServings===0&&m.batchId===batch.id)
+      .reduce((sum,m)=>sum+ticks(m.eatServings),0);
+    available.set(batch.id,Math.max(0,ticks(batch.remainingServings)-reserved));
+  }
+  const suggestions:LeftoverSuggestion[]=[];
+  for(const meal of [...input.meals].sort((a,b)=>compare(a.date,b.date)||compare(a.id,b.id))){
+    if(meal.status!=='planned'||meal.date<input.start||meal.date>input.end||!meal.recipeId
+      ||meal.cookServings<=0||meal.cookServings!==meal.eatServings
+      ||input.meals.some(m=>m.id!==meal.id&&m.status==='planned'&&m.batchId===meal.batchId&&meal.batchId!==undefined))continue;
+    const needed=ticks(meal.eatServings);if(!needed)continue;
+    const match=batches.find(batch=>batch.recipeId===meal.recipeId&&batch.cookedDate<=meal.date&&batch.expiresOn!>=meal.date
+      &&(available.get(batch.id)??0)>=needed&&canonical(batch.snapshot)===canonical(meal.snapshot));
+    if(!match)continue;
+    available.set(match.id,available.get(match.id)!-needed);
+    suggestions.push({mealId:meal.id,batchId:match.id,recipeId:meal.recipeId,date:meal.date,servings:needed/1000,expiresOn:match.expiresOn!});
+  }
+  return suggestions;
+}
+
 /**
  * Simulate each permitted shopping window independently, revisiting its lots with candidate virtual buys.
  * Purchases are minimal step multiples attaining the maximum possible fulfilled demand in that window.
@@ -544,7 +582,7 @@ export function planPurchases(input: PlanningInput): PlanningResult {
   }
   const ingredientNetDemand=coverIngredientNeeds(built.ingredientDemand,[...lotsByProduct.values()].flat(),products,days,warnings);
   const ingredientPurchaseSuggestions=groupIngredientPurchases(ingredientNetDemand,input,dates,shopping);
-  return {demand:[...gross.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId)),ingredientDemand:built.ingredientDemand,ingredientNetDemand,ingredientPurchaseSuggestions,purchases,days,warnings:warnings.filter(w=>w.code!=='expired-stock'||w.qty!==0).sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
+  return {demand:[...gross.values()].sort((a,b)=>compare(a.date,b.date)||compare(a.productId,b.productId)),ingredientDemand:built.ingredientDemand,ingredientNetDemand,ingredientPurchaseSuggestions,leftoverSuggestions:suggestCookedLeftovers(input),purchases,days,warnings:warnings.filter(w=>w.code!=='expired-stock'||w.qty!==0).sort((a,b)=>compare(a.date,b.date)||compare(a.productId??'',b.productId??'')||compare(a.code,b.code)||compare(a.mealId??'',b.mealId??''))};
 }
 
 /** Actual stock use case can apply these changes inside a single IndexedDB transaction. */
