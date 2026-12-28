@@ -8,7 +8,11 @@ export class VenueRepository{
  async save(input:VenueDraft):Promise<VenueRecord>{
   const draft=validateVenueDraft(input)
   return this.db.transaction('rw',[this.db.venues,this.db.recipes],async()=>{
-   const old=await this.db.venues.get(draft.id),now=nextTime(this.clock,old?.updatedAt)
+   const old=await this.db.venues.get(draft.id)
+   // Repeated discovery of the same OSM object must not overwrite a user's
+   // edited name, favorites, menu links or archived status (including races).
+   if(!old&&draft.sourceId){const existing=await this.db.venues.where('[source+sourceId]').equals([draft.source,draft.sourceId]).first();if(existing)return existing}
+   const now=nextTime(this.clock,old?.updatedAt)
    if(old&&(old.source!==draft.source||old.sourceId!==draft.sourceId))throw new Error('Нельзя изменить источник.')
    if(draft.kind==='grocery'&&(await this.db.recipes.where('venueId').equals(draft.id).toArray()).some(r=>r.sourceKind==='restaurant'))throw new Error('У заведения есть блюда.')
    const candidate=validateVenueRecord({...draft,nameNormalized:normalizeMenuText(draft.name),createdAt:old?.createdAt??now,updatedAt:now,...(old?.archivedAt?{archivedAt:old.archivedAt}:{})})
