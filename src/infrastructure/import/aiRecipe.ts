@@ -14,7 +14,7 @@ export interface AiRecipe {
   items: {name:string|null; amount:number|null; unit:AiUnit|null; rawText:string}[]
 }
 
-export const AI_RECIPE_PROMPT = `Преобразуй мои заметки или фото рецептов в JSON без Markdown. Не выдумывай граммы, объём, порции, категорию или КБЖУ. Неизвестное = null. Сохраняй исходную строку ингредиента; ложки и стаканы не переводить в граммы. Не добавляй идентификаторы, ссылки, продукты базы или другие поля. Допустимые category: breakfast, lunch, dinner, dessert, snack или null. Допустимые unit: g, kg, ml, l, pcs, tbsp, tsp, glass, unknown или null. Максимум 20 рецептов. Строго формат:
+export const AI_RECIPE_PROMPT = `Преобразуй мои заметки или фото рецептов в файл recipes.json с валидным JSON. Если файл создать нельзя, верни один блок JSON; не экранируй структурные скобки обратными слешами. Не выдумывай граммы, объём, порции, категорию или КБЖУ. Неизвестное = null. Сохраняй исходную строку ингредиента; ложки и стаканы не переводить в граммы. Не добавляй идентификаторы, ссылки, продукты базы или другие поля. Допустимые category: breakfast, lunch, dinner, dessert, snack или null. Допустимые unit: g, kg, ml, l, pcs, tbsp, tsp, glass, unknown или null. Максимум 20 рецептов. Строго формат:
 {"schemaVersion":1,"recipes":[{"title":"Гречка","servings":null,"category":null,"instructions":null,"items":[{"name":"Гречка","amount":100,"unit":"g","rawText":"Гречка 100 г"},{"name":"Соль","amount":null,"unit":null,"rawText":"Соль по вкусу"}]}]}`
 
 function record(value: unknown, keys: readonly string[]): Record<string,unknown> {
@@ -32,10 +32,46 @@ function optionalPositive(value:unknown,max:number):number|null {
   if(typeof value!=='number'||!Number.isFinite(value)||value<=0||value>max)throw new Error('Некорректное количество в JSON.')
   return value
 }
-export function parseAiRecipeJson(text:string):AiRecipe[] {
+function checkInputSize(text:string) {
   if(new TextEncoder().encode(text).length>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')
+}
+export function parseAiRecipeJson(text:string):AiRecipe[] {
+  checkInputSize(text)
   let value:unknown
-  try{value=JSON.parse(text)}catch{throw new Error('Не удалось прочитать JSON. Нужен JSON без Markdown.')}
+  try{value=JSON.parse(text)}catch{throw new Error('Не удалось прочитать JSON. Проверьте, что он полностью скопирован.')}
+
+  return validateAiRecipes(value)
+}
+
+/** Some chat clients copy a Markdown fence and/or backslashes before JSON
+ * structural brackets. Only normalize transport punctuation outside strings;
+ * do not repair data, guess missing fields, or interpret executable text. */
+export function parsePastedAiRecipeJson(text:string):AiRecipe[] {
+  checkInputSize(text)
+  const trimmed=text.trim()
+  let value:unknown
+  try{value=JSON.parse(trimmed)}catch{
+    const fence=trimmed.match(/^\x60{3}(?:json)?[ \t]*\r?\n([\s\S]*?)\r?\n\x60{3}$/i)
+    const source=fence?.[1]??trimmed
+    let inside=false
+    let normalized=''
+    for(let i=0;i<source.length;i++){
+      const char=source[i]!
+      if(inside&&char==='\\'){
+        normalized+=char
+        if(i+1<source.length)normalized+=source[++i]
+        continue
+      }
+      if(char==='"')inside=!inside
+      if(!inside&&char==='\\'&&'{}[]'.includes(source[i+1]??' ')){
+        normalized+=source[++i]
+      }else normalized+=char
+    }
+    try{value=JSON.parse(normalized)}catch{throw new Error('Не удалось прочитать JSON. Скопируйте его целиком или откройте файл .json.')}
+  }
+  return validateAiRecipes(value)
+}
+function validateAiRecipes(value:unknown):AiRecipe[] {
   const root=record(value,['schemaVersion','recipes'])
   if(root.schemaVersion!==1||!Array.isArray(root.recipes)||root.recipes.length<1||root.recipes.length>MAX_AI_RECIPES)
     throw new Error('Нужна версия 1 и от 1 до 20 рецептов.')
