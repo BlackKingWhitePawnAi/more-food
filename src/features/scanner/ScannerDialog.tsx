@@ -124,6 +124,18 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       focus?.focus({preventScroll:true});focus?.scrollIntoView({block:'nearest',behavior:'instant'})
     })
   }
+  function dismissFoodForCode(){
+    const active=document.activeElement
+    const needsFocus=active instanceof HTMLElement&&Boolean(active.closest('[data-testid="food-candidates-popup"],[data-testid="food-candidates-trigger"]'))
+    foodVision.codeEvidence();foodPopupFocus.current=null
+    if(needsFocus){
+      const token=generation.current
+      requestAnimationFrame(()=>{
+        if(token!==generation.current||!dialog.current?.open||active.isConnected)return
+        dialog.current.querySelector<HTMLElement>('[aria-label="Закрыть сканер"]')?.focus({preventScroll:true})
+      })
+    }
+  }
   const manualInput=useRef<HTMLInputElement>(null),manualRevision=useRef(0),acceptedManualRevision=useRef<number|null>(null),closing=useRef(false)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
@@ -308,7 +320,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
     if(token!==generation.current||accepted.current===token)return
-    if(found.length||unsupported){foodVision.codeEvidence();foodPopupFocus.current=null}
+    if(found.length||unsupported)dismissFoodForCode()
     if(hasPartial.current){
       for(const result of found)if(result.kind==='share')await acceptShare(result.text,token)
       return
@@ -588,7 +600,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             setUnknownCode(false)
             foodVision.offerFrame(pixels)
           },
-          onCodeEvidence:()=>{if(token===generation.current){foodVision.codeEvidence();foodPopupFocus.current=null}},
+          onCodeEvidence:()=>{if(token===generation.current)dismissFoodForCode()},
         }:{}),
         onError:()=>{cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
       })
