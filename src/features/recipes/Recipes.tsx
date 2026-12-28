@@ -31,7 +31,7 @@ import { ScannerDialog } from '../scanner/ScannerDialog'
 import { IngredientFormDialog, ProductFormDialog } from '../catalogue/CatalogueScreen'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
-import { Badge, Button, Chip, IconButton } from '../../ui/components'
+import { Badge, Button, Chip, IconButton, ExpansionItem } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 const RestaurantRecipes=lazy(()=>import('../map/RestaurantRecipes').then(m=>({default:m.RestaurantRecipes})))
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
@@ -451,7 +451,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
         </li>
       })}
     </ul>
-    {recipe.instructions && <details><summary>Приготовление</summary><p className={styles.instructions}>{recipe.instructions}</p></details>}
+    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}

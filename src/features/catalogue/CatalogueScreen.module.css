@@ -23,7 +23,6 @@
 .badges { display:flex; gap:var(--space-1); flex-wrap:wrap; }
 .rowActions { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-1); margin-left:auto; }
 .detail { font-size:.8rem; color:var(--on-surface-variant); min-width:0; }
-.detail summary { cursor:pointer; min-height:var(--target); display:list-item; padding-block:12px; font-weight:600; }
 .detail[open] { padding-bottom:var(--space-2); }
 .nutrientGrid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin:6px 0; }
 .nutrientGrid div { padding:6px 4px; background:var(--surface-container); border-radius:var(--radius-control); min-width:0; }
@@ -123,7 +122,6 @@
 .rowActions { grid-area:actions; align-self:center; gap:var(--space-2); margin:0; }
 .list > li:has(> .detail[open]) { grid-template-areas:"identity actions" "detail detail"; }
 .list > li > .detail[open] { padding-bottom:0; }
-.list > li > .detail summary { padding-block:12px; overflow-wrap:anywhere; }
 @container catalogue-list (max-width:32rem) {
   .list > li { grid-template-areas:"identity identity" "detail actions"; }
   .list > li:has(> .detail[open]),.list > .productCard {

@@ -7,7 +7,7 @@ import {
 } from '../../infrastructure/ocr/image-preparation'
 import type { OcrBlock, OcrPoint, RecognizedImage } from '../../infrastructure/ocr/recognition-types'
 import styles from './LabelOcrDialog.module.css'
-import { Button as M3Button, Card } from '../../ui/components'
+import { Button as M3Button, Card, ExpansionItem } from '../../ui/components'
 import { nextRecognitionProgress, preparingPhotos, type RecognitionProgress } from './recognitionProgress'
 import { clearFieldError, markFieldError, focusField } from '../../ui/formValidation'
 import { RequiredText, RequiredMark } from '../../ui/RequiredText'
@@ -497,8 +497,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         {polygon.length > 0 && <Button variant="text" onClick={() => showSource(evidence, polygon)}>Показать на фото</Button>}
       </>
     }
-    return <details key={group} className={styles.sources} open={offersChoice || undefined}>
-      <summary>{group === 'nutrition' ? (offersChoice ? 'Варианты КБЖУ' : 'Источник КБЖУ') : field + (offersChoice ? ' · есть варианты' : ' · источник')}</summary>
+    return <ExpansionItem key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? 'Варианты КБЖУ' : 'Источник КБЖУ') : field + (offersChoice ? ' · есть варианты' : ' · источник')}</>}>
       <div role="group" aria-label={group === 'nutrition' ? 'Варианты КБЖУ' : 'Варианты для поля ' + field}>
         {selection && <div>
           <p>Текущее значение{selection.manual.length ? ' · ручная правка' : ' · подтверждено'}</p>
@@ -524,7 +523,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           </div>
         })}
       </div>
-    </details>
+    </ExpansionItem>
   }
 
   function updateReview(event: FormEvent<HTMLFormElement>) {
@@ -607,25 +606,23 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         <progress aria-label="Ход распознавания" max={1} value={progress.fraction} />
       </div>}
       {error && <p data-testid="ocr-error" role={announcedError ? undefined : 'status'} className={styles.photoMessage}>{error}</p>}
-      {frames.some(frame => frame.diagnostics && frame.result) && <details>
-        <summary>Диагностика распознавания</summary>
+      {frames.some(frame => frame.diagnostics && frame.result) && <ExpansionItem heading={<>Диагностика распознавания</>}>
         {frames.map(frame => frame.diagnostics && frame.result && <div key={frame.id} className={styles.diagnostics}>
           <p>{frame.label} · {frame.result.engine==='paddle'?'PaddleOCR':'Tesseract'} {frame.result.engineVersion} · WASM</p>
           <p>Модели {frame.result.modelVersion} · подготовка {Math.round(frame.diagnostics.preparationMs)} мс · запуск {Math.round(frame.result.initializationMs)} мс · распознавание {Math.round(frame.result.elapsedMs)} мс</p>
           <p>Исходник {frame.diagnostics.geometry.sourceWidth} × {frame.diagnostics.geometry.sourceHeight} · область {Math.round(frame.diagnostics.geometry.roi.width)} × {Math.round(frame.diagnostics.geometry.roi.height)} · вход OCR {frame.diagnostics.geometry.frameWidth} × {frame.diagnostics.geometry.frameHeight} пикс.</p>
           {frame.diagnostics.quality && <p>Яркость {Math.round(frame.diagnostics.quality.meanBrightness)} из 255 · оценка резкости {Math.round(frame.diagnostics.quality.sharpness)}</p>}
         </div>)}
-      </details>}
+      </ExpansionItem>}
     </Card>
     <Card className={styles.step}><div className={styles.stepTitle}><h3>Распознанный текст / ручной ввод</h3></div>
       <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
         {frames.map(frame => <div key={frame.id}>
           <label>{frame.textLabel}<textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></label>
-          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <details>
-            <summary>Текст нового распознавания</summary>
+          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem heading={<>Текст нового распознавания</>}>
             <p className={styles.sourceText}>{frame.result.text}</p>
             <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>Заменить ручной текст результатом OCR</Button>
-          </details>}
+          </ExpansionItem>}
         </div>)}
         <Button icon="edit" variant="secondary" onClick={extract}>Извлечь поля из текста</Button>
         {rawDirty && <p role="status">Текст изменён. Проверьте поля вручную или извлеките новые варианты.</p>}

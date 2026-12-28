@@ -112,7 +112,7 @@
 
 .settingsCard{display:grid;gap:8px;margin-block:12px}.settingsHeading>*{min-width:0;overflow-wrap:anywhere}.settingsHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.dialog .settingsCard h3,.dialog .settingsCard p{margin:0}.dialog .settingsCard p{font-size:.875rem;line-height:1.5}
 
-.settingsCard summary{min-height:var(--target);display:flex;align-items:center;color:var(--primary);font-weight:600;font-size:.875rem;cursor:pointer}.settingsCard summary::after{content:"›";margin-left:auto;font-size:1.3rem;padding-left:8px}.settingsCard details[open] summary::after{transform:rotate(90deg)}.settingsCard details p{padding-top:6px}
+.settingsCard details p{padding-top:6px}
 
 /* Keep travel inside main's inline padding; no clipping of cards or focus rings. */
 .screenTransition { min-width:0; }

@@ -160,7 +160,6 @@ button:disabled { opacity: .6; }
 .aiImport,.aiPreview { display:grid; gap:var(--space-3); min-width:0; }
 .aiImport :is(label,details) { display:grid; gap:var(--space-2); min-width:0; }
 .aiImport :is(input,textarea) { width:100%; min-width:0; }
-.aiImport summary { min-height:var(--target); cursor:pointer; }
 .aiFile { max-width:100%; overflow-wrap:anywhere; }
 .aiPreview article { display:grid; gap:var(--space-2); border:1px solid var(--outline-variant); padding:var(--space-3); border-radius:var(--radius-card); overflow-wrap:anywhere; }
 
