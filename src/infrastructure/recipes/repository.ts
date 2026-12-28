@@ -1,7 +1,8 @@
 import { isRecipeOrigin,sameRecipeOrigin,type RecipeDraft,type ResolvedRecipeItem } from '../../domain/recipes'
 import { catalogue, type MoreFoodDatabase } from '../catalogue/repository'
 import { resolveCatalogueRecipe, type RecipeSaveOptions } from './resolve'
-import type { RecipeItemRecord, RecipeRecord, StoredRecipe } from './types'
+import {isHomeRecipe,isHomeRecipeItem,type RecipeItemRecord,type RecipeRecord,type StoredRecipe,type AnyStoredRecipe} from './types'
+import {RestaurantRecipeRepository} from '../venues/repository'
 
 export class RecipeError extends Error {
   constructor(message: string) {
@@ -27,8 +28,8 @@ export class RecipeRepository {
 
   list(): Promise<StoredRecipe[]> {
     return this.db.transaction('r', [this.db.recipes, this.db.recipeItems], async () => {
-      const records = await this.db.recipes.toArray()
-      const rows = await this.db.recipeItems.toArray()
+      const records = (await this.db.recipes.toArray()).filter(isHomeRecipe)
+      const rows = (await this.db.recipeItems.toArray()).filter(isHomeRecipeItem)
       const groups = new Map<string, RecipeItemRecord[]>()
       for (const row of rows) {
         const group = groups.get(row.recipeId) ?? []
@@ -43,9 +44,13 @@ export class RecipeRepository {
   get(id: string): Promise<StoredRecipe | undefined> {
     return this.db.transaction('r', [this.db.recipes, this.db.recipeItems], async () => {
       const record = await this.db.recipes.get(id)
-      if (!record) return undefined
-      return assembleRecipe(record, await this.db.recipeItems.where('recipeId').equals(id).toArray())
+      if (!record||!isHomeRecipe(record)) return undefined
+      return assembleRecipe(record, (await this.db.recipeItems.where('recipeId').equals(id).toArray()).filter(isHomeRecipeItem))
     })
+  }
+
+  async listAll():Promise<AnyStoredRecipe[]>{
+    return this.db.transaction('r',[this.db.recipes,this.db.recipeItems,this.db.venues],async()=>[...await this.list(),...await new RestaurantRecipeRepository(this.db,this.clock).list()])
   }
 
   async save(draft: RecipeDraft, options: RecipeSaveOptions = {}): Promise<StoredRecipe> {
@@ -53,6 +58,7 @@ export class RecipeRepository {
       return await this.db.transaction(
         'rw', [this.db.recipes, this.db.recipeItems, this.db.ingredients, this.db.products], async () => {
           const existing = await this.db.recipes.get(draft.id)
+          if(existing&&!isHomeRecipe(existing))throw new RecipeError('Ресторанное блюдо нельзя заменить домашним.')
           // Imported attribution is immutable. An ordinary edit may omit it,
           // but cannot detach or substitute the licensed source.
           if(draft.recipeOrigin!==undefined&&(!isRecipeOrigin(draft.recipeOrigin)
@@ -64,7 +70,7 @@ export class RecipeRepository {
           const productIds = [...new Set(draft.items.flatMap(item => item.productId ? [item.productId] : []))]
           const ingredients = (await this.db.ingredients.bulkGet(ingredientIds)).filter(item => item !== undefined)
           const products = (await this.db.products.bulkGet(productIds)).filter(item => item !== undefined)
-          const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.map(itemFromRecord), options)
+          const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.filter(isHomeRecipeItem).map(itemFromRecord), options)
           if (!resolved.ok) throw new RecipeError(resolved.error.message)
           const { items, ...base } = resolved.value
           const timestamp = this.clock()
@@ -90,6 +96,8 @@ export class RecipeRepository {
 
   delete(id: string): Promise<void> {
     return this.db.transaction('rw', [this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches], async () => {
+      const record=await this.db.recipes.get(id)
+      if(record&&!isHomeRecipe(record))throw new RecipeError('Ресторанное блюдо можно архивировать, а не удалять.')
       if (await this.db.mealPlans.where('recipeId').equals(id).count() || await this.db.cookedBatches.where('recipeId').equals(id).count()) {
         throw new RecipeError('Рецепт используется в календаре или истории приготовлений.')
       }

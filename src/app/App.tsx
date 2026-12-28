@@ -16,7 +16,7 @@ import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
 import { Badge, Button, Card, IconButton } from '../ui/components'
-import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations } from './operations'
+import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations,type OperationLocation } from './operations'
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
 import {QuestionProvider} from '../ui/QuestionDialog'
@@ -24,6 +24,7 @@ import {QuestionProvider} from '../ui/QuestionDialog'
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
   .then(module => ({ default:module.SmartScannerFlow })))
 
+const MapScreen=lazy(()=>import('../features/map/MapScreen'))
 const screens = {
   'meal-plan': MealPlan,
   shopping: Shopping,
@@ -41,8 +42,9 @@ function AppShell() {
   const [backupBusy,setBackupBusy] = useState(false)
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
+  const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
-  const [scannerSection,setScannerSection]=useState<SectionId>()
+  const [scannerSection,setScannerSection]=useState<OperationLocation>()
   const scannerTrigger=useRef<HTMLButtonElement>(null)
   const mainRef=useRef<HTMLElement>(null)
   const shellRef=useRef<HTMLDivElement>(null)
@@ -68,16 +70,24 @@ function AppShell() {
     window.addEventListener("beforeunload",prevent)
     return ()=>window.removeEventListener("beforeunload",prevent)
   },[unfinished])
+  const closeMap=useCallback(()=>{
+    if(hasBusyAppOperation()||pwa.updating)return
+    operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
+  },[operations,pwa.updating])
+  const openMap=useCallback(()=>{
+    if(mapOpen||pwa.updating)return
+    if(hasBusyAppOperation()){notify('Дождитесь завершения операции.','info');return}
+    operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
+  },[mapOpen,pwa.updating,notify,operations,activeSection])
   const navigate=useCallback((next:SectionId,swiped=false)=>{
-    if(next===activeSection||pwa.updating)return
+    if(next===activeSection&&!mapOpen||pwa.updating)return
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
+    if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
+    else operations.suspendSection(activeSection)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
-    operations.suspendSection(activeSection)
-    setVisited(old=>old.includes(next)?old:[...old,next])
-    setNavigation({id:next,motion:forward?'forward':'backward'})
-    window.scrollTo(0,0)
+    setVisited(old=>old.includes(next)?old:[...old,next]);setNavigation({id:next,motion:forward?'forward':'backward'});window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,pwa.updating,notify,operations])
+  },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const openSettings=()=>{
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
@@ -95,18 +105,18 @@ function AppShell() {
   }, [])
   useEffect(()=>{
     const main=mainRef.current
-    if(!main||!database.ready||pwa.updating)return
+    if(!main||!database.ready||pwa.updating||mapOpen)return
     return installSectionSwipe(main,direction=>{
       const next=adjacentSection(activeSection,direction)
       if(next)navigate(next,true)
     })
-  },[activeSection,database.ready,navigate,pwa.updating])
-  const section = getSection(activeSection)
-  function resume(sectionId:SectionId,id:string){
+  },[activeSection,database.ready,navigate,pwa.updating,mapOpen])
+  const section = mapOpen?{label:"Карта",subtitle:"Сохранённые места и поиск заведений"}:getSection(activeSection)
+  function resume(sectionId:OperationLocation,id:string){
     if(hasBusyAppOperation()||pwa.updating){notify("Дождитесь завершения текущей операции.","info");return}
     // Commit the active section before opening native top layers; do not queue
     // a stale resume behind a second navigation event.
-    flushSync(()=>navigate(sectionId))
+    flushSync(()=>sectionId==='map'?openMap():navigate(sectionId))
     operations.resume(id)
   }
   return (
@@ -120,7 +130,7 @@ function AppShell() {
         <nav className={styles.navigation} aria-label="Основная навигация">
           {sections.map(({ id, label }) => (
             <button type="button" className={styles.navItem} key={id}
-              aria-current={activeSection === id ? 'page' : undefined}
+              aria-current={!mapOpen&&activeSection === id ? 'page' : undefined}
               onClick={() => navigate(id)}>
               <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{label}</span>
             </button>
@@ -133,7 +143,7 @@ function AppShell() {
 
       <main ref={mainRef} className={styles.main} id="main-content" tabIndex={-1}>
         <header className={styles.header} inert={pwa.updating}>
-          <div>
+          <div className={styles.headerCopy}>
             <p className={styles.eyebrow}>More Food</p>
             <h1>{section.label}</h1>
             <p className={styles.subtitle}>{section.subtitle}</p>
@@ -144,8 +154,9 @@ function AppShell() {
               onClick={event => {
                 if (hasBusyAppOperation()) return
                 scannerTrigger.current=event.currentTarget
-                setScannerSection(activeSection)
+                setScannerSection(mapOpen?'map':activeSection)
               }} />
+            <IconButton icon={mapOpen?'back':'map'} label={mapOpen?'Назад к разделу':'Карта'} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
             <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
               onClick={openSettings} />
           </div>
@@ -161,10 +172,11 @@ function AppShell() {
           }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
+        {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
-      {scannerSection && <OperationScope section={scannerSection} active={scannerSection===activeSection}>
+      {scannerSection && <OperationScope section={scannerSection} active={scannerSection===(mapOpen?'map':activeSection)}>
         <Suspense fallback={<p role="status">Открываем сканер…</p>}>
           <SmartScannerFlow trigger={scannerTrigger} onClose={() => setScannerSection(undefined)} />
         </Suspense>

@@ -10,6 +10,7 @@ import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } fr
 import { MoreFoodDatabase } from '../catalogue/repository'
 import { PlanningRepository } from './repository'
 import { ReceiptRepository } from './receiptRepository'
+import {RECEIPT_SCHEMA} from './receiptRecords'
 import { PLANNING_SCHEMA, type PlanningSettingsRecord } from './types'
 import type {NutritionProfile} from '../../domain/nutrition/targets'
 import {RecipeRepository} from '../recipes/repository'
@@ -196,12 +197,20 @@ describe('local receipt purchase import', () => {
     await saveAttributedRecipe(db)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(4)
+    expect(preview.sourceVersion).toBe(5)
     expect(preview.data.settings).toEqual([settings])
-    expect(preview.data.recipes[0]?.recipeOrigin).toEqual(origin)
+    expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
     const storedLine = preview.data.receiptImports[0]!
     expect(storedLine).toMatchObject({receiptId:draft.id,itemId:'line-1',priceMinor:100_000,lineTotalMinor:20_000})
     expect(preview.data.stockOperations.some(operation => operation.id === storedLine.lotId)).toBe(true)
+    const oldName='actual-v4-'+crypto.randomUUID(),older=new Dexie(oldName)
+    older.version(4).stores({ingredients:'id,nameNormalized,*aliases',products:'id,ingredientId,&gtin14,photoId',photos:'id',
+      catalogueMeta:'key',recipes:'id,title',recipeItems:'id,recipeId,ingredientId,productId',...PLANNING_SCHEMA,...RECEIPT_SCHEMA})
+    const raw4=JSON.parse(text).tables
+    for(const table of older.tables)await table.bulkAdd(raw4[table.name])
+    older.close()
+    const migrated=database(oldName)
+    expect(await exportPlanningBackup(migrated,timestamp)).toBe(text)
     const target = database()
     await restorePlanningBackup(target,text)
     const restoredPlanning=new PlanningRepository(target,() => timestamp,() => date)
@@ -211,6 +220,12 @@ describe('local receipt purchase import', () => {
     expect(await restored.aliases()).toEqual([alias])
     expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+    const legacy4=JSON.parse(text)
+    legacy4.schemaVersion=4
+    delete legacy4.tables.venues;delete legacy4.tables.menuImports
+    await restorePlanningBackup(target,JSON.stringify(legacy4))
+    expect(await exportPlanningBackup(target,timestamp)).toBe(text)
+    expect(inspectPlanningBackup(JSON.stringify(legacy4)).sourceVersion).toBe(4)
     const tampered = JSON.parse(text)
     tampered.tables.receiptImports = []
     await expect(restorePlanningBackup(target,JSON.stringify(tampered))).rejects.toThrow(/журнала импорта/)
@@ -254,6 +269,7 @@ describe('local receipt purchase import', () => {
     historical.schemaVersion = 3
     delete historical.tables.receiptImports
     delete historical.tables.receiptAliases
+    delete historical.tables.venues;delete historical.tables.menuImports
     const target = database()
     await restorePlanningBackup(target,JSON.stringify(historical))
     expect(await target.stockLots.count()).toBe(1)

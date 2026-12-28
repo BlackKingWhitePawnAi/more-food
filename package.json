@@ -26,10 +26,12 @@
     "dexie": "4.4.7",
     "dexie-react-hooks": "4.4.0",
     "echarts": "6.1.0",
+    "ol": "10.11.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0",
+    "zod": "4.6.7",
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {

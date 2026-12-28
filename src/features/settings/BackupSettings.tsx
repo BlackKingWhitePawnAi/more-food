@@ -81,6 +81,8 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           { label: 'Фото', count: data.photos.length },
           { label: 'Рецепты', count: data.recipes.length },
           { label: 'Пункты рецептов', count: data.recipeItems.length },
+          {label:'Заведения',count:data.venues.length},
+          {label:'Импорты меню',count:data.menuImports.length},
           { label: 'События рациона', count: data.mealPlans.length },
           { label: 'Партии готовых блюд', count: data.cookedBatches.length },
           { label: 'Партии продуктов', count: data.stockLots.length },

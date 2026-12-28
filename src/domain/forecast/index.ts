@@ -1,5 +1,6 @@
 /** Pure local-date, fixed-point food procurement simulation. No I/O or database mutations. */
 import { scaleQuantity } from '../quantities';
+import type {RestaurantSnapshotEvidence} from '../venues';
 export type LocalDate = string;
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7; // ISO: Monday = 1
 export type BaseUnit = 'g' | 'ml' | 'pcs';
@@ -36,6 +37,7 @@ export interface SnapshotItem {
 export interface RecipeSnapshot {
   servings: number;
   items: readonly SnapshotItem[];
+  restaurant?:RestaurantSnapshotEvidence;
 }
 export interface DirectProduct { lotId: string; productId: string; ingredientId: string; quantity: Milli; unit: BaseUnit }
 interface ForecastMealBase {
@@ -46,13 +48,18 @@ interface ForecastMealBase {
   status: 'planned' | 'cooked' | 'skipped';
   snapshot: RecipeSnapshot;
 }
-export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never; fromOutsideStock?: never }
-export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never }
+export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never; fromOutsideStock?: never; restaurant?:never }
+export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never; restaurant?:never }
 export interface ExternalProductMeal extends ForecastMealBase {
   fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
-  directProduct?: never; recipeId?: never; batchId?: never
+  directProduct?: never; recipeId?: never; batchId?: never; restaurant?:never
 }
-export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | ExternalProductMeal;
+export interface RestaurantForecastMeal extends ForecastMealBase { recipeId:string;cookServings:0;batchId?:never;directProduct?:never;fromOutsideStock?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
+export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | RestaurantForecastMeal | ExternalProductMeal;
+export function isVoidedRestaurantMeal(m:ForecastMeal){return m.restaurant?.voidedAt!==undefined}
+export function isActualConsumption(m:ForecastMeal){return m.status==='cooked'&&m.eatServings>0&&!isVoidedRestaurantMeal(m)}
+
+
 export interface PlanningInput {
   start: LocalDate;
   end: LocalDate;
@@ -202,7 +209,7 @@ export function buildDemand(input: PlanningInput): { demand: Demand[]; ingredien
     if (ids.has(meal.id)) throw new RangeError(`Duplicate meal ID: ${meal.id}`);
     ids.add(meal.id);
     if (!inRange.has(meal.date) || meal.status !== 'planned') continue;
-    if (meal.directProduct || meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
+    if (meal.restaurant || meal.snapshot.restaurant || meal.directProduct || meal.cookServings === 0) continue; // Eat-only leftovers never consume raw stock.
     for (const item of meal.snapshot.items) {
       const context = {date: meal.date, mealId: meal.id, ingredientId: item.ingredientId};
       if (!item.productId) {
@@ -318,7 +325,7 @@ export function directReservations(stock: readonly ForecastStockLot[], meals: re
   const held = new Map<string,Milli>();
   const claims: {meal: DirectForecastMeal; covered: Milli}[] = [];
   for (const meal of [...meals].sort((a,b)=>compare(a.date,b.date)||compare(a.id,b.id))) {
-    if (!meal.directProduct || meal.status !== 'planned') continue;
+    if (meal.restaurant || meal.snapshot.restaurant || !meal.directProduct || meal.status !== 'planned') continue;
     const d=meal.directProduct, lot=lots.get(d.lotId);
     const compatible=lot?.state==='active' && lot.productId===d.productId && lot.unit===d.unit &&
       lot.purchasedOn<=meal.date && (!lot.expiresOn || lot.expiresOn>=meal.date);
