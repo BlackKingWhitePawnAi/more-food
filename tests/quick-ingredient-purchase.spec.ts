@@ -30,6 +30,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await go('Закупки')
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  const needs=page.getByRole('region',{name:'Потребности без выбранного товара'})
+ await expect(needs.getByRole('region',{name:'Сколько докупить по ингредиентам'}).getByText('Срок неизвестен',{exact:true})).toHaveCount(2)
  const grain=needs.getByRole('button',{name:'Купить Гречневая крупа сухая · 80 г',exact:true})
  const eggs=needs.getByRole('button',{name:'Купить Яйцо куриное · 2 шт.',exact:true})
  await expect(grain).toBeVisible();await expect(eggs).toBeVisible()
