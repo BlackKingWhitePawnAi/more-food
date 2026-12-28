@@ -1,3 +1,4 @@
+import {stockLedger} from './stock-ledger-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient,chooseRecipe,recipeTrigger} from './search-select-helper'
 test('required planner and stock fields identify errors without writing until corrected',async({page,isMobile})=>{
@@ -96,8 +97,21 @@ test('required planner and stock fields identify errors without writing until co
   await expect(remaining).toHaveAttribute('aria-invalid','true')
   expect(await count('stockOperations')).toBe(1)
   if(isMobile)expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
+  const beforeCorrection=await stockLedger(page)
   await remaining.fill('0')
   await dismiss();await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
-  await expect(page.getByText('Тестовая крупа · 0 г',{exact:true})).toBeVisible()
+  await expect(page.getByRole('dialog',{name:'Коррекция остатка'})).not.toBeVisible()
+  await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
+  await expect(page.getByText('Тестовая крупа · 0 г',{exact:true})).toHaveCount(0)
+  await expect(page.getByText('Тестовая крупа · 100 г',{exact:true})).toHaveCount(0)
   expect(await count('stockOperations')).toBe(2)
+  await page.getByRole('button',{name:'Показать журнал (2)'}).click()
+  await expect(page.getByRole('listitem').filter({hasText:'Коррекция ·'})).toContainText('Тестовая крупа: 100 г → 0 г')
+  await expect(page.getByRole('listitem').filter({hasText:'0 г → 100 г'})).toContainText('Покупка ·')
+  const afterCorrection=await stockLedger(page),lot=beforeCorrection.lots[0]!
+  expect(beforeCorrection.lots).toHaveLength(1);expect(lot.remainingQty).toBe(100000)
+  expect(beforeCorrection.operations).toHaveLength(1)
+  expect(afterCorrection.lots).toEqual([{...lot,remainingQty:0,state:'active'}])
+  expect(afterCorrection.operations).toHaveLength(2);expect(afterCorrection.operations).toEqual(expect.arrayContaining(beforeCorrection.operations))
+  expect(afterCorrection.operations.find(op=>op.kind==='adjust')).toMatchObject({referenceId:lot.id,lines:[{lotId:lot.id,productId:lot.productId,unit:'g',beforeQty:100000,afterQty:0,consumedQty:100000}]})
 })
