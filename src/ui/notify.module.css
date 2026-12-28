@@ -1,11 +1,11 @@
 .srOnly { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
-.host { position:fixed; z-index:60; inset:auto max(16px,env(safe-area-inset-right)) 20px auto; width:min(420px,calc(100% - 32px)); pointer-events:none; }
+.host { position:fixed; z-index:60; inset:auto max(16px,env(safe-area-inset-right)) 20px auto; width:min(420px,calc(100% - 32px)); pointer-events:none; container-type:inline-size; }
 .host[hidden] { display:none; }
 /* A sticky snackbar is in the modal's scrolling flow. Last controls can scroll
    above it; scroll padding also keeps keyboard-focused controls clear. */
 dialog [data-notification-target] .host { position:sticky; inset:auto 0 0; width:100%; margin-top:12px; }
 :global(dialog:has([data-notification-target] [data-notification-host]:not([hidden]))) { scroll-padding-bottom:100px; }
-.notice { --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface); pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-2); align-items:center; padding:8px 8px 8px 12px; border-radius:var(--radius-card); background:var(--notice-surface); color:var(--notice-on); box-shadow:var(--shadow-2); line-height:1.45; overflow-wrap:anywhere; }
+.notice { --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface); pointer-events:auto; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:var(--space-2); align-items:center; padding:8px 8px 8px 12px; border-radius:var(--radius-card); background:var(--notice-surface); color:var(--notice-on); box-shadow:var(--shadow-2); font-size:.875rem; line-height:1.4; overflow-wrap:anywhere; }
 .notice.error { --notice-surface:var(--error-container); --notice-on:var(--on-error-container); }
 .notice.success .icon { color:var(--inverse-primary); }
 .icon { display:grid; place-items:center; }
@@ -44,4 +44,13 @@ dialog [data-notification-target] .dismiss{pointer-events:auto;}
   }
   body:has([data-operation-fab]) > [data-notification-target] .notice{pointer-events:none;}
   body:has([data-operation-fab]) > [data-notification-target] .dismiss{pointer-events:auto;}
+}
+
+/* At large text/narrow modal widths, give the message the entire line
+   instead of squeezing Russian words between two fixed icon columns. */
+@container (max-width:14rem){
+  .notice{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"icon dismiss" "message message";gap:var(--space-1) var(--space-2)}
+  .notice .icon{grid-area:icon;justify-self:start}
+  .notice>[aria-hidden=true]:not(svg){grid-area:message;min-inline-size:0;overflow-wrap:break-word}
+  .notice .dismiss{grid-area:dismiss;justify-self:end}
 }
