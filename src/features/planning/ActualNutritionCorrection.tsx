@@ -8,12 +8,12 @@ import {Button} from '../../ui/components'
 import {displayDate,fmt,quantityText,useAction} from './common'
 import styles from './Planning.module.css'
 
-const labels:Record<NutrientKey,string>={kcal:'Энергия, ккал',proteinG:'Белки, г',fatG:'Жиры, г',carbsG:'Углеводы, г'}
+export const correctionLabels:Record<NutrientKey,string>={kcal:'Энергия, ккал',proteinG:'Белки, г',fatG:'Жиры, г',carbsG:'Углеводы, г'}
 const sources={manual:'вручную',label:'этикетка',off:'Open Food Facts',seed:'базовый каталог'}
-function evidenceText(e:CorrectionEvidence){
+export function correctionEvidenceText(e:CorrectionEvidence){
   return (e.source==='ingredient'?'По ингредиенту (оценка)':'По текущему товару')+' · '+sources[e.fieldSource??e.sourceKind]+' · '+fmt(e.valuePer100)+' на '+(e.basis==='per100ml'?'100 мл':'100 г')
 }
-const text=(n:NutrientTotal)=>n.status==='unknown'?'Неизвестно':(n.estimated?'≈ ':'')+fmt(n.known)+(n.status==='partial'?' + ?':'')
+export const correctionTotalText=(n:NutrientTotal)=>n.status==='unknown'?'Неизвестно':(n.estimated?'≈ ':'')+fmt(n.known)+(n.status==='partial'?' + ?':'')
 const stamp=(at:string)=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(new Date(at))
 
 /** Opening this dialog never changes a historical event; only explicit Apply does. */
@@ -45,10 +45,10 @@ export function ActualNutritionCorrectionAction({meal,disabled=false}:{meal:Meal
         <small>Исходный снимок, известные значения, план и запасы не изменятся.</small>
       </div>
       {loading?<p role="status">Проверяем текущие данные товара…</p>:loadError?<p className={styles.error}>{loadError}</p>:<div className={styles.groupList} aria-label="Сравнение КБЖУ">
-        {NUTRIENT_KEYS.map(key=>{const entry=preview?.entries.find(e=>e.nutrient===key);return <div key={key} className={styles.panel}><strong>{labels[key]}</strong><span>Было: {text(preview?.before[key]??current[key])}</span><span>Станет: {text(preview?.after[key]??current[key])}</span>{entry&&<small>{evidenceText(entry)}</small>}</div>})}
+        {NUTRIENT_KEYS.map(key=>{const entry=preview?.entries.find(e=>e.nutrient===key);return <div key={key} className={styles.panel}><strong>{correctionLabels[key]}</strong><span>Было: {correctionTotalText(preview?.before[key]??current[key])}</span><span>Станет: {correctionTotalText(preview?.after[key]??current[key])}</span>{entry&&<small>{correctionEvidenceText(entry)}</small>}</div>})}
         {!preview?.entries.length&&eligible&&<p className={styles.muted}>Нет совместимых данных. Проверьте карточку товара и КБЖУ на 100 {item?.normalizedUnit==='ml'?'мл':'г'}. Текущая плотность и вес штуки не пересчитывают исторический факт.</p>}
       </div>}
-      {applied&&<section className={styles.groupList} aria-label="История уточнений"><h3>История уточнений</h3>{applied.entries.map(e=><div key={e.nutrient} className={styles.panel}><strong>{labels[e.nutrient]}: {text(current[e.nutrient])}</strong><small>{evidenceText(e)} · {stamp(e.at)}</small></div>)}</section>}
+      {applied&&<section className={styles.groupList} aria-label="История уточнений"><h3>История уточнений</h3>{applied.entries.map(e=><div key={e.nutrient} className={styles.panel}><strong>{correctionLabels[e.nutrient]}: {correctionTotalText(current[e.nutrient])}</strong><small>{correctionEvidenceText(e)} · {stamp(e.at)}</small></div>)}</section>}
       {applyError&&<p className={styles.error}>{applyError}</p>}
       <div className={styles.actions}>
         <Button icon="check" disabled={action.busy||loading||!preview?.entries.length} onClick={()=>{if(preview?.entries.length)void action.run(async()=>{await planning.applyNutritionCorrection(meal.id,preview);close()},'КБЖУ факта уточнены.',message=>{setApplyError(message);return true})}}>Применить уточнение</Button>

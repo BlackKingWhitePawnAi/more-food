@@ -69,6 +69,8 @@ export function reversalReason(operation:StockOperationRecord, operations:readon
   if(history.some(o=>o.kind!=='purchase'&&o.lines.some(l=>l.lotId===lot.id&&l.afterQty===lot.remainingQty)))return 'Нельзя однозначно определить последнее движение. Внесите новую корректировку.'
   return null
 }
+export interface ProductNutritionCorrectionRow { mealId:string; preview:CorrectionPreview }
+
 export class PlanningRepository {
   constructor(public readonly db:Dexie,private readonly clock=()=>new Date().toISOString(),private readonly today=()=>localToday()){}
   get cookingSeriesTable(){return this.db.table<CookingSeriesRecord,string>('cookingSeries')}
@@ -329,6 +331,42 @@ export class PlanningRepository {
       const correction=mergeActualNutritionCorrection(meal,current,this.clock())
       await this.mealsTable.update(id,{actualNutritionCorrection:correction})
       return true
+    })
+  }
+  /** Read-only invitation after saving a catalogue product; no inferred conversions. */
+  async previewProductNutritionCorrections(productId:string):Promise<ProductNutritionCorrectionRow[]>{
+    return this.db.transaction('r',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
+      const product=await this.productsTable.get(productId)
+      if(!product)return []
+      const ingredient=await this.ingredientsTable.get(product.ingredientId),rows:ProductNutritionCorrectionRow[]=[]
+      const meals=await this.mealsTable.filter(meal=>meal.status==='cooked'&&meal.snapshot.items.length===1&&meal.snapshot.items[0]?.productId===productId).toArray()
+      for(const meal of meals){
+        const preview=previewActualNutritionCorrection(meal,product,ingredient)
+        if(preview?.entries.length)rows.push({mealId:meal.id,preview})
+      }
+      return rows.sort((a,b)=>b.preview.context.actualDate.localeCompare(a.preview.context.actualDate)||a.mealId.localeCompare(b.mealId))
+    })
+  }
+  /** Apply precisely the visible preview in one transaction, or leave every fact intact.
+   * Previously applied identical evidence is an idempotent no-op. */
+  async applyProductNutritionCorrections(productId:string,confirmed:readonly ProductNutritionCorrectionRow[]):Promise<number>{
+    if(!productId||new Set(confirmed.map(row=>row.mealId)).size!==confirmed.length||
+      confirmed.some(row=>row.preview.context.productId!==productId||!row.preview.entries.length))
+      throw new Error('Некорректный выбор записей для уточнения КБЖУ.')
+    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
+      const updates:{id:string;correction:ReturnType<typeof mergeActualNutritionCorrection>}[]=[]
+      const at=this.clock()
+      for(const row of confirmed){
+        const meal=await this.mealsTable.get(row.mealId)
+        if(!meal)throw new Error('Записи изменились. Повторите просмотр уточнения КБЖУ.')
+        if(isAppliedCorrection(meal,row.preview))continue
+        const current=await this.readCorrectionPreview(meal)
+        if(!current||!current.entries.length||current.context.productId!==productId||current.fingerprint!==row.preview.fingerprint)
+          throw new Error('Данные изменились. Повторите просмотр уточнения КБЖУ.')
+        updates.push({id:meal.id,correction:mergeActualNutritionCorrection(meal,current,at)})
+      }
+      for(const {id,correction} of updates)await this.mealsTable.update(id,{actualNutritionCorrection:correction})
+      return updates.length
     })
   }
   private productEatingSnapshot(product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{

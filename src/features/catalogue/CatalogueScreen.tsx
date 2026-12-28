@@ -12,6 +12,8 @@ import {ingredientNutritionSuggestions,productNutritionDisplay} from '../../doma
 import type {NutrientKey} from '../../domain/nutrition'
 import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
+import {PlanningRepository,type ProductNutritionCorrectionRow} from '../../infrastructure/planning/repository'
+import {ProductHistoryCorrectionDialog} from '../planning/ProductHistoryCorrectionDialog'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
@@ -570,7 +572,7 @@ function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited
   return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
 }
 
-type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean } | null
+type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean; offerHistory?:boolean } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
@@ -578,6 +580,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'ingredient' | 'product'>('ingredient')
   const [form, setForm] = useState<FormState>(null)
+  const [historyOffer,setHistoryOffer]=useState<{repository:PlanningRepository;productId:string;title:string;rows:ProductNutritionCorrectionRow[]}|null>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
   const labelDirty=useRef(false)
@@ -640,7 +643,18 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       onSaved={()=>{setView('ingredient');setQuery('');setForm(null)}} cancel={()=>setForm(null)}/>}
     {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
-      {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
+      {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{
+        const saved=await repository.saveProduct(draft,photo)
+        if(form.offerHistory&&form.initial){
+          // A failed optional preview must never turn a committed product save into an error.
+          try{
+            const historyRepository=new PlanningRepository(repository.db),rows=await historyRepository.previewProductNutritionCorrections(saved.id)
+            if(rows.length)setHistoryOffer({repository:historyRepository,productId:saved.id,title:saved.name,rows})
+          }catch{/* the per-fact correction remains available in the diary */}
+        }
+        setView('product');setQuery('');setForm(null);notify('Товар сохранён.')
+      }} cancel={()=>setForm(null)} />}
+    {historyOffer&&!form&&<ProductHistoryCorrectionDialog repository={historyOffer.repository} productId={historyOffer.productId} title={historyOffer.title} initial={historyOffer.rows} onCancel={()=>setHistoryOffer(null)} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}/>}
     {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
       dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
       <Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
@@ -687,7 +701,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             <NutritionDetails {...displayNutrition} product={item}/>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
-              <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product',initial:item})}}/>
+              <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product',initial:item,offerHistory:true})}}/>
               <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}}/>
             </div>
           </li>
