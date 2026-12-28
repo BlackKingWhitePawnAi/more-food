@@ -44,6 +44,10 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
       return tokens.every(token=>searchable.includes(token))
     })
   },[catalog,query,category,countryNames,smart])
+  function openRecipe(template:StarterRecipeTemplate,button:HTMLButtonElement){
+    trigger.current=button
+    setSelected(template)
+  }
   return <section className={styles.library} aria-label="Готовые рецепты UniTools">
     <header className={styles.header}><div><h2>Готовые рецепты</h2><p>501 блюдо из 127 стран с готовыми количествами.</p></div><Icon name="recipes"/></header>
     <Attribution/>
@@ -57,12 +61,21 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
       </div>
       <p className={styles.count} role="status">Найдено: {matches.length} из {catalog.recipes.length}</p>
       {matches.length===0?<p>Нет совпадений. Попробуйте другое название или категорию.</p>:
-        <div className={styles.grid}>{matches.slice(0,limit).map(template=><Card key={template.slug} className={styles.card}>
-          <h3>{template.name.ru}</h3><small>{countryNames.get(template.country)?.[0]??template.country}</small>
+        <div className={styles.grid}>{matches.slice(0,limit).map(template=><Card key={template.slug} className={styles.card} data-testid="starter-recipe-card" onClick={event=>{
+          // The native title button is the single focusable action. The rest
+          // of the card is a pointer shortcut, not another interactive role.
+          if(!(event.target instanceof Element)||event.target.closest('button,a,input,select,textarea,summary,[role="button"]'))return
+          if(window.getSelection()?.toString())return
+          const button=event.currentTarget.querySelector<HTMLButtonElement>('[data-starter-card-open]')
+          if(button)openRecipe(template,button)
+        }}>
+          <h3><button type="button" className={styles.openCard} data-starter-card-open aria-haspopup="dialog" aria-label={'Открыть рецепт '+template.name.ru}
+            onClick={event=>openRecipe(template,event.currentTarget)}>
+            <span>{template.name.ru}</span><Icon name="chevron" size={20}/>
+          </button></h3><small>{countryNames.get(template.country)?.[0]??template.country}</small>
           <div className={styles.badges}><Badge>{categories[template.category]}</Badge><Badge icon="meal-plan">{template.prepMinutes+template.cookMinutes} мин.</Badge>{template.diets.map(diet=><Badge key={diet}>{dietLabels[diet]}</Badge>)}</div>
           <small>≈ КБЖУ на порцию по источнику</small>{nutrition(template)}
           {ready.data?.normalized.recipes.get(template.slug)?.rows.some(item=>item.kind==='note')&&<small>Есть ингредиенты без точного количества.</small>}
-          <Button variant="tonal" icon="recipes" onClick={event=>{trigger.current=event.currentTarget;setSelected(template)}} aria-label={'Открыть рецепт '+template.name.ru}>Открыть рецепт</Button>
         </Card>)}</div>}
       {limit<matches.length&&<Button variant="secondary" onClick={()=>setLimit(n=>n+24)}>Показать ещё ({matches.length-limit})</Button>}
     </>}
