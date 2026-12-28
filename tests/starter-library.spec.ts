@@ -288,3 +288,40 @@ test('normalized starter saves directly in canonical units without manual review
   expect(after.products).toBe(before.products);expect(after.stock).toBe(before.stock)
   expect(after.recipes[0]).toMatchObject({recipeOrigin:{sourceId:'unitools:spaghetti-carbonara'}})
 })
+
+test('recipe sorting orders each nutrient and title without writing data, catalogue has one outline',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:800})
+ await openRecipes(page)
+ const shelf=library(page),cards=shelf.getByTestId('starter-recipe-card')
+ await expect(shelf.getByRole('status')).toContainText('501 из 501')
+ const before=await records(page)
+ const sort=shelf.getByLabel('Сортировка')
+ for(const [key,label] of [['kcal','Калории'],['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']]){
+  for(const direction of ['asc','desc']){
+   await sort.selectOption(key+':'+direction)
+   const values=await cards.evaluateAll((nodes,label)=>nodes.map(el=>{
+    const metric=[...el.querySelectorAll('small')].find(x=>x.textContent===label)?.parentElement
+    return Number(metric?.querySelector('strong')?.textContent)
+   }),label)
+   expect(values.length).toBe(24);expect(values.every(Number.isFinite)).toBe(true)
+   expect(values.every((v,i)=>i===0||(direction==='asc'?v>=values[i-1]!:v<=values[i-1]!))).toBe(true)
+  }
+ }
+ const collator=new Intl.Collator('ru',{numeric:true,sensitivity:'base'})
+ for(const direction of ['asc','desc']){
+  await sort.selectOption('title:'+direction)
+  const titles=await cards.locator('h3 button span').allTextContents()
+  expect(titles.every((v,i)=>i===0||(direction==='asc'?collator.compare(titles[i-1]!,v)<=0:collator.compare(titles[i-1]!,v)>=0))).toBe(true)
+ }
+ await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
+ await expect(cards).toHaveCount(1)
+ await expect(shelf.getByText('Категории источника — любые выбранные',{exact:false})).toHaveCount(0)
+ if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)}
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ const group=page.getByRole('group',{name:'Вид каталога'})
+ await expect(group).toBeVisible()
+ expect(await group.evaluate(el=>getComputedStyle(el).borderTopWidth)).toBe('0px')
+ await group.getByRole('button',{name:/Товары/}).click()
+ await expect(group.getByRole('button',{name:/Товары/})).toHaveAttribute('aria-pressed','true')
+ expect(await records(page)).toEqual(before)
+})

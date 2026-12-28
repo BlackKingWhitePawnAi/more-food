@@ -1,3 +1,6 @@
+import {sortedRecipes,type RecipeSort} from '../../domain/recipes/sorting'
+import {RecipeSortControl} from './RecipeSortControl'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useMemo,useState,useRef,type MouseEvent,type PointerEvent} from 'react'
 import {normalizeSearch} from '../../domain/catalogue/validation'
@@ -30,6 +33,7 @@ function Attribution(){
 }
 export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onChoose:(template:StarterRecipeTemplate,trigger:HTMLButtonElement|null)=>void;onSaveReady:(selection:ReadyStarterSelection)=>Promise<void>;blocked?:boolean}){
   const ready=useReadyStarterCatalog(),catalog=ready.data?.source,error=ready.error,a=useAction()
+  const [sort,setSort]=useState<RecipeSort>('source')
   const [query,setQuery]=useState('')
   const [category,setCategory]=useState<StarterCategory[]>([])
   const [smart,setSmart]=useState<SmartRecipeFilter[]>([])
@@ -40,15 +44,15 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
   const countryNames=useMemo(()=>new Map(catalog?.countries.map(country=>[country.code,[country.name.ru,country.name.en]])),[catalog])
   const matches=useMemo(()=>{
     const tokens=normalizeSearch(query).split(' ').filter(Boolean)
-    return (catalog?.recipes??[]).filter(template=>{
+    return sortedRecipes((catalog?.recipes??[]).filter(template=>{
       if(category.length&&!category.includes(template.category))return false
       const n=template.nutritionPerServing
       if(!matchesSmartRecipe({kcal:{known:n.calories,status:'complete',estimated:true},proteinG:{known:n.protein,status:'complete',estimated:true},
         meatless:template.diets.some(diet=>diet==='vegetarian'||diet==='vegan'),minutes:template.prepMinutes+template.cookMinutes},[],smart))return false
       const searchable=normalizeSearch([template.name.ru,template.name.en,template.nativeName??'',categories[template.category],...(countryNames.get(template.country)??[]),...template.ingredients.flatMap(item=>[item.name.ru,item.name.en])].join(' '))
       return tokens.every(token=>searchable.includes(token))
-    })
-  },[catalog,query,category,countryNames,smart])
+    }),sort,template=>({title:template.name.ru,perServing:{kcal:template.nutritionPerServing.calories,proteinG:template.nutritionPerServing.protein,fatG:template.nutritionPerServing.fat,carbsG:template.nutritionPerServing.carbs}}))
+  },[catalog,query,category,countryNames,smart,sort])
   // Observe normal pointer events without cancelling them or taking capture:
   // scrolling and the app's passive section swipe gesture remain untouched.
   function startGesture(slug:string,event:PointerEvent<HTMLElement>){
@@ -89,7 +93,8 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
         <div className={styles.badges} role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
         <div className={styles.badges} role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>Сбросить фильтры</Button>}
-        <small>Категории источника — любые выбранные; остальные условия — все. КБЖУ и время — оценки UniTools, «Без мяса» только по маркировке вегетарианского/веганского блюда, не гарантия состава.</small>
+        <InfoBadgePopover label="Фильтр «Без мяса»" variant="question">По маркировке вегетарианского или веганского блюда; проверяйте состав.</InfoBadgePopover>
+        <RecipeSortControl label="Сортировка готовых рецептов" value={sort} onChange={value=>{setSort(value);setLimit(24)}}/>
       </div>
       <p className={styles.count} role="status">Найдено: {matches.length} из {catalog.recipes.length}</p>
       {matches.length===0?<p>Нет совпадений. Попробуйте другое название или категорию.</p>:
