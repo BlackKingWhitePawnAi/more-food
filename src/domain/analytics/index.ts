@@ -133,7 +133,7 @@ const dayMap=(meals:readonly AnalyticsMeal[])=>{
   if(!meal.eatServings)continue
   // Every recorded intent remains tied to the scheduled date, including a skip
   // and a confirmed meal eaten on a different date.
-  at(meal.date).planned.push(meal)
+  if(!meal.fromOutsideStock)at(meal.date).planned.push(meal)
   if(meal.status==='planned')at(meal.date).outstanding.push(meal)
   if(meal.status==='cooked')at(meal.actualDate??meal.date).actual.push(meal)
  }
@@ -156,7 +156,9 @@ const descriptor={
  slot:(meal:AnalyticsMeal):Descriptor=>{const label=meal.slot?.trim().replace(/\s+/g,' ');return label?{key:JSON.stringify(['slot',label.toLocaleLowerCase('ru')]),label}:{key:'unknown',label:'Без приёма пищи'}},
  category:(meal:AnalyticsMeal):Descriptor=>isRecipeCategory(meal.snapshot.category)?{key:meal.snapshot.category,label:recipeCategoryLabels[meal.snapshot.category]}:{key:'unknown',label:'Без категории'},
  food:(meal:AnalyticsMeal):Descriptor=>{
-  const kind=meal.directProduct?'product':'recipe',entityId=meal.directProduct?.productId??meal.recipeId!,label=meal.snapshot.title
+  const kind=meal.directProduct||meal.fromOutsideStock?'product':'recipe'
+  const entityId=meal.directProduct?.productId??(meal.fromOutsideStock?meal.snapshot.items[0]?.productId:meal.recipeId)
+  const label=meal.snapshot.title
   return {key:JSON.stringify([kind,entityId,label]),kind,entityId,label}
  },
 }

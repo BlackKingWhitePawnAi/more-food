@@ -5,8 +5,8 @@ import {fileURLToPath} from 'node:url'
 /** The only mocked piece is the camera hardware. A real canvas MediaStream
  * supplies barcode pixels to video; the production decoder reads the frame. */
 export async function presentBarcode(page:Page,code:string){
-  const fixture=['gs1.png','upce.png','plain-qr.png','ean13.png'].includes(code)
-    ?'data:image/png;base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+code,import.meta.url))).toString('base64'):undefined
+  const fixture=['gs1.png','upce.png','plain-qr.png','ean13.png','fiscal-qr.svg'].includes(code)
+    ?'data:image/'+(code.endsWith('.svg')?'svg+xml':'png')+';base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+code,import.meta.url))).toString('base64'):undefined
   let digits=code
   if(digits.length===14&&digits.startsWith('0'))digits=digits.slice(1)
   if(digits.length===12)digits='0'+digits

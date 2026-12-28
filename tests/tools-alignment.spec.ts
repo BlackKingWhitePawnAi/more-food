@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanCamera } from './barcode-camera-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
@@ -79,7 +80,7 @@ for (const width of [320, 360, 393, 430]) {
       await checkAlignment(ocr)
       await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).scrollIntoViewIfNeeded()
       await page.screenshot({path:testInfo.outputPath('ocr-'+size+'.png')})
-      await ocr.getByRole('button',{name:'Отмена',exact:true}).click()
+      await ocr.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
     }
   })
 }

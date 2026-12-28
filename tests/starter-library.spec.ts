@@ -64,8 +64,8 @@ test('source transfer uses existing review/editor and saves only an attributed e
   await expect(review.getByText(/Соль для воды — по вкусу/)).toBeVisible()
   expect(await records(page)).toEqual(before)
   // Existing dialog's discard decision preserves the review on refusal.
-  page.once('dialog',dialog=>dialog.dismiss())
   await review.getByRole('button',{name:'Закрыть импорт рецепта'}).click()
+  await page.getByRole('dialog',{name:'Закрыть без сохранения?'}).getByRole('button',{name:'Продолжить редактирование'}).click()
   await expect(review.getByLabel('Количество строки 7')).toHaveValue('')
   await chooseIngredient(review,'Ингредиент строки 1','Макароны сухие')
   for(let index=2;index<=7;index++){

@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { PLANNING_SCHEMA, type MealPlanRecord, type CookedBatchRecord, type PlanningSettingsRecord, type StockLotRecord, type StockOperationRecord } from '../planning/types'
+import { RECEIPT_SCHEMA, type ReceiptImportRecord, type ReceiptAliasRecord } from '../planning/receiptRecords'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct, validatePhotoProvenance } from '../../domain/catalogue/validation'
 import { initializeExpandedCatalogueSeed } from './seed-v2'
@@ -20,6 +21,8 @@ export class MoreFoodDatabase extends Dexie {
   declare stockLots: Table<StockLotRecord, string>
   declare stockOperations: Table<StockOperationRecord, string>
   declare settings: Table<PlanningSettingsRecord, string>
+  declare receiptImports: Table<ReceiptImportRecord, string>
+  declare receiptAliases: Table<ReceiptAliasRecord, string>
 
   constructor(name = 'more-food') {
     super(name)
@@ -34,6 +37,7 @@ export class MoreFoodDatabase extends Dexie {
       recipeItems: 'id,recipeId,ingredientId,productId',
     })
     this.version(3).stores(PLANNING_SCHEMA)
+    this.version(4).stores(RECEIPT_SCHEMA)
   }
 }
 

@@ -46,9 +46,13 @@ interface ForecastMealBase {
   status: 'planned' | 'cooked' | 'skipped';
   snapshot: RecipeSnapshot;
 }
-export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never }
-export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never }
-export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal;
+export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never; fromOutsideStock?: never }
+export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never }
+export interface ExternalProductMeal extends ForecastMealBase {
+  fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
+  directProduct?: never; recipeId?: never; batchId?: never
+}
+export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | ExternalProductMeal;
 export interface PlanningInput {
   start: LocalDate;
   end: LocalDate;

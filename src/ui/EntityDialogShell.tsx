@@ -4,6 +4,8 @@ import {hasBusyAppOperation,hasPendingAppOperation} from '../app/updateGuard'
 import {OperationBoundary,useInlineOperation,type OperationDetails} from '../app/operations'
 import {IconButton} from './components'
 import {useNotify} from './notify'
+import {discardDraftQuestion,useQuestion} from './QuestionDialog'
+import {draftSnapshot,hasDraftMarker} from './draftSnapshot'
 import styles from './EntityDialogShell.module.css'
 
 type FocusRef={readonly current:HTMLElement|null}
@@ -18,17 +20,20 @@ interface Props {
   portal?:boolean
   closeLabel?:string
   beforeClose?:()=>boolean
+  /** Explicit override for a mounted sub-stage; undefined uses control snapshot. */
+  dirtyOnClose?:boolean|((dialog:HTMLDialogElement)=>boolean|undefined)
   operation?:OperationDetails & {enabled?:boolean}
 }
 
 /** The caller owns form state; minimizing closes only native top layers. */
 export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallbackFocusRef,
-  initialFocusSelector,focusSelector,portal=true,closeLabel='Закрыть диалог',beforeClose,operation}:Props){
+  initialFocusSelector,focusSelector,portal=true,closeLabel='Закрыть диалог',beforeClose,dirtyOnClose,operation}:Props){
   const dialogRef=useRef<HTMLDialogElement>(null)
   const headingRef=useRef<HTMLHeadingElement>(null)
   const titleId=useId(),dialogId=titleId+"-dialog"
   const focus=useRef({returnFocusRef,fallbackFocusRef,initialFocusSelector,active:document.activeElement})
-  const notify=useNotify()
+  const notify=useNotify(),ask=useQuestion()
+  const initialSnapshot=useRef<string|undefined>(undefined),closing=useRef(false)
   const registration=useInlineOperation({
     label:title,dirty:true,...operation,onCancel,
     onSuspend:()=>{
@@ -44,10 +49,16 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
     const dialog=dialogRef.current
     if(!dialog)return
     if(registration.visible&&!dialog.open)dialog.showModal()
+    // Async loading may mount the first actual controls after the shell opens.
+    // Capture their initial values before a user event can edit them.
+    function capture(){const value=draftSnapshot(dialog!);if(initialSnapshot.current===undefined&&value!=='[]')initialSnapshot.current=value}
+    capture()
+    const observer=new MutationObserver(capture);observer.observe(dialog,{childList:true,subtree:true})
     const savedFocus=focus.current
     const initial=savedFocus.initialFocusSelector
     if(dialog.open)(initial?dialog.querySelector<HTMLElement>(initial)??headingRef.current:headingRef.current)?.focus({preventScroll:true})
     return ()=>{
+      observer.disconnect()
       if(dialog.open)dialog.close()
       requestAnimationFrame(()=>{
         if(dialog.isConnected&&dialog.open)return
@@ -62,12 +73,19 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   useEffect(()=>{
     if(focusSelector&&dialogRef.current?.open)(dialogRef.current.querySelector<HTMLElement>(focusSelector)??headingRef.current)?.focus({preventScroll:true})
   },[focusSelector])
-  function close(){
+  async function close(){
     const dialog=document.getElementById(dialogId)
-    if(!(dialog instanceof HTMLDialogElement)||!dialog.open)return
+    if(!(dialog instanceof HTMLDialogElement)||!dialog.open||closing.current)return
     if(hasBusyAppOperation(dialog)){notify('Дождитесь завершения операции или отмените её.','info');return}
-    if(beforeClose?.()===false)return
-    dialog.close();onCancel()
+    closing.current=true
+    try{
+      const override=typeof dirtyOnClose==='function'?dirtyOnClose(dialog):dirtyOnClose
+      const dirty=override??(hasDraftMarker(dialog)||initialSnapshot.current!==undefined&&draftSnapshot(dialog)!==initialSnapshot.current)
+      if(dirty&&!await ask(discardDraftQuestion))return
+      if(!dialog.isConnected||!dialog.open||hasBusyAppOperation(dialog))return
+      if(beforeClose?.()===false)return
+      dialog.close();onCancel()
+    }finally{closing.current=false}
   }
   function minimize(){
     if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return}
@@ -81,6 +99,8 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
         {registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={minimize}/>}
         <IconButton icon="close" label={closeLabel} onClick={close}/>
       </div></header>
+    {/* Render props receive close as an event handler; they never invoke it during render. */}
+    {/* eslint-disable-next-line react-hooks/refs */}
     {registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close):children}</OperationBoundary>:typeof children==='function'?children(close):children}
   </dialog>
   return portal?createPortal(element,document.body):element

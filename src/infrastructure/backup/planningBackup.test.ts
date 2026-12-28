@@ -124,7 +124,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(3)
+    expect(preview.sourceVersion).toBe(4)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -241,7 +241,7 @@ describe('generic ingredient snapshots', () => {
 })
 
 describe('full local-first backup', () => {
-  it('exports every v3 table from the actual planning writer and restores identical bytes', async () => {
+  it('exports every current table from the actual planning writer and restores identical bytes', async () => {
     const { backup } = await example()
     const parsed = deserializeBackup(planningBackupCodec, backup)
     expect(parsed.recipeItems[0]?.normalizedQty.milli).toBe(400_000)
@@ -255,7 +255,7 @@ describe('full local-first backup', () => {
     await restorePlanningBackup(target, backup)
     expect(await exportPlanningBackup(target, now)).toEqual(backup)
   })
-  it('validates v2 codec with pinned package and rejects v2 under v3 codec rather than silently dropping tables', async () => {
+  it('validates v2 codec with pinned package and rejects v2 under the current codec', async () => {
     const { backup } = await example()
     const parsed = deserializeBackup(planningBackupCodec, backup)
     const v2 = {
@@ -287,9 +287,9 @@ describe('full local-first backup', () => {
     expect(await db.recipes.count()).toBe(0)
     expect(await db.products.count()).toBe(1)
   })
-  it('does not mutate v3 data on unknown newer version', async () => {
+  it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 4 })
+    const future = corrupt(backup, x => { x.schemaVersion = 5 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })

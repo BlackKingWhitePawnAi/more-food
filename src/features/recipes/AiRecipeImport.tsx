@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {Button,Badge} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
+import {useQuestion} from '../../ui/QuestionDialog'
 import {useOperationReport} from '../../app/operations'
 import {AI_RECIPE_PROMPT,MAX_AI_JSON_BYTES,fetchAiRecipeJson,parseAiRecipeJson,type AiRecipe} from '../../infrastructure/import/aiRecipe'
 import styles from './Recipes.module.css'
@@ -17,7 +18,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
   const [error,setError]=useState('')
   const controller=useRef<AbortController|null>(null)
   const fileGeneration=useRef(0)
-  const notify=useNotify()
+  const notify=useNotify(),ask=useQuestion()
   const unfinished=entries.length>saved.length
   const stale=entries.length>0&&text!==parsedText
   const hasDraft=Boolean(unfinished||stale||(!entries.length&&(text.trim()||url.trim())))
@@ -27,10 +28,10 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
   function install(next:AiRecipe[],sourceText=text){
     setEntries(next);setSaved([]);setError('');setParsedText(sourceText)
   }
-  function replaceAllowed(){return !unfinished||window.confirm('Заменить ещё не сохранённые рецепты новым JSON?')}
-  function parse(){if(!replaceAllowed())return;fileGeneration.current++;try{install(parseAiRecipeJson(text))}catch(error){setError(error instanceof Error?error.message:'Не удалось прочитать JSON.')}}
+  async function replaceAllowed(replacingSource=false){return !(unfinished||replacingSource&&Boolean(text.trim()&&text!==parsedText))||await ask({title:'Заменить черновик рецептов?',message:'Несохранённые рецепты и правки будут потеряны.',confirmLabel:'Заменить черновик',cancelLabel:'Оставить прежний'})}
+  async function parse(){if(!await replaceAllowed())return;fileGeneration.current++;try{install(parseAiRecipeJson(text))}catch(error){setError(error instanceof Error?error.message:'Не удалось прочитать JSON.')}}
   async function getLink(){
-    if(!replaceAllowed())return
+    if(!await replaceAllowed(true))return
     fileGeneration.current++
     controller.current?.abort()
     const current=new AbortController();controller.current=current
@@ -40,7 +41,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
     finally{if(controller.current===current){controller.current=null;setBusy(false)}}
   }
   async function readFile(file:File|undefined){
-    if(!file||!replaceAllowed())return
+    if(!file||!await replaceAllowed(true))return
     const generation=++fileGeneration.current
     if(file.size>MAX_AI_JSON_BYTES){setError('JSON больше 2 МиБ.');return}
     try{const raw=await file.text();if(generation!==fileGeneration.current)return;const next=parseAiRecipeJson(raw);setText(raw);install(next,raw)}
@@ -69,7 +70,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
 export function AiRecipeImport({onCancel,returnFocusRef,renderReview}:{onCancel:()=>void;returnFocusRef:{readonly current:HTMLElement|null};renderReview:Parameters<typeof ImportContent>[0]['renderReview']}){
   const dirty=useRef(false)
   return <EntityDialogShell title="Импорт рецептов с ИИ" returnFocusRef={returnFocusRef} onCancel={onCancel}
-    beforeClose={()=>!dirty.current||window.confirm('Закрыть импорт и потерять несохранённые рецепты?')}>
+    dirtyOnClose={()=>dirty.current}>
     {close=><ImportContent close={close} renderReview={renderReview} onDirtyChange={value=>{dirty.current=value}}/>}
   </EntityDialogShell>
 }

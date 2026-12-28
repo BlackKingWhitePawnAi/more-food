@@ -3,7 +3,7 @@ import { clearFieldError, focusField, markFieldError, refreshFieldError, validat
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
@@ -12,7 +12,7 @@ import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN,
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
-import { LabelOcrDialog, type LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
+import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
 import { Badge, Button, IconButton, Field, Chip } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
@@ -26,6 +26,7 @@ import { ProductOffLookup } from './ProductOffLookup'
 import { initialProductState, mergeLabel, mergeOffDraft, applyUnconfirmedOffNutrition, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
+const LabelOcrDialog = lazy(() => import('../label-ocr/LabelOcrDialog').then(module => ({ default:module.LabelOcrDialog })))
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
 const nutrientLabels = { kcal: 'ккал', proteinG: 'Белки, г', fatG: 'Жиры, г', carbsG: 'Углеводы, г' } as const
 const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
@@ -155,11 +156,11 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
 
 interface ProductFormProps {
   initial?: Product; initialGtin?: string; initialIngredientId?: string; initialName?:string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
-  startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; ingredients: Ingredient[];
+  startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; onLabelDraftChange?:(dirty:boolean)=>void; ingredients: Ingredient[];
   lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean; repository?:CatalogueRepository; allowIngredientCreate?:boolean
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, onLabelDraftChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
   const [createdIngredient,setCreatedIngredient]=useState<Ingredient>()
   const ingredients=createdIngredient&&!providedIngredients.some(item=>item.id===createdIngredient.id)?[...providedIngredients,createdIngredient]:providedIngredients
   const [ingredientOpen,setIngredientOpen]=useState(false)
@@ -365,7 +366,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     finally{saving.current=false;setBusy(false)}
   }
   return <>
-    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy}
+    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto)||undefined}
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
       {!hideTitle&&<h3>{initial?'Редактировать товар':'Новый товар'}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
@@ -467,7 +468,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
     {barcodeOpen&&createPortal(<ScannerDialog lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
-    {labelOpen&&<LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)}/>}
+    {labelOpen&&<Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+      <LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)} onDraftChange={onLabelDraftChange}
+        requireNet={mode==='packaged'} existing={values}/>
+    </Suspense>}
   </>
 }
 
@@ -476,13 +480,15 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   title:string;portal?:boolean;returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }) {
   const [labelOpen,setLabelOpen]=useState(Boolean(props.startWithLabel))
+  const labelDirty=useRef(false)
   const [focusSelector,setFocusSelector]=useState<string>()
-  function changeLabel(open:boolean){setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
+  function changeLabel(open:boolean){labelDirty.current=false;setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
+    dirtyOnClose={dialog=>labelOpen?labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
     beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
-    {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} cancel={close}/></div>}
+    {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} onLabelDraftChange={dirty=>{labelDirty.current=dirty}} cancel={close}/></div>}
   </EntityDialogShell>
 }
 
@@ -551,6 +557,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [form, setForm] = useState<FormState>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
+  const labelDirty=useRef(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
@@ -611,15 +618,19 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
-    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
-      <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>
+    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
+      dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
+      <Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+        <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)} onDraftChange={dirty=>{labelDirty.current=dirty}}/>
+      </Suspense>
     </EntityDialogShell>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
       onClose={()=>setScannerOpen(false)}
       onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
-      onCreateLabel={gtin=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,startWithLabel:true})}} />}
+      onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft,startWithLabel:true})}}
+      onSupplementLabel={product=>{setScannerOpen(false);setForm({kind:'product',initial:product,startWithLabel:true})}} />}
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из каталога.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}

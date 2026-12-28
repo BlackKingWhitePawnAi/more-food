@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {holdIngredientWrite} from './idb-write-lock'
@@ -32,7 +33,7 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  await qty.fill('180')
  await plus.click()
  await product.getByLabel('Название',{exact:true}).fill('Отменённый товар')
- await page.keyboard.press('Escape')
+ await page.keyboard.press('Escape');await discardChangedDraft(page)
  await expect(product).toHaveCount(0);await expect(plus).toBeFocused();await expect(qty).toHaveValue('180')
  await chooseIngredient(receipt,'Товар','Шоколад 90 г')
  await expect(qty).toHaveValue('180')

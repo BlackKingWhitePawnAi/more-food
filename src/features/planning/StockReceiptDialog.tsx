@@ -6,6 +6,8 @@ import type {Ingredient,Product} from '../../domain/catalogue/types'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
+import {ChoiceGroup} from '../../ui/ChoiceGroup'
+import {normalizeQuantity} from '../../domain/quantities'
 import {Button,Chip} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
@@ -18,16 +20,17 @@ export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
 interface Props {
   initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
-  fixedProduct?:boolean;allowKindChange?:boolean;hintQuantity?:number;
+  fixedProduct?:boolean;allowKindChange?:boolean;allowPackageAmount?:boolean;hintQuantity?:number;
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
-export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
+export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
   const today=useCurrentLocalDate(),a=useAction(),notify=useNotify()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}>()
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
   const ingredients=created?.ingredient&&!liveIngredients.some(i=>i.id===created.ingredient!.id)?[...liveIngredients,created.ingredient]:liveIngredients
   const [kind,setKind]=useState<ReceiptKind>(initialKind),[productId,setProductId]=useState(initialProductId)
+  const [quantityMode,setQuantityMode]=useState<'base'|'package'>('base')
   const [qty,setQty]=useState<string|undefined>(initialQuantity===undefined?undefined:String(initialQuantity/1000))
   const [date,setDate]=useState(today),[expiry,setExpiry]=useState(''),[create,setCreate]=useState(false)
   const [key]=useState(()=>crypto.randomUUID())
@@ -36,6 +39,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const product=products.find(p=>p.id===productId),ingredient=ingredients.find(i=>i.id===product?.ingredientId)
   // Initial forecast quantity is authoritative prefill; an explicit selection
   // computes one unit. Never populate a home-stock amount.
+  const packageAmount=allowPackageAmount&&fixedProduct&&kind==='purchase'?onePurchaseUnit(product,ingredient):''
   const quantityValue=qty??(kind==='purchase'?onePurchaseUnit(product,ingredient):'')
   const options=products.filter(p=>!fixedProduct||p.id===initialProductId).map(p=>({value:p.id,label:[p.name,p.brand].filter(Boolean).join(' · '),keywords:[p.gtin14??'',ingredients.find(i=>i.id===p.ingredientId)?.name??'']}))
   function select(id:string,fromSaved?:{product:typeof product;ingredient:typeof ingredient}){
@@ -52,7 +56,15 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
       if(!product||!ingredient){a.fail('Выберите товар.',form,document.getElementById(controlId)??undefined);return}
       if(invalid){a.fail(invalid);return}
       let quantity:number
-      try{quantity=amountInput(quantityValue);if(quantity<=0)throw new Error('Укажите положительное количество.')}
+      try{
+        if(quantityMode==='package'){
+          if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new Error('Укажите целое положительное число упаковок.')
+          const result=normalizeQuantity({amount:quantityValue,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
+          if(!result.ok)throw new Error(result.error.message)
+          quantity=result.value.milli
+        }else quantity=amountInput(quantityValue)
+        if(quantity<=0)throw new Error('Укажите положительное количество.')
+      }
       catch(error){a.fail(error instanceof Error?error.message:'Проверьте количество.',form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined}
@@ -69,7 +81,8 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
       {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip disabled={a.busy} selected={kind==='purchase'} onClick={()=>{if(kind!=='purchase'){setKind('purchase');setQty(onePurchaseUnit(product,ingredient))}}}>Покупка</Chip><Chip disabled={a.busy} selected={kind==='home'} onClick={()=>{if(kind!=='home'){setKind('home');setQty('')}}}>Запас дома</Chip></div>}
       <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
       {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
-      <div className={styles.grid}><label><RequiredText>{kind==='home'?'Фактическое количество'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText><input name="quantity" required inputMode="decimal" value={quantityValue} onChange={e=>setQty(e.target.value)} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/></label>
+      {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:'Упаковки по '+packageAmount+' '+unitLabel(ingredient!.baseUnit)}]} onChange={value=>{setQuantityMode(value==='package'?'package':'base');setQty(value==='package'?'1':packageAmount)}}/>}
+      <div className={styles.grid}><label><RequiredText>{quantityMode==='package'?'Количество упаковок':kind==='home'?'Фактическое количество'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText><input name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} onChange={e=>setQty(e.target.value)} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/></label>
         <label><RequiredText>{kind==='home'?'Дата добавления':'Дата покупки'}</RequiredText><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></label>
         <label>Годен до (необязательно)<input name="expires" type="date" min={date} value={expiry} onChange={e=>setExpiry(e.target.value)}/></label></div>
       {a.error&&<p className={styles.error}>{a.error}</p>}

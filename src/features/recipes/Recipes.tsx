@@ -225,7 +225,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setCreateProduct({})}}
-      onCreateLabel={gtin=>{setScannerOpen(false);setCreateProduct({gtin,startWithLabel:true})}} /> }
+      onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft,startWithLabel:true})}} /> }
     {createIngredient&&<IngredientFormDialog title="Новый ингредиент" repository={catalogueRepository}
       returnFocusRef={ingredientTrigger} cancel={()=>setCreateIngredient(false)} onSaved={saved=>{selectIngredient(saved.id,saved);setCreateIngredient(false)}}/>}
     {createProduct && <NewScannedProduct {...createProduct} returnFocusRef={scannerTrigger} initialIngredientId={row.ingredientId}
@@ -367,7 +367,7 @@ export function RecipeFormDialog({initial,imported,startWithImport=false,initial
   const notify=useNotify()
   const title=importOpen?(initialOrigin?'Проверка готового рецепта':initialImport?'Проверка рецепта':'Импорт рецепта из текста'):initial?'Редактировать рецепт':'Новый рецепт'
   return <EntityDialogShell title={title} onCancel={onCancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
-    beforeClose={initialImport?()=>window.confirm('Закрыть и потерять изменения этого черновика?'):undefined} closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={(startWithImport||initialImport)&&!importOpen?'header h2':undefined}>
+    dirtyOnClose={initialImport||transferred?true:undefined} closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={(startWithImport||initialImport)&&!importOpen?'header h2':undefined}>
     {close=>!ingredients||!products?<p role="status">Загрузка каталога…</p>:importOpen?
       <RecipeImport hideTitle initialDraft={initialImport} initialSource={initialOrigin?'starter':undefined} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
         onCancel={close} onAccept={recipe=>{

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
@@ -11,6 +11,7 @@ import { Recipes } from '../features/recipes/Recipes'
 import { Products } from '../features/products/Products'
 import { Analytics } from '../features/analytics/Analytics'
 import { BackupSettings } from '../features/settings/BackupSettings'
+import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
 import { usePwa } from '../infrastructure/pwa/usePwa'
@@ -18,6 +19,10 @@ import { Badge, Button, Card, IconButton } from '../ui/components'
 import { OperationProvider, OperationScope, useOperationStore, useHasUnfinishedOperations } from './operations'
 import { OperationFab } from '../ui/OperationFab'
 import { NotifyProvider, useNotify } from '../ui/notify'
+import {QuestionProvider} from '../ui/QuestionDialog'
+
+const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
+  .then(module => ({ default:module.SmartScannerFlow })))
 
 const screens = {
   'meal-plan': MealPlan,
@@ -27,7 +32,7 @@ const screens = {
   analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><OperationProvider><AppShell /></OperationProvider></NotifyProvider> }
+export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
   const operations=useOperationStore()
@@ -37,6 +42,8 @@ function AppShell() {
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
   const [visited,setVisited]=useState<SectionId[]>([defaultSection])
+  const [scannerSection,setScannerSection]=useState<SectionId>()
+  const scannerTrigger=useRef<HTMLButtonElement>(null)
   const mainRef=useRef<HTMLElement>(null)
   const shellRef=useRef<HTMLDivElement>(null)
   const sidebarRef=useRef<HTMLElement>(null)
@@ -131,8 +138,17 @@ function AppShell() {
             <h1>{section.label}</h1>
             <p className={styles.subtitle}>{section.subtitle}</p>
           </div>
-          <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
-            onClick={openSettings} />
+          <div className={styles.headerActions}>
+            <IconButton icon="scanner" label="Открыть сканер" variant="tonal"
+              disabled={!database.ready || Boolean(scannerSection)}
+              onClick={event => {
+                if (hasBusyAppOperation()) return
+                scannerTrigger.current=event.currentTarget
+                setScannerSection(activeSection)
+              }} />
+            <IconButton icon="settings" label="Настройки" variant="tonal" className={styles.mobileSettings}
+              onClick={openSettings} />
+          </div>
         </header>
         <div className={styles.overview}>
           <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
@@ -148,6 +164,11 @@ function AppShell() {
         {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={id===activeSection}><Screen key={revision}/></OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
+      {scannerSection && <OperationScope section={scannerSection} active={scannerSection===activeSection}>
+        <Suspense fallback={<p role="status">Открываем сканер…</p>}>
+          <SmartScannerFlow trigger={scannerTrigger} onClose={() => setScannerSection(undefined)} />
+        </Suspense>
+      </OperationScope>}
 
       <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
@@ -164,6 +185,7 @@ function AppShell() {
           </>}
           <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><details><summary>Что работает без сети</summary><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></details>
         </Card>
+        {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>

@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanCamera } from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -126,6 +127,8 @@ test('unconfirmed legacy numbers wait for explicit basis, preserve manual value 
   await ocr.getByRole('button',{name:'Извлечь поля из текста'}).click()
   await ocr.getByLabel(/Я проверил название/).check()
   await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
+  await ocr.getByRole('checkbox',{name:/Подтверждаю необычные значения/}).check()
+  await ocr.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
   await expect(form.getByRole('region',{name:'Расхождения с этикеткой'})).toBeVisible()
   await expect(fields.kcal).toHaveValue('500');await expect(fields.protein).toHaveValue('6.9')
   await expect(fields.fat).toHaveValue('0');await expect(fields.carbs).toHaveValue('60')
@@ -146,7 +149,7 @@ test('selecting basis without confirmation never transfers raw numbers; cancel w
   await expect(candidate.getByRole('button',{name:'На 100 мл',exact:true})).toHaveAttribute('aria-pressed','true')
   await expect(nutrients(form).kcal).toHaveValue('')
   await expect(nutrients(form).protein).toHaveValue('')
-  await form.getByRole('button',{name:'Отмена',exact:true}).click()
+  await form.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   expect(await data(page)).toEqual(before)
 })
 

@@ -1,3 +1,8 @@
+import { labelRows, rowEvidence, type LabelFrame, type LabelRow } from './layout'
+import { emptyNutrients, nutritionHeading, readNutrition } from './nutrition'
+import { amountUnit, normalizeAmount, numeric, qualifier, wordEnd, wordStart } from './numbers'
+
+export type { LabelBlock, LabelFrame } from './layout'
 export type LabelUnit = 'g' | 'ml' | 'pcs'
 export type LabelNutritionBasis = 'per100g' | 'per100ml' | 'perServing'
 export type LabelAmount = { value: number; unit: LabelUnit }
@@ -6,6 +11,25 @@ export type LabelNutrients = {
   proteinG: number | null
   fatG: number | null
   carbsG: number | null
+}
+export interface LabelCandidate<T> {
+  value: T
+  photoId: string
+  rawText: string
+  blockIds: string[]
+  derived?: boolean
+}
+export interface LabelNutritionOption {
+  id: string
+  photoId: string
+  rawText: string
+  blockIds: string[]
+  basis: LabelNutritionBasis | null
+  serving: LabelAmount | null
+  nutrients: LabelNutrients
+  kJ: number | null
+  kcalDerived: boolean
+  preparation?: 'dry' | 'prepared'
 }
 export interface LabelDraft {
   rawFront: string
@@ -17,200 +41,281 @@ export interface LabelDraft {
   basis: LabelNutritionBasis | null
   serving: LabelAmount | null
   nutrients: LabelNutrients
+  candidates?: {
+    name: LabelCandidate<string>[]
+    brand: LabelCandidate<string>[]
+    net: LabelCandidate<LabelAmount>[]
+    composition: LabelCandidate<string>[]
+  }
+  nutritionOptions?: LabelNutritionOption[]
   issues: string[]
 }
 export interface ReviewedLabel {
   name: string
   brand?: string
-  net: LabelAmount
+  net?: LabelAmount
   composition?: string
   nutrition?: LabelNutrients & { basis: 'per100g' | 'per100ml' }
   warnings: string[]
 }
 
-const simpleNumeric = String.raw`\d+(?:[.,]\d+)?`
-const numeric = String.raw`(?:\d{1,3}(?: \d{3})+|\d+)(?:[.,]\d+)?`
-const unit = String.raw`(?:кг|kg|г|g|мл|ml|л|l|шт\.?|pcs)`
+const compositionHeading = /^(?:состав(?:\s+продукта)?|ingredients?)(?:\s*[:—–]\s*|\s*$)/iu
+const sectionStart = /^(?:состав(?:\s*[:—–]|\s*$)|ingredients?|(?:пищевая(?:\s+и\s+энергетическая)?|питательная|энергетическая)\s+ценность|nutrition|energy|calories|(?:масса|вес)\s+(?:нетто|брутто|порции)|брутто|нетто|об[ъь][её]м|net\s|gross|хранить|условия\s+хранения|storage|store\s|срок|изготовител|производител|дата|годен|штрихкод|barcode|партия|размер\s+порции|на\s+100|на\s+порци|serving\s+size|per\s+serving|per\s+100|может\s+содержать\s+следы|allergen)/iu
+const macroSection = /^(?:бел(?:ки?|ок|ков)|жиры?|углеводы?|protein|fat|carbs|carbohydrat)\p{L}*(?:\s*[:,—–]?\s*(?:\d|менее|более|следы|[<>≤≥]))/iu
+const frontExclusion = /^(?:бел(?:ки?|ок|ков)|жиры?|углеводы?|protein|fat|carbs|carbohydrat|бренд|торговая марка|brand|без\s+сахара|без\s+глютена|без\s+гмо|натуральный\s+продукт|гост|ту|еас|eac)[^\p{L}]/iu
+const netLabel = String.raw`(?:(?:(?:масса|вес|об[ъь][её]м)\s+)?нетто|net\s*(?:weight|content|quantity)|об[ъь][её]м(?!\s+(?:порции|брутто|упаковки)))`
+const netSeparator = String.raw`\s*[:—–=]?\s*`
+const qtyExpression = '(' + numeric + ')\\s*(' + amountUnit + ')' + wordEnd
+const prefixedQty = new RegExp(wordStart + netLabel + wordEnd + netSeparator + '(?:(\\d+)\\s*[×xх*]\\s*)?' + qtyExpression, 'giu')
+const suffixedQty = new RegExp(wordStart + qtyExpression + '\\s+(?:нетто|net)(?=\\s*(?:[;.,/)]|$))', 'giu')
+const netMention = new RegExp(wordStart + netLabel + wordEnd, 'iu')
+const netOnly = new RegExp('^' + netLabel + netSeparator + '$', 'iu')
+const negativeNet = new RegExp(wordStart + netLabel + wordEnd + netSeparator + '[-−]\\s*\\d', 'iu')
+const uncertainNet = new RegExp(wordStart + netLabel + wordEnd + netSeparator + qualifier + '\\s*|^\\s*' + qualifier + '\\s*' + qtyExpression + '\\s+нетто', 'iu')
+const moreNetValues = new RegExp('^\\s*(?:[-−–—…]|\\.\\.\\.|до|to)\\s*' + numeric, 'iu')
+const standaloneQty = new RegExp('^' + qtyExpression + '$', 'iu')
+const unmarkedMultipack = new RegExp('^\\d+\\s*[×xх*]\\s*' + qtyExpression + '$', 'iu')
+const nonNetHeading = /^(?:(?:масса|вес|об[ъь][её]м)\s+)?(?:брутто|порци[яию]|gross(?: weight)?|serving size)\s*[:–—]?\s*$/iu
+const suffixQualifier = new RegExp('(?:[-−–—]|' + wordStart + qualifier + ')\\s*$', 'iu')
+const leadingPackageHeading = /^(?:масса|вес|об[ъь][её]м|net\s|нетто|брутто|gross)/iu
+const portionHeading = /^(?:масса|об[ъь][её]м)\s+порции/iu
 
-function normalizeText(text: string): string {
-  return text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[\u00a0\u202f]/g, ' ')
+function withEvidence<T>(value: T, photoId: string, rows: LabelRow[]): LabelCandidate<T> {
+  return {value, photoId, ...rowEvidence(rows)}
 }
-function parseNumeric(text: string): number {
-  return Number(text.replace(/\s/g, '').replace('−','-').replace(',', '.'))
+
+function labeled(rows: LabelRow[], label: string, photoId: string): LabelCandidate<string>[] {
+  const pattern = new RegExp('(?:^|;\\s*)(?:' + label + ')\\s*[:—–]\\s*([^;]+)', 'giu')
+  return rows.flatMap(row => [...row.text.matchAll(pattern)].flatMap(match => {
+    const value = match[1]?.trim()
+    return value ? [withEvidence(value, photoId, [row])] : []
+  }))
 }
-function normalizeAmount(value: string, rawUnit: string): LabelAmount | null {
-  const magnitude = parseNumeric(value)
-  if (!Number.isFinite(magnitude) || magnitude <= 0) return null
-  switch (rawUnit.toLowerCase().replace('.', '')) {
-    case 'кг': case 'kg': return { value: magnitude * 1000, unit: 'g' }
-    case 'г': case 'g': return { value: magnitude, unit: 'g' }
-    case 'л': case 'l': return { value: magnitude * 1000, unit: 'ml' }
-    case 'мл': case 'ml': return { value: magnitude, unit: 'ml' }
-    case 'шт': case 'pcs': return { value: magnitude, unit: 'pcs' }
-    default: return null
+
+function unique<T>(values: LabelCandidate<T>[], key: (value: T) => string, issue: string, issues: string[]): T | null {
+  const alternatives = new Map(values.map(candidate => [key(candidate.value), candidate.value]))
+  if (alternatives.size > 1) issues.push(issue)
+  return alternatives.size === 1 ? [...alternatives.values()][0]! : null
+}
+
+function isSection(text: string): boolean {
+  return compositionHeading.test(text) || sectionStart.test(text) || macroSection.test(text)
+}
+
+function sliceRow(row: LabelRow, offset: number): LabelRow {
+  return {
+    ...row,
+    text: row.text.slice(offset),
+    spans: row.spans.map(span => ({...span, start: span.start - offset, end: span.end - offset})),
   }
 }
-function amountCandidates(lines: string[], pattern: string): LabelAmount[] {
-  const out: LabelAmount[] = []
-  for (const line of lines) {
-    for (const match of line.matchAll(new RegExp(pattern, 'giu'))) {
-      const amount = match[1] && match[2] ? normalizeAmount(match[1], match[2]) : null
-      if (amount) out.push(amount)
+
+function nextSection(text: string, depth: number): { start: number; depth: number } {
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (char === '(' || char === '[') depth++
+    else if (char === ')' || char === ']') depth = Math.max(0, depth - 1)
+    else if (depth === 0 && (char === ';' || char === '.')) {
+      const after = text.slice(index + 1)
+      if (isSection(after.trimStart())) return {start: index + 1 + after.length - after.trimStart().length, depth}
     }
   }
-  return out
-}
-function uniqueAmount(candidates: LabelAmount[], ambiguousIssue: string, issues: string[]): LabelAmount | null {
-  const unique = new Map(candidates.map(candidate => [candidate.value + ':' + candidate.unit, candidate]))
-  if (unique.size > 1) { issues.push(ambiguousIssue); return null }
-  return [...unique.values()][0] ?? null
-}
-function labeled(lines: string[], label: string): string | null {
-  for (const line of lines) {
-    const match = line.match(new RegExp('^\\s*(?:' + label + ')\\s*[:—–]\\s*(.+)$', 'iu'))
-    if (match?.[1]?.trim()) return match[1].trim()
-  }
-  return null
-}
-function uniqueNumber(values: number[], field: string, issues: string[]): number | null {
-  const unique = [...new Set(values)]
-  if (unique.length > 1) { issues.push('Противоречивые значения: ' + field + '. Проверьте фото.'); return null }
-  return unique[0] ?? null
-}
-const macroPatterns = {
-  proteinG: String.raw`(?:белки?|protein(?:s)?)`,
-  fatG: String.raw`(?:жиры?|fat(?:s)?)`,
-  carbsG: String.raw`(?:углеводы?|carbohydrates?|carbs?)`,
-}
-const macroLabels = { proteinG: 'белки', fatG: 'жиры', carbsG: 'углеводы' }
-type Macro = keyof typeof macroPatterns
-
-function getComposition(lines: string[]): string | null {
-  const start = lines.findIndex(line => /^\s*(?:состав(?: продукта)?|ingredients?)\s*[:—–]/iu.test(line))
-  if (start < 0) return null
-  const head = lines[start]!.replace(/^\s*(?:состав(?: продукта)?|ingredients?)\s*[:—–]\s*/iu, '')
-  const continuation: string[] = [head]
-  for (let i = start + 1; i < lines.length; i++) {
-    const line = lines[i]!
-    if (/^\s*(?:пищевая|энергетическая|питательн|nutrition|energy|calories|белки|жиры|углеводы|масса|вес|объ[её]м|net\s|хранить|условия|срок|изготовител|производител|дата|годен|штрихкод|barcode|партия|размер\s+порции|масса\s+порции|на\s+100|на\s+порци|serving\s+size|per\s+serving|per\s+100|protein|fat|carbs|carbohydrat|storage|store\s)/iu.test(line)) break
-    continuation.push(line)
-  }
-  return continuation.join(' ').trim() || null
+  return {start: -1, depth}
 }
 
-export function parseLabel(frontText: string, backText = ''): LabelDraft {
-  const front = normalizeText(frontText)
-  const back = normalizeText(backText)
-  const frontLines = front.split('\n').map(line => line.trim()).filter(Boolean)
-  const backLines = back.split('\n').map(line => line.trim()).filter(Boolean)
-  const lines = [...frontLines, ...backLines]
-  const issues: string[] = []
-  const brand = labeled(lines, 'бренд|торговая марка|brand')
-  let name = labeled(lines, 'название|наименование(?: продукта| товара)?|product name|product')
-  if (!name) {
-    name = frontLines.find(line => /^[\p{L}]/u.test(line) && line.length <= 140 && !/^(?:бренд|торговая марка|brand|масса|вес|об[ъь][её]м|net|gross|состав|пищевая|энергетическая|питательн|nutrition|energy|срок|годен|изготовител|производител|дата|хранить|партия)/iu.test(line)) ?? null
-    if (name) issues.push('Название предположено по лицевой стороне. Подтвердите его.')
+function compositions(rows: LabelRow[], photoId: string) {
+  const available: LabelRow[] = []
+  const candidates: LabelCandidate<string>[] = []
+  let current: {rows: LabelRow[]; parts: string[]; depth: number} | undefined
+  function finish() {
+    const value = current?.parts.join(' ').trim()
+    if (value && current) candidates.push(withEvidence(value, photoId, current.rows))
+    current = undefined
   }
-  if (!name) issues.push('Название не найдено. Введите его вручную.')
-
-  // Only net/content or unambiguous volume labels; never use gross weight.
-  const explicitNet = amountCandidates(lines, String.raw`(?:масса\s+нетто|вес\s+нетто|об[ъь][её]м\s+нетто|net\s*(?:weight|content|quantity)|об[ъь][её]м(?!\s+(?:порции|брутто)))\s*[:—–]?\s*(`+numeric+String.raw`)\s*(`+unit+String.raw`)(?![\p{L}\p{N}])`)
-  const negativeNet = lines.some(line => /(?:нетто|net\s*(?:weight|content|quantity))\s*[:—–]?\s*[-−]\s*\d/iu.test(line))
-  if (negativeNet) issues.push('Отрицательное нетто в распознанном тексте. Проверьте фото.')
-  let net = uniqueAmount(explicitNet, 'Найдено несколько разных значений нетто. Выберите правильное.', issues)
-  if (negativeNet) net = null
-  if (explicitNet.length === 0 && !negativeNet) {
-    const standalone = amountCandidates(frontLines, String.raw`^\s*(`+numeric+String.raw`)\s*(`+unit+String.raw`)\s*$`)
-    // A front-face standalone quantity is a candidate, not established net weight.
-    net = uniqueAmount(standalone, 'Несколько количества на лицевой стороне. Проверьте массу нетто.', issues)
-    if (net) issues.push('Количество взято с лицевой стороны; проверьте, что это масса/объём нетто.')
-  }
-  if (!net) issues.push('Масса/объём нетто не определены. Брутто не используется.')
-
-  const nutritionLines = lines.filter(line => !/^(?:масса|вес|об[ъь][её]м|net|gross|состав|ingredients?)\b/iu.test(line) && !/^(?:масса|вес|об[ъь][её]м|состав)/iu.test(line))
-  const basisCandidates = new Set<LabelNutritionBasis>()
-  for (const line of nutritionLines) {
-    if (/(?:на\s*100|per\s*100|(?:пищевая|энергетическая|питательная)\s+ценность\s*(?:в\s*)?100|nutrition(?: facts)?\s*100)\s*(?:г|g)(?![\p{L}\p{N}])/iu.test(line) || (backLines.includes(line) && /^\s*100\s*(?:г|g)\s*$/iu.test(line))) basisCandidates.add('per100g')
-    if (/(?:на\s*100|per\s*100|(?:пищевая|энергетическая|питательная)\s+ценность\s*(?:в\s*)?100|nutrition(?: facts)?\s*100)\s*(?:мл|ml)(?![\p{L}\p{N}])/iu.test(line) || (backLines.includes(line) && /^\s*100\s*(?:мл|ml)\s*$/iu.test(line))) basisCandidates.add('per100ml')
-    if (/(?:на\s+(?:одну\s+|1\s*)?порци[юя]|per\s+serving)[\s:,(]|(?:на\s+порцию|per\s+serving)$/iu.test(line)) basisCandidates.add('perServing')
-  }
-  const basis = basisCandidates.size === 1 ? [...basisCandidates][0] ?? null : null
-  if (basisCandidates.size > 1) issues.push('Найдено несколько баз КБЖУ. Оставьте данные только одной выбранной базы.')
-  const servingCandidates = amountCandidates(lines, String.raw`(?:размер\s+порции|масса\s+порции|об[ъь][её]м\s+порции|serving\s+size|порция|порцию|serving)\s*[:(—–]?\s*(`+numeric+String.raw`)\s*(`+unit+String.raw`)(?![\p{L}\p{N}])`)
-  const negativeServing = lines.some(line => /(?:размер\s+порции|масса\s+порции|об[ъь][её]м\s+порции|serving\s+size|порция|порцию|serving)\s*[:(—–]?\s*[-−]\s*\d/iu.test(line))
-  if (negativeServing) issues.push('Отрицательный размер порции не использован.')
-  const serving = negativeServing ? null : uniqueAmount(servingCandidates, 'Разные размеры порции в тексте.', issues)
-  if (basis === 'perServing' && (!serving || serving.unit === 'pcs')) issues.push('Для КБЖУ на порцию укажите массу/объём порции в г или мл.')
-
-  const kcal: number[] = [], kj: number[] = []
-  const macros: Record<Macro, number[]> = { proteinG: [], fatG: [], carbsG: [] }
-  for (const line of nutritionLines) {
-    // Don't read "100" in the header as a nutrient: energy number must touch a unit.
-    if (new RegExp('[-−]\\s*' + numeric + '\\s*(?:ккал|kcal|кдж|kj|г|g)', 'iu').test(line)) issues.push('Отрицательное значение в распознанном тексте. Проверьте числа.')
-    for (const match of line.matchAll(new RegExp('(?<![\\d.,])([-−]?\\s*' + numeric + ')\\s*(ккал|kcal|кдж|kj)(?![\\p{L}\\p{N}])', 'giu'))) {
-      const n = parseNumeric(match[1] ?? '')
-      if (n < 0 || !Number.isFinite(n)) { issues.push('Отрицательная энергетическая ценность не использована.'); continue }
-      if (/^(?:ккал|kcal)$/iu.test(match[2] ?? '')) kcal.push(n)
-      else kj.push(n)
+  for (const row of rows) {
+    const heading = compositionHeading.exec(row.text)
+    if (heading) {
+      finish()
+      current = {rows: [], parts: [], depth: 0}
+    } else if (current?.depth === 0 && isSection(row.text)) {
+      finish()
     }
-    if (/^(?:из них|в том числе|в т\.?\s*ч\.?|насыщенн|транс|сахар|of which|saturated|trans|sugars?)/iu.test(line)) continue
-    for (const key of Object.keys(macroPatterns) as Macro[]) {
-      for (const match of line.matchAll(new RegExp('(?:^|[^\\p{L}])' + macroPatterns[key] + '\\s*(?:[,:(]\\s*(?:г|g)\\s*\\)?)?\\s*[:—–]?\\s*(' + numeric + ')(?![\\d.,])', 'giu'))) {
-        const after = line.slice((match.index ?? 0) + match[0].length)
-        // Percentages are not gram values; multiple unlabelled gram cells are ambiguous.
-        if (/^\s*%/u.test(after) || new RegExp('^\\s*(?:(?:г|g)\\s*)?' + simpleNumeric + '\\s*(?:(?:г|g)(?![\\p{L}])|$)', 'iu').test(after)) {
-          issues.push('Неоднозначные единицы или несколько значений: ' + macroLabels[key] + '. Введите вручную.')
-          continue
-        }
-        macros[key].push(parseNumeric(match[1] ?? ''))
+    if (!current) {
+      available.push(row)
+      continue
+    }
+    const contents = row.text.slice(heading?.[0].length ?? 0)
+    const {start, depth} = nextSection(contents, current.depth)
+    current.rows.push(row)
+    current.depth = depth
+    if (start < 0) {
+      current.parts.push(contents)
+    } else {
+      const composition = contents.slice(0, start).trimEnd()
+      current.parts.push(composition.endsWith(';') ? composition.slice(0, -1) : composition)
+      finish()
+      // The remainder belongs to the next label section, but shares the same OCR evidence.
+      const offset = (heading?.[0].length ?? 0) + start
+      available.push(sliceRow(row, offset))
+    }
+  }
+  finish()
+  return {candidates, available}
+}
+
+function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: string[]) {
+  const explicit: LabelCandidate<LabelAmount>[] = []
+  const standalone: LabelCandidate<LabelAmount>[] = []
+  let declared = false
+  let invalid = false
+
+  for (const [index, row] of rows.entries()) {
+    const {text} = row
+    if (negativeNet.test(text) || uncertainNet.test(text)) {
+      issues.push(negativeNet.test(text)
+        ? 'Отрицательное нетто в распознанном тексте. Проверьте фото.'
+        : 'Нетто указано приблизительно или диапазоном. Проверьте фото.')
+      invalid = true
+      continue
+    }
+    declared ||= netMention.test(text)
+    for (const match of text.matchAll(prefixedQty)) {
+      const {index} = match
+      const [, count, value, unit] = match
+      const end = (index ?? 0) + match[0].length
+      if (moreNetValues.test(text.slice(end))) {
+        issues.push('Нетто указано диапазоном. Проверьте фото.')
+        invalid = true
+        continue
+      }
+      const amount = normalizeAmount(value!, unit!)
+      const multiplier = count ? Number(count) : 1
+      if (!amount || !Number.isSafeInteger(multiplier) || multiplier <= 0 ||
+        !Number.isFinite(amount.value * multiplier)) continue
+      const candidate = withEvidence({...amount, value: amount.value * multiplier}, photoId, [row])
+      explicit.push(count ? {...candidate, derived: true} : candidate)
+    }
+    for (const match of text.matchAll(suffixedQty)) {
+      const previous = text.slice(0, match.index)
+      if (moreNetValues.test(text.slice((match.index ?? 0) + match[0].length)) || suffixQualifier.test(previous)) continue
+      const amount = normalizeAmount(match[1]!, match[2]!)
+      if (amount) explicit.push(withEvidence(amount, photoId, [row]))
+    }
+    const match = standaloneQty.exec(text)
+    const amount = match && normalizeAmount(match[1]!, match[2]!)
+    const previous = rows[index - 1]
+    if (amount && previous && netOnly.test(previous.text)) {
+      explicit.push(withEvidence(amount, photoId, [previous, row]))
+    } else if (front) {
+      if (amount && (!previous || !nonNetHeading.test(previous.text) && !nutritionHeading.test(previous.text))) {
+        standalone.push(withEvidence(amount, photoId, [row]))
+      } else if (unmarkedMultipack.test(text)) {
+        issues.push('Найдена мультиупаковка. Уточните общее количество нетто.')
       }
     }
   }
-
-  // Simple OCR table: a line of three macro headers followed by three numeric cells.
-  for (let i = 0; i + 1 < nutritionLines.length; i++) {
-    const header = nutritionLines[i]!
-    const valuesLine = nutritionLines[i + 1]!
-    if (/\d/u.test(header)) continue
-    const ordered = (Object.keys(macroPatterns) as Macro[]).map(key => ({
-      key, index: header.search(new RegExp(macroPatterns[key], 'iu')),
-    })).filter(entry => entry.index >= 0).sort((a,b) => a.index - b.index)
-    if (ordered.length !== 3 || !new RegExp('^\\s*' + simpleNumeric + '\\s*(?:г|g)?\\s+' + simpleNumeric + '\\s*(?:г|g)?\\s+' + simpleNumeric + '\\s*(?:г|g)?\\s*$', 'iu').test(valuesLine)) continue
-    const numbers = [...valuesLine.matchAll(new RegExp(simpleNumeric, 'g'))].map(match => parseNumeric(match[0]))
-    ordered.forEach((entry, index) => { const n = numbers[index]; if (n !== undefined) macros[entry.key].push(n) })
-  }
-
-  let kcalValue = uniqueNumber(kcal, 'энергетическая ценность (ккал)', issues)
-  const kjValue = uniqueNumber(kj, 'энергетическая ценность (кДж)', issues)
-  if (kcal.length === 0 && kjValue !== null) {
-    kcalValue = Math.round(kjValue / 4.184 * 100) / 100
-    issues.push('Ккал приблизительно пересчитаны из кДж; проверьте.')
-  }
-  if (kcalValue !== null && kjValue !== null && Math.abs(kcalValue - kjValue / 4.184) > Math.max(2, kcalValue * .05)) issues.push('Ккал и кДж заметно расходятся. Проверьте этикетку.')
-  const extractedNutrients: LabelNutrients = {
-    kcal: kcalValue,
-    proteinG: uniqueNumber(macros.proteinG, macroLabels.proteinG, issues),
-    fatG: uniqueNumber(macros.fatG, macroLabels.fatG, issues),
-    carbsG: uniqueNumber(macros.carbsG, macroLabels.carbsG, issues),
-  }
-  const nutrients:LabelNutrients = basisCandidates.size > 1 ? {kcal:null,proteinG:null,fatG:null,carbsG:null} : extractedNutrients
-  for (const key of Object.keys(macroPatterns) as Macro[]) {
-    if (macros[key].length === 0 && nutritionLines.some(line => new RegExp('^\\s*' + macroPatterns[key] + '(?![\\p{L}])', 'iu').test(line))) {
-      issues.push('Не удалось прочитать значение: ' + macroLabels[key] + '. Проверьте фото или оставьте поле пустым.')
-    }
-  }
-  if (Object.values(nutrients).some(n => n !== null) && !basis) issues.push('Не определена база КБЖУ. Выберите 100 г, 100 мл или порцию.')
-  return { rawFront: frontText, rawBack: backText, name, brand, net, composition: getComposition(lines), basis, serving, nutrients, issues }
+  return {explicit, standalone, declared, invalid}
 }
 
-export function validateReviewedLabel(input: LabelDraft): ReviewedLabel {
-  if (!input.name?.trim()) throw new Error('Введите название товара.')
-  if (!input.net || !Number.isFinite(input.net.value) || input.net.value <= 0 ||
-    !['g','ml','pcs'].includes(input.net.unit) || (input.net.unit === 'pcs' && !Number.isInteger(input.net.value))) {
-    throw new Error('Подтвердите положительную массу/объём нетто или целое число штук.')
+const normalizedString = (value: string) => value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ')
+
+export function parseLabelFrames(frames: LabelFrame[]): LabelDraft {
+  const issues: string[] = []
+  const names: LabelCandidate<string>[] = []
+  const faceNames: LabelCandidate<string>[] = []
+  const brands: LabelCandidate<string>[] = []
+  const compositionsFound: LabelCandidate<string>[] = []
+  const explicitNet: LabelCandidate<LabelAmount>[] = []
+  const standaloneNet: LabelCandidate<LabelAmount>[] = []
+  const nutritionOptions: LabelNutritionOption[] = []
+  const bases = new Set<LabelNutritionBasis>()
+  let declaredNet = false
+  let invalidNet = false
+  let unclearNutrition = false
+  let serving: LabelAmount | null = null
+
+  for (const frame of frames) {
+    const {id, kind} = frame
+    const {available, candidates} = compositions(labelRows(frame), id)
+    compositionsFound.push(...candidates)
+    names.push(...labeled(available, 'название|наименование(?: продукта| товара)?|product name|product', id))
+    brands.push(...labeled(available, 'бренд|торговая марка|brand', id))
+    if (kind === 'front') {
+      const first = available.find(row => /^\p{L}/u.test(row.text) && row.text.length <= 140 && !isSection(row.text) && !frontExclusion.test(row.text + ' '))
+      if (first) faceNames.push(withEvidence(first.text, id, [first]))
+    }
+    const net = parseNet(available, id, kind === 'front', issues)
+    explicitNet.push(...net.explicit)
+    standaloneNet.push(...net.standalone)
+    declaredNet ||= net.declared
+    invalidNet ||= net.invalid
+
+    const nutritionRows = available.flatMap(row => {
+      if (!leadingPackageHeading.test(row.text) || portionHeading.test(row.text)) return [row]
+      const remainder = /;\s*(?=\S)/u.exec(row.text)
+      return remainder ? [sliceRow(row, (remainder.index ?? 0) + remainder[0].length)] : []
+    })
+    const nutrition = readNutrition(nutritionRows, id, kind === 'front', issues)
+    nutritionOptions.push(...nutrition.options)
+    nutrition.namedBases.forEach(basis => bases.add(basis))
+    unclearNutrition ||= nutrition.unclear
+    serving ??= nutrition.portion
   }
-  const netMilli = Math.round(input.net.value * 1000)
-  if (!Number.isSafeInteger(netMilli) || Math.abs(netMilli - input.net.value * 1000) > 1e-7) throw new Error('Нетто: до трёх десятичных знаков.')
+
+  const nameCandidates = names.length > 0 ? names : faceNames
+  const name = unique(nameCandidates, normalizedString, 'Найдено несколько названий. Выберите правильное.', issues)
+  if (name && !names.length) issues.push('Название предположено по лицевой стороне. Подтвердите его.')
+  if (!name && !nameCandidates.length) issues.push('Название не найдено. Введите его вручную.')
+  const brand = unique(brands, normalizedString, 'Найдено несколько брендов. Выберите правильный.', issues)
+  const composition = unique(compositionsFound, normalizedString, 'Найдено несколько вариантов состава. Сверьте этикетки.', issues)
+
+  const netCandidates = explicitNet.length || declaredNet ? explicitNet : standaloneNet
+  const net = invalidNet ? null : unique(netCandidates, amount => amount.value + ':' + amount.unit,
+    'Найдено несколько разных значений нетто. Выберите правильное.', issues)
+  if (net && netCandidates === standaloneNet) issues.push('Количество взято с лицевой стороны; проверьте, что это масса/объём нетто.')
+  if (net && netCandidates.some(candidate => candidate.derived)) issues.push('Нетто мультиупаковки рассчитано по числу упаковок. Подтвердите общее количество.')
+  if (!net && !netCandidates.length) issues.push('Масса/объём нетто не определены. Брутто не используется.')
+
+  const records = new Map(nutritionOptions.map(option => [JSON.stringify([option.basis,
+    option.serving, option.preparation, option.nutrients]), option]))
+  const conflictingNutrition = unclearNutrition || bases.size > 1 || records.size > 1
+  const selected = !conflictingNutrition && records.size === 1 ? [...records.values()][0] : undefined
+  if (conflictingNutrition) issues.push('Найдено несколько таблиц или баз КБЖУ. Выберите одну целиком.')
+  const basis = selected ? selected.basis : !conflictingNutrition && bases.size === 1 ? [...bases][0]! : null
+  const nutrients = selected?.nutrients ?? emptyNutrients()
+  if (Object.values(nutrients).some(value => value !== null) && !basis) issues.push('Не определена база КБЖУ. Выберите 100 г, 100 мл или порцию.')
+
+  return {
+    rawFront: frames.filter(frame => frame.kind === 'front').map(frame => frame.text).join('\n'),
+    rawBack: frames.filter(frame => frame.kind !== 'front').map(frame => frame.text).join('\n'),
+    name, brand, net, composition, basis,
+    serving: selected ? selected.serving : !conflictingNutrition ? serving : null,
+    nutrients,
+    candidates: {name: nameCandidates, brand: brands, net: netCandidates, composition: compositionsFound},
+    nutritionOptions,
+    issues: [...new Set(issues)],
+  }
+}
+
+export function parseLabel(frontText: string, backText = ''): LabelDraft {
+  return parseLabelFrames([
+    {id: 'front', kind: 'front', text: frontText},
+    {id: 'back', kind: 'other', text: backText},
+  ])
+}
+
+export function validateReviewedLabel(input: LabelDraft, requireNet = true): ReviewedLabel {
+  if (!input.name?.trim()) throw new Error('Введите название товара.')
+  const { net } = input
+  if (requireNet && !net) throw new Error('Подтвердите положительную массу/объём нетто или целое число штук.')
+  if (net) {
+    if (!Number.isFinite(net.value) || net.value <= 0 || !['g','ml','pcs'].includes(net.unit) ||
+      (net.unit === 'pcs' && !Number.isInteger(net.value))) {
+      throw new Error('Подтвердите положительную массу/объём нетто или целое число штук.')
+    }
+    const netMilli = Math.round(net.value * 1000)
+    if (!Number.isSafeInteger(netMilli) || Math.abs(netMilli - net.value * 1000) > 1e-7) throw new Error('Нетто: до трёх десятичных знаков.')
+  }
   const values = input.nutrients
   if (Object.values(values).some(n => n !== null && (!Number.isFinite(n) || n < 0))) throw new Error('КБЖУ: только неотрицательные числа или пустые поля.')
   const warnings: string[] = []
@@ -231,9 +336,17 @@ export function validateReviewedLabel(input: LabelDraft): ReviewedLabel {
     if (Object.values(nutrition).some(n => typeof n === 'number' && !Number.isFinite(n))) throw new Error('КБЖУ после пересчёта выходят за допустимый диапазон.')
     if ((nutrition.kcal ?? 0) > 1000) warnings.push('Более 1000 ккал на 100 г/мл. Это необычно, проверьте.')
     if (basis === 'per100g' && (nutrition.proteinG ?? 0) + (nutrition.fatG ?? 0) + (nutrition.carbsG ?? 0) > 100.5) warnings.push('Суммарные БЖУ больше 100 г на 100 г; проверьте цифры и базу.')
+    const {kcal, proteinG, fatG, carbsG} = nutrition
+    if (kcal !== null && proteinG !== null && fatG !== null && carbsG !== null) {
+      const estimate = 4 * proteinG + 9 * fatG + 4 * carbsG
+      if (Math.abs(kcal - estimate) > Math.max(20, 0.25 * estimate)) {
+        warnings.push('Калорийность заметно отличается от приблизительного расчёта по БЖУ. Проверьте цифры и базу.')
+      }
+    }
   }
   return {
-    name: input.name.trim(), net: input.net, warnings,
+    name: input.name.trim(), warnings,
+    ...(net ? { net } : {}),
     ...(input.brand?.trim() ? { brand: input.brand.trim() } : {}),
     ...(input.composition?.trim() ? { composition: input.composition.trim() } : {}),
     ...(nutrition ? { nutrition } : {}),
