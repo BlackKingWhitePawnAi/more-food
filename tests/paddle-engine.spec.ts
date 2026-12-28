@@ -107,6 +107,38 @@ test('explicit Paddle selection loads optional verified models, works again offl
 
 test.describe('cancel experimental engine',()=>{
   test.use({serviceWorkers:'block'})
+  test('rejects corrupted WASM without SW or XHR fallback, and permits explicit retry',async({page,context})=>{
+    test.setTimeout(180000)
+    const dialog=await openOcr(page),before=await records(page)
+    await choosePaddle(dialog);await selectPhoto(page,dialog,await fixture(page))
+    const requests:string[]=[]
+    context.on('request',req=>requests.push(req.url()))
+    const wasm='**/ocr/paddle/ort-wasm-simd-threaded.jsep.wasm'
+    const requestTypes:string[]=[]
+    let corrupt=true
+    await context.route(wasm,async route=>{
+      requestTypes.push(route.request().resourceType())
+      if(corrupt)await route.fulfill({status:200,contentType:'application/wasm',body:Buffer.from([0,97,115,109,1,0,0,0])})
+      else await route.continue()
+    })
+    const run=dialog.getByRole('button',{name:'Распознать текст',exact:true})
+    const raw=dialog.getByLabel('Текст лицевой стороны')
+    await run.click()
+    await expect(dialog.getByTestId('ocr-error')).toBeVisible({timeout:120000})
+    await expect(run).toBeEnabled()
+    expect(requestTypes).toEqual(['fetch','fetch'])
+    await expect(raw).toHaveValue('')
+    await expect(dialog.getByRole('radio',{name:'PaddleOCR (экспериментальный)'})).toBeChecked()
+    await expect.poll(()=>page.workers().filter(worker=>worker.url().includes('/ocr/paddle/verified-worker.js')).length).toBe(0)
+    expect(await records(page)).toEqual(before)
+    corrupt=false
+    await run.click()
+    await expect(raw).toHaveValue(/МОЛОКО/i,{timeout:120000})
+    await expect(run).toBeEnabled()
+    expect(requestTypes).toEqual(['fetch','fetch','fetch'])
+    expect(requests.filter(url=>url.includes('/ocr/lang/'))).toEqual([])
+    expect(await records(page)).toEqual(before)
+  })
   test('cancels delayed local model load without switching engines or writing data',async({page,context})=>{
     test.setTimeout(120000)
     const dialog=await openOcr(page),before=await records(page)
@@ -123,6 +155,7 @@ test.describe('cancel experimental engine',()=>{
       await expect(dialog.getByTestId('ocr-error')).toContainText('отменено')
       await expect(dialog.getByRole('button',{name:'Распознать текст',exact:true})).toBeEnabled()
       await expect(dialog.getByRole('radio',{name:'PaddleOCR (экспериментальный)'})).toBeChecked()
+      await expect.poll(()=>page.workers().filter(worker=>worker.url().includes('/ocr/paddle/verified-worker.js')).length).toBe(0)
       await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue('')
       expect(await records(page)).toEqual(before)
       expect(requests.filter(url=>url.includes('/ocr/lang/'))).toEqual([])

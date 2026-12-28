@@ -1,6 +1,11 @@
 /* Same-origin, exact assets only. No image bytes or user text enter fetch. */
 const base=new URL('./',self.location.href)
 const originalFetch=self.fetch.bind(self)
+// Emscripten falls back to synchronous XHR after fetch rejection. That path
+// would bypass verification, including when no service worker controls us.
+Object.defineProperty(self,'XMLHttpRequest',{value:class{
+ constructor(){throw new Error('Paddle XMLHttpRequest is disabled')}
+},writable:false,configurable:false})
 const hash=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
 async function verifiedBytes(name,reload=false){
  const expected=PADDLE_ASSETS[name]
