@@ -58,7 +58,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const match=(name:string,address?:string)=>normalizeMenuText(name+' '+(address??'')).includes(normalizeMenuText(query))
  const visibleSaved=saved.filter(v=>Boolean(v.archivedAt)===archived&&(filter==='all'||filter==='favorite'&&v.favorite||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&(!withMenu||Boolean(menuByVenue.get(v.id)?.length))&&match(v.name,v.address))
  const candidates=archived||withMenu||filter==='favorite'?[]:results.filter(v=>!saved.some(s=>s.source==='osm'&&s.sourceId===v.sourceId)&&(filter==='all'||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&match(v.name,v.address))
- const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length)})),...candidates.map(v=>({id:'osm:'+v.sourceId,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='osm:'+v.sourceId,hasMenu:false}))]
+ const numericThreshold=(raw:string)=>raw.trim()?Number(raw.replace(',','.')):undefined
+ const thresholds={maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}
+ const validThresholds=[thresholds.maxKcal,thresholds.minProteinG].every(v=>v===undefined||Number.isFinite(v)&&v>=0)
+ const thresholdActive=Boolean(maxKcal.trim()||minProtein.trim()||onlyMenu)
+ const countsByVenue=new Map([...menuByVenue].map(([id,menu])=>{const matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return [id,{match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}]}))
+ const counts=(id:string)=>countsByVenue.get(id)??{match:0,unknown:0,all:0}
+ const markerCount=(id?:string)=>thresholdActive&&validThresholds?counts(id??''):undefined
+ const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...candidates.map(v=>({id:'osm:'+v.sourceId,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='osm:'+v.sourceId,hasMenu:false,count:markerCount()}))]
  const place=visibleSaved.find(v=>'saved:'+v.id===selected),candidate=candidates.find(v=>'osm:'+v.sourceId===selected)
  function choose(id:string,move=false){setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}}
  function setArea(p:GeoPoint){if(validPoint(p)){setPoint(p);setLat(p.lat.toFixed(6));setLng(p.lng.toFixed(6))}}
@@ -74,11 +81,6 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }
  function openForm(draft:FormDraft,editing=false){if(form){notify('Продолжите открытый черновик через незавершённые операции.','info');return}setForm({draft,editing})}
  function addCandidate(v:VenueCandidate){const {approximate,...d}=v;void approximate;openForm({...d,id:crypto.randomUUID(),favorite:false})}
- const numericThreshold=(raw:string)=>raw.trim()?Number(raw.replace(',','.')):undefined
- const thresholds={maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}
- const validThresholds=[thresholds.maxKcal,thresholds.minProteinG].every(v=>v===undefined||Number.isFinite(v)&&v>=0)
- const thresholdActive=Boolean(maxKcal.trim()||minProtein.trim()||onlyMenu)
- const counts=(id:string)=>{const menu=menuByVenue.get(id)??[],matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return {match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}}
  const menu=place?menuByVenue.get(place.id)??[]:[],presentation=menu.map(d=>({dish:d,n:calculateRestaurantNutrition(d)})).sort((a,b)=>{if(menuSort==='default')return 0;const key=menuSort==='kcal'?'kcal':'proteinG',x=a.n.perServing[key],y=b.n.perServing[key];if(x.status!=='complete')return y.status==='complete'?1:0;if(y.status!=='complete')return -1;return menuSort==='kcal'?x.known-y.known:y.known-x.known}),complete=presentation.filter(({n})=>NUTRIENT_KEYS.every(k=>n.perServing[k].status==='complete')).length
  return <section className={styles.screen} aria-label="Карта заведений" data-no-swipe>
   <Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div><label>Поиск мест<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
@@ -88,8 +90,8 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>Список работает без сети. Подложка и поиск отправляют область карты и IP внешнему сервису только после явного действия. Местоположение не сохраняется; во время определения подложка скрыта.</p>
    <div className={styles.actions}><Button variant="tonal" icon="location" disabled={locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={locating} onClick={()=>{setTiles(!tiles);setTileError(false)}} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
    <Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles} markers={markers} onPoint={setArea} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={()=>setRequest(undefined)} onView={(v,b)=>{setView(v);setBounds(b);if(controller.current&&requestBounds.current!==keyBounds(b))controller.current.abort()}}/>}</Suspense>
-   {tiles&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
-   <small className={styles.muted}>🛒 Магазин · ☕ Кафе · 🍴 Ресторан · ● С меню</small>
+   {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
+   <small className={styles.muted}>🛒 Магазин · ☕ Кафе · 🍴 Ресторан · {thresholdActive&&validThresholds?'Число — подходящие блюда; ? — неизвестно':'● С меню'}</small>
    {tileError&&<p role="status">Подложка недоступна. Сохранённые места доступны.</p>}
    <div className={styles.actions}><Button icon="search" disabled={searching||!bounds||!canSearch(bounds)||view.zoom<14} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div>
    <details><summary>Выбрать область вручную</summary><form className={styles.form} onSubmit={e=>{e.preventDefault();const p={lat:coordinate(lat),lng:coordinate(lng)};if(!validPoint(p)){setError('Проверьте координаты.');return}setArea(p);setRequest({point:p,zoom:16});setError('')}}><div className={styles.coords}><label>Широта области<input value={lat} onChange={e=>setLat(e.target.value)} inputMode="decimal"/></label><label>Долгота области<input value={lng} onChange={e=>setLng(e.target.value)} inputMode="decimal"/></label></div><Button type="submit" variant="tonal">Показать область</Button></form></details>
