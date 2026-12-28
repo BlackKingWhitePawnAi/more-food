@@ -124,7 +124,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(4)
+    expect(preview.sourceVersion).toBe(6)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {

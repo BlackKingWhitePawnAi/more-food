@@ -8,13 +8,16 @@ export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing
 export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string }
 export interface DirectStockOption { lot: StockLotRecord; product: Product; ingredient: Ingredient; availableQty: number }
 export interface CookedBatchRecord {
-  id: string; mealPlanId: string; recipeId: string; snapshot: PlanSnapshot;
+  id: string; mealPlanId?: string; recipeId: string; snapshot: PlanSnapshot;
+  /** Native received batch. recipeId is its local snapshot identity (id),
+   * not an editable recipe foreign key; no fictitious cooking event. */
+  sharedFrom?: string;
   producedServings: number; remainingServings: number; cookedDate: string; expiresOn?: string;
 }
 export interface StockLotRecord extends ForecastStockLot { initialQty: number; openedOn?: string }
 export type JournalLine = StockChange
 export interface StockOperationRecord {
-  id: string; kind: 'purchase'|'consume'|'adjust'|'discard'|'reversal'; occurredAt: string;
+  id: string; kind: 'purchase'|'consume'|'adjust'|'discard'|'reversal'|'share_in'|'share_out'; occurredAt: string;
   referenceId?: string; idempotencyKey: string; lines: JournalLine[]; note?: string;
   /** Persisted canonical intent to reject reuse of an idempotency key with different values. */
   intent: string;

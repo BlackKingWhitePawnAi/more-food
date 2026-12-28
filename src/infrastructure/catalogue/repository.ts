@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import { SHARING_SCHEMA, type ShareTransferRecord } from '../sharing/records'
 import { PLANNING_SCHEMA, type MealPlanRecord, type CookedBatchRecord, type PlanningSettingsRecord, type StockLotRecord, type StockOperationRecord } from '../planning/types'
 import { RECEIPT_SCHEMA, type ReceiptImportRecord, type ReceiptAliasRecord } from '../planning/receiptRecords'
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
@@ -23,6 +24,7 @@ export class MoreFoodDatabase extends Dexie {
   declare settings: Table<PlanningSettingsRecord, string>
   declare receiptImports: Table<ReceiptImportRecord, string>
   declare receiptAliases: Table<ReceiptAliasRecord, string>
+  declare shareTransfers:Table<ShareTransferRecord,string>
 
   constructor(name = 'more-food') {
     super(name)
@@ -38,6 +40,8 @@ export class MoreFoodDatabase extends Dexie {
     })
     this.version(3).stores(PLANNING_SCHEMA)
     this.version(4).stores(RECEIPT_SCHEMA)
+    // v5 reserved for MAP; integrate before release.
+    this.version(6).stores(SHARING_SCHEMA)
   }
 }
 

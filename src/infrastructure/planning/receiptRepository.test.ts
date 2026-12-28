@@ -187,7 +187,7 @@ describe('local receipt purchase import', () => {
     expect(settings).toMatchObject({shoppingWeekdays:[2,4],horizonDays:21,nutritionGoals:{mode:'manual',profile,targets:manualTargets}})
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(4)
+    expect(preview.sourceVersion).toBe(6)
     expect(preview.data.settings).toEqual([settings])
     const storedLine = preview.data.receiptImports[0]!
     expect(storedLine).toMatchObject({receiptId:draft.id,itemId:'line-1',priceMinor:100_000,lineTotalMinor:20_000})
@@ -237,6 +237,7 @@ describe('local receipt purchase import', () => {
     historical.schemaVersion = 3
     delete historical.tables.receiptImports
     delete historical.tables.receiptAliases
+    delete historical.tables.shareTransfers
     const target = database()
     await restorePlanningBackup(target,JSON.stringify(historical))
     expect(await target.stockLots.count()).toBe(1)
