@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { chooseIngredient } from './search-select-helper'
 
 // A button's outer hit box can fit perfectly while the foreground extends
-// outside an elliptical ::before surface. Check actual line and icon geometry.
+// outside a rounded ::before surface. Check actual line and icon geometry.
 async function paintedControls(scope:Locator) {
   return scope.locator('button, span[class*="_badge_"]').evaluateAll(elements=>elements.flatMap(el=>{
     if(!(el instanceof HTMLElement)||el.getClientRects().length===0)return []
@@ -70,7 +70,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
         expect(critical!.height).toBeGreaterThanOrEqual(48)
         if(width===1280&&scale===100){
           expect(critical!.lines).toBe(1)
-          expect(critical!.radius).toBeCloseTo(Math.min(critical!.paintedHeight,critical!.paintedWidth)/2,0)
+          expect(critical!.radius).toBe(8)
         }
       }
     }
