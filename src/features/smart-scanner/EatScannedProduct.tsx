@@ -1,3 +1,4 @@
+import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useState } from 'react'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { planning } from '../../infrastructure/planning/repository'
@@ -21,20 +22,25 @@ export function EatScannedProduct({ product, ingredient, onDone }: {
   const [mode,setMode]=useState<'base'|'package'>('base')
   const [quantity, setQuantity] = useState(() => packageAmount)
 
+  function readQuantity(){
+    let amount:number
+    if(mode==='package'){
+      const result=normalizeQuantity({amount:quantity,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
+      if(!result.ok)throw new Error(result.error.message)
+      amount=result.value.milli
+    }else amount=amountInput(quantity)
+    if(!amount)throw new Error('Укажите положительное количество.')
+    return amount
+  }
+  let previewQuantity:number|undefined;try{previewQuantity=readQuantity()}catch{/* incomplete input */}
   return <EntityDialogShell title="Съесть сейчас" onCancel={onDone} operation={{ status:action.busy ? 'running' : 'draft' }}>
     {close => <form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event => {
       event.preventDefault()
       const form = event.currentTarget
       if (!action.validate(form)) return
       let amount: number
-      try {
-        if(mode==='package'){
-          const result=normalizeQuantity({amount:quantity,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
-          if(!result.ok)throw new Error(result.error.message)
-          amount=result.value.milli
-        }else amount = amountInput(quantity)
-        if (!amount) throw new Error('Укажите положительное количество.')
-      } catch (error) {
+      try{amount=readQuantity()}
+      catch (error) {
         action.fail(error instanceof Error ? error.message : 'Проверьте количество.', form,
           form.elements.namedItem('quantity') as HTMLElement)
         return
@@ -55,6 +61,7 @@ export function EatScannedProduct({ product, ingredient, onDone }: {
           <input name="date" type="date" max={today} required value={date} disabled={action.busy} onChange={event => setDate(event.target.value)} />
         </label>
       </div>
+      <ProductNutritionPreview product={product} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit}/>
       {action.error && <p className={styles.error}>{action.error}</p>}
       <div className={styles.actions}>
         <Button icon="check" type="submit" disabled={action.busy}>Записать в дневник</Button>

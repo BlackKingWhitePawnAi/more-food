@@ -1,3 +1,4 @@
+import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useId, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { isLocalDate } from '../../domain/forecast'
@@ -34,6 +35,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
     value:lot.id,label:[product.brand,product.name,displayDate(lot.purchasedOn),lot.expiresOn?'годен до '+displayDate(lot.expiresOn):'срок не указан',quantityText(availableQty,lot.unit)].filter(Boolean).join(' · '),
     keywords:[ingredient.name,...ingredient.aliases],
   }))
+  let previewQuantity:number|undefined;try{previewQuantity=amountInput(amount)}catch{/* incomplete quantity */}
   const names={date:'дату',quantity:'количество товара'}
   return <><form ref={formRef} className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
     event.preventDefault()
@@ -62,6 +64,7 @@ export function DirectEatingForm({date,selected,busy,run,fail,onDate,onSaved}:{
       <label><RequiredText>Количество товара{current?', '+unitLabel(current.lot.unit):''}</RequiredText><input name="quantity" ref={amountRef} required type="number" min="0.001" max={current?current.availableQty/1000:undefined} step="0.001" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
       <label>Приём пищи (необязательно)<input value={slot} onChange={event=>setSlot(event.target.value)}/></label>
     </div>
+    {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit}/>}
     <Button icon="add" type="submit" disabled={busy||loading}>Добавить употребление товара</Button>
   </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lotId=>{
     setCreate(false)
