@@ -5,6 +5,7 @@ import { useOperationReport } from '../../app/operations'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
+import {canRetainRecipeUnit,onePackageBaseAmount} from '../../domain/catalogue/productDefaults'
 import { SearchSelect, type SearchOption } from '../../ui/SearchSelect'
 import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionResult, type NutritionTotals } from '../../domain/nutrition'
@@ -126,30 +127,36 @@ function invalidRecipeControl(row:RecipeItemDraft,ingredients:readonly Ingredien
 
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, submitted, change, remove, refreshPackage }: RowProps) {
   const [quantityReset, setQuantityReset] = useState(false)
+  // An explicit edit, even clearing the input, is no longer a package default.
+  const [autoAmount,setAutoAmount]=useState(()=>!String(row.inputAmount).trim())
   const [scannerOpen, setScannerOpen] = useState(false)
   const scannerTrigger=useRef<HTMLButtonElement|null>(null)
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const [createIngredient,setCreateIngredient]=useState(false)
   const [createProduct,setCreateProduct]=useState<{gtin?:string;offDraft?:OffDraft;startWithLabel?:boolean}|null>(null)
+  const ingredient = ingredients.find(entry => entry.id === row.ingredientId)
+  const product = products.find(entry => entry.id === row.productId)
   function selectScannedProduct(product: Product, savedIngredient?:Ingredient) {
     setScannerOpen(false)
     setCreateProduct(null)
     const nextIngredient = savedIngredient??ingredients.find(item => item.id === product.ingredientId)
-    const ingredientChanged = product.ingredientId !== row.ingredientId
-    const resetUnit = ingredientChanged || (isPackageUnit(row.inputUnit) && (product.purchaseMode !== 'packaged' || product.packageQty === undefined))
-    setQuantityReset(resetUnit && Boolean(String(row.inputAmount).trim()))
-    change({ ...row, ingredientId: product.ingredientId, productId: product.id,
-      ...(resetUnit ? { inputUnit: nextIngredient?.baseUnit ?? 'g', inputAmount: '' } : {}) })
+    if(autoAmount){
+      setQuantityReset(false)
+      change({...row,ingredientId:product.ingredientId,productId:product.id,inputUnit:nextIngredient?.baseUnit??'g',inputAmount:onePackageBaseAmount(product,nextIngredient)})
+      return
+    }
+    const compatible=canRetainRecipeUnit(row.inputUnit,ingredient?.baseUnit,nextIngredient,product)
+    setQuantityReset(!compatible&&Boolean(String(row.inputAmount).trim()))
+    change({...row,ingredientId:product.ingredientId,productId:product.id,
+      ...(compatible?{}:{inputUnit:nextIngredient?.baseUnit??'g',inputAmount:''})})
   }
   function selectIngredient(nextId:string, saved?:Ingredient){
     if(nextId===row.ingredientId)return
-    const nextUnit=saved?.baseUnit??ingredients.find(entry=>entry.id===nextId)?.baseUnit??'g'
-    const canKeepAmount=Boolean(nextId&&row.inputUnit===nextUnit)
-    setQuantityReset(!canKeepAmount&&Boolean(String(row.inputAmount).trim()))
-    change({...row,ingredientId:nextId,productId:undefined,inputUnit:nextUnit,inputAmount:canKeepAmount?row.inputAmount:''})
+    const nextIngredient=saved??ingredients.find(entry=>entry.id===nextId),nextUnit=nextIngredient?.baseUnit??'g'
+    const canKeepAmount=!autoAmount&&canRetainRecipeUnit(row.inputUnit,ingredient?.baseUnit,nextIngredient)
+    setQuantityReset(!canKeepAmount&&!autoAmount&&Boolean(String(row.inputAmount).trim()))
+    change({...row,ingredientId:nextId,productId:undefined,inputUnit:canKeepAmount?row.inputUnit:nextUnit,inputAmount:canKeepAmount?row.inputAmount:''})
   }
-  const ingredient = ingredients.find(entry => entry.id === row.ingredientId)
-  const product = products.find(entry => entry.id === row.productId)
   const linkedIngredients = new Map(ingredients.map(entry => [entry.id, entry]))
   const orderedProducts = products.filter(entry => linkedIngredients.has(entry.ingredientId))
     .sort((a, b) => Number(b.ingredientId === row.ingredientId) - Number(a.ingredientId === row.ingredientId)
@@ -200,8 +207,8 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
           const selected=products.find(entry=>entry.id===productId)
           if(selected&&linkedIngredients.has(selected.ingredientId))selectScannedProduct(selected)
         }}/>
-      <label><RequiredText>Количество {number}</RequiredText><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false); change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
-      <label><RequiredText>Единица {number}</RequiredText><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => change({ ...row, inputUnit: event.target.value as InputUnit })}>
+      <label><RequiredText>Количество {number}</RequiredText><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false);setAutoAmount(false);change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
+      <label><RequiredText>Единица {number}</RequiredText><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{change({...row,inputUnit})}}}>
         {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
       </select>{rowError&&invalidControl==='unit'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</label>
     </div>
@@ -211,6 +218,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
       {currentDiffers && packaging && <button className={styles.secondary} type="button" onClick={refreshPackage}>Применить текущую фасовку {number}</button>}
       <p className={styles.hint}>Доля 1/2 означает половину упаковки; 50% — тот же расход.</p>
     </div>}
+    {autoAmount&&row.productId&&String(row.inputAmount).trim()&&<p className={styles.hint}>Одна упаковка по выбранному товару; количество можно изменить.</p>}
     {quantityReset && <p className={styles.hint}>Ингредиент или единица изменились. Введите количество заново.</p>}
     {row.ingredientId && String(row.inputAmount).trim() && (
       preview.ok
