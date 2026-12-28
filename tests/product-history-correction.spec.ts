@@ -45,6 +45,8 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await form.getByRole('button',{name:'Добавить употребление товара'}).click();await expect(form).toHaveCount(0)
   await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:'Напиток тестовый'}).getByRole('button',{name:'Съедено',exact:true}).click()
   await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:'Напиток тестовый'})).toContainText('Съедено')
+  await expect(page.getByTestId('day-kcal-actual')).toHaveText('—')
+  await expect(page.getByTestId('day-ration-dashboard')).toContainText('КБЖУ неполные')
   const before=await history(page);expect(before.meals).toHaveLength(1)
   await go('Продукты');await page.getByRole('button',{name:/^Товары \(\d+\)$/}).click()
   const product=page.getByRole('listitem').filter({hasText:'Напиток тестовый'})
@@ -75,6 +77,8 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   const corrected=after.meals[0]!
   expect(corrected).toEqual({...before.meals[0],actualNutritionCorrection:corrected.actualNutritionCorrection})
   expect(corrected).toMatchObject({actualNutritionCorrection:{context:{quantity:450000,unit:'ml'},entries:[{nutrient:'kcal',valuePer100:30},{nutrient:'proteinG',valuePer100:0},{nutrient:'fatG',valuePer100:0},{nutrient:'carbsG',valuePer100:7.5}]}})
+  await go('Рацион');await expect(page.getByTestId('day-kcal-actual')).toHaveText('135')
+  await expect(page.getByTestId('day-ration-dashboard')).not.toContainText('КБЖУ неполные')
   await go('Графики')
   await expect(page.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Факт: 135 ккал')
   // Reopen and save the same product: no repeat invitation, no extra fact writes.

@@ -24,14 +24,14 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
     <div className={styles.side}><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actualText(data)}</strong><small>ккал</small></div>
     <div className={styles.energyCenter} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
-        <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container-high)" strokeWidth="8"/>
+        <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="8"/>
         {data.ratio!==null&&data.ratio>0&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" pathLength="100"
           strokeDasharray={String(data.ratio*100)+' 100'} transform="rotate(-90 50 50)"/>}
       </svg>
       <div className={styles.centerContent}><strong data-testid="day-kcal-center">{center.number}</strong><small>{center.label}</small></div>
     </div>
     <div className={styles.side}><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{data.target!==null&&data.target>0?fmt(data.target):'—'}</strong><small>ккал</small>
-      {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Настроить цель</Button>}
+      {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Задать цель</Button>}
     </div>
   </div>
 }
@@ -62,13 +62,15 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
   onChange:(date:string)=>void;onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void
 }){
   const data=progressForDay(totals,targets)
-  return <Card className={styles.dashboard} aria-label="Дневной прогресс КБЖУ" aria-busy={loading} data-testid="day-ration-dashboard">
+  // The status announces passive reads; aria-busy marks blocking operations
+  // in the app guard, so do not mark day/date lookups as active edits.
+  return <Card className={styles.dashboard} aria-label="Дневной прогресс КБЖУ" data-testid="day-ration-dashboard">
     <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings}/>
     <div className={styles.macros} aria-label="Прогресс БЖУ">
       {([['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']] as const).map(([key,label])=>{
         const item=data[key]
         return <div key={key} className={styles.macro} data-over={item.over||undefined} {...progressAttributes(item,label,'г')}>
-          <div className={styles.macroLabel}><span>{label}</span><strong>{actualText(item)}{item.target!==null?' / '+fmt(item.target):''} г {item.over&&<small>↑</small>}</strong></div>
+          <div className={styles.macroLabel}><span>{label}</span><strong>{actualText(item)}{item.target!==null?' / '+fmt(item.target):''} г {item.over&&<small>↑ сверх</small>}</strong></div>
           <div className={styles.track} aria-hidden="true"><div style={{width:(item.ratio??0)*100+'%'}}/></div>
         </div>
       })}

@@ -1,11 +1,11 @@
 /** A selected civil day's actual consumption, using only frozen fact evidence. */
-import {isVoidedRestaurantMeal} from '../forecast'
+import {isActualConsumption} from '../forecast'
 import {calculateConsumption,NUTRIENT_KEYS,type NutrientTotal,type NutritionTotals,type NutrientKey} from './index'
 import {effectiveActualNutrition,type CorrectableMeal} from './actualCorrection'
 
 /** No events is a genuine empty ration. An event with unknown nutrition is not zero. */
 export function actualNutritionForDay(meals:readonly CorrectableMeal[],day:string):NutritionTotals|undefined {
-  const actual=meals.filter(meal=>meal.status==='cooked'&&!isVoidedRestaurantMeal(meal)&&(meal.actualDate??meal.date)===day&&meal.eatServings>0)
+  const actual=meals.filter(meal=>isActualConsumption(meal)&&(meal.actualDate??meal.date)===day)
   if(!actual.length)return Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,{known:0,status:'complete',estimated:false,knownItems:0,missingItems:0}])) as NutritionTotals
   const result=calculateConsumption(actual.map(meal=>({perServing:effectiveActualNutrition(meal),consumedServings:meal.eatServings})))
   return result.ok?result.value:undefined

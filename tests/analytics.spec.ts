@@ -46,7 +46,7 @@ async function data(page:Page){
 async function open(page:Page){
   await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
   await page.goto('./')
-  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
 }
 const root=(page:Page)=>page.getByRole('region',{name:'Графики рациона',exact:true})
 async function chooseCustom(page:Page,start:string,end:string){
@@ -93,7 +93,7 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   // Raw IndexedDB fixtures bypass Dexie's live query invalidation. A cold
   // document reads the committed synthetic history (real writes tested below).
   await page.reload()
-  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
   const before=await data(page)
   await go(page,'Графики')
   const view=root(page),summary=view.getByRole('region',{name:'Итоги КБЖУ'})

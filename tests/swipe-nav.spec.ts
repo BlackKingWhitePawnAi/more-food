@@ -76,7 +76,7 @@ test('vertical, multitouch, cancel, system edge and interactive starts never nav
   }
   await touchSwipe(page,{x:385,y:25},{x:100,y:25})
   await expectSection(page,'Рацион')
-  const day=page.locator('[data-calendar-day][aria-pressed=true]')
+  const day=page.getByLabel('Выбранная дата')
   await day.scrollIntoViewIfNeeded()
   const dayBox=await day.boundingBox()
   const dayX=dayBox!.x+dayBox!.width/2

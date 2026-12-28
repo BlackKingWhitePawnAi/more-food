@@ -107,7 +107,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await day.getByRole('button',{name:'Пропустить'}).click()
   await expect(day.getByText('Все события этого дня пропущены.')).toBeVisible()
   await expect(day.getByText('Пропущенные (1)',{exact:true})).toBeVisible();await expect(history).not.toBeVisible()
-  await expect(page.locator('[data-calendar-day][aria-pressed=true]')).toContainText('×1')
+  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
   await toggle.click();await expect(history).toContainText('Пропустить завтра')
   await selected.fill(today);await expect(history).not.toBeVisible()
   await expect(day.getByText('Пропущенные (3)',{exact:true})).toBeVisible()
