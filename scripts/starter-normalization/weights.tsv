@@ -63,3 +63,19 @@ oliveoil|Olive oil|tbsp|171413|88667|direct|Olive oil.
 oliveoil|Olive oil for the sauce|tbsp|171413|88667|direct|Olive oil.
 vinegar|Wine vinegar|tbsp|172240|90142|direct|Representative red wine vinegar.
 vinegar|Vinegar|tbsp|172237|90136|direct|Representative distilled vinegar; no claim on acidity.
+sugar|Sugar|tbsp|169655|85288|cupToTbsp|Granulated sugar 200 g per cup divided into 16 level tablespoons.
+flour|Flour|tbsp|169761|85466|cupToTbsp|Representative plain all-purpose flour 125 g per cup; flour type not inferred for nutrition.
+flour|Plain flour|tbsp|169761|85466|cupToTbsp|Plain all-purpose flour cup divided into 16 level tablespoons.
+flour|Wheat flour|tbsp|169761|85466|cupToTbsp|Representative plain all-purpose wheat flour.
+starch|Cornflour|tbsp|169698|85370|cupToTbsp|Cornstarch under UK English name cornflour; source cup divided into 16 tablespoons.
+cornflour|Cornflour|tsp|169698|85370|cupToTsp|Cornstarch under UK English name cornflour; source cup divided into 48 teaspoons.
+oregano|Dried oregano|tbsp|171328|88445|tspToTbsp|Dried leaf oregano per teaspoon times three; not ground powder.
+oregano|Dried oregano|tsp|171328|88445|direct|Dried leaf oregano.
+oregano|Oregano|tsp|171328|88445|direct|Representative dried leaf oregano for teaspoon measure.
+coriander|Coriander seeds|tbsp|170922|87543|direct|Whole coriander seeds.
+paprika|Sweet paprika|tbsp|171329|88448|direct|Representative ground paprika powder, estimated.
+paprika|Smoked paprika|tbsp|171329|88448|direct|Representative ground paprika powder; smoked form estimation only.
+cinnamon|Ground cinnamon|tsp|171320|88429|direct|Ground cinnamon.
+vinegar|Red wine vinegar|tbsp|172240|90142|direct|Red wine vinegar.
+mustard|Mustard|tbsp|172234|90131|cupToTbsp|Representative prepared mustard, not mustard seed or powder.
+mustard|Mustard|tsp|172234|90130|direct|Representative prepared mustard, not mustard seed or powder.

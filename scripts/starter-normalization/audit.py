@@ -78,7 +78,17 @@ def main():
         amount, grams = Decimal(p['amount']), Decimal(p['gram_weight'])
         if amount <= 0 or grams <= 0:
             raise ValueError('Invalid source quantity')
-        weights[key] = (grams/amount, {'fdcId':fdc,'portionId':pid,'food':foods[fdc]['description'],'modifier':p['modifier'],'portionAmount':str(amount),'portionGrams':str(grams),'assumption':basis,'note':note})
+        # Explicit volume-ratio derivations use the same food and a
+        # reviewed source measure; 240 ml/cup, 15 ml/tbsp, 5 ml/tsp.
+        ratios = {'cupToTbsp':16,'cupToTsp':48,'tspToTbsp':Decimal(1)/3,'tbspToTsp':3}
+        factor=ratios.get(basis,1)
+        if basis.startswith('cupTo') and not p['modifier'].startswith('cup'):
+            raise ValueError('Conversion requires a cup portion')
+        if basis=='tspToTbsp' and not p['modifier'].startswith('tsp'):
+            raise ValueError('Conversion requires a teaspoon portion')
+        if basis=='tbspToTsp' and not (p['modifier'].startswith('tbsp') or p['modifier'].startswith('tablespoon')):
+            raise ValueError('Conversion requires a tablespoon portion')
+        weights[key] = (grams/amount/factor, {'fdcId':fdc,'portionId':pid,'food':foods[fdc]['description'],'modifier':p['modifier'],'portionAmount':str(amount),'portionGrams':str(grams),'assumption':basis,'note':note})
     totals, unresolved, match_totals = collections.Counter(), collections.Counter(), collections.Counter()
     index_by_name=catalogue_index()
     candidates = []
