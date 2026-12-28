@@ -1,3 +1,4 @@
+import type {CookingSeries,CookingOccurrenceRef} from '../../domain/recurrence'
 import type {NutritionGoals} from '../../domain/nutrition/targets'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { ForecastMeal, ForecastStockLot, RecipeSnapshot, StockChange, Weekday } from '../../domain/forecast'
@@ -5,7 +6,9 @@ import type { RecipeCategory } from '../../domain/recipes'
 import type { NutritionTotals } from '../../domain/nutrition'
 
 export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing: NutritionTotals; category?: RecipeCategory }
-export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string }
+export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string; recurrence?:CookingOccurrenceRef }
+export type CookingSeriesRecord=CookingSeries<PlanSnapshot>
+export const COOKING_SERIES_SCHEMA={cookingSeries:'id,recipeId,start,disabledFrom'} as const
 export interface DirectStockOption { lot: StockLotRecord; product: Product; ingredient: Ingredient; availableQty: number }
 export interface CookedBatchRecord {
   id: string; mealPlanId: string; recipeId: string; snapshot: PlanSnapshot;

@@ -8,6 +8,7 @@ export interface CookingOccurrenceRef {seriesId:string;originalDate:LocalDate}
 export interface CookingSeries<S extends RecipeSnapshot=RecipeSnapshot> {
   id:string
   recipeId:string
+  recipeRevision?:string
   start:LocalDate
   weekdays:readonly Weekday[]
   cookServings:number
@@ -57,6 +58,7 @@ export function validateCookingSeries<S extends RecipeSnapshot>(series:CookingSe
     ||!validServings(series.cookServings)||!validServings(series.eatServings,true)||series.eatServings>series.cookServings
     ||!series.snapshot||!Number.isFinite(series.snapshot.servings)||series.snapshot.servings<=0
     ||!Array.isArray(series.snapshot.items)||!series.snapshot.items.length
+    ||series.recipeRevision!==undefined&&!utc(series.recipeRevision)
     ||!utc(series.createdAt)||!utc(series.updatedAt)||series.updatedAt<series.createdAt
     ||series.slot!==undefined&&(typeof series.slot!=='string'||series.slot.length>200))
     throw new RangeError('Некорректное правило приготовления.')

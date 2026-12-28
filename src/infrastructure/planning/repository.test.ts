@@ -322,3 +322,76 @@ describe('direct eating of actual stock without a recipe or cooked batch',()=>{
     expect((await repo.stock())[0]?.remainingQty).toBe(q(300))
   })
 })
+
+describe('indefinite cooking series persistence and atomic occurrence actions',()=>{
+ const SERIES='weekly-cutlets'
+ async function startSeries(){
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   const recipe=(await new RecipeRepository(db).get('r'))!
+   const input={id:SERIES,recipe,start:MON,days:[1,4] as const,cookServings:2,eatServings:1}
+   const [a,b]=await Promise.all([repo.createCookingSeries(input),repo.createCookingSeries(input)])
+   expect(a).toEqual(b);expect(await repo.cookingSeries()).toHaveLength(1)
+   return a
+ }
+ it('persists rule only, projects forecast/read-only calendar and freezes old recipe',async()=>{
+   const rule=await startSeries()
+   expect(await repo.meals()).toEqual([])
+   expect((await repo.calendarMeals(MON,SUN)).map(m=>m.date)).toEqual([MON,THU])
+   expect((await repo.forecast(MON)).demand.map(m=>[m.date,m.quantity])).toEqual([[MON,q(500)],[THU,q(500)]])
+   expect(await repo.meals()).toEqual([]);expect(await repo.operations()).toEqual([])
+   await new RecipeRepository(db).save({id:'r',title:'Изменено',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:200,inputUnit:'g'}]})
+   expect((await repo.calendarMeals(MON,SUN))[0]?.snapshot).toEqual(rule.snapshot)
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00Z',()=>FRI)
+   expect((await repo.calendarMeals(MON,SUN))).toEqual([])
+   expect((await repo.calendarMeals('2027-01-04','2027-01-10')).map(r=>r.date)).toEqual(['2027-01-04','2027-01-07'])
+   expect(await repo.meals()).toEqual([])
+ })
+ it('failed cook rolls back implicit materialization, retry actual stock debits once, skips/moves do not regenerate',async()=>{
+   await startSeries()
+   const id=SERIES+':'+MON
+   await expect(repo.markCooked(id,MON)).rejects.toThrow(/Не хватает/)
+   expect(await repo.meals()).toEqual([])
+   await repo.purchase({key:'series-receipt',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+   await Promise.all([repo.markCooked(id,MON),repo.markCooked(id,MON)])
+   expect((await repo.meals())[0]).toMatchObject({id,status:'cooked',recurrence:{seriesId:SERIES,originalDate:MON}})
+   expect(await repo.operations()).toHaveLength(2);expect((await repo.stock())[0]?.remainingQty).toBe(0)
+   await repo.moveMeal(SERIES+':'+THU,FRI)
+   const calendar=await repo.calendarMeals(MON,SUN)
+   expect(calendar.map(m=>[m.id,m.date,m.status])).toEqual([[id,MON,'cooked'],[SERIES+':'+THU,FRI,'planned']])
+   await repo.skipMeal(SERIES+':'+THU)
+   expect((await repo.calendarMeals(MON,SUN)).find(m=>m.id===SERIES+':'+THU)?.status).toBe('skipped')
+   expect(await repo.operations()).toHaveLength(2)
+ })
+ it('atomic dependent portion reservation, stale disable preview rejected, history and moved exceptions retained',async()=>{
+   await startSeries()
+   const first=SERIES+':'+MON,second=SERIES+':'+THU
+   const initial=await repo.previewDisableCookingSeries(SERIES)
+   expect(initial.cancelIds).toEqual([])
+   await expect(repo.scheduleEating({id:'too-many',batchId:first,date:TUE,servings:2})).rejects.toThrow(/недостаточно/)
+   expect(await repo.meals()).toEqual([])
+   await repo.scheduleEating({id:'eat',batchId:first,date:TUE,servings:1})
+   await repo.moveMeal(second,FRI)
+   const preview=await repo.previewDisableCookingSeries(SERIES)
+   expect(preview.retainedIds).toEqual([{id:first,reason:'dependency'},{id:second,reason:'moved'}])
+   await expect(repo.disableCookingSeries(SERIES,initial)).rejects.toThrow(/изменились/)
+   expect((await repo.cookingSeries())[0]?.disabledFrom).toBeUndefined()
+   await repo.disableCookingSeries(SERIES,preview)
+   expect((await repo.cookingSeries())[0]?.disabledFrom).toBe(MON)
+   expect((await repo.calendarMeals('2027-01-04','2027-01-10')).filter(m=>m.date>FRI)).toEqual([])
+   expect(await repo.meals()).toHaveLength(3);expect(await repo.operations()).toEqual([])
+   await expect(repo.skipMeal(SERIES+':2027-01-04')).rejects.toThrow(/недоступно/)
+ })
+ it('copy of projection is independent; recipe/product/ingredient deletion guards include rules',async()=>{
+   await startSeries();const original=SERIES+':'+MON
+   const copied=await repo.copyMeal({sourceId:original,id:'independent',date:TUE})
+   expect(copied.recurrence).toBeUndefined()
+   const preview=await repo.previewDisableCookingSeries(SERIES)
+   expect(preview.cancelIds).toEqual([original])
+   await repo.disableCookingSeries(SERIES,preview)
+   expect((await repo.meals()).find(m=>m.id===original)?.status).toBe('skipped')
+   expect((await repo.meals()).find(m=>m.id==='independent')?.status).toBe('planned')
+   await expect(new RecipeRepository(db).delete('r')).rejects.toThrow(/серии/)
+   await expect(cat.deleteProduct('p')).rejects.toThrow(/серии/)
+   await expect(cat.deleteIngredient('i')).rejects.toThrow(/серии/)
+ })
+})

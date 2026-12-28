@@ -83,7 +83,8 @@ export class RecipeRepository {
   }
 
   delete(id: string): Promise<void> {
-    return this.db.transaction('rw', [this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches], async () => {
+    return this.db.transaction('rw', [this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
+      if(await this.db.cookingSeries.where('recipeId').equals(id).count())throw new RecipeError('Рецепт используется в серии приготовлений.')
       if (await this.db.mealPlans.where('recipeId').equals(id).count() || await this.db.cookedBatches.where('recipeId').equals(id).count()) {
         throw new RecipeError('Рецепт используется в календаре или истории приготовлений.')
       }
