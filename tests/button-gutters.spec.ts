@@ -58,7 +58,7 @@ test('restaurant empty hint highlights actual map control and waits for explicit
       const x=luminance(a),y=luminance(b)
       return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)
     }
-    return {focusVisible:el.matches(':focus-visible'),outline:style.outlineStyle,width:parseFloat(style.outlineWidth),offset:parseFloat(style.outlineOffset),contrast:contrast(style.outlineColor,getComputedStyle(document.documentElement).getPropertyValue('--surface-container-low').trim().replace(/^#([0-9a-f]{6})$/i,(_,hex:string)=>'rgb('+[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)).join(',')+')')),shadow:style.boxShadow}
+    return {focusVisible:el.matches(':focus-visible'),outline:style.outlineStyle,width:parseFloat(style.outlineWidth),offset:parseFloat(style.outlineOffset),contrast:contrast(style.outlineColor,getComputedStyle(document.documentElement).getPropertyValue('--primary-container').trim().replace(/^#([0-9a-f]{6})$/i,(_,hex:string)=>'rgb('+[0,2,4].map(i=>parseInt(hex.slice(i,i+2),16)).join(',')+')')),shadow:style.boxShadow}
   })
   expect(focusPaint.focusVisible).toBe(true)
   expect(focusPaint.outline).toBe('solid')
