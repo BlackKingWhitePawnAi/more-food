@@ -36,6 +36,7 @@ for (const name of ['LICENSE', 'USDA-SEED.md']) {
 }
 await nonempty(join(dist, 'THIRD_PARTY_LICENSES.md'))
 await same('public/licenses/index.html', 'licenses/index.html')
+await same('node_modules/ol/LICENSE.md','licenses/openlayers/LICENSE.md')
 await same('OCR-NOTICES.md', 'ocr/licenses/OCR-NOTICES.md')
 for (const name of notices) await same('third-party/ocr/' + name, 'ocr/licenses/' + name)
 for (const name of zxing) await same('public/licenses/zxing-wasm/' + name, 'licenses/zxing-wasm/' + name)
@@ -95,7 +96,7 @@ for (const [, href] of index.matchAll(/href="([^"]+)"/g)) {
   await nonempty(path)
   destinations.add(rel.replaceAll('\\', '/'))
 }
-const requiredLinks = ['LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
+const requiredLinks = ['licenses/openlayers/LICENSE.md','LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
   ...notices.map(name => 'ocr/licenses/' + name),
   ...ocrFiles.filter(([, target]) => target.startsWith('licenses/')).map(([,target]) => 'ocr/' + target),
   'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name)]
