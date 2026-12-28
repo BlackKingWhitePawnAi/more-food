@@ -73,9 +73,17 @@ interface FrameLoop {
   isCurrent(): boolean
   onDetection(detection: ScannerDetection): void
   onError(): void
+  /** Optional downstream visual recognition. The consumer can decline the
+   * frame without allocating another full-sized image buffer. */
+  wantsClearFrame?(): boolean
+  /** A fresh, full frame that has already passed code detection. */
+  onClearFrame?(pixels: ImageData): void
+  /** Even a first, unconfirmed enhanced hit takes priority over visual
+   * recognition. This does not change the barcode acceptance contract. */
+  onCodeEvidence?(): void
 }
 
-export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, onError }: FrameLoop): () => void {
+export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, onError, wantsClearFrame, onClearFrame, onCodeEvidence }: FrameLoop): () => void {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d', { willReadFrequently:true })
   if (!context) throw new Error('Canvas unavailable')
@@ -84,6 +92,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
   let running=false
   let attempt = 0
   let enhancedEvidence:{key:string;frame:FrameIdentity}|undefined
+  let lastCheckedFrame:FrameIdentity|undefined
   let delayTimer: number | undefined
   let wakeTimer: number | undefined
   let videoFrame: number | undefined
@@ -126,8 +135,18 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
         const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
         attempt++
         const frame=frameIdentity(video,metadata)
+        // A timeout without metadata, a repeated presentation, or a clock
+        // that has moved backwards cannot establish a new clean frame.
+        const fresh=Boolean(frame&&(!lastCheckedFrame||newerFrame(lastCheckedFrame,frame)))
+        if(fresh)lastCheckedFrame=frame
         const detected = await decoder.decode(drawPixels(context, video, region, maxSide))
         if (!stopped && isCurrent()) {
+          if(detected.results.length||detected.unsupported){
+            // Notify the optional background consumer even when an enhanced
+            // candidate still needs a second presentation for acceptance.
+            try{void Promise.resolve(onCodeEvidence?.()).catch(()=>{})}catch{/* Keep the code loop running. */}
+          }
+          if(stopped||!isCurrent())return
           if(detected.enhanced&&detected.results.length){
             const key=detected.results.map(scannerResultKey).sort().join('|')
             if(enhancedEvidence?.key!==key)enhancedEvidence=undefined
@@ -141,6 +160,19 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
           }else{
             enhancedEvidence=undefined
             onDetection(detected)
+            if(full&&fresh&&!detected.results.length&&!detected.unsupported&&!detected.enhanced&&onClearFrame&&!stopped&&isCurrent()){
+              // decode() transfers the first ImageData buffer to its worker.
+              // The canvas still contains exactly those pixels, and no other
+              // draw can run until this iteration completes. Re-read it only
+              // when the consumer can use a sample; never capture a later
+              // video frame, and never wait for downstream inference.
+              try{
+                if((wantsClearFrame?.()??true)&&!stopped&&isCurrent()){
+                  const pixels=context.getImageData(0,0,canvas.width,canvas.height)
+                  void Promise.resolve(onClearFrame(pixels)).catch(()=>{})
+                }
+              }catch{/* Optional food inference must not interrupt decoding. */}
+            }
           }
         }
       }

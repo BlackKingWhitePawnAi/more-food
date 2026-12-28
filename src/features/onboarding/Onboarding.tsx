@@ -162,7 +162,11 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
    // jump only, outline its visible part rather than an unrelated fallback.
    const canPartial=jumped.current&&box&&box.height>height&&box.bottom>vv.top&&box.top<vv.bottom&&!intersects(box,actualCard)
    const returnNeeded=jumped.current
-   const reveal=Boolean(primary&&!jumped.current&&performance.now()>=scrollPendingUntil)
+   // Passive scrolling may move both the target and coach outside the
+   // viewport. Do not add/remove an unreachable action in that case: doing
+   // so would resize the card above the visible content, moving scrollY.
+   const coachInView=actualCard.bottom>vv.top&&actualCard.top<vv.bottom
+   const reveal=coachInView?Boolean(primary&&!jumped.current&&performance.now()>=scrollPendingUntil):undefined
    const returnButton=card.querySelector<HTMLElement>('[data-testid="tour-return"]')
    if(returnButton&&box){
     const returnHeight=returnButton.offsetHeight||48
@@ -182,12 +186,12 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
    ring.dataset.anchorTestid=primary.dataset.testid
    if(canPartial)ring.dataset.partial='true';else delete ring.dataset.partial
    delete ring.dataset.hidden
-   return {reveal:false,returnNeeded}
+   return {reveal:coachInView?false:undefined,returnNeeded}
   }
   function draw(time:number){
    frame=0
    const result=place()
-   setShowReveal(result.reveal)
+   if(result.reveal!==undefined)setShowReveal(result.reveal)
    setShowReturn(result.returnNeeded)
    // Follow the short section entrance or a resized layout until it settles.
    if(time<Math.max(until,scrollPendingUntil))frame=requestAnimationFrame(draw)
