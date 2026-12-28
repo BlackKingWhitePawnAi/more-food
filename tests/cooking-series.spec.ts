@@ -76,11 +76,11 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await series.getByText(/Еженедельные повторения/).click()
  // Refusal never changes the series. Native confirm on the provisional branch
  // is replaced by the shared Question dialog in the final integrated release.
- page.once('dialog',dialog=>dialog.dismiss())
- await series.getByRole('button',{name:'Остановить повторение'}).click()
+ const stop=series.getByRole('button',{name:'Остановить повторение'})
+ await Promise.all([page.waitForEvent('dialog').then(dialog=>dialog.dismiss()),stop.click()])
+ await expect(stop).toBeEnabled()
  await expect(day).toContainText('Гарнир по понедельникам')
- page.once('dialog',dialog=>dialog.accept())
- await series.getByRole('button',{name:'Остановить повторение'}).click()
+ await Promise.all([page.waitForEvent('dialog').then(dialog=>dialog.accept()),stop.click()])
  await expect(series.getByText('Остановлено',{exact:true})).toBeVisible()
  await expect(day.getByText('Гарнир по понедельникам',{exact:true})).toHaveCount(0)
  await chooser.fill('2027-01-01')
