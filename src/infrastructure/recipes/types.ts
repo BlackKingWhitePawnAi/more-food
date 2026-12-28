@@ -1,5 +1,5 @@
 import type {RestaurantRecipeRecord,RestaurantRecipeItemRecord,StoredRestaurantRecipe} from '../../domain/venues'
-import type { RecipeCategory, ResolvedRecipe, ResolvedRecipeItem } from '../../domain/recipes'
+import type { RecipeCategory, RecipeOrigin, ResolvedRecipe, ResolvedRecipeItem } from '../../domain/recipes'
 import type { Quantity } from '../../domain/quantities'
 
 export interface RecipeRecord {
@@ -10,6 +10,7 @@ export interface RecipeRecord {
   instructions?: string
   cookedYield?: Quantity
   category?: RecipeCategory
+  recipeOrigin?:RecipeOrigin
   createdAt: string
   updatedAt: string
 }

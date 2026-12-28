@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 async function savedRecords(page:Page){
@@ -18,6 +19,7 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   if(isMobile)await page.setViewportSize({width:320,height:800})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+  await page.getByRole('button',{name:'Мои рецепты (0)',exact:true}).click()
   const create=page.getByRole('button',{name:'Создать рецепт',exact:true})
   await expect(create).toBeEnabled()
   const before=await savedRecords(page)
@@ -33,7 +35,7 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   await addIngredient.click()
   const ingredient=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
   await ingredient.getByLabel('Название',{exact:true}).fill('Новый компонент для рецепта')
-  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape');await discardChangedDraft(page)
   await expect(ingredient).toHaveCount(0);await expect(addIngredient).toBeFocused()
   expect(await savedRecords(page)).toEqual(before)
   await addIngredient.click()
@@ -83,10 +85,9 @@ test('text import opens one modal, creates ingredient/product by explicit save a
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(imported.getByRole('combobox',{name:'Товар строки 1'})).toHaveValue(/Пакет редкого компонента/)
   await expect(imported.getByLabel('Количество строки 1')).toHaveValue('75')
-  await expect(imported.getByLabel('Подтверждаю данные строки 1')).not.toBeChecked()
+  await expect(imported.getByLabel('Подтверждаю данные строки 1')).toHaveCount(0)
   const nested=await savedRecords(page)
   expect(nested).toEqual({...before,ingredients:before.ingredients+1,products:before.products+1})
-  await imported.getByLabel('Подтверждаю данные строки 1').check()
   await imported.getByRole('button',{name:'Перенести в форму рецепта'}).click()
   const editor=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await expect(editor).toBeVisible()
@@ -95,7 +96,7 @@ test('text import opens one modal, creates ingredient/product by explicit save a
   await expect(editor.getByRole('combobox',{name:'Ингредиент 1'})).toHaveValue('Редкий компонент')
   await expect(editor.getByRole('combobox',{name:'Товар 1'})).toHaveValue(/Пакет редкого компонента/)
   expect(await savedRecords(page)).toEqual(nested)
-  await editor.getByRole('button',{name:'Отмена',exact:true}).click()
+  await editor.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(editor).toHaveCount(0)
   expect(await savedRecords(page)).toEqual(nested)
 })

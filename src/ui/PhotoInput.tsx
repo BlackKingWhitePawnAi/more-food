@@ -24,7 +24,7 @@ export function PhotoInput({ file, onSelect, disabled = false, accept = 'image/j
     if (next && !disabled) onSelect(next)
   }
 
-  return <div className={styles.picker}>
+  return <div className={styles.picker} data-draft-dirty={file?true:undefined}>
     <input ref={gallery} type="file" accept={accept} hidden disabled={disabled} onChange={selected} />
     <input ref={camera} type="file" accept={accept} capture="environment" hidden disabled={disabled} onChange={selected} />
     <div className={styles.actions}>

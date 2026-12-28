@@ -1,6 +1,7 @@
-import { createWorker, OEM, PSM, type Worker } from 'tesseract.js'
-import type { RecognitionInput, RecognitionMessage } from './recognition-types'
+import { createWorker, OEM, PSM, type Bbox, type Worker } from 'tesseract.js'
+import type { OcrBlock, RecognitionInput, RecognitionMessage } from './recognition-types'
 import { validateOcrLanguages } from './languages'
+import manifest from './model-manifest.json'
 
 function send(message: RecognitionMessage): void { self.postMessage(message) }
 
@@ -8,7 +9,19 @@ self.addEventListener('message', (event: MessageEvent<RecognitionInput>) => {
   void run(event.data)
 }, { once: true })
 
+function block(id: string, value: { text: string; confidence: number; bbox: Bbox }): OcrBlock {
+  const { x0, y0, x1, y1 } = value.bbox
+  const polygon = [x0, y0, x1, y1].every(Number.isFinite) && x1 > x0 && y1 > y0
+    ? [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }]
+    : undefined
+  const score = Number.isFinite(value.confidence) && value.confidence >= 0 && value.confidence <= 100
+    ? value.confidence / 100
+    : undefined
+  return { id, text: value.text.trim(), polygon, score }
+}
+
 async function run(input: RecognitionInput): Promise<void> {
+  const started = performance.now()
   let worker: Worker | undefined
   let imageIndex = 0
   try {
@@ -34,14 +47,29 @@ async function run(input: RecognitionInput): Promise<void> {
       }),
       // Tesseract.js can leave initialization awaiting forever after a language error.
       // Inform outer worker immediately so it can terminate this entire worker tree.
-      errorHandler: () => send({ kind: 'error', message: 'Не удалось запустить распознавание.' }),
+      errorHandler: () => send({ kind: 'error', message: 'Не удалось запустить распознавание. Проверьте подключение для загрузки языковых данных или введите текст вручную.' }),
     })
     await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
+    const initializationMs = performance.now() - started
     const texts: string[] = []
     for (const image of input.images) {
+      const recognitionStarted = performance.now()
       // Blob stays in browser memory and is passed through local workers only.
-      const result = await worker.recognize(image)
-      texts.push(result.data.text)
+      const regional = input.regions?.[imageIndex] === true
+      await worker.setParameters({ tessedit_pageseg_mode: regional ? PSM.SINGLE_BLOCK : PSM.AUTO })
+      const { data } = await worker.recognize(image, {}, { text: true, blocks: true })
+      const entries = data.blocks?.flatMap(group => group.paragraphs.flatMap(paragraph => paragraph.lines)) ?? []
+      const lines = entries.map((line, index) => block('line-' + index, line)).filter(line => line.text)
+      const words = entries.flatMap((line, index) => line.words.map((word, wordIndex) =>
+        block('word-' + index + '-' + wordIndex, word))).filter(word => word.text)
+      texts.push(data.text)
+      send({
+        kind: 'image',
+        image: {
+          imageIndex, text: data.text, lines, words, elapsedMs: performance.now() - recognitionStarted,
+          initializationMs, modelVersion: manifest.cacheVersion, engineVersion: data.version,
+        },
+      })
       imageIndex++
     }
     await worker.terminate()

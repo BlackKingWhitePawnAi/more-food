@@ -21,6 +21,8 @@ export const fieldSourceLabels:Record<ProductFieldSource,string> = {
   off:'Open Food Facts',label:'Этикетка',manual:'Введено вручную',
 }
 const text=(value:unknown)=>value===undefined||value===null?'':String(value)
+const reviewedSource = (label: LabelReviewDraft, field: ProductField): FieldSource =>
+  label.manualFields?.includes(field) ? 'manual' : 'label'
 
 export function initialProductState(initial?:Product,off?:OffDraft,label?:LabelReviewDraft,gtin='',unit:BaseUnit='g'):ProductDraftState {
   const source=off?'off':label?'label':'manual'
@@ -30,8 +32,8 @@ export function initialProductState(initial?:Product,off?:OffDraft,label?:LabelR
   const values:ProductValues={
     name:initial?.name??off?.name??label?.name??'',brand:initial?.brand??off?.brand??label?.brand??'',
     composition:initial?.composition??off?.composition??label?.composition??'',
-    qty:packageQty!==undefined?String(packageQty/1000):text(label?.net.value),
-    unit:initial?.packageUnit??off?.packageUnit??label?.net.unit??unit,
+    qty:packageQty!==undefined?String(packageQty/1000):text(label?.net?.value),
+    unit:initial?.packageUnit??off?.packageUnit??label?.net?.unit??unit,
     gtin:barcode?displayGTIN(barcode):'',step:initial?.purchaseStep!==undefined?String(initial.purchaseStep/1000):'',
     shelfLife:text(initial?.shelfLifeDays),basis:nutrition?.basis??'per100g',
     kcal:text(nutrition?.kcal),proteinG:text(nutrition?.proteinG),fatG:text(nutrition?.fatG),carbsG:text(nutrition?.carbsG),
@@ -40,9 +42,10 @@ export function initialProductState(initial?:Product,off?:OffDraft,label?:LabelR
   // source from a row-level import origin after possible historical edits.
   if(initial)return {values,sources:{...initial.fieldSources}}
   const sources:ProductFieldSources={}
-  for(const field of ['name','brand','composition',...productNutrientKeys] as const)if(values[field].trim())sources[field]=source
-  if(values.qty.trim())sources.package=source
-  if(productNutrientKeys.some(key=>values[key].trim()))sources.basis=source
+  const sourceFor = (field: ProductField) => label && !off ? reviewedSource(label, field) : source
+  for(const field of ['name','brand','composition',...productNutrientKeys] as const)if(values[field].trim())sources[field]=sourceFor(field)
+  if(values.qty.trim())sources.package=sourceFor('package')
+  if(productNutrientKeys.some(key=>values[key].trim()))sources.basis=sourceFor('basis')
   return {values,sources}
 }
 /** Unconfirmed OFF numbers are never part of the form by default. Explicit
@@ -89,15 +92,16 @@ export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:P
   function scalar(field:'name'|'brand'|'composition'|ProductNutrient,proposed:string) {
     if(!proposed.trim())return
     const current=next.values[field]
-    if(!current.trim()){next.values[field]=proposed;next.sources[field]='label'}
+    const source=reviewedSource(label,field)
+    if(!current.trim()){next.values[field]=proposed;next.sources[field]=source}
     else if(!equals(current,proposed))conflicts.push({field,current,proposed,apply:old=>({
-      values:{...old.values,[field]:proposed},sources:{...old.sources,[field]:'label'},
+      values:{...old.values,[field]:proposed},sources:{...old.sources,[field]:source},
     })})
   }
   scalar('name',label.name);scalar('brand',label.brand??'');scalar('composition',label.composition??'')
-  const proposedQty=String(label.net.value),proposedUnit=label.net.unit
-  if(mode==='packaged'){
-    const apply=(old:ProductDraftState):ProductDraftState=>({values:{...old.values,qty:proposedQty,unit:proposedUnit},sources:{...old.sources,package:'label'}})
+  if(mode==='packaged'&&label.net){
+    const proposedQty=String(label.net.value),proposedUnit=label.net.unit
+    const apply=(old:ProductDraftState):ProductDraftState=>({values:{...old.values,qty:proposedQty,unit:proposedUnit},sources:{...old.sources,package:reviewedSource(label,'package')}})
     if(!next.values.qty.trim()&&(!unitChosen||next.values.unit===proposedUnit))next=apply(next)
     else if(!equals(next.values.qty,proposedQty)||next.values.unit!==proposedUnit)conflicts.push({
       field:'package',current:packageText(next.values.qty||'не задано',next.values.unit),proposed:packageText(proposedQty,proposedUnit),apply,
@@ -107,15 +111,16 @@ export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:P
     const nutrition=label.nutrition
     const nutrientValues=Object.fromEntries(productNutrientKeys.map(key=>[key,text(nutrition[key])])) as Record<ProductNutrient,string>
     const hasCurrent=productNutrientKeys.some(key=>next.values[key].trim())
-    if(next.values.basis!==nutrition.basis&&(hasCurrent||basisChosen)){
+    if((next.values.basis!==nutrition.basis&&(hasCurrent||basisChosen))||(hasCurrent&&label.nutritionPreparation)){
       const apply=(old:ProductDraftState):ProductDraftState=>{
-        const sources={...old.sources,basis:'label'} as ProductFieldSources
-        for(const key of productNutrientKeys){if(nutrientValues[key])sources[key]='label';else delete sources[key]}
+        const sources={...old.sources,basis:reviewedSource(label,'basis')}
+        for(const key of productNutrientKeys){if(nutrientValues[key])sources[key]=reviewedSource(label,key);else delete sources[key]}
         return {values:{...old.values,basis:nutrition.basis,...nutrientValues},sources}
       }
-      conflicts.push({field:'basis',current:nutritionText(next.values),proposed:nutritionText({...next.values,basis:nutrition.basis,...nutrientValues}),apply})
+      const state=label.nutritionPreparation==='dry'?' · в сухом виде':label.nutritionPreparation==='prepared'?' · в готовом виде':''
+      conflicts.push({field:'basis',current:nutritionText(next.values),proposed:nutritionText({...next.values,basis:nutrition.basis,...nutrientValues})+state,apply})
     }else{
-      if(!hasCurrent){next.values.basis=nutrition.basis;next.sources.basis='label'}
+      if(!hasCurrent){next.values.basis=nutrition.basis;next.sources.basis=reviewedSource(label,'basis')}
       for(const key of productNutrientKeys)scalar(key,nutrientValues[key])
     }
   }

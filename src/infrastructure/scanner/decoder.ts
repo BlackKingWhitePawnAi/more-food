@@ -1,9 +1,10 @@
 import { prepareZXingModule, purgeZXingModule, readBarcodes } from 'zxing-wasm/reader'
 import readerWasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url'
+import { classifyBarcodes } from './classification'
 import { uniqueDetectedGTIN } from './gtin'
+import { linearRescuePixels } from './linear-rescue'
 
-// The official reader defaults to a CDN. Set its module override before the
-// very first decode, using Vite's locally emitted asset (including subpaths).
+// Override the official reader's CDN before loading the WASM.
 function prepareLocalModule() {
   prepareZXingModule({
     overrides: {
@@ -15,24 +16,33 @@ function prepareLocalModule() {
 }
 prepareLocalModule()
 
-/** This module itself is imported dynamically only when photo/camera decoding
- * is requested. No raw payload leaves the decoder; only a validated GTIN. */
-export async function decodeImage(input: Blob | ImageData): Promise<string | undefined> {
+async function read(input: Blob | ImageData, smart: boolean, rescueScale?:number) {
   try {
-    const values = await readBarcodes(input, {
-      formats: ['EANUPC', 'DataMatrix'],
-      textMode: 'Plain',
-      tryHarder: true,
-      tryRotate: true,
-      maxNumberOfSymbols: 8,
+    return await readBarcodes(input, {
+      formats:rescueScale ? ['EANUPC'] : smart ? ['EANUPC','DataMatrix','QRCode'] : ['EANUPC','DataMatrix'],
+      ...(rescueScale?{tryDownscale:false,minLineCount:2*rescueScale}:{}),
+      textMode:'Plain',
+      tryHarder:true,
+      tryRotate:true,
+      tryInvert:true,
+      maxNumberOfSymbols:8,
     })
-    return uniqueDetectedGTIN(values)
   } catch (error) {
-    // The decoder caches a rejected initialization promise. Reset it so an
-    // offline first attempt can be retried in the same tab after reconnecting.
-    // Reapply the local override immediately; never fall back to a CDN.
     purgeZXingModule()
     prepareLocalModule()
     throw error
   }
+}
+
+export async function decodeImage(input: Blob | ImageData): Promise<string | undefined> {
+  return uniqueDetectedGTIN(await read(input, false))
+}
+
+export async function decodeScannerFrame(image: ImageData, smart: boolean) {
+  const first=classifyBarcodes(await read(image,smart),smart)
+  if(first.results.length)return first
+  const rescue=linearRescuePixels(image)
+  if(!rescue)return first
+  const second=classifyBarcodes(await read(new ImageData(rescue.data,rescue.width,rescue.height),false,rescue.scale),false)
+  return {results:second.results,unsupported:first.unsupported||second.unsupported,...(second.results.length?{enhanced:true as const}:{})}
 }

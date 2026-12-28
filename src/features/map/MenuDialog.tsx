@@ -1,3 +1,4 @@
+import {useQuestion} from '../../ui/QuestionDialog'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {catalogue} from '../../infrastructure/catalogue/repository'
@@ -28,8 +29,18 @@ const labels={kcal:'ккал',proteinG:'Белки',fatG:'Жиры',carbsG:'Уг
 function summary(n:ReturnType<typeof calculateRestaurantNutrition>){return NUTRIENT_KEYS.map(k=>labels[k]+': '+(n.perServing[k].status==='unknown'?'—':(n.perServing[k].estimated?'≈ ':'')+fmt(n.perServing[k].known)+(n.perServing[k].status==='partial'?' + ?':''))).join(' · ')}
 export function DishEditor({initial,onCancel,onApply,onSave,label='Сохранить блюдо'}:{initial:RestaurantRecipeDraft;onCancel:()=>void;onApply?:(draft:RestaurantRecipeDraft)=>void;onSave?:(draft:RestaurantRecipeDraft)=>Promise<void>;label?:string}){
  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),[rows,setRows]=useState<RestaurantItemDraft[]>(()=>[...initial.items]),[preview,setPreview]=useState(''),[createFor,setCreateFor]=useState<string>(),plus=useRef<HTMLElement|null>(null)
- const a=useAction(),formRef=useRef<HTMLFormElement>(null)
+ const ask=useQuestion(),a=useAction(),formRef=useRef<HTMLFormElement>(null)
  const options=[{value:'',label:'Не сопоставлено'},...ingredients.map(i=>({value:i.id,label:i.name,keywords:i.aliases}))]
+ async function removeRow(row:RestaurantItemDraft,trigger:HTMLButtonElement){
+  const form=formRef.current;if(!form||a.busy)return
+  // Names and quantities are uncontrolled until explicit Save. Read the
+  // actual current controls, not the initial draft, before losing a row.
+  const data=new FormData(form)
+  const populated=Boolean(row.ingredientId||String(data.get('name-'+row.id)??'').trim()||String(data.get('amount-'+row.id)??'').trim()||data.get('unit-'+row.id)!=='g')
+  if(populated&&!await ask({title:'Убрать ингредиент?',message:'Несохранённые данные этой строки будут удалены из черновика блюда.',confirmLabel:'Убрать строку',cancelLabel:'Оставить строку'}))return
+  if(formRef.current!==form||!trigger.isConnected||a.busy)return
+  setRows(old=>old.filter(x=>x.id!==row.id));setPreview('')
+ }
  function read(form:HTMLFormElement):RestaurantRecipeDraft{
   const data=new FormData(form),get=(key:string)=>String(data.get(key)??''),portion=quantity(get('portion'),get('portionUnit') as BaseUnit),price=numeric(get('price')),currency=get('currency').trim().toUpperCase()
   const manual:Partial<Record<typeof NUTRIENT_KEYS[number],number|null>>={}
@@ -55,7 +66,7 @@ export function DishEditor({initial,onCancel,onApply,onSave,label='Сохран�
     <label>Ингредиент {index+1}: исходное название<input name={'name-'+r.id} defaultValue={r.ingredientName}/></label>
     <SearchSelect label={'Каталог '+(index+1)} options={options} value={r.ingredientId??''} onChange={id=>setRows(old=>old.map(x=>x.id===r.id?{...x,ingredientId:id||undefined}:x))} onCreate={trigger=>{plus.current=trigger;setCreateFor(r.id)}} createLabel="Добавить ингредиент"/>
     <div className={styles.coords}><label>Количество<input name={'amount-'+r.id} inputMode="decimal" defaultValue={r.amount?r.amount.milli/1000:''}/></label><label>Единица<select name={'unit-'+r.id} defaultValue={r.amount?.unit??'g'}>{units}</select></label></div>
-    <small>Источник: {r.ingredientSource} · количество: {r.amountSource}. Пустое количество — неизвестно.</small><Button variant="text" onClick={()=>setRows(old=>old.filter(x=>x.id!==r.id))}>Убрать строку</Button>
+    <small>Источник: {r.ingredientSource} · количество: {r.amountSource}. Пустое количество — неизвестно.</small><Button variant="text" disabled={a.busy} onClick={event=>void removeRow(r,event.currentTarget)}>Убрать строку</Button>
    </Card>)}
    <Button variant="tonal" icon="add" onClick={()=>setRows(old=>[...old,{id:crypto.randomUUID(),ingredientName:'',amount:null,ingredientSource:'manual',amountSource:'unknown'}])}>Добавить ингредиент</Button>
    <label><input type="checkbox" name="reviewed" defaultChecked={initial.compositionReviewed}/> Подтверждаю полноту состава</label>
@@ -70,7 +81,7 @@ type ReviewRow={draft:RestaurantRecipeDraft;action:MenuImportSelection['action']
 export function MenuImportDialog({venue,onCancel,onSaved}:{venue:VenueRecord;onCancel:()=>void;onSaved:()=>void}){
  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),existing=useLiveQuery(()=>restaurantRecipes.list(venue.id,true),[venue.id],[])
  const [mode,setMode]=useState<'text'|'chatgpt'|'ocr'>('text'),[raw,setRaw]=useState(''),[rows,setRows]=useState<ReviewRow[]>([]),[unparsed,setUnparsed]=useState<string[]>([]),[editing,setEditing]=useState<number>(),[sourceHash,setSourceHash]=useState(''),[files,setFiles]=useState<File[]>([]),[languages,setLanguages]=useState(readOcrLanguagePreference),[progress,setProgress]=useState(''),[working,setWorking]=useState(false),[retainRaw,setRetainRaw]=useState(false),[reviewedRaw,setReviewedRaw]=useState('')
- const a=useAction(),notify=useNotify(),abort=useRef<AbortController|null>(null),request=useRef(crypto.randomUUID()),reviewLock=useRef(false),reviewGeneration=useRef(0)
+ const ask=useQuestion(),a=useAction(),notify=useNotify(),abort=useRef<AbortController|null>(null),request=useRef(crypto.randomUUID()),reviewLock=useRef(false),reviewGeneration=useRef(0)
  useEffect(()=>()=>{abort.current?.abort();reviewGeneration.current++},[])
  async function review(data:MenuImportV1,source:string){
   const generation=++reviewGeneration.current
@@ -93,12 +104,12 @@ export function MenuImportDialog({venue,onCancel,onSaved}:{venue:VenueRecord;onC
   if(!selections.length){a.fail('Выберите блюда.');return}
   void a.run(async()=>{await restaurantRecipes.commitImport({id:request.current,venueId:venue.id,requestKey:request.current,method:mode,sourceHash,selections,warnings:[...rows.filter(r=>r.included).flatMap(r=>r.warnings),...unparsed.map(line=>'Неразобранная строка: '+line)].slice(0,299).map(w=>w.slice(0,4000)).concat(unparsed.length>0?['Неразобранных строк: '+unparsed.length]:[]),...(retainRaw?{rawText:reviewedRaw}: {})});onSaved()},'Меню сохранено.')
  }
- return <EntityDialogShell title="Импорт меню" onCancel={()=>{abort.current?.abort();reviewGeneration.current++;onCancel()}} operation={{status:working||a.busy?'running':'draft',onSuspend:()=>abort.current?.abort()}}>{close=><section className={styles.form}>
+ return <EntityDialogShell title="Импорт меню" onCancel={()=>{abort.current?.abort();reviewGeneration.current++;onCancel()}} dirtyOnClose={rows.length>0||raw.length>0||files.length>0?true:undefined} operation={{status:working||a.busy?'running':'draft',onSuspend:()=>abort.current?.abort()}}>{close=><section className={styles.form}>
   <p>Текст и фото обрабатываются на устройстве. Для варианта ChatGPT вы самостоятельно передаёте фото внешнему сервису.</p>
   {!rows.length&&<><div className={styles.actions}>{(['text','ocr','chatgpt'] as const).map(m=><Button key={m} variant={mode===m?'primary':'tonal'} onClick={()=>setMode(m)} disabled={working}>{m==='text'?'Текст':m==='ocr'?'Фото':'Через ChatGPT'}</Button>)}</div>
   {mode==='chatgpt'&&<Button variant="tonal" onClick={()=>void navigator.clipboard.writeText(MENU_PROMPT).then(()=>notify('Промпт скопирован.')).catch(()=>a.fail('Не удалось скопировать.'))}>Скопировать промпт</Button>}
   {mode==='ocr'?<><OcrLanguagePicker languages={languages} onChange={setLanguages} disabled={working}/><label>Фото меню (до 20 страниц)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={working} onChange={e=>{try{const selected=Array.from(e.target.files??[]);if(selected.length>20)throw new Error('Не более 20 страниц.');selected.forEach(validateLabelPhoto);setFiles(selected)}catch(error){a.fail(error instanceof Error?error.message:'Ошибка фото.')}}}/></label><Button disabled={working||!files.length} onClick={()=>void recognize()}>Распознать меню</Button>{working&&<><progress aria-label="Распознавание меню"/><span>{progress}</span><Button variant="text" onClick={()=>abort.current?.abort()}>Отменить распознавание</Button></>}</>:<><label>{mode==='chatgpt'?'JSON меню':'Текст меню'}<textarea value={raw} disabled={working} onChange={e=>setRaw(e.target.value)} rows={7}/></label><Button disabled={working} onClick={()=>void parse()}>Предпросмотр</Button></>}</>}
-  {rows.length>0&&<><p>Проверьте позиции. Совпадения по умолчанию сохраняют существующие исправления.</p>{rows.map((row,index)=><Card key={index} variant="outlined" className={styles.card}><label><input type="checkbox" checked={row.included} onChange={e=>setRows(old=>old.map((r,i)=>i===index?{...r,included:e.target.checked}:r))}/> {row.draft.title}</label>
+  {rows.length>0&&<><p>Проверьте позиции. Совпадения по умолчанию сохраняют существующие исправления.</p><Button variant="text" disabled={a.busy||working} onClick={async()=>{if(await ask({title:'Начать разбор заново?',message:'Исправления текущего черновика будут потеряны. Сохранённые блюда не изменятся.',confirmLabel:'Начать заново',cancelLabel:'Продолжить проверку'})){setRows([]);setUnparsed([]);setSourceHash('');setReviewedRaw('');setRetainRaw(false)}}}>Начать разбор заново</Button>{rows.map((row,index)=><Card key={index} variant="outlined" className={styles.card}><label><input type="checkbox" checked={row.included} onChange={e=>setRows(old=>old.map((r,i)=>i===index?{...r,included:e.target.checked}:r))}/> {row.draft.title}</label>
     {row.existing&&<label>Совпадение<select value={row.action} onChange={e=>{const action=e.target.value as ReviewRow['action'];setRows(old=>old.map((r,i)=>i===index?{...r,action,draft:action==='create'?{...r.draft,id:crypto.randomUUID(),variant:'Новый вариант'}:{...r.draft,id:r.existing!.id}}:r))}}><option value="keep">Оставить</option><option value="update">Обновить</option><option value="create">Создать вариант</option></select></label>}
     <small>{(()=>{try{const d=row.action==='keep'&&row.existing?editableDish(row.existing):row.draft;return summary(calculateRestaurantNutrition({...d,items:d.items.map(i=>resolveRestaurantItem(i,ingredients.find(x=>x.id===i.ingredientId)))}))}catch{return 'Проверьте состав'}})()}</small><Button variant="tonal" icon="edit" disabled={row.action==='keep'} onClick={()=>setEditing(index)}>Редактировать черновик</Button>{row.action==='keep'&&<small>Для правки явно выберите «Обновить» или «Создать вариант».</small>}{row.warnings.map((w,i)=><small key={i}>{w}</small>)}{row.raw&&<small>{row.raw}</small>}
    </Card>)}<label><input type="checkbox" checked={retainRaw} onChange={e=>setRetainRaw(e.target.checked)}/> Сохранить исходный текст меню вместе с импортом</label><Button variant="tonal" onClick={()=>setRows(old=>[...old,{draft:empty(venue.id),action:'create',included:true,warnings:['Добавлено вручную']}])}>Добавить пропущенное блюдо</Button><Button icon="check" disabled={a.busy} onClick={commit}>Подтвердить выбранные блюда</Button></>}

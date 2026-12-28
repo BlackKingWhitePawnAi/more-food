@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLabel, validateReviewedLabel } from './parser'
+import { parseLabel, parseLabelFrames, validateReviewedLabel, type LabelBlock } from './parser'
 
 describe('food-package label parser', () => {
   it('extracts front/back name brand net not gross and exact per100g values', () => {
@@ -106,5 +106,111 @@ describe('food-package label parser', () => {
     expect(parseLabel('Ingredients: water, oats\nServing size: 250 ml\nPer serving\nEnergy: 100 kcal').composition).toBe('water, oats')
     expect(parseLabel('Состав: вода\nНа 100 г\nБелки 10 г').composition).toBe('вода')
     expect(parseLabel('Состав: овёс\nРазмер порции: 50 г\nНа порцию').composition).toBe('овёс')
+  })
+
+  it('reads bare net on a compact label alongside all four per-100 g values', () => {
+    const text = 'Белки 12,5 г; Жиры 4,2 г; Углеводы 25 г; 188 ккал на 100 г; нетто 500 г'
+    const draft = parseLabelFrames([{id: 'compact', kind: 'front', text}])
+    expect(draft).toMatchObject({
+      basis: 'per100g', name: null, net: {value: 500, unit: 'g'},
+      nutrients: {proteinG: 12.5, fatG: 4.2, carbsG: 25, kcal: 188},
+      candidates: {net: [{photoId: 'compact', rawText: text}]},
+    })
+  })
+
+  it('chooses printed kcal and net rather than kJ and gross, including a split label', () => {
+    const draft = parseLabel('Брутто 600 г / нетто 500 г', 'На 100 г\n800 кДж / 190 ккал')
+    expect(draft).toMatchObject({
+      name: null, net: {value: 500, unit: 'g'}, nutrients: {kcal: 190},
+      nutritionOptions: [{kJ: 800, kcalDerived: false}],
+    })
+    expect(parseLabel('Брутто:\n600 г').net).toBeNull()
+    expect(parseLabel('Пищевая ценность:\n100 г\nБелки 1 г').net).toBeNull()
+    expect(parseLabel('', 'Нетто:\n500 г').net).toEqual({value: 500, unit: 'g'})
+  })
+
+  it('offers calculated multipack net only with an explicit label', () => {
+    const draft = parseLabel('Наименование: Батончик\nНетто 6 × 25 г')
+    expect(draft.net).toEqual({value: 150, unit: 'g'})
+    expect(draft.candidates?.net[0]?.derived).toBe(true)
+    expect(parseLabel('6 × 25 г').net).toBeNull()
+  })
+
+  it('retains uncertain values as raw text without promoting bounds, OCR fragments or mg to exact grams', () => {
+    const raw = 'На 100 г\nБелки менее 0,5 г\nЖиры О г\nУглеводы 3 г – 5 г\nМенее 5 ккал / 20 кДж'
+    const draft = parseLabel('', raw)
+    expect(draft.rawBack).toBe(raw)
+    expect(draft.nutrients).toEqual({proteinG: null, fatG: null, carbsG: null, kcal: null})
+    expect(draft.nutritionOptions?.[0]).toMatchObject({kJ: 20, kcalDerived: false})
+    expect(parseLabel('', 'На 100 г\nБелки 15? г\nЖиры 2 мг\nУглеводы 2,О г').nutrients)
+      .toEqual(draft.nutrients)
+  })
+
+  it('keeps composition continuations and nested additives and stops before an inline storage section', () => {
+    const draft = parseLabel('', 'Состав: молоко (вода, сахар),\nпищевая соль,\nстабилизатор Е440; Условия хранения: при +4 °C\nСрок годности 2 дня')
+    expect(draft.composition).toBe('молоко (вода, сахар), пищевая соль, стабилизатор Е440')
+  })
+
+  it('keeps per-volume and per-serving columns as complete separate candidates', () => {
+    const text = 'Пищевая ценность на 100 мл | на порцию (30 г)\nБелки 10 г | 3 г\nЖиры 4,2 г | 1,3 г\n800 кДж | 240 кДж'
+    const draft = parseLabel('Нетто: 500 мл', text)
+    expect(draft.basis).toBeNull()
+    expect(draft.nutrients).toEqual({proteinG: null, fatG: null, carbsG: null, kcal: null})
+    expect(draft.nutritionOptions).toMatchObject([
+      {basis: 'per100ml', serving: null, kJ: 800, kcalDerived: true, nutrients: {proteinG: 10, fatG: 4.2, kcal: 191.2}},
+      {basis: 'perServing', serving: {value: 30, unit: 'g'}, kJ: 240, kcalDerived: true, nutrients: {proteinG: 3, fatG: 1.3, kcal: 57.36}},
+    ])
+    const portion = draft.nutritionOptions?.[1]
+    expect(portion && validateReviewedLabel({...draft, ...portion, name: 'Пример'}).nutrition)
+      .toMatchObject({basis: 'per100g', proteinG: 10})
+  })
+
+  it('requires a precise serving size even when portion macros can be read', () => {
+    const draft = parseLabel('Наименование: Пример\nНетто 500 г', 'На порцию\nРазмер порции: 30 г – 40 г\n100 ккал')
+    expect(draft.serving).toBeNull()
+    expect(validateReviewedLabel.bind(null, draft)).toThrow('порции')
+  })
+
+  it('reads compact B/F/C abbreviations with a known nutritional context', () => {
+    const draft = parseLabel('', 'В 100 г\nБ/Ж/У: 12/4,2/25 г')
+    expect(draft.nutrients).toEqual({proteinG: 12, fatG: 4.2, carbsG: 25, kcal: null})
+    expect(parseLabel('', 'Б/Ж/У: 12/4,2/25 г').nutrients.proteinG).toBeNull()
+  })
+
+  it('uses coordinates to reassemble unordered table cells and leaves a missing column empty', () => {
+    const word = (id: string, text: string, left: number, top: number, width: number): LabelBlock => ({
+      id, text, polygon: [
+        {x: left, y: top}, {x: left + width, y: top},
+        {x: left + width, y: top + 14}, {x: left, y: top + 14},
+      ],
+    })
+    const blocks = [
+      word('column2', 'На порцию (30 г)', 210, 10, 95),
+      word('fat2', '0 г', 238, 50, 26),
+      word('protein1', '12 г', 121, 30, 27),
+      word('fatLabel', 'Жиры', 10, 50, 40),
+      word('proteinLabel', 'Белки', 10, 30, 55),
+      word('column1', 'На 100 г', 102, 10, 62),
+      word('fat1', '4 г', 121, 50, 22),
+    ]
+    const draft = parseLabelFrames([{id: 'table', kind: 'nutrition', blocks, text: blocks.map(block => block.text).join('\n')}])
+    expect(draft.nutritionOptions).toMatchObject([
+      {photoId: 'table', basis: 'per100g', nutrients: {proteinG: 12, fatG: 4}},
+      {photoId: 'table', basis: 'perServing', nutrients: {proteinG: null, fatG: 0}},
+    ])
+    expect(draft.nutritionOptions?.[0]?.blockIds).toContain('protein1')
+    expect(draft.nutritionOptions?.[1]?.blockIds).not.toContain('protein1')
+  })
+
+  it('does not combine same-basis data from different photos or preparation states', () => {
+    const draft = parseLabelFrames([
+      {id: 'a', kind: 'front', text: 'Наименование: Каша\nНетто 100 г\nПищевая ценность в сухом виде\nНа 100 г\nБелки 12 г'},
+      {id: 'b', kind: 'nutrition', text: 'Пищевая ценность в готовом виде\nНа 100 г\nЖиры 2 г'},
+    ])
+    expect(draft.basis).toBeNull()
+    expect(draft.nutritionOptions).toMatchObject([
+      {photoId: 'a', basis: 'per100g', preparation: 'dry', nutrients: {proteinG: 12, fatG: null}},
+      {photoId: 'b', basis: 'per100g', preparation: 'prepared', nutrients: {proteinG: null, fatG: 2}},
+    ])
   })
 })

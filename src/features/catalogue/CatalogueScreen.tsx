@@ -3,16 +3,18 @@ import { clearFieldError, focusField, markFieldError, refreshFieldError, validat
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
-import { useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
+import {ingredientNutritionSuggestions,productNutritionDisplay} from '../../domain/catalogue/nutritionDefaults'
+import type {NutrientKey} from '../../domain/nutrition'
 import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
-import { LabelOcrDialog, type LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
+import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
 import { Badge, Button, IconButton, Field, Chip } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
@@ -26,6 +28,7 @@ import { ProductOffLookup } from './ProductOffLookup'
 import { initialProductState, mergeLabel, mergeOffDraft, applyUnconfirmedOffNutrition, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
+const LabelOcrDialog = lazy(() => import('../label-ocr/LabelOcrDialog').then(module => ({ default:module.LabelOcrDialog })))
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
 const nutrientLabels = { kcal: 'ккал', proteinG: 'Белки, г', fatG: 'Жиры, г', carbsG: 'Углеводы, г' } as const
 const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
@@ -155,16 +158,16 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
 
 interface ProductFormProps {
   initial?: Product; initialGtin?: string; initialIngredientId?: string; initialName?:string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
-  startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; ingredients: Ingredient[];
+  startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; onLabelDraftChange?:(dirty:boolean)=>void; ingredients: Ingredient[];
   lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean; repository?:CatalogueRepository; allowIngredientCreate?:boolean
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, onLabelDraftChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
   const [createdIngredient,setCreatedIngredient]=useState<Ingredient>()
   const ingredients=createdIngredient&&!providedIngredients.some(item=>item.id===createdIngredient.id)?[...providedIngredients,createdIngredient]:providedIngredients
   const [ingredientOpen,setIngredientOpen]=useState(false)
   const ingredientCreateTrigger=useRef<HTMLButtonElement|null>(null)
-  const [ingredientId,setIngredientId]=useState(initial?.ingredientId??ingredients.find(item=>item.id===initialIngredientId)?.id??'')
+  const [ingredientId,setIngredientId]=useState(initial?.ingredientId??initialIngredientId??'')
   const [mode,setMode]=useState<Product['purchaseMode']>(initial?.purchaseMode??'packaged')
   const [draftState,setDraftState]=useState(()=>{
     const state=initialProductState(initial,initialOffDraft,initialLabel,initialGtin,
@@ -172,6 +175,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     return !state.values.name&&initialName?{values:{...state.values,name:initialName},sources:{...state.sources,name:'manual' as const}}:state
   })
   const {values,sources}=draftState
+  const [nutritionTouched,setNutritionTouched]=useState<ReadonlySet<NutrientKey>>(()=>new Set())
   const [barcodeOpen,setBarcodeOpen]=useState(false)
   const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')??undefined
   function closeBarcode(){setBarcodeOpen(false);requestAnimationFrame(()=>scanTrigger()?.focus({preventScroll:true}))}
@@ -202,6 +206,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [busy,setBusy]=useState(false)
   const notify=useNotify()
   const ingredient=ingredients.find(item=>item.id===ingredientId)
+  // A preselected ingredient may arrive after the dialog mounts. Derive the
+  // package unit only while neither an actual quantity nor unit was chosen.
+  const shownPackageUnit=!unitChosen&&!values.qty.trim()?ingredient?.baseUnit??values.unit:values.unit
   const provenance:Provenance=offDraft?.provenance??(initial?{
     source:initial.source,...(initial.sourceId?{sourceId:initial.sourceId}:{}),...(initial.sourceUrl?{sourceUrl:initial.sourceUrl}:{}),
     ...(initial.retrievedAt?{retrievedAt:initial.retrievedAt}:{}),...(initial.license?{license:initial.license}:{}),
@@ -223,10 +230,16 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
     if(key==='unit')setUnitChosen(true)
     if(key==='basis')setBasisChosen(true)
+    const nutrient=productNutrientKeys.find(name=>name===key)
+    if(nutrient)setNutritionTouched(old=>new Set([...old,nutrient]))
     if(key==='gtin'){if(formRef.current&&scanTrigger())clearFieldError(formRef.current,scanTrigger());setGtinConfirmed(false);setConflicts(old=>old.filter(item=>item.source!=='off'))}
     setDraftState(old=>{
       const sources={...old.sources}
       const values={...old.values,[key]:next}
+      // The first real product-specific edit uses the displayed reference basis.
+      // The other displayed defaults are not promoted to product data.
+      if(nutrient&&String(next).trim()&&!productNutrientKeys.some(name=>old.values[name].trim())&&!basisChosen)values.basis=shownNutrition.basis
+      if(key==='qty'&&!old.values.qty.trim()&&!unitChosen)values.unit=shownPackageUnit
       if(field==='package'){if(values.qty.trim())sources.package='manual';else delete sources.package}
       else if(field==='basis'){
         if(productNutrientKeys.some(name=>values[name].trim())){
@@ -274,6 +287,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setValidationError('');if(formRef.current)clearFieldError(formRef.current)
   }
   const unconfirmedNutrition=!unconfirmedDismissed?offDraft?.unconfirmedNutrition:undefined
+  const shownNutrition=ingredientNutritionSuggestions({actual:values,basis:values.basis,basisChosen,ingredient:ingredient?.defaultNutrition,touched:nutritionTouched,blocked:Boolean(unconfirmedNutrition)})
+  const inheritedFields=new Set<ProductField>(productNutrientKeys.filter(key=>shownNutrition.inherited[key]!==undefined))
+  if(inheritedFields.size&&!basisChosen&&!productNutrientKeys.some(key=>values[key].trim()))inheritedFields.add('basis')
   const hasNutrition=productNutrientKeys.some(key=>values[key].trim())
   const needsBasisReplacement=Boolean(offBasis&&hasNutrition&&values.basis!==offBasis)
   function applyOffNutrition(replace=false){
@@ -306,10 +322,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   }
   function sourceHint(field:ProductField){
     const source=sources[field]
-    return source?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>Источник: {fieldSourceLabels[source]}</small>:null
+    return source?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>Источник: {fieldSourceLabels[source]}</small>:inheritedFields.has(field)?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>По ингредиенту (оценка)</small>:null
   }
 
-  const describeSource=(field:ProductField)=>sources[field]?sourceId+field:undefined
+  const describeSource=(field:ProductField)=>sources[field]||inheritedFields.has(field)?sourceId+field:undefined
 
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();event.stopPropagation()
@@ -334,6 +350,11 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     saving.current=true;setBusy(true)
     try {
       const data=new FormData(form)
+      // The editable overlay is reference-only: actual untouched ingredient
+      // values remain unknown on this SKU. Existing nutrition fallback keeps
+      // their contribution explicitly estimated, including partial/zero.
+      for(const key of productNutrientKeys)if(inheritedFields.has(key))data.set(key,'')
+      data.set('basis',values.basis)
       const nutrition=nutritionFromForm(data)
       const brand=value(data,'brand'),gtin=value(data,'gtin'),composition=value(data,'composition')
       const shelfLifeDays=numeric(data,'shelfLife')
@@ -353,7 +374,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       for(const key of productNutrientKeys)if(nutrition?.[key]===null||nutrition?.[key]===undefined)delete fieldSources[key]
       const draft:ProductDraft={
         id:initial?.id??crypto.randomUUID(),ingredientId,name:value(data,'name'),
-        packageUnit:mode==='loose'?ingredient.baseUnit:values.unit,purchaseMode:mode,
+        packageUnit:mode==='loose'?ingredient.baseUnit:shownPackageUnit,purchaseMode:mode,
         ...provenance,fieldSources,
         ...(brand?{brand}:{}),...(gtin?{gtin}:{}),...(composition?{composition}:{}),...(nutrition?{nutrition}:{}),
         ...(photoId?{photoId}:{}),...(shelfLifeDays!==undefined?{shelfLifeDays}:{}),
@@ -365,7 +386,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     finally{saving.current=false;setBusy(false)}
   }
   return <>
-    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy}
+    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto||nutritionTouched.size)||undefined}
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
       {!hideTitle&&<h3>{initial?'Редактировать товар':'Новый товар'}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
@@ -416,7 +437,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         </div>}
         <label><RequiredText>Режим покупки</RequiredText><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></label>
         {mode==='packaged'?<><label><RequiredText>Размер упаковки</RequiredText><input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</label>
-          <label><RequiredText>Единица фасовки</RequiredText><select name="unit" required value={values.unit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
+          <label><RequiredText>Единица фасовки</RequiredText><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></label></>:
           <label>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно) <input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></label>}
         <label>Расчётный срок хранения, дней <input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></label>
       </div>
@@ -459,15 +480,19 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         </div>
       </section>}
       <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
-        <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} value={values.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
-        <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" value={values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>
+        {inheritedFields.size>0&&<p className={styles.note}>По ингредиенту — справочная оценка, не данные упаковки. При смене ингредиента обновятся только эти подсказки; ручные значения останутся.</p>}
+        <label>На <select name="basis" aria-label="На" aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</label>
+        <div className={styles.grid}>{productNutrientKeys.map(key=><label key={key}>{nutrientLabels[key]}<input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</label>)}</div>
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
     {barcodeOpen&&createPortal(<ScannerDialog lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
-    {labelOpen&&<LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)}/>}
+    {labelOpen&&<Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+      <LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)} onDraftChange={onLabelDraftChange}
+        requireNet={mode==='packaged'} existing={values}/>
+    </Suspense>}
   </>
 }
 
@@ -476,13 +501,15 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   title:string;portal?:boolean;returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }) {
   const [labelOpen,setLabelOpen]=useState(Boolean(props.startWithLabel))
+  const labelDirty=useRef(false)
   const [focusSelector,setFocusSelector]=useState<string>()
-  function changeLabel(open:boolean){setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
+  function changeLabel(open:boolean){labelDirty.current=false;setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
+    dirtyOnClose={dialog=>labelOpen?labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
     beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
-    {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} cancel={close}/></div>}
+    {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} onLabelDraftChange={dirty=>{labelDirty.current=dirty}} cancel={close}/></div>}
   </EntityDialogShell>
 }
 
@@ -527,18 +554,20 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
   const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
   return photo?.source==='off'?<OffPhotoCredit photo={photo}/>:null
 }
-function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product}) {
+function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product,inherited=[],alternate}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition}) {
+  const fields=(n:Nutrition,estimated:readonly NutrientKey[])=> <><p>На {n.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
+    {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{n[key]===null?'Неизвестно':<>{estimated.includes(key)?'≈ ':''}{n[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{estimated.includes(key)&&<small className={styles.fieldSource}>По ингредиенту</small>}</>}</dd></div>)}</dl></>
   return <details className={styles.detail}><summary>КБЖУ и источники</summary>
-    {nutrition?<><p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
-      {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{nutrition[key]===null?'Неизвестно':nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}</dd></div>)}</dl></>:<p>КБЖУ неизвестны.</p>}
+    {nutrition?fields(nutrition,inherited):<p>КБЖУ неизвестны.</p>}
+    {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p>{fields(alternate,nutrientKeys.filter(key=>alternate[key]!==null))}</>}
     {sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({sourceId})</a></p>}
     {product&&<ProductOrigins product={product}/>}
     {aliases&&aliases.length>0&&<p>Синонимы: {aliases.join(', ')}</p>}
   </details>
 }
-function NutritionBadge({nutrition}:{nutrition?:Nutrition}) {
+function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
-  return <Badge tone={count===4?'success':'info'}>{count===4?'КБЖУ: 4/4':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
+  return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
 }
 
 type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean } | null
@@ -551,6 +580,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [form, setForm] = useState<FormState>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
+  const labelDirty=useRef(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
@@ -611,15 +641,19 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{await repository.saveProduct(draft,photo);setView('product');setQuery('');setForm(null);notify('Товар сохранён.')}} cancel={()=>setForm(null)} />}
-    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
-      <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)}/>
+    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
+      dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
+      <Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+        <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)} onDraftChange={dirty=>{labelDirty.current=dirty}}/>
+      </Suspense>
     </EntityDialogShell>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
       onClose={()=>setScannerOpen(false)}
       onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
-      onCreateLabel={gtin=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,startWithLabel:true})}} />}
+      onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft,startWithLabel:true})}}
+      onSupplementLabel={product=>{setScannerOpen(false);setForm({kind:'product',initial:product,startWithLabel:true})}} />}
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из каталога.</p>
       {removeError&&<p className={styles.error}>{removeError}</p>}
@@ -645,10 +679,12 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list}>{visibleProducts.map(item => {
           const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
           const preferred = ingredient?.preferredProductId === item.id
+          const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
           return <li className={styles.productCard} key={item.id}>
-            <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={item.nutrition}/></div>
+            <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={displayNutrition.nutrition} inherited={displayNutrition.inherited}/></div>
+            {displayNutrition.inherited.length>0&&displayNutrition.nutrition&&<small className={styles.fieldSource}>По ингредиенту, на {displayNutrition.nutrition.basis==='per100ml'?'100 мл':'100 г'}: {displayNutrition.inherited.map(key=>nutrientLabels[key]+' ≈ '+displayNutrition.nutrition![key]!.toLocaleString('ru-RU',{maximumFractionDigits:2})).join(' · ')}</small>}
             {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
-            <NutritionDetails nutrition={item.nutrition} product={item}/>
+            <NutritionDetails {...displayNutrition} product={item}/>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product',initial:item})}}/>

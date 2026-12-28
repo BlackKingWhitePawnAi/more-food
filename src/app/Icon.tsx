@@ -1,7 +1,7 @@
 import type { SectionId } from './navigation'
 import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack'
+export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles'
 
 export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
   breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
@@ -46,6 +46,7 @@ export function Icon({ name, size = 24 }: IconProps) {
     dinner: <><path d="M17.7 15.8A8 8 0 0 1 8.2 6.3 8.5 8.5 0 1 0 17.7 15.8ZM18 3v5m-2.5-2.5h5" /></>,
     dessert: <><path d="M5 11h14l-3 9H8l-3-9Zm1.5 0a4 4 0 0 1 2.7-5.2L12 3l2.8 2.8a4 4 0 0 1 2.7 5.2M10 14l1 4m3-4-1 4" /></>,
     snack: <><path d="M12 8C9 5 4 7 4 12c0 4 2.5 8 5.5 8 1 0 1.8-.5 2.5-.5s1.5.5 2.5.5c3 0 5.5-4 5.5-8 0-5-5-7-8-4Zm0 0c0-3 1.8-5 4.5-5-.3 2.5-1.5 4-4.5 5Z" /></>,
+    sparkles: <><path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2ZM20 2v4m-2-2h4"/></>,
     minimize: <path d="M5 17h14"/>,
     operations: <><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M8 7V4h8v3M8 12h8m-8 4h5"/></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,

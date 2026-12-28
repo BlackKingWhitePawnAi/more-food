@@ -5,6 +5,9 @@ import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import type { MealPlanRecord, PlanSnapshot } from '../planning/types'
 import { calculateNutrition } from '../../domain/nutrition'
 import { PlanningRepository } from '../planning/repository'
+import {ReceiptRepository} from '../planning/receiptRepository'
+import {parseFiscalQr,fiscalReceiptId} from '../../domain/receipt/fiscal'
+import type {NormalizedReceipt} from '../../domain/receipt/types'
 import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 import { normalizeRecipeItem } from '../../domain/recipes'
 import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
@@ -165,14 +168,60 @@ describe('generic ingredient snapshots', () => {
       expect(await exportPlanningBackup(db,now)).toBe(backup)
     }
   })
-  it('rejects an unassigned row in actual cooking, actual eating or a cooked batch', async () => {
+  it('rejects a tampered selected SKU in actual cooking, actual eating or a cooked batch', async () => {
     const {db,backup}=await mixedPlan()
     for(const [table,id] of [['mealPlans','cook1'],['mealPlans','eat1'],['cookedBatches','cook1']] as const) {
       const invalid=corrupt(backup,x=>{delete snapshotItems(x.tables[table]!.find(row=>row.id===id)!)[0]!.productId})
-      expect(()=>inspectPlanningBackup(invalid)).toThrow(/фактическое приготовление требует выбранного товара/)
+      expect(()=>inspectPlanningBackup(invalid)).toThrow(BackupError)
       await expect(restorePlanningBackup(db,invalid)).rejects.toThrow(BackupError)
       expect(await exportPlanningBackup(db,now)).toBe(backup)
     }
+  })
+  it('restores historical v3 backup without inventing receipt records',async()=>{
+    const {backup}=await example()
+    const old=corrupt(backup,x=>{x.schemaVersion=3;delete x.tables.receiptImports;delete x.tables.receiptAliases;delete x.tables.venues;delete x.tables.menuImports})
+    expect(inspectPlanningBackup(old).sourceVersion).toBe(3)
+    const target=new TestDatabase();await restorePlanningBackup(target,old)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+  })
+  it('round-trips v5 and restores v4 actual mixed and no-SKU cooking, norms and imported receipt history',async()=>{
+    const {db,snapshot}=await mixedPlan()
+    const planning=new PlanningRepository(db,()=>now,()=>next)
+    await planning.saveManualNutritionTargets({kcal:2000,proteinG:100,fatG:50,carbsG:250})
+    const fiscal=parseFiscalQr('t=20261227T1205&s=150.00&fn=9999078900001234&i=0015482&fp=1234567890&n=1')!
+    const receipt:NormalizedReceipt={id:fiscalReceiptId(fiscal),fiscal,operation:'sale',merchant:'Учебный магазин',inn:null,date:fiscal.date,totalMinor:fiscal.totalMinor,
+      items:[{id:'line-1',rawName:'Крупа',rawText:'Крупа 900 г',gtin14:null,quantity:900,unit:'g',priceMinor:15000,lineTotalMinor:15000,kind:'item',provenance:'ocr'}],warnings:[],provenance:'ocr'}
+    await new ReceiptRepository(planning).import({receipt,purchasedOn:date,lines:[{itemId:'line-1',productId:'p1',quantity:900_000,unit:'g'}],acceptPossibleOverlap:true})
+    await planning.markCooked('mixed-0',date);await planning.markCooked('mixed-eat',next)
+    const ingredient=(await db.ingredients.get('i2'))!
+    const row=normalizeRecipeItem({id:'generic-only-row',ingredientId:'i2',inputAmount:100,inputUnit:'ml'},{ingredientId:'i2',baseUnit:ingredient.baseUnit})
+    if(!row.ok)throw new Error(row.error.message)
+    const recipe:ResolvedRecipe={id:'generic-only',title:'Без товара',servings:2,items:[row.value]}
+    await db.recipes.add({id:recipe.id,title:recipe.title,servings:recipe.servings,createdAt:now,updatedAt:now})
+    await db.recipeItems.add({...row.value,recipeId:recipe.id,order:0})
+    const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
+    await planning.markCooked('generic-only-cook',date)
+    const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
+    expect(preview.sourceVersion).toBe(5)
+    expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
+    expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
+    expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
+    const mixed=actual.stockOperations.find(o=>o.referenceId==='mixed-0')!
+    expect(mixed.lines.every(line=>line.productId==='p1')).toBe(true)
+    expect(actual.receiptImports).toHaveLength(1)
+    expect(actual.settings[0]?.nutritionGoals).toMatchObject({mode:'manual',targets:{kcal:2000}})
+    const target=new TestDatabase();await restorePlanningBackup(target,text)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
+    const legacy4=corrupt(text,x=>{x.schemaVersion=4;delete x.tables.venues;delete x.tables.menuImports})
+    await restorePlanningBackup(target,legacy4)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
+    const missing=corrupt(text,x=>{x.tables.stockOperations=x.tables.stockOperations!.filter(o=>o.referenceId!=='mixed-0')})
+    expect(()=>inspectPlanningBackup(missing)).toThrow(BackupError)
+    const invalidScaled=corrupt(text,x=>{for(const table of ['mealPlans','cookedBatches']){const row=x.tables[table]!.find(o=>o.id==='generic-only-cook')!;(row.snapshot as TableRow).servings=1000;snapshotItems(row)[0]!.normalizedQty=1}})
+    expect(()=>inspectPlanningBackup(invalidScaled)).toThrow(BackupError)
+    const forged=corrupt(text,x=>{const op=x.tables.stockOperations!.find(o=>o.referenceId==='mixed-0')!;op.referenceId='generic-only-cook'})
+    await expect(restorePlanningBackup(target,forged)).rejects.toThrow(BackupError)
+    expect(await exportPlanningBackup(target,now)).toBe(text)
   })
   it('round-trips both skipped and planned dependents before and after binding and rejects differing snapshots', async () => {
     const {db,snapshot}=await mixedPlan()
@@ -243,7 +292,7 @@ describe('generic ingredient snapshots', () => {
 })
 
 describe('full local-first backup', () => {
-  it('exports every v3 table from the actual planning writer and restores identical bytes', async () => {
+  it('exports every current table from the actual planning writer and restores identical bytes', async () => {
     const { backup } = await example()
     const parsed = deserializeBackup(planningBackupCodec, backup)
     expect(parsed.recipeItems[0]?.normalizedQty?.milli).toBe(400_000)
@@ -257,7 +306,7 @@ describe('full local-first backup', () => {
     await restorePlanningBackup(target, backup)
     expect(await exportPlanningBackup(target, now)).toEqual(backup)
   })
-  it('validates v2 codec with pinned package and rejects v2 under v3 codec rather than silently dropping tables', async () => {
+  it('validates v2 codec with pinned package and rejects v2 under the current codec', async () => {
     const { backup } = await example()
     const parsed = deserializeBackup(planningBackupCodec, backup)
     const v2 = {
@@ -289,7 +338,7 @@ describe('full local-first backup', () => {
     expect(await db.recipes.count()).toBe(0)
     expect(await db.products.count()).toBe(1)
   })
-  it('does not mutate v3 data on unknown newer version', async () => {
+  it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
     const future = corrupt(backup, x => { x.schemaVersion = 6 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
@@ -598,5 +647,41 @@ describe('direct-stock eating and existing inventory backup',()=>{
       await expect(restorePlanningBackup(db,malformed)).rejects.toThrow(BackupError)
     }
     expect(await exportPlanningBackup(db,now)).toBe(backup)
+  })
+})
+
+describe('starter recipe provenance in backups',()=>{
+  const origin={kind:'starter',sourceId:'unitools:spaghetti-carbonara',revision:'2f554073f7e730b18d707fe1164d18308f6ec16c',
+    sourceUrl:'https://theunitools.com/en/data',license:'CC BY-SA 4.0',attribution:'UniTools — theunitools.com',
+    originNutrition:{kcal:500,proteinG:null,fatG:0,carbsG:10,estimated:true}} as const
+  it('roundtrips optional origin including true zero and null, rejects unsafe or fabricated provenance atomically',async()=>{
+    const {db}=await example()
+    await db.recipes.update('r1',row=>{if(row.sourceKind==='restaurant')throw Error('expected home recipe');row.recipeOrigin=origin})
+    const backup=await exportPlanningBackup(db,now)
+    const preview=inspectPlanningBackup(backup)
+    expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    const {recipes,recipeItems,ingredients,products,photos,catalogueMeta}=preview.data
+    const legacyCompatible=await serializeBackup(recipeBackupCodec,{recipes:recipes.filter(r=>r.sourceKind!=='restaurant'),recipeItems:recipeItems.filter(r=>r.sourceKind!=='restaurant'),ingredients,products,photos,catalogueMeta},now)
+    expect(inspectPlanningBackup(legacyCompatible).data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
+    for (const invalid of [
+      null,{...origin,sourceUrl:'https://example.org/'},{...origin,sourceId:'unitools:../malicious'},
+      {...origin,license:'MIT'},{...origin,attribution:''},{...origin,revision:'unverified'},
+      {...origin,unexpected:true},{...origin,originNutrition:{...origin.originNutrition,estimated:false}},
+      {...origin,originNutrition:{...origin.originNutrition,kcal:-1}},
+      {...origin,originNutrition:{...origin.originNutrition,proteinG:'0'}},
+      {...origin,originNutrition:{...origin.originNutrition,carbsG:undefined}},
+    ]){
+      const tampered=corrupt(backup,envelope=>{envelope.tables.recipes![0]!.recipeOrigin=invalid})
+      expect(()=>inspectPlanningBackup(tampered)).toThrow(BackupError)
+      await expect(restorePlanningBackup(db,tampered)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(db,now)).toBe(backup)
+    }
+  })
+  it('old backups remain valid without source metadata',async()=>{
+    const {backup}=await example()
+    expect(inspectPlanningBackup(backup).data.recipes.every(recipe=>!Object.hasOwn(recipe,'recipeOrigin'))).toBe(true)
   })
 })

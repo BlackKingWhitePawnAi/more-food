@@ -1,15 +1,15 @@
-.panel { display: grid; min-width: 0; gap: .9rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1rem, 3vw, 1.5rem); }
+.panel { display: grid; min-width: 0; gap: var(--space-3); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-3); }
 .panel h2 { font-size: 1.3rem; }
 .panel label { display: grid; gap: .35rem; min-width: 0; font-size: .87rem; color: var(--muted); font-weight: 600; }
-.panel :is(input:not([type="checkbox"]), select, textarea) { color: var(--ink); width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); padding: .65rem .7rem; font-weight: 400; min-height: 44px; }
+.panel :is(input:not([type="checkbox"]), select, textarea) { color: var(--ink); width: 100%; min-width: 0; border: 1px solid var(--line); border-radius:var(--radius-control); background: var(--canvas); padding: .65rem .7rem; font-weight: 400; min-height: 44px; }
 .panel textarea { resize: vertical; }
-.row { display: grid; min-width: 0; gap: .7rem; margin: 0; border: 1px solid var(--line); border-radius: 12px; padding: .8rem; }
+.row { display: grid; min-width: 0; gap: var(--space-2); margin: 0; border: 1px solid var(--line); border-radius:var(--radius-card); padding: var(--space-2); }
 .row legend { padding-inline: .35rem; font-size: .88rem; font-weight: 650; color: var(--muted); }
 .rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: .8rem; min-width: 0; }
 .panel .check { display: flex; align-items: flex-start; gap: .5rem; color: var(--ink); min-height: 28px; }
 .check input { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--accent); margin: .1rem 0 0; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.primary, .secondary { min-height: 44px; border-radius: 10px; padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
+.primary, .secondary { min-height: 44px; border-radius:var(--radius-control); padding: .65rem .9rem; font-size: .88rem; font-weight: 650; }
 .primary { background: var(--primary); color: var(--on-primary); border: 1px solid var(--primary); }
 .secondary { background: var(--surface); color: var(--accent); border: 1px solid var(--line); }
 .primary:disabled { opacity: .6; }
@@ -17,13 +17,13 @@
 .match, .hint { color: var(--muted); line-height: 1.5; font-size: .88rem; overflow-wrap: anywhere; }
 .issues { margin: 0; padding-left: 1.2rem; color: var(--on-secondary-container); line-height: 1.5; font-size: .86rem; }
 .error { color: var(--error); font-size: .9rem; line-height: 1.5; }
-.panel { background:var(--surface-container-low); border-color:var(--outline-variant); border-radius:var(--radius-card); box-shadow:var(--shadow-1); }
+.panel { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); box-shadow:var(--shadow-1); }
 .row { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); }
-.panel :is(input:not([type="checkbox"]),select,textarea) { min-height:var(--target); font-size:16px; }
+.panel :is(input:not([type="checkbox"]),select,textarea) { min-height:var(--target); font-size:max(16px,1rem); }
 .panel .check { min-height:var(--target); align-items:center; }
-.primary,.secondary { min-height:var(--target); border-radius:var(--radius-pill); }
+.primary,.secondary { min-height:var(--target); border-radius:var(--radius-control); }
 .error { color:var(--error); }
-.issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:12px; padding:.75rem .75rem .75rem 1.8rem; }
+.issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:var(--radius-card); padding:.75rem .75rem .75rem 1.8rem; }
 
 /* Form rows align at the controls, and text naturally wraps at word boundaries. */
 .rowGrid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); align-items:end; min-inline-size:0; }
@@ -50,3 +50,7 @@
 /* Required markers remain inline with custom selector labels. */
 .panel label[for] { display:block; }
 .panel.dialogPanel{padding:0;background:transparent;border:0;box-shadow:none;min-inline-size:0}
+
+.massRemedy { display:grid; gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); background:var(--surface-container); overflow-wrap:anywhere; }
+.massRemedy :is(label,input,select,button) { min-inline-size:0; max-inline-size:100%; }
+.massRemedy button { min-block-size:var(--target); white-space:normal; }

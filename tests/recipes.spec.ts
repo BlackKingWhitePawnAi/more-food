@@ -58,6 +58,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await expect(page.getByRole('heading', { name: 'Обновлённый рецепт' })).not.toBeVisible()
   await page.reload()
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
+  await page.getByRole('button',{name:'Мои рецепты (0)',exact:true}).click()
   await expect(page.getByRole('heading', { name: 'Храните свои рецепты' })).toBeVisible()
 })
 

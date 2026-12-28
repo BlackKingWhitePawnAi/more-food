@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { detectedGTIN, expandUpce, manualGTIN, parseGS1GTIN, uniqueDetectedGTIN } from './gtin'
+import { detectedGTIN, expandUpce, manualGTIN, parseGS1GTIN, parseGS1Product, uniqueDetectedGTIN } from './gtin'
 
 const code = '04006381333931'
 const separator = '\u001d'
@@ -47,5 +47,12 @@ describe('GS1 element strings', () => {
     expect(uniqueDetectedGTIN([entry, entry, { format: 'QRCode', text: 'anything' }])).toBe(code)
     expect(uniqueDetectedGTIN([{ ...entry, isValid: false }])).toBeUndefined()
     expect(() => uniqueDetectedGTIN([entry, { format: 'UPCA', text: '036000291452' }])).toThrow('несколько')
+  })
+  it('extracts the explicit serial for GS1 formats and validates the entire element string', () => {
+    expect(parseGS1Product(`]d201${code}21SERIAL${separator}91TAIL`)).toEqual({gtin:code,serial:'SERIAL'})
+    expect(parseGS1Product(`(01)${code}(21)SERIAL(91)TAIL`)).toEqual({gtin:code,serial:'SERIAL'})
+    expect(parseGS1Product(`01${code}`)).toEqual({gtin:code})
+    expect(() => parseGS1Product(`01${code}21`)).toThrow('GTIN')
+    expect(() => parseGS1Product(`(01)${code}(01)${code}`)).toThrow('GTIN')
   })
 })

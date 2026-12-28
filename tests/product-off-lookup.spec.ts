@@ -1,3 +1,4 @@
+import {discardChangedDraft} from './question-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {readFileSync} from 'node:fs'
@@ -73,7 +74,8 @@ test('direct barcode lookup in product modal merges only empty fields and preser
   await expect(dialog.getByLabel('ккал',{exact:true})).toHaveValue('330')
   await expect(dialog.getByLabel('Белки, г',{exact:true})).toHaveValue('12')
   await expect(dialog.getByLabel('Жиры, г',{exact:true})).toHaveValue('0')
-  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).toHaveValue('')
+  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).not.toHaveValue('')
+  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).toHaveAccessibleDescription(/По ингредиенту/)
   await expect(ingredientTrigger(dialog,'Ингредиент')).toHaveValue(/Гречневая крупа сухая/)
   expect(await dialog.getByLabel('Фото этикетки (до 10 МБ)').evaluate((input:HTMLInputElement)=>input.files?.[0]?.name)).toBe('manual.png')
   const conflicts=dialog.getByRole('region',{name:'Расхождения с Open Food Facts'})
@@ -115,7 +117,7 @@ test('existing barcode is checked in catalogue before any OFF request, modal can
   await expect(lookup.getByText(/Товар уже есть в каталоге: Существующий товар/)).toBeVisible()
   expect(requests).toBe(0)
   await expect(lookup.getByRole('region',{name:'Найденные данные Open Food Facts'})).toHaveCount(0)
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0)
   await expect(trigger).toBeFocused()
   expect(await records(page)).toEqual(before)
@@ -146,7 +148,7 @@ test('barcode change cancels a pending direct lookup and busy dialog cannot clos
   await expect(dialog.getByLabel('Название',{exact:true})).toHaveValue('')
   await expect(dialog.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText('4607047610733')
   await expect(dialog.getByRole('button',{name:'Найти в Open Food Facts'})).toBeEnabled()
-  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused()
   expect(await records(page)).toEqual(before)
 })
@@ -170,6 +172,7 @@ test('native product dialog at 320px/200% keeps draft when Escape closes OCR, an
   await expect(dialog.getByLabel('Название',{exact:true})).toHaveValue('Черновик')
   await expect(dialog.getByLabel('Размер упаковки',{exact:true})).toHaveValue('200')
   await page.keyboard.press('Escape')
+  await discardChangedDraft(page)
   await expect(dialog).toHaveCount(0);await expect(trigger).toBeFocused()
   expect((await records(page)).products).toHaveLength(0)
 })
@@ -198,7 +201,8 @@ test('partial direct lookup with unconfirmed nutrition requires explicit basis c
   await expect(dialog.getByLabel('Жиры, г',{exact:true})).toHaveValue('')
   await apply.click()
   await expect(dialog.getByLabel('Жиры, г',{exact:true})).toHaveValue('0')
-  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).toHaveValue('')
+  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).not.toHaveValue('')
+  await expect(dialog.getByLabel('Углеводы, г',{exact:true})).toHaveAccessibleDescription(/По ингредиенту/)
   expect((await records(page)).products).toHaveLength(0)
   await dialog.getByLabel('Размер упаковки',{exact:true}).fill('100')
   await dialog.getByRole('button',{name:'Сохранить',exact:true}).click()

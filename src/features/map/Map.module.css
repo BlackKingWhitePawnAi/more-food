@@ -23,3 +23,10 @@
 .form label,.coords label{min-inline-size:0;overflow-wrap:anywhere}
 .form textarea,.screen input[type=search]{width:100%;min-inline-size:0;max-inline-size:100%}
 @media(min-width:900px){.columns{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+.marker{display:flex;align-items:center;justify-content:center;min-width:48px;min-height:48px;padding:6px 10px;border:2px solid var(--primary);border-radius:24px;background:var(--surface);color:var(--on-surface);font:700 .8rem/1.15 system-ui,sans-serif;white-space:nowrap;box-shadow:0 2px 5px rgb(24 43 27 / 16%);cursor:pointer;touch-action:manipulation}
+.marker[data-match=yes]{background:var(--primary-container);color:var(--on-primary-container)}
+.marker[data-match=unknown],.marker[data-match=zero]{border-color:var(--outline)}
+.marker[aria-pressed=true]{background:var(--secondary);color:var(--on-secondary)}
+.marker:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+
+.screen select{width:100%;min-inline-size:0;max-inline-size:100%}

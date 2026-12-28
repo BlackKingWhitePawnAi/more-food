@@ -1,0 +1,25 @@
+.library,.detail {display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
+.header {display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
+.header > div {min-inline-size:0}
+.header h2,.detail h3 {margin:0}
+.header p,.credit,.card small,.detail small,.count {color:var(--on-surface-variant);font-size:.875rem;line-height:1.45}
+.credit {margin:0}
+.filters {display:grid;gap:var(--space-2);min-inline-size:0}
+.filters label {display:grid;gap:4px;min-inline-size:0;font-weight:650}
+.filters input {min-inline-size:0;max-inline-size:100%;width:100%;min-block-size:var(--target);padding:8px 12px;border:1px solid var(--outline);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface);font-size:max(16px,1rem)}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--space-3);min-inline-size:0}
+.card {display:grid;align-content:start;gap:var(--space-2);min-inline-size:0}
+.card h3 {margin:0;line-height:1.3}
+.badges {display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-1);min-inline-size:0}
+.badges > * {min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
+.metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,5rem),1fr));gap:4px;min-inline-size:0}
+.metrics span {display:grid;gap:2px;padding:var(--space-2);border-radius:var(--radius-control);background:var(--card-flat-surface,var(--surface-container-low));min-inline-size:0}
+.alert {padding:var(--space-3);background:var(--error-container);color:var(--on-error-container);border-radius:var(--radius-card)}
+.ingredients,.steps {display:grid;gap:var(--space-2);margin:0;min-inline-size:0}
+.ingredients {list-style:none;padding:0}
+.ingredients li {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px var(--space-2);border-block-end:1px solid var(--card-outline,var(--outline-variant));padding-block:var(--space-2)}
+.ingredients li strong {max-inline-size:100%;overflow-wrap:anywhere}
+.ingredients li small {grid-column:1/-1}
+.steps {padding-inline-start:1.4em}
+.steps li small {display:block}
+@media(max-width:360px){.ingredients li{grid-template-columns:minmax(0,1fr)}}
