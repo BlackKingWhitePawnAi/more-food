@@ -1,9 +1,10 @@
+import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries} from '../../domain/recurrence'
 import {validateNutritionGoals,type NutritionGoals} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { NutritionTotals, NutrientTotal } from '../../domain/nutrition'
 import { buildDemand, isLocalDate, type ForecastProduct, type Weekday } from '../../domain/forecast'
 import type {
-  PlanSnapshot, MealPlanRecord, CookedBatchRecord, StockLotRecord,
+  PlanSnapshot, MealPlanRecord, CookingSeriesRecord,CookedBatchRecord, StockLotRecord,
   StockOperationRecord, PlanningSettingsRecord, JournalLine,
 } from '../planning/types'
 import { catalogueBackupCodec } from './catalogueBackup'
@@ -24,10 +25,12 @@ export interface PlanningBackupData extends RecipeBackupData {
   settings: PlanningSettingsRecord[]
   receiptImports: ReceiptImportRecord[]
   receiptAliases: ReceiptAliasRecord[]
+  cookingSeries:CookingSeriesRecord[]
 }
 
 const PLANNING_TABLES_V3 = [...RECIPE_TABLES, 'mealPlans', 'cookedBatches', 'stockLots', 'stockOperations', 'settings'] as const
-export const ALL_BACKUP_TABLES = [...PLANNING_TABLES_V3, 'receiptImports', 'receiptAliases'] as const
+const PLANNING_TABLES_V4 = [...PLANNING_TABLES_V3, 'receiptImports', 'receiptAliases'] as const
+export const ALL_BACKUP_TABLES=[...PLANNING_TABLES_V4,'cookingSeries'] as const
 
 function localDate(value: unknown, path: string): string {
   const date = stringField(value, path, true)
@@ -117,10 +120,10 @@ function snapshot(input: unknown, data: RecipeBackupData, path: string, requireP
   }
 }
 
-function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPlanRecord {
+function mealRow(input: unknown, index: number, data: RecipeBackupData,includesSeries:boolean): MealPlanRecord {
   const path = 'mealPlans[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock'], path)
+  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock',...(includesSeries?['recurrence']:[])], path)
   const id = stringField(row.id, path + '.id', true)
   const cookServings = servings(row.cookServings, path + '.cookServings', true)
   const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
@@ -131,7 +134,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
   const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',status==='cooked'),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
   if(row.fromOutsideStock!==undefined){
     const snap=shared.snapshot,item=snap.items[0]
-    if(row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||
+    if(row.recurrence!==undefined||row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||
       status!=='cooked'||actualDate!==shared.date||cookServings!==0||eatServings!==1||snap.servings!==1||
       snap.category!==undefined||snap.items.length!==1||!item?.productId)
       throw new BackupError(path+': неверный снимок фактического употребления товара.')
@@ -143,7 +146,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
     const directProduct={lotId:stringField(d.lotId,path+'.directProduct.lotId',true),productId:stringField(d.productId,path+'.directProduct.productId',true),ingredientId:stringField(d.ingredientId,path+'.directProduct.ingredientId',true),quantity:milli(d.quantity,path+'.directProduct.quantity'),unit:unit(d.unit,path+'.directProduct.unit')}
     assertProduct(data,directProduct.productId,directProduct.unit,path,directProduct.ingredientId)
     const snap=shared.snapshot,item=snap.items[0]
-    if(row.recipeId!==undefined||row.batchId!==undefined||cookServings!==0||eatServings!==1||snap.servings!==1||snap.category!==undefined||snap.items.length!==1||
+    if(row.recurrence!==undefined||row.recipeId!==undefined||row.batchId!==undefined||cookServings!==0||eatServings!==1||snap.servings!==1||snap.category!==undefined||snap.items.length!==1||
         item?.productId!==directProduct.productId||item.ingredientId!==directProduct.ingredientId||item.normalizedQty!==directProduct.quantity||item.normalizedUnit!==directProduct.unit)
       throw new BackupError(path+': снимок употребления товара не соответствует партии.')
     return {...shared,status,directProduct}
@@ -154,7 +157,15 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData): MealPla
   if ((cookServings > 0 && (batchId !== id || eatServings > cookServings)) || (cookServings === 0 && batchId === id)) {
     throw new BackupError(path + ': некорректная связь с партией или число порций.')
   }
-  return {...shared,status,recipeId,batchId}
+  let recurrence:MealPlanRecord['recurrence']
+  if(row.recurrence!==undefined){
+    if(cookServings<=0)throw new BackupError(path+': серия относится только к приготовлению.')
+    const ref=asObject(row.recurrence,path+'.recurrence');exactKeys(ref,['seriesId','originalDate'],path+'.recurrence')
+    const seriesId=stringField(ref.seriesId,path+'.recurrence.seriesId',true),originalDate=localDate(ref.originalDate,path+'.recurrence.originalDate')
+    try{if(cookingOccurrenceId(seriesId,originalDate)!==id)throw new Error('ID не совпадает.')}catch{throw new BackupError(path+': неверный идентификатор повторения.')}
+    recurrence={seriesId,originalDate}
+  }
+  return {...shared,status,recipeId,batchId,...(recurrence?{recurrence}:{})}
 }
 
 function batchRow(input: unknown, index: number, data: RecipeBackupData): CookedBatchRecord {
@@ -457,24 +468,65 @@ function validateJournal(
   }
 }
 
-export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
-  version: 4,
-  async encode(data) {
-    const { mealPlans, cookedBatches, stockLots, stockOperations, settings, receiptImports, receiptAliases, ...base } = data
-    return { ...asObject(await recipeBackupCodec.encode(base), 'tables'), mealPlans, cookedBatches, stockLots, stockOperations, settings,
-      receiptImports, receiptAliases }
-  },
-  decode: input => readPlanningTables(input,true),
+function cookingSeriesRow(input:unknown,index:number,data:RecipeBackupData):CookingSeriesRecord{
+  const path='cookingSeries['+index+']',row=asObject(input,path)
+  exactKeys(row,['id','recipeId','recipeRevision','start','weekdays','cookServings','eatServings','snapshot','slot','createdAt','updatedAt','disabledFrom'],path)
+  const id=stringField(row.id,path+'.id',true),recipeId=stringField(row.recipeId,path+'.recipeId',true)
+  if(!data.recipes.some(recipe=>recipe.id===recipeId))throw new BackupError(path+': рецепт не найден.')
+  const days=rowsField(row.weekdays,path+'.weekdays').map((day,i)=>milli(day,path+'.weekdays['+i+']') as Weekday)
+  const series:CookingSeriesRecord={id,recipeId,start:localDate(row.start,path+'.start'),weekdays:days,
+    cookServings:servings(row.cookServings,path+'.cookServings'),eatServings:servings(row.eatServings,path+'.eatServings',true),
+    snapshot:snapshot(row.snapshot,data,path+'.snapshot',false),createdAt:isoTimestamp(row.createdAt,path+'.createdAt'),
+    updatedAt:isoTimestamp(row.updatedAt,path+'.updatedAt'),...optionalString(row,'slot',path),
+    ...(row.recipeRevision===undefined?{}:{recipeRevision:isoTimestamp(row.recipeRevision,path+'.recipeRevision')}),
+    ...(row.disabledFrom===undefined?{}:{disabledFrom:localDate(row.disabledFrom,path+'.disabledFrom')})}
+  try{return validateCookingSeries(series)}catch(e){throw new BackupError(path+': '+(e instanceof Error?e.message:'некорректное повторение.'))}
+}
+/** A late binding may fill a previously generic SKU in just this
+ * occurrence; all original ingredients, quantities and nutrition stay frozen. */
+function sameSeriesSnapshot(rule:PlanSnapshot,occurrence:PlanSnapshot):boolean{
+  if(rule.items.length!==occurrence.items.length)return false
+  const items=occurrence.items.map((item,index)=>{
+    if(rule.items[index]!.productId!==undefined)return item
+    const {productId,...base}=item;void productId;return base
+  })
+  return sameSnapshot(rule,{...occurrence,items})
+}
+function validateCookingSeriesRelations(series:CookingSeriesRecord[],meals:MealPlanRecord[]){
+  const byId=new Map(series.map(row=>[row.id,row]))
+  for(const meal of meals){
+    const ref=meal.recurrence
+    if(!ref){
+      const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})$/.exec(meal.id)
+      if(byId.has(meal.id)||match&&byId.has(match[1]!))throw new BackupError('Событие занимает зарезервированный идентификатор серии.')
+      continue
+    }
+    const rule=byId.get(ref.seriesId)
+    if(!rule||meal.recipeId!==rule.recipeId||meal.batchId!==meal.id||meal.cookServings!==rule.cookServings||meal.eatServings!==rule.eatServings||meal.slot!==rule.slot
+      ||!matchesCookingOccurrence({...rule,disabledFrom:undefined},ref.originalDate)||!sameSeriesSnapshot(rule.snapshot,meal.snapshot))
+      throw new BackupError('Событие '+meal.id+': снимок или связь с серией нарушены.')
+  }
 }
 
-function readPlanningTables(input: unknown, includesReceipts: boolean): PlanningBackupData {
+export const planningBackupCodec: BackupCodec<PlanningBackupData> = {
+  version: 7,
+  async encode(data) {
+    const { mealPlans, cookedBatches, stockLots, stockOperations, settings, receiptImports, receiptAliases,cookingSeries, ...base } = data
+    return { ...asObject(await recipeBackupCodec.encode(base), 'tables'), mealPlans, cookedBatches, stockLots, stockOperations, settings,
+      receiptImports, receiptAliases,cookingSeries }
+  },
+  decode: input => readPlanningTables(input,7),
+}
+
+function readPlanningTables(input: unknown, version:3|4|7): PlanningBackupData {
   const row = asObject(input, 'tables')
-  exactKeys(row, includesReceipts ? ALL_BACKUP_TABLES : PLANNING_TABLES_V3, 'tables')
+  const includesReceipts=version>=4,includesSeries=version===7
+  exactKeys(row,includesSeries?ALL_BACKUP_TABLES:includesReceipts?PLANNING_TABLES_V4:PLANNING_TABLES_V3,'tables')
   const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
     stockOperations: rawOperations, settings: rawSettings, receiptImports: rawReceiptImports,
-    receiptAliases: rawReceiptAliases, ...base } = row
+    receiptAliases: rawReceiptAliases,cookingSeries:rawSeries, ...base } = row
   const data = recipeBackupCodec.decode(base)
-  const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data))
+  const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data,includesSeries))
   requireUnique(mealPlans, x => x.id, 'mealPlans')
   const cookedBatches = rowsField(rawBatches, 'cookedBatches').map((x, i) => batchRow(x, i, data))
   requireUnique(cookedBatches, x => x.id, 'cookedBatches')
@@ -497,7 +549,10 @@ function readPlanningTables(input: unknown, includesReceipts: boolean): Planning
   const settings = rowsField(rawSettings, 'settings').map(settingsRow)
   requireUnique(settings, x => x.id, 'settings')
   const receipts = readReceiptBackup(includesReceipts ? rawReceiptImports : [], includesReceipts ? rawReceiptAliases : [], data.products, lots, stockOperations)
-  return { ...data, mealPlans, cookedBatches, stockLots, stockOperations, settings, ...receipts }
+  const cookingSeries=includesSeries?rowsField(rawSeries,'cookingSeries').map((row,index)=>cookingSeriesRow(row,index,data)):[]
+  requireUnique(cookingSeries,x=>x.id,'cookingSeries')
+  validateCookingSeriesRelations(cookingSeries,mealPlans)
+  return { ...data, mealPlans, cookedBatches, stockLots, stockOperations, settings, ...receipts,cookingSeries }
 }
 
 export const exportPlanningBackup = (db: Dexie, exportedAt?: string) =>
@@ -516,9 +571,11 @@ export function inspectPlanningBackup(text: string): PlanningBackupPreview {
     const base: RecipeBackupData = schemaVersion === 1
       ? { ...catalogueBackupCodec.decode(tables), recipes: [], recipeItems: [] }
       : recipeBackupCodec.decode(tables)
-    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [], receiptImports: [], receiptAliases: [] }
+    data = { ...base, mealPlans: [], cookedBatches: [], stockLots: [], stockOperations: [], settings: [], receiptImports: [], receiptAliases: [],cookingSeries:[] }
   } else if (schemaVersion === 3) {
-    data = readPlanningTables(tables,false)
+    data = readPlanningTables(tables,3)
+  } else if(schemaVersion===4){
+    data=readPlanningTables(tables,4)
   } else if (schemaVersion === planningBackupCodec.version) {
     data = planningBackupCodec.decode(tables)
   } else throw new BackupError('Версия резервной копии не поддерживается.')

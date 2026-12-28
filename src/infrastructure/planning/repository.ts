@@ -123,7 +123,7 @@ export class PlanningRepository {
   }
   private async assertUnreservedOccurrenceId(id:string){
     const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})$/.exec(id)
-    if(match&&await this.cookingSeriesTable.get(match[1]!))throw new Error('Идентификатор зарезервирован серией приготовления.')
+    if(await this.cookingSeriesTable.get(id)||match&&await this.cookingSeriesTable.get(match[1]!))throw new Error('Идентификатор зарезервирован серией приготовления.')
   }
   async createCookingSeries(input:{id:string;recipe:ResolvedRecipe&{updatedAt?:string};start:string;days:readonly Weekday[];cookServings:number;eatServings:number;slot?:string}):Promise<CookingSeriesRecord>{
     dateCheck(input.start)

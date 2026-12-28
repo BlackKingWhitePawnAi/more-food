@@ -124,7 +124,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(4)
+    expect(preview.sourceVersion).toBe(7)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -289,7 +289,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 5 })
+    const future = corrupt(backup, x => { x.schemaVersion = 8 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -596,5 +596,49 @@ describe('direct-stock eating and existing inventory backup',()=>{
       await expect(restorePlanningBackup(db,malformed)).rejects.toThrow(BackupError)
     }
     expect(await exportPlanningBackup(db,now)).toBe(backup)
+  })
+})
+
+describe('indefinite cooking rules v7 backup',()=>{
+  it('round-trips rule, materialized exceptions, late SKU binding and rejects altered frozen snapshots',async()=>{
+    const {db}=await example()
+    const {RecipeRepository}=await import('../recipes/repository')
+    const saved=await new RecipeRepository(db,()=>now).save({id:'series-recipe',title:'Гречка по понедельникам',servings:2,
+      items:[{id:'series-item',ingredientId:'i1',inputAmount:100,inputUnit:'g'}]})
+    const repo=new PlanningRepository(db,()=>now,()=>next)
+    const rule=await repo.createCookingSeries({id:'weekly',recipe:saved,start:next,days:[1,4],cookServings:2,eatServings:2})
+    await repo.assignProduct({mealId:'weekly:'+next,ingredientId:'i1',productId:'p1'})
+    await repo.moveMeal('weekly:2026-12-31','2027-01-01')
+    await repo.skipMeal('weekly:2027-01-04')
+    const preview=await repo.previewDisableCookingSeries(rule.id)
+    await repo.disableCookingSeries(rule.id,preview)
+    const backup=await exportPlanningBackup(db,now),data=inspectPlanningBackup(backup).data
+    expect(data.cookingSeries).toMatchObject([{id:'weekly',disabledFrom:next,snapshot:{items:[{ingredientId:'i1'}]}}])
+    expect(data.mealPlans.find(m=>m.id==='weekly:'+next)).toMatchObject({status:'skipped',recurrence:{seriesId:'weekly',originalDate:next},snapshot:{items:[{ingredientId:'i1',productId:'p1'}]}})
+    const target=new TestDatabase();await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,now)).toBe(backup)
+    for(const mutate of [
+      (e:Envelope)=>{e.tables.cookingSeries![0]!.weekdays=[4,1]},
+      (e:Envelope)=>{e.tables.cookingSeries![0]!.recipeId='missing'},
+      (e:Envelope)=>{e.tables.cookingSeries!.push(e.tables.cookingSeries![0]!)},
+      (e:Envelope)=>{delete e.tables.mealPlans!.find(m=>m.id==='weekly:'+next)!.recurrence},
+      (e:Envelope)=>{(e.tables.mealPlans!.find(m=>m.id==='weekly:'+next)!.recurrence as TableRow).seriesId='missing'},
+      (e:Envelope)=>{(e.tables.mealPlans!.find(m=>m.id==='weekly:'+next)!.recurrence as TableRow).originalDate='2026-12-29'},
+      (e:Envelope)=>{const snap=e.tables.mealPlans!.find(m=>m.id==='weekly:'+next)!.snapshot as TableRow;(snap.items as TableRow[])[0]!.normalizedQty=999},
+    ]){
+      const bad=corrupt(backup,mutate)
+      expect(()=>inspectPlanningBackup(bad)).toThrow(BackupError)
+      await expect(restorePlanningBackup(target,bad)).rejects.toThrow(BackupError)
+      expect(await exportPlanningBackup(target,now)).toBe(backup)
+    }
+  })
+  it('legacy v4 backup migrates without series or new records; old versions reject injected series fields',async()=>{
+    const {db,backup}=await example(),legacy=corrupt(backup,e=>{e.schemaVersion=4;delete e.tables.cookingSeries})
+    const preview=inspectPlanningBackup(legacy)
+    expect(preview.sourceVersion).toBe(4);expect(preview.data.cookingSeries).toEqual([])
+    const target=new TestDatabase();await restorePlanningBackup(target,legacy)
+    expect(await exportPlanningBackup(target,now)).toBe(await exportPlanningBackup(db,now))
+    expect(()=>inspectPlanningBackup(corrupt(legacy,e=>{e.tables.cookingSeries=[]}))).toThrow(BackupError)
+    expect(()=>inspectPlanningBackup(corrupt(legacy,e=>{e.tables.mealPlans![0]!.recurrence={seriesId:'x',originalDate:date}}))).toThrow(BackupError)
   })
 })
