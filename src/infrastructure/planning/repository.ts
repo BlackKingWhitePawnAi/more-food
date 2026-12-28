@@ -1,3 +1,5 @@
+import {dateSeries} from '../../domain/analytics'
+import {materializeCookingOccurrence,MAX_SERIES_PROJECTION_DAYS,normalizeSeriesWeekdays,planDisableCookingSeries,projectCookingOccurrences,validateCookingSeries,type DisableSeriesPlan} from '../../domain/recurrence'
 import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
@@ -10,7 +12,7 @@ import { catalogue } from '../catalogue/repository'
 import {isHomeRecipe,isHomeRecipeItem,type AnyRecipeRecord,type AnyRecipeItemRecord} from '../recipes/types'
 import {calculateRestaurantNutrition,timestamp,type RestaurantRecipeItemRecord,type VenueRecord,type RestaurantSnapshotEvidence} from '../../domain/venues'
 import { isDirectStockConsumption, isExistingStockReceipt } from './operationLabels'
-import type { CookedBatchRecord, DirectStockOption, MealPlanRecord, PlanningSettingsRecord, PlanSnapshot, StockLotRecord, StockOperationRecord } from './types'
+import type { CookingSeriesRecord,CookedBatchRecord, DirectStockOption, MealPlanRecord, PlanningSettingsRecord, PlanSnapshot, StockLotRecord, StockOperationRecord } from './types'
 
 export function localToday(date=new Date()): string {return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`}
 const ALL:Weekday[]=[1,2,3,4,5,6,7]
@@ -67,6 +69,7 @@ export function reversalReason(operation:StockOperationRecord, operations:readon
 }
 export class PlanningRepository {
   constructor(public readonly db:Dexie,private readonly clock=()=>new Date().toISOString(),private readonly today=()=>localToday()){}
+  get cookingSeriesTable(){return this.db.table<CookingSeriesRecord,string>('cookingSeries')}
   get mealsTable(){return this.db.table<MealPlanRecord,string>('mealPlans')}
   get batchesTable(){return this.db.table<CookedBatchRecord,string>('cookedBatches')}
   get stockTable(){return this.db.table<StockLotRecord,string>('stockLots')}
@@ -103,6 +106,90 @@ export class PlanningRepository {
     })
   }
   meals(){return this.mealsTable.orderBy('date').toArray()}
+  cookingSeries(){return this.cookingSeriesTable.toArray()}
+  /** Calendar reads retain persisted history and project only its requested
+   * civil-date window; no background materialization or writes. */
+  async calendarMeals(start:string,end:string):Promise<MealPlanRecord[]>{
+    return this.db.transaction('r',[this.mealsTable,this.cookingSeriesTable],async()=>{
+      const existing=await this.meals(),series=await this.cookingSeries()
+      return [...existing,...projectCookingOccurrences(series,existing,start,end,this.today())]
+        .sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
+    })
+  }
+  /** Analytics may explicitly request up to 366 dates; include its equal
+   * prior comparison and trailing-seven context, but in bounded 62-day
+   * chunks only from today, never backfill historical missing occurrences. */
+  async analyticsMeals(start:string,end:string):Promise<MealPlanRecord[]>{
+    const count=dateSeries(start,end).length,today=this.today()
+    const earliest=addDays(start,-Math.max(count,6))
+    return this.db.transaction('r',[this.mealsTable,this.cookingSeriesTable],async()=>{
+      const existing=await this.meals(),series=await this.cookingSeries(),projected:MealPlanRecord[]=[]
+      for(let cursor=today>earliest?today:earliest;cursor<=end;){
+        const remaining=(Date.parse(end)-Date.parse(cursor))/86400000
+        const chunkEnd=addDays(cursor,Math.min(MAX_SERIES_PROJECTION_DAYS-1,remaining))
+        projected.push(...projectCookingOccurrences(series,existing,cursor,chunkEnd,today))
+        if(chunkEnd===end)break
+        cursor=addDays(chunkEnd,1)
+      }
+      return [...existing,...projected].sort((a,b)=>a.date.localeCompare(b.date)||a.id.localeCompare(b.id))
+    })
+  }
+  private async readOrMaterializeMeal(id:string):Promise<MealPlanRecord|undefined>{
+    const existing=await this.mealsTable.get(id);if(existing)return existing
+    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(id)
+    if(!match)return undefined
+    const series=await this.cookingSeriesTable.get(match[1]!);if(!series)return undefined
+    const row=materializeCookingOccurrence(series,match[2]!,this.today())
+    await this.mealsTable.add(row)
+    return row
+  }
+  private async assertUnreservedOccurrenceId(id:string){
+    const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(id)
+    if(await this.cookingSeriesTable.get(id)||match&&await this.cookingSeriesTable.get(match[1]!))throw new Error('Идентификатор зарезервирован серией приготовления.')
+  }
+  async createCookingSeries(input:{id:string;recipe:ResolvedRecipe&{updatedAt?:string};start:string;days:readonly Weekday[];cookServings:number;eatServings:number;slot?:string}):Promise<CookingSeriesRecord>{
+    dateCheck(input.start)
+    const days=normalizeSeriesWeekdays(input.days)
+    if(!validServings(input.cookServings)||!validServings(input.eatServings,true)||input.eatServings>input.cookServings)throw new Error('Проверьте порции.')
+    return this.db.transaction('rw',[this.cookingSeriesTable,this.mealsTable,this.recipesTable,this.recipeItemsTable,this.ingredientsTable,this.productsTable],async()=>{
+      const prior=await this.cookingSeriesTable.get(input.id)
+      if(prior){
+        if(prior.recipeId!==input.recipe.id||prior.start!==input.start||prior.cookServings!==input.cookServings||prior.eatServings!==input.eatServings
+          ||prior.slot!==input.slot||JSON.stringify(prior.weekdays)!==JSON.stringify(days)||input.recipe.updatedAt!==undefined&&prior.recipeRevision!==input.recipe.updatedAt)
+          throw new Error('Ключ уже использован для другой серии.')
+        return prior
+      }
+      if(input.start<this.today())throw new Error('Бессрочное повторение можно начать только сегодня или в будущем.')
+      if(await this.mealsTable.filter(m=>m.id===input.id||m.id.startsWith(input.id+':')).count())throw new Error('Идентификатор серии уже используется.')
+      const stored=await this.recipesTable.get(input.recipe.id)
+      if(!stored||!isHomeRecipe(stored)||input.recipe.updatedAt!==undefined&&input.recipe.updatedAt!==stored.updatedAt)throw new Error('Выберите актуальный сохранённый рецепт.')
+      const itemRows=await this.recipeItemsTable.where('recipeId').equals(stored.id).sortBy('order')
+      if(!itemRows.length||!itemRows.every(isHomeRecipeItem))throw new Error('В домашнем рецепте нет ингредиентов.')
+      const current:ResolvedRecipe={...stored,items:itemRows.map(({recipeId,order,...item})=>{void recipeId;void order;return item})}
+      const {ingredients,products}=await this.catalog(),now=this.clock()
+      const series=validateCookingSeries({id:input.id,recipeId:stored.id,recipeRevision:stored.updatedAt,start:input.start,weekdays:days,cookServings:input.cookServings,eatServings:input.eatServings,
+        snapshot:frozenSnapshot(current,ingredients,products),createdAt:now,updatedAt:now,...(input.slot===undefined?{}:{slot:input.slot})})
+      await this.cookingSeriesTable.add(series);return series
+    })
+  }
+  async previewDisableCookingSeries(id:string):Promise<DisableSeriesPlan>{
+    return this.db.transaction('r',[this.cookingSeriesTable,this.mealsTable],async()=>{
+      const series=await this.cookingSeriesTable.get(id);if(!series)throw new Error('Серия не найдена.')
+      return planDisableCookingSeries(series,await this.meals(),this.today())
+    })
+  }
+  async disableCookingSeries(id:string,expected?:DisableSeriesPlan):Promise<DisableSeriesPlan>{
+    return this.db.transaction('rw',[this.cookingSeriesTable,this.mealsTable],async()=>{
+      const series=await this.cookingSeriesTable.get(id);if(!series)throw new Error('Серия не найдена.')
+      const plan=planDisableCookingSeries(series,await this.meals(),this.today())
+      if(series.disabledFrom!==undefined)return plan
+      if(expected&&JSON.stringify(expected)!==JSON.stringify(plan))throw new Error('Серия или связанные события изменились. Проверьте отмену ещё раз.')
+      const now=this.clock(),updatedAt=now<series.updatedAt?series.updatedAt:now
+      await this.cookingSeriesTable.put(validateCookingSeries({...series,updatedAt,disabledFrom:plan.disabledFrom,retainedOccurrences:plan.retainedOccurrences}))
+      for(const mealId of plan.cancelIds)await this.mealsTable.update(mealId,{status:'skipped'})
+      return plan
+    })
+  }
   batches(){return this.batchesTable.toArray()}
   stock(){return this.stockTable.toArray()}
   operations(){return this.operationsTable.orderBy('occurredAt').reverse().toArray()}
@@ -111,7 +198,7 @@ export class PlanningRepository {
     dateCheck(input.date)
     if(!input.id||!validServings(input.cookServings)||!validServings(input.eatServings,true)||input.eatServings>input.cookServings)throw new Error('Порции должны быть положительными; съедаемые не больше приготовленных.')
     if(input.repeat&&(!input.repeat.days.length||input.repeat.end<input.date||input.repeat.end>addDays(input.date,30)))throw new Error('Выберите дни повторения и период до 31 дня.')
-    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.recipesTable,this.recipeItemsTable],async()=>{
+    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.recipesTable,this.recipeItemsTable,this.cookingSeriesTable],async()=>{
       const stored=await this.recipesTable.get(input.recipe.id)
       if(!stored||!isHomeRecipe(stored)) throw new Error('Выберите сохранённый домашний рецепт.')
       if(input.recipe.updatedAt!==undefined&&input.recipe.updatedAt!==stored.updatedAt)throw new Error('Рецепт изменён. Выберите обновлённый рецепт.')
@@ -123,6 +210,7 @@ export class PlanningRepository {
       const events=input.repeat?expandRepeat({start:input.date,end:input.repeat.end,weekdays:input.repeat.days,template,idPrefix:input.id}):[{...template,id:input.id,date:input.date,status:'planned' as const}]
       if(!events.length)throw new Error('Нет подходящих дат повторения.')
       const rows:MealPlanRecord[]=events.map(event=>({...event,snapshot:{...snapshot,items:snapshot.items.map(x=>({...x}))},batchId:event.id,slot:input.slot}))
+      for(const row of rows)await this.assertUnreservedOccurrenceId(row.id)
       await this.mealsTable.bulkAdd(rows);return rows
     })
   }
@@ -136,7 +224,7 @@ export class PlanningRepository {
     const dates:string[]=[]
     for(let d=input.date;;d=addDays(d,1)){if(repeat.days.includes(weekday(d)))dates.push(d);if(d===input.end)break}
     if(!dates.length)throw new Error('Нет подходящих дат.')
-    return this.db.transaction('rw',[this.mealsTable,this.recipesTable,this.recipeItemsTable,this.venuesTable],async()=>{
+    return this.db.transaction('rw',[this.mealsTable,this.recipesTable,this.recipeItemsTable,this.venuesTable,this.cookingSeriesTable],async()=>{
       const old=(await this.meals()).filter(m=>m.restaurant?.creation.repeat?.id===input.id)
       if(old.length&&(old.length!==dates.length||dates.some(d=>!old.some(m=>m.id===input.id+':'+d))))throw new Error('Ключ уже использован для другой серии.')
       const rows:MealPlanRecord[]=[]
@@ -150,7 +238,8 @@ export class PlanningRepository {
     if(input.actualDate!==undefined){dateCheck(input.actualDate);if(input.actualDate>this.today())throw new Error('Фактическое событие не может быть в будущем.')}
     const creation={date:input.date,servings:input.servings,revision:input.expectedUpdatedAt,...(input.slot===undefined?{}:{slot:input.slot}),...(input.actualDate===undefined?{}:{actualDate:input.actualDate}),...(repeat?{repeat}:{})}
     const key=(c:typeof creation)=>JSON.stringify([c.date,c.servings,c.revision,c.slot??null,c.actualDate??null,c.repeat?[c.repeat.id,c.repeat.start,c.repeat.end,c.repeat.days]:null])
-    return this.db.transaction('rw',[this.mealsTable,this.recipesTable,this.recipeItemsTable,this.venuesTable],async()=>{
+    return this.db.transaction('rw',[this.mealsTable,this.recipesTable,this.recipeItemsTable,this.venuesTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
       const prior=await this.mealsTable.get(input.id)
       if(prior){if(!prior.restaurant||prior.recipeId!==input.recipeId||key(prior.restaurant.creation)!==key(creation))throw new Error('Ключ уже использован.');return prior}
       const recipe=await this.recipesTable.get(input.recipeId)
@@ -198,7 +287,8 @@ export class PlanningRepository {
     dateCheck(input.date)
     if(input.date>this.today())throw new Error('Фактическое употребление не может быть в будущем.')
     if(!input.id||!validQty(input.quantity))throw new Error('Укажите положительное количество.')
-    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
+    return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
       const existing=await this.mealsTable.get(input.id)
       if(existing){
         const item=existing.snapshot.items[0]
@@ -229,7 +319,8 @@ export class PlanningRepository {
   }
   async scheduleDirectEating(input:{id:string;lotId:string;date:string;quantity:number;unit:BaseUnit;slot?:string}):Promise<MealPlanRecord>{
     dateCheck(input.date);if(!input.id||!validQty(input.quantity))throw new Error('Укажите положительное количество.')
-    return this.db.transaction('rw',[this.mealsTable,this.stockTable,this.productsTable,this.ingredientsTable],async()=>{
+    return this.db.transaction('rw',[this.mealsTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
       const {lot,product,ingredient}=await this.checkDirectStock(input.lotId,input.date,input.quantity,input.unit)
       const directProduct:DirectProduct={lotId:lot.id,productId:product.id,ingredientId:ingredient.id,quantity:input.quantity,unit:input.unit}
       // Base-unit stock quantities need no package conversion; even a product
@@ -245,8 +336,9 @@ export class PlanningRepository {
   }
   async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string}):Promise<MealPlanRecord>{
     dateCheck(input.date);if(!validServings(input.servings))throw new Error('Укажите положительное число порций.')
-    return this.db.transaction('rw',[this.mealsTable,this.batchesTable],async()=>{
-      const batch=await this.batchesTable.get(input.batchId),cook=await this.mealsTable.get(input.batchId)
+    return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
+      const batch=await this.batchesTable.get(input.batchId),cook=await this.readOrMaterializeMeal(input.batchId)
       if(!batch&&(!cook||cook.directProduct||cook.status!=='planned'||cook.cookServings<=0))throw new Error('Выбранная партия приготовления недоступна.')
       const sourceDate=batch?.cookedDate??cook!.date
       if(input.date<sourceDate||(batch?.expiresOn&&input.date>batch.expiresOn))throw new Error('Дата употребления не подходит партии.')
@@ -259,8 +351,9 @@ export class PlanningRepository {
   }
   async copyMeal(input:{sourceId:string;id:string;date:string}):Promise<MealPlanRecord>{
     dateCheck(input.date);if(!input.id||input.id===input.sourceId)throw new Error('Для копии нужен новый идентификатор.')
-    return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable],async()=>{
-      const source=await this.mealsTable.get(input.sourceId)
+    return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
+      const source=await this.readOrMaterializeMeal(input.sourceId)
       if(!source||source.status!=='planned')throw new Error('Можно копировать только запланированное событие.')
       if(source.restaurant){const {repeat,...creation}=source.restaurant.creation;void repeat;const row:MealPlanRecord={...structuredClone(source),id:input.id,date:input.date,restaurant:{...source.restaurant,creation:{...creation,date:input.date}}};await this.mealsTable.add(row);return row}
       if(source.directProduct){
@@ -291,13 +384,13 @@ export class PlanningRepository {
       else {const {expiresOn,...rest}=batch;void expiresOn;await this.batchesTable.put(rest)}
     })
   }
-  async skipMeal(id:string):Promise<void>{await this.db.transaction('rw',[this.mealsTable],async()=>{
-    const meal=await this.mealsTable.get(id);if(!meal||meal.status==='skipped')return;if(meal.status==='cooked')throw new Error('Нельзя отменить фактическое списание через пропуск.')
+  async skipMeal(id:string):Promise<void>{await this.db.transaction('rw',[this.mealsTable,this.cookingSeriesTable],async()=>{
+    const meal=await this.readOrMaterializeMeal(id);if(!meal||meal.status==='skipped')return;if(meal.status==='cooked')throw new Error('Нельзя отменить фактическое списание через пропуск.')
     if(meal.cookServings>0&&(await this.mealsTable.where('batchId').equals(meal.id).toArray()).some(x=>x.id!==meal.id&&x.status==='planned'))throw new Error('Сначала пропустите запланированные употребления этой партии.')
     await this.mealsTable.update(id,{status:'skipped'})
   })}
-  async moveMeal(id:string,date:string):Promise<void>{dateCheck(date);await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable],async()=>{
-    const meal=await this.mealsTable.get(id);if(!meal||meal.status!=='planned')throw new Error('Перенос доступен только для запланированного события.')
+  async moveMeal(id:string,date:string):Promise<void>{dateCheck(date);await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+    const meal=await this.readOrMaterializeMeal(id);if(!meal||meal.status!=='planned')throw new Error('Перенос доступен только для запланированного события.')
     if(meal.directProduct){const d=meal.directProduct;await this.checkDirectStock(d.lotId,date,d.quantity,d.unit,id)}
     else if(meal.cookServings>0){const dependent=await this.mealsTable.where('batchId').equals(meal.id).toArray();if(dependent.some(x=>x.id!==id&&x.status==='planned'&&x.date<date))throw new Error('Партия будет приготовлена после запланированного употребления.')}
     else if(meal.batchId){const batch=await this.batchesTable.get(meal.batchId),cook=await this.mealsTable.get(meal.batchId);if(date<(batch?.cookedDate??cook?.date??date)||(batch?.expiresOn&&date>batch.expiresOn))throw new Error('Дата вне срока партии.')}
@@ -306,8 +399,8 @@ export class PlanningRepository {
   /** Allocate every still-generic row for this ingredient in one planned cook.
    *  Nutrition/quantities remain frozen, explicit rows and other meals are untouched. */
   async assignProduct(input:{mealId:string;ingredientId:string;productId:string}):Promise<void>{
-    await this.db.transaction('rw',[this.mealsTable,this.ingredientsTable,this.productsTable],async()=>{
-      const meal=await this.mealsTable.get(input.mealId)
+    await this.db.transaction('rw',[this.mealsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
+      const meal=await this.readOrMaterializeMeal(input.mealId)
       if(!meal||meal.status!=='planned'||meal.cookServings<=0)throw new Error('Выберите запланированное приготовление.')
       const ingredient=await this.ingredientsTable.get(input.ingredientId),product=await this.productsTable.get(input.productId)
       if(!ingredient||!product||product.ingredientId!==ingredient.id)throw new Error('Выбранный товар не соответствует ингредиенту.')
@@ -325,8 +418,8 @@ export class PlanningRepository {
   }
   async markCooked(id:string,actualDate=this.today(),expiresOn?:string):Promise<void>{
     dateCheck(actualDate);if(actualDate>this.today())throw new Error('Фактическое событие не может быть в будущем.');if(expiresOn){dateCheck(expiresOn);if(expiresOn<actualDate)throw new Error('Срок хранения не может быть раньше приготовления.')}
-    await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable],async()=>{
-      const meal=await this.mealsTable.get(id);if(!meal)throw new Error('Событие не найдено.')
+    await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
+      const meal=await this.readOrMaterializeMeal(id);if(!meal)throw new Error('Событие не найдено.')
       if(meal.status==='cooked')return;if(meal.status!=='planned')throw new Error('Событие пропущено.')
       if(meal.restaurant){if(expiresOn)throw new Error('Срок хранения относится к приготовлению.');await this.mealsTable.update(id,{status:'cooked',actualDate});return}
       if(meal.directProduct){
@@ -416,11 +509,12 @@ export class PlanningRepository {
   }
   async forecast(start:string,expectedIngredientExpiry?:Readonly<Record<string,string>>):Promise<PlanningResult>{
     dateCheck(start)
-    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable,this.batchesTable],async()=>{
+    return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       const settings=await this.settings(),{forecast}=await this.catalog()
-      const stock=await this.stock(),meals=await this.meals(),cookedBatches=await this.batches()
+      const stock=await this.stock(),existing=await this.meals(),series=await this.cookingSeries(),cookedBatches=await this.batches(),end=addDays(start,settings.horizonDays-1)
+      const meals=[...existing,...projectCookingOccurrences(series,existing,start,end,this.today())]
       if(stock.some(l=>l.state==='active'&&l.purchasedOn>start))throw new Error('Начало прогноза раньше фактических покупок. Выберите более позднюю дату.')
-      return planPurchases({start,end:addDays(start,settings.horizonDays-1),products:forecast,stock,meals,cookedBatches,expectedIngredientExpiry,shoppingWeekdays:settings.shoppingWeekdays})
+      return planPurchases({start,end,products:forecast,stock,meals,cookedBatches,expectedIngredientExpiry,shoppingWeekdays:settings.shoppingWeekdays})
     })
   }
 }

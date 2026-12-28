@@ -168,7 +168,11 @@ export function Analytics(){
   const [trendKind,setTrendKind]=useState<'actual'|'planned'>('actual'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
   const [day,setDay]=useState('')
   const range=period==='custom'?custom:getPreset(today,period)
-  const result=useLiveQuery(async()=>{try{return {meals:await planning.meals(),error:''}}catch{return {meals:undefined,error:'Не удалось загрузить записи рациона.'}}},[])
+  const loaded=useLiveQuery(async()=>{const period={start:range.start,end:range.end,today}
+    try{return {...period,meals:await planning.analyticsMeals(period.start,period.end),error:''}}
+    catch{return {...period,meals:undefined,error:'Не удалось загрузить записи рациона.'}}
+  },[range.start,range.end,today])
+  const result=loaded?.start===range.start&&loaded.end===range.end&&loaded.today===today?loaded:undefined
   const calculated=useMemo(()=>{
     if(!result?.meals)return undefined
     try{return {value:buildNutritionAnalytics(result.meals,range.start,range.end),error:''}}
@@ -203,7 +207,7 @@ export function Analytics(){
         <Button icon="check" type="submit" variant="tonal">Применить</Button>
       </form>}
       <strong aria-live="polite">{periodText(range)}</strong>
-      <p className={styles.muted}>По сохранённым снимкам рациона. Не пересчитываем историю по текущему каталогу.</p>
+      <p className={styles.muted}>По сохранённым снимкам рациона и будущим повторениям. Прошлые неотмеченные повторы не создаются; история не пересчитывается по текущему каталогу.</p>
     </Card>
     {(!result||result.meals&&!calculated)&&<p role="status">Считаем графики…</p>}
     {(result?.error||calculated?.error)&&<p role="alert" className={styles.error}>{result?.error||calculated?.error}</p>}

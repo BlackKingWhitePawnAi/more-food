@@ -7,7 +7,7 @@ import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
-import {directReservations,type PlanningWarning,type Weekday} from '../../domain/forecast'
+import {addDays,directReservations,type PlanningWarning,type Weekday} from '../../domain/forecast'
 import { catalogue } from '../../infrastructure/catalogue/repository'
 import { planning, reversalReason } from '../../infrastructure/planning/repository'
 import { isExistingStockReceipt, operationLabel } from '../../infrastructure/planning/operationLabels'
@@ -31,7 +31,8 @@ export function Shopping(){
   const purchaseTrigger=useRef<HTMLButtonElement|null>(null),adjustTrigger=useRef<HTMLButtonElement|null>(null)
   const notify=useNotify(),ask=useQuestion()
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
-  const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),meals=useLiveQuery(()=>planning.meals(),[],[])
+  const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
   const forecast=useLiveQuery(async()=>{try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry]),a=useAction()
   const name=(id:string)=>products.find(p=>p.id===id)?.name??id
   const adjustedLot=stock.find(l=>l.id===adjustId)

@@ -201,7 +201,7 @@ describe('local receipt purchase import', () => {
     expect((await db.stockLots.toArray())[0]?.remainingQty).toBe(firstLine.quantity)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(6)
+    expect(preview.sourceVersion).toBe(7)
     expect(preview.data.settings).toEqual([settings])
     expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
     expect(preview.data.mealPlans).toMatchObject([{id:'optional-adapted-cook',status:'cooked'}])
@@ -287,6 +287,7 @@ describe('local receipt purchase import', () => {
     delete historical.tables.receiptImports
     delete historical.tables.receiptAliases
     delete historical.tables.venues;delete historical.tables.menuImports;delete historical.tables.shareTransfers
+    delete historical.tables.cookingSeries
     const target = database()
     await restorePlanningBackup(target,JSON.stringify(historical))
     expect(await target.stockLots.count()).toBe(1)

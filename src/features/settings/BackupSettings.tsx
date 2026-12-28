@@ -89,6 +89,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           { label: 'Записи журнала', count: data.stockOperations.length },
           { label: 'Импортированные позиции чеков', count: data.receiptImports.length },
           { label: 'Соответствия товаров из чеков', count: data.receiptAliases.length },
+          {label:'Серии приготовлений',count:data.cookingSeries.length},
           { label: 'Настройки закупок', count: data.settings.length },
           { label: 'Передачи QR', count: data.shareTransfers.length },
         ],
@@ -144,7 +145,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
       <dl className={styles.counts}>
         {preview.counts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>
-      {preview.sourceVersion < 4 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
+      {preview.sourceVersion < 7 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
       <p className={styles.warning}>Восстановление заменит все текущие данные, включая фото и историю. Сначала скачайте резервную копию, если хотите их сохранить.</p>
       <label className={styles.confirm}>
         <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
