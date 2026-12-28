@@ -37,3 +37,22 @@ it('keeps every user-editable native text-like control in the outlined label sys
   }
   expect(missing).toEqual([])
 })
+
+it('keeps floating caption text free of accidental outer whitespace for stable accessible label lookup',()=>{
+  const malformed:string[]=[]
+  for(const file of sources(root)){
+    const source=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
+    function inspect(node:ts.Node){
+      if(ts.isJsxAttribute(node)&&node.name.getText(source)==='caption'&&node.initializer&&ts.isJsxExpression(node.initializer)){
+        const expr=node.initializer.expression
+        if(expr&&ts.isJsxFragment(expr)){
+          const first=expr.children[0],last=expr.children.at(-1)
+          if((first&&ts.isJsxText(first)&&/^ /.test(first.getText(source)))||(last&&ts.isJsxText(last)&&/ $/.test(last.getText(source))))malformed.push(relative(root,file)+':'+(source.getLineAndCharacterOfPosition(node.getStart(source)).line+1))
+        }
+      }
+      ts.forEachChild(node,inspect)
+    }
+    inspect(source)
+  }
+  expect(malformed).toEqual([])
+})
