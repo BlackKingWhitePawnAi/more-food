@@ -38,8 +38,24 @@ for (const width of [320,360,393,430,768]) {
         expect(layout.hostWidth).toBeGreaterThanOrEqual(48)
         expect(layout.hostHeight).toBeGreaterThanOrEqual(48)
       }
-      const iconTops = await nav.locator('button svg').evaluateAll(icons=>icons.map(icon=>icon.getBoundingClientRect().top))
-      if (width<600) expect(Math.max(...iconTops)-Math.min(...iconTops)).toBeLessThan(1)
+      if(width<600){
+        const rows=await nav.locator('button').evaluateAll(buttons=>{
+          const rows=new Map<number,{icons:number[];fits:boolean}>()
+          for(const button of buttons){
+            const b=button.getBoundingClientRect(),icon=button.querySelector('svg')!.getBoundingClientRect()
+            const label=button.lastElementChild!,range=document.createRange();range.selectNodeContents(label)
+            const text=range.getBoundingClientRect(),key=Math.round(b.top)
+            const row=rows.get(key)??{icons:[],fits:true}
+            row.icons.push(icon.top)
+            row.fits&&=range.getClientRects().length===1&&text.left>=b.left-.5&&text.right<=b.right+.5&&icon.bottom<=text.top+.5&&b.width>=48&&b.height>=48
+            rows.set(key,row)
+          }
+          return [...rows.values()]
+        })
+        expect(rows.flatMap(row=>row.icons)).toHaveLength(5)
+        expect(rows.map(row=>row.icons.length)).toEqual(fontSize==='100%'?[5]:width<375?[3,2]:[5])
+        for(const row of rows){expect(Math.max(...row.icons)-Math.min(...row.icons)).toBeLessThan(1);expect(row.fits).toBe(true)}
+      }
       await expectCentered(badge)
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
     }

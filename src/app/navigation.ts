@@ -3,6 +3,7 @@ export const sections = [
   { id: 'shopping', label: 'Закупки', subtitle: 'План покупок и потребность в продуктах' },
   { id: 'recipes', label: 'Рецепты', subtitle: 'Ваши блюда и размеры порций' },
   { id: 'products', label: 'Продукты', subtitle: 'Ингредиенты и товары' },
+  { id: 'analytics', label: 'Графики', subtitle: 'КБЖУ, динамика питания и выполнение плана' },
 ] as const
 
 export type SectionId = (typeof sections)[number]['id']

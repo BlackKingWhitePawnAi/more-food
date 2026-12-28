@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { defaultSection, getSection, sections } from './navigation'
 
 describe('main navigation', () => {
-  it('uses the meal plan as default and has the four planned sections', () => {
+  it('uses the meal plan as default and has the five planned sections', () => {
     expect(defaultSection).toBe('meal-plan')
-    expect(sections.map(({ id }) => id)).toEqual(['meal-plan', 'shopping', 'recipes', 'products'])
-    expect(new Set(sections.map(({ label }) => label)).size).toBe(4)
+    expect(sections.map(({ id }) => id)).toEqual(['meal-plan', 'shopping', 'recipes', 'products', 'analytics'])
+    expect(new Set(sections.map(({ label }) => label)).size).toBe(5)
   })
 
   it('resolves known IDs without silently accepting unknown sections', () => {
