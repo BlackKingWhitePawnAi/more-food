@@ -589,7 +589,10 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>Удалить слот фото</Button>}
         </fieldset>)}
       </div>
-      <fieldset className={styles.frame}><legend>Движок распознавания</legend><label>Движок OCR<select value={engine} disabled={busy} onChange={event=>setEngine(event.target.value==='paddle'?'paddle':'tesseract')}><option value="tesseract">Tesseract (по умолчанию)</option><option value="paddle">PaddleOCR (экспериментальный)</option></select></label>{engine==='paddle'&&<p className={styles.hint}>Кириллица и английский. При первом запуске нужны модели и WASM (около 47 МБ). Распознавание выполняется на устройстве; результат необходимо проверить. Автоматического переключения движка нет.</p>}</fieldset>
+      <ChoiceGroup className={styles.choiceGroup} label="Движок OCR" name={scopeId+'-engine'} value={engine} disabled={busy}
+        options={[{value:'tesseract',label:'Tesseract (по умолчанию)'},{value:'paddle',label:'PaddleOCR (экспериментальный)'}]}
+        onChange={value=>setEngine(value==='paddle'?'paddle':'tesseract')}/>
+      {engine==='paddle'&&<p className={styles.hint}>Кириллица и английский. При первом запуске нужны модели и WASM (около 49 МБ). Распознавание выполняется на устройстве; результат необходимо проверить. Автоматического переключения движка нет.</p>}
       {engine==='tesseract'&&<OcrLanguagePicker languages={languages} disabled={busy} onChange={next => {
         setLanguages(next)
         saveOcrLanguagePreference(next)

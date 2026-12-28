@@ -24,12 +24,13 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
   const worker=new Worker(new URL('verified-worker.js',base),{type:'module'})
   const started=performance.now()
   let closed=false,requestId=0
+  let terminalError:Error|undefined
   let pending:{id:number;resolve:(value:unknown)=>void;reject:(error:Error)=>void}|undefined
   let resolveReady!:(url:string)=>void,rejectReady!:(error:Error)=>void
   const ready=new Promise<string>((resolve,reject)=>{resolveReady=resolve;rejectReady=reject})
   function stop(error:Error){
     if(closed)return
-    closed=true
+    closed=true;terminalError=error
     worker.terminate()
     rejectReady(error)
     pending?.reject(error);pending=undefined
@@ -54,7 +55,7 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
     else active.reject(failed())
   }
   function request(type:string,payload:unknown,transfer:Transferable[]=[]):Promise<unknown>{
-    if(closed||signal?.aborted)return Promise.reject(cancelled())
+    if(closed||signal?.aborted)return Promise.reject(terminalError??cancelled())
     if(pending)return Promise.reject(failed())
     return new Promise((resolve,reject)=>{
       const id=++requestId;pending={id,resolve,reject}
@@ -78,11 +79,11 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
     for(let imageIndex=0;imageIndex<images.length;imageIndex++){
       progress('paddle-recognizing',imageIndex)
       const at=performance.now(),bitmap=await createImageBitmap(images[imageIndex]!)
-      if(closed||signal?.aborted){bitmap.close();throw cancelled()}
+      if(closed||signal?.aborted){bitmap.close();throw terminalError??cancelled()}
       let output:unknown
       try{output=await request('predict',{sources:[{kind:'imageBitmap',imageBitmap:bitmap}],params:{}},[bitmap])}
       finally{bitmap.close()}
-      if(closed||signal?.aborted)throw cancelled()
+      if(closed||signal?.aborted)throw terminalError??cancelled()
       const result=Array.isArray(output)&&output.length===1?output[0] as PaddleResult:undefined
       if(!result||!Array.isArray(result.items)||result.runtime?.detProvider!=='wasm'||result.runtime.recProvider!=='wasm')throw failed()
       const lines=result.items.filter(item=>typeof item?.text==='string'&&item.text.trim()).map(block)
@@ -94,7 +95,10 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
     }
     // Dispose sessions on successful completion. Termination is authoritative
     // for cancellation, media replacement, worker failures and timeouts.
-    await request('dispose',{})
+    let disposeTimer:number|undefined
+    try{await Promise.race([request('dispose',{}).catch(()=>undefined),new Promise<void>(resolve=>{disposeTimer=window.setTimeout(resolve,1500)})])}
+    finally{if(disposeTimer!==undefined)clearTimeout(disposeTimer)}
+    if(signal?.aborted)throw cancelled()
     return texts
   }finally{
     signal?.removeEventListener('abort',abort);clearTimeout(timer)
