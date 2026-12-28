@@ -393,3 +393,191 @@ describe('net ingredient shopping forecast remains read-only',()=>{
   expect(await repo.operations()).toEqual(before.ops)
  })
 })
+
+describe('indefinite cooking series persistence and atomic occurrence actions',()=>{
+ const SERIES='weekly-cutlets'
+ async function startSeries(){
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   const recipe=(await new RecipeRepository(db).get('r'))!
+   const input={id:SERIES,recipe,start:MON,days:[1,4] as const,cookServings:2,eatServings:1}
+   const [a,b]=await Promise.all([repo.createCookingSeries(input),repo.createCookingSeries(input)])
+   expect(a).toEqual(b);expect(await repo.cookingSeries()).toHaveLength(1)
+   return a
+ }
+ it('persists rule only, projects forecast/read-only calendar and freezes old recipe',async()=>{
+   const rule=await startSeries()
+   expect(await repo.meals()).toEqual([])
+   expect((await repo.calendarMeals(MON,SUN)).map(m=>m.date)).toEqual([MON,THU])
+   expect((await repo.forecast(MON)).demand.map(m=>[m.date,m.quantity])).toEqual([[MON,q(500)],[THU,q(500)]])
+   expect(await repo.meals()).toEqual([]);expect(await repo.operations()).toEqual([])
+   await new RecipeRepository(db).save({id:'r',title:'Изменено',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:200,inputUnit:'g'}]})
+   expect((await repo.calendarMeals(MON,SUN))[0]?.snapshot).toEqual(rule.snapshot)
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00Z',()=>FRI)
+   expect((await repo.calendarMeals(MON,SUN))).toEqual([])
+   expect((await repo.calendarMeals('2027-01-04','2027-01-10')).map(r=>r.date)).toEqual(['2027-01-04','2027-01-07'])
+   expect(await repo.meals()).toEqual([])
+ })
+ it('projects generic ingredient net shortage and optional cooking without a SKU or stock write',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   await cat.setPreferredProduct('i',undefined)
+   const recipe=await new RecipeRepository(db).save({id:'recurring-generic',title:'Котлеты без товара',servings:2,items:[{id:'generic-ingredient',ingredientId:'i',inputAmount:200,inputUnit:'g'}]})
+   const rule=await repo.createCookingSeries({id:'weekly-generic',recipe,start:MON,days:[1,4],cookServings:2,eatServings:2})
+   await repo.purchase({key:'weekly-generic-receipt',productId:'p',quantity:q(100),unit:'g',purchasedOn:MON,expiresOn:FRI})
+   const before={stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals()}
+   const forecast=await repo.forecast(MON,{i:FRI})
+   expect(forecast.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:q(100)},{date:THU,coveredActual:0,short:q(200)}])
+   expect(forecast.ingredientPurchaseSuggestions).toMatchObject([{quantity:q(300),dates:[MON,THU],evidence:'entered-date'}])
+   expect({stock:await repo.stock(),ops:await repo.operations(),meals:await repo.meals()}).toEqual(before)
+   await repo.markCooked(rule.id+':'+MON,MON)
+   expect(await repo.stock()).toEqual(before.stock);expect(await repo.operations()).toEqual(before.ops)
+   const after=await repo.forecast(MON,{i:FRI})
+   expect(after.ingredientNetDemand).toMatchObject([{date:THU,coveredActual:q(100),additionalShort:q(100)}])
+   expect(await repo.meals()).toHaveLength(1)
+ })
+ it('failed cook rolls back implicit materialization, retry actual stock debits once, skips/moves do not regenerate',async()=>{
+   await startSeries()
+   const id=SERIES+':'+MON
+   await expect(repo.markCooked(id,MON)).rejects.toThrow(/Не хватает/)
+   expect(await repo.meals()).toEqual([])
+   await repo.purchase({key:'series-receipt',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+   await Promise.all([repo.markCooked(id,MON),repo.markCooked(id,MON)])
+   expect((await repo.meals())[0]).toMatchObject({id,status:'cooked',recurrence:{seriesId:SERIES,originalDate:MON}})
+   expect(await repo.operations()).toHaveLength(2);expect((await repo.stock())[0]?.remainingQty).toBe(0)
+   await repo.moveMeal(SERIES+':'+THU,FRI)
+   const calendar=await repo.calendarMeals(MON,SUN)
+   expect(calendar.map(m=>[m.id,m.date,m.status])).toEqual([[id,MON,'cooked'],[SERIES+':'+THU,FRI,'planned']])
+   await repo.skipMeal(SERIES+':'+THU)
+   expect((await repo.calendarMeals(MON,SUN)).find(m=>m.id===SERIES+':'+THU)?.status).toBe('skipped')
+   expect(await repo.operations()).toHaveLength(2)
+ })
+ it('atomic dependent portion reservation, stale disable preview rejected, history and moved exceptions retained',async()=>{
+   await startSeries()
+   const first=SERIES+':'+MON,second=SERIES+':'+THU
+   const initial=await repo.previewDisableCookingSeries(SERIES)
+   expect(initial.cancelIds).toEqual([])
+   await expect(repo.scheduleEating({id:'too-many',batchId:first,date:TUE,servings:2})).rejects.toThrow(/недостаточно/)
+   expect(await repo.meals()).toEqual([])
+   await repo.scheduleEating({id:'eat',batchId:first,date:TUE,servings:1})
+   await repo.moveMeal(second,FRI)
+   const preview=await repo.previewDisableCookingSeries(SERIES)
+   expect(preview.retainedIds).toEqual([{id:first,reason:'dependency'},{id:second,reason:'moved'}])
+   await expect(repo.disableCookingSeries(SERIES,initial)).rejects.toThrow(/изменились/)
+   expect((await repo.cookingSeries())[0]?.disabledFrom).toBeUndefined()
+   await repo.disableCookingSeries(SERIES,preview)
+   expect((await repo.cookingSeries())[0]?.disabledFrom).toBe(MON)
+   expect((await repo.calendarMeals('2027-01-04','2027-01-10')).filter(m=>m.date>FRI)).toEqual([])
+   expect(await repo.meals()).toHaveLength(3);expect(await repo.operations()).toEqual([])
+   await expect(repo.skipMeal(SERIES+':2027-01-04')).rejects.toThrow(/недоступно/)
+ })
+ it('copy of projection is independent; recipe/product/ingredient deletion guards include rules',async()=>{
+   await startSeries();const original=SERIES+':'+MON
+   const copied=await repo.copyMeal({sourceId:original,id:'independent',date:TUE})
+   expect(copied.recurrence).toBeUndefined()
+   const preview=await repo.previewDisableCookingSeries(SERIES)
+   expect(preview.cancelIds).toEqual([original])
+   await repo.disableCookingSeries(SERIES,preview)
+   expect((await repo.meals()).find(m=>m.id===original)?.status).toBe('skipped')
+   expect((await repo.meals()).find(m=>m.id==='independent')?.status).toBe('planned')
+   await expect(new RecipeRepository(db).delete('r')).rejects.toThrow(/серии/)
+   await expect(cat.deleteProduct('p')).rejects.toThrow(/серии/)
+   await expect(cat.deleteIngredient('i')).rejects.toThrow(/серии/)
+ })
+})
+
+describe('analytics future series projection',()=>{
+ it('projects explicit selected period and its prior/rolling context in bounded chunks, without history backfill or writes',async()=>{
+  const {addDays,weekday}=await import('../../domain/forecast')
+  const {buildNutritionAnalytics,dateSeries}=await import('../../domain/analytics')
+  repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+  const recipe=(await new RecipeRepository(db).get('r'))!
+  await repo.createCookingSeries({id:'analytics-weekly',recipe,start:MON,days:[1,4],cookServings:2,eatServings:2})
+  const start='2027-01-04',end=addDays(start,365)
+  const projected=await repo.analyticsMeals(start,end)
+  const a=buildNutritionAnalytics(projected,start,end)
+  expect(a.summary.dayCount).toBe(366)
+  expect(a.summary.planned.events).toBe(dateSeries(start,end).filter(d=>[1,4].includes(weekday(d))).length)
+  expect(a.summary.actual.events).toBe(0)
+  expect(a.previous.planned.events).toBe(2) // only Monday/Thursday from today onward
+  expect(a.days[0]?.rolling7.planned.kcal.recordedDays).toBe(2) // Thursday + Monday
+  expect(await repo.meals()).toEqual([]);expect(await repo.operations()).toEqual([])
+  await expect(repo.analyticsMeals(start,addDays(start,366))).rejects.toThrow(/366/)
+  await repo.skipMeal('analytics-weekly:'+MON)
+  repo=new PlanningRepository(db,()=>FRI+'T12:00:00.000Z',()=>FRI)
+  const past=await repo.analyticsMeals(MON,THU)
+  expect(past).toMatchObject([{id:'analytics-weekly:'+MON,status:'skipped'}])
+  expect(buildNutritionAnalytics(past,MON,THU).summary.completion).toEqual({intended:1,confirmed:0,skipped:1,pending:0})
+  expect(await repo.meals()).toHaveLength(1);expect(await repo.operations()).toEqual([])
+ })
+})
+describe('explicit ingredient quick purchase',()=>{
+ async function setupGeneric(){
+  repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+  await cat.setPreferredProduct('i',undefined)
+  await cat.saveIngredient({id:'eggs',name:'Яйца тест',aliases:[],baseUnit:'pcs',source:'manual'})
+  const recipe=await new RecipeRepository(db).save({id:'generic-quick',title:'Гречка и яйца',servings:1,items:[
+    {id:'quick-grain',ingredientId:'i',inputAmount:80,inputUnit:'g'},
+    {id:'quick-eggs',ingredientId:'eggs',inputAmount:2,inputUnit:'pcs'}
+  ]})
+  await repo.scheduleCooking({id:'quick-plan',recipe,date:MON,cookServings:1,eatServings:1})
+  await cat.setPreferredProduct('i','p') // preserve existing unassigned plan; never select this SKU
+ }
+ const grain={key:'quick-grain',ingredientId:'i',date:MON,quantity:q(80),unit:'g' as const,purchasedOn:MON}
+ it('records 80g and 2 pieces in canonical loose lots; idempotent retry, stale distinct keys reject; strict backup round-trip',async()=>{
+  await setupGeneric();const before=await repo.meals()
+  const forecast=await repo.forecast(MON)
+  expect(forecast.ingredientNetDemand).toMatchObject([{ingredientId:'eggs',additionalShort:q(2),unit:'pcs'},{ingredientId:'i',additionalShort:q(80),unit:'g'}])
+  expect(await Promise.all([repo.purchaseIngredientNeed(grain),repo.purchaseIngredientNeed(grain)])).toEqual(['purchase:quick-grain','purchase:quick-grain'])
+  await expect(repo.purchaseIngredientNeed({...grain,key:'quick-again'})).rejects.toThrow(/Потребность изменилась/)
+  await repo.purchaseIngredientNeed({key:'quick-eggs',ingredientId:'eggs',date:MON,quantity:q(2),unit:'pcs',purchasedOn:MON})
+  expect((await cat.products()).find(p=>p.id==='generic-ingredient:i')).toMatchObject({name:'Курица · Без марки',ingredientId:'i',source:'manual',purchaseMode:'loose',packageUnit:'g'})
+  const generic=(await cat.products()).filter(p=>p.id.startsWith('generic-ingredient:'))
+  expect(generic).toHaveLength(2);for(const item of generic){expect(item).not.toHaveProperty('brand');expect(item).not.toHaveProperty('gtin14');expect(item).not.toHaveProperty('nutrition');expect(item).not.toHaveProperty('packageQty');expect(item).not.toHaveProperty('shelfLifeDays')}
+  expect(await repo.stock()).toEqual(expect.arrayContaining([expect.objectContaining({productId:'generic-ingredient:i',remainingQty:q(80),unit:'g',expiresOn:undefined}),expect.objectContaining({productId:'generic-ingredient:eggs',remainingQty:q(2),unit:'pcs'})]))
+  expect(await repo.operations()).toHaveLength(2)
+  expect((await repo.forecast(MON)).ingredientNetDemand.map(r=>r.additionalShort)).toEqual([0,0])
+  expect(await repo.meals()).toEqual(before);expect(await repo.batches()).toEqual([])
+  expect((await cat.ingredients()).find(i=>i.id==='i')?.preferredProductId).toBe('p')
+  const {exportPlanningBackup,restorePlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+  const stamp=MON+'T12:00:00.000Z',backup=await exportPlanningBackup(db,stamp)
+  expect(inspectPlanningBackup(backup).data.stockLots).toHaveLength(2)
+  const target=new MoreFoodDatabase('quick-restore-'+crypto.randomUUID())
+  try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,stamp)).toBe(backup)}finally{await target.delete()}
+ })
+ it('rolls back new canonical product and stock on journal failure; prohibits altered canonical and stale qty',async()=>{
+  await setupGeneric()
+  await expect(repo.purchaseIngredientNeed({...grain,quantity:q(79)})).rejects.toThrow(/Потребность изменилась/)
+  expect(await repo.stock()).toEqual([])
+  const fail=()=>{throw new Error('simulated journal failure')}
+  db.stockOperations.hook('creating',fail)
+  try{await expect(repo.purchaseIngredientNeed(grain)).rejects.toThrow(/simulated journal failure/)}finally{db.stockOperations.hook('creating').unsubscribe(fail)}
+  expect(await db.products.get('generic-ingredient:i')).toBeUndefined()
+  expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+  await cat.saveProduct({id:'generic-ingredient:i',ingredientId:'i',name:'Курица · Без марки',brand:'Не тот SKU',purchaseMode:'loose',packageUnit:'g',source:'manual'})
+  await expect(repo.purchaseIngredientNeed(grain)).rejects.toThrow(/изменена/)
+  expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+ })
+ it('reuses only a canonical product for later distinct remaining demand',async()=>{
+  await setupGeneric();await repo.purchaseIngredientNeed(grain)
+  const recipe=(await new RecipeRepository(db).get('generic-quick'))!
+  await cat.setPreferredProduct('i',undefined)
+  await repo.scheduleCooking({id:'quick-later',recipe,date:TUE,cookServings:1,eatServings:1})
+  const next={...grain,key:'quick-later',date:TUE}
+  await repo.purchaseIngredientNeed(next)
+  expect((await cat.products()).filter(p=>p.id==='generic-ingredient:i')).toHaveLength(1)
+  expect((await repo.stock()).filter(l=>l.productId==='generic-ingredient:i').map(l=>l.remainingQty)).toEqual([q(80),q(80)])
+ })
+})
+
+it('quick ingredient purchase can cover a projected weekly occurrence in the same v8 transaction',async()=>{
+ repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+ await cat.setPreferredProduct('i',undefined)
+ const recipe=await new RecipeRepository(db).save({id:'quick-weekly',title:'Гречка в серии',servings:1,items:[{id:'quick-weekly-row',ingredientId:'i',inputAmount:80,inputUnit:'g'}]})
+ await repo.createCookingSeries({id:'quick-weekly-rule',recipe,start:MON,days:[1],cookServings:1,eatServings:1})
+ const before=await repo.cookingSeries()
+ expect((await repo.forecast(MON)).ingredientNetDemand).toMatchObject([{date:MON,additionalShort:q(80)}])
+ await repo.purchaseIngredientNeed({key:'quick-weekly-buy',ingredientId:'i',date:MON,quantity:q(80),unit:'g',purchasedOn:MON})
+ expect((await repo.forecast(MON)).ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(80),additionalShort:0}])
+ expect(await repo.meals()).toEqual([]);expect(await repo.cookingSeries()).toEqual(before)
+ expect(await repo.stock()).toMatchObject([{productId:'generic-ingredient:i',remainingQty:q(80)}])
+ expect(await repo.operations()).toHaveLength(1)
+})

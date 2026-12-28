@@ -12,3 +12,8 @@ coverage/
 /public/ocr/
 
 /.cache/ocr-models/
+
+/.cache/paddle-models/
+
+/public/food-vision/*
+!/public/food-vision/model.onnx

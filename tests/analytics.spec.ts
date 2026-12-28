@@ -46,7 +46,7 @@ async function data(page:Page){
 async function open(page:Page){
   await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
   await page.goto('./')
-  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
 }
 const root=(page:Page)=>page.getByRole('region',{name:'Графики рациона',exact:true})
 async function chooseCustom(page:Page,start:string,end:string){
@@ -93,7 +93,7 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   // Raw IndexedDB fixtures bypass Dexie's live query invalidation. A cold
   // document reads the committed synthetic history (real writes tested below).
   await page.reload()
-  await expect(page.getByRole('heading',{name:'Календарь',exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
   const before=await data(page)
   await go(page,'Графики')
   const view=root(page),summary=view.getByRole('region',{name:'Итоги КБЖУ'})
@@ -235,4 +235,21 @@ test('popular products follow confirmed product IDs by catalogue category withou
   await category.getByText('Данные: Напитки').click()
   await expect(category.getByRole('row',{name:'Синтетическая вода'})).toContainText('1')
   expect(await data(page)).toEqual(before)
+})
+
+test('real chart tooltip formats floating-point values in Russian without changing frozen nutrition',async({page,isMobile})=>{
+ await open(page)
+ if(isMobile)await page.setViewportSize({width:390,height:844})
+ await seed(page,[recipe('precision','2026-03-15','planned',snapshot('Десятичный пример',313.84999999999997,0,null,7.5))])
+ await page.reload();const before=await data(page);await go(page,'Графики')
+ await chooseCustom(page,'2026-03-15','2026-03-15')
+ const trend=root(page).getByRole('region',{name:'Калории по дням',exact:true})
+ await expect(trend.locator('dl')).toContainText('313,85')
+ const plot=trend.locator('[data-local-chart]')
+ await expect(plot.locator('svg')).toBeVisible();await plot.scrollIntoViewIfNeeded()
+ const box=await plot.boundingBox();if(!box)throw new Error('Graph missing')
+ await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
+ await expect(plot.locator('svg').getByText('313,85',{exact:true})).toBeVisible()
+ await expect(plot.locator('svg').getByText('313.84999999999997',{exact:true})).toHaveCount(0)
+ expect(await data(page)).toEqual(before)
 })

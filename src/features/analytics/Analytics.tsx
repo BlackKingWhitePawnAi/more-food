@@ -1,4 +1,5 @@
-import {calculateProductConsumption} from '../../domain/nutrition/product'
+import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
+import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
 import {useMemo,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
@@ -108,12 +109,9 @@ function currentProductEvidence(event:MealPlanRecord,catalog?:{products:Product[
   if(!event.directProduct&&!event.fromOutsideStock||!catalog)return undefined
   const item=event.snapshot.items[0],product=catalog.products.find(p=>p.id===item?.productId),ingredient=catalog.ingredients.find(i=>i.id===item?.ingredientId)
   if(!product||!ingredient||item?.normalizedQty===undefined||!item.normalizedUnit)return undefined
-  const current=calculateProductConsumption(product,ingredient,item.normalizedQty,item.normalizedUnit)
-  if(!current.ok)return undefined
-  const unknown=NUTRIENT_KEYS.filter(k=>event.snapshot.perServing[k].status==='unknown')
-  if(unknown.some(k=>current.value.perServing[k].status!=='unknown'))return 'В текущей карточке «'+product.name+'» уже есть подходящие значения. Они не меняют сохранённый факт автоматически.'
-  if(current.value.warnings.some(w=>unknown.includes(w.nutrient)&&w.reason==='conversion-unavailable'))return 'В текущей карточке «'+product.name+'» базы количества и КБЖУ не переводятся без подтверждённого коэффициента. '+(item.normalizedUnit==='ml'?'Проверьте значения на 100 мл или плотность.':item.normalizedUnit==='pcs'?'Проверьте вес одной штуки.':'Проверьте единицы и коэффициенты.')
-  return 'В текущей карточке «'+product.name+'» нет подходящих значений для неизвестных показателей. Проверьте этикетку.'
+  const current=previewActualNutritionCorrection(event,product,ingredient)
+  if(current?.entries.length)return 'В текущей карточке «'+product.name+'» уже есть подходящие значения. Они не меняют сохранённый факт автоматически.'
+  return 'В текущей карточке «'+product.name+'» нет подходящих значений для неизвестных показателей. '+(item.normalizedUnit==='ml'?'Проверьте значения на 100 мл.':item.normalizedUnit==='g'?'Проверьте значения на 100 г.':'Для исторического уточнения нужно исходное количество в граммах или мл.')+' Новая плотность или вес штуки не используются для исторического факта.' 
 }
 function DayDetails({day,records,catalog}:{day:NutritionAnalytics['days'][number];records:readonly MealPlanRecord[];catalog?:{products:Product[];ingredients:Ingredient[]}}){
   const events=records.filter(meal=>meal.date===day.date||meal.status==='cooked'&&(meal.actualDate??meal.date)===day.date)
@@ -128,7 +126,8 @@ function DayDetails({day,records,catalog}:{day:NutritionAnalytics['days'][number
     {events.length===0?<p className={styles.muted}>На эту дату нет событий.</p>:<ul className={styles.events}>{events.map(event=><li key={event.id}>
       <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedRestaurantMeal(event)?'Отменено':event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'План'}</Badge></div>
       <small>{event.directProduct?'Товар из запасов · '+quantityText(event.directProduct.quantity,event.directProduct.unit):event.fromOutsideStock?'Товар вне запасов · '+(event.snapshot.items[0]?.normalizedQty!==undefined&&event.snapshot.items[0]?.normalizedUnit?quantityText(event.snapshot.items[0].normalizedQty,event.snapshot.items[0].normalizedUnit):'количество неизвестно'):event.eatServings>0?number.format(event.eatServings)+' порц.':'Приготовление без употребления'}{event.slot?' · '+event.slot:''}</small>
-      {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>event.snapshot.perServing[k].status==='unknown')&&<small>{event.directProduct||event.fromOutsideStock?'Не все КБЖУ были доступны при записи. Откройте раздел «Продукты» и проверьте карточку товара.':'Не все КБЖУ были доступны при записи.'} Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</small>}
+      {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<small>{event.directProduct||event.fromOutsideStock?'Не все КБЖУ были доступны при записи. Откройте раздел «Продукты» и проверьте карточку товара.':'Не все КБЖУ были доступны при записи.'} Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</small>}
+      {event.status==='cooked'&&(event.actualDate??event.date)===day.date&&<ActualNutritionCorrectionAction meal={event}/>}
       {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>По плану: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
     </li>)}</ul>}
   </section>
@@ -184,7 +183,11 @@ export function Analytics(){
   const [trendKind,setTrendKind]=useState<'actual'|'planned'>('actual'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
   const [day,setDay]=useState('')
   const range=period==='custom'?custom:getPreset(today,period)
-  const result=useLiveQuery(async()=>{try{return {meals:await planning.meals(),error:''}}catch{return {meals:undefined,error:'Не удалось загрузить записи рациона.'}}},[])
+  const loaded=useLiveQuery(async()=>{const period={start:range.start,end:range.end,today}
+    try{return {...period,meals:await planning.analyticsMeals(period.start,period.end),error:''}}
+    catch{return {...period,meals:undefined,error:'Не удалось загрузить записи рациона.'}}
+  },[range.start,range.end,today])
+  const result=loaded?.start===range.start&&loaded.end===range.end&&loaded.today===today?loaded:undefined
   const calculated=useMemo(()=>{
     if(!result?.meals)return undefined
     try{return {value:buildNutritionAnalytics(result.meals,range.start,range.end),error:''}}
@@ -219,7 +222,7 @@ export function Analytics(){
         <Button icon="check" type="submit" variant="tonal">Применить</Button>
       </form>}
       <strong aria-live="polite">{periodText(range)}</strong>
-      <p className={styles.muted}>По сохранённым снимкам рациона. Не пересчитываем историю по текущему каталогу.</p>
+      <p className={styles.muted}>По сохранённым снимкам рациона и будущим повторениям. Прошлые неотмеченные повторы не создаются; история не пересчитывается по текущему каталогу.</p>
     </Card>
     {(!result||result.meals&&!calculated)&&<p role="status">Считаем графики…</p>}
     {(result?.error||calculated?.error)&&<p role="alert" className={styles.error}>{result?.error||calculated?.error}</p>}

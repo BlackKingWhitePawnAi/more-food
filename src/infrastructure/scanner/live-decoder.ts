@@ -6,6 +6,7 @@ export interface DecoderRequest {
   width: number
   height: number
   smart: boolean
+  evidence?: boolean
 }
 
 export type DecoderResponse = { id:number; detection:ScannerDetection } | { id:number; error:true }
@@ -19,7 +20,7 @@ function cancelled() {
   return new DOMException('Распознавание остановлено.', 'AbortError')
 }
 
-export function createScannerDecoder(smart: boolean): ScannerDecoder {
+export function createScannerDecoder(smart: boolean, evidence=false): ScannerDecoder {
   let worker: Worker | undefined
   try {
     if (typeof Worker !== 'undefined') worker = new Worker(new URL('./decoder.worker.ts', import.meta.url), { type:'module' })
@@ -38,7 +39,7 @@ export function createScannerDecoder(smart: boolean): ScannerDecoder {
           reader ??= import('./decoder')
           const { decodeScannerFrame } = await reader
           if (closed) throw cancelled()
-          return await decodeScannerFrame(image, smart)
+          return await decodeScannerFrame(image, smart, evidence)
         } finally {
           running = false
         }
@@ -75,7 +76,7 @@ export function createScannerDecoder(smart: boolean): ScannerDecoder {
         const timeout = window.setTimeout(() => fail(new Error('Scanner frame timed out')), 12000)
         pending = { resolve, reject, timeout }
         const pixels = image.data.buffer as ArrayBuffer
-        const request: DecoderRequest = { id:++id, pixels, width:image.width, height:image.height, smart }
+        const request: DecoderRequest = { id:++id, pixels, width:image.width, height:image.height, smart,evidence }
         try { activeWorker.postMessage(request, [pixels]) }
         catch { fail(new Error('Could not prepare scanner frame')) }
       })
