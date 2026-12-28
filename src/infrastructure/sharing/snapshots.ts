@@ -99,7 +99,7 @@ export function freeCookedServings(batch:CookedBatchRecord,meals:readonly MealPl
   return available<=0n?0:Number(available)/1000
 }
 export interface CookedSelection { batch: CookedBatchRecord; portions: number }
-export interface StockSelection { lot: StockLotRecord; units: number }
+export type StockSelection = { lot: StockLotRecord; units: number; quantity?: never } | { lot: StockLotRecord; quantity: number; units?: never }
 function selections(ids: readonly string[]): void {
   if (!ids.length || new Set(ids).size !== ids.length) fail('Выберите разные партии.')
 }
@@ -125,12 +125,12 @@ export function stockEnvelope(identity: ShareIdentity, productId: string, select
   const product = c.products.find(row => row.id === productId)
   const ingredient = c.ingredients.find(row => row.id === product?.ingredientId)
   if (!product || !ingredient) return fail('Товар не найден.')
-  const one = oneStockUnit(product, ingredient)
   const catalog = new CatalogBuilder(c.ingredients, c.products), productRef = catalog.product(productId)
-  const lots = selected.map(({ lot, units }) => {
-    const quantity = units * one
-    if (!Number.isSafeInteger(units) || units <= 0 || !Number.isSafeInteger(quantity) || quantity > lot.remainingQty || lot.productId !== productId || lot.unit !== ingredient.baseUnit || lot.state !== 'active' || lot.purchasedOn > today || (lot.expiresOn && lot.expiresOn < today)) fail('Товарная партия недоступна или количество изменилось.')
-    return { units, quantity, purchasedOn: lot.purchasedOn, ...(lot.expiresOn === undefined ? {} : { expiresOn: lot.expiresOn }), ...(lot.openedOn === undefined ? {} : { openedOn: lot.openedOn }) }
+  const lots = selected.map(({lot,units,quantity:measured})=>{
+    if((units===undefined)===(measured===undefined))fail('Укажите точно один вид количества.')
+    const quantity=units===undefined?measured!:units*oneStockUnit(product,ingredient)
+    if ((units!==undefined&&(!Number.isSafeInteger(units)||units<=0)) || !Number.isSafeInteger(quantity) || quantity<=0 || quantity > lot.remainingQty || lot.productId !== productId || lot.unit !== ingredient.baseUnit || lot.state !== 'active' || lot.purchasedOn > today || (lot.openedOn&&lot.openedOn>today) || (lot.expiresOn && lot.expiresOn < today)) fail('Товарная партия недоступна или количество изменилось.')
+    return { ...(units===undefined?{}:{units}), quantity, purchasedOn: lot.purchasedOn, ...(lot.expiresOn === undefined ? {} : { expiresOn: lot.expiresOn }), ...(lot.openedOn === undefined ? {} : { openedOn: lot.openedOn }) }
   })
   return validateShareEnvelope({ ...envelope(identity), kind: 'product_stock', payload: { ...catalog.data, productRef, lots } })
 }

@@ -9,12 +9,12 @@ import { validateShareEnvelope } from '../../domain/sharing/schema'
 import { Button, Field } from '../../ui/components'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { useNotify } from '../../ui/notify'
-import { displayDate, quantityText } from '../planning/common'
+import { amountInput, displayDate, quantityText } from '../planning/common'
 import { QrCanvas } from './QrCanvas'
 import styles from './ShareDialog.module.css'
 
 export interface ShareLotOption {
-  id: string; label: string; max: number; expiresOn?: string
+  id: string; label: string; max: number; maxQuantity?: number; expiresOn?: string
 }
 export type ShareTarget =
   | { kind: 'recipe'; recipeId: string; title: string }
@@ -24,18 +24,25 @@ export const sharing = new ShareRepository(catalogue.db)
 type Preview = { record: OutgoingTransferRecord; frames: string[] }
 const positiveWhole = (raw: string) => /^\d+$/.test(raw.trim()) && Number.isSafeInteger(Number(raw)) && Number(raw) >= 0
 export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {target: ShareTarget;onDone:()=>void;returnFocusRef:{readonly current:HTMLElement|null};repository?:ShareRepository}) {
-  const [quantities,setQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,lot.id===target.selectedId&&lot.max>=1?'1':'0'])))
+  const [measured,setMeasured]=useState(()=>target.kind==='product_stock'&&!(target.lots.find(lot=>lot.id===target.selectedId)?.max??0))
+  const [quantities,setQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,lot.id===target.selectedId&&(measured?(lot.maxQuantity??0)>0:lot.max>=1)?(measured?'':'1'):'0'])))
   const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(false)
   const locked=useRef(false),notify=useNotify(),autoId=useRef(crypto.randomUUID())
   const lots=target.kind==='recipe'?[]:target.lots
-  const draftDirty=target.kind!=='recipe'&&!preview&&lots.some(lot=>quantities[lot.id]!== (lot.id===target.selectedId&&lot.max>=1?'1':'0'))
-  const total=lots.reduce((sum,lot)=>sum+Number(quantities[lot.id]||0),0)
-  const valid=target.kind==='recipe'||(Number.isSafeInteger(total)&&total>0&&lots.every(lot=>positiveWhole(quantities[lot.id]??'')&&Number(quantities[lot.id])<=lot.max))
+  const draftDirty=target.kind!=='recipe'&&!preview&&lots.some(lot=>quantities[lot.id]!== (lot.id===target.selectedId&&(measured?(lot.maxQuantity??0)>0:lot.max>=1)?(measured?'':'1'):'0'))
+  const parsed=(raw:string)=>{if(!measured)return positiveWhole(raw)?Number(raw):NaN;try{return raw.trim()?amountInput(raw):NaN}catch{return NaN}}
+  const lotMax=(lot:ShareLotOption)=>measured?(lot.maxQuantity??0):lot.max
+  const total=lots.reduce((sum,lot)=>sum+parsed(quantities[lot.id]??''),0)
+  const valid=target.kind==='recipe'||(Number.isSafeInteger(total)&&total>0&&lots.every(lot=>parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot)))
+  function toggleMeasure(next:boolean){
+    setMeasured(next);setQuantities(Object.fromEntries(lots.map(lot=>[lot.id,lot.id===('selectedId'in target?target.selectedId:'')?(next?'':lot.max?'1':'0'):'0'])))
+    setPreview(undefined);setReady(false);setError('')
+  }
   function choose():OutgoingSelection{
     if(target.kind==='recipe')return {kind:'recipe',recipeId:target.recipeId}
-    const picked=lots.filter(lot=>Number(quantities[lot.id])>0)
+    const picked=lots.filter(lot=>parsed(quantities[lot.id]??'')>0)
     return target.kind==='cooked_batch'?{kind:'cooked_batch',lots:picked.map(lot=>({batchId:lot.id,portions:Number(quantities[lot.id])}))}
-      :{kind:'product_stock',productId:target.productId,lots:picked.map(lot=>({lotId:lot.id,units:Number(quantities[lot.id])}))}
+      :{kind:'product_stock',productId:target.productId,lots:picked.map(lot=>measured?{lotId:lot.id,quantity:parsed(quantities[lot.id]??'')}:{lotId:lot.id,units:Number(quantities[lot.id])})}
   }
   async function generate(selection:OutgoingSelection,id?:ReturnType<typeof crypto.randomUUID>){
     if(locked.current)return
@@ -67,11 +74,12 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       <strong>{target.title}</strong>
       <p>QR содержит передаваемые данные без интернета. Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения. Другой клиент может использовать показанный код даже после закрытия.</p>
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
-        <p>Выберите целое количество {target.kind==='cooked_batch'?'порций':target.unitLabel}. До кнопки «Поделился» остаток не изменится.</p>
-        {lots.map(lot=><Field key={lot.id} label={lot.label} hint={'Доступно целых: '+lot.max+(lot.expiresOn?' · годен до '+displayDate(lot.expiresOn):' · срок не указан')} error={!positiveWhole(quantities[lot.id]??'')||Number(quantities[lot.id])>lot.max?'Укажите целое количество от 0 до '+lot.max:undefined}>
-          <input inputMode="numeric" value={quantities[lot.id]??''} disabled={busy} onChange={event=>{setQuantities(old=>({...old,[lot.id]:event.target.value}));setPreview(undefined);setReady(false);setError('')}} />
+        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label><input type="checkbox" checked={measured} disabled={busy} onChange={event=>toggleMeasure(event.target.checked)}/> Передать в {target.baseUnit==='pcs'?'штуках':target.baseUnit==='ml'?'миллилитрах':'граммах'}</label>}
+        <p>{measured?'Укажите фактическое количество ('+(target.kind==='product_stock'?quantityText(1000,target.baseUnit).replace(/^1\s*/, ''):'')+'). Для такого QR получателю нужна обновлённая версия приложения.':('Выберите целое количество '+(target.kind==='cooked_batch'?'порций':target.unitLabel)+'.')} До кнопки «Поделился» остаток не изменится.</p>
+        {lots.map(lot=><Field key={lot.id} label={lot.label} hint={(measured&&target.kind==='product_stock'?'Доступно: '+quantityText(lotMax(lot),target.baseUnit):'Доступно целых: '+lot.max)+(lot.expiresOn?' · годен до '+displayDate(lot.expiresOn):' · срок не указан')} error={!(parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot))?'Укажите допустимое количество':undefined}>
+          <input inputMode={measured?'decimal':'numeric'} value={quantities[lot.id]??''} disabled={busy} onChange={event=>{setQuantities(old=>({...old,[lot.id]:event.target.value}));setPreview(undefined);setReady(false);setError('')}} />
         </Field>)}
-        {valid&&<p>Передаётся: {total} {target.kind==='cooked_batch'?'порц.':target.unitLabel}{target.kind==='product_stock'&&Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):''}</p>}
+        {valid&&<p>Передаётся: {measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):total+' '+(target.kind==='cooked_batch'?'порц.':target.unitLabel)+(target.kind==='product_stock'&&Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')}</p>}
         {shown&&!preview&&<p role="status">Количество изменено. Ранее показанный QR всё ещё может быть действителен. Новый QR получит новый идентификатор.</p>}
         <Button type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>Показать QR</Button>
       </form>}

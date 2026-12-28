@@ -2,7 +2,7 @@ import type { ShareEnvelopeV1 } from '../../domain/sharing/schema'
 
 export type OutgoingSelection =
   | { kind: 'recipe'; recipeId: string }
-  | { kind: 'product_stock'; productId: string; lots: { lotId: string; units: number }[] }
+  | { kind: 'product_stock'; productId: string; lots: ({ lotId: string; units: number; quantity?: never } | { lotId: string; quantity: number; units?: never })[] }
   | { kind: 'cooked_batch'; lots: { batchId: string; portions: number }[] }
 export interface OutgoingTransferRecord {
   id: string; direction: 'outgoing'; envelope: ShareEnvelopeV1; selection: OutgoingSelection
