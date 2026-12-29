@@ -67,7 +67,15 @@ export default function MapCanvas(props:Props){
   scheduleFit.current=fit
   const update=()=>{const measured=measure(instance);if(measured?.bounds)latest.current.onView(measured.view,measured.bounds)}
   instance.on('moveend',update)
-  instance.on('singleclick',event=>{const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
+  // A marker's stopped pointer event can still start OpenLayers' internal
+  // double-click window. Dismiss on the immediate background click so a
+  // quick marker→map tap cannot be swallowed as a double-click. Remember
+  // that exact pointer event: its delayed singleclick must not change the
+  // chosen area, and its incidental dblclick must not zoom.
+  const dismissedGestures=new WeakSet<Event>()
+  instance.on('click',event=>{if(latest.current.popupMarker){dismissedGestures.add(event.originalEvent);latest.current.onDismiss()}})
+  instance.on('singleclick',event=>{if(dismissedGestures.has(event.originalEvent))return;const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
+  instance.on('dblclick',event=>{if(dismissedGestures.has(event.originalEvent))return false})
   const observer=new ResizeObserver(()=>{instance.updateSize();target.style.setProperty('--map-popup-height',Math.max(60,target.clientHeight-112)+'px');target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())fit()});observer.observe(host.current);update()
   return ()=>{cancelAnimationFrame(fitFrame.current);fitFrame.current=0;scheduleFit.current=()=>{};observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
  },[popupHost])
