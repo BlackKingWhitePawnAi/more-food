@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import {PlanningRepository} from '../planning/repository'
 import Dexie from 'dexie'
 import {afterEach,expect,it} from 'vitest'
 import {MoreFoodDatabase} from '../catalogue/repository'
@@ -79,4 +80,20 @@ it('decimal 30 percent row roundtrips; unsupported huge targets never poison own
  // The notification wire codec must accept the exact decimal boundary.
  const {readNotificationBackup}=await import('../backup/notificationBackup')
  expect(readNotificationBackup({notifications:claimed,notificationSettings:[]}).notifications).toEqual(claimed)
+})
+
+it('training weekday deficit compares the corresponding daily target and backup preserves schedule',async()=>{
+ const a=db(),b=db(),planning=new PlanningRepository(a)
+ await planning.applyNutritionProfile({sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true,training:{weekdays:[1,4],activity:'high'}})
+ const repo=new NotificationRepository(a,()=>now)
+ const first=await repo.claim(clock,false)
+ expect(first.find(n=>n.payload.type==='calorie_deficit')?.payload).toMatchObject({type:'calorie_deficit',targetKcal:3070.5})
+ const next={...clock,localDate:'2026-12-29',now:'2026-12-29T19:00:00.000Z'}
+ const second=await repo.claim(next,false)
+ expect(second.find(n=>n.payload.type==='calorie_deficit')?.payload).toMatchObject({type:'calorie_deficit',targetKcal:2447.5})
+ const text=await exportPlanningBackup(a,next.now)
+ await restorePlanningBackup(b,text)
+ expect((await new PlanningRepository(b).settings()).nutritionGoals).toEqual((await planning.settings()).nutritionGoals)
+ const corrupt=JSON.parse(text);corrupt.tables.settings[0].nutritionGoals.profile.training.weekdays=[1,1]
+ expect(()=>inspectPlanningBackup(JSON.stringify(corrupt))).toThrow()
 })

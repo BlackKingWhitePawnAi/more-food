@@ -24,3 +24,8 @@
 .methodContent ul{margin:0;padding-inline-start:1.25rem;display:grid;gap:8px;min-inline-size:0}
 .methodContent a{overflow-wrap:anywhere}
 @media(max-width:430px){.fields{grid-template-columns:minmax(0,1fr)}.metric{padding:6px}.actions>button{flex-basis:100%}}
+
+.trainingDays{display:grid;gap:var(--space-2);min-inline-size:0;margin:0;padding:0;border:0}
+.trainingDays legend{font-weight:650;padding:0;margin-block-end:var(--space-1)}
+.weekdays{display:grid;grid-template-columns:repeat(auto-fit,minmax(var(--target),1fr));gap:var(--space-1);min-inline-size:0}
+.weekdays>button{min-width:var(--target);min-height:var(--target);padding-inline:4px}

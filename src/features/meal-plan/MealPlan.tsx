@@ -1,3 +1,4 @@
+import {nutritionTargetsForDate} from '../../domain/nutrition/targets'
 import {consumptionAction,consumptionPast} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
@@ -165,7 +166,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const expiryGroupSuspended=expiryIds.length>0&&!expiryOperation.visible
   const suspendedExpiry=(id:string)=>expiryGroupSuspended&&expiryIds.includes(id)
   return <section className={styles.screen} aria-label="Календарь рациона" aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
-    <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={settings?.nutritionGoals?.targets} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>
+    <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={nutritionTargetsForDate(settings?.nutritionGoals,selected)} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>
     {overdue.length>0&&<Badge tone="info" icon="error">Прошло без подтверждения: {fmt(overdue.length)}</Badge>}
     <div className={styles.composerActions}><Button icon="add" variant={composer==='cook'?'tonal':'primary'} data-testid="tour-plan-cook" aria-label="Запланировать приготовление" aria-expanded={composer==='cook'} onClick={event=>openComposer('cook',event.currentTarget)}>Готовить</Button><Button icon="recipes" variant="secondary" data-testid="tour-plan-eat" aria-label="Запланировать съесть" aria-expanded={composer==='eat'} onClick={event=>openComposer('eat',event.currentTarget)}>Съесть</Button></div>
     <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={selected===today} onEaten={()=>setSelected(today)}/>
