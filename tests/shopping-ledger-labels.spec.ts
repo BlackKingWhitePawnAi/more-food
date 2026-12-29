@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('journal distinguishes recorded home stock and direct eating from actual purchase', async ({page})=>{
+test('journal distinguishes recorded home stock and direct eating from actual purchase', async ({page,isMobile})=>{
   await page.clock.setFixedTime(new Date('2026-12-27T12:00:00'))
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
@@ -57,21 +57,24 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   await expect(purchase).toContainText('Покупка ·')
   await expect(direct).toContainText('Употребление ·')
   await expect(direct).not.toContainText('Списание приготовления')
-  await expect(direct.getByRole('button',{name:'Отменить операцию'})).toHaveCount(0)
-  await expect(homeReceipt.getByRole('button',{name:'Отменить операцию'})).toHaveCount(0)
+  await expect(direct.getByRole('button',{name:'Отменить операцию',exact:true})).toHaveCount(0)
+  await expect(homeReceipt.getByRole('button',{name:'Отменить операцию',exact:true})).toHaveCount(0)
+  if(isMobile){await page.setViewportSize({width:320,height:800});await page.addStyleTag({content:'html{font-size:200%}'})}
   const explanation='Почему нельзя отменить операцию — пояснение'
   const help=direct.getByRole('button',{name:explanation}),note=direct.getByRole('note',{name:explanation})
   await expect(note).toBeHidden()
   await help.focus();await page.keyboard.press('Enter')
   await expect(note).toBeVisible();await expect(note).toHaveText('Запись о еде нельзя отменить через историю запасов.')
+  expect(await note.evaluate(el=>{const b=el.getBoundingClientRect();return b.left>=0&&b.right<=innerWidth+1&&b.top>=0&&b.bottom<=innerHeight+1})).toBe(true)
   await page.keyboard.press('Escape');await expect(note).toBeHidden()
   const homeHelp=homeReceipt.getByRole('button',{name:explanation}),homeNote=homeReceipt.getByRole('note',{name:explanation})
   await homeHelp.click();await expect(homeNote).toBeVisible();await expect(homeNote).toHaveText('Остаток партии изменился; внесите новую корректировку.')
   await page.keyboard.press('Escape');await expect(homeNote).toBeHidden()
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   await expect(purchase.getByRole('button',{name:explanation})).toHaveCount(0)
-  await expect(purchase.getByRole('button',{name:'Отменить операцию'})).toBeVisible()
-  await purchase.getByRole('button',{name:'Отменить операцию'}).click()
-  await page.getByRole('dialog',{name:'Отменить ошибочную операцию?'}).getByRole('button',{name:'Отменить операцию'}).click()
+  await expect(purchase.getByRole('button',{name:'Отменить операцию',exact:true})).toBeVisible()
+  await purchase.getByRole('button',{name:'Отменить операцию',exact:true}).click()
+  await page.getByRole('dialog',{name:'Отменить ошибочную операцию?'}).getByRole('button',{name:'Отменить операцию',exact:true}).click()
   await expect(page.getByTestId('stock-journal-count')).toHaveText('4')
   await expect(page.getByText('Йогурт готовый · 0 г',{exact:true})).toHaveCount(0)
   await expect(group.locator('summary').getByText('400 г',{exact:true})).toBeVisible()
