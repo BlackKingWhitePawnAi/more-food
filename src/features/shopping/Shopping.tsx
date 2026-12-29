@@ -1,4 +1,4 @@
-import {forecastNeedBadge} from './forecastCopy'
+import {forecastNeedBadge,forecastNeedDetails} from './forecastCopy'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
@@ -31,7 +31,7 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
 }
 const warningText:Record<PlanningWarning['code'],string>={'select-product':'Выберите товар для ингредиента.','unknown-product':'Товар не найден.','invalid-quantity':'Неполное или неверное количество.','incompatible-unit':'Единицы измерения не совпадают.','ingredient-mismatch':'Товар не соответствует ингредиенту.','unknown-shelf-life':'Срок хранения неизвестен — проверьте свежесть при ранней покупке.','expired-stock':'Срок годности истёк. Этот запас не учитывается.','buy-earlier':'До следующего дня покупок продуктов не хватит.','expiry-shortage':'Продукт не доживёт до нужной даты. Купите его ближе к готовке.','shortage':'Не хватает продуктов.','missing-package':'Укажите размер упаковки или сколько товара покупаете за раз.'}
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
-  const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showJournal,setShowJournal]=useState(false),[showResiduals,setShowResiduals]=useState(false)
+  const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({})
   const toggle=(id:string)=>setCollapsed(old=>({...old,[id]:!old[id]}))
   const [expectedExpiry,setExpectedExpiry]=useState<Record<string,string>>({})
@@ -103,7 +103,10 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
         {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{fmt(batch.remainingServings)} порц. · готовая партия</small></div>)}
       </>}
     </Card>}
-    <div className={styles.summary}><div className={styles.metric}><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'} поз.</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{genericNeeds.length>0&&<small>Докупить ингредиенты: {ingredientSuggestions.length} поз.</small>}</div><div className={styles.metric}><span className={styles.metricLabel}>Запасы</span><strong>{activeStock.length}</strong><small>Партий без просрочки</small></div></div>
+    <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={genericNeeds.length>0}>
+      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{genericNeeds.length>0&&<small>Докупить ингредиенты: {ingredientSuggestions.length}</small>}</div>
+      <div className={styles.metric} data-testid="shopping-stock-metric"><span className={styles.metricLabel}>Запасы</span><strong>{activeStock.length}</strong><small>Партий без просрочки</small></div>
+    </div>
 
     <Card className={styles.card}><div className={styles.headerRow}><div className={styles.headingGroup}><Icon name="shopping"/><h2><button type="button" className={styles.collapseHeading} aria-expanded={!collapsed.plan} onClick={()=>toggle('plan')}>План закупок<Icon name="chevron" size={20}/></button></h2></div><Button variant="tonal" icon="settings" data-testid="tour-shopping-plan" aria-expanded={!collapsed.plan&&settingsOpen} onClick={()=>{setCollapsed(old=>({...old,plan:false}));setSettingsOpen(collapsed.plan?true:!settingsOpen)}}>Дни покупок</Button></div>{!collapsed.plan&&<><p className={styles.muted}>План закупок не меняет остатки. Отметьте покупку, когда купите продукты.</p>
       {settings&&<small className={styles.muted}>Период: {settings.horizonDays} дней · {settings.shoppingWeekdays.length?weekdays.filter(d=>settings.shoppingWeekdays.includes(d.id)).map(d=>d.label).join(", "):"Дни не выбраны"}</small>}{settings&&settingsOpen&&<div className={styles.panel}><fieldset><legend>Когда удобно покупать</legend><div className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" disabled={a.busy} checked={settings.shoppingWeekdays.includes(d.id)} onChange={e=>{const days:Weekday[]=e.target.checked?[...settings.shoppingWeekdays,d.id]:settings.shoppingWeekdays.filter(w=>w!==d.id);void a.run(()=>planning.saveSettings(days,settings.horizonDays),'Дни покупок обновлены.')}}/>{d.label}</label>)}</div></fieldset><FloatingLabel caption={<>Период закупок</>}><select disabled={a.busy} value={settings.horizonDays} onChange={e=>void a.run(()=>planning.saveSettings(settings.shoppingWeekdays,Number(e.target.value)),'Период закупок обновлён.')}><option value={7}>7 дней</option><option value={14}>14 дней</option><option value={31}>31 день</option></select></FloatingLabel></div>}
@@ -127,15 +130,19 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
             {row.catalogueProductIds?.length&&<small>Подходящие товары по сроку хранения: {row.catalogueProductIds.map(name).join(', ')}</small>}
           </li>)}</ul>
         </section>:<p className={styles.muted}>{genericNeeds.some(row=>row.coveredRequiringProduct)?'Ингредиентов хватит, если выбрать подходящие товары.':'По плану ингредиентов хватает.'} Проверьте сроки и не забудьте запланированные покупки.</p>}
-        <ExpansionItem open heading={<>Что нужно по дням</>}><ul className={styles.list}>{genericNeeds.map(row=><li key={JSON.stringify([row.date,row.ingredientId,row.unit])}>
-          <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
-          <small>В наличии на этот день: {quantityText(row.coveredActual,row.unit)}{row.coverageUnknownExpiry>0?' · без срока '+quantityText(row.coverageUnknownExpiry,row.unit)+' (проверьте свежесть)':''}</small>
-          <small>Не хватает сейчас: {quantityText(row.short,row.unit)}{row.coveredProjected>0?' · из ещё не купленного по плану '+quantityText(row.coveredProjected,row.unit)+'':''}</small>
-          {row.coveredRequiringProduct>0&&<small>Нужно выбрать товар: {quantityText(row.coveredRequiringProduct,row.unit)}.</small>}
-          <div className={styles.quickIngredientRow}><Badge tone={forecastNeedBadge(row).tone}>{forecastNeedBadge(row).text}</Badge>
-            {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
-          </div>
-        </li>)}</ul></ExpansionItem>
+        <ExpansionItem open heading={<>Что нужно по дням</>}><ul className={styles.list}>{genericNeeds.map(row=>{
+          const details=forecastNeedDetails(row),badge=forecastNeedBadge(row)
+          return <li key={JSON.stringify([row.date,row.ingredientId,row.unit])}>
+            <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
+            {details.coverage&&<small><span className={styles.srOnly}>В наличии из необходимого: </span><span>{details.coverage}</span></small>}
+            {details.freshness&&<small>{details.freshness}</small>}
+            {details.shortage&&<small>{details.shortage}</small>}
+            {row.coveredRequiringProduct>0&&<small>Нужно выбрать товар: {quantityText(row.coveredRequiringProduct,row.unit)}.</small>}
+            <div className={styles.quickIngredientRow}><Badge tone={badge.tone}>{badge.text}</Badge>
+              {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
+            </div>
+          </li>
+        })}</ul></ExpansionItem>
       </section>}
       {leftoverSuggestions.length>0&&<section className={styles.panel} aria-label="Варианты с готовыми порциями"><h3>Можно использовать готовые порции</h3><p className={styles.muted}>Можно выбрать готовое блюдо вместо новой готовки. Пока план закупок не изменился.</p><ul className={styles.list}>{leftoverSuggestions.map(row=><li key={row.mealId}><strong>{mealNames([row.mealId])} · {fmt(row.servings)} порц.</strong><small>{displayDate(row.date)} · готовая партия годна до {displayDate(row.expiresOn)}</small></li>)}</ul></section>}
       {!forecast?<p>Расчёт…</p>:forecast.value&&<>{forecast.value.purchases.length===0?<p className={styles.emptyState}>{genericNeeds.length>0?'Выбранные товары докупать не нужно. Ингредиенты без товара показаны выше.':'Закупок в периоде нет. Проверьте неполные расчёты и предупреждения ниже.'}</p>:<div className={styles.groupList}>{purchaseDates.map(date=><section key={date} className={styles.day}><div className={styles.headerRow}><h3>{displayDate(date)}</h3><Badge tone="neutral" icon="shopping">Позиций: {forecast.value!.purchases.filter(p=>p.date===date).length}</Badge></div><ul className={styles.list}>{forecast.value!.purchases.filter(p=>p.date===date).map(p=><li key={`${p.date}:${p.productId}`}><strong className={styles.itemTitle}>{name(p.productId)}</strong><small>{p.packCount!==undefined?`${p.packCount} уп. · `:''}{quantityText(p.purchaseQty,p.unit)} · нужно {quantityText(p.neededQty,p.unit)} к {displayDate(p.neededBy)}</small><Button variant="tonal" icon="add" aria-label="Заполнить форму покупки" onClick={event=>beginReceipt({kind:'purchase',productId:p.productId,quantity:p.purchaseQty},event.currentTarget)}>Внести покупку</Button></li>)}</ul></section>)}</div>}
@@ -160,6 +167,17 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       try{remainingQty=amountInput(adjustQty);if(!adjustedLot||adjustedLot.state!=='active')throw new Error('Партия недоступна.');if(remainingQty>adjustedLot.initialQty)throw new Error('Остаток выше исходного количества.')}
       catch(error){a.fail(error instanceof Error?error.message:'Проверьте остаток.',form,form.elements.namedItem('remaining') as HTMLElement);return}
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},'Остаток откорректирован.',message=>{if(/остаток|количество/i.test(message))return stockFieldError(form,message,'remaining')})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>Новый остаток</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Причина</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label="Сохранить коррекцию остатка">Сохранить</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>}
-    <Card className={styles.card}><div className={styles.headingGroup}><Icon name="recipes"/><h2><button type="button" className={styles.collapseHeading} aria-expanded={showJournal} onClick={()=>setShowJournal(!showJournal)}>История запасов<Icon name="chevron" size={20}/></button></h2></div><Button variant="tonal" icon="chevron" aria-expanded={showJournal} onClick={()=>setShowJournal(!showJournal)}>{showJournal?'Скрыть':'Показать'} журнал ({fmt(ops.length)})</Button>{showJournal&&<ul className={styles.list}>{ops.map(o=>{const reason=reversalReason(o,ops,stock);return <li key={o.id}><strong>{operationLabel(o)} · {new Date(o.occurredAt).toLocaleString('ru-RU')}</strong>{o.lines.map(l=><small key={l.lotId}>{name(l.productId)}: {quantityText(l.beforeQty,l.unit)} → {quantityText(l.afterQty,l.unit)}</small>)}{o.note&&!(isExistingStockReceipt(o)&&o.note==='Запас дома')&&<small>{o.note}</small>}{o.kind!=='reversal'&&<>{reason?<small className={styles.muted}>{reason}</small>:<Button variant="text" icon="repeat" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить ошибочную операцию?',message:'Будет добавлена новая обратная запись; история сохранится.',confirmLabel:'Отменить операцию',cancelLabel:'Оставить операцию'}))void a.run(()=>planning.reverseOperation({key:crypto.randomUUID(),operationId:o.id}),'Обратная операция записана.') }}>Отменить операцию</Button>}</>}</li>})}</ul>}</Card>
+    <Card className={styles.card} aria-label="История запасов">
+      <div className={styles.headingGroup}><Icon name="recipes"/><h2>История запасов</h2><Badge><span className={styles.srOnly}>Операций: </span><span data-testid="stock-journal-count">{fmt(ops.length)}</span></Badge></div>
+      <ul className={styles.list}>{ops.map(o=>{
+        const reason=reversalReason(o,ops,stock)
+        return <li key={o.id}>
+          <div className={styles.journalHeader}><strong>{operationLabel(o)} · {new Date(o.occurredAt).toLocaleString('ru-RU')}</strong>{o.kind!=='reversal'&&reason&&<InfoBadgePopover variant="question" label="Почему нельзя отменить операцию">{reason}</InfoBadgePopover>}</div>
+          {o.lines.map(l=><small key={l.lotId}>{name(l.productId)}: {quantityText(l.beforeQty,l.unit)} → {quantityText(l.afterQty,l.unit)}</small>)}
+          {o.note&&!(isExistingStockReceipt(o)&&o.note==='Запас дома')&&<small>{o.note}</small>}
+          {o.kind!=='reversal'&&!reason&&<Button variant="text" icon="repeat" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить ошибочную операцию?',message:'Будет добавлена новая обратная запись; история сохранится.',confirmLabel:'Отменить операцию',cancelLabel:'Оставить операцию'}))void a.run(()=>planning.reverseOperation({key:crypto.randomUUID(),operationId:o.id}),'Обратная операция записана.') }}>Отменить операцию</Button>}
+        </li>
+      })}</ul>
+    </Card>
   </section>
 }

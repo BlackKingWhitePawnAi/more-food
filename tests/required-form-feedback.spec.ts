@@ -106,7 +106,7 @@ test('required planner and stock fields identify errors without writing until co
   await expect(page.getByText('Тестовая крупа · 0 г',{exact:true})).toHaveCount(0)
   await expect(page.getByText('Тестовая крупа · 100 г',{exact:true})).toHaveCount(0)
   expect(await count('stockOperations')).toBe(2)
-  await page.getByRole('button',{name:'Показать журнал (2)'}).click()
+  await expect(page.getByTestId('stock-journal-count')).toHaveText('2')
   await expect(page.getByRole('listitem').filter({hasText:'Коррекция ·'})).toContainText('Тестовая крупа: 100 г → 0 г')
   await expect(page.getByRole('listitem').filter({hasText:'0 г → 100 г'})).toContainText('Покупка ·')
   const afterCorrection=await stockLedger(page),lot=beforeCorrection.lots[0]!
