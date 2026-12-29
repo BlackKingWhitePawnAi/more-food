@@ -655,3 +655,61 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await page.getByRole('button',{name:'Назад к разделу'}).click()
  await expect(nav(page)).toBeVisible()
 })
+
+test('map search stays usable when the keyboard reduces only visualViewport',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),sheet=region.getByTestId('map-bottom-sheet'),search=region.getByLabel('Поиск мест')
+ await expect(canvas).toBeVisible()
+ await region.getByRole('button',{name:'Свернуть панель'}).click()
+ const layoutHeight=await page.evaluate(()=>innerHeight)
+ await search.focus()
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Object.defineProperty(viewport,'height',{configurable:true,get:()=>280})
+  viewport.dispatchEvent(new Event('resize'))
+ })
+ await expect.poll(async()=>{const input=await search.boundingBox(),panel=await sheet.boundingBox(),mapBox=await canvas.boundingBox();return Boolean(input&&panel&&mapBox&&mapBox.height>=32&&input.y>=panel.y&&input.y+input.height<=panel.y+panel.height&&panel.y+panel.height<=281)}).toBe(true)
+ expect(await page.evaluate(()=>innerHeight)).toBe(layoutHeight)
+ await expect(search).toBeFocused()
+ await search.fill('Тест')
+ expect(calls).toBe(0)
+ await search.press('Enter')
+ await expect.poll(()=>calls).toBe(1)
+ await search.blur()
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Reflect.deleteProperty(viewport,'height')
+  viewport.dispatchEvent(new Event('resize'))
+ })
+ await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(220)
+ await expect(search).toBeInViewport()
+})
+
+test('one map tap selects an area after a selected marker is filtered out',async({page,isMobile})=>{
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>route.fulfill({json:{elements:[{type:'node',id:987655,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}}))
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),search=region.getByLabel('Поиск мест')
+ await expect(canvas).toBeVisible()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ const marker=region.getByRole('button',{name:'Метка Кафе тест',exact:true})
+ await expect(marker).toBeVisible();await marker.click()
+ await expect(region.getByRole('region',{name:'Карточка заведения'})).toBeVisible()
+ // Type as a person would, rather than emulating a second map click within
+ // OpenLayers' 250 ms single/double-click window.
+ await search.pressSequentially('Ничего похожего',{delay:25})
+ await expect(marker).toHaveCount(0)
+ await expect(region.getByRole('region',{name:'Карточка заведения'})).toHaveCount(0)
+ const before=(await mapPreference(page)).point
+ const box=(await canvas.boundingBox())!
+ const position={x:30,y:Math.floor(box.height/2)}
+ if(isMobile)await canvas.tap({position});else await canvas.click({position})
+ await expect.poll(async()=>(await mapPreference(page)).point).not.toEqual(before)
+})
