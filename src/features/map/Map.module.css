@@ -45,7 +45,7 @@
 .sheetScroll{overflow-y:auto;overscroll-behavior:contain;min-height:0;display:grid;align-content:start;gap:8px;scrollbar-width:thin;padding:2px}
 .searchCard,.panelContent,.popupCard{display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
 .searchCard{border:0!important;box-shadow:none!important;padding:4px!important;background:var(--surface)!important}
-.panelContent[hidden]{display:none}
+.panelContent[hidden],.searchDetails[hidden]{display:none}
 .popupHost{width:min(340px,var(--map-popup-width,calc(100vw - 24px)));position:relative;pointer-events:auto}
 .popupHost:empty{display:none}
 .popupHost::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--surface);pointer-events:none}
@@ -55,7 +55,7 @@
 .popupCard .heading button{flex-shrink:0}
 .popupCard button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
 @media(min-width:700px){.sheet{width:min(680px,100%);align-self:center}.sheetScroll{padding-inline:8px}}
-.searchForm{display:grid;gap:8px;min-width:0}
+.searchForm,.searchDetails{display:grid;gap:8px;min-width:0}
 .searchActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .searchActions button{white-space:normal;overflow-wrap:anywhere;min-width:0}
 /* The keyboard can shrink visualViewport without a layout-viewport media
@@ -63,10 +63,8 @@
    actual available screen for the search, even while the sheet is collapsed.
    On focus, prioritize the search field and actions while keeping a map strip. */
 .sheet{max-height:min(48dvh,calc(var(--map-viewport-height,100dvh)*.48))}
-.sheet[data-expanded=false]{max-height:min(34dvh,calc(var(--map-viewport-height,100dvh)*.34))}
 [data-map-compact] .mapStage{min-height:0}
 [data-map-compact] .sheet{flex:0 1 auto;max-height:min(calc(100% - 32px),max(152px,calc(var(--map-viewport-height,100dvh)*.48)))}
-[data-map-compact] .sheet[data-expanded=false]{max-height:min(calc(100% - 32px),max(152px,calc(var(--map-viewport-height,100dvh)*.34)))}
 [data-map-compact] .sheet:has(.searchForm input:focus){max-height:min(calc(100% - 32px),max(200px,calc(var(--map-viewport-height,100dvh)*.48)))}
 
 .canvas :global(.ol-zoom){top:auto;left:auto;right:8px;bottom:28px}
