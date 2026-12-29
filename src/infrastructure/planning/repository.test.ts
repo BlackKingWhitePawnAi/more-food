@@ -836,5 +836,12 @@ describe('time of actual intake',()=>{
    await repo.purchase({key:'time-historical-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:before})
    await repo.markCooked('historical',before)
    expect(await db.mealPlans.get('historical')).not.toHaveProperty('actualTime')
+   await repo.scheduleCooking({id:'future-plan',recipe:makeRecipe(),date:TUE,cookServings:1,eatServings:0})
+   const {exportPlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+   const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+   for(const id of ['future-plan','time-cook']){
+    const invalid=JSON.parse(backup);invalid.tables.mealPlans.find((m:{id:string})=>m.id===id).actualTime='06:00'
+    expect(()=>inspectPlanningBackup(JSON.stringify(invalid))).toThrow(/время/)
+   }
  })
 })
