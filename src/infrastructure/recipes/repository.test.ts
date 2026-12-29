@@ -5,6 +5,7 @@ import { calculateNutrition } from '../../domain/nutrition'
 import type { RecipeCategory, RecipeDraft } from '../../domain/recipes'
 import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import { RecipeRepository } from './repository'
+import { PlanningRepository } from '../planning/repository'
 
 let db: MoreFoodDatabase
 let catalogue: CatalogueRepository
@@ -32,6 +33,44 @@ beforeEach(async () => {
 afterEach(async () => { db.close(); await Dexie.delete(dbName) })
 
 describe('recipe persistence', () => {
+  it('refreshes only the edited recipe ingredient fallback atomically while retaining SKU, quantities and frozen plans', async()=>{
+    const oldNutrition={basis:'per100g' as const,kcal:200,proteinG:8,fatG:5,carbsG:15}
+    await catalogue.saveIngredient({...buckwheat,defaultNutrition:oldNutrition})
+    const original=await recipes.save({...draft,items:[draft.items[0]!,{id:'base',ingredientId:buckwheat.id,inputUnit:'g',inputAmount:100}]})
+    const other=await recipes.save({...draft,id:'other',items:[{id:'other-line',ingredientId:buckwheat.id,inputUnit:'g',inputAmount:100}]})
+    const plan=new PlanningRepository(db,()=> '2026-12-27T00:00:00.000Z',()=> '2026-12-27')
+    const [before]=await plan.scheduleCooking({id:'before',date:'2026-12-27',recipe:original,cookServings:2,eatServings:1})
+    const changed={...buckwheat,name:'Гречка уточнённая',defaultNutrition:{...oldNutrition,kcal:300,fatG:0}}
+    await catalogue.saveIngredient(changed,{refreshRecipeId:original.id})
+    const updated=(await recipes.get(original.id))!
+    expect(updated.items[0]?.nutritionSources).toEqual({label:pack.nutrition,ingredient:changed.defaultNutrition})
+    expect(updated.items[1]?.nutritionSources).toEqual({ingredient:changed.defaultNutrition})
+    expect(updated.items.map(item=>({qty:item.normalizedQty,package:item.packageBasis,factors:item.conversionFactors})))
+      .toEqual(original.items.map(item=>({qty:item.normalizedQty,package:item.packageBasis,factors:item.conversionFactors})))
+    const n=calculateNutrition(updated)
+    expect(n.ok&&n.value.whole.kcal.known).toBe(700)
+    expect(n.ok&&n.value.whole.fatG.known).toBe(0)
+    expect(await recipes.get(other.id)).toEqual(other)
+    expect(await db.mealPlans.get('before')).toEqual(before)
+    const [after]=await plan.scheduleCooking({id:'after',date:'2026-12-28',recipe:updated,cookServings:2,eatServings:1})
+    expect(after!.snapshot.perServing.kcal.known).toBe(350)
+    expect(await db.products.get('pack')).toMatchObject({nutrition:pack.nutrition})
+    await catalogue.saveIngredient({...buckwheat,defaultNutrition:undefined},{refreshRecipeId:original.id})
+    const cleared=(await recipes.get(original.id))!
+    expect(cleared.items[0]?.nutritionSources).toEqual({label:pack.nutrition})
+    expect(cleared.items[1]?.nutritionSources?.ingredient).toBeUndefined()
+    expect(await db.mealPlans.get('before')).toEqual(before)
+    expect(await db.mealPlans.get('after')).toEqual(after)
+    await expect(catalogue.saveIngredient(changed,{refreshRecipeId:'missing'})).rejects.toThrow(/больше не связан/)
+    expect((await db.ingredients.get(buckwheat.id))?.name).toBe(buckwheat.name)
+    const fail=()=>{throw Error('synthetic row failure')}
+    db.recipeItems.hook('updating',fail)
+    try{await expect(catalogue.saveIngredient(changed,{refreshRecipeId:original.id})).rejects.toThrow('synthetic row failure')}
+    finally{db.recipeItems.hook('updating').unsubscribe(fail)}
+    expect(await recipes.get(original.id)).toEqual(cleared)
+    expect((await db.ingredients.get(buckwheat.id))?.name).toBe(buckwheat.name)
+  })
+
   it('normalizes and atomically saves ordered rows, reloads from another connection, preserves nutrition unknowns', async () => {
     const saved = await recipes.save(draft)
     expect(saved.items.map(item => item.normalizedQty)).toEqual([
