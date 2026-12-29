@@ -180,6 +180,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const qrDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const qrErrorReported=useRef(false)
   function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
+  const cameraStart=useRef(0)
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   function pauseFrames(){
     stopFrames.current?.();stopFrames.current=null
@@ -290,8 +291,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setBusy(false)
   }
 
-  function begin(preserveShare=false,keepPreview=true): number {
-    cancelOperation(keepPreview)
+  function begin(preserveShare=false,keepPreview=true,reason:DiagnosticContext['reason']='superseded'): number {
+    cancelOperation(keepPreview,reason)
     pausedPreview.current=false
     foodVision.resume()
     shareJob.current=null
@@ -308,7 +309,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function holdResult(){
     pausedPreview.current=true
     pauseFrames()
-    cameraDiagnostic.current?.('success',undefined,{reason:'barcodeDetected'});cameraDiagnostic.current=undefined
+    // The preview remains live after detection. Its duration ends when hardware is released.
   }
 
   async function accept(gtin: string, token: number, decoded=false) {
@@ -536,10 +537,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       return
     }
     if(keepResult&&cameraOpening.current===generation.current)return
-    const token = keepResult?generation.current:begin(preserveShare,false)
+    const token = keepResult?generation.current:begin(preserveShare,false,requestedId?'modeChanged':'superseded')
     cameraOpening.current=token
     setError('')
-    cameraDiagnostic.current=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
+    cameraStart.current=performance.now();cameraDiagnostic.current=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
@@ -637,7 +638,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current) return
       const actualSettings=track.getSettings?.()
       const stats:DiagnosticContext={width:actualSettings?.width,height:actualSettings?.height,fps:actualSettings?.frameRate,facingMode:actualSettings?.facingMode as DiagnosticContext['facingMode'],permission:'granted'}
-      journal.record('scanner','cameraInitialized','success',undefined,undefined,{trace:cameraDiagnostic.current?.trace??trace,context:stats})
+      journal.record('scanner','cameraInitialized','success',performance.now()-cameraStart.current,undefined,{trace:cameraDiagnostic.current?.trace??trace,context:stats})
       setCamera('active')
       if(capabilities.torch)setTorch(false)
       const limits=capabilities.zoom

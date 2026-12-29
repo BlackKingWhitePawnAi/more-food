@@ -123,7 +123,7 @@ export function publicRecipeJsonUrl(input:string):URL {
     ||host==='localhost.localdomain'||host.endsWith('.localdomain'))throw new Error('Допустима только публичная HTTPS-ссылка без параметров, паролей и локальных адресов.')
   return url
 }
-export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promise<AiRecipe[]> {return diagnose('recipes','import',async()=>{
+export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promise<AiRecipe[]> {return diagnose('recipes','import',async setContext=>{
   const url=publicRecipeJsonUrl(input)
   const controller=new AbortController()
   const abort=()=>controller.abort()
@@ -131,7 +131,9 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
   signal?.addEventListener('abort',abort,{once:true})
   const timeout=setTimeout(abort,15000)
   try{
+    setContext({method:'GET',endpoint:'recipe-json'})
     const response=await fetch(url,{method:'GET',credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal})
+    setContext({method:'GET',endpoint:'recipe-json',httpStatus:response.status,network:'online'})
     if(!response.ok||response.redirected||response.type==='opaque'||!response.body)throw new Error('Не удалось открыть публичный JSON.')
     const size=response.headers.get('content-length')
     if(size&&Number(size)>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')

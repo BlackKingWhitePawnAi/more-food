@@ -59,6 +59,7 @@ function appWindow(client) {
     (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexURL).pathname);
 }
 self.addEventListener('message', event => {
+  if(event.data?.type==='MORE_FOOD_DIAGNOSTIC_BUILD_V2'&&event.ports.length===1){event.ports[0].postMessage({version:BUILD.version,gitCommitSha:BUILD.gitCommitSha});return;}
   if (event.data?.type !== 'MORE_FOOD_ACTIVATE_SINGLE_CLIENT_V1' || event.ports.length !== 1) return;
   const reply = result => event.ports[0].postMessage(result);
   event.waitUntil((async () => {

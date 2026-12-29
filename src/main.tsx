@@ -1,3 +1,4 @@
+import {DiagnosticErrorBoundary} from './ui/DiagnosticErrorBoundary'
 import {initializeDiagnostics} from './infrastructure/diagnostics/journal'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -12,6 +13,6 @@ const root = document.getElementById('root')
 if (!root) throw new Error('Missing application root')
 createRoot(root).render(
   <StrictMode>
-    <ThemeProvider><App /></ThemeProvider>
+    <DiagnosticErrorBoundary><ThemeProvider><App /></ThemeProvider></DiagnosticErrorBoundary>
   </StrictMode>,
 )

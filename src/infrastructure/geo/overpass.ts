@@ -113,7 +113,7 @@ export class OverpassProvider{
  constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache()){}
  async clearCache(){const finish=beginDiagnostic('map','clearCache');this.cacheGeneration++;await this.fallback.clear();try{await this.cache.clear();finish('success');return true}catch{finish('error','storage_unavailable');return false}}
  async search(bounds:GeoBounds,signal?:AbortSignal):Promise<VenueCandidate[]>{return (await this.searchDetailed(bounds,{},signal)).rows}
- async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async()=>{
+ async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async setContext=>{
   const q=buildOverpassQuery(bounds,options),{category,query}=normalizedOptions(options)
   const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
   check()
@@ -125,7 +125,7 @@ export class OverpassProvider{
   // Cache can fail or be corrupted. Only exact key/shape/time and bounded rows are usable.
   if(cached&&!validCacheEntry(cached,key,now,bounds))cached=undefined
   const cachedResult=(stale:boolean):VenueSearchResult=>({...structuredClone(cached!.result),fromCache:true,stale})
-  if(cached&&now-cached.at<maxAge)return cachedResult(false)
+  if(cached&&now-cached.at<maxAge){setContext({cache:'hit',outcome:'complete'});return cachedResult(false)}
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
   if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.')
   const waiting=Math.max(this.last+15000,this.retryAt)
@@ -135,7 +135,9 @@ export class OverpassProvider{
   signal?.addEventListener('abort',abort,{once:true})
   try{
    check()
+   setContext({method:'POST',endpoint:'poi-search',cache:'miss'})
    const response=await this.request(endpoint,{method:'POST',body:new URLSearchParams({data:q}),signal:controller.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin'})
+   setContext({method:'POST',endpoint:'poi-search',httpStatus:response.status,network:'online',cache:'miss'})
    if(response.status===429||response.status===504||response.status===503){
     this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(response.headers.get('Retry-After'),this.now()))
     throw new VenueSearchError(response.status===429?'Сервис карты ограничил число запросов. Повторите позже.':'Сервис карты временно недоступен. Повторите позже.',this.retryAt)

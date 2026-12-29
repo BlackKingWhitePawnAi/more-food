@@ -1,3 +1,4 @@
+import visionManifest from '../vision/manifest.json'
 import packageInfo from '../../../package.json'
 
 /** Logging accepts only these static action names. Never pass a payload or a user string. */
@@ -32,7 +33,7 @@ const enumFields = {
   outcome:['found','notFound','notAttempted','detected','noResult','partial','complete','failed','committed','rolledBack','alreadyDone','blocked'],
   reason:['userClosed','modeChanged','barcodeDetected','superseded','timeout','componentUnmount','hidden','actionSelected','permissionDenied','modelError','popupOpened','userCancelled','unknown'],
   format:['gtin','receipt','share','unknown'],intent:['buy','eat','create','addToStock','receipt','edit'],
-  method:['GET'],endpoint:['off-product','off-image','poi-search','cities'],backend:['wasm','webgpu','unknown'],
+  method:['GET','POST'],endpoint:['off-product','off-image','poi-search','cities','recipe-json'],backend:['wasm','webgpu','unknown'],
   facingMode:['user','environment','left','right'],permission:['granted','denied','unknown'],
   model:['union','products','dishes','tesseract','paddle','unknown'],cache:['hit','miss','unknown'],
   state:['checking','ready','waiting','unsupported','unavailable'],transaction:['committed','rolledBack','notStarted'],
@@ -48,6 +49,9 @@ const contextFields:Readonly<Record<string,readonly (keyof DiagnosticContext)[]>
   'scanner.cameraInitialized':['width','height','fps','facingMode','permission'],
   'scanner.barcodeDetected':['format'],'scanner.lookupCatalogue':['outcome'],
   'scanner.lookupOff':['outcome','method','endpoint','httpStatus','reason','network','retryAfterSeconds'],
+  'scanner.offImage':['method','endpoint','httpStatus','network','outcome'],
+  'map.search':['method','endpoint','httpStatus','network','outcome','cache','retryAfterSeconds'],
+  'map.loadCities':['method','endpoint','httpStatus','network'],'recipes.import':['method','endpoint','httpStatus','network'],
   'scanner.qr':['outcome','format','reason'],'scanner.foodRecognition':['reason','processedFrames','skippedFrames','outcome'],
   'scanner.modelLoad':['model','backend','cache','modelsReady','modelsFailed','reason'],
   'scanner.inference':['model','processedFrames','inferenceMs','confidence','outcome','reason'],
@@ -145,6 +149,13 @@ type RowEntry=readonly [string,DiagnosticRecord]
 type Timer=ReturnType<typeof setTimeout>
 let appRoute:Route|undefined
 let pwaState:DiagnosticContext['state']='checking'
+type WorkerBuild={version:string;gitCommitSha:string|null}
+let activeWorker:WorkerBuild|null=null,availableWorker:WorkerBuild|null=null
+export function setDiagnosticWorker(which:'active'|'available',raw:unknown){
+ const value=raw as Partial<WorkerBuild>|null
+ const checked=value&&typeof value.version==='string'&&/^[0-9a-f]{24}$/.test(value.version)?{version:value.version,gitCommitSha:typeof value.gitCommitSha==='string'&&shaPattern.test(value.gitCommitSha)?value.gitCommitSha:null}:null
+ if(which==='active')activeWorker=checked;else availableWorker=checked
+}
 export function setDiagnosticRoute(route:Route){if(routes.includes(route)&&route!==appRoute){appRoute=route;journal.record('navigation','route','success')}}
 export function setDiagnosticPwaState(state:DiagnosticContext['state']){if(state!==pwaState){pwaState=state;journal.record('pwa','state','success',undefined,undefined,{context:{state}})}}
 function runtimeMetadata(){
@@ -154,7 +165,7 @@ function runtimeMetadata(){
  return {os,browser:browser?.[0].split('/')[0]??'unknown',browserMajor:browser?.[1]?Number(browser[1]):null,
    mobile:/Android|iPhone|iPad|Mobile/.test(ua),standalone:typeof window!=='undefined'&&(window.matchMedia?.('(display-mode: standalone)').matches||Boolean((n as Navigator&{standalone?:boolean}|undefined)?.standalone)),
    online:n?.onLine??null,cameraApi:typeof n?.mediaDevices?.getUserMedia==='function',wasm:typeof WebAssembly==='object',
-   webgpu:Boolean(n&&'gpu' in n),serviceWorker:{state:pwaState,controlled:Boolean(n?.serviceWorker?.controller),activeBuildSha:null,availableBuildSha:null}}
+   webgpu:Boolean(n&&'gpu' in n),longTasksSupported:typeof PerformanceObserver==='function'&&PerformanceObserver.supportedEntryTypes.includes('longtask'),serviceWorker:{state:pwaState,controlled:Boolean(n?.serviceWorker?.controller),activeBuildSha:activeWorker?.gitCommitSha??null,activeVersion:activeWorker?.version??null,availableBuildSha:availableWorker?.gitCommitSha??null,availableVersion:availableWorker?.version??null}}
 }
 export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'?window.localStorage:undefined,now=Date.now}:{
   storage?:()=>Store|undefined;now?:()=>number
@@ -163,7 +174,8 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
   let sequence=0,timer:Timer|undefined,droppedCount=0
   const dropped={expired:0,limit:0,invalid:0,storage:0}
   const fallback=new Map<string,DiagnosticRecord>()
-  function mode():DiagnosticMode{try{const m=storage()?.getItem(MODE_KEY);if(m==='debug'||m==='performance')return m}catch{/* unavailable */}return 'basic'}
+  let fallbackBytes=0,mutationsSincePrune=0
+  function mode():DiagnosticMode{try{const m=storage()?.getItem(MODE_KEY);if(m==='debug')return m}catch{/* unavailable */}return 'basic'}
   let modeOverride:DiagnosticMode|undefined
   const getMode=()=>modeOverride??mode()
   function drop(reason:keyof typeof dropped){dropped[reason]++;droppedCount++}
@@ -172,7 +184,10 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     const time=typeof stamp==='string'?Date.parse(stamp):NaN
     return validate(value,time>at&&time<=now()+FUTURE_GRACE_MS?time:at,legacy)
   }
+  const recordSize=(row:DiagnosticRecord)=>JSON.stringify(row).length*2
+  function removePending(key:string){const row=fallback.get(key);if(row){fallbackBytes-=recordSize(row);fallback.delete(key)}}
   function snapshot(at:number):DiagnosticRecord[]{
+    mutationsSincePrune=0
     if(timer!==undefined){clearTimeout(timer);timer=undefined}
     const rows=new Map<string,DiagnosticRecord>()
     let store:Store|undefined
@@ -198,7 +213,7 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     for(const [key,value] of fallback){
       const row=validateSnapshot(value,at,false)
       if(row)rows.set(key,row)
-      else {fallback.delete(key);drop('expired')}
+      else {removePending(key);drop('expired')}
     }
     const ordered:RowEntry[]=[...rows].sort((a,b)=>a[1].timestamp.localeCompare(b[1].timestamp)||a[0].localeCompare(b[0]))
     let bytes=0,first=ordered.length
@@ -207,19 +222,30 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
       if(bytes+size>DIAGNOSTIC_MAX_BYTES)break
       bytes+=size;first--
     }
-    for(const [key] of ordered.slice(0,first)){fallback.delete(key);remove(key);drop('limit')}
+    for(const [key] of ordered.slice(0,first)){removePending(key);remove(key);drop('limit')}
     const kept=ordered.slice(first)
     if(store)for(const [key,row] of kept)if(fallback.has(key)){
-      try{store.setItem(key,JSON.stringify(row));fallback.delete(key)}catch{/* retain bounded memory */}
+      try{store.setItem(key,JSON.stringify(row));removePending(key)}catch{/* retain bounded memory */}
     }
     return kept.map(([,row])=>row).filter(row=>Date.parse(row.timestamp)<=at)
   }
-  function schedule(){if(timer===undefined)timer=setTimeout(()=>{try{snapshot(now())}catch{/* never impede work */}},250)}
+  function flushPending(){
+    timer=undefined
+    let store:Store|undefined
+    try{store=storage()}catch{/* unavailable */}
+    if(store)for(const [key,row] of fallback){
+      try{store.setItem(key,JSON.stringify(row));removePending(key);mutationsSincePrune++}catch{/* retain pending memory */}
+    }
+    // Append batches write only new rows; prune/update totals periodically
+    // rather than scanning all stored records on each camera event.
+    if(mutationsSincePrune>=128)try{snapshot(now())}catch{/* never impede work */}
+  }
+  function schedule(){if(timer===undefined)timer=setTimeout(()=>{try{flushPending()}catch{/* never impede work */}},250)}
   return {
     mode:getMode,
-    setMode(value:DiagnosticMode){if(!['basic','debug','performance'].includes(value))return;modeOverride=value;try{storage()?.setItem(MODE_KEY,value)}catch{/* current session still works */}},
+    setMode(value:DiagnosticMode){if(!['basic','debug','performance'].includes(value))return;modeOverride=value;try{if(value!=='performance')storage()?.setItem(MODE_KEY,value)}catch{/* current session still works */}},
     prune(){try{snapshot(now())}catch{/* Never impede work. */}},
-    clear(){if(timer!==undefined){clearTimeout(timer);timer=undefined}fallback.clear();try{const store=storage();if(store){const keys=[];for(let i=0;i<store.length;i++){const k=store.key(i);if(k?.startsWith(DIAGNOSTIC_KEY)||k?.startsWith(LEGACY_DIAGNOSTIC_KEY))keys.push(k)}for(const k of keys)store.removeItem(k)}}catch{/* only best effort */}droppedCount=0;for(const k of Object.keys(dropped) as (keyof typeof dropped)[])dropped[k]=0},
+    clear(){let cleared=true;if(timer!==undefined){clearTimeout(timer);timer=undefined}fallback.clear();fallbackBytes=0;try{const store=storage();if(store){const keys=[];for(let i=0;i<store.length;i++){const k=store.key(i);if(k?.startsWith(DIAGNOSTIC_KEY)||k?.startsWith(LEGACY_DIAGNOSTIC_KEY))keys.push(k)}for(const k of keys)store.removeItem(k)}}catch{cleared=false}droppedCount=0;for(const k of Object.keys(dropped) as (keyof typeof dropped)[])dropped[k]=0;return cleared},
     record<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,status:Status,durationMs?:number,errorCode?:ErrorCode,details:DiagnosticDetails={}){
       try{
         if(!validAction(category,action)||!validStatus(status))return
@@ -230,15 +256,15 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
           route:details.route??appRoute,context:details.context,error:{type:details.errorType}},at)
         if(!record)return
         const key=DIAGNOSTIC_KEY+session+':'+String(++sequence).padStart(10,'0')
-        fallback.set(key,record)
-        if(fallback.size>DIAGNOSTIC_MAX_RECORDS){fallback.delete(fallback.keys().next().value!);drop('limit')}
+        fallback.set(key,record);fallbackBytes+=recordSize(record)
+        while(fallback.size>DIAGNOSTIC_MAX_RECORDS||fallbackBytes>DIAGNOSTIC_MAX_BYTES){removePending(fallback.keys().next().value!);drop('limit')}
         schedule()
       }catch{/* Never impede work. */}
     },
     export(windowHours:WindowHours=24){
       const at=now(),rows=snapshot(at),records=rows.filter(r=>Date.parse(r.timestamp)>at-windowHours*3600000)
-      return {schemaVersion:2,windowHours,exportedAt:new Date(at).toISOString(),mode:getMode(),app:{appVersion:version,gitCommitSha:buildSha??null,buildId:buildSha??null,storageSchemaVersion:8},
-        runtime:runtimeMetadata(),bounds:{retentionHours:168,maxRecords:DIAGNOSTIC_MAX_RECORDS,maxBytes:DIAGNOSTIC_MAX_BYTES,count:records.length,firstTimestamp:records[0]?.timestamp??null,lastTimestamp:records.at(-1)?.timestamp??null,droppedCount,dropReasons:{...dropped},outsideWindowCount:rows.length-records.length,pendingPersistenceCount:fallback.size},records}
+      return {schemaVersion:2,windowHours,exportedAt:new Date(at).toISOString(),mode:getMode(),app:{appVersion:version,gitCommitSha:buildSha??null,buildId:buildSha??null,storageSchemaVersion:8,visionModels:{dishes:visionManifest.model.sha256,products:visionManifest.products.sha256}},
+        runtime:runtimeMetadata(),bounds:{retentionHours:168,maxRecords:DIAGNOSTIC_MAX_RECORDS,maxBytes:DIAGNOSTIC_MAX_BYTES,count:records.length,firstTimestamp:records[0]?.timestamp??null,lastTimestamp:records.at(-1)?.timestamp??null,droppedCount,dropCountScope:'currentSession',dropReasons:{...dropped},outsideWindowCount:rows.length-records.length,pendingPersistenceCount:fallback.size},records}
     },
   }
 }
@@ -276,16 +302,21 @@ export async function diagnose<C extends DiagnosticCategory,T>(category:C,action
   try{const value=await run(next=>{context=next});finish('success',undefined,context);return value}
   catch(error){const code=errorCode(error);finish(error instanceof DiagnosticRejection?'rejected':code==='aborted'?'cancelled':'error',code,error instanceof DiagnosticRejection?{...context,...error.diagnosticContext}:context,errorType(error));throw error}
 }
+const seenErrors=new WeakSet<object>()
+export function captureDiagnosticError(action:'uncaughtError'|'unhandledRejection'|'boundaryError',error:unknown){
+ try{if(error&&typeof error==='object'){if(seenErrors.has(error))return;seenErrors.add(error)}journal.record('app',action,'error',undefined,errorCode(error),{errorType:errorType(error)})}catch{/* no recursion */}
+}
 export function initializeDiagnostics(target:Window){
   journal.prune()
-  const seen=new WeakSet<object>()
   function capture(action:'uncaughtError'|'unhandledRejection',error:unknown){
-    try{if(error&&typeof error==='object'){if(seen.has(error))return;seen.add(error)}
-    journal.record('app',action,'error',undefined,errorCode(error),{errorType:errorType(error)})}catch{/* no recursion */}
+    captureDiagnosticError(action,error)
   }
   target.addEventListener('error',event=>capture('uncaughtError',event.error))
   target.addEventListener('unhandledrejection',event=>capture('unhandledRejection',event.reason))
   target.addEventListener('pagehide',()=>journal.prune())
   target.addEventListener('visibilitychange',()=>{if(target.document.hidden)journal.prune()})
-  target.setInterval(()=>journal.prune(),60_000)
+  let longTaskCount=0,longTaskMs=0,observer:PerformanceObserver|undefined
+  try{if(typeof PerformanceObserver==='function'&&PerformanceObserver.supportedEntryTypes.includes('longtask')){observer=new PerformanceObserver(list=>{if(journal.mode()!=='performance')return;for(const entry of list.getEntries()){longTaskCount++;longTaskMs+=entry.duration}});observer.observe({entryTypes:['longtask']})}}catch{/* unsupported */}
+  function flush(){if(journal.mode()==='performance'&&longTaskCount)journal.record('performance','longTasks','success',undefined,undefined,{context:{longTaskCount,longTaskMs}});longTaskCount=longTaskMs=0;journal.prune()}
+  target.setInterval(flush,60_000);target.addEventListener('pagehide',flush)
 }

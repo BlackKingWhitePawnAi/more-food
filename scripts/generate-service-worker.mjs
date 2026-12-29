@@ -1,4 +1,5 @@
 /* Build-time only: derive exact scoped resource allowlist from actual distribution. */
+import {execFileSync} from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
@@ -34,6 +35,8 @@ for(const p of paths){
   else optionalHashes[p]=p.endsWith('.gz')?[hash(bytes),hash(gunzipSync(bytes))]:[hash(bytes)]
 }
 const version=digest.digest('hex').slice(0,24)
-const config={version,core:hashes,lazy:optionalHashes}
+let gitCommitSha=process.env.GITHUB_SHA??''
+if(!/^[0-9a-f]{40}$/.test(gitCommitSha))try{gitCommitSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()}catch{gitCommitSha=''}
+const config={version,gitCommitSha:/^[0-9a-f]{40}$/.test(gitCommitSha)?gitCommitSha:null,core:hashes,lazy:optionalHashes}
 await writeFile(join(dist,'sw.js'), 'const BUILD = '+JSON.stringify(config)+';\n'+template)
 console.log('PWA shell:', core.length, 'resources; optional:', lazy.length, 'build:', version)
