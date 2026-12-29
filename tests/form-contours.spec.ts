@@ -44,7 +44,7 @@ for(const width of [320,390]){
     await ingredient.press('Escape')
     await expect(name).toHaveAttribute('required','')
     await expect(name.locator('..').locator('.mf-required-mark')).toHaveCount(1)
-    await expect(dialog.getByRole('textbox',{name:'Бренд',exact:true}).locator('..').locator('.mf-required-mark')).toHaveCount(0)
+    await expect(dialog.getByRole('combobox',{name:'Бренд',exact:true}).locator('..').locator('.mf-required-mark')).toHaveCount(0)
     const before=await appearance(name)
     expect(before.shadow).toBe('none')
     expect(before.outlineStyle).toBe('none')
@@ -86,7 +86,7 @@ for(const width of [320,390]){
     // Real keyboard focus on the next form field remains visible, and action
     // buttons still use their independent outside keyboard indicator.
     await page.keyboard.press('Tab')
-    const brand=dialog.getByRole('textbox',{name:'Бренд',exact:true})
+    const brand=dialog.getByRole('combobox',{name:'Бренд',exact:true})
     await expect(brand).toBeFocused()
     await contour(brand,green,'2px')
     const close=dialog.getByRole('button',{name:'Закрыть карточку товара'})
