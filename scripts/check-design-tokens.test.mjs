@@ -91,6 +91,10 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'element.style["font"]='+mixed,
   'element.style.setProperty("font",'+bad+')',
   'element.style.setProperty("font",'+bad+',"important")',
+  'element.style.setProperty("FONT",'+bad+',"important")',
+  'const prop="FoNt";element.style.setProperty(prop,'+bad+')',
+  'element.style.cssText="--font-family-system:Arial";element.style.font='+JSON.stringify(fontComposition),
+  'const style=element.style;style["cssText"]="--font-family-system:Arial";style.font='+JSON.stringify(fontComposition),
   'element.style["cssText"]='+JSON.stringify('font:'+literalFonts[0]),
   'const prop="font";element.style[prop]='+bad,
   'const style=element.style;style.font='+bad,
@@ -99,6 +103,7 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'const style=element.style;style["cssText"]='+JSON.stringify('font:'+literalFonts[0]),
   'const prop="font";const view=<div style={{[prop]:'+bad+'}}/>',
   'const view=<div style={{"--x":"700 medium/1.4 Arial",font:"var(--x)"}}/>',
+  'element.style.setProperty("--FontAlias","var(--font-body)");element.style.font="var(--fontalias)"',
   'const view=<div style={{"--x":condition?"var(--font-body)":"700 medium/1.4 Arial",font:"var(--x)"}}/>',
   'element.style.setProperty("--x","700 medium/1.4 Arial");element.style.font="var(--x)"',
   'const style=element.style;style.setProperty("--x","700 medium/1.4 Arial","important");style.font="var(--x)"',
@@ -124,6 +129,10 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'const size="var(--type-body-size)",family="var(--font-family-system)";const view=<div style={{font:`${size} ${family}`}}/>',
   'element.style.setProperty("font",'+JSON.stringify(fontComposition)+')',
   'const style=element.style;style.setProperty("font",'+JSON.stringify(fontComposition)+',"important")',
+  'element.style.setProperty("FONT",'+JSON.stringify(fontComposition)+',"important")',
+  'element.style.setProperty("FoNt","inherit")',
+  'element.style.cssText="--FontAlias:var(--font-body)";element.style.font="var(--FontAlias)"',
+  'element.style.setProperty("--FontAlias","var(--font-body)");element.style.font="var(--FontAlias)"',
   'const prop="font";element.style[prop]="inherit"',
   'const view=<div style={{"--x":'+JSON.stringify(fontComposition)+',font:"var(--x)"}}/>',
   'const view=<div style={{"--x":condition?"var(--font-body)":"var(--font-fallback)",font:"var(--x)"}}/>',
@@ -171,6 +180,7 @@ test('font shorthand resolves local CSS aliases to central roles and rejects lit
   '.x{--x:var(--y);--y:700 medium/1.4 Arial;font:var(--x)}',
   '.x{--x:var(--y);--y:var(--x);font:var(--x)}',
   '.x{font:var(--unknown-font)}',
+  '.x{--FontAlias:var(--font-body);font:var(--fontalias)}',
   '.x{--font-family-system:Arial;font:'+fontComposition+'}'
  ]){
   const diagnostics=checkCss(source,'src/Font.css',approvedFixture)
@@ -178,6 +188,7 @@ test('font shorthand resolves local CSS aliases to central roles and rejects lit
  }
  for(const source of [
   '.x{--x:var(--font-body);font:var(--x)}',
+  '.x{--FontAlias:var(--font-body);FONT:var(--FontAlias)}',
   '.x{--x:var(--y);--y:'+fontComposition+';font:var(--x)}',
   '.x{--font-family-system:var(--font-fallback);font:'+fontComposition+'}'
  ])assert.deepEqual(checkCss(source,'src/Font.css',approvedFixture),[],source)
@@ -188,6 +199,11 @@ test('font shorthand resolves local CSS aliases to central roles and rejects lit
  assert.deepEqual(checkTs('const view=<div style={{font:"var(--x)"}}/>','src/Consumer.tsx',shared),[])
 })
 
+test('CSSOM property names are case-insensitive while custom property names preserve case',()=>{
+ assert.equal(checkTs("element.style.setProperty('FONT-SIZE','12px')",'src/Style.js').length,1)
+ assert.equal(checkTs("element.style.setProperty('fontSize','12px')",'src/Style.js').length,1)
+ assert.deepEqual(checkTs("element.style.setProperty('--CaseAlias','var(--font-body)');element.style.setProperty('FONT','var(--CaseAlias)')",'src/Style.js',approvedFixture),[])
+})
 test('multiline CSS text reports the actual JS expression source line',()=>{
  const source='// owner\nconst style=element.style;\nstyle["cssText"]="color:currentColor;\\nfont:700 96%/1.4 Arial"'
  const diagnostics=checkTs(source,'src/Style.js',approvedFixture)

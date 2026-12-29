@@ -14,7 +14,15 @@ const lengths=/(?:^|[^\w.-])(?:-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+))(?:px|rem|em|pt|
 const relativeMetric=/(?:^|[^\w.-])(?:-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+))(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|%)(?=$|[^\w-])/i
 const spacing=/^(?:(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap)$/
 const numeric=/^\s*-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+)\s*$/
-const normalize=k=>k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())
+const normalize=k=>k.startsWith('--')?k:k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())
+function cssPropertyName(key){
+ if(key.startsWith('--'))return key
+ const lower=key.toLowerCase()
+ // CSSOM setProperty uses CSS property names (ASCII case-insensitive).
+ // Keep the previous guard's camelCase diagnostics for malformed names
+ // such as setProperty('fontSize', ...), too.
+ return visual.test(lower)||tracks.test(lower)||dimensions.test(lower)?lower:normalize(key)
+}
 /** A shorthand can contain unitless weight/leading, relative sizes and
  * unquoted or quoted family names, none of which are caught reliably by
  * searching for CSS dimension units. Require the whole shorthand to be
@@ -174,7 +182,7 @@ export function checkTs(source,file,sharedFontContext=defaultFontContext){
   if(!ts.isCallExpression(node)||(node.arguments.length!==2&&node.arguments.length!==3))return
   const callee=node.expression
   const name=ts.isPropertyAccessExpression(callee)?callee.name.text:ts.isElementAccessExpression(callee)?styleText(callee.argumentExpression):undefined
-  if(name==='setProperty'&&styleTarget(callee.expression))return styleText(node.arguments[0])
+  if(name==='setProperty'&&styleTarget(callee.expression)){const key=styleText(node.arguments[0]);if(key!==undefined)return cssPropertyName(key)}
  }
  function propertyKey(node){
   if(!ts.isPropertyAssignment(node))return
@@ -193,8 +201,15 @@ export function checkTs(source,file,sharedFontContext=defaultFontContext){
  }
  function collectInlineAliases(node){
   const property=propertyKey(node),assigned=assignedStyleKey(node),set=setStyleKey(node)
-  for(const [key,value] of [[property,node.initializer],[assigned,node.right],[set,node.arguments?.[1]]])
+  for(const [key,value] of [[property,node.initializer],[assigned,node.right],[set,node.arguments?.[1]]]){
    if(key?.startsWith('--')&&value)for(const candidate of aliasValues(value))addAlias(fontContext.aliases,key,candidate)
+  }
+  // DOM cssText is a declaration block, not an ordinary CSS value. Collect
+  // its static aliases as well as checking its own declarations, so a later
+  // style.font assignment cannot use a literal introduced here.
+  for(const [key,value] of [[property,node.initializer],[assigned,node.right]])
+   if(key!==undefined&&normalize(key)==='css-text'&&value)
+    for(const candidate of aliasValues(value))addCssAliases(fontContext.aliases,'x{'+candidate+'}')
   ts.forEachChild(node,collectInlineAliases)
  }
  collectInlineAliases(ast)
