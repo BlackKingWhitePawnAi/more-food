@@ -36,7 +36,7 @@ function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked}:{batch:
     <strong aria-live="polite" data-testid="ready-food-portions">{fmt(quantity/1000)}</strong>
     <IconButton className={styles.counterButton} icon="add" label="Больше порций" variant="tonal" disabled={busy||quantity>=available} onClick={()=>setChosen(Math.min(available,quantity+1000)/1000)}/>
    </div>
-   <Button data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
+   <Button className={styles.eatButton} data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
   </div>
  </article>
 }
