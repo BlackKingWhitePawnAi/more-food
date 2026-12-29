@@ -91,3 +91,73 @@ test('cooked diary ingredient rows align names and coverage with one explanation
  await expect(summary.getByText('0/10 г',{exact:true})).toBeVisible()
  expect(await facts(page)).toEqual(baseline)
 })
+
+test('ready food cards align bottom controls despite optional expiry and long title',async({page,isMobile},testInfo)=>{
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'))
+ await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))
+ await page.goto('./')
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('cookedBatches','readwrite'),table=tx.objectStore('cookedBatches')
+   const complete={known:25,status:'complete',knownItems:1,missingItems:0,estimated:false}
+   for(const row of [
+    {id:'dated-card',title:'Гречка',expiresOn:'2027-01-02'},
+    {id:'undated-card',title:'Длинное название готового блюда из нескольких слов'},
+   ]){
+    const {id,title,expiresOn}=row
+    table.add({id,recipeId:id,sharedFrom:'layout-test',snapshot:{title,servings:1,items:[],perServing:{kcal:complete,proteinG:complete,fatG:complete,carbsG:complete}},producedServings:3,remainingServings:3,cookedDate:'2026-12-29',...(expiresOn?{expiresOn}:{})})
+   }
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await page.reload()
+ const rail=page.getByRole('region',{name:'Готовые блюда'})
+ const cards=rail.getByTestId('ready-food-card')
+ await expect(cards).toHaveCount(2)
+ await expect(cards.nth(0).getByTestId('ready-food-expiry')).toBeVisible()
+ await expect(cards.nth(1).getByTestId('ready-food-expiry')).toHaveCount(0)
+ const before=await facts(page)
+ for(const width of isMobile?[393,320]:[1280,430,320])for(const scale of [100,200]){
+  await page.setViewportSize({width,height:820})
+  await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
+  await rail.evaluate(el=>{el.scrollLeft=0;el.scrollIntoView({block:'center'})})
+  const measured=await cards.evaluateAll(nodes=>{
+   const r=(node:Element)=>{const {top,bottom,height,width}=node.getBoundingClientRect();return {top,bottom,height,width}}
+   return nodes.map(node=>({
+    card:r(node),title:r(node.querySelector('h3')!),
+    count:r(node.querySelector('[data-testid="ready-food-portions"]')!),
+    minus:r(node.querySelector('button[aria-label="Меньше порций"]')!),
+    plus:r(node.querySelector('button[aria-label="Больше порций"]')!),
+    share:r(node.querySelector('button[aria-label="Поделиться готовой партией"]')!),
+    eat:r(node.querySelector(':scope > button')!),
+    inside:node.scrollWidth<=node.clientWidth+1,
+   }))
+  })
+  const [a,b]=measured
+  for(const key of ['card','count','minus','plus','share','eat'] as const){
+   expect(a![key].top,key).toBeCloseTo(b![key].top,0)
+   expect(a![key].bottom,key).toBeCloseTo(b![key].bottom,0)
+  }
+  for(const m of measured){
+   expect(m.inside).toBe(true)
+   expect(m.title.top).toBeCloseTo(a!.title.top,0)
+   for(const key of ['minus','plus','share','eat'] as const){
+    expect(m[key].height).toBeGreaterThanOrEqual(48)
+    expect(m[key].width).toBeGreaterThanOrEqual(48)
+   }
+   expect(m.count.bottom).toBeLessThan(m.eat.top)
+  }
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  expect(await rail.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('row')
+  if(width<=430){
+   expect(await rail.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true)
+   await rail.screenshot({path:testInfo.outputPath('ready-aligned-first-'+width+'-'+scale+'.png')})
+   await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth})
+   await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0)
+   await rail.screenshot({path:testInfo.outputPath('ready-aligned-second-'+width+'-'+scale+'.png')})
+  }
+ }
+ expect(await facts(page)).toEqual(before)
+})
