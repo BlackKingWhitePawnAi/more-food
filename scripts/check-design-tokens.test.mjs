@@ -1,4 +1,8 @@
 import {test} from 'node:test'
+import {mkdirSync,mkdtempSync,copyFileSync,writeFileSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {checkCss,checkTs} from './check-design-tokens.mjs'
 test('CSS visual values and undeclared local tokens must use the canonical scale',()=>{
@@ -32,4 +36,104 @@ test('important, modern units, all color properties and font fallback lists are 
 test('fixed flex and grid tracks use named layout dimensions; fractions remain responsive',()=>{
  assert.equal(checkCss('.x{flex:0 0 48px;grid-template-columns:minmax(136px,1fr) 1fr;PADDING:13px;COLOR:red;font:menu}','src/Example.css').length,5)
  assert.deepEqual(checkCss('.x{flex:1 1 var(--layout-action-basis);grid-template-columns:repeat(2,minmax(0,1fr))}','src/Example.css'),[])
+})
+
+const fontComposition='var(--weight-heading) var(--type-body-size)/var(--leading-body) var(--font-family-system)'
+const literalFonts=[
+ '700 96%/1.4 Arial',
+ 'var(--type-body-size) Arial',
+ '700 var(--type-body-size)/var(--leading-body) var(--font-family-system)',
+ 'bold var(--type-body-size)/var(--leading-body) var(--font-family-system)',
+ 'var(--weight-heading) 96%/var(--leading-body) var(--font-family-system)',
+ 'var(--weight-heading) var(--type-body-size)/1.4 var(--font-family-system)',
+ 'var(--weight-heading) var(--type-body-size)/120% var(--font-family-system)',
+ 'var(--weight-heading) var(--type-body-size)/var(--leading-body) "Arial"',
+ fontComposition+', sans-serif',
+ 'var(--font-body, Arial)',
+ 'var(--font-body, var(--type-body-size) Arial)',
+ 'var(--font-body, var(--type-body-size)/1.4 var(--font-family-system))',
+ 'var(--font-body, var(--font-fallback, Arial))',
+ 'var(--type-body-size) TOKEN',
+ 'normal var(--type-body-size) var(--font-family-system)',
+ 'menu'
+]
+test('font shorthand rejects mixed literal weight, relative size, leading, family and fallbacks',()=>{
+ for(const value of literalFonts){
+  const diagnostics=checkCss('.card{\n FONT: '+value+' !important;\n}','src/Font.css')
+  assert.equal(diagnostics.length,1,value)
+  assert.match(diagnostics[0],/^src\/Font\.css:2: font: literal font shorthand/,value)
+ }
+})
+
+test('font shorthand accepts inheritance/reset, a semantic reference and token-only compositions',()=>{
+ for(const value of [
+  'inherit','INHERIT!important','initial','unset','revert','revert-layer',
+  'var(--font-body)',fontComposition,
+  'var(--weight-heading) /* size */ var(--type-body-size) / var(--leading-body) var(--font-family-system)',
+  'var(--font-body, var(--font-fallback))',
+  'var(--font-body, '+fontComposition+')'
+ ]) assert.deepEqual(checkCss('.card{font:'+value+'}','src/Font.css'),[],value)
+})
+
+test('font shorthand uses the same contract for JSX, literal aliases, templates, CSS text and DOM style',()=>{
+ const bad=JSON.stringify(literalFonts[0]),mixed=JSON.stringify(literalFonts[1])
+ const sources=[
+  'const view=<div style={{font:'+bad+'}}/>',
+  'const font='+mixed+' as const;const view=<div style={{font}}/>',
+  'const view=<div style={{font:cond?'+bad+':"inherit"}}/>',
+  'const view=<div style={{font:(cond?'+bad+':"inherit") as string}}/>',
+  'const font=(cond?'+mixed+':"inherit") as string;const view=<div style={{font}}/>',
+  'const view=<div style={{["font"]:'+mixed+'}}/>',
+  'element.style.font='+bad,
+  'element.style["font"]='+mixed,
+  'element.style.setProperty("font",'+bad+')',
+  'Object.assign(element.style,{font:'+mixed+'})',
+  'element.style.cssText='+JSON.stringify('font:'+literalFonts[0]),
+  'element.style.cssText="font: "+'+bad,
+  'const f='+mixed+';element.style.cssText=`font: ${f}`',
+  'const family="Arial";const view=<div style={{font:"var(--type-body-size) "+family}}/>',
+  'const family="Arial";const view=<div style={{font:`var(--type-body-size) ${family}`}}/>',
+  'const view=<div style={{font:`${unknownSize} Arial`}}/>',
+ ]
+ for(const source of sources){
+  const diagnostics=checkTs(source,'src/Font.tsx')
+  assert.equal(diagnostics.length,1,source)
+  assert.match(diagnostics[0],/^src\/Font\.tsx:1: font: literal font shorthand/,source)
+ }
+ const good=[
+  'const view=<div style={{font:"inherit"}}/>',
+  'const view=<div style={{font:'+JSON.stringify(fontComposition)+'}}/>',
+  'const font="var(--font-body)" as const;const view=<div style={{font}}/>',
+  'const size="var(--type-body-size)",family="var(--font-family-system)";const view=<div style={{font:size+" "+family}}/>',
+  'const size="var(--type-body-size)",family="var(--font-family-system)";const view=<div style={{font:`${size} ${family}`}}/>',
+  'element.style.setProperty("font",'+JSON.stringify(fontComposition)+')',
+  'element.style.cssText='+JSON.stringify('font:'+fontComposition),
+  'const f='+JSON.stringify(fontComposition)+';element.style.cssText="font: "+f',
+  'const layer={font:kind==="place"?mapFonts.place:mapFonts.other}'
+ ]
+ for(const source of good)assert.deepEqual(checkTs(source,'src/Font.tsx'),[],source)
+})
+
+test('real design-token CLI rejects shorthand in CSS and TSX, with nonzero exit and file:line diagnostics',()=>{
+ // Isolated throwaway project below the repository so the script can load
+ // its locked TypeScript dependency naturally, including on Windows.
+ const workspace=mkdtempSync(fileURLToPath(new URL('../.design-check-',import.meta.url)))
+ try{
+  const scripts=join(workspace,'scripts'),src=join(workspace,'src')
+  mkdirSync(scripts);mkdirSync(src)
+  const entry=join(scripts,'check-design-tokens.mjs')
+  copyFileSync(fileURLToPath(new URL('./check-design-tokens.mjs',import.meta.url)),entry)
+  const css=join(src,'sample.css'),jsx=join(src,'View.tsx')
+  writeFileSync(css,'.card{\nfont: 700 96%/1.4 Arial;\n}')
+  writeFileSync(jsx,'const view=<div style={{font:"var(--type-body-size) Arial"}}/>')
+  const fail=spawnSync(process.execPath,[entry],{cwd:workspace,encoding:'utf8'})
+  assert.equal(fail.status,1,fail.stderr)
+  assert.match(fail.stderr,/src\/sample\.css:2: font: literal font shorthand/)
+  assert.match(fail.stderr,/src\/View\.tsx:1: font: literal font shorthand/)
+  writeFileSync(css,'.card{font:'+fontComposition+'}')
+  writeFileSync(jsx,'const view=<div style={{font:"inherit"}}/>')
+  const pass=spawnSync(process.execPath,[entry],{cwd:workspace,encoding:'utf8'})
+  assert.equal(pass.status,0,pass.stderr)
+  assert.match(pass.stdout,/Design tokens: no hardcoded visual values/)
+ }finally{rmSync(workspace,{recursive:true,force:true})}
 })
