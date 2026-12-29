@@ -1,18 +1,16 @@
 import {beginDiagnostic,errorCode,journal} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
-import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ShareAssembler} from '../../domain/sharing/codec'
 import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/schema'
 import {ShareReceivePanel} from '../sharing/ShareReceivePanel'
 import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useEffectEvent, useId, useRef, useState, type ComponentProps } from 'react'
+import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Ingredient, Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
 import type { OffDraft, OffLookupResult } from '../../infrastructure/scanner/off'
 import { applyScannerTrackControls, cameraChoiceLabels, getScannerTrackControls, listCameras, preferredRearCamera, requestOneX, type CameraChoice } from '../../infrastructure/scanner/camera'
-import { manualGTIN } from '../../infrastructure/scanner/gtin'
 import { scannerResultKey, type ScannerDetection, type ScannerResult } from '../../infrastructure/scanner/classification'
 import { createScannerDecoder, type ScannerDecoder } from '../../infrastructure/scanner/live-decoder'
 import { readScannerPhoto, scanLiveFrames } from '../../infrastructure/scanner/live-frames'
@@ -50,14 +48,12 @@ interface ScannerDialogProps {
     initialGtin?: string
     initialOffDraft?: OffDraft
     initialFiscal?: FiscalIdentity
-    autoStart?: boolean
     onBuy(product: Product): void
     onEat(product: Product): void
     onIngredient(ingredient:Ingredient,action:'buy'|'eat'):void
     ingredientUnit?(product:Product):Ingredient['baseUnit']|undefined
     onUnknownAction?(intent:UnknownProductAction,gtin:string,offDraft?:OffDraft):void
     onReceipt(fiscal: FiscalIdentity): void
-    onManualReceipt?(): void
   }
 }
 
@@ -124,6 +120,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function closeFoodPopup(){
     const target=foodPopupFocus.current;foodPopupFocus.current=null
     foodVision.closePopup()
+    // A manually uploaded photo can have usable candidates even if one
+    // pinned model failed. Closing its list is not cancellation: keep the
+    // checked pixels and failure state for explicit retry. With no live
+    // camera keep the photo result available to reopen as well.
+    const canRetryModel=Boolean(foodVision.error)||Object.values(foodVision.status??{}).some(model=>model.state==='error')
+    if(pausedPreview.current&&media.current&&!canRetryModel&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient){
+      pausedPreview.current=false;foodVision.stop();resumeFrames(generation.current)
+    }
     const token=generation.current
     requestAnimationFrame(()=>{if(token!==generation.current||!dialog.current?.open)return
       const focus=target?.isConnected?target:dialog.current.querySelector<HTMLElement>('[data-testid="food-candidates-trigger"],[data-testid="food-photo-trigger"]')
@@ -142,17 +146,19 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       })
     }
   }
-  const manualInput=useRef<HTMLInputElement>(null),manualRevision=useRef(0),acceptedManualRevision=useRef<number|null>(null),closing=useRef(false)
+  const closing=useRef(false)
   const generation = useRef(0)
   const accepted = useRef<number | null>(null)
   const offController = useRef<AbortController | null>(null)
   const [offResult, setOffResult] = useState<OffLookupResult | null>(()=>smart?.initialOffDraft?{status:'found',draft:smart.initialOffDraft}:null)
   const [offLoading, setOffLoading] = useState(false)
   const [offConfirmed, setOffConfirmed] = useState(Boolean(smart?.initialOffDraft))
-  // Every explicit scanner opening starts the camera; return-to-result and
-  // resumed operations keep their camera stopped until the user requests it.
-  const initialCameraPending=useRef(!smart||smart.autoStart!==false&&!smart.initialProduct&&!smart.initialIngredient&&!smart.initialGtin&&!smart.initialFiscal)
-  const [camera, setCamera] = useState<CameraState>(initialCameraPending.current?'requesting':'off')
+  // Visible scanner owns one preview; results pause decoding, not hardware.
+  const initialCameraPending=useRef(true)
+  const [camera, setCamera] = useState<CameraState>('requesting')
+  const [recognizing,setRecognizing]=useState(false)
+  const cameraOpening=useRef<number|null>(null)
+  const pausedPreview=useRef(Boolean(smart?.initialProduct||smart?.initialGtin||smart?.initialIngredient||smart?.initialFiscal))
   const [cameraChoices, setCameraChoices] = useState<CameraChoice[]>([])
   const [activeCameraId, setActiveCameraId] = useState('')
   const [cameraWarning, setCameraWarning] = useState('')
@@ -167,8 +173,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
   const [zoom, setZoom] = useState<{min:number;max:number;step:number;value:number}>()
-  const [manualInvalid,setManualInvalid]=useState(false)
-  const [entryFormat, setEntryFormat] = useState<'gtin' | 'upce'>('gtin')
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
@@ -178,12 +182,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const qrErrorReported=useRef(false)
   function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
+  function pauseFrames(){
+    stopFrames.current?.();stopFrames.current=null
+    decoder.current?.close();decoder.current=null
+    setRecognizing(false)
+  }
   function stopMedia(diagnosticStatus:'success'|'error'|'cancelled'|'preserve'='cancelled') {
     if(diagnosticStatus!=='preserve'){cameraDiagnostic.current?.(diagnosticStatus,diagnosticStatus==='cancelled'?'aborted':diagnosticStatus==='error'?'unknown':undefined);cameraDiagnostic.current=undefined}
-    stopFrames.current?.()
-    stopFrames.current = null
-    decoder.current?.close()
-    decoder.current = null
+    pauseFrames()
     const stream = media.current
     media.current = null
     if (stream) for (const track of stream.getTracks()) track.stop()
@@ -197,6 +203,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setCameraWarning('')
     setTorch(undefined)
     setZoom(undefined)
+    touches.current.clear();pinch.current=null
+    controlQueue.current=Promise.resolve();zoomRevision.current++;torchPending.current=false;setTorchBusy(false)
     setUnknownCode(false)
   }
 
@@ -205,6 +213,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function pauseScanner(){
     finishQr('cancelled')
     initialCameraPending.current=false
+    pausedPreview.current=Boolean(candidate||receipt||shareEnvelope||results.length||foodIngredient)
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
     accepted.current=null
@@ -221,24 +230,27 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
     dirty:true,onCancel:discardScanner,
     onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
-    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal()},
+    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
   })
   const initialVisible=useRef(registration.visible)
-  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner()})
+  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
   const onPageHide=useEffectEvent(()=>pauseScanner())
+  const onPageShow=useEffectEvent(()=>{if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
   const startInitialCamera=useEffectEvent(()=>{
     if(!initialCameraPending.current)return
     initialCameraPending.current=false
     if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
-    void startCamera()
+    void startCamera(undefined,true,true)
   })
   const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia()})
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
     window.addEventListener('pagehide',onPageHide)
+    window.addEventListener('pageshow',onPageShow)
     return ()=>{
       document.removeEventListener('visibilitychange',onVisibilityChange)
       window.removeEventListener('pagehide',onPageHide)
+      window.removeEventListener('pageshow',onPageShow)
     }
   },[])
   useEffect(() => {
@@ -266,25 +278,25 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setOffConfirmed(false)
   }
 
-  function cancelOperation() {
+  function cancelOperation(keepPreview=false) {
     finishQr('cancelled')
     initialCameraPending.current=false
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
     cancelOff()
     accepted.current = null
-    stopMedia()
-    clearCamera()
+    if(keepPreview&&media.current){pauseFrames()}else{stopMedia();clearCamera()}
     setBusy(false)
   }
 
-  function begin(preserveShare=false): number {
-    cancelOperation()
+  function begin(preserveShare=false,keepPreview=true): number {
+    cancelOperation(keepPreview)
+    pausedPreview.current=false
+    foodVision.resume()
     shareJob.current=null
     setShareEnvelope(undefined)
     if(!preserveShare){assembler.current=new ShareAssembler(validateShareEnvelope);hasPartial.current=false;setShareProgress(undefined)}
     setError('')
-    setManualInvalid(false)
     setCandidate(null)
     setFoodIngredient(undefined)
     setReceipt(undefined)
@@ -292,12 +304,17 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     return generation.current
   }
 
-  async function accept(gtin: string, token: number, submittedRevision?:number,decoded=false) {
+  function holdResult(){
+    pausedPreview.current=true
+    pauseFrames()
+    cameraDiagnostic.current?.('success');cameraDiagnostic.current=undefined
+  }
+
+  async function accept(gtin: string, token: number, decoded=false) {
     if (token !== generation.current || accepted.current === token) return
     accepted.current = token
     setError('')
-    stopMedia('success')
-    clearCamera()
+    holdResult()
     setBusy(true)
     const finish=beginDiagnostic('scanner','lookupCatalogue')
     try {
@@ -305,7 +322,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current){finish('cancelled','aborted');return}
       finish('success')
       setCandidate({ gtin, ...(product ? { product } : {}) })
-      if(submittedRevision!==undefined)acceptedManualRevision.current=submittedRevision
       if(!product&&!onBarcode&&decoded&&smart?.onUnknownAction)void searchOff(gtin,token)
       else notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
     } catch(error) {
@@ -328,11 +344,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       }
       finishQr('success')
       hasPartial.current=false;setShareProgress(undefined);accepted.current=token
-      stopMedia('success');clearCamera();setShareEnvelope(result.envelope)
+      holdResult();setShareEnvelope(result.envelope)
     }catch(cause){
       if(token!==generation.current)return
       setError(cause instanceof Error?'Ошибка передачи MoreFood: '+cause.message:'Некорректный QR MoreFood.')
-      if(!hasPartial.current){finishQr('error');accepted.current=token;stopMedia('error');clearCamera()}
+      if(!hasPartial.current){finishQr('error');accepted.current=token;holdResult()}
       else if(!qrErrorReported.current){qrErrorReported.current=true;journal.record('scanner','qr','error',undefined,'invalid')}
     }finally{if(shareJob.current===token)shareJob.current=null}
   }
@@ -340,11 +356,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function acceptScan(result: ScannerResult, token: number) {
     if(token!==generation.current||accepted.current===token)return
     if(result.kind==='share'){await acceptShare(result.text,token);return}
-    if(result.kind==='product'){await accept(result.gtin,token,undefined,true);return}
+    if(result.kind==='product'){await accept(result.gtin,token,true);return}
     if(!smart)return
     accepted.current=token
-    stopMedia('success')
-    clearCamera()
+    holdResult()
     setError('')
     journal.record('scanner','qr','success')
     setReceipt(result.fiscal)
@@ -361,13 +376,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(found.length>1){
       if(!smart){setError('На изображении несколько товаров. Наведите камеру на один штрихкод.');return}
       accepted.current=token
-      stopMedia('success')
-      clearCamera()
+      holdResult()
       setError('')
       setResults(found)
       return
     }
-    if(fromPhoto)setError(unsupported?'Код на фото не поддерживается. Выберите другой кадр или введите штрихкод.':'Код на фото не распознан. Попробуйте более чёткий снимок.')
+    if(fromPhoto)setError(unsupported?'Код на фото не поддерживается. Выберите другой кадр.':'Код на фото не распознан. Попробуйте более чёткий снимок.')
     else if(smart&&unsupported)setUnknownCode(true)
   }
 
@@ -386,10 +400,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if(token===generation.current)finish(detection.results.length?'success':'error',detection.results.length?undefined:'invalid')
     } catch(e) {
       if(token===generation.current)finish('error',errorCode(e))
-      if(token===generation.current)reportAsyncError(e instanceof Error&&e.message.startsWith('Выберите')?e.message:'Не удалось распознать код на фото. Выберите другой файл или введите штрихкод.')
+      if(token===generation.current)reportAsyncError(e instanceof Error&&e.message.startsWith('Выберите')?e.message:'Не удалось распознать код на фото. Выберите другой файл.')
     } finally {
       finish('cancelled','aborted')
-      if(token===generation.current){stopMedia();setBusy(false)}
+      if(token===generation.current){pauseFrames();setBusy(false);if(!pausedPreview.current)resumeFrames(token)}
     }
   }
 
@@ -412,31 +426,23 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if(detection.results.length){finish('success');await handleDetection(detection,token,true);return}
       if(detection.unsupported){finish('error','invalid');setError('Код на фото не поддерживается. Выберите другой снимок.');return}
       foodPopupFocus.current=dialog.current?.querySelector<HTMLElement>('[data-testid="food-photo-trigger"]')??null
-      foodVision.runPhoto(checkedFrame);finish('success')
+      pausedPreview.current=true;foodVision.runPhoto(checkedFrame);finish('success')
     }catch(e){
       if(token===generation.current){finish('error',errorCode(e));reportAsyncError(e instanceof Error?e.message:'Не удалось обработать фото еды.')}
     }finally{
       finish('cancelled','aborted')
       if(local&&decoder.current===local){decoder.current=null;local.close()}
-      if(token===generation.current)setBusy(false)
+      if(token===generation.current){setBusy(false);if(!pausedPreview.current)resumeFrames(token)}
     }
   }
 
   function selectFoodProduct(product:Product){
-    setFoodIngredient(undefined);cancelOperation();setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
+    setFoodIngredient(undefined);cancelOperation(true);holdResult();setReceipt(undefined);setResults([]);setCandidate({gtin:product.gtin14??'',product})
   }
 
   function actOnFoodIngredient(ingredient:Ingredient,action:'buy'|'eat'){
     if(!smart)return
     cancelOperation();smart.onIngredient(ingredient,action)
-  }
-
-  function submitManual(value: string) {
-    if(hasPartial.current){setError('Сначала завершите или отмените передачу QR.');return}
-    let gtin: string
-    try { gtin=manualGTIN(value,entryFormat) }
-    catch(e) { setManualInvalid(true);setError(e instanceof Error?e.message:'Проверьте цифры штрихкода.');return }
-    void accept(gtin,begin(),manualRevision.current)
   }
 
   async function searchOff(gtin:string,token:number) {
@@ -506,8 +512,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     closing.current=true
     try{
       // A completed scan result is reproducible; protect a partial transfer
-      // and unsent/invalid manual text before discarding their session.
-      const dirty=hasPartial.current||Boolean(manualInput.current?.value.trim())&&manualRevision.current!==acceptedManualRevision.current
+      // before discarding its session.
+      const dirty=hasPartial.current
       if(dirty&&!await ask(discardDraftQuestion))return
       if(!shown.current||!dialog.current?.open||hasPendingAppOperation())return
       discardScanner()
@@ -515,20 +521,27 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
   async function cancelPartialShare(){
     if(!hasPartial.current)return
-    if(await ask({title:'Прервать передачу QR?',message:'Полученные части будут забыты. Запасы и рецепты не изменятся.',confirmLabel:'Прервать',cancelLabel:'Продолжить сканирование'}))begin()
+    if(await ask({title:'Прервать передачу QR?',message:'Полученные части будут забыты. Запасы и рецепты не изменятся.',confirmLabel:'Прервать',cancelLabel:'Продолжить сканирование'})){begin();resumeFrames(generation.current)}
   }
 
-  async function startCamera(requestedId?: string,preserveShare=hasPartial.current) {
+  async function startCamera(requestedId?: string,preserveShare=hasPartial.current,keepResult=false) {
     if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation())return
     if (requestedId && requestedId === activeCameraId) return
     const previousId = activeCameraId
     const previousChoices = cameraChoices
-    const token = begin(preserveShare)
+    if(!requestedId&&media.current?.getVideoTracks()[0]?.readyState==='live'){
+      if(!keepResult){const token=begin(preserveShare);resumeFrames(token)}
+      return
+    }
+    if(keepResult&&cameraOpening.current===generation.current)return
+    const token = keepResult?generation.current:begin(preserveShare,false)
+    cameraOpening.current=token
+    setError('')
     cameraDiagnostic.current=beginDiagnostic('scanner','camera')
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
-      return
+      cameraOpening.current=null;setCamera('off');return
     }
     setCamera('requesting')
     // Keep the manual switch controls mounted while the new stream opens.
@@ -557,7 +570,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         media.current = stream
         for (const track of stream.getVideoTracks()) {
           track.addEventListener('ended', () => {
-            if (token !== generation.current || accepted.current === token || media.current !== stream) return
+            if (media.current !== stream) return
             stopMedia('error');cancelOperation()
             reportAsyncError('Камера отключена. Повторите попытку.')
           }, { once:true })
@@ -632,11 +645,27 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         setCameraWarning(message)
         notifyVisible(message, 'error')
       }
+      if(!pausedPreview.current)resumeFrames(token)
+    } catch(error) {
+      if (token === generation.current) {
+        cameraDiagnostic.current?.('error',errorCode(error));cameraDiagnostic.current=undefined
+        cancelOperation()
+        reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, затем повторите попытку.')
+      }
+    }finally{if(cameraOpening.current===token)cameraOpening.current=null}
+  }
+
+  function resumeFrames(token:number){
+    const element=video.current
+    if(!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
+    pauseFrames();foodVision.resume();setRecognizing(true)
+    cameraDiagnostic.current??=beginDiagnostic('scanner','camera')
+    try{
       const local=createScannerDecoder(Boolean(smart),Boolean(smart))
       decoder.current=local
       stopFrames.current=scanLiveFrames({
         video:element,guide:()=>reticle.current,fit:'cover',decoder:local,
-        isCurrent:()=>token===generation.current&&accepted.current!==token,
+        isCurrent:()=>token===generation.current&&accepted.current!==token&&shown.current&&!document.hidden&&media.current!==null,
         onDetection:detection=>{void handleDetection(detection,token)},
         ...(smart?{
           wantsClearFrame:()=>token===generation.current&&shown.current&&!document.hidden&&!hasPartial.current&&shareJob.current===null&&!hasPendingAppOperation()&&foodVision.wantsFrame(),
@@ -649,29 +678,52 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         }:{}),
         onError:()=>{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
       })
-    } catch(error) {
-      if (token === generation.current) {
-        cameraDiagnostic.current?.('error',errorCode(error));cameraDiagnostic.current=undefined
-        cancelOperation()
-        reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, затем повторите попытку.')
-      }
-    }
+    }catch{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')}
   }
+
+  const touches=useRef(new Map<number,{x:number;y:number}>())
+  const pinch=useRef<{distance:number;zoom:number}|null>(null)
+  const controlQueue=useRef<Promise<void>>(Promise.resolve())
+  const zoomRevision=useRef(0),torchPending=useRef(false)
+  const [torchBusy,setTorchBusy]=useState(false)
+  function distance(){const [a,b]=[...touches.current.values()];return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
+  function pointerDown(event:PointerEvent<HTMLDivElement>){
+    if(!zoom||event.pointerType!=='touch'||(event.target as HTMLElement).closest('button'))return
+    touches.current.set(event.pointerId,{x:event.clientX,y:event.clientY});event.currentTarget.setPointerCapture(event.pointerId)
+    if(touches.current.size===2)pinch.current={distance:distance(),zoom:zoom.value}
+  }
+  function pointerMove(event:PointerEvent<HTMLDivElement>){
+    if(!zoom||!touches.current.has(event.pointerId))return
+    touches.current.set(event.pointerId,{x:event.clientX,y:event.clientY})
+    const start=pinch.current;if(!start||start.distance<=0||touches.current.size!==2)return
+    const next=Math.max(zoom.min,Math.min(zoom.max,zoom.min+Math.round((start.zoom*distance()/start.distance-zoom.min)/zoom.step)*zoom.step))
+    if(next!==zoom.value){setZoom({...zoom,value:next});void changeTrack({zoom:next})}
+  }
+  function pointerEnd(event:PointerEvent<HTMLDivElement>){touches.current.delete(event.pointerId);pinch.current=null}
 
   async function changeTrack(changes:{torch?:boolean;zoom?:number}) {
     const track=media.current?.getVideoTracks()[0]
-    if(!track)return
+    if(!track||changes.torch!==undefined&&torchPending.current)return
+    if(changes.torch!==undefined){torchPending.current=true;setTorchBusy(true)}
+    const revision=changes.zoom!==undefined?++zoomRevision.current:undefined
+    const current=()=>media.current?.getVideoTracks()[0]===track&&(revision===undefined||revision===zoomRevision.current)
     try {
-      await applyScannerTrackControls(track,changes)
-      if(media.current?.getVideoTracks()[0]!==track)return
+      const next=controlQueue.current.catch(()=>{}).then(async()=>{if(current())await applyScannerTrackControls(track,changes)})
+      controlQueue.current=next
+      await next
+      if(!current())return
       if(changes.torch!==undefined)setTorch(changes.torch)
       if(changes.zoom!==undefined){
         const actual=(track.getSettings?.() as MediaTrackSettings&{zoom?:number}|undefined)?.zoom
         setZoom(previous=>previous?{...previous,value:actual??changes.zoom!}:undefined)
       }
     } catch {
-      if(media.current?.getVideoTracks()[0]===track)setCameraWarning('Не удалось изменить настройку камеры. Сканирование продолжается.')
-    }
+      if(current()){
+        setCameraWarning('Не удалось изменить настройку камеры. Сканирование продолжается.')
+        const actual=(track.getSettings?.() as MediaTrackSettings&{zoom?:number}|undefined)?.zoom
+        if(changes.zoom!==undefined&&actual!==undefined)setZoom(previous=>previous?{...previous,value:actual}:undefined)
+      }
+    }finally{if(changes.torch!==undefined&&current()){torchPending.current=false;setTorchBusy(false)}}
   }
 
   function scanAgain() {
@@ -692,25 +744,27 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
-    <Card variant="outlined" className={styles.capture} hidden={camera==='off'&&Boolean(candidate||receipt||results.length||foodIngredient||shareEnvelope)}>
+    <Card variant="outlined" className={styles.capture} >
     {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
-    <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-scanning={camera==='active'}>
+    <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-zoomable={Boolean(zoom)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} data-scanning={camera==='active'&&recognizing}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
-      {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle"><span className={styles.scanLine} data-testid="scanner-scan-line"/></div>}
+      {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle">{recognizing&&<span className={styles.scanLine} data-testid="scanner-scan-line"/>}</div>}
+      {camera==='active'&&torch!==undefined&&<IconButton className={styles.torch} icon="flash" label={torch?'Выключить фонарь':'Включить фонарь'} variant={torch?'primary':'tonal'} aria-pressed={torch} disabled={torchBusy} onClick={()=>void changeTrack({torch:!torch})}/>}
       {camera==='requesting'&&<div role="status" className={styles.cameraPending}> {cameraChoices.length?'Переключение камеры…':'Ожидание разрешения камеры…'}</div>}
-      {smart&&camera==='active'&&Boolean(foodVision.result?.candidates.length)&&<div className={styles.foodOverlay}><FoodCandidateTrigger vision={foodVision} popupId={foodPopupId} onClick={foodVision.popupOpen?closeFoodPopup:openFoodPopup}/></div>}
+      {smart&&camera==='active'&&recognizing&&Boolean(foodVision.result?.candidates.length)&&<div className={styles.foodOverlay}><FoodCandidateTrigger vision={foodVision} popupId={foodPopupId} onClick={foodVision.popupOpen?closeFoodPopup:openFoodPopup}/></div>}
     </div>
     <div className={styles.captureToolbar}>
-      {camera==='active'?<span role="status" className={styles.scanStatus}>{smart?'Сканируем…':'Поиск штрихкода…'}</span>:camera==='off'&&!busy?<span className={styles.scanStatus}>{error?'Камера недоступна':'Камера остановлена'}</span>:null}
-      {camera==='off'?<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera()}>Включить камеру</Button>:<IconButton icon="close" label="Остановить камеру" onClick={cancelOperation} variant="tonal"/>}
+      {camera==='active'&&recognizing&&<span role="status" className={styles.srStatus}>Поиск кода</span>}
+      {camera==='off'&&!document.hidden&&shown.current&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>Включить камеру</Button>}
+      {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
         if(file)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))
-      }}/><IconButton icon="upload" label="Загрузить фото" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}/></>}
+      }}/><Button className={styles.uploadPhoto} icon="upload" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}>Загрузить фото</Button></>}
     </div>
     {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
     {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на другой код.</p>}
-    {camera!=='off'&&(cameraChoices.length>1||torch!==undefined||zoom)&&<ExpansionItem heading="Настройки камеры">
+    {camera!=='off'&&(cameraChoices.length>1||zoom)&&<ExpansionItem heading="Настройки камеры">
       <div className={styles.cameraSwitcher}>
        {cameraChoices.length>0&&<div role="group" aria-label="Камера / объектив" className={styles.cameraChoices}>
         {cameraChoiceLabels(cameraChoices).map((label,index)=>{
@@ -720,33 +774,19 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         })}
        </div>}
        {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>Текущая камера выбрана браузером.</p>}
-       {camera==='active'&&torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
        {camera==='active'&&zoom&&<label className={styles.file}>Приближение
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
-    {(smart||onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop();pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
       <div className={styles.manual}>
       {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
       {onCreateLabel&&<Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
-      {smart&&<><Button variant="text" disabled={busy||camera==='requesting'} onClick={openFoodPopup}>Найти еду вручную</Button>
-      <ExpansionItem heading={<>Ввести штрихкод вручную</>}>
-        <form className={styles.fallbackForm} noValidate onSubmit={event=>{
-          event.preventDefault();event.stopPropagation()
-          const value=new FormData(event.currentTarget).get('code')
-          if(typeof value==='string')submitManual(value)
-        }}>
-          <FloatingLabel className={styles.file} caption={<>Штрихкод</>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}}/></FloatingLabel>
-          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.target.checked?'upce':'gtin')}}/>Формат UPC-E</label>
-          <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
-        </form>
-      </ExpansionItem>
-      {smart.onManualReceipt&&<Button disabled={busy||Boolean(shareProgress)} variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}</>}
       </div>
     </ExpansionItem>}
     </Card>
-    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{consumptionAction(foodIngredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{consumptionAction(foodIngredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={scanAgain}>Выбрать другую еду</Button></div></Card>}
     {shareProgress&&<Card variant="outlined" className={styles.result} aria-label="Части передачи MoreFood"><h3>Получено {shareProgress.received} из {shareProgress.total}</h3><p className={styles.hint}>Покажите остальные части. Порядок не важен; повтор не добавит часть.</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>Отменить передачу</Button></Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}

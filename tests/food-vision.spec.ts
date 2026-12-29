@@ -177,7 +177,7 @@ test('one smart live camera automatically runs the union, accessible popup dedup
  await page.goto('./')
  expect(modelAssets(requested)).toEqual([])
  const before=await counts(page),scanner=await open(page)
- await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
  const trigger=scanner.getByTestId('food-candidates-trigger')
  await expect(trigger).toBeVisible({timeout:90000})
  expect(modelRequested(requested,'products.onnx')).toBe(true)
@@ -222,7 +222,7 @@ test('one smart live camera automatically runs the union, accessible popup dedup
  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible()
  await expect(popup).toHaveCount(0)
- expect(await cameraStats(page)).toEqual({attempts:1,stops:1})
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
  expect(await counts(page)).toEqual(before)
  expect(external).toEqual([])
 })
@@ -254,7 +254,7 @@ test('simple barcode camera never loads food assets, and a QR-first smart camera
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
  await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
  const simple=page.getByRole('dialog',{name:'Сканировать товар',exact:true})
- await expect(simple.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ await expect(simple.getByTestId('scanner-reticle')).toBeVisible()
  // Give the genuine decoder several complete frames of non-food pixels.
  // This is intentionally a bounded observation, not a mocked mode flag.
  await page.waitForTimeout(3500)
@@ -271,13 +271,13 @@ test('simple barcode camera never loads food assets, and a QR-first smart camera
  await switchScene(page,'fiscal-qr.svg')
  await expect(smart.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
  expect(modelAssets(requested)).toEqual([])
- expect(await cameraStats(page)).toEqual({attempts:2,stops:2})
+ expect(await cameraStats(page)).toEqual({attempts:2,stops:1})
  expect(await counts(page)).toEqual(before)
 })
 
 test.describe('without service worker',()=>{
  test.use({serviceWorkers:'block'})
- test('cancel delayed automatic model load, retry and pause without interrupting codes or restarting camera',async({page,context})=>{
+ test('closing cancels delayed automatic model load; reopened scanner resumes automatically',async({page})=>{
   test.setTimeout(150000)
   await liveCamera(page);await unionReplyFixture(page)
   let attempts=0
@@ -289,31 +289,22 @@ test.describe('without service worker',()=>{
   const vision=scanner.getByRole('region',{name:'Распознавание еды'})
   await expect(vision.getByRole('progressbar',{name:'Прогресс распознавания'})).toBeVisible({timeout:20000})
   await expect.poll(()=>attempts).toBeGreaterThan(0)
-  await vision.getByRole('button',{name:'Остановить распознавание еды'}).click()
-  await expect(vision.getByRole('button',{name:'Включить распознавание еды'})).toBeEnabled()
-  await expect(vision.getByRole('progressbar')).toHaveCount(0)
-  const pausedAttempts=attempts
-  await page.waitForTimeout(3500)
-  expect(attempts).toBe(pausedAttempts)
-  expect((await runStats(page)).runs).toEqual([])
-  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
-  await expect(scanner.getByRole('button',{name:'Загрузить фото'})).toBeVisible()
-  await context.setOffline(false)
-  await vision.getByRole('button',{name:'Включить распознавание еды'}).click()
-  await expect(scanner.getByTestId('food-candidates-trigger')).toBeVisible({timeout:90000})
-  expect(attempts).toBeGreaterThan(pausedAttempts)
-  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
-  await vision.getByRole('button',{name:'Остановить распознавание еды'}).click()
-  await expect(scanner.getByTestId('food-candidates-trigger')).toHaveCount(0)
-  await switchScene(page,'fiscal-qr.svg')
-  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+  await expect(vision.getByRole('button',{name:/Остановить распознавание еды|Включить распознавание еды/})).toHaveCount(0)
+  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+  await expect(scanner).toHaveCount(0)
   expect(await cameraStats(page)).toEqual({attempts:1,stops:1})
+  const reopened=await open(page)
+  await expect(reopened.getByTestId('food-candidates-trigger')).toBeVisible({timeout:90000})
+  await switchScene(page,'fiscal-qr.svg')
+  await expect(reopened.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+  expect(await cameraStats(page)).toEqual({attempts:2,stops:1})
   expect(await counts(page)).toEqual(before)
  })
 
- test('corrupt product model remains a partial failure, successful dish model is available and explicit retry verifies correct bytes',async({page})=>{
+ for(const cameraAvailable of [false,true])test(`corrupt product model remains a partial failure, successful dish model is available and explicit retry verifies correct bytes (${cameraAvailable?'live camera':'no camera'})`,async({page})=>{
   test.setTimeout(150000)
-  await denyCamera(page);await unionReplyFixture(page)
+  if(cameraAvailable)await liveCamera(page);else await denyCamera(page)
+  await unionReplyFixture(page)
   let attempts=0
   await page.route('**/food-vision/products.onnx',async route=>{
    attempts++
@@ -321,7 +312,11 @@ test.describe('without service worker',()=>{
    else await route.continue()
   })
   await page.goto('./')
+  // Prevent live model warming before choosing the synthetic photo. The
+  // genuine code decoder rejects this unsupported QR and keeps the camera.
+  if(cameraAvailable)await switchScene(page,'plain-qr.png')
   const before=await counts(page),scanner=await open(page)
+  if(cameraAvailable)await expect(scanner.getByText(/код не поддерживается/i)).toBeVisible({timeout:20000})
   const vision=scanner.getByRole('region',{name:'Распознавание еды'})
   await scanner.getByTestId('scanner-code-photo-input').setInputFiles(await originalImage(page))
   await expect(vision.getByText(/Не все модели доступны/)).toBeVisible({timeout:90000})
@@ -336,6 +331,12 @@ test.describe('without service worker',()=>{
   await expect(popup.getByRole('button',{name:'Яблоко',exact:true})).toHaveCount(0)
   await popup.getByRole('button',{name:'Закрыть варианты'}).click()
   await expect(scanner.getByRole('button',{name:'Загрузить фото'})).toBeVisible()
+  // Dismissing the candidate list is not abandoning the uploaded photo.
+  await expect(vision.getByText(/Не все модели доступны/)).toBeVisible()
+  await vision.getByRole('button',{name:'Варианты распознавания еды'}).click()
+  await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toBeVisible()
+  await popup.getByRole('button',{name:'Закрыть варианты'}).click()
+  expect(attempts).toBe(2)
   await vision.getByRole('button',{name:'Повторить загрузку моделей'}).click()
   await expect.poll(()=>attempts).toBeGreaterThan(2)
   await expect(vision.getByText(/Не все модели доступны/)).toHaveCount(0,{timeout:90000})
@@ -345,6 +346,13 @@ test.describe('without service worker',()=>{
   const pizza=popup.locator('[data-testid="food-candidate"][data-candidate-id="pizza"]')
   await expect(pizza).toContainText('Детектор продуктов')
   await expect(pizza).toContainText('Модель блюд')
+  if(cameraAvailable){
+   expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+   await popup.getByRole('button',{name:'Закрыть варианты'}).click()
+   await switchScene(page,'fiscal-qr.svg')
+   await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+   expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+  }
   expect(await counts(page)).toEqual(before)
  })
 })
@@ -407,14 +415,14 @@ test('live camera keeps automatic inference with stalled video callbacks only wh
  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
  await switchScene(page,'fiscal-qr.svg')
  await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
- expect(await cameraStats(page)).toEqual({attempts:1,stops:1})
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
  expect(await counts(page)).toEqual(before)
 })
 
 test('selected millilitre ingredient offers drink and never guesses mass or creates data on cancel',async({page})=>{
- await denyCamera(page);await page.goto('./')
+ await denyCamera(page);await unionReplyFixture(page);await page.goto('./')
  const before=await counts(page),scanner=await open(page)
- await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByRole('button',{name:'Найти еду вручную'}).click()
+ await scanner.getByTestId('scanner-code-photo-input').setInputFiles(await originalImage(page))
  const popup=scanner.getByRole('region',{name:'Варианты распознавания еды'})
  await popup.getByRole('textbox',{name:'Поиск в своём каталоге'}).fill('Вода')
  await popup.getByRole('button',{name:'Ингредиент: Вода',exact:true}).click()
@@ -425,5 +433,26 @@ test('selected millilitre ingredient offers drink and never guesses mass or crea
  expect(await counts(page)).toEqual(before)
  await drink.getByRole('button',{name:'Отмена',exact:true}).click()
  await expect(scanner.getByRole('region',{name:'Выбранный ингредиент'}).getByRole('button',{name:'Выпить',exact:true})).toBeVisible()
+ expect(await counts(page)).toEqual(before)
+})
+
+test('uploaded photo cancellation restores automatic live decoding on same camera',async({page})=>{
+ test.setTimeout(150000)
+ await liveCamera(page);await unionReplyFixture(page)
+ await page.route('**/food-vision/products.onnx',async route=>{
+  await new Promise(resolve=>setTimeout(resolve,2200));await route.continue().catch(()=>{})
+ })
+ await page.goto('./')
+ const scanner=await open(page),before=await counts(page),preview=scanner.getByTestId('scanner-preview')
+ await expect(preview).toHaveAttribute('data-scanning','true')
+ await scanner.getByTestId('scanner-code-photo-input').setInputFiles(await originalImage(page))
+ const cancel=scanner.getByRole('button',{name:'Отменить распознавание еды'})
+ await expect(cancel).toBeVisible({timeout:20000})
+ await cancel.click()
+ await expect(preview).toHaveAttribute('data-scanning','true')
+ expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
+ await switchScene(page,'fiscal-qr.svg')
+ await expect(scanner.getByRole('button',{name:'Добавить позиции чека'})).toBeVisible({timeout:20000})
+ await expect(preview).toHaveAttribute('data-scanning','false')
  expect(await counts(page)).toEqual(before)
 })
