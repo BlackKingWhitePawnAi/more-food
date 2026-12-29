@@ -110,6 +110,7 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
   await catalogue(page)
   const beforeSeed=await snapshot(page)
   const partial:Ingredient={id:'ingredient-card-partial',name:'Очень длинное название тестового ингредиента с неизвестными значениями',nameNormalized:'очень длинное название тестового ингредиента с неизвестными значениями',baseUnit:'ml',aliases:['пример'],category:'Напитки',source:'manual',sourceUrl:'javascript:alert(1)',defaultNutrition:{basis:'per100ml',kcal:0,proteinG:null,fatG:0,carbsG:null}}
+  const template:Ingredient={id:'ingredient-card-template',name:'Тест справочного источника рецепта',nameNormalized:'тест справочного источника рецепта',baseUnit:'g',aliases:[],source:'seed',sourceId:'starter-ingredient:test-fixture',sourceUrl:'https://fdc.nal.usda.gov/food-details/171697/nutrients',defaultNutrition:{basis:'per100g',kcal:1234.56,proteinG:123.45,fatG:0,carbsG:11.12}}
   const missing:Ingredient={id:'ingredient-card-missing',name:'Тест без КБЖУ',nameNormalized:'тест без кбжу',baseUnit:'g',aliases:[],source:'manual'}
   await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
     const open=indexedDB.open('more-food')
@@ -119,25 +120,38 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
       rows.forEach(row=>tx.objectStore('ingredients').put(row))
       tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
     }
-  }),[partial,missing])
+  }),[partial,missing,template])
   await page.reload()
   const screen=await catalogue(page)
   const before=await snapshot(page)
-  expect(before.length).toBe(beforeSeed.length+2)
+  expect(before.length).toBe(beforeSeed.length+3)
   await screen.getByRole('searchbox').fill(partial.name)
   const card=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:partial.name,exact:true})})
   await expect(card).toBeVisible()
   await card.locator('summary').click()
   await expect(card.getByText('На 100 мл',{exact:true})).toBeVisible()
-  await expect(card.locator('dd')).toHaveText(['0','Неизвестно','0 г','Неизвестно'])
+  await expect(card.locator('dd')).toHaveText(['0','Нет данных','0 г','Нет данных'])
   await expect(card.getByText('КБЖУ: 2/4',{exact:true})).toBeVisible()
   await expect(card.getByText('Вручную',{exact:true})).toBeVisible()
   await expect(card.getByRole('link')).toHaveCount(0)
-  await page.setViewportSize({width:320,height:900})
-  const font=await page.addStyleTag({content:'html{font-size:200%}'})
-  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
-  await font.evaluate(el=>el.parentNode?.removeChild(el))
+  for(const [width,scale] of [[393,'100%'],[320,'100%'],[393,'200%'],[320,'200%']] as const) {
+    await page.setViewportSize({width,height:900})
+    const font=await page.addStyleTag({content:'html{font-size:'+scale+'}'})
+    const geometry=await card.evaluate(el=>{
+      const dl=el.querySelector('dl')!,columns=getComputedStyle(dl).gridTemplateColumns.split(' ').length
+      const tops=Array.from(dl.querySelectorAll('dt')).map(term=>term.getBoundingClientRect().top)
+      const rowBaseline=Array.from({length:Math.ceil(tops.length/columns)},(_,i)=>tops.slice(i*columns,(i+1)*columns)).every(row=>Math.max(...row)-Math.min(...row)<=1)
+      const text=el.querySelector('h4')!.firstChild!,words=Array.from(text.textContent!.matchAll(/\S+/g))
+      const wholeWords=words.every(word=>{const range=document.createRange();range.setStart(text,word.index);range.setEnd(text,word.index+word[0].length);return new Set(Array.from(range.getClientRects()).map(r=>Math.round(r.y+r.height/2))).size===1})
+      return {columns,rowBaseline,wholeWords,overflow:el.scrollWidth-el.clientWidth,doc:document.documentElement.scrollWidth-innerWidth}
+    })
+    expect(geometry.columns).toBe(2)
+    expect(geometry.rowBaseline,JSON.stringify({width,scale,geometry})).toBe(true)
+    if(width===393&&scale==='100%')expect(geometry.wholeWords).toBe(true)
+    expect(geometry.overflow).toBeLessThanOrEqual(1)
+    expect(geometry.doc).toBeLessThanOrEqual(1)
+    await font.evaluate(el=>el.parentNode?.removeChild(el))
+  }
   for(const [name,title] of [['Изменить','Редактировать ингредиент'],['Копировать '+partial.name,'Копия ингредиента']] as const){
     const trigger=card.getByRole('button',{name,exact:true})
     await trigger.click()
@@ -160,5 +174,16 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
   await absent.locator('summary').click()
   await expect(absent.getByText('КБЖУ неизвестны',{exact:true})).toBeVisible()
   await expect(absent.locator('dd')).toHaveCount(0)
+  await screen.getByRole('searchbox').fill(template.name)
+  const sourced=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:template.name,exact:true})})
+  await sourced.locator('summary').click()
+  await expect(sourced.getByRole('link',{name:'Справочные данные USDA (171697)',exact:true})).toHaveAttribute('href',template.sourceUrl!)
+  await page.setViewportSize({width:393,height:900})
+  const longMetrics=await sourced.locator('dl').evaluate(el=>{
+    const columns=getComputedStyle(el).gridTemplateColumns.split(' ').length
+    const singleLine=Array.from(el.querySelectorAll('dd')).every(dd=>{const r=document.createRange();r.selectNodeContents(dd);return new Set(Array.from(r.getClientRects()).map(b=>Math.round(b.y+b.height/2))).size===1})
+    return {columns,singleLine}
+  })
+  expect(longMetrics).toEqual({columns:2,singleLine:true})
   expect(await snapshot(page)).toEqual(before)
 })

@@ -600,19 +600,30 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
     const url=new URL(sourceUrl??'')
     if(url.protocol==='https:'&&!url.username&&!url.password)link=url
   }catch{/* retain plain source attribution */}
-  const usda=source==='seed'&&link?.origin==='https://fdc.nal.usda.gov'&&
-    /^\/food-details\/\d+\/nutrients$/.test(link.pathname)&&link.pathname.split('/')[2]===sourceId
-  const label=usda?'Справочные данные USDA':{
+  // Starter-recipe ingredient sourceId identifies the template definition,
+  // not the FDC record. Read the display ID from the verified official URL.
+  const fdcId=source==='seed'&&link?.origin==='https://fdc.nal.usda.gov'?
+    /^\/food-details\/(\d+)\/nutrients$/.exec(link.pathname)?.[1]:undefined
+  const uniTools=source==='seed'&&link?.origin==='https://theunitools.com'&&link.pathname==='/en/data'
+  const label=fdcId?'Справочные данные USDA':uniTools?'Справочные данные UniTools':{
     seed:'Справочные данные',manual:'Вручную',label:'Этикетка',off:'Open Food Facts',
   }[source]
-  const title=label+(sourceId?' ('+sourceId+')':'')
+  const displayId=fdcId??sourceId
+  const title=label+(displayId?' ('+displayId+')':'')
   return <p className={styles.ingredientSource}>{link?<a href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
 }
 
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
   const [expanded,setExpanded]=useState(false)
   const nutrition=ingredient.defaultNutrition
-  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
+  const metrics=nutrition?nutrientKeys.map(key=>({
+    key,
+    value:nutrition[key]===null?null:nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0г'),
+  })):[]
+  const count=metrics.filter(metric=>metric.value!==null).length
+  // A narrow four-column row is comfortable for short known quantities.
+  // Give long formatted quantities or missing data room for readable text.
+  const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
       <div className={styles.thumbnail}><Icon name="brand" size={25}/></div>
@@ -627,11 +638,11 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<>
           <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
-          <dl className={styles.ingredientMetrics} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
-            {nutrientKeys.map(key=><div key={key}>
+          <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
+            {metrics.map(({key,value})=><div key={key}>
               <dt>{ingredientMetricLabels[key]}</dt>
-              <dd className={nutrition[key]===null?styles.unknownMetric:undefined}>
-                {nutrition[key]===null?'Неизвестно':<>{nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{key!=='kcal'&&'\u00a0г'}</>}
+              <dd className={value===null?styles.unknownMetric:undefined}>
+                {value??'Нет данных'}
               </dd>
             </div>)}
           </dl>
