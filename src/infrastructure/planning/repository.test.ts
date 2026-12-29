@@ -39,7 +39,16 @@ describe('planning persistence and transactions',()=>{
     db.mealPlans.hook('creating',fail)
     try{await expect(repo.recordStockEating(input)).rejects.toThrow(/write failed/)}finally{db.mealPlans.hook('creating').unsubscribe(fail)}
     expect(await repo.stock()).toEqual(before);expect(await repo.operations()).toHaveLength(1);expect(await repo.meals()).toHaveLength(1)
-    const [first,again]=await Promise.all([repo.recordStockEating(input),repo.recordStockEating(input)])
+    const {journal}=await import('../diagnostics/journal'),diagnosticSpy=vi.spyOn(journal,'record')
+    const [first,again]=await (async()=>{try{
+      const results=await Promise.all([repo.recordStockEating(input),repo.recordStockEating(input)])
+      const outer=diagnosticSpy.mock.calls.find(c=>c[0]==='planning'&&c[1]==='recordStockEating'&&c[2]==='success')
+      const child=diagnosticSpy.mock.calls.find(c=>c[0]==='database'&&c[1]==='transaction'&&c[2]==='success'&&c[5]?.trace?.traceId===outer?.[5]?.trace?.traceId)
+      expect(outer?.[5]?.trace?.traceId).toBeTruthy()
+      expect(child?.[5]).toMatchObject({context:{transaction:'committed'},trace:{traceId:outer?.[5]?.trace?.traceId,parentSpanId:outer?.[5]?.trace?.spanId}})
+      expect(JSON.stringify(diagnosticSpy.mock.calls)).not.toMatch(/now-stock|purchase:stock-fact|05:59|Перекус/)
+      return results
+    }finally{diagnosticSpy.mockRestore()}})()
     expect(first).toEqual(again);expect(first).toMatchObject({status:'cooked',actualDate:MON,actualTime:'05:59',directProduct:{lotId,quantity:q(125.25),unit:'g'},slot:'Перекус'})
     expect(first.snapshot.perServing.kcal.known).toBeCloseTo(150.3)
     expect(await repo.stock()).toMatchObject([{remainingQty:q(374.75)}])
