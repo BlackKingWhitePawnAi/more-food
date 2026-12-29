@@ -1,3 +1,4 @@
+import {useActualTime} from '../planning/ActualTimeField'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {useState} from 'react'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -15,6 +16,7 @@ const labels:Record<NutrientKey,string>={kcal:'Ккал',proteinG:'Белки, �
 export function EatUnknownScannedProduct({gtin,off,onDone,onCancel}:{gtin:string;off?:OffDraft;onDone:()=>void;onCancel:()=>void}){
   const [id]=useState(()=>crypto.randomUUID()),today=useCurrentLocalDate(),action=useAction()
   const [name,setName]=useState(off?.name??''),[date,setDate]=useState(today)
+  const actualTime=useActualTime(today,today)
   const [unit,setUnit]=useState<'g'|'ml'|''>(off?.nutrition?.basis==='per100ml'?'ml':off?.nutrition?.basis==='per100g'?'g':off?.packageUnit??'')
   const [quantity,setQuantity]=useState(()=>off?.packageUnit===unit&&off.packageQty?String(off.packageQty/1000):'')
   const [fields,setFields]=useState(()=>Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,off?.nutrition?.[key]==null?'':String(off.nutrition[key])])) as Record<NutrientKey,string>)
@@ -30,12 +32,12 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel}:{gtin:string
   return <EntityDialogShell title={consumptionAction(unit||undefined,'Употребить')+' сейчас'} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
-    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption});onDone()},'Употребление записано в дневник.')}
+    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined});onDone()},'Употребление записано в дневник.')}
     catch(error){action.fail(error instanceof Error?error.message:'Проверьте данные.',event.currentTarget)}
   }}>
     {off&&<small>Источник: <a href={off.provenance.sourceUrl} target="_blank" rel="noreferrer">Open Food Facts</a> · {off.provenance.license}. Проверьте по упаковке.</small>}
     <FloatingLabel caption="Название"><input name="name" disabled={action.busy} required value={name} maxLength={300} onChange={e=>{setName(e.target.value)}}/></FloatingLabel>
-    <ConsumptionAmountFields quantity={quantity} onQuantity={setQuantity} packageMilli={off?.packageUnit===unit?off?.packageQty:undefined} date={date} today={today} onDate={setDate} busy={action.busy} unitControl={<FloatingLabel caption="Единица и база КБЖУ"><select name="unit" required disabled={action.busy} value={unit} onChange={e=>{setUnit(e.target.value as 'g'|'ml'|'');setFields({kcal:'',proteinG:'',fatG:'',carbsG:''});setQuantity('')}}><option value="">Выберите единицу</option><option value="g">г / 100 г</option><option value="ml">мл / 100 мл</option></select></FloatingLabel>}/>
+    <ConsumptionAmountFields quantity={quantity} onQuantity={setQuantity} packageMilli={off?.packageUnit===unit?off?.packageQty:undefined} date={date} today={today} onDate={value=>{setDate(value);actualTime.forDate(value,today)}} time={actualTime.time} onTime={actualTime.setTime} busy={action.busy} unitControl={<FloatingLabel caption="Единица и база КБЖУ"><select name="unit" required disabled={action.busy} value={unit} onChange={e=>{setUnit(e.target.value as 'g'|'ml'|'');setFields({kcal:'',proteinG:'',fatG:'',carbsG:''});setQuantity('')}}><option value="">Выберите единицу</option><option value="g">г / 100 г</option><option value="ml">мл / 100 мл</option></select></FloatingLabel>}/>
     <strong>КБЖУ на 100 {unit==='g'?'г':unit==='ml'?'мл':'г/мл'}</strong>
     <div className={styles.grid}>{NUTRIENT_KEYS.map(k=><FloatingLabel key={k} caption={labels[k]}><input name={k} disabled={action.busy} type="number" min="0" step="any" value={fields[k]} onChange={e=>{setFields(old=>({...old,[k]:e.target.value}))}}/></FloatingLabel>)}</div>
     {preview&&<section className={styles.summary} aria-label="КБЖУ выбранного количества">{NUTRIENT_KEYS.map(k=><small key={k}>{({kcal:'Ккал',proteinG:'Б',fatG:'Ж',carbsG:'У'})[k]}: {preview!.perServing[k].status==='unknown'?'?':fmt(preview!.perServing[k].known)+(k==='kcal'?'':' г')}</small>)}</section>}

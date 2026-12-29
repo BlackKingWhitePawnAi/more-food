@@ -153,3 +153,7 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 .cookedGeneric{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 .cookedGeneric small{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
 @media(max-width:18rem){.cookReceiptRow{grid-template-columns:minmax(0,1fr) auto}.cookReceiptRow strong{grid-column:1/-1}}
+
+/* Diary dayparts use typography alone, not another nested card. */
+.daypartGroup{display:grid;gap:var(--space-2);min-width:0}
+.daypartHeading{font-size:1rem;line-height:1.35;font-weight:650;color:var(--on-surface-variant);margin:var(--space-1) 0 0;overflow-wrap:anywhere}
