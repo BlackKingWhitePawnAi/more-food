@@ -54,6 +54,10 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  await expect(center).toHaveText(/≤ 1\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
  const widths=isMobile?[360,393,430]:[1280,393]
+ // CI's Linux system font has wider Cyrillic and tabular numeral metrics
+ // than some local Chromium builds. Preserve every geometric assertion.
+ for(const fontCase of ['default','wide'] as const){
+ const fontStyle=fontCase==='wide'?await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'}):undefined
  for(const width of widths){
   await page.setViewportSize({width,height:844})
   const p=await contained(page)
@@ -70,7 +74,9 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
   expect(geometry.diameter).toBeGreaterThanOrEqual(90)
   expect(geometry.left).toBeGreaterThanOrEqual(geometry.innerLeft-2)
   expect(geometry.right).toBeLessThanOrEqual(geometry.innerRight+2)
-  if(width===393)await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath('energy-393.png')})
+  if(width===393)await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath(fontCase==='wide'?'energy-393-wide.png':'energy-393.png')})
+ }
+ await fontStyle?.evaluate(el=>{if(el instanceof Element)el.remove()})
  }
  await page.setViewportSize({width:320,height:760})
  await page.addStyleTag({content:'html{font-size:200%}'})
@@ -92,8 +98,17 @@ test('day energy alignment keeps large values, unknowns, target action and dark 
  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:393,height:844})
  await page.goto('./');await expect(page.getByTestId(numbers[0]!)).toHaveText('0')
  await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
- await expect(page.getByRole('button',{name:'Задать цель'})).toBeVisible()
- const missing=await contained(page);expect(Math.max(...missing.map(b=>b.firstY))-Math.min(...missing.map(b=>b.firstY))).toBeLessThanOrEqual(1)
+ const goalAction=page.getByRole('button',{name:'Задать цель'})
+ await expect(goalAction).toBeVisible()
+ await page.setViewportSize({width:360,height:844})
+ for(const fontCase of ['default','wide'] as const){
+  const fontStyle=fontCase==='wide'?await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'}):undefined
+  const missing=await contained(page);expect(Math.max(...missing.map(b=>b.firstY))-Math.min(...missing.map(b=>b.firstY))).toBeLessThanOrEqual(1)
+  expect((await page.getByTestId('day-ration-dashboard').boundingBox())!.height).toBeLessThanOrEqual(300)
+  const action=(await goalAction.boundingBox())!;expect(action.width).toBeGreaterThanOrEqual(48);expect(action.height).toBeGreaterThanOrEqual(48)
+  await fontStyle?.evaluate(el=>{if(el instanceof Element)el.remove()})
+ }
+ await page.setViewportSize({width:393,height:844})
  await seed(page,[row('large',{...known,known:98765432101234.56})],2402.81)
  await expect(page.getByTestId(numbers[0]!)).toHaveText(/≈ 98\s765\s432\s101\s234,56/)
  await expect(page.getByText('Сверх цели',{exact:true})).toBeVisible()

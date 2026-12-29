@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
@@ -39,7 +39,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(product).toHaveCount(0)
   await dismiss(page)
-  await go(page,'Закупки')
+  await go(page,'Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Готовый йогурт тест')
   await page.getByLabel(/Количество/).fill('500')
@@ -60,7 +60,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await expect(page.getByText(/Нет доступных товаров на выбранную дату/)).toBeVisible()
   await page.getByLabel('Дата',{exact:true}).fill(today)
   const lotTrigger=page.getByRole('combobox',{name:'Партия товара',exact:true})
-  await page.getByRole('button',{name:'Добавить употребление товара'}).click()
+  await page.getByRole('button',{name:'Запланировать употребление товара'}).click()
   await expect(lotTrigger).toHaveAttribute('aria-invalid','true')
   await expect(lotTrigger).toBeFocused()
   expect(await snapshots(page)).toEqual(before)
@@ -75,7 +75,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await expect(page.getByText('Доступно: 500 г',{exact:true})).toBeVisible()
   const qty=page.getByRole('spinbutton',{name:'Количество товара, г',exact:true})
   await qty.fill('501')
-  await page.getByRole('button',{name:'Добавить употребление товара'}).click()
+  await page.getByRole('button',{name:'Запланировать употребление товара'}).click()
   await expect(qty).toHaveAttribute('aria-invalid','true')
   expect(await snapshots(page)).toEqual(before)
   await qty.fill('150')
@@ -84,7 +84,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
     await page.setViewportSize({width:320,height:740});await page.addStyleTag({content:'html{font-size:200%}'})
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   }
-  await page.getByRole('button',{name:'Добавить употребление товара'}).click()
+  await page.getByRole('button',{name:'Запланировать употребление товара'}).click()
   const day=page.getByRole('region',{name:'Блюда выбранной даты'})
   await expect(day.getByText('Готовый йогурт тест',{exact:true})).toBeVisible()
   await expect(day.getByText(/Съесть: 150 г · товар из запасов/)).toBeVisible()
@@ -113,11 +113,11 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
     await lotTrigger.click()
     await page.getByRole('option',{name:/Готовый йогурт тест/}).click()
     await qty.fill(quantity)
-    await page.getByRole('button',{name:'Добавить употребление товара'}).click()
-    await expect(page.getByRole('button',{name:'Добавить употребление товара'})).toHaveCount(0)
+    await page.getByRole('button',{name:'Запланировать употребление товара'}).click()
+    await expect(page.getByRole('button',{name:'Запланировать употребление товара'})).toHaveCount(0)
     await dismiss(page)
   }
-  await go(page,'Закупки')
+  await go(page,'Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Коррекция остатка'}).click()
   await page.getByRole('textbox',{name:'Новый остаток',exact:true}).fill('200')
   await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()

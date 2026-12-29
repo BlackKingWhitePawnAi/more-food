@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -34,7 +35,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
     }
   }))
   await page.reload()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   const buy=page.getByRole('dialog',{name:'Добавить покупку'})
   await chooseIngredient(buy,'Товар','Продукт тестовый')
@@ -49,7 +50,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
     const lot=form.getByRole('combobox',{name:'Партия товара',exact:true})
     await lot.click();await lot.fill('Продукт тестовый');await form.getByRole('option',{name:/Продукт тестовый/}).click()
     await form.getByLabel(/Количество товара/).fill(quantity)
-    await form.getByRole('button',{name:'Добавить употребление товара'}).click()
+    await form.getByRole('button',{name:'Запланировать употребление товара'}).click()
     await expect(form).toHaveCount(0)
   }
   await planEating('1350')
@@ -74,7 +75,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   const beforeDateChange=await persisted()
   await picker.getByRole('button',{name:'Следующий день'}).click();await expect(actual).toHaveText('0')
   await expect(page.getByLabel('Выбранная дата')).toHaveValue('2026-12-29')
-  await go('Закупки');await go('Рацион');await expect(page.getByLabel('Выбранная дата')).toHaveValue('2026-12-29')
+  await go('Закупки');await openShoppingSections(page);await go('Рацион');await expect(page.getByLabel('Выбранная дата')).toHaveValue('2026-12-29')
   await picker.getByRole('button',{name:'Предыдущий день'}).click();await expect(actual).toHaveText(/2\s?300/)
   expect(await persisted()).toEqual(beforeDateChange)
   if(isMobile){

@@ -1,10 +1,11 @@
+import {openShoppingSections} from './stock-group-helper'
 import { expect, test } from '@playwright/test'
 
 test('journal distinguishes recorded home stock and direct eating from actual purchase', async ({page,isMobile})=>{
   await page.clock.setFixedTime(new Date('2026-12-27T12:00:00'))
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
-  await nav.getByRole('button',{name:'Закупки',exact:true}).click()
+  await nav.getByRole('button',{name:'Закупки',exact:true}).click();await openShoppingSections(page)
   await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
   // Canonical persisted records from the new core: an actual home-stock
   // receipt, direct consumption of one lot, and an independent purchase.
@@ -32,7 +33,7 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   }))
   void write
   await page.reload()
-  await nav.getByRole('button',{name:'Закупки',exact:true}).click()
+  await nav.getByRole('button',{name:'Закупки',exact:true}).click();await openShoppingSections(page)
   const group=page.getByTestId('stock-product-group').filter({has:page.getByRole('heading',{name:'Йогурт готовый',exact:true})})
   await expect(group).toHaveCount(1)
   await expect(group.locator('summary').getByText('700 г',{exact:true})).toBeVisible()
@@ -82,7 +83,7 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   await expect(home).toContainText('Добавлено')
   await expect(homeReceipt).toContainText('Запас дома ·')
   await expect(direct).toContainText('600 г → 400 г')
-  await page.reload();await nav.getByRole('button',{name:'Закупки',exact:true}).click()
+  await page.reload();await nav.getByRole('button',{name:'Закупки',exact:true}).click();await openShoppingSections(page)
   await expect(group.locator('summary').getByText('400 г',{exact:true})).toBeVisible()
   await expect(group).not.toHaveAttribute('open','')
 })

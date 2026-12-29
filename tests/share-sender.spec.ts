@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { readFileSync } from 'node:fs'
 import { expect,test,type Page,type Locator } from '@playwright/test'
 import { prepareZXingModule,readBarcodes } from 'zxing-wasm/reader'
@@ -34,6 +34,37 @@ async function mealPlans(page:Page){
     try{return await new Promise<string>((resolve,reject)=>{const request=db.transaction('mealPlans').objectStore('mealPlans').getAll();request.onsuccess=()=>resolve(JSON.stringify(request.result));request.onerror=()=>reject(request.error)})}finally{db.close()}
   })
 }
+async function checkShareHelp(page:Page,dialog:Locator,recipe=false){
+  const help=dialog.getByRole('button',{name:'О передаче через QR — пояснение',exact:true})
+  const disclosure=dialog.getByText('QR содержит передаваемые данные без интернета.',{exact:false})
+  const copy=dialog.getByText('Передаётся копия. Исходный рецепт не удаляется.',{exact:true})
+  await expect(help).toBeVisible()
+  await expect(help).toHaveAttribute('aria-expanded','false')
+  await expect(disclosure).toBeHidden()
+  if(recipe)await expect(copy).toBeHidden()
+  else await expect(copy).toHaveCount(0)
+  const box=await help.boundingBox()
+  expect(box?.width).toBeGreaterThanOrEqual(48)
+  expect(box?.height).toBeGreaterThanOrEqual(48)
+  await help.click()
+  const note=dialog.getByRole('note',{name:'О передаче через QR — пояснение',exact:true})
+  await expect(note).toBeVisible()
+  await expect(note).toContainText('Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения.')
+  await expect(note).toContainText('Другой клиент может использовать показанный код даже после закрытия.')
+  if(recipe)await expect(copy).toBeVisible()
+  await expect(help).toHaveAttribute('aria-expanded','true')
+  const bounds=await note.boundingBox(),viewport=page.viewportSize()!
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.y).toBeGreaterThanOrEqual(0)
+  expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(viewport.width+1)
+  expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(viewport.height+1)
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
+  await expect(dialog).toBeVisible()
+  await help.focus();await page.keyboard.press('Enter')
+  await expect(note).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(note).toBeHidden()
+}
 test('actual sender QR shows two packages before debit, close keeps stock, new code exact commit and local journal',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
@@ -44,7 +75,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   await page.getByLabel('Размер упаковки').fill('150')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('QR тест товар',{exact:true})).toBeVisible()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   await chooseIngredient(page,'Товар','QR тест товар')
   await page.getByLabel(/Количество/).fill('750')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
@@ -52,9 +83,12 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   const open=()=>page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   async function prepare(){
-    await open();await dialog.getByRole('textbox').fill('2')
+    await open();await checkShareHelp(page,dialog)
+    await expect(dialog.getByText(/До кнопки «Поделился» остаток не изменится/)).toBeVisible()
+    await dialog.getByRole('textbox').fill('2')
     await dialog.getByRole('button',{name:'Показать QR'}).click()
     await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+    await expect(dialog.getByText(/После передачи нажмите «Поделился» для локального списания/)).toBeVisible()
     expect(await stock(page)).toBe(750000)
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     const envelope=await scanShown(dialog)
@@ -73,7 +107,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   expect(await stock(page)).toBe(450000)
   await expect(page.getByTestId('stock-journal-count')).toHaveText('2')
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
-  await page.reload();await go('Закупки');await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+  await page.reload();await go('Закупки');await openShoppingSections(page);await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
 })
 test('actual recipe and cooked share QR preserve pinned content; no false consumption on generation',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:360,height:760})
@@ -104,12 +138,20 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   const recipe=await scanShown(dialog)
+  await checkShareHelp(page,dialog,true)
+  const originalViewport=page.viewportSize()!
+  await page.setViewportSize({width:320,height:760})
+  const style=await page.addStyleTag({content:':root{font-size:200% !important}'})
+  await checkShareHelp(page,dialog,true)
+  await expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await style.evaluate(el=>(el as HTMLElement).remove())
+  await page.setViewportSize(originalViewport)
   expect(recipe.kind).toBe('recipe');if(recipe.kind!=='recipe')throw Error()
   expect(recipe.payload.recipe.items[0]).toMatchObject({inputAmount:'1/2',normalizedQty:{milli:75000,unit:'g'},packageBasis:{quantity:{milli:150000,unit:'g'}}})
   await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toHaveCount(0)
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
   await expect(page.getByRole('heading',{name:'QR каша'})).toBeVisible()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'QR крупа');await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click();await chooseRecipe(page,'Рецепт','QR каша')
   await page.getByLabel('Приготовить порций').fill('6');await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
@@ -155,7 +197,7 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await page.getByLabel('Название',{exact:true}).fill('Часть упаковки')
   await page.getByLabel('Размер упаковки').fill('150')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   await chooseIngredient(page,'Товар','Часть упаковки')
   await page.getByLabel(/Количество/).fill('60')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
@@ -194,7 +236,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   await page.goto('./')
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Закупки');await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
+  await go('Закупки');await openShoppingSections(page);await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
   await page.evaluate(({unit})=>new Promise<void>((resolve,reject)=>{
     const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
       const db=open.result,tx=db.transaction(['ingredients','products'],'readwrite'),name='QR развес '+unit
@@ -203,7 +245,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
       tx.objectStore('products').add({id:'qr-product',ingredientId:'qr-ingredient',name,source:'manual',purchaseMode:'loose',packageUnit:unit,updatedAt:new Date().toISOString()})
     }
   }),{unit})
-  await page.reload();await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
+  await page.reload();await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','QR развес '+unit)
   await page.getByLabel(/Количество/).fill('30')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()

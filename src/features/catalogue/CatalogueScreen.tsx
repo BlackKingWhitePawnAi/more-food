@@ -24,6 +24,8 @@ import { Badge, Button, IconButton, Field, Chip, ExpansionItem } from '../../ui/
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
+import {FreeTextAutocomplete} from '../../ui/FreeTextAutocomplete'
+import {brandSuggestions} from '../../domain/catalogue/brandSuggestions'
 import { ingredientOptions } from './ingredientOptions'
 import { ingredientCopyDraft, type IngredientCopyDraft } from './ingredientCopyDraft'
 import type { OffDraft } from '../../infrastructure/scanner/off'
@@ -180,6 +182,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     return !state.values.name&&initialName?{values:{...state.values,name:initialName},sources:{...state.sources,name:'manual' as const}}:state
   })
   const {values,sources}=draftState
+  const savedProducts=useLiveQuery(()=>repository.products(),[repository],[])
+  const brands=brandSuggestions(savedProducts.map(product=>product.brand),values.brand)
   const [nutritionTouched,setNutritionTouched]=useState<ReadonlySet<NutrientKey>>(()=>new Set())
   const [barcodeOpen,setBarcodeOpen]=useState(false)
   const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')??undefined
@@ -434,7 +438,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
         <FloatingLabel caption={<><RequiredText>Название</RequiredText></>}><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
-        <FloatingLabel caption={<>Бренд</>}><input name="brand" aria-label="Бренд" aria-describedby={describeSource('brand')} value={values.brand} onChange={event=>update('brand',event.target.value,'brand')} />{sourceHint('brand')}</FloatingLabel>
+        <FreeTextAutocomplete label="Бренд" name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
+          onChange={brand=>update('brand',brand,'brand')} hint={sourceHint('brand')} disabled={busy}/>
         <div className={styles.sourceNotice} role="group" aria-label="Штрихкод GTIN (необязательно)">
           <span>Штрихкод{values.gtin?' · '+displayGTIN(values.gtin):' не указан'}</span>
           <input type="hidden" name="gtin" value={values.gtin}/>

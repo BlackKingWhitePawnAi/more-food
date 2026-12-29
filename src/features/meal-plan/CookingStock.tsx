@@ -56,7 +56,15 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  let rows:ReturnType<typeof genericCookingHistory>
  try{rows=genericCookingHistory(meal,op?.lines??[])}catch{return <small>Откройте историю запасов для просмотра списания.</small>}
  if(!rows.length)return null
- return <div className={styles.cookedGeneric}><InfoBadgePopover label="Списание ингредиентов" variant="question">Списано из запасов «Без марки» / нужно по рецепту. Если продуктов не было, недостающее количество не списано.</InfoBadgePopover>{rows.map(row=><small key={row.ingredientId+row.unit}>{ingredients.find(i=>i.id===row.ingredientId)?.name??'Ингредиент'} · <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/></small>)}</div>
+ return <div className={styles.cookedGeneric} data-testid="cooked-ingredient-summary">
+  <div className={styles.cookedGenericRows}>
+   {rows.map(row=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
+    <span>{ingredients.find(i=>i.id===row.ingredientId)?.name??'Ингредиент'}</span>
+    <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
+   </small>)}
+  </div>
+  <div className={styles.cookedGenericHelp}><InfoBadgePopover label="Списание ингредиентов" variant="question">Списано из запасов «Без марки» / нужно по рецепту. Если продуктов не было, недостающее количество не списано.</InfoBadgePopover></div>
+ </div>
 }
 
 export function CookingStockReceipts({meal,ingredients,products,stock,held,today,busy,onReceipt}:{

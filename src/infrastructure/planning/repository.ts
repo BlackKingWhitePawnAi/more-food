@@ -430,6 +430,35 @@ export class PlanningRepository {
       await this.mealsTable.add(row);return row
     }))
   })}
+  /** Explicit diary fact from an exact free stock lot, with no provisional
+   * reservation. Uses the same immutable snapshot and stock journal identity
+   * as a confirmed historical stock plan. */
+  async recordStockEating(input:{id:string;lotId:string;date:string;quantity:number;unit:BaseUnit;slot?:string;actualTime?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','recordStockEating',async(_setContext,trace)=>{
+    dateCheck(input.date)
+    if(input.date>this.today())throw new DiagnosticRejection('INVALID_DATE','Нельзя записать приём пищи будущей датой.')
+    if(!input.id||!validQty(input.quantity))throw new DiagnosticRejection('invalid','Укажите положительное количество.')
+    const time=this.actualTimeFields(input.date,input.actualTime)
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.stockTable,this.operationsTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+      await this.assertUnreservedOccurrenceId(input.id)
+      const prior=await this.mealsTable.get(input.id),key=`eat-stock:${input.id}`
+      if(prior){
+        const d=prior.directProduct,op=await this.operationsTable.get(key)
+        if(prior.status!=='cooked'||prior.date!==input.date||prior.actualDate!==input.date||prior.actualTime!==input.actualTime||prior.slot!==input.slot||
+          !d||d.lotId!==input.lotId||d.unit!==input.unit||d.quantity!==input.quantity||op?.kind!=='consume'||op.referenceId!==input.id)
+          throw new DiagnosticRejection('CONFLICT','Эта операция уже записана с другими данными.')
+        return prior
+      }
+      const {lot,product,ingredient}=await this.checkDirectStock(input.lotId,input.date,input.quantity,input.unit)
+      if(lot.openedOn&&lot.openedOn>input.date)throw new DiagnosticRejection('INVALID_DATE','Партия недоступна на выбранную дату.')
+      const directProduct:DirectProduct={lotId:lot.id,productId:product.id,ingredientId:ingredient.id,quantity:input.quantity,unit:input.unit}
+      const snapshot=this.productEatingSnapshot(product,ingredient,input.quantity,input.unit),afterQty=lot.remainingQty-input.quantity
+      const row:MealPlanRecord={id:input.id,date:input.date,actualDate:input.date,status:'cooked',directProduct,cookServings:0,eatServings:1,...(input.slot===undefined?{}:{slot:input.slot}),snapshot,...time}
+      await this.stockTable.update(lot.id,{remainingQty:afterQty})
+      await this.operationsTable.add({id:key,kind:'consume',occurredAt:this.clock(),referenceId:row.id,idempotencyKey:key,intent:key,
+        lines:[{lotId:lot.id,productId:lot.productId,unit:lot.unit,beforeQty:lot.remainingQty,afterQty,consumedQty:input.quantity}]})
+      await this.mealsTable.add(row);return row
+    }))
+  })}
   async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string;cookOnly?:boolean}):Promise<MealPlanRecord>{return diagnoseMutation('planning','scheduleEating',async(_setContext,trace)=>{
     dateCheck(input.date);if(!validServings(input.servings))throw new DiagnosticRejection('invalid','Укажите положительное число порций.')
     return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
@@ -448,12 +477,14 @@ export class PlanningRepository {
   /** Record a ready portion immediately, without a provisional planned row.
    * The same transaction checks free portions, commits the diary and decrements
    * the chosen batch. Reusing the request ID is safe, never a second debit. */
-  async eatCookedBatchNow(input:{id:string;batchId:string;servings:number;date?:string;confirmedExpiredOn?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','eatCookedBatchNow',async(_setContext,trace)=>{
+  async eatCookedBatchNow(input:{id:string;batchId:string;servings:number;date?:string;confirmedExpiredOn?:string;actualTime?:string|null}):Promise<MealPlanRecord>{return diagnoseMutation('planning','eatCookedBatchNow',async(_setContext,trace)=>{
     const date=input.date??this.today();dateCheck(date)
-    if(!input.id||date!==this.today()||!validServings(input.servings))throw new DiagnosticRejection('invalid','Укажите доступное количество порций на сегодня.')
+    if(date>this.today())throw new DiagnosticRejection('INVALID_DATE','Нельзя записать приём пищи будущей датой.')
+    if(!input.id||!validServings(input.servings))throw new DiagnosticRejection('invalid','Укажите доступное количество порций.')
+    const time=input.actualTime===null?{}:this.actualTimeFields(date,input.actualTime,input.actualTime===undefined)
     return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       const prior=await this.mealsTable.get(input.id)
-      if(prior){if(prior.batchId!==input.batchId||prior.immediateBatchConsumption!==true||prior.status!=='cooked'||prior.cookServings!==0||prior.actualDate!==date||prior.eatServings!==input.servings||prior.expiredAtConsumption!==input.confirmedExpiredOn)throw new DiagnosticRejection('CONFLICT','Запись уже существует с другим количеством или сроком.');return prior}
+      if(prior){if(prior.batchId!==input.batchId||prior.immediateBatchConsumption!==true||prior.status!=='cooked'||prior.cookServings!==0||prior.actualDate!==date||prior.eatServings!==input.servings||prior.expiredAtConsumption!==input.confirmedExpiredOn||input.actualTime!==undefined&&prior.actualTime!==(input.actualTime??undefined))throw new DiagnosticRejection('CONFLICT','Запись уже существует с другим количеством или сроком.');return prior}
       await this.assertUnreservedOccurrenceId(input.id)
       const batch=await this.batchesTable.get(input.batchId)
       if(!batch||batch.cookedDate>date)throw new DiagnosticRejection('INVALID_STATE','Готовая партия закончилась или просрочена.')
@@ -462,7 +493,7 @@ export class PlanningRepository {
       const used=servingMilli(input.servings),remaining=servingMilli(batch.remainingServings)
       const reserved=(await this.mealsTable.where('batchId').equals(batch.id).toArray()).filter(m=>m.status==='planned'&&m.cookServings===0).reduce((sum,m)=>sum+BigInt(servingMilli(m.eatServings)),0n)
       if(BigInt(used)>BigInt(remaining)-reserved)throw new DiagnosticRejection('INSUFFICIENT_STOCK','Свободных порций не хватает. Проверьте остаток.')
-      const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot,...this.actualTimeFields(date,undefined,true),...(expired?{expiredAtConsumption:expired}:{})}
+      const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot,...time,...(expired?{expiredAtConsumption:expired}:{})}
       await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000})
       await this.mealsTable.add(row);return row
     }))

@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 
@@ -28,7 +28,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление'}).click()
  await chooseRecipe(page,'Рецепт','Гречка с яйцом тест');await page.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(page.locator('[data-notification-host]')).toContainText('Приготовление добавлено');await dismiss()
- await go('Закупки')
+ await go('Закупки');await openShoppingSections(page)
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  const needs=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
  await expect(needs.getByRole('region',{name:'Сколько докупить по ингредиентам'}).getByText('Срок неизвестен',{exact:true})).toHaveCount(2)
@@ -66,7 +66,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  expect(after.stockLots).toEqual(expect.arrayContaining([expect.objectContaining({remainingQty:80000,unit:'g',expiresOn:undefined}),expect.objectContaining({remainingQty:2000,unit:'pcs',expiresOn:undefined})]))
  expect(after.mealPlans).toEqual(before.mealPlans);expect(after.cookedBatches).toEqual(before.cookedBatches)
  for(const product of after.products!){expect(product).toMatchObject({purchaseMode:'loose',source:'manual'});expect(product).not.toHaveProperty('brand');expect(product).not.toHaveProperty('nutrition');expect(product).not.toHaveProperty('packageQty');expect(product).not.toHaveProperty('gtin14')}
- await page.reload();await go('Закупки');await expect(needs.getByRole('button',{name:/Купить .* · /})).toHaveCount(0)
+ await page.reload();await go('Закупки');await openShoppingSections(page);await expect(needs.getByRole('button',{name:/Купить .* · /})).toHaveCount(0)
  expect(await records(page)).toEqual(after)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
  await go('Рацион')
@@ -80,5 +80,5 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  expect(cooked.stockOperations).toHaveLength(3)
  expect(cooked.stockOperations!.filter(row=>row.kind==='consume')).toHaveLength(1)
  expect(cooked.stockOperations!.find(row=>row.kind==='consume')).toMatchObject({lines:expect.arrayContaining([expect.objectContaining({unit:'g',consumedQty:80000}),expect.objectContaining({unit:'pcs',consumedQty:2000})])})
- await dismiss();await go('Закупки');await expect(page.getByTestId('stock-product-group')).toHaveCount(0)
+ await dismiss();await go('Закупки');await openShoppingSections(page);await expect(page.getByTestId('stock-product-group')).toHaveCount(0)
 })

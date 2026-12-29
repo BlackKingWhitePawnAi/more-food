@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections,openHomeReceipt} from './stock-group-helper'
 import {test,expect} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 test('generic purchase forecast consolidates dates only with clear expiry and recognizes actual stock without spending it',async({page,isMobile})=>{
@@ -29,7 +29,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await expect(page.locator('[data-notification-host]')).toContainText('Приготовление добавлено в календарь.');await dismiss()
  }
- await go('Закупки')
+ await go('Закупки');await openShoppingSections(page)
  const generic=page.getByRole('region',{name:'Ингредиенты без выбранного товара'}),suggestions=generic.getByRole('region',{name:'Сколько докупить по ингредиентам'})
  await expect(suggestions).toContainText('Фарш для прогноза · 400 г')
  await expect(suggestions).toContainText('Если годен до')
@@ -76,8 +76,8 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await page.getByLabel('Размер упаковки').fill('100')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Фарш фактически дома',{exact:true})).toBeVisible();await dismiss()
- await go('Закупки')
- await page.getByRole('button',{name:'Добавить запас дома'}).click()
+ await go('Закупки');await openShoppingSections(page)
+ await openHomeReceipt(page)
  await chooseIngredient(page,'Товар','Фарш фактически дома')
  await page.getByLabel(/Количество в запасе/).fill('100')
  await page.getByLabel('Годен до',{exact:true}).fill('2027-01-01')
@@ -87,7 +87,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await openStockGroup(page,'Фарш фактически дома');await expect(page.getByText('Фарш фактически дома · 100 г',{exact:true})).toBeVisible()
  await expect(page.getByTestId('stock-journal-count')).toHaveText('1')
  await expect(generic).toContainText('Нужно выбрать товар: 100 г.')
- await page.getByRole('button',{name:'Добавить запас дома'}).click()
+ await openHomeReceipt(page)
  await chooseIngredient(page,'Товар','Фарш фактически дома')
  await page.getByLabel(/Количество в запасе/).fill('100')
  await page.getByLabel('Годен до',{exact:true}).fill('2027-01-01')

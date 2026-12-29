@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 import type {CookedBatchRecord,MealPlanRecord} from '../src/infrastructure/planning/types'
@@ -33,7 +34,7 @@ test('expired batch records only confirmed fact and discards remainder without m
   await page.getByLabel('Углеводы, г',{exact:true}).fill('9')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Запас для готовой еды',{exact:true})).toBeVisible();await dismiss()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   await chooseIngredient(page,'Товар','Запас для готовой еды')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click();await dismiss()
