@@ -246,6 +246,7 @@
   color:var(--on-surface-variant);
   font-size:var(--type-description-size);
   order:1;
+  margin-block-start:auto;
   overflow-wrap:anywhere;
 }
 .ingredientMetrics dd {
@@ -272,6 +273,13 @@
 .ingredientSource a > span { min-inline-size:0; overflow-wrap:anywhere; }
 .ingredientSource svg { flex:none; }
 @container catalogue-metrics (min-width:20rem) {
+  .ingredientMetrics:not(.ingredientMetricsExtended) { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .ingredientMetrics:not(.ingredientMetricsExtended) > div:not(:first-child) {
+    border-inline-start:var(--stroke-hairline) solid var(--outline-variant);
+    padding-inline-start:var(--space-1);
+  }
+}
+@container catalogue-metrics (min-width:28rem) {
   .ingredientMetrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .ingredientMetrics > div:not(:first-child) {
     border-inline-start:var(--stroke-hairline) solid var(--outline-variant);
@@ -282,7 +290,7 @@
   .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-metric-size); }
   .ingredientMetrics dt { font-size:var(--type-caption-size); }
 }
-@container catalogue-list (max-width:21rem) {
+@container catalogue-list (max-width:26rem) {
   .list > .ingredientCard,.list > .ingredientCard:has(> .detail[open]) {
     grid-template-columns:minmax(0,1fr);
     grid-template-areas:"identity" "actions" "detail";
