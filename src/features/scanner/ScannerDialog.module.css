@@ -105,7 +105,7 @@
 .foodUnavailable{padding:var(--space-2);background:var(--surface-container);border-radius:var(--radius-control)}
 
 /* One square viewport, no stretched pixels; the decoder uses the matching
-   centered cover transform for guided frames, and still checks full frames. */
+   centered cover transform for guided frames, and checks the whole visible square. */
 .capture[hidden]{display:none}
 .capture{background:transparent;border:0;padding:0;gap:var(--space-2)}
 .previewFrame{width:min(100%,420px,max(180px,calc(100dvh - 128px)));aspect-ratio:1;justify-self:center;overflow:hidden;isolation:isolate;border-radius:var(--radius-dialog)}

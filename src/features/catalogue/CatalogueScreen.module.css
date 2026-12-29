@@ -163,6 +163,15 @@
 }
 .list > li > .rowActions{align-self:start;justify-self:end;justify-content:flex-end;gap:var(--space-1);width:auto;margin:0}
 .list > .productCard .rowActions > button:first-child{margin-inline-end:0}
+/* Product identities also contain a brand, package data and GTIN, while the
+   favorite action is wider than an icon. Give both full rows before those
+   controls can squeeze the identity into a character-by-character column. */
+@container catalogue-list (max-width:28rem){
+ .list > .productCard,.list > .productCard:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"identity" "actions" "detail";
+ }
+}
 @container catalogue-list (max-width:19rem){
  .list > li,.list > li:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
   grid-template-columns:minmax(0,1fr);
