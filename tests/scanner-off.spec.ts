@@ -190,9 +190,12 @@ for(const action of ['cancel','rescan','close'] as const){
     let finish!:()=>void
     const responded=new Promise<void>(resolve=>{finish=resolve})
     let requested=false
+    let requestCount=0
+    const nextCode='96385074'
     await page.route(api,async route=>{
       if(route.request().method()==='OPTIONS') {await reply(route,204,null);return}
       requested=true
+      requestCount++
       await gate
       await reply(route,200,found).catch(()=>undefined)
       finish()
@@ -204,18 +207,34 @@ for(const action of ['cancel','rescan','close'] as const){
     await expect(scanner.getByRole('button',{name:'Отменить онлайн-поиск'})).toBeVisible()
     await expect(scanner.getByRole('button',{name:'Найти в Open Food Facts'})).toHaveCount(0)
     if(action==='cancel') await scanner.getByRole('button',{name:'Отменить онлайн-поиск'}).click()
-    if(action==='rescan') await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
+    if(action==='rescan') {
+      // A continuously active camera would otherwise immediately re-read the
+      // same fixture. Present a new real code and let the production decoder
+      // accept it while the old OFF response is still held at the network gate.
+      await presentBarcode(page,nextCode)
+      await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
+      await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: '+nextCode)
+    }
     if(action==='close') await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
     release()
     await responded
     await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
     await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toHaveCount(0)
     if(action==='cancel') await expect(scanner.getByTestId('scanner-off-outcome')).toContainText('Поиск отменён')
-    if(action==='rescan') await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)
-    if(action==='close') {
-      await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
-      await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)
+    if(action==='rescan') {
+      const result=scanner.getByRole('region',{name:'Результат сканирования'})
+      await expect(result).toContainText('GTIN: '+nextCode)
+      await expect(result).not.toContainText(shownGtin)
+      await expect(result.getByRole('button',{name:'Найти в Open Food Facts'})).toBeVisible()
     }
+    if(action==='close') {
+      await expect(scanner).toHaveCount(0)
+      await presentBarcode(page,nextCode)
+      await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
+      await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: '+nextCode)
+      await expect(scanner.getByRole('region',{name:'Черновик Open Food Facts'})).toHaveCount(0)
+    }
+    expect(requestCount).toBe(1)
     expect(await counts(page)).toEqual([0,0,0,0])
   })
 }
