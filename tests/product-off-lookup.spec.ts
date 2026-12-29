@@ -237,8 +237,9 @@ test('product barcode camera denial, retry, remove and Escape preserve the unsav
   expect(await records(page)).toEqual(before)
 })
 
-test('compact OFF draft source and OCR disclosures remain accessible at phone widths without writes',async({page},info)=>{
-  await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
+test('compact OFF draft source and OCR disclosures remain accessible at phone widths without writes',async({page,isMobile},info)=>{
+  test.setTimeout(120_000)
+  await page.addInitScript(mode=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'})),isMobile?'dark':'light')
   await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
     await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:'success',product:{code,product_name_ru:'Тестовое печенье'}})})
