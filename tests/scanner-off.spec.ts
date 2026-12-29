@@ -212,6 +212,22 @@ for(const action of ['cancel','rescan','close'] as const){
       // same fixture. Present a new real code and let the production decoder
       // accept it while the old OFF response is still held at the network gate.
       await presentBarcode(page,nextCode)
+      // Wait for the new pixels to actually reach the video element, not just
+      // the canvas backing the stream. This removes the stale-frame race at
+      // the rescan click without waiting a fixed amount of time.
+      await expect.poll(()=>scanner.getByTestId('scanner-preview').locator('video').evaluate(video=>{
+        const scene=Reflect.get(window,'testBarcodeScene') as {canvas:HTMLCanvasElement}|undefined
+        if(!scene||!(video instanceof HTMLVideoElement)||video.readyState<2||video.videoWidth!==scene.canvas.width||video.videoHeight!==scene.canvas.height)return false
+        const width=video.videoWidth,middle=Math.floor(video.videoHeight/2),probe=document.createElement('canvas')
+        probe.width=width;probe.height=1
+        const ctx=probe.getContext('2d')!
+        ctx.drawImage(video,0,middle,width,1,0,0,width,1)
+        const visible=ctx.getImageData(0,0,width,1).data
+        const expected=scene.canvas.getContext('2d')!.getImageData(0,middle,width,1).data
+        let mismatches=0
+        for(let x=0;x<width;x++)if((visible[x*4]!<128)!==(expected[x*4]!<128))mismatches++
+        return mismatches/width<.01
+      })).toBe(true)
       await scanner.getByRole('button',{name:'Сканировать другой код'}).click()
       await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: '+nextCode)
     }
