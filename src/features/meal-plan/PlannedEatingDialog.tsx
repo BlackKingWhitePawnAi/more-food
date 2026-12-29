@@ -19,7 +19,7 @@ type FocusRef={readonly current:HTMLElement|null}
 export type EatingSource='batch'|'stock'|'restaurant'
 function availableBatches(meals:MealPlanRecord[],batches:CookedBatchRecord[],date:string){
  const reserved=(id:string)=>meals.filter(m=>m.batchId===id&&m.cookServings===0&&m.status==='planned').reduce((sum,m)=>sum+Math.round(m.eatServings*1000),0)
- return [...meals.filter(m=>m.status==='planned'&&m.cookServings>m.eatServings&&m.date<=date).map(m=>({value:m.id,title:m.snapshot.title,date:m.date,available:Math.round((m.cookServings-m.eatServings)*1000)-reserved(m.id),kind:'план'})),
+ return [...meals.filter(m=>m.status==='planned'&&m.cookServings>0&&m.date<=date).map(m=>({value:m.id,title:m.snapshot.title,date:m.date,available:Math.round(m.cookServings*1000)-reserved(m.id),kind:'план'})),
  ...batches.filter(b=>b.remainingServings>0&&b.cookedDate<=date&&(!b.expiresOn||b.expiresOn>=date)).map(b=>({value:b.id,title:b.snapshot.title,date:b.cookedDate,available:Math.round(b.remainingServings*1000)-reserved(b.id),kind:'готово'}))]
  .filter(b=>b.available>0).map(b=>({...b,label:`${b.title} · ${displayDate(b.date)} · ${fmt(b.available/1000)} порц. (${b.kind})`}))
 }
@@ -43,7 +43,7 @@ export function PlannedEatingDialog({initialDate,source,onSource,returnFocusRef,
    if(!current){validateRequiredFields(form,{names,focus:false});a.fail('Выберите доступную партию.',form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return
    if(Math.round(Number(count)*1000)>current.available){a.fail('В этой партии недостаточно свободных порций.',form,form.elements.namedItem('eatCount') as HTMLElement);return}
-   void a.run(async()=>{await planning.scheduleEating({id:crypto.randomUUID(),batchId,date,servings:Number(count)});onSaved(date)},'Употребление порции добавлено.',message=>{
+   void a.run(async()=>{await planning.scheduleEating({id:crypto.randomUUID(),batchId,date,servings:Number(count),cookOnly:true});onSaved(date)},'Употребление порции добавлено.',message=>{
      const name=/порци/i.test(message)?'eatCount':/дата/i.test(message)?'eatDate':undefined
      const target=name?form.elements.namedItem(name):document.getElementById(controlId)
      if(target instanceof HTMLElement){markFieldError(form,target,message);return true}

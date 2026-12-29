@@ -9,7 +9,7 @@ const nutrition=(kcal:number,protein=10,fat=5,carbs=20):NutritionTotals=>({kcal:
 type Overrides=Partial<Omit<AnalyticsMeal,'snapshot'|'directProduct'|'restaurant'|'recipeId'|'batchId'|'fromOutsideStock'>>&{title?:string;category?:AnalyticsMeal['snapshot']['category'];perServing?:NutritionTotals;recipeId?:string}
 function recipe(id:string,date:string,overrides:Overrides={}):AnalyticsMeal{
  const {title='Замороженный рецепт',category,perServing=nutrition(100),recipeId='recipe',...rest}=overrides
- return {id,date,status:'planned',cookServings:2,eatServings:1,recipeId,batchId:id,snapshot:{title,category,servings:2,items:[],perServing},...rest}
+ return {id,date,status:'planned',cookServings:0,eatServings:1,recipeId,batchId:'batch-'+id,snapshot:{title,category,servings:2,items:[],perServing},...rest}
 }
 function direct(id:string,date:string,status:AnalyticsMeal['status']='planned',actualDate?:string):AnalyticsMeal{
  return {id,date,status,actualDate,cookServings:0,eatServings:1,directProduct:{lotId:'lot',productId:'sku',ingredientId:'i',quantity:125000,unit:'g'},
@@ -37,6 +37,18 @@ describe('historical eating intent versus confirmed intake',()=>{
   expect(result.summary.outstanding.totals.kcal.known).toBe(200)
   expect(result.summary.completion).toEqual({intended:5,confirmed:3,skipped:1,pending:1})
   expect(result.previous.planned.events).toBe(1);expect(result.previous.actual.events).toBe(0)
+ })
+ it('does not count unconfirmed legacy cooking or direct ready-portion intake as planned eating; keeps historical actuals',()=>{
+  const meals=[
+   recipe('legacy-future',d2,{cookServings:3,eatServings:3}),
+   recipe('legacy-completed',d1,{cookServings:3,eatServings:2,status:'cooked',actualDate:d1}),
+   recipe('quick-ready',d2,{status:'cooked',actualDate:d2,immediateBatchConsumption:true,eatServings:1}),
+  ]
+  const result=buildNutritionAnalytics(meals,d1,d2)
+  expect(result.days.map(d=>[d.planned.events,d.actual.events,d.outstanding.events])).toEqual([[1,1,0],[0,1,0]])
+  expect(result.summary.actual.totals.kcal.known).toBe(300)
+  expect(result.summary.planned.totals.kcal.known).toBe(200)
+  expect(result.summary.completion).toEqual({intended:1,confirmed:1,skipped:0,pending:0})
  })
  it('direct product uses its frozen selected-quantity snapshot exactly once; actual date fallback is explicit',()=>{
   const plans=[direct('sku-eat',d1,'cooked'),direct('sku-skip',d1,'skipped'),direct('sku-later',d2)]

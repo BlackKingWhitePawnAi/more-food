@@ -131,10 +131,10 @@ const dayMap=(meals:readonly AnalyticsMeal[])=>{
  const map=new Map<string,BucketMeals>()
  const at=(date:string)=>{let row=map.get(date);if(!row){row=emptyMeals();map.set(date,row)}return row}
  for(const meal of meals){
-  if(!meal.eatServings||isVoidedRestaurantMeal(meal))continue
+  if(!meal.eatServings||isVoidedRestaurantMeal(meal)||meal.cookServings>0&&meal.status!=='cooked')continue
   // Every recorded intent remains tied to the scheduled date, including a skip
   // and a confirmed meal eaten on a different date.
-  if(!meal.fromOutsideStock)at(meal.date).planned.push(meal)
+  if(!meal.fromOutsideStock&&!meal.immediateBatchConsumption)at(meal.date).planned.push(meal)
   if(meal.status==='planned')at(meal.date).outstanding.push(meal)
   if(meal.status==='cooked')at(meal.actualDate??meal.date).actual.push(meal)
  }

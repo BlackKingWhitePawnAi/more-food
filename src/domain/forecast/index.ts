@@ -48,13 +48,13 @@ interface ForecastMealBase {
   status: 'planned' | 'cooked' | 'skipped';
   snapshot: RecipeSnapshot;
 }
-export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; directProduct?: never; fromOutsideStock?: never; restaurant?:never }
-export interface DirectForecastMeal extends ForecastMealBase { directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never; restaurant?:never }
+export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; immediateBatchConsumption?: true; directProduct?: never; fromOutsideStock?: never; restaurant?:never }
+export interface DirectForecastMeal extends ForecastMealBase { immediateBatchConsumption?:never; directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never; restaurant?:never }
 export interface ExternalProductMeal extends ForecastMealBase {
-  fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
+  immediateBatchConsumption?:never; fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
   directProduct?: never; recipeId?: never; batchId?: never; restaurant?:never
 }
-export interface RestaurantForecastMeal extends ForecastMealBase { recipeId:string;cookServings:0;batchId?:never;directProduct?:never;fromOutsideStock?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
+export interface RestaurantForecastMeal extends ForecastMealBase { immediateBatchConsumption?:never; recipeId:string;cookServings:0;batchId?:never;directProduct?:never;fromOutsideStock?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
 export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | RestaurantForecastMeal | ExternalProductMeal;
 export function isVoidedRestaurantMeal(m:ForecastMeal){return m.restaurant?.voidedAt!==undefined}
 export function isActualConsumption(m:ForecastMeal){return m.status==='cooked'&&m.eatServings>0&&!isVoidedRestaurantMeal(m)}
@@ -451,8 +451,8 @@ function groupIngredientPurchases(needs:readonly IngredientNetDemand[],input:Pla
 }
 
 /** An optional suggestion only; never changes a cooking event or its demand.
- * Require the same frozen snapshot, known valid expiry, sufficient whole
- * intended consumption, and no dependent planned batch uses. */
+ * Require the same frozen snapshot, known valid expiry, sufficient planned
+ * cooking quantity, and no dependent planned batch uses. */
 export function suggestCookedLeftovers(input:PlanningInput):LeftoverSuggestion[]{
   const canonical=(value:unknown)=>JSON.stringify(value,(_key,v:unknown)=>v&&typeof v==='object'&&!Array.isArray(v)
     ?Object.fromEntries(Object.entries(v).sort(([a],[b])=>compare(a,b))):v);
@@ -468,9 +468,9 @@ export function suggestCookedLeftovers(input:PlanningInput):LeftoverSuggestion[]
   const suggestions:LeftoverSuggestion[]=[];
   for(const meal of [...input.meals].sort((a,b)=>compare(a.date,b.date)||compare(a.id,b.id))){
     if(meal.status!=='planned'||meal.date<input.start||meal.date>input.end||!meal.recipeId
-      ||meal.cookServings<=0||meal.cookServings!==meal.eatServings
+      ||meal.cookServings<=0
       ||input.meals.some(m=>m.id!==meal.id&&m.status==='planned'&&m.batchId===meal.batchId&&meal.batchId!==undefined))continue;
-    const needed=ticks(meal.eatServings);if(!needed)continue;
+    const needed=ticks(meal.cookServings);if(!needed)continue;
     const match=batches.find(batch=>batch.recipeId===meal.recipeId&&batch.cookedDate<=meal.date&&batch.expiresOn!>=meal.date
       &&(available.get(batch.id)??0)>=needed&&canonical(batch.snapshot)===canonical(meal.snapshot));
     if(!match)continue;

@@ -291,6 +291,7 @@ describe('optional known-expiry cooked leftover suggestion',()=>{
    expect(planPurchases({...input,cookedBatches:[{...batch,expiresOn:undefined}]}).leftoverSuggestions).toEqual([])
    expect(planPurchases({...input,cookedBatches:[{...batch,snapshot:{...batch.snapshot,servings:1}}]}).leftoverSuggestions).toEqual([])
    expect(planPurchases({...input,meals:[first,next,meal(THU,'reserved',{chicken:100},{recipeId:'same',batchId:'actual',cookServings:0,eatServings:1})]}).leftoverSuggestions).toEqual([])
-   expect(planPurchases({...input,meals:[{...first,eatServings:1},{...next,eatServings:0}]}).leftoverSuggestions).toEqual([])
+   expect(planPurchases({...input,meals:[{...first,eatServings:1},{...next,eatServings:0}]}).leftoverSuggestions).toEqual([{mealId:'a',batchId:'actual',recipeId:'same',date:MON,servings:2,expiresOn:THU}])
+   expect(planPurchases({...input,meals:[{...first,eatServings:0},{...next,eatServings:0}]}).leftoverSuggestions).toMatchObject([{mealId:'a',servings:2}])
  })
 })

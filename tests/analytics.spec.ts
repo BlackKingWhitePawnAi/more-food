@@ -11,7 +11,7 @@ function snapshot(title:string,kcal:number|null,protein:number|null,fat:number|n
   return {title,servings:1,items:[],perServing:{kcal:total(kcal),proteinG:total(protein,estimated),fatG:total(fat),carbsG:total(carbs)}}
 }
 function recipe(id:string,date:string,status:MealPlanRecord['status'],snap:PlanSnapshot,eatServings=1,actualDate?:string,slot?:string):MealPlanRecord{
-  return {id,recipeId:'test-'+id,batchId:id,date,status,snapshot:snap,cookServings:eatServings||2,eatServings,actualDate,slot}
+  return {id,recipeId:'test-'+id,batchId:id,date,status,snapshot:snap,cookServings:status==='cooked'?eatServings||2:eatServings===0?2:0,eatServings,actualDate,slot}
 }
 // Synthetic frozen history deliberately needs no current catalogue or recipe
 // data. Analytics must never recalculate it from today's products.
@@ -23,6 +23,9 @@ const fixture:MealPlanRecord[]=[
   recipe('unknown','2026-03-05','cooked',snapshot('Блюдо с неизвестной энергией',null,5,null,8,true),1,'2026-03-05'),
   recipe('prior','2026-02-15','cooked',snapshot('Прошлый период',100,5,2,10),1,'2026-02-15'),
   recipe('cook-only','2026-03-10','planned',snapshot('Только приготовление',200,15,10,15),0),
+  // A pending legacy combined cook must not count as an eating plan.
+  {...recipe('legacy-cook','2026-03-11','planned',snapshot('Старый план готовки',300,15,10,15)),cookServings:2},
+
 ]
 async function seed(page:Page,rows:MealPlanRecord[]){
   await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
@@ -201,6 +204,13 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   await chooseRecipe(composer,'Рецепт','Аналитика живая')
   await composer.getByRole('button',{name:'Добавить приготовление'}).click()
   await expect(composer).toHaveCount(0)
+  await dismiss()
+  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
+  await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
+  await eating.getByRole('option',{name:/Аналитика живая/}).click()
+  await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
+  await expect(eating).toHaveCount(0)
   await dismiss();await go(page,'Графики')
   const view=root(page)
   const energy=view.getByRole('region',{name:'Итоги КБЖУ'}).getByRole('region',{name:'Энергия',exact:true})
@@ -209,7 +219,7 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   const completion=view.getByRole('region',{name:'Выполнение плана'})
   await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('1')
   await go(page,'Рацион')
-  await page.getByRole('button',{name:'Пропустить',exact:true}).click()
+  await page.getByRole('listitem').filter({has:page.getByRole('button',{name:'Съедено',exact:true})}).getByRole('button',{name:'Пропустить',exact:true}).click()
   await dismiss();await go(page,'Графики')
   await expect(completion.getByText('Пропущено',{exact:true}).locator('..')).toContainText('1')
   await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('0')
