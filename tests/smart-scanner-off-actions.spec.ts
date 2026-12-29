@@ -192,4 +192,6 @@ test('unknown OFF barcode eat directly without ingredient or catalogue writes',a
  expect(end.mealPlans).toHaveLength(1)
  expect(end.mealPlans![0]).toMatchObject({fromOutsideStock:true,scannedConsumption:{gtin14:'0'+code,quantity:125000,unit:'g'},snapshot:{title:'Индейка тест',perServing:{kcal:{known:150}}}})
  await page.reload();expect((await read(page)).mealPlans).toEqual(end.mealPlans)
+ await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByText('Съедено: 125 г · вне запасов',{exact:true})).toBeVisible()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('150')
 })
