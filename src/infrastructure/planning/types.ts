@@ -7,7 +7,7 @@ import type { NutritionTotals } from '../../domain/nutrition'
 import type {ActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 
 export interface PlanSnapshot extends RecipeSnapshot { title: string; perServing: NutritionTotals; category?: RecipeCategory;recipeOrigin?:RecipeOrigin }
-export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string; recurrence?:CookingOccurrenceRef; actualNutritionCorrection?:ActualNutritionCorrection }
+export type MealPlanRecord = ForecastMeal & { snapshot: PlanSnapshot; slot?: string; actualDate?: string; recurrence?:CookingOccurrenceRef; actualNutritionCorrection?:ActualNutritionCorrection; expiredAtConsumption?:string }
 export type CookingSeriesRecord=CookingSeries<PlanSnapshot>
 export const COOKING_SERIES_SCHEMA={cookingSeries:'id,recipeId,start,disabledFrom'} as const
 export interface DirectStockOption { lot: StockLotRecord; product: Product; ingredient: Ingredient; availableQty: number }
@@ -17,6 +17,7 @@ export interface CookedBatchRecord {
    * not an editable recipe foreign key; no fictitious cooking event. */
   sharedFrom?: string;
   producedServings: number; remainingServings: number; cookedDate: string; expiresOn?: string;
+  discarded?: {id:string;date:string;expiresOn:string;servings:number};
 }
 export interface StockLotRecord extends ForecastStockLot { initialQty: number; openedOn?: string }
 export type JournalLine = StockChange

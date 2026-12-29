@@ -1,7 +1,7 @@
 import type { SectionId } from './navigation'
 import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'minus' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell' | 'share'
+export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'minus' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell' | 'share' | 'flash'
 
 export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
   breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
@@ -43,6 +43,7 @@ export function Icon({ name, size = 24 }: IconProps) {
     upload: <><path d="M12 15V3M7 8l5-5 5 5M4 17v4h16v-4" /></>,
     scanner: <><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M3 12h18M8 7v3m4-3v3m4-3v3m-8 4v3m4-3v3m4-3v3" /></>,
     camera: <><path d="M3 7h5l2-3h4l2 3h5v13H3Z" /><circle cx="12" cy="13" r="4" /></>,
+    flash: <path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/>,
     chevron: <path d="m9 5 7 7-7 7" />,
     repeat: <><path d="M4 9h13l-3-3m3 3-3 3M20 15H7l3 3m-3-3 3-3" /></>,
     breakfast: <><path d="M5 15h14M3 19h18M7 15a5 5 0 0 1 10 0M12 3v3M4.2 7.2l2.2 2.2m13.4-2.2-2.2 2.2M2 13h3m14 0h3" /></>,
