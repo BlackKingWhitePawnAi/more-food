@@ -1,4 +1,4 @@
-import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,journal} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -130,6 +130,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   try{
    if(reset){
     const result=clearMapPreference(tiles)
+    journal.record('map','resetLocation',result==='failed'?'error':'success',undefined,result==='failed'?'storage_unavailable':undefined)
     if(result==='failed'){notify('Не удалось удалить сохранённое местоположение. Проверьте настройки хранилища браузера.','error');return}
     setSelected('');setPoint(undefined);setCity(undefined);setCityQuery('');setQuery('')
     preference.current={version:1,view:DEFAULT_MAP_VIEW,tiles}

@@ -1,3 +1,4 @@
+import {beginDiagnostic,diagnose} from '../diagnostics/journal'
 import { useEffect, useRef, useState } from 'react'
 
 interface InstallPrompt extends Event {
@@ -95,13 +96,13 @@ export function usePwa() {
         result.addEventListener('updatefound',checkWorker)
         checkWorker()
       }
-      void (async()=>{
+      void diagnose('pwa','check',async()=>{
         const existing=await navigator.serviceWorker.getRegistration(scope)
         if (stopped) return
         if(existing?.scope===scope) observe(existing)
         if(existing?.scope===scope && existing.active && !navigator.onLine) return
         observe(await navigator.serviceWorker.register(script.href,{scope,updateViaCache:'none'}))
-      })().catch(() => {
+      }).catch(() => {
         if (!stopped) {
           if(registration?.active && navigator.serviceWorker.controller?.scriptURL===registration.active.scriptURL) refresh()
           else setState('unavailable')
@@ -123,15 +124,18 @@ export function usePwa() {
   async function install() {
     if (!invite) return
     setInvite(undefined)
-    try { await invite.prompt(); await invite.userChoice } catch { /* browser declined; manual instructions remain */ }
+    const finish=beginDiagnostic('pwa','install')
+    try { await invite.prompt(); const choice=await invite.userChoice;finish(choice.outcome==='accepted'?'success':'cancelled') } catch { finish('error','unavailable');/* manual instructions remain */ }
   }
   async function update() {
     if (updatingRef.current) return
+    const finish=beginDiagnostic('pwa','update')
     const registration = registrationRef.current
     const waiting = registration?.waiting
     const expectedScope = new URL('./', document.baseURI).href
     if (!waiting || registration.scope !== expectedScope ||
         navigator.serviceWorker.controller !== registration.active || waiting.state !== 'installed') {
+      finish('error','unavailable')
       setUpdateMessage('Обновление пока недоступно. ' + manualUpdate)
       return
     }
@@ -141,9 +145,11 @@ export function usePwa() {
     const message = await activateWaitingWorker(waiting)
     if (message === undefined) {
       // Only this explicitly consenting, still locked window reloads.
+      finish('success')
       window.location.reload()
       return
     }
+    finish('error','unavailable')
     updatingRef.current = false
     setUpdating(false)
     setUpdateMessage(message)

@@ -1,10 +1,10 @@
-import {beginDiagnostic,errorCode} from '../../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,errorCode,journal} from '../../../infrastructure/diagnostics/journal'
 import {useEffect,useRef,useState} from 'react'
 import type {VisionProgress} from '../../../infrastructure/vision/model'
 import {foodPixels,productPixels} from '../../../infrastructure/vision/pixels'
 import {createUnionVisionSession,type UnionVisionSession,type UnionVisionResult,type UnionVisionProgress} from '../../../infrastructure/vision/union'
 
-type Run = {controller:AbortController;finish:ReturnType<typeof beginDiagnostic<'scanner'>>}
+type Run = {controller:AbortController;finish:ReturnType<typeof beginDiagnostic<'scanner'>>;reportPrediction:()=>void;restartDiagnostic:()=>void}
 const intervalMs=3000
 
 /** Code scanner owns the camera, full-frame code gate, and generation. This
@@ -46,7 +46,10 @@ export function useFoodVision(){
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
  function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:(p.mode==='products'?'Детектор продуктов':'Модель блюд')+' · '+p.message})}
  function startRun():Run{
-  const run:Run={controller:new AbortController(),finish:beginDiagnostic('scanner','foodRecognition')}
+  let finish=beginDiagnostic('scanner','foodRecognition'),predictionReported=false
+  const run:Run={controller:new AbortController(),finish:(status,code)=>finish(status,code),
+   reportPrediction:()=>{if(!predictionReported){predictionReported=true;journal.record('scanner','foodPrediction','success')}},
+   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition');predictionReported=false}}
   current.current=run;return run
  }
  function inputs(raw:ImageData){
@@ -85,7 +88,9 @@ export function useFoodVision(){
    if(!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
    const allFailed=Object.values(next.status).every(s=>s.state==='error')
    setStatus(next.status);setResult(allFailed?undefined:next);setCompleted(!allFailed)
-   if(allFailed){run.finish('error','unavailable');blockedRef.current=true}else run.finish('success')
+   if(allFailed){run.finish('error','unavailable');blockedRef.current=true}
+   else if(explicitPhoto)run.finish('success')
+   else run.reportPrediction()
    if(explicitPhoto&&!allFailed){popupRef.current=true;setPopupOpen(true)}
   }catch(e){
    if(isCurrent(run)){run.finish('error',errorCode(e));blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
@@ -109,7 +114,7 @@ export function useFoodVision(){
    stop();if(photo){photoRef.current=photo;void perform(photo,true)}else resume()
    return
   }
-  run.finish=beginDiagnostic('scanner','foodRecognition')
+  run.restartDiagnostic()
   busyRef.current=true;blockedRef.current=false;setBusy(true);setError('')
   setProgress({message:'Повторная загрузка недоступных моделей'})
   try{

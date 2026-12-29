@@ -7,12 +7,14 @@ export const diagnosticActions = {
   planning: ['saveSettings','applyNutritionProfile','saveManualNutritionTargets','clearNutritionTargets','createCookingSeries','disableCookingSeries','scheduleCooking','scheduleRestaurantEating','scheduleRestaurantRepeat','voidRestaurantConsumption','recordProductEating','applyNutritionCorrection','applyProductNutritionCorrections','scheduleDirectEating','scheduleEating','copyMeal','setBatchExpiry','skipMeal','moveMeal','assignProduct','markCooked','markEaten','eatCookedBatchNow'],
   stock: ['addExistingStock','purchase','purchaseIngredientNeed','purchaseIngredient','recordIngredientEating','adjust','reverseOperation','importReceipt'],
   sharing: ['prepare','commitOutgoing','import','shareApp'],
-  map: ['saveVenue','archiveVenue','saveRestaurantRecipe','archiveRestaurantRecipe','commitMenuImport','search','locate','clearCache'],
-  scanner: ['camera','photo','foodPhoto','lookupOff','lookupCatalogue','qr','foodRecognition','offImage'],
-  ocr: ['recognize'],
+  map: ['saveVenue','archiveVenue','saveRestaurantRecipe','archiveRestaurantRecipe','commitMenuImport','search','locate','clearCache','resetLocation','loadCities'],
+  scanner: ['camera','photo','foodPhoto','lookupOff','lookupCatalogue','qr','foodRecognition','foodPrediction','offImage'],
+  ocr: ['recognize','readPhoto'],
   settings: ['saveTheme','exportBackup','inspectBackup','restoreBackup','requestNotifications','saveNotifications','readNotification','readAllNotifications','exportJournal'],
   operation: ['suspend','resume','cancelRequest'],
   app: ['uncaughtError','unhandledRejection','boundaryError'],
+  ui: ['validation','question'],
+  pwa: ['check','install','update'],
 } as const
 export type DiagnosticCategory = keyof typeof diagnosticActions
 export type DiagnosticAction<C extends DiagnosticCategory> = (typeof diagnosticActions)[C][number]
@@ -28,12 +30,12 @@ interface DiagnosticRecord {
   version:string
   errorCode?:ErrorCode
 }
-export const DIAGNOSTIC_KEY = 'more-food:diagnostics:v1'
+export const DIAGNOSTIC_KEY = 'more-food:diagnostics:v1:'
 export const DIAGNOSTIC_WINDOW_MS = 24*60*60*1000
 export const DIAGNOSTIC_MAX_RECORDS = 1000
-// With the closed schema and bounded strings, even the maximum record count
-// remains comfortably below this defensive cap.
-const MAX_STORAGE_CHARS = 300_000
+// Closed schema keeps each valid record under 300 chars; reject overlong stored rows.
+const MAX_RECORD_CHARS = 1024
+const FUTURE_GRACE_MS = 5*60*1000
 const version=packageInfo.version
 const validAction=(category:unknown,action:unknown):category is DiagnosticCategory =>
   typeof category==='string'&&Object.hasOwn(diagnosticActions,category)&&
@@ -53,54 +55,89 @@ function validate(value:unknown,now:number):DiagnosticRecord|undefined{
     status:row.status,version:row.version,...(typeof row.durationMs==='number'&&Number.isFinite(row.durationMs)&&row.durationMs>=0&&row.durationMs<=DIAGNOSTIC_WINDOW_MS?{durationMs:Math.round(row.durationMs)}:{}),
     ...(row.status!=='success'&&validCode(row.errorCode)?{errorCode:row.errorCode}:{})}
 }
-type Store=Pick<Storage,'getItem'|'setItem'>
+type Store=Pick<Storage,'getItem'|'setItem'|'removeItem'|'key'|'length'>
+type RowEntry=readonly [string,DiagnosticRecord]
 export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'?window.localStorage:undefined,now=Date.now}:{
   storage?:()=>Store|undefined;now?:()=>number
 }={}){
-  let fallback:DiagnosticRecord[]=[]
-  function trim(input:unknown[],at:number){
-    return input.map(row=>validate(row,at)).filter((row):row is DiagnosticRecord=>row!==undefined)
-      .sort((a,b)=>a.timestamp.localeCompare(b.timestamp)).slice(-DIAGNOSTIC_MAX_RECORDS)
+  // Each append owns a fresh, immutable key. A browser tab and an installed
+  // PWA cannot overwrite each other's array snapshot. IDs never leave storage.
+  const instance=globalThis.crypto?.randomUUID?.()??Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2)
+  let sequence=0
+  const fallback=new Map<string,DiagnosticRecord>()
+  function validateSnapshot(value:unknown,at:number){
+    const stamp=(value as {timestamp?:unknown}|null)?.timestamp
+    const time=typeof stamp==='string'?Date.parse(stamp):NaN
+    // A fresh append from another tab may be newer than the snapshot start.
+    // Retain it within a short grace, but never keep far-future forged rows.
+    return validate(value,time>at&&time<=now()+FUTURE_GRACE_MS?time:at)
   }
-  function read():DiagnosticRecord[]{
-    const at=now()
-    try{
-      const store=storage()
-      if(!store)return trim(fallback,at)
-      const raw=store.getItem(DIAGNOSTIC_KEY)
-      let parsed:unknown
-      try{parsed=raw&&raw.length<=MAX_STORAGE_CHARS?JSON.parse(raw):[]}catch{parsed=[]}
-      return trim([...(Array.isArray(parsed)?parsed:[]),...fallback],at)
-    }catch{return trim(fallback,at)}
-  }
-  function persist(rows:DiagnosticRecord[],newFallback:DiagnosticRecord[]){
-    try {
-      const store=storage()
-      if(store){store.setItem(DIAGNOSTIC_KEY,JSON.stringify(rows));fallback=[];return}
-    }catch{/* Diagnostic failures never reach feature callers. */}
-    fallback=trim(newFallback,now())
+  function snapshot(at:number):DiagnosticRecord[]{
+    const rows=new Map<string,DiagnosticRecord>()
+    let store:Store|undefined
+    try{store=storage()}catch{/* unavailable in this context */}
+    const remove=(key:string)=>{try{store?.removeItem(key)}catch{/* best effort eviction */}}
+    if(store){
+      // Snapshot names only, then read exclusively keys in the diagnostic
+      // namespace. Evict only keys found in this snapshot, never a new append.
+      const keys=new Set<string>()
+      try{
+        const length=store.length
+        for(let i=0;i<length;i++){const key=store.key(i);if(key?.startsWith(DIAGNOSTIC_KEY))keys.add(key)}
+      }catch{/* use the entries already discovered */}
+      for(const key of keys){
+        try{
+          const raw=store.getItem(key)
+          if(raw===null)continue
+          let row:DiagnosticRecord|undefined
+          try{if(raw.length<=MAX_RECORD_CHARS)row=validateSnapshot(JSON.parse(raw),at)}catch{/* malformed */}
+          if(row)rows.set(key,row)
+          else remove(key)
+        }catch{/* A read error is not permission to delete that key. */}
+      }
+    }
+    for(const [key,value] of fallback){
+      const row=validateSnapshot(value,at)
+      if(row)rows.set(key,row)
+      else fallback.delete(key)
+    }
+    const ordered:RowEntry[]=[...rows].sort((a,b)=>a[1].timestamp.localeCompare(b[1].timestamp)||a[0].localeCompare(b[0]))
+    // A concurrent append may transiently exceed the cap; next record,
+    // export or periodic prune corrects it without replacing any other keys.
+    for(const [key] of ordered.slice(0,Math.max(0,ordered.length-DIAGNOSTIC_MAX_RECORDS))){
+      fallback.delete(key);remove(key)
+    }
+    const kept=ordered.slice(-DIAGNOSTIC_MAX_RECORDS)
+    // Retry only our own pending writes under their original keys. No whole
+    // snapshot rewrites, no duplicates if a write succeeds after an exception.
+    if(store)for(const [key,row] of kept)if(fallback.has(key)){
+      try{store.setItem(key,JSON.stringify(row));fallback.delete(key)}catch{/* retain bounded memory */}
+    }
+    return kept.map(([,row])=>row).filter(row=>Date.parse(row.timestamp)<=at)
   }
   return {
-    prune(){const rows=read();persist(rows,fallback)},
+    prune(){try{snapshot(now())}catch{/* Never impede work. */}},
     record<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,status:Status,durationMs?:number,errorCode?:ErrorCode){
-      if(!validAction(category,action)||!validStatus(status))return
-      const at=now()
-      const record=validate({timestamp:new Date(at).toISOString(),category,action,status,durationMs,errorCode,version},at)
-      if(!record)return
-      persist(trim([...read(),record],at),[...fallback,record])
+      try{
+        if(!validAction(category,action)||!validStatus(status))return
+        const at=now()
+        const record=validate({timestamp:new Date(at).toISOString(),category,action,status,durationMs,errorCode,version},at)
+        if(!record)return
+        const key=DIAGNOSTIC_KEY+instance+':'+String(++sequence).padStart(10,'0')
+        fallback.set(key,record)
+        snapshot(at)
+      }catch{/* Never impede work. */}
     },
     export(){
       const at=now()
-      const records=read()
-      persist(records,fallback)
-      return {schemaVersion:1,windowHours:24,exportedAt:new Date(at).toISOString(),records}
+      return {schemaVersion:1,windowHours:24,exportedAt:new Date(at).toISOString(),records:snapshot(at)}
     },
   }
 }
 export const journal=createDiagnosticJournal()
 /** Only classify established exception types. Never inspect, copy or log message, stack, response or cause. */
 export function errorCode(error:unknown):ErrorCode{
-  if(!(error instanceof Error))return 'unknown'
+  try{if(!(error instanceof Error))return 'unknown'
   switch(error.name){
     case 'AbortError':return 'aborted'
     case 'NotAllowedError':case 'SecurityError':return 'permission_denied'
@@ -109,7 +146,7 @@ export function errorCode(error:unknown):ErrorCode{
     case 'NetworkError':return 'network'
     case 'DataError':case 'ValidationError':case 'ZodError':return 'invalid'
     default:return 'unknown'
-  }
+  }}catch{return 'unknown'}
 }
 export function beginDiagnostic<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>){
   const start=Date.now()

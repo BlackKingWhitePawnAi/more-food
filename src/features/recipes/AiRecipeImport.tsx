@@ -1,3 +1,4 @@
+import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -30,7 +31,7 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
     setEntries(next);setSaved([]);setError('');setParsedText(sourceText)
   }
   async function replaceAllowed(replacingSource=false){return !(unfinished||replacingSource&&Boolean(text.trim()&&text!==parsedText))||await ask({title:'Заменить черновик рецептов?',message:'Несохранённые рецепты и правки будут потеряны.',confirmLabel:'Заменить черновик',cancelLabel:'Оставить прежний'})}
-  async function parse(){if(!await replaceAllowed())return;fileGeneration.current++;try{install(parsePastedAiRecipeJson(text))}catch(error){const message=error instanceof Error?error.message:'Не удалось прочитать JSON.';setError(message);notify(message,'error')}}
+  async function parse(){if(!await replaceAllowed())return;fileGeneration.current++;const finish=beginDiagnostic('recipes','import');try{install(parsePastedAiRecipeJson(text));finish('success')}catch(error){finish('error','invalid');const message=error instanceof Error?error.message:'Не удалось прочитать JSON.';setError(message);notify(message,'error')}}
   async function getLink(){
     if(!await replaceAllowed(true))return
     fileGeneration.current++
@@ -44,9 +45,10 @@ function ImportContent({close,renderReview,onDirtyChange}:{close:()=>void;render
   async function readFile(file:File|undefined){
     if(!file||!await replaceAllowed(true))return
     const generation=++fileGeneration.current
-    if(file.size>MAX_AI_JSON_BYTES){setError('JSON больше 2 МиБ.');return}
-    try{const raw=await file.text();if(generation!==fileGeneration.current)return;const next=parseAiRecipeJson(raw);setText(raw);install(next,raw)}
-    catch(error){if(generation===fileGeneration.current)setError(error instanceof Error?error.message:'Не удалось прочитать файл.')}
+    const finish=beginDiagnostic('recipes','import')
+    if(file.size>MAX_AI_JSON_BYTES){finish('error','invalid');setError('JSON больше 2 МиБ.');return}
+    try{const raw=await file.text();if(generation!==fileGeneration.current){finish('cancelled','aborted');return}const next=parseAiRecipeJson(raw);setText(raw);install(next,raw);finish('success')}
+    catch(error){if(generation===fileGeneration.current){finish('error','invalid');setError(error instanceof Error?error.message:'Не удалось прочитать файл.')}else finish('cancelled','aborted')}
   }
   return <div className={styles.aiImport}>
     <p>Скопируйте промпт в ChatGPT или другую модель и самостоятельно приложите рецепт. Приложение не передаёт ваши данные модели.</p>

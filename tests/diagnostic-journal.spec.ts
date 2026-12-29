@@ -1,9 +1,11 @@
 import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
-const key='more-food:diagnostics:v1'
+const key='more-food:diagnostics:v1:'
 async function download(page:Page){
  await page.getByRole('button',{name:'Настройки',exact:true}).click()
  const settings=page.getByRole('dialog',{name:'Настройки'})
+ const card=settings.getByRole('region',{name:'Диагностический журнал'})
+ expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  const pending=page.waitForEvent('download')
  await settings.getByRole('button',{name:'Скачать журнал',exact:true}).click()
  const file=await pending
@@ -12,10 +14,12 @@ async function download(page:Page){
 }
 test('journal survives reload, exports only recent structured events, and makes no network request',async({page,context})=>{
  await page.addInitScript(({key})=>{
-  if(localStorage.getItem(key)===null)localStorage.setItem(key,JSON.stringify([
+  if(!Object.keys(localStorage).some(k=>k.startsWith(key))){
+   ;[
     {timestamp:new Date(Date.now()-25*3600_000).toISOString(),category:'scanner',action:'camera',status:'success',version:'0.1.0'},
     {timestamp:new Date(Date.now()-3600_000).toISOString(),category:'ocr',action:'recognize',status:'cancelled',version:'0.1.0',errorCode:'aborted',details:'SECRET_NAME<secret barcode>'}
-  ]))
+  ].forEach((row,i)=>localStorage.setItem(key+'seed-'+i,JSON.stringify(row)))
+  }
  },{key})
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
@@ -45,7 +49,7 @@ test('journal survives reload, exports only recent structured events, and makes 
 test('blocked journal storage does not block data creation and current session can download',async({page})=>{
  await page.addInitScript(({key})=>{
   const set=Storage.prototype.setItem
-  Storage.prototype.setItem=function(k,v){if(k===key)throw new DOMException('private storage','QuotaExceededError');return set.call(this,k,v)}
+  Storage.prototype.setItem=function(k,v){if(k.startsWith(key))throw new DOMException('private storage','QuotaExceededError');return set.call(this,k,v)}
  },{key})
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
@@ -53,7 +57,34 @@ test('blocked journal storage does not block data creation and current session c
  await page.getByLabel('Название',{exact:true}).fill('Без журнала')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Без журнала',{exact:true})).toBeVisible()
+ await page.setViewportSize({width:320,height:740})
+ await page.addStyleTag({content:'html{font-size:200%}'})
  const result=await download(page)
  expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({category:'catalogue',action:'saveIngredient',status:'success'})]))
  expect(JSON.stringify(result)).not.toContain('Без журнала')
+})
+
+test('stopping real scanner UI records cancellation rather than a fabricated success',async({page})=>{
+ await page.addInitScript(()=>{
+  Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{value:async()=>[]})
+  Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
+   const canvas=document.createElement('canvas');canvas.width=160;canvas.height=120
+   const ctx=canvas.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,160,120)
+   const stream=canvas.captureStream(10),timer=setInterval(()=>ctx.fillRect(0,0,1,1),100)
+   const track=stream.getVideoTracks()[0]!,stop=track.stop.bind(track);track.stop=()=>{clearInterval(timer);stop()}
+   return stream
+  }})
+ })
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ await page.getByRole('button',{name:'Сканировать товар',exact:true}).click()
+ const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
+ await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+ await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+ await expect(scanner).not.toBeVisible()
+ const result=await download(page)
+ expect(result.records.filter((row:{category:string;action:string})=>row.category==='scanner'&&row.action==='camera')).toEqual([
+  expect.objectContaining({status:'cancelled',errorCode:'aborted',durationMs:expect.any(Number)})
+ ])
 })

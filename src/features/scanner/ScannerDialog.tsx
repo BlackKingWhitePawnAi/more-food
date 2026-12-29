@@ -1,4 +1,4 @@
-import {beginDiagnostic,errorCode} from '../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,errorCode,journal} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ShareAssembler} from '../../domain/sharing/codec'
@@ -174,6 +174,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
   function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notifyVisible(message, 'error') }
 
+  const qrDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
+  const qrErrorReported=useRef(false)
+  function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   function stopMedia(diagnosticStatus:'success'|'error'|'cancelled'|'preserve'='cancelled') {
     if(diagnosticStatus!=='preserve'){cameraDiagnostic.current?.(diagnosticStatus,diagnosticStatus==='cancelled'?'aborted':diagnosticStatus==='error'?'unknown':undefined);cameraDiagnostic.current=undefined}
@@ -200,6 +203,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   /** Pause hardware synchronously, even while permission is pending. Keep
    * an already decoded candidate/confirmed preview, but abort pending OFF. */
   function pauseScanner(){
+    finishQr('cancelled')
     initialCameraPending.current=false
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
@@ -228,7 +232,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
     void startCamera()
   })
-  const releaseOnUnmount=useEffectEvent(()=>stopMedia())
+  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia()})
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
     window.addEventListener('pagehide',onPageHide)
@@ -263,6 +267,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function cancelOperation() {
+    finishQr('cancelled')
     initialCameraPending.current=false
     foodVision.stop();foodPopupFocus.current=null
     generation.current++
@@ -312,6 +317,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function acceptShare(text:string,token:number){
     if(!smart||token!==generation.current||accepted.current===token||shareJob.current!==null)return
     shareJob.current=token
+    qrDiagnostic.current??=beginDiagnostic('scanner','qr')
     try{
       const result=await assembler.current.accept(text)
       if(token!==generation.current)return
@@ -320,12 +326,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         hasPartial.current=true;setShareProgress({received:result.received,total:result.total})
         return
       }
+      finishQr('success')
       hasPartial.current=false;setShareProgress(undefined);accepted.current=token
       stopMedia('success');clearCamera();setShareEnvelope(result.envelope)
     }catch(cause){
       if(token!==generation.current)return
       setError(cause instanceof Error?'Ошибка передачи MoreFood: '+cause.message:'Некорректный QR MoreFood.')
-      if(!hasPartial.current){accepted.current=token;stopMedia('error');clearCamera()}
+      if(!hasPartial.current){finishQr('error');accepted.current=token;stopMedia('error');clearCamera()}
+      else if(!qrErrorReported.current){qrErrorReported.current=true;journal.record('scanner','qr','error',undefined,'invalid')}
     }finally{if(shareJob.current===token)shareJob.current=null}
   }
 
@@ -338,6 +346,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     stopMedia('success')
     clearCamera()
     setError('')
+    journal.record('scanner','qr','success')
     setReceipt(result.fiscal)
   }
 
@@ -389,6 +398,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function decodeFoodPhoto(file:File){
     if(!smart||hasPartial.current||hasPendingAppOperation())return
     const token=begin()
+    const finish=beginDiagnostic('scanner','foodPhoto')
     setBusy(true)
     let local:ScannerDecoder|undefined
     try{
@@ -399,13 +409,14 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       decoder.current=local
       const detection=await local.decode(raw)
       if(token!==generation.current)return
-      if(detection.results.length){await handleDetection(detection,token,true);return}
-      if(detection.unsupported){setError('На изображении обнаружен неподдерживаемый или повреждённый код. Выберите фото без кода.');return}
+      if(detection.results.length){finish('success');await handleDetection(detection,token,true);return}
+      if(detection.unsupported){finish('error','invalid');setError('На изображении обнаружен неподдерживаемый или повреждённый код. Выберите фото без кода.');return}
       foodPopupFocus.current=dialog.current?.querySelector<HTMLElement>('[data-testid="food-photo-trigger"]')??null
-      foodVision.runPhoto(checkedFrame)
+      foodVision.runPhoto(checkedFrame);finish('success')
     }catch(e){
-      if(token===generation.current)reportAsyncError(e instanceof Error?e.message:'Не удалось обработать фото еды.')
+      if(token===generation.current){finish('error',errorCode(e));reportAsyncError(e instanceof Error?e.message:'Не удалось обработать фото еды.')}
     }finally{
+      finish('cancelled','aborted')
       if(local&&decoder.current===local){decoder.current=null;local.close()}
       if(token===generation.current)setBusy(false)
     }
@@ -547,7 +558,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         for (const track of stream.getVideoTracks()) {
           track.addEventListener('ended', () => {
             if (token !== generation.current || accepted.current === token || media.current !== stream) return
-            cancelOperation()
+            stopMedia('error');cancelOperation()
             reportAsyncError('Камера отключена. Повторите попытку.')
           }, { once:true })
         }
