@@ -78,7 +78,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await go(page,'Закупки')
  await page.getByRole('button',{name:'Заполнить форму покупки'}).first().click()
  // Supply enough for both independent cooking dates.
- await page.getByLabel(/Количество/).fill('400')
+ await page.getByRole('textbox',{name:/^Количество \(/}).fill('400')
  await page.getByRole('button',{name:'Подтвердить покупку'}).click()
  await openStockGroup(page,'Гречка для примера');await expect(page.getByText('Гречка для примера · 400 г',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
  await capture('shopping')
