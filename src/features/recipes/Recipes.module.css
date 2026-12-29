@@ -73,7 +73,6 @@ button:disabled { opacity: .6; }
 .confirm h3 { font-size:1.25rem; }
 @media(max-width:900px){.cards{grid-template-columns:1fr}}
 @media(max-width:380px){.card{padding:var(--space-3)}.card .nutritionGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.nutritionLegend { margin-top:4px; font-size:.72rem; line-height:1.3; color:var(--on-surface-variant); }
 
 /* Use available component width, not only viewport size. Long labels stay
    whole where possible and input bottoms line up when they wrap. */
@@ -182,3 +181,12 @@ button:disabled { opacity: .6; }
  .searchBar{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
  .searchBar>:last-child{justify-self:start}
 }
+
+/* Sharing is a compact icon in the card heading. Badges span the remaining
+   header width below, so a long title at 200% doesn't squeeze every badge. */
+.cardHeader{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--space-1) var(--space-2);align-items:start}
+.cardHeader>.recipeEmblem{grid-row:1 / span 2}
+.cardHeader>.cardTitle{display:contents}
+.cardHeader>.cardTitle>h3{grid-column:2;grid-row:1;align-self:center}
+.cardHeader>.cardTitle>.badges{grid-column:2 / 4;grid-row:2}
+.recipeShare{grid-column:3;grid-row:1;align-self:start}

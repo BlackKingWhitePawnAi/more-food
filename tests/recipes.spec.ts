@@ -24,7 +24,8 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await expect(page.getByText('Нормализовано: 400 г')).toBeVisible()
   await expect(page.getByRole('region', { name: 'КБЖУ всего блюда' })).toContainText('400')
   await expect(page.getByRole('region', { name: 'КБЖУ на порцию' })).toContainText('200')
-  await expect(page.getByRole('region', { name: 'КБЖУ на порцию' })).toContainText('Ориентировочно')
+  await expect(page.getByRole('region', { name: 'КБЖУ на порцию' })).toContainText('≈')
+  await expect(page.getByRole('region', { name: 'КБЖУ на порцию' })).not.toContainText('Ориентировочно')
 
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
   await expect(page.getByRole('heading', { name: 'Тестовый рецепт' })).toBeVisible()

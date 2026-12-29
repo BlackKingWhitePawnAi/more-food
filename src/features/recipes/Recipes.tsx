@@ -76,13 +76,12 @@ function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: str
       {NUTRIENT_KEYS.map(key => {
         const value = totals[key]
         return <div key={key}><dt>{nutrientLabels[key]}</dt><dd>
-          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Ориентировочно: </span><span aria-hidden="true">≈</span></>}
+          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Оценка: </span><span aria-hidden="true">≈</span></>}
           {value.status === 'unknown' ? 'Неизвестно' : numberFormat.format(value.known)}
           {value.status === 'partial' && <small>Неполные данные</small>}
         </dd></div>
       })}
     </dl>
-    {NUTRIENT_KEYS.some(key=>totals[key].estimated&&totals[key].status!=='unknown')&&<p className={styles.nutritionLegend}>≈ Ориентировочно</p>}
   </section>
 }
 
@@ -441,7 +440,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
       {recipe.category&&<Badge>{recipeCategoryLabels[recipe.category]}</Badge>}
       <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
-    </div></div></div>
+    </div></div><IconButton className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
     <ul className={styles.itemList}>
       {recipe.items.map(item => {
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
@@ -458,7 +457,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><Button variant="tonal" icon="scanner" disabled={blocked} onClick={event=>share(event.currentTarget)}>Поделиться</Button><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
