@@ -34,6 +34,9 @@ export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFo
  const [id]=useState(()=>crypto.randomUUID())
  const rangeEnd=isLocalDate(date)?date:initialDate
  const rangeStart=rangeEnd<today?rangeEnd:today>addDays(rangeEnd,-61)?today:addDays(rangeEnd,-61)
+ // calendarMeals includes ALL persisted events; the requested range limits only
+ // virtual cooking occurrences. Thus even later materialized portion reserves
+ // reduce the currently available ready-food count.
  const meals=useLiveQuery(()=>planning.calendarMeals(rangeStart,rangeEnd),[rangeStart,rangeEnd,today],[])
  const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null),controlId=useId()
  const options=availableBatches(meals,batches,date,actual),current=options.find(b=>b.value===batchId)
