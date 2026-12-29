@@ -15,6 +15,8 @@ test('smart scanner offers validated manual input and local photo decoding after
   await page.getByRole('button',{name:'Открыть сканер',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
+  await expect(scanner.getByText('В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.',{exact:true})).toBeVisible()
+  expect(off).toEqual([])
   await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click()
   const barcode=scanner.getByRole('textbox',{name:'Штрихкод',exact:true})
   await barcode.fill('')

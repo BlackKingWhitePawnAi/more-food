@@ -676,8 +676,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function scanAgain() {
     if(hasPendingAppOperation())return
-    if(smart)void startCamera(undefined,false)
-    else void startCamera(undefined,false)
+    void startCamera(undefined,false)
   }
 
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label="Действия с товаром">
@@ -694,6 +693,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} hidden={camera==='off'&&Boolean(candidate||receipt||results.length||foodIngredient||shareEnvelope)}>
+    {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
     <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-scanning={camera==='active'}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
       {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle"><span className={styles.scanLine} data-testid="scanner-scan-line"/></div>}

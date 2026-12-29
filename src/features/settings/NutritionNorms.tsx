@@ -48,12 +48,13 @@ export function NutritionNormsSettings(){
     catch(error){return {error:error instanceof Error?error.message:'Не удалось прочитать нормы.'}}
   },[])
   const goals=data?.goals,today=useCurrentLocalDate()
+  const current=nutritionTargetsForDate(goals,today)
   const disabled=!data||Boolean(data.error)
   return <Card variant="outlined" className={styles.card} aria-label="Нормы КБЖУ">
     <h3>Нормы КБЖУ</h3>
     {data?.error?<p className={styles.error}>{data.error}</p>:!data?<p className={styles.muted}>Загрузка норм…</p>:goals?<>
       <Badge tone="neutral">{goals.mode==='auto'?'Расчётная норма':'Задано вручную'}</Badge>
-      <NormGrid targets={nutritionTargetsForDate(goals,today)!} label="Действующая суточная норма"/>
+      <NormGrid targets={current!} label="Действующая суточная норма"/>
       {goals.mode==='auto'&&goals.profile?.training&&<Badge tone="info">Тренировки: {goals.profile.training.weekdays.map(day=>weekdays[day-1]).join(', ')}</Badge>}
     </>:<p className={styles.muted}>Нормы пока не заданы. Укажите свои значения или рассчитайте ориентир.</p>}
     <div className={styles.actions}>
@@ -61,7 +62,7 @@ export function NutritionNormsSettings(){
       <Button variant="secondary" icon="info" disabled={disabled||Boolean(editor)} onClick={event=>{returnFocus.current=event.currentTarget;setEditor('calculator')}}>Рассчитать норму</Button>
     </div>
     {editor==='calculator'&&<CalculatorDialog previous={goals?.profile} returnFocusRef={returnFocus} onDone={()=>setEditor(null)}/>}
-    {editor==='manual'&&<ManualNormDialog current={goals?.targets} returnFocusRef={returnFocus} onDone={()=>setEditor(null)}/>}
+    {editor==='manual'&&<ManualNormDialog current={current} returnFocusRef={returnFocus} onDone={()=>setEditor(null)}/>}
   </Card>
 }
 
@@ -208,7 +209,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
   }
   return <EntityDialogShell title="Ручная настройка нормы КБЖУ" onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel="Закрыть настройку нормы">
     {close=><form className={styles.form} noValidate onSubmit={submit} aria-busy={busy}>
-      <p>Укажите свои суточные цели. Вводите значения, согласованные со специалистом, если вам требуется лечебное питание или особая норма.</p>
+      <p>Ручная норма действует каждый день. Вводите значения, согласованные со специалистом, если вам требуется лечебное питание или особая норма.</p>
       <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={labels[key]+(key==='kcal'?', ккал/сут':', г/сут')} error={fieldError(key)}>
         <input name={key} required disabled={busy} inputMode="decimal" value={draft[key]} onBlur={()=>setTouched(old=>({...old,[key]:true}))} onChange={event=>{setDraft(old=>({...old,[key]:event.target.value}));setSaveError('')}} autoComplete="off"/>
       </Field>)}</div>

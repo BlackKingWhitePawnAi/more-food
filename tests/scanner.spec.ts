@@ -92,9 +92,10 @@ test('camera denial allows retry and a fake camera stream stops after one accept
         img.src = imageUrl
         await img.decode()
         const canvas = document.createElement('canvas')
-        canvas.width = img.naturalWidth
-        canvas.height = img.naturalHeight
-        canvas.getContext('2d')!.drawImage(img, 0, 0)
+        canvas.width = canvas.height = Math.max(img.naturalWidth,img.naturalHeight)
+        const ctx=canvas.getContext('2d')!
+        ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+        ctx.drawImage(img,(canvas.width-img.naturalWidth)/2,(canvas.height-img.naturalHeight)/2)
         const stream = canvas.captureStream(10)
         const track = stream.getVideoTracks()[0]!
         const stop = track.stop.bind(track)
@@ -231,4 +232,21 @@ test('readable GTIN keeps required zeros and canonical identity in catalogue', a
   await expect(scanner.getByRole('heading',{name:'Товар найден',exact:true})).toBeVisible()
   await scanner.getByRole('button',{name:'Выбрать найденный товар'}).click()
   await expect(page.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText(readable)
+})
+
+
+test('square camera ignores a real barcode outside its visible crop and scans it when centered',async({page})=>{
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await presentBarcode(page,shownCode,{outsidePreview:true})
+  await page.getByRole('button',{name:scannerName,exact:true}).click()
+  const scanner=page.getByRole('dialog',{name:scannerName,exact:true})
+  const result=scanner.getByRole('region',{name:'Результат сканирования'})
+  await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(result).toHaveCount(0)
+  await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+  await presentBarcode(page,shownCode)
+  await scanner.getByRole('button',{name:'Включить камеру'}).click()
+  await expect(result).toContainText('GTIN: '+shownCode,{timeout:20000})
 })

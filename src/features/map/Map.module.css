@@ -70,4 +70,6 @@
 [data-map-compact] .sheet:has(.searchForm input:focus){max-height:min(calc(100% - 32px),max(200px,calc(var(--map-viewport-height,100dvh)*.48)))}
 
 .canvas :global(.ol-zoom){top:auto;left:auto;right:8px;bottom:28px}
-.canvas :global(.ol-attribution){right:auto;left:8px;bottom:14px;max-width:calc(100% - 76px)}
+/* Attribution stays inside the exposed map even as the bottom sheet
+   overlaps the map and the user increases text size. */
+.canvas :global(.ol-attribution),.canvas :global(.ol-attribution.ol-uncollapsible){right:auto;left:8px;top:8px;bottom:auto;max-width:calc(100% - 16px)}
