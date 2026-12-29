@@ -402,9 +402,9 @@ test('live camera keeps automatic inference with stalled video callbacks only wh
 })
 
 test('selected millilitre ingredient offers drink and never guesses mass or creates data on cancel',async({page})=>{
- await denyCamera(page);await page.goto('./')
+ await denyCamera(page);await unionReplyFixture(page);await page.goto('./')
  const before=await counts(page),scanner=await open(page)
- await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByRole('button',{name:'Найти еду вручную'}).click()
+ await scanner.getByTestId('scanner-code-photo-input').setInputFiles(await originalImage(page))
  const popup=scanner.getByRole('region',{name:'Варианты распознавания еды'})
  await popup.getByRole('textbox',{name:'Поиск в своём каталоге'}).fill('Вода')
  await popup.getByRole('button',{name:'Ингредиент: Вода',exact:true}).click()

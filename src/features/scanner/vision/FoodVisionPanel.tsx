@@ -33,8 +33,8 @@ export function FoodCandidateTrigger({vision,popupId,onClick}:{vision:FoodVision
  </Button>
 }
 
-export function FoodVisionPanel({vision,popupId,cameraActive,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
- vision:FoodVisionController;popupId:string;cameraActive:boolean
+export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
+ vision:FoodVisionController;popupId:string;cameraActive:boolean;onCancelPhoto:()=>void
  onProduct:(product:Product)=>void;onIngredient:(ingredient:Ingredient,action:'buy'|'eat')=>void;onOpenPopup:()=>void;onClosePopup:()=>void
 }){
  const failed=vision.status?Object.entries(vision.status).filter(([,value])=>value.state==='error'):[]
@@ -43,7 +43,7 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onProduct,onIngredi
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
    <p>{vision.progress?.message??'Распознавание еды'}</p>
    {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label="Прогресс распознавания"/>:<progress aria-label="Прогресс распознавания"/>}
-   {!cameraActive&&<Button variant="tonal" onClick={vision.cancel}>Отменить распознавание еды</Button>}
+   {!cameraActive&&<Button variant="tonal" onClick={onCancelPhoto}>Отменить распознавание еды</Button>}
   </div>}
   {ready&&!vision.busy&&<span className={styles.hint} role="status">Распознавание еды готово.</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
