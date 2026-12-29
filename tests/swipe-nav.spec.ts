@@ -236,7 +236,7 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await expect(cooking).toBeVisible()
   await chooseRecipe(cooking,'Рецепт','Проверка срока')
   await page.getByLabel('Приготовить порций').fill('2')
-  await page.getByLabel('Съесть в этот день').fill('1')
+  await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0)
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   const expiry=page.getByLabel(/Годен до для Проверка срока/)
   await expect(expiry).toBeVisible()

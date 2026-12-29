@@ -78,7 +78,7 @@ test('planner finds recipes by title and ingredient, commits explicitly, freezes
   if(isMobile)await page.locator('html').evaluate(el=>{el.style.fontSize=''})
 
   await form.getByLabel('Приготовить порций').fill('4')
-  await form.getByLabel('Съесть в этот день').fill('1')
+  await expect(form.getByLabel('Съесть в этот день')).toHaveCount(0)
   await form.getByLabel('Приём пищи (необязательно)').fill('Семейный стол')
   const backgroundDay=page.getByRole('button',{name:'Следующий день'})
   await backgroundDay.evaluate(el=>(el as HTMLElement).focus())
@@ -92,7 +92,7 @@ test('planner finds recipes by title and ingredient, commits explicitly, freezes
   await expect(trigger).toHaveValue(title)
   await expect(form.getByLabel('Дата',{exact:true})).toHaveValue('2026-03-20')
   await expect(form.getByLabel('Приготовить порций')).toHaveValue('4')
-  await expect(form.getByLabel('Съесть в этот день')).toHaveValue('1')
+  await expect(form.getByLabel('Съесть в этот день')).toHaveCount(0)
   await expect(form.getByLabel('Приём пищи (необязательно)')).toHaveValue('Семейный стол')
   await submit.click()
   const details=page.getByRole('region',{name:'Блюда выбранной даты'})

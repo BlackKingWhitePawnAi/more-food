@@ -47,7 +47,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   async function cook(slot:string){
     await page.getByRole('button',{name:'Запланировать приготовление'}).click()
     await chooseRecipe(page,'Рецепт','Блюдо для пропуска')
-    await page.getByLabel('Съесть в этот день').fill('1')
+    await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0)
     await page.getByLabel('Приём пищи (необязательно)').fill(slot)
     await page.getByRole('button',{name:'Добавить приготовление'}).click()
     await expect(day.getByText(new RegExp(slot))).toBeVisible();await dismiss()

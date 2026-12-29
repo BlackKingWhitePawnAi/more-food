@@ -65,7 +65,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await go('Рацион')
   await page.getByRole('button',{name:'Запланировать приготовление'}).click()
   await chooseRecipe(page,'Рецепт','Блюдо для проверки интервалов')
-  await page.getByLabel('Съесть в этот день').fill('1')
+  await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0)
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeVisible();await dismiss()
   const composer=groupFor(page.getByRole('button',{name:'Запланировать приготовление'}))

@@ -393,7 +393,7 @@ export class PlanningRepository {
       await this.mealsTable.add(row);return row
     })
   }
-  async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string}):Promise<MealPlanRecord>{
+  async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string;cookOnly?:boolean}):Promise<MealPlanRecord>{
     dateCheck(input.date);if(!validServings(input.servings))throw new Error('Укажите положительное число порций.')
     return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       await this.assertUnreservedOccurrenceId(input.id)
@@ -401,14 +401,34 @@ export class PlanningRepository {
       if(!batch&&(!cook||cook.directProduct||cook.status!=='planned'||cook.cookServings<=0))throw new Error('Выбранная партия приготовления недоступна.')
       const sourceDate=batch?.cookedDate??cook!.date
       if(input.date<sourceDate||(batch?.expiresOn&&input.date>batch.expiresOn))throw new Error('Дата употребления не подходит партии.')
-      const available=servingMilli(batch?.remainingServings??(cook!.cookServings-cook!.eatServings))
+      const available=servingMilli(batch?.remainingServings??(cook!.cookServings-(input.cookOnly?0:cook!.eatServings)))
       const reserved=(await this.mealsTable.where('batchId').equals(input.batchId).toArray()).filter(m=>m.cookServings===0&&m.status==='planned').reduce((n,m)=>n+servingMilli(m.eatServings),0)
       if(servingMilli(input.servings)>available-reserved)throw new Error('В этой партии недостаточно свободных порций.')
       const row:MealPlanRecord={id:input.id,date:input.date,recipeId:batch?.recipeId??cook!.recipeId!,cookServings:0,eatServings:input.servings,snapshot:batch?.snapshot??cook!.snapshot,status:'planned',batchId:input.batchId,slot:input.slot}
       await this.mealsTable.add(row);return row
     })
   }
-  async copyMeal(input:{sourceId:string;id:string;date:string}):Promise<MealPlanRecord>{
+  /** Record a ready portion immediately, without a provisional planned row.
+   * The same transaction checks free portions, commits the diary and decrements
+   * the chosen batch. Reusing the request ID is safe, never a second debit. */
+  async eatCookedBatchNow(input:{id:string;batchId:string;servings:number;date?:string}):Promise<MealPlanRecord>{
+    const date=input.date??this.today();dateCheck(date)
+    if(!input.id||date!==this.today()||!validServings(input.servings))throw new Error('Укажите доступное количество порций на сегодня.')
+    return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
+      const prior=await this.mealsTable.get(input.id)
+      if(prior){if(prior.batchId!==input.batchId||prior.immediateBatchConsumption!==true||prior.status!=='cooked'||prior.cookServings!==0||prior.actualDate!==date||prior.eatServings!==input.servings)throw new Error('Запись уже существует с другим количеством.');return prior}
+      await this.assertUnreservedOccurrenceId(input.id)
+      const batch=await this.batchesTable.get(input.batchId)
+      if(!batch||batch.cookedDate>date||batch.expiresOn&&batch.expiresOn<date)throw new Error('Готовая партия закончилась или просрочена.')
+      const used=servingMilli(input.servings),remaining=servingMilli(batch.remainingServings)
+      const reserved=(await this.mealsTable.where('batchId').equals(batch.id).toArray()).filter(m=>m.status==='planned'&&m.cookServings===0).reduce((sum,m)=>sum+BigInt(servingMilli(m.eatServings)),0n)
+      if(BigInt(used)>BigInt(remaining)-reserved)throw new Error('Свободных порций не хватает. Проверьте остаток.')
+      const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot}
+      await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000})
+      await this.mealsTable.add(row);return row
+    })
+  }
+  async copyMeal(input:{sourceId:string;id:string;date:string;cookOnly?:boolean}):Promise<MealPlanRecord>{
     dateCheck(input.date);if(!input.id||input.id===input.sourceId)throw new Error('Для копии нужен новый идентификатор.')
     return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
       await this.assertUnreservedOccurrenceId(input.id)
@@ -424,9 +444,9 @@ export class PlanningRepository {
       if(source.cookServings===0){
         if(!source.batchId)throw new Error('Партия употребления не найдена.')
         // Same transaction scope, rechecks capacity including original reservation and date/expiry.
-        return this.scheduleEating({id:input.id,batchId:source.batchId,date:input.date,servings:source.eatServings,slot:source.slot})
+        return this.scheduleEating({id:input.id,batchId:source.batchId,date:input.date,servings:source.eatServings,slot:source.slot,cookOnly:input.cookOnly})
       }
-      const row:MealPlanRecord={id:input.id,date:input.date,recipeId:source.recipeId,cookServings:source.cookServings,eatServings:source.eatServings,snapshot:structuredClone(source.snapshot),slot:source.slot,status:'planned',batchId:input.id}
+      const row:MealPlanRecord={id:input.id,date:input.date,recipeId:source.recipeId,cookServings:source.cookServings,eatServings:input.cookOnly?0:source.eatServings,snapshot:structuredClone(source.snapshot),slot:source.slot,status:'planned',batchId:input.id}
       await this.mealsTable.add(row);return row
     })
   }
@@ -475,7 +495,7 @@ export class PlanningRepository {
       }
     })
   }
-  async markCooked(id:string,actualDate=this.today(),expiresOn?:string):Promise<void>{
+  async markCooked(id:string,actualDate=this.today(),expiresOn?:string,cookOnly=false):Promise<void>{
     dateCheck(actualDate);if(actualDate>this.today())throw new Error('Дата записи не может быть в будущем.');if(expiresOn){dateCheck(expiresOn);if(expiresOn<actualDate)throw new Error('Срок хранения не может быть раньше приготовления.')}
     await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
       const meal=await this.readOrMaterializeMeal(id);if(!meal)throw new Error('Событие не найдено.')
@@ -511,9 +531,9 @@ export class PlanningRepository {
           const key=`cook:${id}`
           await this.operationsTable.add({id:key,kind:'consume',occurredAt:this.clock(),referenceId:id,idempotencyKey:key,lines,intent:key})
         }
-        await this.batchesTable.add({id:meal.id,mealPlanId:meal.id,recipeId:meal.recipeId,snapshot:meal.snapshot,producedServings:meal.cookServings,remainingServings:(servingMilli(meal.cookServings)-servingMilli(meal.eatServings))/1000,cookedDate:actualDate,...(expiresOn?{expiresOn}:{})})
+        await this.batchesTable.add({id:meal.id,mealPlanId:meal.id,recipeId:meal.recipeId,snapshot:meal.snapshot,producedServings:meal.cookServings,remainingServings:(servingMilli(meal.cookServings)-(cookOnly?0:servingMilli(meal.eatServings)))/1000,cookedDate:actualDate,...(expiresOn?{expiresOn}:{})})
       }
-      await this.mealsTable.update(id,{status:'cooked',actualDate})
+      await this.mealsTable.update(id,{status:'cooked',actualDate,...(cookOnly&&meal.cookServings>0?{eatServings:0}:{})})
     })
   }
   /** Explicitly recorded existing inventory uses the same receipt journal,
