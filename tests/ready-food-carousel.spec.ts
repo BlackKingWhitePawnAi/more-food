@@ -98,7 +98,9 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect.poll(async()=> (await records(page)).batches.find(b=>b.id===targetId)?.expiresOn).toBe('2026-12-31')
   await expect(batchCard.getByText(/^До /)).toBeVisible()
   const datedCard=cards.filter({has:page.getByRole('img',{name:'Доступно порций: 2',exact:true})})
-  await expect(datedCard.getByTestId('ready-food-expiry')).toContainText(/До /)
+  await expect(datedCard.getByTestId('ready-food-expiry')).toHaveText('До 31 дек.')
+  await expect(datedCard.getByTestId('ready-food-expiry')).toHaveAttribute('data-expiry-soon','false')
+  await expect(datedCard.getByTestId('ready-food-expiry').locator('svg')).toBeVisible()
   expect(await datedCard.evaluate(el=>{
     const available=el.querySelector('[data-testid="ready-food-available"]')!,expiry=el.querySelector('[data-testid="ready-food-expiry"]')!
     return ['color','background-color'].every(prop=>getComputedStyle(available).getPropertyValue(prop)===getComputedStyle(expiry).getPropertyValue(prop))
@@ -123,6 +125,8 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expiry.fill('')
   await expect.poll(async()=> (await records(page)).batches.find(b=>b.id===targetId)?.expiresOn).toBeUndefined()
   await expect(batchCard.getByText('Срок не указан',{exact:true})).toBeVisible()
+  await expect(datedCard.getByTestId('ready-food-expiry')).toHaveCount(0)
+  await expect(datedCard.getByTestId('ready-food-unknown-expiry')).toHaveText('Срок не указан')
   expect(await records(page)).toEqual(before)
   expect(await stockLedger(page)).toEqual(ledger)
   await dismiss()
@@ -141,7 +145,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
     expect(await cards.evaluateAll(elements=>elements.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true)
     expect(await cards.evaluateAll(elements=>elements.every(el=>{
-      const share=el.querySelector('button[aria-label="Поделиться готовой партией"]')!,header=share.parentElement!,badge=header.firstElementChild!,sr=share.getBoundingClientRect(),br=badge.getBoundingClientRect(),hr=header.getBoundingClientRect()
+      const share=el.querySelector('button[aria-label="Поделиться готовой партией"]')!,header=share.parentElement!,title=header.firstElementChild!,sr=share.getBoundingClientRect(),br=title.getBoundingClientRect(),hr=header.getBoundingClientRect()
       return sr.width>=48&&sr.height>=48&&br.right<=sr.left+1&&sr.right<=hr.right+1
     }))).toBe(true)
     await rail.evaluate(el=>{el.scrollLeft=el.scrollWidth})
@@ -149,13 +153,15 @@ test('ready-food carousel only records explicit eating, updates calories and por
     await page.screenshot({path:info.outputPath('ready-food-mobile.png')})
     await page.locator('html').evaluate(el=>{el.style.fontSize='100%'})
   }
-  const badgeColors=await cards.evaluateAll(elements=>elements.map(el=>{
-    const badge=el.querySelector('[data-testid="ready-food-available"]')!
-    return {card:getComputedStyle(el).backgroundColor,badge:getComputedStyle(badge).backgroundColor}
+  // The new reference uses one quiet flat surface, not complementary
+  // saturated cards/badges. Available portions are plain muted text.
+  const cardColors=await cards.evaluateAll(elements=>elements.map(el=>{
+    const available=el.querySelector('[data-testid="ready-food-available"]')!,style=getComputedStyle(el)
+    return {card:style.backgroundColor,border:style.borderTopStyle,width:style.borderTopWidth,shadow:style.boxShadow,available:getComputedStyle(available).backgroundColor}
   }))
-  expect(badgeColors[0]!.card).toBe(badgeColors[1]!.badge)
-  expect(badgeColors[1]!.card).toBe(badgeColors[0]!.badge)
-  await expect(two.getByTestId('ready-food-available')).toHaveText('2')
+  expect(cardColors[0]).toEqual(cardColors[1])
+  expect(cardColors[0]).toMatchObject({border:'solid',width:'1px',shadow:'none',available:'rgba(0, 0, 0, 0)'})
+  await expect(two.getByTestId('ready-food-available')).toHaveText('2 порции')
   const share=three.getByRole('button',{name:'Поделиться готовой партией'})
   await share.click()
   const shareDialog=page.getByRole('dialog',{name:'Поделиться через QR'})
