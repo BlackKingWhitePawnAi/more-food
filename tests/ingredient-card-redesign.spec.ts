@@ -85,7 +85,7 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
       await card.scrollIntoViewIfNeeded()
       await summary.blur()
       if(width!==1280)await card.screenshot({path:info.outputPath(theme+'-'+width+'-'+scale+'.png')})
-      await font.evaluate(el=>el.remove())
+      await font.evaluate(el=>el.parentNode?.removeChild(el))
     }
     if(theme==='light'){
       const href='https://fdc.nal.usda.gov/food-details/171697/nutrients'
@@ -137,7 +137,7 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
   const font=await page.addStyleTag({content:'html{font-size:200%}'})
   expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
-  await font.evaluate(el=>el.remove())
+  await font.evaluate(el=>el.parentNode?.removeChild(el))
   for(const [name,title] of [['Изменить','Редактировать ингредиент'],['Копировать '+partial.name,'Копия ингредиента']] as const){
     const trigger=card.getByRole('button',{name,exact:true})
     await trigger.click()
