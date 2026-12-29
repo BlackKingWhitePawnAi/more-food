@@ -72,13 +72,15 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
   expect(Number(palette[0]!.expiryWeight)).toBeGreaterThan(Number(palette[1]!.expiryWeight))
   expect(palette[2]!.expiryColor).toBe(palette[1]!.expiryColor)
   for(const p of palette){expect(p.countContrast).toBeGreaterThanOrEqual(4.5);expect(p.expiryContrast).toBeGreaterThanOrEqual(4.5);expect(p.eatContrast).toBeGreaterThanOrEqual(4.5)}
-  for(const width of isMobile?[393,320]:[1280,393,320])for(const scale of [100,200]){
+  for(const width of isMobile?[430,393,360,320]:[1280,430,393,360,320])for(const scale of [100,200]){
    await page.setViewportSize({width,height:820})
    await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
    await rail.evaluate(el=>{el.scrollLeft=0;el.scrollIntoView({block:'center'})})
    const metrics=await cards.evaluateAll(elements=>elements.map(el=>{
     const r=(node:Element)=>{const {top,bottom,left,right,height,width}=node.getBoundingClientRect();return{top,bottom,left,right,height,width}}
-    return {card:r(el),title:r(el.querySelector('h3')!),share:r(el.querySelector('button[aria-label="Поделиться готовой партией"]')!),count:r(el.querySelector('[data-testid="ready-food-available"]')!),expiry:r(el.querySelector('[data-testid*="expiry"]')!),
+    const eat=el.querySelector('[data-testid="ready-food-eat"]')!,label=eat.querySelector('span>span')!,node=label.firstChild!
+    const range=document.createRange();range.setStart(node,0);range.setEnd(node,1);const first=range.getBoundingClientRect();range.setStart(node,node.textContent!.length-1);range.setEnd(node,node.textContent!.length);const last=range.getBoundingClientRect()
+    return {singleLine:Math.abs(first.top-last.top)<1,card:r(el),title:r(el.querySelector('h3')!),share:r(el.querySelector('button[aria-label="Поделиться готовой партией"]')!),count:r(el.querySelector('[data-testid="ready-food-available"]')!),expiry:r(el.querySelector('[data-testid*="expiry"]')!),
      minus:r(el.querySelector('button[aria-label="Меньше порций"]')!),value:r(el.querySelector('[data-testid="ready-food-portions"]')!),plus:r(el.querySelector('button[aria-label="Больше порций"]')!),eat:r(el.querySelector('[data-testid="ready-food-eat"]')!),fits:el.scrollWidth<=el.clientWidth+1}
    }))
    for(const m of metrics){
@@ -90,7 +92,9 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
     expect(m.eat.bottom).toBeCloseTo(metrics[0]!.eat.bottom,0)
     expect(m.minus.top).toBeCloseTo(metrics[0]!.minus.top,0)
     for(const key of ['minus','plus','eat','share'] as const){expect(m[key].height).toBeGreaterThanOrEqual(48);expect(m[key].width).toBeGreaterThanOrEqual(48)}
-    if(width>=393&&scale===100){
+    if(width>=360&&scale===100){
+     expect(m.singleLine).toBe(true)
+     expect(m.eat.height).toBeCloseTo(m.minus.height,0)
      expect(m.minus.right).toBeLessThanOrEqual(m.value.left+1)
      expect(m.value.right).toBeLessThanOrEqual(m.plus.left+1)
      expect(m.plus.right).toBeLessThan(m.eat.left)
