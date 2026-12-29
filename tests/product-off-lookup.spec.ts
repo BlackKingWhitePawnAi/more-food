@@ -236,3 +236,47 @@ test('product barcode camera denial, retry, remove and Escape preserve the unsav
   await expect(barcode).toContainText('Штрихкод не указан')
   expect(await records(page)).toEqual(before)
 })
+
+test('compact OFF draft source and OCR disclosures remain accessible at phone widths without writes',async({page},info)=>{
+  await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
+  await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
+    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
+    await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:'success',product:{code,product_name_ru:'Тестовое печенье'}})})
+  })
+  const {dialog}=await openProduct(page)
+  await scanProductBarcode(page,normalized,dialog)
+  const before=await records(page)
+  await dialog.getByRole('button',{name:'Найти в Open Food Facts'}).click()
+  await dialog.getByRole('button',{name:'Перенести найденные данные'}).click()
+  const source=dialog.getByRole('button',{name:'Источник карточки — пояснение'})
+  const check=dialog.getByRole('button',{name:'Проверка данных OFF — пояснение'})
+  const ocr=dialog.getByRole('button',{name:'Заполнение по этикетке — пояснение'})
+  await expect(dialog.getByRole('link',{name:'Open Food Facts',exact:true})).toHaveAttribute('href','https://world.openfoodfacts.org/product/'+code)
+  await expect(dialog.getByText('Проверьте данные по упаковке',{exact:true})).toBeVisible()
+  await expect(dialog.getByText(/^Нет данных:/)).toBeVisible()
+  await expect(dialog.getByText(/Этикетка заполнит только пустые поля/)).not.toBeVisible()
+  for(const width of [320,360,393,430]){
+    await page.setViewportSize({width,height:850})
+    for(const scale of ['100%','200%']){
+      await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
+      for(const [button,label,detail] of [[source,'Источник карточки',/Лицензия: ODbL/],[check,'Проверка данных OFF',/Не найдено:/],[ocr,'Заполнение по этикетке',/Этикетка заполнит/]] as const){
+        await button.scrollIntoViewIfNeeded()
+        await button.focus()
+        await page.keyboard.press('Enter')
+        const panel=dialog.getByRole('note',{name:label+' — пояснение'})
+        await expect(panel).toBeVisible()
+        await expect(panel).toContainText(detail)
+        const r=await panel.boundingBox()
+        expect(r!.x).toBeGreaterThanOrEqual(0);expect(r!.x+r!.width).toBeLessThanOrEqual(width+1)
+        await page.keyboard.press('Escape')
+        await expect(panel).not.toBeVisible()
+        await expect(dialog).toBeVisible()
+      }
+      expect(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1)).toBe(true)
+    }
+  }
+  await page.evaluate(()=>document.documentElement.style.fontSize='100%')
+  await source.scrollIntoViewIfNeeded()
+  await page.screenshot({path:info.outputPath('compact-off-form.png')})
+  expect(await records(page)).toEqual(before)
+})
