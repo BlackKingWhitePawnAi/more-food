@@ -19,13 +19,12 @@ import styles from '../planning/Planning.module.css'
 import { Badge, Button, Card, IconButton, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import {SectionExpansionItem} from '../../ui/ExpansionItem'
-import {shiftDay} from '../planning/calendar'
+import {DateNavigation} from '../planning/DateNavigation'
 import {latestHistoryDay,operationsForDay} from './stockHistoryDate'
 import type {NotificationRoute} from '../../domain/notifications'
 import {notifications} from '../../infrastructure/notifications/repository'
 import {ReceiptImportDialog} from '../smart-scanner/ReceiptImportDialog'
 import {StockReceiptDialog,type ReceiptKind} from '../planning/StockReceiptDialog'
-function showHistoryDatePicker(input:HTMLInputElement){try{if(typeof input.showPicker==='function'){input.showPicker();return true}}catch{/* Native date input remains the accessible fallback. */}return false}
 const purchaseNames={product:'товар',quantity:'количество',purchased:'дату покупки',expires:'срок годности',remaining:'новый остаток'}
 function stockFieldError(form:HTMLFormElement,message:string,field?:string){
   const name=field??(/срок годности/i.test(message)?'expires':/покупк.*будущ/i.test(message)?'purchased':/количество/i.test(message)?'quantity':/товар|единиц/i.test(message)?'product':undefined)
@@ -182,13 +181,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},'Остаток откорректирован.',message=>{if(/остаток|количество/i.test(message))return stockFieldError(form,message,'remaining')})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>Новый остаток</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Причина</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label="Сохранить коррекцию остатка">Сохранить</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}>
       <SectionExpansionItem title="История запасов" heading={<><Icon name="recipes"/><span>История запасов</span><Badge><span data-testid="stock-journal-count">{fmt(historyRows.length)}</span></Badge></>} description={'Операций за выбранный день: '+fmt(historyRows.length)} open={expanded.history} onToggle={()=>toggle('history')}>
-      <div className={styles.historyDateRow} role="group" aria-label="Выбор дня истории">
-        <IconButton icon="chevron" label="Предыдущий день истории" className={styles.previous} disabled={shiftDay(selectedHistoryDate,-1)===selectedHistoryDate} onClick={()=>selectHistoryDate(shiftDay(selectedHistoryDate,-1))}/>
-        <label className={styles.historyDateControl} data-swipe-passive><span aria-hidden="true">{selectedHistoryDate===today?'Сегодня':selectedHistoryDate.split('-').reverse().join('.')}</span>
-          <input type="date" max={historyLimit} aria-label="Дата истории запасов" value={selectedHistoryDate} onChange={e=>selectHistoryDate(e.target.value)} onClick={e=>{if(showHistoryDatePicker(e.currentTarget))e.preventDefault()}} onKeyDown={e=>{if((e.key==='Enter'||e.key===' ')&&showHistoryDatePicker(e.currentTarget))e.preventDefault()}}/>
-        </label>
-        <IconButton icon="chevron" label="Следующий день истории" disabled={selectedHistoryDate>=historyLimit||shiftDay(selectedHistoryDate,1)===selectedHistoryDate} onClick={()=>selectHistoryDate(shiftDay(selectedHistoryDate,1))}/>
-      </div>
+      <DateNavigation selected={selectedHistoryDate} today={today} latest={historyLimit} onChange={selectHistoryDate} compact groupLabel="Выбор дня истории" previousLabel="Предыдущий день истории" nextLabel="Следующий день истории" dateLabel="Дата истории запасов" titleTestId="history-date-title"/>
       {selectedHistoryDate!==today&&<Button variant="text" onClick={()=>setHistoryDate(undefined)}>Сегодня</Button>}
       {historyRows.length===0?<p className={styles.emptyState}>Нет операций за выбранный день.</p>:<ul className={styles.list}>{historyRows.map(o=>{
         const reason=reversalReason(o,ops,stock)

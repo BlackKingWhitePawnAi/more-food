@@ -1,14 +1,12 @@
-import type {KeyboardEvent,MouseEvent} from 'react'
+import type {MouseEvent} from 'react'
 import {progressForDay,type DayNutrientProgress} from '../../domain/nutrition/dayProgress'
 import type {NutritionTotals} from '../../domain/nutrition'
 import type {NutritionTargets} from '../../domain/nutrition/targets'
-import {Card,IconButton,Button} from '../../ui/components'
-import {Icon} from '../../app/Icon'
-import {shiftDay} from '../planning/calendar'
+import {Card,Button} from '../../ui/components'
+import {DateNavigation} from '../planning/DateNavigation'
 import styles from './DayRationDashboard.module.css'
 
 const fmt=(value:number)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(value)
-const shortDate=(date:string)=>new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z')).replace(/\s+г\.$/,'')
 function actualText(data:DayNutrientProgress){
   return data.actual===null?'—':(data.estimated?'≈ ':'')+fmt(data.actual)+(data.incomplete?' + ?':'')
 }
@@ -38,27 +36,6 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
     </div>
     <div className={styles.side} data-side="target"><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{target}</strong><small>ккал</small></div>
     {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Задать цель</Button>}
-  </div>
-}
-
-function tryShowPicker(input:HTMLInputElement):boolean{
-  try {
-    if(typeof input.showPicker==='function'){input.showPicker();return true}
-  }catch{/* Native date input remains the accessible fallback. */}
-  return false
-}
-function DateNavigation({selected,today,onChange}:{selected:string;today:string;onChange:(date:string)=>void}){
-  function keyboard(event:KeyboardEvent<HTMLInputElement>){
-    if((event.key==='Enter'||event.key===' ')&&tryShowPicker(event.currentTarget))event.preventDefault()
-  }
-  return <div className={styles.dateNavigation} role="group" aria-label="Выбор дня">
-    <IconButton icon="chevron" label="Предыдущий день" className={styles.previous} disabled={shiftDay(selected,-1)===selected} onClick={()=>onChange(shiftDay(selected,-1))}/>
-    <label className={styles.dateControl} data-swipe-passive>
-      <span className={styles.dateText} aria-hidden="true"><Icon name="meal-plan" size={20}/><span data-testid="calendar-title">{selected===today?'Сегодня':shortDate(selected)}</span></span>
-      <input type="date" aria-label="Выбранная дата" value={selected} onChange={event=>onChange(event.target.value)}
-        onClick={event=>{if(tryShowPicker(event.currentTarget))event.preventDefault()}} onKeyDown={keyboard}/>
-    </label>
-    <IconButton icon="chevron" label="Следующий день" disabled={shiftDay(selected,1)===selected} onClick={()=>onChange(shiftDay(selected,1))}/>
   </div>
 }
 
