@@ -45,8 +45,11 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
   await form.getByRole('button',{name:'Добавить употребление товара'}).click()
   await expect(form).toHaveCount(0)
   if(future)return
+  const card=page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name})
+  await expect(card).toContainText('Выпить: 450 мл · товар из запасов')
   await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name}).getByRole('button',{name:'Выпито',exact:true}).click()
-  await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name})).toContainText('Выпито')
+  await expect(card).toContainText('Выпито: 450 мл · товар из запасов')
+  await expect(card).not.toContainText('Выпить: 450 мл')
  }
  await eat('Напиток неизвестный',false)
  const dashboard=page.getByTestId('day-ration-dashboard'),center=dashboard.getByTestId('day-kcal-center')
