@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
@@ -53,7 +53,7 @@ function AppShell() {
   const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
-  const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
+  const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0),restoreScroll=useRef<number|null>(null)
   const tourPage:TourPage=mapOpen?'map':activeSection
   const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
   const tourInstance=useRef(0)
@@ -80,6 +80,14 @@ function AppShell() {
     observer.observe(sidebar);mobile.addEventListener('change',measure);measure()
     return ()=>{observer.disconnect();mobile.removeEventListener('change',measure);shell.style.removeProperty('--mobile-nav-clearance')}
   },[])
+  useEffect(()=>{
+    if(!mapOpen)return
+    const shell=shellRef.current,viewport=window.visualViewport
+    if(!shell||!viewport)return
+    const resize=()=>{shell.style.setProperty('--map-viewport-height',viewport.height+'px');shell.toggleAttribute('data-map-compact',viewport.height<600)}
+    resize();viewport.addEventListener('resize',resize)
+    return ()=>{viewport.removeEventListener('resize',resize);shell.style.removeProperty('--map-viewport-height');shell.removeAttribute('data-map-compact')}
+  },[mapOpen])
   const unfinished=useHasUnfinishedOperations()
   useEffect(()=>{
     if(!unfinished)return
@@ -104,9 +112,10 @@ function AppShell() {
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}
   }
   useEffect(()=>()=>mapHintCleanup.current?.(),[activeSection,mapOpen])
+  useLayoutEffect(()=>{if(!mapOpen&&restoreScroll.current!==null){const y=restoreScroll.current;restoreScroll.current=null;window.scrollTo(0,y)}},[mapOpen])
   const closeMap=useCallback(()=>{
     if(hasBusyAppOperation()||pwa.updating)return
-    setTour(null);setTourSpace(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
+    setTour(null);setTourSpace(null);operations.suspendSection('map');restoreScroll.current=returnScroll.current;setMapOpen(false)
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
@@ -269,9 +278,9 @@ function AppShell() {
     operations.resume(id)
   }
   return (
-    <div ref={shellRef} className={styles.shell}>
+    <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
-      <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating}>
+      <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
           <div><strong>More Food</strong><small>Питание без лишнего</small></div>
@@ -327,7 +336,7 @@ function AppShell() {
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
         {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
-        {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
         </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>

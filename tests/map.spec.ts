@@ -586,3 +586,148 @@ test('map area uses city, map point and zoom without raw coordinate fields',asyn
  await expect.poll(async()=>(await mapPreference(page)).point).toEqual(selected)
  await expect.poll(async()=>(await mapPreference(page)).view.zoom).toBeCloseTo(16,1)
 })
+
+test('navigator fills the viewport, keeps search ready, collapses the sheet and anchors place details',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:390,height:844})
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  return route.fulfill({json:{elements:[{type:'node',id:987654,lat:56.835,lon:60.603,tags:{name:'Метка тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),sheet=region.getByTestId('map-bottom-sheet'),search=region.getByLabel('Поиск мест')
+ await expect(search).toBeInViewport()
+ await expect(canvas).toBeVisible()
+ expect(calls).toBe(0)
+ const full=await canvas.boundingBox(),panel=await sheet.boundingBox()
+ expect(full!.width).toBeGreaterThan((await page.evaluate(()=>innerWidth))*.95)
+ expect(full!.height).toBeGreaterThan(220)
+ expect(panel!.y).toBeGreaterThan(full!.y)
+ expect(panel!.y+panel!.height).toBeLessThanOrEqual((await page.evaluate(()=>innerHeight))+1)
+ await region.getByRole('button',{name:'Свернуть панель'}).click()
+ await expect(search).toBeInViewport()
+ await expect(region.getByRole('button',{name:'Добавить вручную'})).not.toBeVisible()
+ await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(full!.height)
+ const drag=async(label:string,dy:number)=>{
+  const handle=region.getByRole('button',{name:label}),box=(await handle.boundingBox())!
+  const x=box.x+box.width/2,y=box.y+box.height/2
+  if(isMobile){
+   const cdp=await page.context().newCDPSession(page)
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]})
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+   await cdp.detach()
+  }else{
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+dy,{steps:4});await page.mouse.up()
+  }
+ }
+ await drag('Развернуть панель',-60)
+ await expect(region.getByRole('button',{name:'Свернуть панель'})).toHaveAttribute('aria-expanded','true')
+ await drag('Свернуть панель',60)
+ await expect(region.getByRole('button',{name:'Развернуть панель'})).toHaveAttribute('aria-expanded','false')
+ await expect(search).toBeInViewport()
+
+ await search.fill('Метка тест');expect(calls).toBe(0)
+ await region.getByRole('button',{name:'Искать по названию'}).click()
+ const marker=region.getByRole('button',{name:'Метка Метка тест',exact:true})
+ await expect(marker).toBeVisible();expect(calls).toBe(1)
+ await marker.click()
+ const detail=region.getByRole('region',{name:'Карточка заведения'})
+ await expect(detail).toBeInViewport()
+ await expect.poll(async()=>{const card=await detail.boundingBox(),bounds=await canvas.boundingBox();return Boolean(card&&bounds&&card.y>=bounds.y&&card.y+card.height<=bounds.y+bounds.height-12)}).toBe(true)
+ const pos=await marker.boundingBox(),card=await detail.boundingBox(),bounds=await canvas.boundingBox()
+ expect(card!.y+card!.height).toBeLessThanOrEqual(pos!.y+4)
+ expect(card!.x).toBeGreaterThanOrEqual(bounds!.x-1)
+ expect(card!.x+card!.width).toBeLessThanOrEqual(bounds!.x+bounds!.width+1)
+ const before=await records(page)
+ await detail.getByRole('button',{name:'Закрыть карточку заведения'}).click()
+ await expect(detail).toHaveCount(0)
+ await marker.click()
+ await expect(detail).toBeVisible()
+ await marker.press('Escape')
+ await expect(detail).toHaveCount(0)
+ const beforeDismiss=await mapPreference(page)
+ const background=async()=>{
+  const box=(await canvas.boundingBox())!,position={x:4,y:Math.floor(box.height*.5)}
+  if(isMobile)await canvas.tap({position});else await canvas.click({position})
+  await expect(detail).toHaveCount(0)
+  // OpenLayers also dispatches a delayed singleclick after its 250 ms
+  // double-click window. The dismiss gesture must not move the chosen
+  // point or accidentally zoom after the card is already gone.
+  await page.waitForTimeout(300)
+  const after=await mapPreference(page)
+  expect(after.point).toEqual(beforeDismiss.point)
+  expect(after.view.zoom).toBeCloseTo(beforeDismiss.view.zoom,5)
+ }
+ if(isMobile)await marker.tap();else await marker.click()
+ await expect(detail).toBeVisible()
+ await background()
+ // Cover the settled singleclick separately, not only the rapid pair.
+ if(isMobile)await marker.tap();else await marker.click()
+ await expect(detail).toBeVisible()
+ await page.waitForTimeout(300)
+ await background()
+ expect(await records(page)).toEqual(before)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ await page.getByRole('button',{name:'Назад к разделу'}).click()
+ await expect(nav(page)).toBeVisible()
+})
+
+test('map search stays usable when the keyboard reduces only visualViewport',async({page})=>{
+ await page.setViewportSize({width:390,height:844})
+ let calls=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  calls++
+  return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),sheet=region.getByTestId('map-bottom-sheet'),search=region.getByLabel('Поиск мест')
+ await expect(canvas).toBeVisible()
+ await region.getByRole('button',{name:'Свернуть панель'}).click()
+ const layoutHeight=await page.evaluate(()=>innerHeight)
+ await search.focus()
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Object.defineProperty(viewport,'height',{configurable:true,get:()=>280})
+  viewport.dispatchEvent(new Event('resize'))
+ })
+ await expect.poll(async()=>{const input=await search.boundingBox(),panel=await sheet.boundingBox(),mapBox=await canvas.boundingBox();return Boolean(input&&panel&&mapBox&&mapBox.height>=32&&input.y>=panel.y&&input.y+input.height<=panel.y+panel.height&&panel.y+panel.height<=281)}).toBe(true)
+ expect(await page.evaluate(()=>innerHeight)).toBe(layoutHeight)
+ await expect(search).toBeFocused()
+ await search.fill('Тест')
+ expect(calls).toBe(0)
+ await search.press('Enter')
+ await expect.poll(()=>calls).toBe(1)
+ await search.blur()
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Reflect.deleteProperty(viewport,'height')
+  viewport.dispatchEvent(new Event('resize'))
+ })
+ await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(220)
+ await expect(search).toBeInViewport()
+})
+
+test('one map tap selects an area after a selected marker is filtered out',async({page,isMobile})=>{
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>route.fulfill({json:{elements:[{type:'node',id:987655,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}}))
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),search=region.getByLabel('Поиск мест')
+ await expect(canvas).toBeVisible()
+ await region.getByRole('button',{name:'Искать здесь'}).click()
+ const marker=region.getByRole('button',{name:'Метка Кафе тест',exact:true})
+ await expect(marker).toBeVisible();await marker.click()
+ await expect(region.getByRole('region',{name:'Карточка заведения'})).toBeVisible()
+ // Type as a person would, rather than emulating a second map click within
+ // OpenLayers' 250 ms single/double-click window.
+ await search.pressSequentially('Ничего похожего',{delay:25})
+ await expect(marker).toHaveCount(0)
+ await expect(region.getByRole('region',{name:'Карточка заведения'})).toHaveCount(0)
+ const before=(await mapPreference(page)).point
+ const box=(await canvas.boundingBox())!
+ const position={x:30,y:Math.floor(box.height/2)}
+ if(isMobile)await canvas.tap({position});else await canvas.click({position})
+ await expect.poll(async()=>(await mapPreference(page)).point).not.toEqual(before)
+})
