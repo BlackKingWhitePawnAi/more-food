@@ -186,3 +186,30 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 
 .shoppingDisclosure{padding:var(--space-1) var(--space-2)!important}
 .shoppingAddRow{display:grid;grid-template-columns:minmax(0,1fr) var(--target);gap:var(--space-2);align-items:stretch;min-width:0}
+
+
+/* Compact diary cards: only this list gets the tight header and metadata.
+   Preserve our semantic surfaces, outlines and radii at every text size. */
+.historyCard{container-type:inline-size;min-inline-size:0}
+.list>li.historyCard,.skippedList>li.historyCard{gap:var(--space-1)}
+.historyCardHeader{display:grid;grid-template-columns:minmax(0,1fr) fit-content(48%);gap:var(--space-2);align-items:start;min-inline-size:0}
+.historyCardHeader>.itemTitle{align-self:center;line-height:1.3;overflow-wrap:anywhere}
+.historyCardHeader>span{justify-self:end;align-self:start}
+.historyCardMetadata{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--space-2);font-size:.84rem;color:var(--on-surface-variant);line-height:1.4;min-inline-size:0}
+.historyCardMetadata>svg{color:var(--primary);margin-block-start:.07em}
+.historyCardMetadata>span{min-inline-size:0;overflow-wrap:anywhere}
+@container(max-width:11rem){
+ .historyCardHeader{grid-template-columns:minmax(0,1fr)}
+ .historyCardHeader>span{justify-self:start}
+}
+/* Use our shared disclosure and token palette, not reference radii/colors. */
+.historyShortage,.historyCoverage{margin-block-start:var(--space-1)}
+.historyShortage>summary,.historyShortage[open]>summary,.historyShortage>summary:hover{
+ background:var(--secondary-container);color:var(--on-secondary-container)
+}
+.historyShortage>summary>[data-expansion-chevron]{color:inherit}
+.historyShortage[open]>summary,.historyCoverage[open]>summary{margin-block-end:var(--space-1)}
+.historyShortage>summary svg,.historyCoverage>summary svg{flex:none}
+.historyShortage .cookedGeneric,.historyCoverage .cookedGeneric{padding:var(--space-1) var(--space-1) 0}
+.historyShortage .cookedGenericRow+.cookedGenericRow,.historyCoverage .cookedGenericRow+.cookedGenericRow{border-top:1px solid var(--card-outline)}
+.cookedCoveredLabel{grid-column:1/-1;color:var(--on-surface-variant);font-size:.75rem;font-weight:650;margin-block-start:var(--space-1)}

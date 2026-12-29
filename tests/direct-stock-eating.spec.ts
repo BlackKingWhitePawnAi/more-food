@@ -96,7 +96,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   expect(planned.mealPlans[0]).not.toHaveProperty('batchId')
   await day.getByRole('button',{name:'Съедено',exact:true}).click()
   await expect(day.getByText('Съедено',{exact:true})).toBeVisible()
-  await expect(day.getByText('Перекус · Съедено: 150 г · товар из запасов',{exact:true})).toBeVisible()
+  await expect(day.getByText('Перекус · 150 г · товар из запасов',{exact:true})).toBeVisible()
   await expect(day.getByText(/Съесть: 150 г · товар из запасов/)).toHaveCount(0)
   const after=await snapshots(page)
   expect(after.stockLots[0]).toMatchObject({remainingQty:350000})
