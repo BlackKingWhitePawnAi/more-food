@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {test,expect} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 test('generic purchase forecast consolidates dates only with clear expiry and recognizes actual stock without spending it',async({page,isMobile})=>{
@@ -29,7 +30,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
   await expect(page.locator('[data-notification-host]')).toContainText('Приготовление добавлено в календарь.');await dismiss()
  }
  await go('Закупки')
- const generic=page.getByRole('region',{name:'Потребности без выбранного товара'}),suggestions=generic.getByRole('region',{name:'Сколько докупить по ингредиентам'})
+ const generic=page.getByRole('region',{name:'Ингредиенты без выбранного товара'}),suggestions=generic.getByRole('region',{name:'Сколько докупить по ингредиентам'})
  await expect(suggestions).toContainText('Фарш для прогноза · 400 г')
  await expect(suggestions).toContainText('Если годен до')
  const help=generic.getByRole('button',{name:'Без товара — пояснение'}),tip=generic.getByRole('note',{name:'Без товара — пояснение'})
@@ -37,7 +38,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await help.evaluate(el=>el.scrollIntoView({block:'center'}))
  await help.click()
  await expect(tip).toBeVisible()
- await expect(tip).toContainText('Кнопка корзины сразу вносит')
+ await expect(tip).toContainText('Кнопка корзины сразу добавляет')
  const anchor=await help.boundingBox(),popup=await tip.boundingBox()
  expect(anchor).not.toBeNull();expect(popup).not.toBeNull()
  expect(popup!.x).toBeGreaterThanOrEqual(0)
@@ -46,7 +47,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await page.keyboard.press('Escape');await expect(tip).toBeHidden()
  await help.focus();await page.keyboard.press('Enter');await expect(tip).toBeVisible()
  await page.getByRole('heading',{name:'Закупки',exact:true}).click();await expect(tip).toBeHidden()
- await generic.getByText('Уточнить срок годности для объединения покупок').click()
+ await generic.getByText('Уточнить срок годности будущих покупок').click()
  const dateField=generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза')
  await expect(dateField.locator('..').locator('[data-mf-floating-caption]')).toHaveText('Фарш для прогноза')
  if(isMobile){
@@ -58,11 +59,14 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
   await page.evaluate(()=>document.documentElement.style.removeProperty('font-size'))
  }
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2027-01-01')
- await expect(suggestions).toContainText('Объединить по указанному сроку')
+ await expect(suggestions).toContainText('Можно купить вместе')
+ await expect(generic.getByText('Докупить: 200 г',{exact:true})).toHaveCount(2)
+ await expect(generic.getByText('Хватает после покупки',{exact:true})).toHaveCount(0)
+ await expect(generic.getByText('Хватает',{exact:true})).toHaveCount(0)
  await expect(suggestions).toContainText('Фарш для прогноза · 400 г')
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2026-12-29')
  await expect(suggestions.getByRole('listitem')).toHaveCount(2)
- await expect(suggestions).toContainText('не покрывает эту дату')
+ await expect(suggestions).toContainText('истекает до этой даты')
  await expect(suggestions).toContainText('Нужна свежая покупка')
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2027-01-01')
  await go('Продукты')
@@ -75,12 +79,12 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await go('Закупки')
  await page.getByRole('button',{name:'Добавить запас дома'}).click()
  await chooseIngredient(page,'Товар','Фарш фактически дома')
- await page.getByLabel(/Фактическое количество/).fill('100')
- await page.getByLabel('Годен до (необязательно)').fill('2027-01-01')
+ await page.getByLabel(/Количество в запасе/).fill('100')
+ await page.getByLabel('Годен до').fill('2027-01-01')
  await page.getByRole('button',{name:'Подтвердить запас дома'}).click()
  await expect(suggestions).toContainText('Фарш для прогноза · 300 г')
- await expect(generic).toContainText('Из фактических запасов: 100 г')
- await expect(page.getByText('Фарш фактически дома · 100 г',{exact:true})).toBeVisible()
+ await expect(generic).toContainText('В наличии на этот день: 100 г')
+ await openStockGroup(page,'Фарш фактически дома');await expect(page.getByText('Фарш фактически дома · 100 г',{exact:true})).toBeVisible()
  await expect(page.getByRole('button',{name:'Показать журнал (1)'})).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
 })

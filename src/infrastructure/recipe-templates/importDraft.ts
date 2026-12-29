@@ -22,7 +22,7 @@ export function starterTemplateImportDraft(template:StarterRecipeTemplate,ingred
     const span={line:index+4,start:offset,end:offset+rawText.length};offset+=rawText.length+1
     const issues:ImportIssue[]=[]
     if(source.quantity===null)issues.push({code:'optional-quantity',message:'Количество не указано. Уточните его или явно исключите строку из количественного рецепта.',blocking:true})
-    else if(!direct)issues.push({code:'measure-volume-required',message:'Исходная мера требует подтверждённого пересчёта. Укажите фактическое количество в граммах, миллилитрах или штуках.',blocking:true})
+    else if(!direct)issues.push({code:'measure-volume-required',message:'Исходная мера требует подтверждённого пересчёта. Укажите количество в граммах, миллилитрах или штуках.',blocking:true})
     if(!matches.length)issues.push({code:'unmatched-ingredient',message:'Точное название или синоним не найден в каталоге.',blocking:true})
     else if(matches.length>1)issues.push({code:'ambiguous-ingredient',message:'Несколько точных совпадений. Выберите подходящий ингредиент.',blocking:true})
     else if(direct&&matches[0]!.baseUnit!==direct)issues.push({code:'conversion-required',message:'Единица найденного ингредиента отличается; требуется подтверждённый пересчёт.',blocking:true})

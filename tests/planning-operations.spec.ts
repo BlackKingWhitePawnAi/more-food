@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -48,7 +49,7 @@ test('nested cooking and receipt drafts survive cross-section FAB resume with ex
  await expect(page.locator('dialog[open]')).toHaveCount(0);await expect(fab(page,1)).toBeVisible()
  await nav(page,'Закупки').click()
  await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
- const receipt=page.getByRole('dialog',{name:'Фактическая покупка'})
+ const receipt=page.getByRole('dialog',{name:'Добавить покупку'})
  await receipt.getByRole('button',{name:'Создать товар'}).click()
  const product=page.getByRole('dialog',{name:'Новый товар'})
  await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая','гречка')
@@ -72,7 +73,7 @@ test('nested cooking and receipt drafts survive cross-section FAB resume with ex
  await expect(fab(page,2)).toBeVisible()
  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
  await expect(page.locator('dialog[open]')).toHaveCount(0);await expect(fab(page,2)).toBeVisible()
- await resume(page,2,'Фактическая покупка')
+ await resume(page,2,'Добавить покупку')
  await expect(product).toBeVisible();expect(await page.locator('dialog[open]').count()).toBe(2)
  await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Товар из черновика')
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
@@ -93,7 +94,7 @@ test('nested cooking and receipt drafts survive cross-section FAB resume with ex
  await cook.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(cook).toHaveCount(0)
  expect((await records(page)).mealPlans).toHaveLength(1)
- await dismiss(page);await resume(page,1,'Фактическая покупка')
+ await dismiss(page);await resume(page,1,'Добавить покупку')
  await expect(receipt.getByLabel(/^Количество/)).toHaveValue('180')
  const release=await holdIngredientWrite(page)
  try{
@@ -154,7 +155,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(receipt.getByRole('combobox',{name:'Товар',exact:true})).toHaveValue('Партия из черновика')
  await receipt.getByRole('button',{name:'Запас дома'}).click()
- await receipt.getByLabel(/^Фактическое количество/).fill('85')
+ await receipt.getByLabel(/^Количество в запасе/).fill('85')
  await receipt.getByRole('button',{name:'Подтвердить запас дома'}).click()
  await expect(eating.getByRole('combobox',{name:'Партия товара',exact:true})).toHaveValue(/Партия из черновика/)
  await eating.getByLabel('Количество товара, г').fill('40')
@@ -191,7 +192,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Пропустить',exact:true})).toBeEnabled()
  expect(await records(page)).toEqual(expiryBaseline)
  await nav(page,'Закупки').click()
- await page.getByRole('button',{name:'Коррекция остатка'}).click()
+ await openStockGroup(page);await page.getByRole('button',{name:'Коррекция остатка'}).click()
  await page.getByLabel('Новый остаток').fill('70')
  await page.getByLabel('Причина').fill('Пересчёт')
  await page.getByRole('button',{name:'Свернуть',exact:true}).click()

@@ -82,14 +82,14 @@ function PieceMassRemedy({number,amount,onApply}:{number:number;amount:string;on
     const result=mode==='total'?normalizeQuantity({amount:mass,unit:'g'},{baseUnit:'g'}):normalizeQuantity({amount,unit:'pcs'},{baseUnit:'g',pieceWeightG:weight})
     if(!result.ok||result.value.milli<=0){const message=result.ok?'Масса должна быть больше нуля.':result.error.message;setError(message);notify(message,'error');input.current?.focus({preventScroll:true});return}
     const grams=gramsText(result.value.milli)
-    const note=mode==='total'?'фактическая масса всей строки: '+grams+' г':
+    const note=mode==='total'?'вес всего количества: '+grams+' г':
       amount+' шт. × '+mass.trim()+' г/шт. = '+grams+' г ('+(mode==='estimated'?'оценка по введённой массе':'измеренная масса одной штуки')+')'
     onApply(grams,note)
   }
   return <section className={styles.massRemedy} aria-label={'Уточнение массы строки '+number}>
     <p className={styles.hint}>Для перевода штук в граммы нужен вес съедобной части. Уточните массу только для этого рецепта; каталог не изменится.</p>
     <FloatingLabel caption={<>Способ уточнения массы строки {number}</>}><select value={mode} onChange={event=>{setMode(event.target.value as typeof mode);setMass('');setError('')}}>
-      <option value="total">Фактическая масса всей строки</option><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option>
+      <option value="total">Вес всего количества</option><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option>
     </select></FloatingLabel>
     <FloatingLabel caption={<>{mode==='total'?'Масса всей строки '+number+', г':'Вес одной штуки строки '+number+', г'}</>}><input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Введите массу" />
       {error&&<small id={errorId} className="mf-field-error">{error}</small>}

@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { chooseIngredient } from './search-select-helper'
@@ -104,9 +105,9 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Продукт проверки формы кнопок')
   await page.getByLabel(/Количество/).fill('800')
-  await inspect('purchase-form',page.getByRole('dialog',{name:'Фактическая покупка'}))
+  await inspect('purchase-form',page.getByRole('dialog',{name:'Добавить покупку'}))
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await page.getByRole('button',{name:/^(Корректировать|Коррекция остатка)$/}).click()
+  await openStockGroup(page);await page.getByRole('button',{name:/^(Корректировать|Коррекция остатка)$/}).click()
   const correction=page.getByRole('button',{name:/^(Подтвердить коррекцию|Сохранить коррекцию остатка)$/})
   await inspect('stock-correction',page.getByRole('dialog',{name:'Коррекция остатка'}),correction.locator('..'))
   await page.getByRole('button',{name:'Отмена',exact:true}).click()

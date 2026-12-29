@@ -70,7 +70,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await day.scrollIntoViewIfNeeded()
   await day.screenshot({path:info.outputPath('day-and-meal-normal.png')})
   await go('Закупки')
-  const needs=page.getByRole('region',{name:'Потребности без выбранного товара'})
+  const needs=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
   await outlined(needs)
   expect((await visualSurface(needs.getByRole('listitem').first())).shadow).toBe('none')
   await go('Продукты')

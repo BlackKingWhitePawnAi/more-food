@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {stockLedger} from './stock-ledger-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient,chooseRecipe,recipeTrigger} from './search-select-helper'
@@ -86,7 +87,7 @@ test('required planner and stock fields identify errors without writing until co
   await expect(qty).toHaveAttribute('aria-invalid','true')
   expect(await count('stockOperations')).toBe(0)
   await qty.fill('100');await dismiss();await purchase.click()
-  await expect(page.getByText('Тестовая крупа · 100 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'Тестовая крупа');await expect(page.getByText('Тестовая крупа · 100 г',{exact:true})).toBeVisible()
   expect(await count('stockOperations')).toBe(1)
   await page.getByRole('button',{name:'Коррекция остатка'}).click()
   const remaining=page.getByLabel('Новый остаток')

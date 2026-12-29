@@ -15,7 +15,7 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  const baseline=await data(page)
  const add=page.getByRole('button',{name:'Добавить покупку'})
  await add.click()
- const receipt=page.getByRole('dialog',{name:'Фактическая покупка'})
+ const receipt=page.getByRole('dialog',{name:'Добавить покупку'})
  await expect(receipt).toBeVisible();expect(await receipt.evaluate(el=>el.matches(':modal'))).toBe(true)
  const qty=receipt.getByLabel(/^Количество/)
  await expect(qty).toHaveValue('')
@@ -56,8 +56,8 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  await page.getByRole('button',{name:'Добавить запас дома'}).click()
  const home=page.getByRole('dialog',{name:'Запас дома'})
  await chooseIngredient(home,'Товар','Шоколад 90 г')
- await expect(home.getByLabel(/^Фактическое количество/)).toHaveValue('')
- await home.getByLabel(/^Фактическое количество/).fill('25')
+ await expect(home.getByLabel(/^Количество в запасе/)).toHaveValue('')
+ await home.getByLabel(/^Количество в запасе/).fill('25')
  await home.getByRole('button',{name:'Подтвердить запас дома'}).click()
  await expect(home).toHaveCount(0)
  const homeSaved=await data(page)
@@ -121,7 +121,7 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  await product.getByLabel('Размер упаковки').fill('100')
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(product).toHaveCount(0)
- await receipt.getByLabel(/^Фактическое количество/).fill('100')
+ await receipt.getByLabel(/^Количество в запасе/).fill('100')
  // The real receipt transaction shares the ingredients table. While it is
  // waiting for that write lock, changing kind or submitting again is unsafe.
  const release=await holdIngredientWrite(page)
@@ -152,7 +152,7 @@ test('one litre and one piece are actual quantity defaults in base units after n
   {ingredient:'Штучный компонент',product:'Одна штука',unit:'pcs',amount:'1',milli:1000},
  ] as const){
   await open.click()
-  const receipt=page.getByRole('dialog',{name:'Фактическая покупка'})
+  const receipt=page.getByRole('dialog',{name:'Добавить покупку'})
   await receipt.getByRole('button',{name:'Создать товар'}).click()
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await product.getByRole('button',{name:'Создать ингредиент'}).click()

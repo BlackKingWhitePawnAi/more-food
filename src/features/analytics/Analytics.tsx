@@ -89,7 +89,7 @@ function Completeness({analytics}:{analytics:NutritionAnalytics}){
 function Summary({analytics}:{analytics:NutritionAnalytics}){
   const {summary,previous,comparison}=analytics
   return <Card className={styles.card} data-testid="tour-analytics-summary" aria-label="Итоги КБЖУ">
-    <div className={styles.heading}><HelpHeading title="КБЖУ за период">Факт — подтверждённое употребление на фактическую дату. План — все намерения употребления по исходной плановой дате, в том числе позднее пропущенные. Готовка без употребления не входит в КБЖУ.</HelpHeading><Badge tone="neutral">{summary.dayCount} дн.</Badge></div>
+    <div className={styles.heading}><HelpHeading title="КБЖУ за период">Факт — то, что записано в дневнике за конкретный день. План — запланированная еда, включая пропущенную. Приготовленное, но не съеденное блюдо не учитывается в КБЖУ.</HelpHeading><Badge tone="neutral">{summary.dayCount} дн.</Badge></div>
     <p className={styles.muted}>План: {summary.planned.events} событий употребления · факт: {summary.actual.events}.</p>
 
     <div className={styles.metrics}>{NUTRIENT_KEYS.map(key=><section className={styles.metric} key={key} aria-label={labels[key].name}>
@@ -123,7 +123,7 @@ function DayDetails({day,records,catalog}:{day:NutritionAnalytics['days'][number
   const events=records.filter(meal=>meal.date===day.date||meal.status==='cooked'&&(meal.actualDate??meal.date)===day.date)
   return <section className={styles.dayDetails} aria-label="Подробности выбранного дня">
     <h3>{fullCalendarDate(day.date)}</h3>
-    <Badge tone={day.actual.events?'success':'neutral'}>Фактических употреблений: {day.actual.events}</Badge>
+    <Badge tone={day.actual.events?'success':'neutral'}>Записей в дневнике: {day.actual.events}</Badge>
     {day.actual.events>0&&day.actual.totals.kcal.status==='unknown'&&<div className={styles.helpHeading}><small>Калории неизвестны</small><InfoBadgePopover variant="question" label="Неизвестные калории">Употребление записано. Калории неизвестны, поэтому на числовой шкале нет точки, а запись отмечена знаком ?.</InfoBadgePopover></div>}
     <div className={styles.dayTotals}>{NUTRIENT_KEYS.map(key=><div key={key}>
       <strong>{labels[key].name}</strong><small>Факт: {formatTotal(day.actual.totals[key],day.actual.events,key)}</small>
@@ -171,7 +171,7 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
   return <Card className={styles.card} aria-label="Продукты и блюда">
     <HelpHeading title="Больше всего по факту">Первые 8 блюд или товаров по известному итогу: {labels[metric].name.toLowerCase()}. Неполный итог — лишь известная часть.</HelpHeading>
 
-    {top.length>0?<DistributionChart title={'Топ: '+labels[metric].name.toLowerCase()} unit={labels[metric].unit} items={top.map(group=>({label:(group.kind==='product'?'Товар: ':'Блюдо: ')+group.label,...keyPoint(group.actual,metric)}))}/>:<p className={styles.empty}>Нет известных фактических значений показателя.</p>}
+    {top.length>0?<DistributionChart title={'Топ: '+labels[metric].name.toLowerCase()} unit={labels[metric].unit} items={top.map(group=>({label:(group.kind==='product'?'Товар: ':'Блюдо: ')+group.label,...keyPoint(group.actual,metric)}))}/>:<p className={styles.empty}>Нет данных за этот период.</p>}
     {ranked.length>0&&<ExpansionItem className={styles.details} heading={<>Все съеденные блюда и товары ({ranked.length})</>}>
       <ul className={styles.events}>{ranked.map(group=><li key={group.key}><strong>{group.label}</strong>
         <small>{group.kind==='product'?'Товар':'Блюдо'} · событий: {group.actual.events}</small>
@@ -265,11 +265,11 @@ export function Analytics(){
         </Card>
         <Card className={styles.card} aria-label="Календарь питания">
           <h2>Тепловая карта дней</h2>
-          <HeatmapChart key={range.start+range.end} title="Фактические калории, ккал" days={analytics.days.map(d=>({date:d.date,...keyPoint(d.actual,'kcal')}))} selectedDate={focusedDay} onSelect={setDay}/>
+          <HeatmapChart key={range.start+range.end} title="Калории из дневника, ккал" days={analytics.days.map(d=>({date:d.date,...keyPoint(d.actual,'kcal')}))} selectedDate={focusedDay} onSelect={setDay}/>
           {chosen&&result?.meals&&<DayDetails day={chosen} records={result.meals} catalog={catalog}/>}
         </Card>
         <Card className={styles.card} aria-label="Распределение питания">
-          <HelpHeading title="Распределение за период">Известные фактические итоги, не средние и не рекомендуемые нормы.</HelpHeading>
+          <HelpHeading title="Распределение за период">Сумма известных значений за период, не среднее и не цель.</HelpHeading>
           {metricChoices(distributionMetric,setDistributionMetric,'Показатель распределения')}
 
           <DistributionChart title="По дням недели" firstAtTop unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.weekdays,distributionMetric)}/>

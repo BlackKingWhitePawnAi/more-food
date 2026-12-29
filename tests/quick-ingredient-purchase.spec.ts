@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 
@@ -29,7 +30,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await expect(page.locator('[data-notification-host]')).toContainText('Приготовление добавлено');await dismiss()
  await go('Закупки')
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
- const needs=page.getByRole('region',{name:'Потребности без выбранного товара'})
+ const needs=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
  await expect(needs.getByRole('region',{name:'Сколько докупить по ингредиентам'}).getByText('Срок неизвестен',{exact:true})).toHaveCount(2)
  const grain=needs.getByRole('button',{name:'Купить Гречневая крупа сухая · 80 г',exact:true})
  const eggs=needs.getByRole('button',{name:'Купить Яйцо куриное · 2 шт.',exact:true})
@@ -46,8 +47,16 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await expect(grain).toHaveCount(0);await dismiss()
  await eggs.click();await expect(page.getByRole('dialog')).toHaveCount(0)
  await expect(eggs).toHaveCount(0)
- await expect(page.getByText('Гречневая крупа сухая · Без марки · 80 г',{exact:true})).toBeVisible()
- await expect(page.getByText('Яйцо куриное · Без марки · 2 шт.',{exact:true})).toBeVisible()
+ await expect(needs.getByText('Хватает',{exact:true})).toHaveCount(2)
+ await expect(needs.getByText('Хватает после покупки',{exact:true})).toHaveCount(0)
+ const groups=page.getByTestId('stock-product-group')
+ await expect(groups).toHaveCount(2)
+ await expect(groups.locator('summary').getByText('80 г',{exact:true})).toBeVisible()
+ await expect(groups.locator('summary').getByText('2 шт.',{exact:true})).toBeVisible()
+ await expect(groups.locator('summary').first()).toBeVisible()
+ expect(await groups.evaluateAll(rows=>rows.every(row=>!(row as HTMLDetailsElement).open))).toBe(true)
+ await openStockGroup(page,'Гречневая крупа сухая · Без марки');await expect(page.getByText('Гречневая крупа сухая · Без марки · 80 г',{exact:true})).toBeVisible()
+ await openStockGroup(page,'Яйцо куриное · Без марки');await expect(page.getByText('Яйцо куриное · Без марки · 2 шт.',{exact:true})).toBeVisible()
  const after=await records(page)
  expect(after.products).toHaveLength(2);expect(after.stockLots).toHaveLength(2);expect(after.stockOperations).toHaveLength(2)
  expect(after.stockLots).toEqual(expect.arrayContaining([expect.objectContaining({remainingQty:80000,unit:'g',expiresOn:undefined}),expect.objectContaining({remainingQty:2000,unit:'pcs',expiresOn:undefined})]))

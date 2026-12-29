@@ -5,7 +5,7 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Закупки',exact:true}).click()
-  await expect(page.getByRole('heading',{name:'Фактические остатки'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
   // Canonical persisted records from the new core: an actual home-stock
   // receipt, direct consumption of one lot, and an independent purchase.
   const write=await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
@@ -33,6 +33,13 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   void write
   await page.reload()
   await nav.getByRole('button',{name:'Закупки',exact:true}).click()
+  const group=page.getByTestId('stock-product-group').filter({has:page.getByRole('heading',{name:'Йогурт готовый',exact:true})})
+  await expect(group).toHaveCount(1)
+  await expect(group.locator('summary').getByText('700 г',{exact:true})).toBeVisible()
+  await expect(group).not.toHaveAttribute('open','')
+  await expect(group.getByText('Йогурт готовый · 400 г',{exact:true})).not.toBeVisible()
+  await group.locator('summary').focus();await page.keyboard.press('Enter')
+  await expect(group).toHaveAttribute('open','')
   const home=page.getByRole('listitem').filter({has:page.getByText('Йогурт готовый · 400 г',{exact:true})})
   const bought=page.getByRole('listitem').filter({has:page.getByText('Йогурт готовый · 300 г',{exact:true})})
   await expect(home).toContainText('Добавлено')
@@ -54,8 +61,12 @@ test('journal distinguishes recorded home stock and direct eating from actual pu
   await page.getByRole('dialog',{name:'Отменить ошибочную операцию?'}).getByRole('button',{name:'Отменить операцию'}).click()
   await expect(page.getByRole('button',{name:'Скрыть журнал (4)'})).toBeVisible()
   await expect(page.getByText('Йогурт готовый · 0 г',{exact:true})).toHaveCount(0)
+  await expect(group.locator('summary').getByText('400 г',{exact:true})).toBeVisible()
   await expect(page.getByRole('listitem').filter({hasText:'300 г → 0 г'})).toBeVisible()
   await expect(home).toContainText('Добавлено')
   await expect(homeReceipt).toContainText('Запас дома ·')
   await expect(direct).toContainText('600 г → 400 г')
+  await page.reload();await nav.getByRole('button',{name:'Закупки',exact:true}).click()
+  await expect(group.locator('summary').getByText('400 г',{exact:true})).toBeVisible()
+  await expect(group).not.toHaveAttribute('open','')
 })

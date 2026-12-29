@@ -19,7 +19,7 @@ export const pageTourSteps:Record<TourPage,readonly OnboardingStep[]>={
  shopping:[
   {anchor:['tour-page-heading'],title:'Закупки без лишнего',text:'В этом разделе вы увидите план покупок и сможете пополнять запасы.'},
   {anchor:['tour-shopping-plan'],title:'Покупайте по плану',text:'Прогноз подскажет, каких ингредиентов не хватает для запланированной готовки.'},
-  {anchor:['tour-shopping-buy'],title:'Пополняйте запасы',text:'Отмечайте фактические покупки и срок годности, чтобы учитывать доступные продукты.'},
+  {anchor:['tour-shopping-buy'],title:'Пополняйте запасы',text:'Отмечайте покупки и сроки годности, чтобы знать, что есть дома.'},
  ],
  recipes:[
   {anchor:['tour-page-heading'],title:'Идеи для каждого дня',text:'Здесь можно собрать свою книгу рецептов и выбрать блюдо из готовой подборки.'},
@@ -34,7 +34,7 @@ export const pageTourSteps:Record<TourPage,readonly OnboardingStep[]>={
  analytics:[
   {anchor:['tour-page-heading'],title:'Смотрите на питание целиком',text:'Графики помогут увидеть динамику и сравнить план с фактом.'},
   {anchor:['tour-analytics-period'],title:'Выберите период',text:'Посмотрите, как меняется ваше питание за неделю, месяц или выбранные даты.'},
-  {anchor:['tour-analytics-summary'],title:'План и факт',text:'Сравнивайте запланированное и фактическое питание по калориям и макронутриентам.'},
+  {anchor:['tour-analytics-summary'],title:'План и факт',text:'Сравнивайте план и записанные в дневнике калории, белки, жиры и углеводы.'},
  ],
  map:[
   {anchor:['tour-map'],title:'Еда рядом с вами',text:'В этом разделе можно выбрать город, найти заведения и сохранить интересные места.'},
