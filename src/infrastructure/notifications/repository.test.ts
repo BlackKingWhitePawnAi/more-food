@@ -28,7 +28,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await r1.saveSettings({...defaultNotificationSettings(),systemEnabled:true})
  await r1.claim(clock,true)
  const backup=await exportPlanningBackup(a,now),preview=inspectPlanningBackup(backup)
- expect(preview.sourceVersion).toBe(10);expect(preview.data.notifications[0]?.deliveryStatus).toBe('pending')
+ expect(preview.sourceVersion).toBe(11);expect(preview.data.notifications[0]?.deliveryStatus).toBe('pending')
  await r2.claim({...clock,localDate:'2026-12-27'},false);await r2.readAll()
  await restorePlanningBackup(b,backup)
  expect(await r2.history()).toHaveLength(2)

@@ -42,9 +42,10 @@ function mealFieldError(form:HTMLFormElement,message:string,name:string){
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   return false
 }
-const mealConsumptionUnit=(m:MealPlanRecord)=>m.directProduct?.unit??(m.fromOutsideStock?m.snapshot.items[0]?.normalizedUnit:m.snapshot.restaurant?.portion?.unit)
+const mealConsumptionUnit=(m:MealPlanRecord)=>m.scannedConsumption?.unit??m.directProduct?.unit??(m.fromOutsideStock?m.snapshot.items[0]?.normalizedUnit:m.snapshot.restaurant?.portion?.unit)
 const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedRestaurantMeal(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':consumptionPast(mealConsumptionUnit(m))):m.date<today?'Просрочено':'Запланировано'
 function eatingSummary(meal:MealPlanRecord):string {
+  if(meal.scannedConsumption)return consumptionPast(meal.scannedConsumption.unit)+': '+quantityText(meal.scannedConsumption.quantity,meal.scannedConsumption.unit)+' · вне запасов'
   if(meal.fromOutsideStock){
     const item=meal.snapshot.items[0]
     const amount=item?.normalizedQty!==undefined&&item.normalizedUnit!==undefined

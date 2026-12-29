@@ -1,3 +1,4 @@
+import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
 import {diagnose} from '../diagnostics/journal'
 import {genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries,type RetainedCookingOccurrence} from '../../domain/recurrence'
@@ -135,10 +136,10 @@ function correctedMeal(meal:MealPlanRecord,raw:unknown,path:string):MealPlanReco
   try{return {...meal,actualNutritionCorrection:validateActualNutritionCorrection(meal,raw)}}
   catch{throw new BackupError(path+': некорректное уточнение КБЖУ факта.')}
 }
-function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=false,includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false): MealPlanRecord {
+function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=false,includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false): MealPlanRecord {
   const path = 'mealPlans[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock',...(includesSeries?['recurrence']:[]),...(includesCorrection?['actualNutritionCorrection']:[]),...(includesImmediate?['immediateBatchConsumption']:[]),...(includesExpiryHistory?['expiredAtConsumption']:[])], path)
+  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock',...(includesSeries?['recurrence']:[]),...(includesCorrection?['actualNutritionCorrection']:[]),...(includesImmediate?['immediateBatchConsumption']:[]),...(includesExpiryHistory?['expiredAtConsumption']:[]),...(includesScannedConsumption?['scannedConsumption']:[])], path)
   const id = stringField(row.id, path + '.id', true)
   const cookServings = servings(row.cookServings, path + '.cookServings', true)
   const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
@@ -149,6 +150,23 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   if(row.immediateBatchConsumption!==undefined&&(row.immediateBatchConsumption!==true||status!=='cooked'||cookServings!==0||actualDate!==row.date||row.fromOutsideStock!==undefined||row.directProduct!==undefined||row.recurrence!==undefined))throw new BackupError(path+': неверная запись быстрого употребления готовой порции.')
   const expiredAtConsumption=row.expiredAtConsumption===undefined?undefined:localDate(row.expiredAtConsumption,path+'.expiredAtConsumption')
   if(expiredAtConsumption!==undefined&&(row.immediateBatchConsumption!==true||!actualDate||expiredAtConsumption>=actualDate))throw new BackupError(path+': неверное подтверждение просрочки.')
+  if(row.scannedConsumption!==undefined){
+    const c=asObject(row.scannedConsumption,path+'.scannedConsumption')
+    exactKeys(c,['gtin14','name','quantity','unit','nutrition','source'],path)
+    const n=asObject(c.nutrition,path+'.nutrition')
+    exactKeys(n,['basis','kcal','proteinG','fatG','carbsG'],path)
+    const consumption={gtin14:stringField(c.gtin14,path+'.gtin14',true),name:stringField(c.name,path+'.name',true),
+      quantity:milli(c.quantity,path+'.quantity'),unit:c.unit,source:c.source,nutrition:{basis:n.basis,...Object.fromEntries(['kcal','proteinG','fatG','carbsG'].map(k=>[k,n[k]===null?null:finiteNumber(n[k],path+'.'+k)]))}} as ScannedConsumption
+    const date=localDate(row.date,path+'.date')
+    if(row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||row.recurrence!==undefined||row.actualNutritionCorrection!==undefined||row.immediateBatchConsumption!==undefined||row.expiredAtConsumption!==undefined||status!=='cooked'||date!==actualDate||cookServings!==0||eatServings!==1)throw new BackupError(path+': неверная запись сканирования.')
+    try{
+      const snap=scannedConsumptionSnapshot(consumption)
+      const raw=asObject(row.snapshot,path+'.snapshot')
+      exactKeys(raw,['title','servings','items','perServing'],path)
+      if(raw.title!==snap.title||raw.servings!==1||rowsField(raw.items,path+'.items').length!==0||JSON.stringify(nutritionTotals(raw.perServing,path+'.perServing',1))!==JSON.stringify(snap.perServing))throw new Error()
+      return {id,date,actualDate,status,cookServings:0,eatServings:1,fromOutsideStock:true,scannedConsumption:consumption,snapshot:snap,...optionalString(row,'slot',path)}
+    }catch{throw new BackupError(path+': неверный снимок съеденного товара.')}
+  }
   const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',sharing),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
   if(row.fromOutsideStock!==undefined){
     const snap=shared.snapshot,item=snap.items[0]
@@ -608,14 +626,14 @@ export const legacyPlanningBackupCodec: BackupCodec<PlanningBackupData> = {
   decode: input => readPlanningTables(input,true),
 }
 
-function readPlanningTables(input: unknown, includesReceipts: boolean,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false): PlanningBackupData {
+function readPlanningTables(input: unknown, includesReceipts: boolean,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false): PlanningBackupData {
   const row = asObject(input, 'tables')
   exactKeys(row, includesSeries ? [...PLANNING_TABLES_V4,'cookingSeries'] : includesReceipts ? PLANNING_TABLES_V4 : PLANNING_TABLES_V3, 'tables')
   const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
     stockOperations: rawOperations, settings: rawSettings, receiptImports: rawReceiptImports,
     receiptAliases: rawReceiptAliases,cookingSeries:rawSeries, ...base } = row
   const data = recipeBackupCodec.decode(base)
-  const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data,shares!==undefined,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory))
+  const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data,shares!==undefined,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption))
   requireUnique(mealPlans, x => x.id, 'mealPlans')
   const cookedBatches = rowsField(rawBatches, 'cookedBatches').map((x, i) => batchRow(x, i, data,shares!==undefined,includesExpiryHistory))
   requireUnique(cookedBatches, x => x.id, 'cookedBatches')
@@ -693,7 +711,7 @@ export const legacyPlanningBackupV5Codec:BackupCodec<MapBackupData>={
  async encode(data){const {ingredients,products,photos,catalogueMeta,cookingSeries:_series,...rest}=data;void _series;return {...asObject(await catalogueBackupCodec.encode({ingredients,products,photos,catalogueMeta}),'tables'),...rest}},
  decode:input=>readMapTables(input)
 }
-function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false):MapBackupData{
+function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false):MapBackupData{
   const r=asObject(input,'tables');exactKeys(r,includesSeries?[...MAP_TABLES_V5,'cookingSeries']:MAP_TABLES_V5,'tables')
   const {venues:vr,menuImports:ir,recipes:rr,recipeItems:ri,mealPlans:mr,...legacy}=r
   const venues=rowsField(vr,'venues').map(v=>checked(()=>validateVenueRecord(v as VenueRecord)))
@@ -702,7 +720,7 @@ function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSerie
   for(const x of rowsField(rr,'recipes')){const row=asObject(x,'recipes');if(row.sourceKind==='restaurant')restaurants.push(checked(()=>validateRestaurantRecord(x as RestaurantRecipeRecord)));else homeRecipes.push(row)}
   for(const x of rowsField(ri,'recipeItems')){const row=asObject(x,'recipeItems');if(row.sourceKind==='restaurant')items.push(checked(()=>validateRestaurantItemRecord(x as RestaurantRecipeItemRecord)));else homeItems.push(row)}
   for(const x of rowsField(mr,'mealPlans')){const row=asObject(x,'mealPlans');if(row.restaurant!==undefined)restaurantMeals.push(row);else homeMeals.push(row)}
-  const base=readPlanningTables({...legacy,recipes:homeRecipes,recipeItems:homeItems,mealPlans:homeMeals},true,shares,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory)
+  const base=readPlanningTables({...legacy,recipes:homeRecipes,recipeItems:homeItems,mealPlans:homeMeals},true,shares,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption)
   const recipes=[...base.recipes,...restaurants],recipeItems=[...base.recipeItems,...items]
   requireUnique(recipes,x=>x.id,'recipes');requireUnique(recipeItems,x=>x.id,'recipeItems');requireUnique(restaurants,x=>JSON.stringify([x.venueId,menuIdentity(x)]),'menu identity')
   const byId=new Map(restaurants.map(x=>[x.id,x]))
@@ -726,16 +744,16 @@ function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSerie
   }
   return {...base,recipes,recipeItems,mealPlans,venues,menuImports}
 }
-function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?SHARE_TABLES_V8:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory),shareTransfers}}
+function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?SHARE_TABLES_V8:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption),shareTransfers}}
 const legacyPlanningBackupV8Codec:BackupCodec<ShareBackupData>={
  version:8,
  async encode(data){const {shareTransfers,cookingSeries,...base}=data;return {...asObject(await legacyPlanningBackupV5Codec.encode({...base,cookingSeries:[]}), 'tables'),shareTransfers,cookingSeries}},
  decode:input=>readShareTables(input,true,true)
 }
 export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
- version:10,
+ version:11,
  async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
- decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}
+ decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}
 }
 export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>diagnose('settings','exportBackup',()=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt))
 export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData}
@@ -749,7 +767,8 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else if(schemaVersion===5)data={...legacyPlanningBackupV5Codec.decode(tables),shareTransfers:[]}
  else if(schemaVersion===6||schemaVersion===7||schemaVersion===8)data=readShareTables(tables,schemaVersion>=7,schemaVersion===8)
  else if(schemaVersion===9){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
- else if(schemaVersion===10)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
+ else if(schemaVersion===10){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
+ else if(schemaVersion===11)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }

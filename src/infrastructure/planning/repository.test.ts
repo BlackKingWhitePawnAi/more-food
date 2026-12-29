@@ -24,6 +24,25 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
   })
+  it('records direct barcode facts without creating catalogue or inventory rows; backup is round-trip strict',async()=>{
+    const input={id:'direct-code',date:MON,consumption:{gtin14:'04006381333931',name:'Synthetic drink',quantity:q(450),unit:'ml' as const,source:'manual' as const,nutrition:{basis:'per100ml' as const,kcal:40,proteinG:0,fatG:0,carbsG:10}}}
+    const [first,second]=await Promise.all([repo.recordScannedEating(input),repo.recordScannedEating(input)])
+    expect(first).toEqual(second);expect(first.snapshot.perServing.kcal.known).toBe(180)
+    expect(await db.ingredients.count()).toBe(1);expect(await db.products.count()).toBe(1)
+    expect(await repo.stock()).toEqual([]);expect(await repo.operations()).toEqual([])
+    await expect(repo.recordScannedEating({...input,consumption:{...input.consumption,quantity:q(200)}})).rejects.toThrow(/другими/)
+    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
+    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+    expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(11)
+    const legacy=JSON.parse(backup);legacy.schemaVersion=10
+    expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
+    legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
+    const malformed=JSON.parse(backup);malformed.tables.mealPlans[0].scannedConsumption.unit='g'
+    expect(()=>inspectPlanningBackup(JSON.stringify(malformed))).toThrow()
+    const target=new MoreFoodDatabase('scan-restore-'+crypto.randomUUID())
+    try{await restorePlanningBackup(target,backup);expect(await target.mealPlans.get(input.id)).toEqual(first)}finally{await target.delete()}
+  })
   it('records confirmed loose ingredient eating and purchase with one canonical no-brand reference, rollback and backup',async()=>{
     repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     const buy={key:'ingredient-buy',ingredientId:'i',quantity:q(300),unit:'g' as const,purchasedOn:MON,expiresOn:FRI}

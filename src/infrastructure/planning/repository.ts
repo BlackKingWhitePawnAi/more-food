@@ -1,3 +1,4 @@
+import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
 import {diagnoseMutation} from '../diagnostics/mutation'
 import {allocateCookingStock} from '../../domain/forecast/cooking-stock'
 import {isGenericIngredientProduct,genericIngredientProductId} from '../../domain/catalogue/genericProduct'
@@ -315,6 +316,24 @@ export class PlanningRepository {
       return row
     })
   })}
+  async recordScannedEating(input:{id:string;date:string;consumption:ScannedConsumption}):Promise<MealPlanRecord>{
+    return diagnoseMutation('planning','recordScannedEating',async()=>{
+      dateCheck(input.date)
+      if(!input.id||input.date>this.today())throw new Error('Проверьте дату употребления.')
+      const snapshot=scannedConsumptionSnapshot(input.consumption)
+      return this.db.transaction('rw',[this.mealsTable,this.cookingSeriesTable],async()=>{
+        await this.assertUnreservedOccurrenceId(input.id)
+        const existing=await this.mealsTable.get(input.id)
+        if(existing){
+          if(existing.fromOutsideStock&&existing.date===input.date&&JSON.stringify(existing.scannedConsumption)===JSON.stringify(input.consumption))return existing
+          throw new Error('Эта операция уже записана с другими данными.')
+        }
+        const row:MealPlanRecord={id:input.id,date:input.date,actualDate:input.date,status:'cooked',cookServings:0,eatServings:1,fromOutsideStock:true,scannedConsumption:input.consumption,snapshot}
+        await this.mealsTable.add(row)
+        return row
+      })
+    })
+  }
   private async readCorrectionPreview(meal:MealPlanRecord):Promise<CorrectionPreview|undefined>{
     const item=meal.snapshot.items[0]
     if(!item?.productId)return

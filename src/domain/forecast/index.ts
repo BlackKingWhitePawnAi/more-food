@@ -1,3 +1,4 @@
+import type {ScannedConsumption} from '../nutrition/scanned'
 /** Pure local-date, fixed-point food procurement simulation. No I/O or database mutations. */
 import { scaleQuantity } from '../quantities';
 import type {RestaurantSnapshotEvidence} from '../venues';
@@ -43,6 +44,7 @@ export interface RecipeSnapshot {
 }
 export interface DirectProduct { lotId: string; productId: string; ingredientId: string; quantity: Milli; unit: BaseUnit }
 interface ForecastMealBase {
+  scannedConsumption?:ScannedConsumption;
   id: string;
   date: LocalDate;
   cookServings: number;
@@ -53,7 +55,7 @@ interface ForecastMealBase {
 export interface RecipeForecastMeal extends ForecastMealBase { recipeId: string; batchId?: string; immediateBatchConsumption?: true; directProduct?: never; fromOutsideStock?: never; restaurant?:never }
 export interface DirectForecastMeal extends ForecastMealBase { immediateBatchConsumption?:never; directProduct: DirectProduct; recipeId?: never; batchId?: never; fromOutsideStock?: never; restaurant?:never }
 export interface ExternalProductMeal extends ForecastMealBase {
-  immediateBatchConsumption?:never; fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
+  immediateBatchConsumption?:never; scannedConsumption?:ScannedConsumption; fromOutsideStock: true; status: 'cooked'; cookServings: 0; eatServings: 1;
   directProduct?: never; recipeId?: never; batchId?: never; restaurant?:never
 }
 export interface RestaurantForecastMeal extends ForecastMealBase { immediateBatchConsumption?:never; recipeId:string;cookServings:0;batchId?:never;directProduct?:never;fromOutsideStock?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
