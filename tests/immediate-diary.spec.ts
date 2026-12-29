@@ -8,10 +8,11 @@ test.use({timezoneId:'Asia/Yekaterinburg'})
 const today='2026-12-29',yesterday='2026-12-28',stamp='2026-12-28T12:00:00.000Z'
 const complete:NutrientTotal={known:120,status:'complete',knownItems:1,missingItems:0,estimated:false}
 const snapshot:PlanSnapshot={title:'Готовое тестовое блюдо',servings:1,items:[],perServing:{kcal:complete,proteinG:complete,fatG:complete,carbsG:complete}}
-const data=async(page:Page)=>page.evaluate(()=>new Promise<Record<string,Record<string,unknown>[]>>((resolve,reject)=>{
+type Data=Record<'mealPlans'|'stockLots'|'stockOperations'|'cookedBatches',Record<string,unknown>[]>
+const data=async(page:Page)=>page.evaluate(()=>new Promise<Data>((resolve,reject)=>{
  const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
   const db=req.result,names=['mealPlans','stockLots','stockOperations','cookedBatches'],tx=db.transaction(names,'readonly'),rows=names.map(name=>[name,tx.objectStore(name).getAll()] as const)
-  tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([name,r])=>[name,r.result])))};tx.onerror=()=>{db.close();reject(tx.error)}
+  tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([name,r])=>[name,r.result])) as Data)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))
 async function setup(page:Page,isMobile:boolean){
