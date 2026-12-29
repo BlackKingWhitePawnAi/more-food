@@ -88,7 +88,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  const day=page.getByRole('region',{name:'Блюда выбранной даты'})
  await expect(day.getByText('Приготовлено',{exact:true})).toBeVisible()
- await expect(day.getByTestId('meal-card-metadata').filter({hasText:/^2 порц\.$/})).toBeVisible()
+ await expect(day.getByTestId('meal-card-metadata').filter({hasText:/^Обед · 2 порц\.$/})).toBeVisible()
  await expect(day.getByText(/Съедено:/)).toHaveCount(0)
  await capture('calendar')
  await page.getByTestId('ready-food-card').getByRole('button',{name:'Съесть',exact:true}).click()
