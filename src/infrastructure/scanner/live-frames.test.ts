@@ -247,3 +247,8 @@ it('optional visual callback failures cannot stop or block the barcode loop',asy
     stop()
   }finally{h.restore()}
 })
+
+it('maps a square cover preview to the centered underlying landscape frame',()=>{
+ const video=rect(0,0,300,300),guide=rect(30,30,240,240)
+ expect(scannerRegion(video,guide,1920,1080,'cover')).toEqual({x:528,y:108,width:864,height:864})
+})

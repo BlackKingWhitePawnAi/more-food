@@ -103,3 +103,29 @@
 .foodPopupHeader h3:focus{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius-control)}
 .foodCandidate{padding:var(--space-2);border-radius:var(--radius-control);background:var(--surface-container)}
 .foodUnavailable{padding:var(--space-2);background:var(--surface-container);border-radius:var(--radius-control)}
+
+/* One square viewport, no stretched pixels; the decoder uses the matching
+   centered cover transform for guided frames, and still checks full frames. */
+.capture[hidden]{display:none}
+.capture{background:transparent;border:0;padding:0;gap:var(--space-2)}
+.previewFrame{width:min(100%,420px,calc(100dvh - 128px));aspect-ratio:1;justify-self:center;overflow:hidden;isolation:isolate;border-radius:var(--radius-dialog)}
+.video{position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}
+.cameraPending{position:absolute;inset:0;display:grid;place-items:center;padding:var(--space-3);color:var(--inverse-on-surface,white);text-align:center}
+.reticle{inset:10%;width:auto;height:auto;transform:none;border:0;box-shadow:none;border-radius:var(--radius-card);background:
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) left top/32px 3px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) left top/3px 32px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) right top/32px 3px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) right top/3px 32px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) left bottom/32px 3px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) left bottom/3px 32px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) right bottom/32px 3px,
+ linear-gradient(var(--camera-reticle),var(--camera-reticle)) right bottom/3px 32px;background-repeat:no-repeat}
+.scanLine{position:absolute;inset:12% 6% auto;height:2px;background:var(--camera-reticle);box-shadow:0 0 12px var(--camera-reticle);animation:scan-sweep 2.4s ease-in-out infinite alternate;pointer-events:none}
+@keyframes scan-sweep{from{top:12%;opacity:.65}to{top:88%;opacity:1}}
+.captureToolbar{display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap;min-width:0}
+.scanStatus{font-size:.875rem;color:var(--on-surface-variant);flex:1 1 6rem;min-width:0;text-align:center;overflow-wrap:anywhere}
+.visionCompact{display:grid;gap:var(--space-1);min-width:0}
+.visionCompact .foodStatus{justify-content:center}
+.visionCompact .foodStatus>button{min-height:var(--target)}
+@media(max-width:430px){.dialog .capture{padding:0}.captureToolbar button{padding-inline:8px}}
+@media(prefers-reduced-motion:reduce){.scanLine{animation:none;top:50%;opacity:1}}
