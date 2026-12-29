@@ -52,7 +52,7 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
   const [selected,setSelected]=useState<number|null>(null)
   if(!points.length)return <p>Нет данных: {title}</p>
   const latestActual=points.map(p=>Boolean(p.actualEvents)).lastIndexOf(true)
-  const latest=latestActual>=0?latestActual:points.map(p=>Boolean(p.plannedEvents)).lastIndexOf(true)
+  const latest=latestActual>=0?latestActual:points.map(p=>valid(p.planned)).lastIndexOf(true)
   const index=Math.min(points.length-1,selectedIndex??selected??(latest>=0?latest:points.length-1)),point=points[index]!
   const select=(i:number)=>{setSelected(i);onSelect?.(i)}
   const max=maxOf(points.flatMap(p=>[p.planned,p.actual]))
@@ -66,9 +66,9 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
     <RecordedUnknownDates items={points.flatMap((p,index)=>{const parts:string[]=[];if(p.actualEvents&&!valid(p.actual))parts.push('Факт — '+eventText(p.actualEvents));if(p.plannedEvents&&!valid(p.planned))parts.push('План — '+eventText(p.plannedEvents));return parts.length?[{index,label:p.label,description:parts.join(' · ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{points[0]!.label}</span><span>{points.at(-1)?.label}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{points.map((p,i)=><option key={i} value={i}>{p.label}</option>)}</select></FloatingLabel>
-    <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd>{point.plannedEvents!==undefined&&<small>Записей: {point.plannedEvents}</small>}</div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
+    <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{point.planned===null?'Норма не задана':fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd></div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
 
-    <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей (план / факт)']} rows={points.map(p=>[p.label,fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),(p.plannedEvents??'—')+' / '+(p.actualEvents??'—')])}/>
+    <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей в дневнике']} rows={points.map(p=>[p.label,p.planned===null?'Норма не задана':fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),String(p.actualEvents??'—')])}/>
   </section>
 }
 
