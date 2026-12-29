@@ -1,11 +1,12 @@
+import {ActualTimeField} from '../planning/ActualTimeField'
 import type {ReactNode,Ref} from 'react'
 import {FloatingLabel} from '../../ui/FloatingLabel'
 import {RequiredText} from '../../ui/RequiredText'
 import {amountInput} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
-export function ConsumptionAmountFields({quantity,onQuantity,packageMilli,unitLabel,date,today,onDate,busy,amountRef,unitControl}:{
- quantity:string;onQuantity:(value:string)=>void;packageMilli?:number;unitLabel?:string;date:string;today:string;onDate:(date:string)=>void;busy:boolean;amountRef?:Ref<HTMLInputElement>;unitControl?:ReactNode
+export function ConsumptionAmountFields({quantity,onQuantity,packageMilli,unitLabel,date,today,onDate,time,onTime,busy,amountRef,unitControl}:{
+ quantity:string;onQuantity:(value:string)=>void;packageMilli?:number;unitLabel?:string;date:string;today:string;onDate:(date:string)=>void;time:string;onTime:(time:string)=>void;busy:boolean;amountRef?:Ref<HTMLInputElement>;unitControl?:ReactNode
 }){
  let fraction=.01
  if(packageMilli&&packageMilli>0){try{fraction=Math.max(.01,Math.min(1,amountInput(quantity)/packageMilli))}catch{/* incomplete amount */}}
@@ -15,6 +16,7 @@ export function ConsumptionAmountFields({quantity,onQuantity,packageMilli,unitLa
    <FloatingLabel caption={<RequiredText>Количество{unitLabel?', '+unitLabel:''}</RequiredText>}><input ref={amountRef} name="quantity" required inputMode="decimal" value={quantity} disabled={busy} onChange={e=>onQuantity(e.target.value)}/></FloatingLabel>
    {unitControl}
    <FloatingLabel caption={<RequiredText>Дата употребления</RequiredText>}><input name="date" type="date" max={today} required value={date} disabled={busy} onChange={e=>onDate(e.target.value)}/></FloatingLabel>
+   <ActualTimeField time={time} onTime={onTime} busy={busy}/>
   </div>
  </>
 }

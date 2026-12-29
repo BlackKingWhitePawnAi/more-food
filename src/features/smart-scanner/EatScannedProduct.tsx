@@ -1,3 +1,4 @@
+import {useActualTime} from '../planning/ActualTimeField'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
@@ -22,6 +23,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
   const action = useAction()
   const [id] = useState(() => crypto.randomUUID())
   const [date, setDate] = useState(today)
+  const actualTime=useActualTime(today,today)
   const packageAmount=onePurchaseUnit(product,ingredient)
   const [quantity, setQuantity] = useState(() => packageAmount)
   const [quantityNote,setQuantityNote]=useState('')
@@ -45,13 +47,13 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         return
       }
       void action.run(async () => {
-        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit })
+        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined })
         onDone(product)
       }, 'Употребление записано в дневник.')
     }}>
       <strong>{product.name}</strong>
       <p className={styles.muted}>Запись появится в дневнике питания за выбранную дату. Остатки не изменятся.</p>
-      <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote('')}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel(ingredient.baseUnit)} date={date} today={today} onDate={setDate} busy={action.busy} amountRef={amountRef}/>
+      <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote('')}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel(ingredient.baseUnit)} date={date} today={today} onDate={value=>{setDate(value);actualTime.forDate(value,today)}} time={actualTime.time} onTime={actualTime.setTime} busy={action.busy} amountRef={amountRef}/>
       {quantityNote&&<p className={styles.muted} role="status">{quantityNote}</p>}
       <ProductNutritionPreview product={product} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit} onEdit={action.busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(true)}}/>
       {action.error && <p className={styles.error}>{action.error}</p>}
