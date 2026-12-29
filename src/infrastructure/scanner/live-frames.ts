@@ -6,9 +6,9 @@ type PixelRect = { x:number; y:number; width:number; height:number }
 
 const fullArea = (width: number, height: number): PixelRect => ({ x:0, y:0, width, height })
 
-/** Convert the on-screen guide through the video's centered object-fit:contain. */
-export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, width: number, height: number): PixelRect {
-  const scale = Math.min(video.width / width, video.height / height)
+/** Convert the on-screen guide through the video's centered object-fit, including the square cropped preview. */
+export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, width: number, height: number, fit: 'contain'|'cover' = 'contain'): PixelRect {
+  const scale = (fit==='cover'?Math.max:Math.min)(video.width / width, video.height / height)
   if (!(scale > 0)) return fullArea(width, height)
   const left = video.left + (video.width - width * scale) / 2
   const top = video.top + (video.height - height * scale) / 2
@@ -17,6 +17,14 @@ export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, wi
   const right = Math.min(width, Math.ceil((guide.right - left) / scale))
   const bottom = Math.min(height, Math.ceil((guide.bottom - top) / scale))
   return right > x && bottom > y ? { x, y, width:right-x, height:bottom-y } : fullArea(width,height)
+}
+
+/** Never inspect clipped pixels, even when a stale or empty reticle falls back
+ * to the full sensor area during a resize. */
+function clipToVisible(area:PixelRect,visible:PixelRect):PixelRect {
+  const x=Math.max(area.x,visible.x),y=Math.max(area.y,visible.y)
+  const right=Math.min(area.x+area.width,visible.x+visible.width),bottom=Math.min(area.y+area.height,visible.y+visible.height)
+  return right>x&&bottom>y?{x,y,width:right-x,height:bottom-y}:visible
 }
 
 function drawPixels(
@@ -69,6 +77,8 @@ function newerFrame(previous:FrameIdentity,next:FrameIdentity):boolean{
 interface FrameLoop {
   video: HTMLVideoElement
   guide(): HTMLElement | null
+  /** CSS object-fit of the preview supplied by its owner. */
+  fit?: 'contain'|'cover'
   decoder: ScannerDecoder
   isCurrent(): boolean
   onDetection(detection: ScannerDetection): void
@@ -76,14 +86,14 @@ interface FrameLoop {
   /** Optional downstream visual recognition. The consumer can decline the
    * frame without allocating another full-sized image buffer. */
   wantsClearFrame?(): boolean
-  /** A fresh, full frame that has already passed code detection. */
+  /** A fresh, full visible frame that has already passed code detection. */
   onClearFrame?(pixels: ImageData): void
   /** Even a first, unconfirmed enhanced hit takes priority over visual
    * recognition. This does not change the barcode acceptance contract. */
   onCodeEvidence?(): void
 }
 
-export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, onError, wantsClearFrame, onClearFrame, onCodeEvidence }: FrameLoop): () => void {
+export function scanLiveFrames({ video, guide, fit='contain', decoder, isCurrent, onDetection, onError, wantsClearFrame, onClearFrame, onCodeEvidence }: FrameLoop): () => void {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d', { willReadFrequently:true })
   if (!context) throw new Error('Canvas unavailable')
@@ -143,10 +153,15 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
     const started = performance.now()
     try {
       const width = video.videoWidth, height = video.videoHeight
-      if (video.readyState >= 2 && width && height) {
+      // Cover crops the sensor. A periodic full scan must cover the entire
+      // visible preview, not the invisible strips on either side of it.
+      const preview=fit==='cover'?video.getBoundingClientRect():undefined
+      const previewVisible=!preview||(Number.isFinite(preview.width)&&Number.isFinite(preview.height)&&preview.width>0&&preview.height>0)
+      if (video.readyState >= 2 && width && height && previewVisible) {
         const reticle = guide()
         const full = attempt % 3 === 2 || !reticle
-        const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height)
+        const visible=preview?scannerRegion(preview,preview,width,height,fit):fullArea(width,height)
+        const region = full ? visible : clipToVisible(scannerRegion(preview??video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height,fit),visible)
         const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
         attempt++
         const frame=frameIdentity(video,metadata)

@@ -410,7 +410,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       const detection=await local.decode(raw)
       if(token!==generation.current)return
       if(detection.results.length){finish('success');await handleDetection(detection,token,true);return}
-      if(detection.unsupported){finish('error','invalid');setError('На изображении обнаружен неподдерживаемый или повреждённый код. Выберите фото без кода.');return}
+      if(detection.unsupported){finish('error','invalid');setError('Код на фото не поддерживается. Выберите другой снимок.');return}
       foodPopupFocus.current=dialog.current?.querySelector<HTMLElement>('[data-testid="food-photo-trigger"]')??null
       foodVision.runPhoto(checkedFrame);finish('success')
     }catch(e){
@@ -635,7 +635,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       const local=createScannerDecoder(Boolean(smart),Boolean(smart))
       decoder.current=local
       stopFrames.current=scanLiveFrames({
-        video:element,guide:()=>reticle.current,decoder:local,
+        video:element,guide:()=>reticle.current,fit:'cover',decoder:local,
         isCurrent:()=>token===generation.current&&accepted.current!==token,
         onDetection:detection=>{void handleDetection(detection,token)},
         ...(smart?{
@@ -676,8 +676,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function scanAgain() {
     if(hasPendingAppOperation())return
-    if(smart)void startCamera(undefined,false)
-    else begin()
+    void startCamera(undefined,false)
   }
 
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label="Действия с товаром">
@@ -693,74 +692,63 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
-    <p className={styles.hint}>{smart?.onUnknownAction?'При отсутствии товара ищем только штрихкод в Open Food Facts. Фото и код маркировки не отправляем.':'Фото и полный код маркировки не сохраняются и не отправляются.'}</p>
-    <Card variant="outlined" className={styles.capture}><div className={styles.controls}>
-      {camera === 'off'
-        ? <Button icon="camera" disabled={busy} onClick={() => void startCamera()}>Включить камеру</Button>
-        : <Button icon="close" variant="tonal" onClick={cancelOperation}>Остановить камеру</Button>}
-
-    </div>
-    <div className={styles.previewFrame} hidden={camera === 'off'}>
+    <Card variant="outlined" className={styles.capture} hidden={camera==='off'&&Boolean(candidate||receipt||results.length||foodIngredient||shareEnvelope)}>
+    {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
+    <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-scanning={camera==='active'}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
-      {camera === 'active' && <div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle" />}
+      {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle"><span className={styles.scanLine} data-testid="scanner-scan-line"/></div>}
+      {camera==='requesting'&&<div role="status" className={styles.cameraPending}> {cameraChoices.length?'Переключение камеры…':'Ожидание разрешения камеры…'}</div>}
       {smart&&camera==='active'&&Boolean(foodVision.result?.candidates.length)&&<div className={styles.foodOverlay}><FoodCandidateTrigger vision={foodVision} popupId={foodPopupId} onClick={foodVision.popupOpen?closeFoodPopup:openFoodPopup}/></div>}
     </div>
-    {camera === 'requesting' && <p role="status">{cameraChoices.length?'Переключение камеры…':'Ожидание разрешения камеры…'}</p>}
-    {camera !== 'off' && cameraChoices.length > 0 && <div className={styles.cameraSwitcher}>
-      <p className={styles.cameraTitle}>Камера / объектив</p>
-      <div role="group" aria-label="Камера / объектив" className={styles.cameraChoices}>
+    <div className={styles.captureToolbar}>
+      {camera==='active'?<span role="status" className={styles.scanStatus}>{smart?'Сканируем…':'Поиск штрихкода…'}</span>:camera==='off'&&!busy?<span className={styles.scanStatus}>{error?'Камера недоступна':'Камера остановлена'}</span>:null}
+      {camera==='off'?<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera()}>Включить камеру</Button>:<IconButton icon="close" label="Остановить камеру" onClick={cancelOperation} variant="tonal"/>}
+      {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
+        const file=event.currentTarget.files?.[0];event.currentTarget.value=''
+        if(file)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))
+      }}/><IconButton icon="upload" label="Загрузить фото" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}/></>}
+    </div>
+    {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
+    {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на другой код.</p>}
+    {camera!=='off'&&(cameraChoices.length>1||torch!==undefined||zoom)&&<ExpansionItem heading="Настройки камеры">
+      <div className={styles.cameraSwitcher}>
+       {cameraChoices.length>0&&<div role="group" aria-label="Камера / объектив" className={styles.cameraChoices}>
         {cameraChoiceLabels(cameraChoices).map((label,index)=>{
-          const choice=cameraChoices[index]!
-          const selected=camera==='active'&&choice.deviceId===activeCameraId
-          return <Button key={choice.deviceId} className={styles.cameraChoice}
-            variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
-            aria-pressed={selected} aria-disabled={camera==='requesting'||undefined}
-            onClick={()=>{if(camera==='active'&&choice.deviceId!==activeCameraId)void startCamera(choice.deviceId)}}>{label}</Button>
+          const choice=cameraChoices[index]!,selected=camera==='active'&&choice.deviceId===activeCameraId
+          return <Button key={choice.deviceId} className={styles.cameraChoice} variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
+            aria-pressed={selected} aria-disabled={camera==='requesting'||undefined} onClick={()=>{if(camera==='active'&&choice.deviceId!==activeCameraId)void startCamera(choice.deviceId)}}>{label}</Button>
         })}
+       </div>}
+       {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>Текущая камера выбрана браузером.</p>}
+       {camera==='active'&&torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
+       {camera==='active'&&zoom&&<label className={styles.file}>Приближение
+        <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
-      {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>Текущая камера выбрана браузером.</p>}
-    </div>}
-    {camera === 'active' && <>
-      {!cameraChoices.length && <p className={styles.hint}>Камеру выбрал браузер.</p>}
-      {cameraWarning && <p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
-      <Badge tone="success" icon="scanner" role="status">{smart?'Наведите камеру на еду, штрихкод или QR.':'Наведите камеру на один товарный код.'}</Badge>
-      {torch!==undefined&&<Button variant="tonal" aria-pressed={torch} onClick={()=>void changeTrack({torch:!torch})}>{torch?'Выключить фонарь':'Включить фонарь'}</Button>}
-      {zoom&&<label className={styles.file}>Приближение
-        <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value}
-          onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}} />
-      </label>}
-      {unknownCode&&<p className={styles.hint} role="status">Этот код не поддерживается. Наведите камеру на товарный штрихкод, QR кассового чека или MoreFood.</p>}
-    </>}</Card>
-    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{consumptionAction(foodIngredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&
-      <FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} photoDisabled={busy||camera==='requesting'} onPhoto={file=>void decodeFoodPhoto(file)} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
-    {(onCreateManual||onCreateLabel)&&<Card variant="outlined" className={styles.manual}>
-      {onCreateManual && <Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
-      {onCreateLabel && <Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
-    </Card>}
-    {smart&&<Card variant="outlined" className={styles.manual}>
-      <input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={event=>{
-        const file=event.currentTarget.files?.[0]
-        event.currentTarget.value=''
-        if(file)void decodePhoto(file)
-      }} />
-      <Button icon="upload" variant="tonal" disabled={busy} onClick={()=>photoInput.current?.click()}>Загрузить фото кода</Button>
+    </ExpansionItem>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {(smart||onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
+      <div className={styles.manual}>
+      {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
+      {onCreateLabel&&<Button icon="camera" variant="text" onClick={()=>openLabel()}>Фото этикетки без штрихкода</Button>}
+      {smart&&<><Button variant="text" disabled={busy||camera==='requesting'} onClick={openFoodPopup}>Найти еду вручную</Button>
       <ExpansionItem heading={<>Ввести штрихкод вручную</>}>
         <form className={styles.fallbackForm} noValidate onSubmit={event=>{
           event.preventDefault();event.stopPropagation()
           const value=new FormData(event.currentTarget).get('code')
           if(typeof value==='string')submitManual(value)
         }}>
-          <FloatingLabel className={styles.file} caption={<>Штрихкод</>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}} /></FloatingLabel>
-          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.currentTarget.checked?'upce':'gtin')}} />Формат UPC-E</label>
+          <FloatingLabel className={styles.file} caption={<>Штрихкод</>}><input ref={manualInput} type="text" name="code" autoComplete="off" required inputMode="numeric" aria-invalid={manualInvalid} aria-describedby={manualInvalid?errorId:undefined} onChange={()=>{manualRevision.current++;if(manualInvalid){setManualInvalid(false);setError('')}}}/></FloatingLabel>
+          <label className={styles.confirm}><input type="checkbox" checked={entryFormat==='upce'} onChange={event=>{manualRevision.current++;setEntryFormat(event.target.checked?'upce':'gtin')}}/>Формат UPC-E</label>
           <Button type="submit" disabled={busy}>Проверить штрихкод</Button>
         </form>
       </ExpansionItem>
-      {smart.onManualReceipt&&<Button disabled={busy||Boolean(shareProgress)} variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}
-    </Card>}
+      {smart.onManualReceipt&&<Button disabled={busy||Boolean(shareProgress)} variant="text" onClick={()=>{cancelOperation();smart.onManualReceipt?.()}}>Добавить чек без QR</Button>}</>}
+      </div>
+    </ExpansionItem>}
+    </Card>
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label="Выбранный ингредиент"><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{consumptionAction(foodIngredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>Купить</Button><Button variant="text" onClick={()=>setFoodIngredient(undefined)}>Выбрать другую еду</Button></div></Card>}
     {shareProgress&&<Card variant="outlined" className={styles.result} aria-label="Части передачи MoreFood"><h3>Получено {shareProgress.received} из {shareProgress.total}</h3><p className={styles.hint}>Покажите остальные части. Порядок не важен; повтор не добавит часть.</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>Отменить передачу</Button></Card>}
     {busy && <p role="status">Распознавание или поиск…</p>}
-    <p className={styles.hint}>При первом запуске или после обновления сканеру может понадобиться интернет. Если он недоступен, подключитесь к интернету и повторите попытку.</p>
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label="Результат сканирования">
       <h3>{onBarcode?'Штрихкод распознан':candidate.product ? 'Товар найден' : smart?.onUnknownAction&&offResult?.status==='found'?'Товар найден в Open Food Facts':'Товар не найден в каталоге'}</h3>

@@ -94,6 +94,8 @@ test('shared expansion items work across actual pages, dialogs and keyboard with
   await page.getByRole('button',{name:'Открыть сканер',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
+  await expandAndCollapse(page,scanner,'Другие способы')
+  await scanner.getByText('Другие способы',{exact:true}).click()
   await expandAndCollapse(page,scanner,'Ввести штрихкод вручную')
   await scanner.getByRole('button',{name:'Найти еду вручную'}).click()
   const candidates=scanner.getByTestId('food-candidates-popup')

@@ -7,7 +7,7 @@ import {planning} from '../../../infrastructure/planning/repository'
 import type {Ingredient,Product} from '../../../domain/catalogue/types'
 import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
-import {Badge,Button,Card,ExpansionItem} from '../../../ui/components'
+import {Badge,Button,IconButton,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
 import type {FoodVisionController} from './useFoodVision'
 
@@ -33,27 +33,22 @@ export function FoodCandidateTrigger({vision,popupId,onClick}:{vision:FoodVision
  </Button>
 }
 
-export function FoodVisionPanel({vision,popupId,cameraActive,photoDisabled,onPhoto,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
- vision:FoodVisionController;popupId:string;cameraActive:boolean;photoDisabled:boolean;onPhoto:(file:File)=>void
+export function FoodVisionPanel({vision,popupId,cameraActive,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
+ vision:FoodVisionController;popupId:string;cameraActive:boolean
  onProduct:(product:Product)=>void;onIngredient:(ingredient:Ingredient,action:'buy'|'eat')=>void;onOpenPopup:()=>void;onClosePopup:()=>void
 }){
- const input=useRef<HTMLInputElement>(null)
  const failed=vision.status?Object.entries(vision.status).filter(([,value])=>value.state==='error'):[]
  const ready=vision.status?Object.values(vision.status).some(s=>s.state==='ready'):false
- return <Card variant="outlined" className={styles.result} aria-label="Распознавание еды">
+ return <section className={styles.visionCompact} role="region" aria-label="Распознавание еды">
   <div className={styles.foodStatus}>
-   <Badge tone="info">Еда · эксперимент</Badge>
-   {cameraActive&&<Button variant="tonal" aria-pressed={vision.enabled} onClick={vision.enabled?vision.cancel:vision.resume}>
-    {vision.enabled?'Остановить распознавание еды':'Включить распознавание еды'}
-   </Button>}
+   {cameraActive&&<IconButton icon={vision.enabled?'close':'repeat'} variant="text" label={vision.enabled?'Остановить распознавание еды':'Включить распознавание еды'} aria-pressed={vision.enabled} onClick={vision.enabled?vision.cancel:vision.resume}/>}
   </div>
-  <p className={styles.hint}>Продукты и блюда распознаются вместе на устройстве. Коды проверяются первыми. Модели могут ошибаться.</p>
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
    <p>{vision.progress?.message??'Распознавание еды'}</p>
    {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label="Прогресс распознавания"/>:<progress aria-label="Прогресс распознавания"/>}
    {!cameraActive&&<Button variant="tonal" onClick={vision.cancel}>Отменить распознавание еды</Button>}
   </div>}
-  {ready&&!vision.busy&&<p role="status">Распознавание еды готово.</p>}
+  {ready&&!vision.busy&&<span className={styles.hint} role="status">Распознавание еды готово.</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
    <strong>{failed.length===2?'Модели еды недоступны':'Не все модели доступны'}</strong>
    {failed.map(([mode,value])=><p key={mode}>{sourceLabel[mode as keyof typeof sourceLabel]}: {value.message??'Нет ответа модели.'}</p>)}
@@ -61,13 +56,9 @@ export function FoodVisionPanel({vision,popupId,cameraActive,photoDisabled,onPho
   {vision.error&&<p role="alert" className={styles.error}>{vision.error}</p>}
   {(failed.length>0||vision.error)&&<Button variant="tonal" disabled={vision.busy} onClick={vision.retry}>Повторить загрузку моделей</Button>}
   {vision.completed&&!vision.result?.candidates.length&&!vision.busy&&<p role="status">Не удалось уверенно распознать еду. Попробуйте другой кадр или выберите вручную.</p>}
-  <input ref={input} data-testid="food-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden
-   disabled={photoDisabled} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(f)onPhoto(f)}}/>
-  <Button variant="tonal" disabled={photoDisabled} data-testid="food-photo-trigger" onClick={()=>input.current?.click()}>Загрузить фото еды</Button>
   {!cameraActive&&!vision.popupOpen&&<FoodCandidateTrigger vision={vision} popupId={popupId} onClick={onOpenPopup}/>}
-  {!vision.popupOpen&&<Button variant="text" disabled={photoDisabled} onClick={onOpenPopup}>Найти еду вручную</Button>}
   {vision.popupOpen&&<FoodCandidatesPopup id={popupId} vision={vision} onClose={onClosePopup} onProduct={onProduct} onIngredient={onIngredient}/>}
- </Card>
+ </section>
 }
 
 function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:string;vision:FoodVisionController;onClose:()=>void;onProduct:(p:Product)=>void;onIngredient:(i:Ingredient,action:'buy'|'eat')=>void}){

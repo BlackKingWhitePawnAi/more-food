@@ -15,7 +15,9 @@ test('smart scanner offers validated manual input and local photo decoding after
   await page.getByRole('button',{name:'Открыть сканер',exact:true}).click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
   await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
-  await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click()
+  await expect(scanner.getByText('В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.',{exact:true})).toBeVisible()
+  expect(off).toEqual([])
+  await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click()
   const barcode=scanner.getByRole('textbox',{name:'Штрихкод',exact:true})
   await barcode.fill('')
   await scanner.getByRole('button',{name:'Проверить штрихкод',exact:true}).click()
@@ -47,7 +49,7 @@ test('scanner discards only unsubmitted manual text after a Question, accepted c
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true}),question=page.getByRole('dialog',{name:'Закрыть без сохранения?',exact:true})
   await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
-  await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();const barcode=scanner.getByRole('textbox',{name:'Штрихкод',exact:true}),close=scanner.getByRole('button',{name:'Закрыть сканер'})
+  await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();const barcode=scanner.getByRole('textbox',{name:'Штрихкод',exact:true}),close=scanner.getByRole('button',{name:'Закрыть сканер'})
   await barcode.fill('4006381333');await close.click();await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused();await question.getByRole('button',{name:'Продолжить редактирование'}).click();await expect(close).toBeFocused();await expect(barcode).toHaveValue('4006381333')
   // Alternate keyboard and button refusal rapidly; a delayed restoration from
   // the previous question must not steal the next input's focus.
@@ -56,7 +58,7 @@ test('scanner discards only unsubmitted manual text after a Question, accepted c
     await close.click();await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused();await question.getByRole('button',{name:'Продолжить редактирование'}).click();await expect(close).toBeFocused()
   }
   await barcode.fill('4006381333931');await scanner.getByRole('button',{name:'Проверить штрихкод'}).click();await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4006381333931');await close.click();await expect(scanner).toHaveCount(0);await expect(question).toHaveCount(0)
-  await trigger.click();await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна');await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();await barcode.fill('1234');await close.click();await question.getByRole('button',{name:'Не сохранять'}).click();await expect(scanner).toHaveCount(0);await expect(trigger).toBeFocused();await expect(question).toHaveCount(0)
+  await trigger.click();await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна');await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();await barcode.fill('1234');await close.click();await question.getByRole('button',{name:'Не сохранять'}).click();await expect(scanner).toHaveCount(0);await expect(trigger).toBeFocused();await expect(question).toHaveCount(0)
 })
 
 test('declining manual draft discard leaves live camera running; confirmed close stops it',async({page})=>{
@@ -74,7 +76,7 @@ test('declining manual draft discard leaves live camera running; confirmed close
   const trigger=page.getByRole('button',{name:'Открыть сканер',exact:true});await trigger.click()
   const scanner=page.getByRole('dialog',{name:'Сканер',exact:true}),question=page.getByRole('dialog',{name:'Закрыть без сохранения?',exact:true})
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
-  await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();const input=scanner.getByRole('textbox',{name:'Штрихкод',exact:true});await input.fill('12345')
+  await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click();const input=scanner.getByRole('textbox',{name:'Штрихкод',exact:true});await input.fill('12345')
   const read=()=>page.evaluate(()=>(window as Window&{manualCameraState?:{stops:number}}).manualCameraState!.stops)
   await scanner.getByRole('button',{name:'Закрыть сканер'}).click();await expect(question).toBeVisible();expect(await read()).toBe(0)
   await question.getByRole('button',{name:'Продолжить редактирование'}).click();await expect(input).toHaveValue('12345');await expect(scanner.getByTestId('scanner-reticle')).toBeVisible();expect(await read()).toBe(0)
