@@ -224,7 +224,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await page.getByLabel('По дату').fill('2026-12-29')
   await page.getByRole('button',{name:'Применить'}).click()
   const analytics=page.getByRole('region',{name:'Итоги КБЖУ'})
-  await expect(analytics).toContainText('План: 0 событий употребления · факт: 3.')
+  await expect(analytics).toContainText('Записей в дневнике: 3.')
   await expect(analytics.getByRole('region',{name:'Энергия',exact:true})).toContainText('400 ккал')
   expect(await records(page)).toEqual(after)
 })

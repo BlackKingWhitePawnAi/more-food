@@ -91,7 +91,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(page.locator('[data-notification-host]')).toContainText('Съедено: 1 порц.');await dismiss(page)
  await go(page,'Графики')
  const charts=page.getByRole('region',{name:'Графики рациона'}),summary=charts.getByRole('region',{name:'Итоги КБЖУ'})
- await expect(summary).toContainText('факт: 1')
+ await expect(summary).toContainText('Записей в дневнике: 1.')
  await capture('analytics')
  const energy=charts.getByRole('region',{name:'Энергия по дням'})
  await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15.03'});await capture('chart',energy)

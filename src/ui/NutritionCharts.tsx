@@ -52,7 +52,7 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
   const [selected,setSelected]=useState<number|null>(null)
   if(!points.length)return <p>Нет данных: {title}</p>
   const latestActual=points.map(p=>Boolean(p.actualEvents)).lastIndexOf(true)
-  const latest=latestActual>=0?latestActual:points.map(p=>Boolean(p.plannedEvents)).lastIndexOf(true)
+  const latest=latestActual>=0?latestActual:points.map(p=>valid(p.planned)).lastIndexOf(true)
   const index=Math.min(points.length-1,selectedIndex??selected??(latest>=0?latest:points.length-1)),point=points[index]!
   const select=(i:number)=>{setSelected(i);onSelect?.(i)}
   const max=maxOf(points.flatMap(p=>[p.planned,p.actual]))
@@ -66,9 +66,9 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
     <RecordedUnknownDates items={points.flatMap((p,index)=>{const parts:string[]=[];if(p.actualEvents&&!valid(p.actual))parts.push('Факт — '+eventText(p.actualEvents));if(p.plannedEvents&&!valid(p.planned))parts.push('План — '+eventText(p.plannedEvents));return parts.length?[{index,label:p.label,description:parts.join(' · ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{points[0]!.label}</span><span>{points.at(-1)?.label}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{points.map((p,i)=><option key={i} value={i}>{p.label}</option>)}</select></FloatingLabel>
-    <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd>{point.plannedEvents!==undefined&&<small>Записей: {point.plannedEvents}</small>}</div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
+    <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{point.planned===null?'Норма не задана':fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd></div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
 
-    <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей (план / факт)']} rows={points.map(p=>[p.label,fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),(p.plannedEvents??'—')+' / '+(p.actualEvents??'—')])}/>
+    <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей в дневнике']} rows={points.map(p=>[p.label,p.planned===null?'Норма не задана':fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),String(p.actualEvents??'—')])}/>
   </section>
 }
 
@@ -108,7 +108,7 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
 
 /** Shared chart model, independent of the renderer. Two labelled scales keep
  * energy and grams separate; controls/table remain native and accessible. */
-export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
+export function MultiTrendChart({title,dates,series,selectedIndex,onSelect,missingValueLabel}:{missingValueLabel?:string;title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
   const palette=chartColors[useTheme().resolved]
   const [hidden,setHidden]=useState<string[]>([]),[selected,setSelected]=useState<number|null>(null)
   if(!dates.length)return <p>Нет данных: {title}</p>
@@ -124,9 +124,9 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{tit
     <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{dates[0]}</span><span>{dates.at(-1)}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></FloatingLabel>
-    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'}</dd></div>})}</dl>
+    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
     <div className={styles.helpRow}><small>Пропуски — не нули</small><InfoBadgePopover variant="question" label={title}>{series.some(s=>s.values.some(p=>p.partial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</InfoBadgePopover></div>
-    <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'})])}/>
+    <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
   </section>
 }
