@@ -7,7 +7,7 @@ import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
@@ -575,20 +575,75 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
   const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
   return photo?.source==='off'?<OffPhotoCredit photo={photo}/>:null
 }
-function NutritionDetails({nutrition,sourceUrl,sourceId,aliases,product,inherited=[],alternate}:{nutrition?:Nutrition;sourceUrl?:string;sourceId?:string;aliases?:string[];product?:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition}) {
+function NutritionDetails({nutrition,product,inherited=[],alternate}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition}) {
   const fields=(n:Nutrition,estimated:readonly NutrientKey[])=> <><p>На {n.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
     {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{n[key]===null?'Неизвестно':<>{estimated.includes(key)?'≈ ':''}{n[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{estimated.includes(key)&&<small className={styles.fieldSource}>По ингредиенту</small>}</>}</dd></div>)}</dl></>
   return <ExpansionItem className={styles.detail} heading={<>КБЖУ и источники</>}>
     {nutrition?fields(nutrition,inherited):<p>КБЖУ неизвестны.</p>}
     {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p>{fields(alternate,nutrientKeys.filter(key=>alternate[key]!==null))}</>}
-    {sourceUrl&&<p><a href={sourceUrl} target="_blank" rel="noopener noreferrer">Справочные данные USDA ({sourceId})</a></p>}
-    {product&&<ProductOrigins product={product}/>}
-    {aliases&&aliases.length>0&&<p>Синонимы: {aliases.join(', ')}</p>}
+    <ProductOrigins product={product}/>
   </ExpansionItem>
 }
 function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
   return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
+}
+
+const ingredientMetricLabels = {kcal:'ккал',proteinG:'белки',fatG:'жиры',carbsG:'углеводы'} as const
+
+/** A stored URL is not proof of USDA attribution; only the genuine seed URL
+ * receives that label. Never turn an imported executable URL into a link. */
+function IngredientSource({ingredient}:{ingredient:Ingredient}) {
+  const {source,sourceId,sourceUrl}=ingredient
+  let link:URL|undefined
+  try {
+    const url=new URL(sourceUrl??'')
+    if(url.protocol==='https:'&&!url.username&&!url.password)link=url
+  }catch{/* retain plain source attribution */}
+  const usda=source==='seed'&&link?.origin==='https://fdc.nal.usda.gov'&&
+    /^\/food-details\/\d+\/nutrients$/.test(link.pathname)&&link.pathname.split('/')[2]===sourceId
+  const label=usda?'Справочные данные USDA':{
+    seed:'Справочные данные',manual:'Вручную',label:'Этикетка',off:'Open Food Facts',
+  }[source]
+  const title=label+(sourceId?' ('+sourceId+')':'')
+  return <p className={styles.ingredientSource}>{link?<a href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
+}
+
+function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
+  const [expanded,setExpanded]=useState(false)
+  const nutrition=ingredient.defaultNutrition
+  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
+  return <li className={styles.ingredientCard}>
+    <div className={styles.rowIdentity}>
+      <div className={styles.thumbnail}><Icon name="brand" size={25}/></div>
+      <div className={styles.rowText}>
+        <h4>{ingredient.name}</h4>
+        <p>{ingredient.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
+        {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
+      </div>
+    </div>
+    <div className={styles.rowActions}>{actions}</div>
+    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>} onToggle={event=>setExpanded(event.currentTarget.open)}>
+      <div className={styles.ingredientDetailBody}>
+        {nutrition&&<>
+          <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
+          <dl className={styles.ingredientMetrics} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
+            {nutrientKeys.map(key=><div key={key}>
+              <dt>{ingredientMetricLabels[key]}</dt>
+              <dd className={nutrition[key]===null?styles.unknownMetric:undefined}>
+                {nutrition[key]===null?'Неизвестно':<>{nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{key!=='kcal'&&'\u00a0г'}</>}
+              </dd>
+            </div>)}
+          </dl>
+        </>}
+        {expanded&&<div className={styles.badges}>
+          <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
+        </div>}
+        <IngredientSource ingredient={ingredient}/>
+        {ingredient.aliases.length>0&&<p>Синонимы: {ingredient.aliases.join(', ')}</p>}
+      </div>
+    </ExpansionItem>
+  </li>
 }
 
 type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean; offerHistory?:boolean } | null
@@ -700,11 +755,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         {view === 'ingredient' ? <>
         <h3>Ингредиенты</h3>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list}>{visibleIngredients.map(item => <li className={styles.ingredientCard} key={item.id}>
-          <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div></div></div>
-          <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',initial:item})}}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
-          <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/>
-        </li>)}</ul>
+        <ul className={styles.list}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<>
+          <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',initial:item})}}/>
+          <IconButton icon="copy" label={'Копировать '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/>
+          <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/>
+        </>}/>)}</ul>
         </> : <>
         <h3>Товары</h3>
         {!visibleProducts.length && <p>Добавьте свою первую товарную карточку.</p>}
