@@ -3,8 +3,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
 function buildSha(){
-  if(/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA??''))return process.env.GITHUB_SHA
-  try{return execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()}catch{return ''}
+  try{
+    const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim()
+    if(process.env.GITHUB_SHA&&process.env.GITHUB_SHA!==head)return ''
+    if(execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim())return ''
+    return head
+  }catch{return ''}
 }
 export default defineConfig({
   define:{__MF_BUILD_SHA__:JSON.stringify(buildSha())},

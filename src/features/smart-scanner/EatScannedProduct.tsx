@@ -1,3 +1,4 @@
+import {useActualTime} from '../planning/ActualTimeField'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
@@ -23,6 +24,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
   const action = useAction()
   const [id] = useState(() => crypto.randomUUID())
   const [date, setDate] = useState(today)
+  const actualTime=useActualTime(today,today)
   const packageAmount=onePurchaseUnit(product,ingredient)
   const [quantity, setQuantity] = useState(() => packageAmount)
   const [quantityNote,setQuantityNote]=useState('')
@@ -46,13 +48,13 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         return
       }
       void action.run(async () => {
-        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit },diagnosticTrace)
+        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined },diagnosticTrace)
         onDone(product)
       }, 'Употребление записано в дневник.')
     }}>
       <strong>{product.name}</strong>
       <p className={styles.muted}>Запись появится в дневнике питания за выбранную дату. Остатки не изменятся.</p>
-      <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote('')}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel(ingredient.baseUnit)} date={date} today={today} onDate={setDate} busy={action.busy} amountRef={amountRef}/>
+      <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote('')}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel(ingredient.baseUnit)} date={date} today={today} onDate={value=>{setDate(value);actualTime.forDate(value,today)}} time={actualTime.time} onTime={actualTime.setTime} busy={action.busy} amountRef={amountRef}/>
       {quantityNote&&<p className={styles.muted} role="status">{quantityNote}</p>}
       <ProductNutritionPreview product={product} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit} onEdit={action.busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(true)}}/>
       {action.error && <p className={styles.error}>{action.error}</p>}
@@ -60,11 +62,11 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         <Button icon="check" type="submit" disabled={action.busy}>Записать в дневник</Button>
         <Button variant="text" disabled={action.busy} onClick={close}>Отмена</Button>
       </div>
-    </form>{editing&&<ProductFormDialog title="Исправить данные товара" initial={product} ingredients={[ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
+    </form>{editing&&<ProductFormDialog diagnosticTrace={diagnosticTrace} title="Исправить данные товара" initial={product} ingredients={[ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
      cancel={()=>setEditing(false)} save={async(draft,photo)=>{
        let previousAmount:number|undefined
        try{previousAmount=readQuantity()}catch{/* keep incomplete input as a visible hint if basis changes */}
-       const saved=await catalogue.saveProduct(draft,photo)
+       const saved=await catalogue.saveProduct(draft,photo,diagnosticTrace)
        // The existing product cannot change its linked ingredient and its
        // ingredient's base unit is immutable. A changed package is not the
        // same physical amount: preserve the old normalized consumption.

@@ -27,14 +27,14 @@ type Stage =
 export function SmartScannerFlow({ onClose, trigger }: {
   onClose: () => void; trigger: { readonly current: HTMLElement | null }
 }) {
-  const [trace]=useState(createDiagnosticTrace)
+  const [trace,setTrace]=useState(createDiagnosticTrace)
   function selected(intent:DiagnosticContext['intent']){journal.record('scanner','actionSelected','success',undefined,undefined,{trace,context:{intent}})}
   function completed(intent:DiagnosticContext['intent']){journal.record('scanner','actionCompleted','success',undefined,undefined,{trace,context:{intent,outcome:'committed'}})}
   function cancelled(intent:DiagnosticContext['intent']){journal.record('scanner','actionCompleted','cancelled',undefined,'aborted',{trace,context:{intent,reason:'userCancelled'}})}
   const [stage, setStage] = useState<Stage>({ kind:'scan' })
   const ingredients = useLiveQuery(() => catalogue.ingredients(), [], [])
   const notify = useNotify()
-  const recognizeAgain = (product?: Product,gtin?:string,offDraft?:OffDraft) => setStage({ kind:'scan', product,gtin,offDraft })
+  const recognizeAgain = (product?: Product,gtin?:string,offDraft?:OffDraft) => {setTrace(createDiagnosticTrace());setStage({ kind:'scan', product,gtin,offDraft })}
   function close() {
     onClose()
     requestAnimationFrame(() => {const active=document.activeElement,target=trigger.current;if(target?.isConnected&&(active===document.body||active===document.documentElement||active===target||!active?.isConnected))target.focus({preventScroll:true})})
@@ -58,7 +58,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       onReceipt:fiscal => {selected('receipt');setStage({ kind:'receipt', fiscal })},
     }} />
 
-  if (stage.kind === 'edit') return <ProductFormDialog portal title={stage.product ? 'Карточка товара' : 'Новый товар'}
+  if (stage.kind === 'edit') return <ProductFormDialog diagnosticTrace={trace} portal title={stage.product ? 'Карточка товара' : 'Новый товар'}
     initial={stage.product} initialGtin={stage.gtin} initialOffDraft={stage.offDraft} startWithLabel={stage.label}
     ingredients={ingredients} lookupLocal={gtin => catalogue.findByBarcode(gtin)}
     cancel={() => {cancelled(stage.intent??(stage.product?'edit':'create'));recognizeAgain(stage.product,stage.gtin,stage.offDraft)}} save={async (draft, photo) => {
@@ -73,8 +73,8 @@ export function SmartScannerFlow({ onClose, trigger }: {
     }} />
 
   if(stage.kind==='directEat')return <EatUnknownScannedProduct diagnosticTrace={trace} gtin={stage.gtin} off={stage.offDraft} onDone={()=>{completed('eat');close()}} onCancel={()=>{cancelled('eat');recognizeAgain(undefined,stage.gtin,stage.offDraft)}}/>
-  if(stage.kind==='ingredient')return <IngredientScanActionDialog diagnosticTrace={trace} ingredient={stage.ingredient} kind={stage.action} onDone={()=>{completed(stage.action);setStage({kind:'scan',ingredient:stage.ingredient})}} onCancel={()=>{cancelled(stage.action);setStage({kind:'scan',ingredient:stage.ingredient})}}/>
-  if (stage.kind === 'receipt') return <ReceiptImportDialog diagnosticTrace={trace} onImported={()=>completed('receipt')} onCancelled={()=>cancelled('receipt')} fiscal={stage.fiscal} onClose={() => setStage({kind:'scan',fiscal:stage.fiscal})} />
+  if(stage.kind==='ingredient')return <IngredientScanActionDialog diagnosticTrace={trace} ingredient={stage.ingredient} kind={stage.action} onDone={()=>{completed(stage.action);setTrace(createDiagnosticTrace());setStage({kind:'scan',ingredient:stage.ingredient})}} onCancel={()=>{cancelled(stage.action);setTrace(createDiagnosticTrace());setStage({kind:'scan',ingredient:stage.ingredient})}}/>
+  if (stage.kind === 'receipt') return <ReceiptImportDialog diagnosticTrace={trace} onImported={()=>completed('receipt')} onCancelled={()=>cancelled('receipt')} fiscal={stage.fiscal} onClose={() => {setTrace(createDiagnosticTrace());setStage({kind:'scan',fiscal:stage.fiscal})}} />
   if (stage.kind === 'buy') return <StockReceiptDialog diagnosticTrace={trace} fixedProduct allowPackageAmount initialProductId={stage.product.id} initialSavedProduct={stage.product} initialSavedIngredient={stage.ingredient}
     onCancel={() => {cancelled('buy');recognizeAgain(stage.product)}} onSaved={() => {completed('buy');recognizeAgain(stage.product)}} />
 

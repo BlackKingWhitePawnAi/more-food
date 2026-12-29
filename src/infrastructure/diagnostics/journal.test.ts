@@ -65,7 +65,7 @@ describe('diagnostic journal v2',()=>{
   const f=fixture()
   const row={timestamp:'2026-01-02T12:00:00.000Z',category:'scanner',action:'lookupOff',status:'error',version:'0.1.0',durationMs:42,errorCode:'network',recipe:'Secret recipe',url:'https://private.test/token',name:'SECRET',stack:'private stack'}
   ;[row,{...row,action:'private barcode'},{...row,version:'name/address'},{...row,timestamp:'2030-01-01T00:00:00Z'},{...row,errorCode:'secret error'}].forEach((value,i)=>f.store.setItem(LEGACY_DIAGNOSTIC_KEY+i,JSON.stringify(value)))
-  f.store.setItem(DIAGNOSTIC_KEY+'injected',JSON.stringify({...row,context:{httpStatus:404,network:'offline',endpoint:'https://private.test/secret',requiredIngredientsCount:123,rawCode:'SECRET'},error:{type:'TypeError',message:'secret',stack:'SECRET',cause:{name:'secret'}},route:'/products?token=secret',gitCommitSha:'secret'}))
+  f.store.setItem(DIAGNOSTIC_KEY+'injected',JSON.stringify({...row,eventId:crypto.randomUUID(),sessionId:crypto.randomUUID(),traceId:crypto.randomUUID(),spanId:crypto.randomUUID(),context:{httpStatus:404,network:'offline',endpoint:'https://private.test/secret',requiredIngredientsCount:123,rawCode:'SECRET'},error:{type:'TypeError',message:'secret',stack:'SECRET',cause:{name:'secret'}},route:'/products?token=secret',gitCommitSha:'secret'}))
   const records=f.log.export().records
   expect(records).toHaveLength(3)
   const legacy=records.find(r=>r.sourceSchemaVersion===1)!
@@ -109,6 +109,28 @@ describe('diagnostic journal v2',()=>{
   expect(f.log.clear()).toBe(true);expect(f.log.export().records).toEqual([])
   expect(f.values.get('more-food:theme:v1')).toBe('private preferences')
  })
+ it('confirmed clear invalidates pending writes in another tab even at the same timestamp',()=>{
+  const f=fixture(),other=createDiagnosticJournal(f.options)
+  f.log.record('catalogue','saveIngredient','success')
+  other.record('catalogue','saveProduct','success')
+  expect(f.log.clear()).toBe(true)
+  other.prune()
+  expect(f.log.export().records).toEqual([])
+  other.record('stock','purchase','success');other.prune()
+  expect(f.log.export().records).toEqual([expect.objectContaining({action:'purchase'})])
+ })
+ it('rejects malformed UUID v2 rows rather than exporting an invalid record',()=>{
+  const f=fixture()
+  f.store.setItem(DIAGNOSTIC_KEY+'forged',JSON.stringify({timestamp:'2026-01-02T12:00:00.000Z',category:'scanner',action:'camera',status:'success',version:'0.1.0',traceId:'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',spanId:crypto.randomUUID(),eventId:crypto.randomUUID(),sessionId:crypto.randomUUID()}))
+  expect(f.log.export().records).toHaveLength(0)
+  expect(diagnosticExportSchema.safeParse(f.log.export()).success).toBe(true)
+ })
+ it('missing long task capability or throwing browser getters do not prevent diagnostic export',()=>{
+  vi.stubGlobal('PerformanceObserver',class { })
+  vi.stubGlobal('navigator',{get serviceWorker(){throw new DOMException('blocked','SecurityError')},get mediaDevices(){throw new DOMException('blocked','SecurityError')},userAgent:'test'})
+  try{const result=fixture().log.export();expect(result.runtime).toMatchObject({cameraApi:false,longTasksSupported:false,serviceWorker:{controlled:false}});expect(diagnosticExportSchema.safeParse(result).success).toBe(true)}
+  finally{vi.unstubAllGlobals()}
+ })
  it('records related start + exactly one terminal event per span, distinct traces of concurrent runs, and preserves thrown identity',async()=>{
   const spy=vi.spyOn(journal,'record')
   const secret=new Error('Private name & URL'),abort=new DOMException('Private OCR','AbortError'),result={private:'barcode'},trace=createDiagnosticTrace()
@@ -142,6 +164,18 @@ describe('diagnostic journal v2',()=>{
   f.log.setMode('performance');f.log.record('performance','longTasks','success',undefined,undefined,{context:{longTaskCount:2,longTaskMs:102}})
   expect(f.log.export().mode).toBe('performance')
   expect(createDiagnosticJournal(f.options).mode()).toBe('debug')
+ })
+ it('does not mask a rejection with a throwing prototype and recognizes typed repository errors',async()=>{
+  const exotic=new Proxy({}, {getPrototypeOf(){throw new Error('private')}})
+  const typed=new Error('private recipe name');typed.name='RecipeError'
+  const spy=vi.spyOn(journal,'record')
+  try{
+    await expect(diagnose('recipes','save',()=>Promise.reject(exotic))).rejects.toBe(exotic)
+    await expect(diagnose('recipes','save',()=>Promise.reject(typed))).rejects.toBe(typed)
+    const terminals=spy.mock.calls.filter(c=>c[2]!=='started')
+    expect(terminals[0]!.slice(0,5)).toEqual(['recipes','save','error',expect.any(Number),'unknown'])
+    expect(terminals[1]!.slice(0,5)).toEqual(['recipes','save','rejected',expect.any(Number),'invalid'])
+  }finally{spy.mockRestore()}
  })
  it('logs only the outer transaction, confirms typed rejection, and preserves rollback',async()=>{
   const db=new Dexie('diagnostic-mutation-test');db.version(1).stores({rows:'id'})

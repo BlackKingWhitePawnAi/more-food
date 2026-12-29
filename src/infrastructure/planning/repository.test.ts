@@ -34,7 +34,7 @@ describe('planning persistence and transactions',()=>{
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
     expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(11)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(12)
     const legacy=JSON.parse(backup);legacy.schemaVersion=10
     expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
     legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
@@ -712,6 +712,13 @@ describe('ready meal quick eat and separate cooking',()=>{
      expect(terminals[0]).toEqual(['planning','markCooked','rejected',expect.any(Number),'INSUFFICIENT_STOCK',expect.objectContaining({context:expect.objectContaining({transaction:'rolledBack',missingIngredientsCount:1,requiredIngredientsCount:1})})])
      expect(terminals[1]).toEqual(['planning','markCooked','success',expect.any(Number),undefined,expect.objectContaining({context:expect.objectContaining({transaction:'committed',missingIngredientsCount:0,requiredIngredientsCount:1})})])
      expect(terminals[0]![5]?.trace?.traceId).not.toBe(terminals[1]![5]?.trace?.traceId)
+     const txs=log.mock.calls.filter(c=>c[0]==='database'&&c[1]==='transaction'&&c[2]!=='started')
+     expect(txs).toEqual(expect.arrayContaining([
+       expect.arrayContaining(['database','transaction','rejected',expect.any(Number),'INSUFFICIENT_STOCK',expect.objectContaining({context:{transaction:'notCommitted'}})]),
+       expect.arrayContaining(['database','transaction','success',expect.any(Number),undefined,expect.objectContaining({context:{transaction:'committed'}})])
+     ]))
+     expect(txs[0]![5]?.trace).toMatchObject({traceId:terminals[0]![5]?.trace?.traceId,parentSpanId:terminals[0]![5]?.trace?.spanId})
+
      expect(JSON.stringify(terminals)).not.toContain('diag-cook')
    }finally{log.mockRestore()}
  })
@@ -731,10 +738,11 @@ describe('ready meal quick eat and separate cooking',()=>{
    const results=await (async()=>{try{
      await expect(repo.eatCookedBatchNow({id:'too-much',batchId:planned!.id,servings:2})).rejects.toThrow(/порций/)
      const values=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
-     expect(log.mock.calls.filter(c=>c[2]!=='started').map(c=>c.slice(0,3))).toEqual([['planning','eatCookedBatchNow','error'],['planning','eatCookedBatchNow','success'],['planning','eatCookedBatchNow','success']])
+     expect(log.mock.calls.filter(c=>c[0]==='planning'&&c[2]!=='started').map(c=>c.slice(0,3))).toEqual([['planning','eatCookedBatchNow','rejected'],['planning','eatCookedBatchNow','success'],['planning','eatCookedBatchNow','success']])
      return values
    }finally{log.mockRestore()}})()
-   expect(results[0]).toEqual(results[1]);expect(results[0]).toMatchObject({actualDate:MON,status:'cooked',cookServings:0,eatServings:1.5,immediateBatchConsumption:true})
+   expect(results[0]).toEqual(results[1]);expect(results[0]).toMatchObject({actualDate:MON,status:'cooked',cookServings:0,eatServings:1.5,immediateBatchConsumption:true,actualTime:new Date(MON+'T12:00:00Z').toTimeString().slice(0,5)})
+   expect((await repo.meals()).find(m=>m.id===planned!.id)).not.toHaveProperty('actualTime')
    expect((await repo.batches())[0]).toMatchObject({remainingServings:0.5})
    expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)
    expect((await repo.meals()).filter(m=>m.id==='eat-now')).toHaveLength(1)
@@ -743,7 +751,8 @@ describe('ready meal quick eat and separate cooking',()=>{
    const stamp=MON+'T12:00:00.000Z',backup=await exportPlanningBackup(db,stamp)
    expect(inspectPlanningBackup(backup).data.mealPlans.find(m=>m.id===input.id)?.immediateBatchConsumption).toBe(true)
    const legacy=JSON.parse(backup);legacy.schemaVersion=9
-   expect(inspectPlanningBackup(JSON.stringify(legacy)).data).toEqual(inspectPlanningBackup(backup).data)
+   for(const row of legacy.tables.mealPlans)delete row.actualTime
+   expect(inspectPlanningBackup(JSON.stringify(legacy)).data).toEqual({...inspectPlanningBackup(backup).data,mealPlans:inspectPlanningBackup(backup).data.mealPlans.map(({actualTime,...meal})=>{void actualTime;return meal})})
    const target=new MoreFoodDatabase('ready-backup-test-'+crypto.randomUUID())
    try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,stamp)).toBe(backup)}finally{await target.delete()}
  })
@@ -796,5 +805,68 @@ describe('ready meal quick eat and separate cooking',()=>{
    expect((await repo.batches()).find(b=>b.id===future!.id)?.remainingServings).toBe(2)
    await repo.markCooked('planned-for-future',TUE)
    expect((await repo.batches()).find(b=>b.id===future!.id)?.remainingServings).toBe(0)
+ })
+})
+
+describe('time of actual intake',()=>{
+ it('persists explicit local HH:mm including past dates, never infers time from a date or update clock',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
+   const input={id:'timed-scan',productId:'p',date:MON,quantity:q(125),unit:'g' as const,actualTime:'05:59'}
+   const original=await repo.recordProductEating(input)
+   expect(original.actualTime).toBe('05:59')
+   expect(await repo.recordProductEating(input)).toEqual(original)
+   await expect(repo.recordProductEating({...input,actualTime:'06:00'})).rejects.toThrow(/другими/)
+   await expect(repo.recordProductEating({...input,id:'invalid',actualTime:'24:00'})).rejects.toThrow(/время/)
+   const unknown=await repo.recordProductEating({...input,id:'unknown',actualTime:undefined})
+   expect(unknown).not.toHaveProperty('actualTime')
+   const direct=await repo.recordScannedEating({id:'time-direct',date:MON,actualTime:'23:10',consumption:{gtin14:'04006381333931',name:'Test drink',quantity:q(450),unit:'ml',source:'manual',nutrition:{basis:'per100ml',kcal:40,proteinG:0,fatG:0,carbsG:10}}})
+   expect(direct.actualTime).toBe('23:10')
+   const loose=await repo.recordIngredientEating({id:'time-ingredient',ingredientId:'i',date:MON,quantity:q(20),unit:'g',actualTime:'18:00'})
+   expect(loose.actualTime).toBe('18:00')
+   expect(await repo.operations()).toEqual([]);expect(await repo.stock()).toEqual([])
+   const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
+   const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z'),parsed=inspectPlanningBackup(backup)
+   expect(parsed.sourceVersion).toBe(12)
+   expect(parsed.data.mealPlans).toEqual(await repo.meals())
+   const legacy=JSON.parse(backup);legacy.schemaVersion=11
+   expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow(/actualTime/)
+   for(const row of legacy.tables.mealPlans)delete row.actualTime
+   expect(inspectPlanningBackup(JSON.stringify(legacy)).data.mealPlans.every(m=>m.actualTime===undefined)).toBe(true)
+   const invalid=JSON.parse(backup);invalid.tables.mealPlans.find((m:{id:string})=>m.id===input.id).actualTime='12:60'
+   expect(()=>inspectPlanningBackup(JSON.stringify(invalid))).toThrow(/время/)
+   const target=new MoreFoodDatabase('timed-restore-'+crypto.randomUUID())
+   try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
+ })
+ it('records local action time for confirmed actual eating, not cooking-only, not a historical date, and never changes a repeat fact',async()=>{
+   let instant=new Date(2026,11,28,6,0).toISOString()
+   repo=new PlanningRepository(db,()=>instant,()=>MON)
+   await repo.purchase({key:'time-stock',productId:'p',quantity:q(1500),unit:'g',purchasedOn:MON})
+   await repo.scheduleCooking({id:'time-cook',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:0})
+   await repo.markCooked('time-cook',MON)
+   expect(await db.mealPlans.get('time-cook')).not.toHaveProperty('actualTime')
+   await repo.scheduleEating({id:'time-eat',batchId:'time-cook',date:MON,servings:1})
+   await repo.markCooked('time-eat',MON)
+   expect((await db.mealPlans.get('time-eat'))?.actualTime).toBe('06:00')
+   instant=new Date(2026,11,28,23,0).toISOString()
+   await repo.markCooked('time-eat',MON)
+   expect((await db.mealPlans.get('time-eat'))?.actualTime).toBe('06:00')
+   const quick=await repo.eatCookedBatchNow({id:'time-quick',batchId:'time-cook',servings:1})
+   expect(quick.actualTime).toBe('23:00')
+   await repo.scheduleDirectEating({id:'time-direct-stock',lotId:'purchase:time-stock',date:MON,quantity:q(100),unit:'g'})
+   await repo.markCooked('time-direct-stock',MON)
+   expect((await db.mealPlans.get('time-direct-stock'))?.actualTime).toBe('23:00')
+   // Historical confirmation should not borrow the timestamp of today's stock operation.
+   const before='2026-12-27'
+   await repo.scheduleCooking({id:'historical',recipe:makeRecipe(),date:before,cookServings:2,eatServings:1})
+   await repo.purchase({key:'time-historical-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:before})
+   await repo.markCooked('historical',before)
+   expect(await db.mealPlans.get('historical')).not.toHaveProperty('actualTime')
+   await repo.scheduleCooking({id:'future-plan',recipe:makeRecipe(),date:TUE,cookServings:1,eatServings:0})
+   const {exportPlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+   const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+   for(const id of ['future-plan','time-cook']){
+    const invalid=JSON.parse(backup);invalid.tables.mealPlans.find((m:{id:string})=>m.id===id).actualTime='06:00'
+    expect(()=>inspectPlanningBackup(JSON.stringify(invalid))).toThrow(/время/)
+   }
  })
 })

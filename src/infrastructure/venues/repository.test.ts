@@ -56,7 +56,16 @@ describe('venue/import/event integration',()=>{
    await planning.voidRestaurantConsumption('eat')
    const voided=buildNutritionAnalytics(await planning.meals(),date,date)
    expect(voided.summary.actual.events).toBe(0);expect(voided.summary.planned.events).toBe(0);expect(voided.groups.foods).toEqual([])
-   const current=(await recipes.get('r'))!,series={id:'series',recipeId:'r',expectedUpdatedAt:current.updatedAt,date,end:'2026-12-31',days:[1,2] as const,servings:1}
+   const current=(await recipes.get('r'))!
+   const timed={id:'timed-restaurant',recipeId:'r',expectedUpdatedAt:current.updatedAt,date,servings:1,actualDate:date,actualTime:'18:00'}
+   const timedRow=await planning.scheduleRestaurantEating(timed)
+   expect(timedRow.actualTime).toBe('18:00')
+   expect(await planning.scheduleRestaurantEating(timed)).toEqual(timedRow)
+   await expect(planning.scheduleRestaurantEating({...timed,actualTime:'19:00'})).rejects.toThrow(/Ключ/)
+   await expect(planning.scheduleRestaurantEating({...timed,id:'fake-plan',actualDate:undefined})).rejects.toThrow(/употреблению/)
+   await planning.voidRestaurantConsumption(timed.id)
+   expect((await db.mealPlans.get(timed.id))?.actualTime).toBe('18:00')
+   const series={id:'series',recipeId:'r',expectedUpdatedAt:current.updatedAt,date,end:'2026-12-31',days:[1,2] as const,servings:1}
    const repeated=await planning.scheduleRestaurantRepeat(series)
    expect(repeated.map(m=>m.date)).toEqual(['2026-12-28','2026-12-29'])
    expect(await planning.scheduleRestaurantRepeat(series)).toEqual(repeated)

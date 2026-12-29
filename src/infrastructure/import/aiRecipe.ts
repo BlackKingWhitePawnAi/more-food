@@ -1,4 +1,4 @@
-import {diagnose} from '../diagnostics/journal'
+import {diagnose,DiagnosticFailure} from '../diagnostics/journal'
 import { isRecipeCategory, type RecipeCategory } from '../../domain/recipes'
 import { linkIngredient } from './matching'
 import type { CatalogIndex, ImportedRecipeDraft, ImportedUnit, ExtractedItem } from './types'
@@ -129,12 +129,13 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
   const abort=()=>controller.abort()
   if(signal?.aborted)abort()
   signal?.addEventListener('abort',abort,{once:true})
-  const timeout=setTimeout(abort,15000)
+  let timedOut=false,httpStatus:number|undefined
+  const timeout=setTimeout(()=>{timedOut=true;abort()},15000)
   try{
     setContext({method:'GET',endpoint:'recipe-json'})
     const response=await fetch(url,{method:'GET',credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'no-referrer',cache:'no-store',signal:controller.signal})
-    setContext({method:'GET',endpoint:'recipe-json',httpStatus:response.status,network:'online'})
-    if(!response.ok||response.redirected||response.type==='opaque'||!response.body)throw new Error('Не удалось открыть публичный JSON.')
+    httpStatus=response.status;setContext({method:'GET',endpoint:'recipe-json',httpStatus,network:'online'})
+    if(!response.ok||response.redirected||response.type==='opaque'||!response.body)throw new DiagnosticFailure('unavailable','Не удалось открыть публичный JSON.')
     const size=response.headers.get('content-length')
     if(size&&Number(size)>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')
     const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true})
@@ -149,6 +150,13 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
       }
       text+=decoder.decode()
     }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
+    if(signal?.aborted)throw new DOMException('Отменено','AbortError')
+    if(timedOut)throw new DOMException('Время ожидания JSON истекло.','TimeoutError')
     return parseAiRecipeJson(text)
+  }catch(error){
+    if(signal?.aborted)throw new DOMException('Отменено','AbortError')
+    if(timedOut){setContext({method:'GET',endpoint:'recipe-json',httpStatus,network:'timeout'});throw new DOMException('Время ожидания JSON истекло.','TimeoutError')}
+    if(httpStatus===undefined){setContext({method:'GET',endpoint:'recipe-json',network:'error'});throw new DiagnosticFailure('network','Не удалось открыть публичный JSON.')}
+    throw error
   }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
 })}

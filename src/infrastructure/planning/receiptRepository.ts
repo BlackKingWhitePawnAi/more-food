@@ -1,5 +1,5 @@
-import type {DiagnosticTrace} from '../diagnostics/journal'
-import {diagnoseMutation} from '../diagnostics/mutation'
+import {DiagnosticRejection,type DiagnosticTrace} from '../diagnostics/journal'
+import {diagnoseMutation,diagnoseTransaction} from '../diagnostics/mutation'
 import type { BaseUnit } from '../../domain/catalogue/types'
 import { fiscalReceiptId,sameFiscalIdentity,validFiscalIdentity } from '../../domain/receipt/fiscal'
 import type { NormalizedReceipt, ReceiptAlias, ReceiptItem } from '../../domain/receipt/types'
@@ -61,48 +61,48 @@ export class ReceiptRepository {
     })
   }
 
-  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap,acceptUnknownSale}: ReceiptImportInput,diagnosticTrace?:DiagnosticTrace): Promise<{added:string[];alreadyImported:string[]}> {return diagnoseMutation('stock','importReceipt',async()=>{
+  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap,acceptUnknownSale}: ReceiptImportInput,diagnosticTrace?:DiagnosticTrace): Promise<{added:string[];alreadyImported:string[]}> {return diagnoseMutation('stock','importReceipt',async(_setContext,trace)=>{
     if (receipt.fiscal && (receipt.fiscal.operation !== 'sale' || receipt.fiscal.n !== 1) ||
         receipt.operation !== 'sale' && receipt.operation !== 'unknown') {
-      throw new Error('Добавить в покупки можно только чек продажи.')
+      throw new DiagnosticRejection('invalid','Добавить в покупки можно только чек продажи.')
     }
-    if(receipt.operation==='unknown'&&!acceptUnknownSale)throw new Error('Подтвердите, что это чек продажи, а не возврат или коррекция.')
-    if(receipt.fiscal&&(!validFiscalIdentity(receipt.fiscal)||receipt.date!==receipt.fiscal.date||receipt.totalMinor!==receipt.fiscal.totalMinor))throw new Error('Реквизиты чека не совпадают с фискальными данными.')
+    if(receipt.operation==='unknown'&&!acceptUnknownSale)throw new DiagnosticRejection('invalid','Подтвердите, что это чек продажи, а не возврат или коррекция.')
+    if(receipt.fiscal&&(!validFiscalIdentity(receipt.fiscal)||receipt.date!==receipt.fiscal.date||receipt.totalMinor!==receipt.fiscal.totalMinor))throw new DiagnosticRejection('invalid','Реквизиты чека не совпадают с фискальными данными.')
     if (!isReceiptKey(receipt.id) || receipt.id.startsWith('fiscal:') !== Boolean(receipt.fiscal) ||
         receipt.fiscal && receipt.id !== fiscalReceiptId(receipt.fiscal) || !isLocalDate(purchasedOn)) {
-      throw new Error('Проверьте реквизиты и дату чека.')
+      throw new DiagnosticRejection('invalid','Проверьте реквизиты и дату чека.')
     }
     const items = new Map(receipt.items.map(item => [item.id,item]))
     const originalItems = sourceItems ?? receipt.items
     const originals = new Map(originalItems.map(item => [item.id,item]))
     const selectedIds = new Set(lines.map(line => line.itemId))
     if (!lines.length || selectedIds.size !== lines.length || items.size !== receipt.items.length || originals.size !== originalItems.length) {
-      throw new Error('Выберите уникальные позиции чека для покупки.')
+      throw new DiagnosticRejection('invalid','Выберите уникальные позиции чека для покупки.')
     }
     const selected = lines.map(line => {
       const item = items.get(line.itemId)
       const original = originals.get(line.itemId)
       if (!item || !original || item.kind !== 'item' || !['text','ocr','manual','json'].includes(item.provenance) || !isReceiptText(item.rawName,600) || !isReceiptItemId(item.id) || !isReceiptText(item.rawText,4000) ||
           !isReceiptMoney(item.priceMinor) || !isReceiptMoney(item.lineTotalMinor)) {
-        throw new Error('В выбранных позициях есть строки, которые нельзя добавить в покупки.')
+        throw new DiagnosticRejection('invalid','В выбранных позициях есть строки, которые нельзя добавить в покупки.')
       }
-      if (line.sourceItem && line.sourceItem.id !== item.id) throw new Error('Порядок исходных строк чека изменился.')
+      if (line.sourceItem && line.sourceItem.id !== item.id) throw new DiagnosticRejection('invalid','Порядок исходных строк чека изменился.')
       const source = (!sourceItems && line.sourceItem) || original
       originals.set(item.id,source)
       const signature = receiptLineSignature(source)
-      if (!isReceiptText(signature,1200)) throw new Error('В выбранной строке не удалось определить название позиции.')
+      if (!isReceiptText(signature,1200)) throw new DiagnosticRejection('invalid','В выбранной строке не удалось определить название позиции.')
       return {line,item,signature,id:receiptImportId(receipt.id,item.id)}
     })
     const {db,stockTable,operationsTable,ingredientsTable,productsTable} = this.planning
-    return db.transaction('rw', [this.importsTable,this.aliasesTable,stockTable,operationsTable,ingredientsTable,productsTable], async () => {
+    return diagnoseTransaction(trace,()=>db.transaction('rw', [this.importsTable,this.aliasesTable,stockTable,operationsTable,ingredientsTable,productsTable], async () => {
       const alreadyImported: string[] = []
       const pending: typeof selected = []
       const existing = new Map((await this.importedLines(receipt.id)).map(row => [row.id,row]))
       for (const recorded of existing.values()) {
-        if(recorded.fiscal&&(!receipt.fiscal||!sameFiscalIdentity(recorded.fiscal,receipt.fiscal)))throw new Error('Фискальные реквизиты ранее импортированного чека отличаются. Проверьте исходник.')
+        if(recorded.fiscal&&(!receipt.fiscal||!sameFiscalIdentity(recorded.fiscal,receipt.fiscal)))throw new DiagnosticRejection('invalid','Фискальные реквизиты ранее импортированного чека отличаются. Проверьте исходник.')
         const original = originals.get(recorded.itemId)
         if (!original || receiptLineSignature(original) !== recorded.signature) {
-          throw new Error('В ранее импортированной позиции изменился исходный текст или порядок строк. Проверьте полный чек.')
+          throw new DiagnosticRejection('invalid','В ранее импортированной позиции изменился исходный текст или порядок строк. Проверьте полный чек.')
         }
       }
       for (const entry of selected) {
@@ -110,7 +110,7 @@ export class ReceiptRepository {
         else alreadyImported.push(entry.item.id)
       }
       if (!acceptPossibleOverlap && (await this.possibleOverlaps(purchasedOn,pending.map(({line}) => line.productId),receipt.id)).length) {
-        throw new Error('На эту дату уже есть ручная покупка выбранного товара. Проверьте, что это другая покупка.')
+        throw new DiagnosticRejection('invalid','На эту дату уже есть ручная покупка выбранного товара. Проверьте, что это другая покупка.')
       }
       const added: string[] = []
       for (const {line,item,signature,id} of pending) {
@@ -123,14 +123,14 @@ export class ReceiptRepository {
           const product = await productsTable.get(line.productId)
           const expected = product && createReceiptAlias(item,receipt,product)
           if (!expected || !isReceiptAliasKey(expected) || receiptAliasId(line.alias) !== receiptAliasId(expected) || line.alias.productId !== expected.productId) {
-            throw new Error('Соответствие позиции и товара больше не актуально. Проверьте выбранный товар.')
+            throw new DiagnosticRejection('invalid','Соответствие позиции и товара больше не актуально. Проверьте выбранный товар.')
           }
           await this.aliasesTable.put({...expected,id:receiptAliasId(expected)})
         }
         added.push(item.id)
       }
       return {added,alreadyImported}
-    })
+    }))
   },diagnosticTrace)}
 }
 

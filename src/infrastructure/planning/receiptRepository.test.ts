@@ -201,7 +201,7 @@ describe('local receipt purchase import', () => {
     expect((await db.stockLots.toArray())[0]?.remainingQty).toBe(firstLine.quantity)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(11)
+    expect(preview.sourceVersion).toBe(12)
     expect(preview.data.settings).toEqual([settings])
     expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
     expect(preview.data.mealPlans).toMatchObject([{id:'optional-adapted-cook',status:'cooked'}])
@@ -235,10 +235,11 @@ describe('local receipt purchase import', () => {
     expect(await restored.import(input)).toEqual({added:[],alreadyImported:['line-1']})
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
     const legacy4=structuredClone(legacyShape)
+    for(const row of legacy4.tables.mealPlans)delete row.actualTime
     legacy4.schemaVersion=4;delete legacy4.tables.notifications;delete legacy4.tables.notificationSettings;delete legacy4.tables.cookingSeries
     delete legacy4.tables.venues;delete legacy4.tables.menuImports;delete legacy4.tables.shareTransfers
     await restorePlanningBackup(target,JSON.stringify(legacy4))
-    expect(inspectPlanningBackup(await exportPlanningBackup(target,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacyShape)).data)
+    expect(inspectPlanningBackup(await exportPlanningBackup(target,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacy4)).data)
     expect(inspectPlanningBackup(JSON.stringify(legacy4)).sourceVersion).toBe(4)
     expect((await restoredPlanning.batches())[0]?.snapshot.recipeOrigin).toBeUndefined()
     await restorePlanningBackup(target,text)

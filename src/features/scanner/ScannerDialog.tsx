@@ -124,8 +124,13 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function closeFoodPopup(){
     const target=foodPopupFocus.current;foodPopupFocus.current=null
     foodVision.closePopup()
-    if(pausedPreview.current&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient){
-      pausedPreview.current=false;foodVision.stop();if(media.current)resumeFrames(generation.current)
+    // A manually uploaded photo can have usable candidates even if one
+    // pinned model failed. Closing its list is not cancellation: keep the
+    // checked pixels and failure state for explicit retry. With no live
+    // camera keep the photo result available to reopen as well.
+    const canRetryModel=Boolean(foodVision.error)||Object.values(foodVision.status??{}).some(model=>model.state==='error')
+    if(pausedPreview.current&&media.current&&!canRetryModel&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient){
+      pausedPreview.current=false;foodVision.stop();resumeFrames(generation.current)
     }
     const token=generation.current
     requestAnimationFrame(()=>{if(token!==generation.current||!dialog.current?.open)return

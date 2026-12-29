@@ -1,4 +1,4 @@
-import {beginDiagnostic,type DiagnosticContext} from '../diagnostics/journal'
+import {beginDiagnostic,type DiagnosticContext,type DiagnosticTrace} from '../diagnostics/journal'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, OFF_PHOTO_LICENSE } from '../../domain/catalogue/validation'
 import type { OffDraft } from './off'
@@ -129,8 +129,8 @@ export function createOffImageDownloader({
       clearTimeout(timer);signal?.removeEventListener('abort',abort);active=false
     }
   }
-  return async(draft:OffDraft,options:{signal?:AbortSignal}={}):Promise<OffImageResult>=>{
-    const finish=beginDiagnostic('scanner','offImage')
+  return async(draft:OffDraft,options:{signal?:AbortSignal;diagnosticTrace?:DiagnosticTrace}={}):Promise<OffImageResult>=>{
+    const finish=beginDiagnostic('scanner','offImage',options.diagnosticTrace)
     let context:DiagnosticContext={}
     try{
       const result=await download(draft,options,next=>{context={...context,...next}})

@@ -57,7 +57,7 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await page.getByLabel('С даты').fill('2027-01-04')
  await page.getByLabel('По дату').fill('2027-01-07')
  await page.getByRole('button',{name:'Применить'}).click()
- await expect(page.getByText('Пока нет данных',{exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Итоги КБЖУ'})).toContainText('План: 0 событий употребления · факт: 0.')
+ await expect(page.getByText('Пока нет данных',{exact:true})).toBeVisible();await expect(page.getByRole('region',{name:'Итоги КБЖУ'})).toContainText('Записей в дневнике: 0.')
  expect((await counts(page)).mealPlans).toBe(0)
  await go('Рацион')
  await chooser.fill('2026-12-31')

@@ -124,7 +124,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
         }
         setOcrStatus('Распознавание чека…')
         return recognizeLabelImages(frames,()=>{},abort.signal,['rus','eng'])
-      })
+      },{trace:diagnosticTrace,signal:abort.signal,engine:'tesseract'})
       if (abort.signal.aborted) return
       const recognized=result.filter(value=>value.trim()).join('\n')
       if (!recognized) throw new Error('Текст чека не распознан. Попробуйте новый кадр или введите позиции.')
@@ -290,7 +290,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       {createItem&&<ProductFormDialog portal title="Новый товар" ingredients={ingredients}
         initialName={rows[createItem.id]?.name??createItem.rawName} lookupLocal={gtin=>catalogue.findByBarcode(gtin)}
         cancel={()=>setCreateItem(undefined)} save={async(draft,photo)=>{
-          const product=await catalogue.saveProduct(draft,photo)
+          const product=await catalogue.saveProduct(draft,photo,diagnosticTrace)
           update(createItem.id,{productId:product.id})
           setCreateItem(undefined)
           notify('Товар сохранён.')

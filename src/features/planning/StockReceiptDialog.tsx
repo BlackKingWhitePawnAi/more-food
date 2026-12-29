@@ -117,8 +117,8 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
       {a.error&&<p className={styles.error}>{a.error}</p>}
       <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?'Подтвердить покупку':'Подтвердить запас дома'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
     </form>
-  {create&&<ProductFormDialog portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
-    const saved=await catalogue.saveProduct(draft,photo)
+  {create&&<ProductFormDialog diagnosticTrace={diagnosticTrace} portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
+    const saved=await catalogue.saveProduct(draft,photo,diagnosticTrace)
     let linked=ingredients.find(i=>i.id===saved.ingredientId)
     if(!linked)try{linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)}catch{/* product already saved; live query can refresh the linked ingredient */}
     setCreated({product:saved,ingredient:linked});select(saved.id,{product:saved,ingredient:linked});setCreate(false)
