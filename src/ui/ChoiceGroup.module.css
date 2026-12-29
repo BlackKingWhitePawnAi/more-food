@@ -1,5 +1,5 @@
 .group { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; margin:0; padding:0; border:0; }
-.group legend { max-inline-size:100%; color:var(--on-surface-variant); font-size:.875rem; font-weight:650; overflow-wrap:anywhere; }
+.group legend { max-inline-size:100%; color:var(--on-surface-variant); font-size:var(--type-label-size); font-weight:var(--weight-action); overflow-wrap:anywhere; }
 .choices {
   display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));
@@ -12,21 +12,21 @@
   min-inline-size:0!important; padding:0!important; margin:0; border:0; clip-path:inset(50%); overflow:hidden;
 }
 .surface {
-  display:flex; align-items:center; justify-content:center; gap:6px;
+  display:flex; align-items:center; justify-content:center; gap:var(--space-1-5);
   min-inline-size:0; min-block-size:var(--target); box-sizing:border-box;
-  border:1px solid var(--outline-variant); border-radius:var(--radius-control);
-  color:var(--on-surface); background:var(--surface); padding:max(8px,.4em) 8px;
-  font-size:.875rem; line-height:1.3; text-align:center; font-weight:600;
+  border:var(--stroke-hairline) solid var(--outline-variant); border-radius:var(--radius-control);
+  color:var(--on-surface); background:var(--surface); padding:max(var(--space-2),var(--space-control-text-padding)) var(--space-2);
+  font-size:var(--type-button-size); line-height:var(--leading-heading); text-align:center; font-weight:var(--weight-label);
 }
 .surface > svg { flex:none; visibility:hidden; }
 .surface > span { min-inline-size:0; overflow-wrap:anywhere; text-wrap:balance; }
 .option input:checked + .surface { background:var(--primary-container); color:var(--on-primary-container); border-color:var(--primary); }
 .option input:checked + .surface > svg { visibility:visible; }
-.option input:focus-visible + .surface { outline:2px solid var(--primary); outline-offset:2px; }
+.option input:focus-visible + .surface { outline:var(--stroke-focus) solid var(--primary); outline-offset:var(--stroke-focus); }
 .option input:disabled + .surface { opacity:.55; cursor:not-allowed; }
 
 .group[aria-invalid=true] .option .surface { border-color:var(--error); }
 /* Keep the existing keyboard indication for valid choices. On an invalid
    group the focused option strengthens its own red contour, not a green
    ring around an already red border. */
-.group[aria-invalid=true] .option input:focus + .surface { outline:3px solid var(--error); outline-offset:-3px; }
+.group[aria-invalid=true] .option input:focus + .surface { outline:var(--stroke-focus-error) solid var(--error); outline-offset:calc(-1 * var(--stroke-focus-error)); }

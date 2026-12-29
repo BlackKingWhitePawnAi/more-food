@@ -37,12 +37,12 @@ export function minimizeMotion():()=>void{
       ghost.inert=true
       Object.assign(ghost.style,{
         position:'fixed',pointerEvents:'none',zIndex:'1000',left:`${origin.left}px`,top:`${origin.top}px`,width:`${origin.width}px`,height:`${origin.height}px`,
-        background:'var(--surface)',border:'1px solid var(--outline-variant)',borderRadius:origin.radius,boxShadow:'var(--shadow-2)',transformOrigin:'center',boxSizing:'border-box',overflow:'hidden',
+        background:'var(--surface)',border:'var(--stroke-hairline) solid var(--outline-variant)',borderRadius:origin.radius,boxShadow:'var(--shadow-2)',transformOrigin:'center',boxSizing:'border-box',overflow:'hidden',
       })
       // Abstract header and two lines echo a dialog without duplicating data.
       for(const [width,height] of [['36%','12px'],['78%','8px'],['56%','8px']]){
         const line=document.createElement('div')
-        Object.assign(line.style,{height,width,background:'var(--surface-container-high)',borderRadius:'var(--radius-card)',margin:'16px'})
+        Object.assign(line.style,{height,width,background:'var(--surface-container)',borderRadius:'var(--radius-card)',margin:'var(--space-4)'})
         ghost.append(line)
       }
       document.body.append(ghost)

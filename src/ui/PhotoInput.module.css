@@ -17,16 +17,16 @@
   min-inline-size:0;
   min-block-size:var(--target);
   max-inline-size:100%;
-  padding-block:max(8px,.4em);
+  padding-block:max(var(--space-2),var(--space-control-text-padding));
 }
 .filename {
   color:var(--on-surface-variant);
-  font-size:.8rem;
-  line-height:1.4;
+  font-size:var(--type-description-compact-size);
+  line-height:var(--leading-compact);
   min-inline-size:0;
   overflow-wrap:anywhere;
 }
 @container (max-width:11em) {
-  .actions button.photoAction { padding-inline:8px; }
-  .actions button.photoAction > span { flex-direction:column; gap:4px; }
+  .actions button.photoAction { padding-inline:var(--space-2); }
+  .actions button.photoAction > span { flex-direction:column; gap:var(--space-1); }
 }

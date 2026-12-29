@@ -2,8 +2,8 @@
    corners keep large wrapped text inside its semantic background. Equal
    inset on all four sides preserves the same painted gutter as the layout
    gap in wrapped rows/columns, without shrinking the 48px hit target. */
-.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(8px,.4em) clamp(8px,2.5vw,12px); border: 0; border-radius:var(--radius-control); background: transparent; font-size: .875rem; font-weight: 650; color: var(--primary); line-height: 1.3; text-align:center; }
-.button::before { content:""; position:absolute; z-index:-1; inset:4px; border-radius:var(--radius-control); background:transparent; border:1px solid transparent; transition:filter .15s ease; }
+.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(var(--space-2),var(--space-control-text-padding)) clamp(var(--space-2),2.5vw,var(--space-3)); border: 0; border-radius:var(--radius-control); background: transparent; font-size: var(--type-button-size); font-weight: var(--type-button-weight); color: var(--primary); line-height: var(--type-button-leading); text-align:center; }
+.button::before { content:""; position:absolute; z-index:-1; inset:var(--space-1); border-radius:var(--radius-control); background:transparent; border:var(--stroke-hairline) solid transparent; transition:filter var(--motion-quick) ease; }
 .button:hover:not(:disabled)::before { filter:brightness(.93); }
 .buttonContents { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:32px; min-width:0; max-width:100%; }
 .buttonContents svg, .badge svg { flex:none; display:block; }
@@ -18,24 +18,24 @@
 .text:hover::before { background:var(--surface-container); }
 .danger { color:var(--on-error); }
 .danger::before { background:var(--error); }
-.iconButton { flex:none; width:var(--target); padding:4px; }
+.iconButton { flex:none; width:var(--target); padding:var(--space-1); }
 .iconButton .buttonContents { min-height:40px; }
-.iconButton::before { inset:4px; }
-.card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:1px solid transparent; padding:var(--space-3); }
+.iconButton::before { inset:var(--space-1); }
+.card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:var(--stroke-hairline) solid transparent; padding:var(--space-3); }
 .elevatedCard { box-shadow:var(--card-elevation); }
 /* A modal is itself elevated. Cards nested in any card/modal stay flat,
    including reusable OCR sections that also render on the main screen. */
 .outlinedCard, .card .elevatedCard, :where(dialog) .elevatedCard {
   border-color:var(--card-outline); background:var(--card-flat-surface); box-shadow:none;
 }
-.badge { display:inline-flex; align-items:center; justify-content:center; gap:4px; border-radius:var(--radius-small); padding:4px 8px; font-size:.75rem; font-weight:650; line-height:1.25; max-width:100%; min-width:0; }
+.badge { display:inline-flex; align-items:center; justify-content:center; gap:var(--space-1); border-radius:var(--radius-small); padding:var(--space-1) var(--space-2); font-size:var(--type-badge-size); font-weight:var(--type-badge-weight); line-height:var(--type-badge-leading); max-width:100%; min-width:0; }
 .neutral { background:var(--surface-container); color:var(--on-surface-variant); }
 .success { background:var(--primary-container); color:var(--on-primary-container); }
 .info { background:var(--secondary-container); color:var(--on-secondary-container); }
 .error { background:var(--error-container); color:var(--on-error-container); }
-.field { display:grid; gap:4px; min-width:0; font-size:.875rem; font-weight:600; color:var(--on-surface-variant); }
-.field :is(input, select, textarea) { min-height:48px; width:100%; min-width:0; padding:8px 10px; border:1px solid var(--outline); background:var(--surface); color:var(--on-surface); border-radius:var(--radius-control); font-size:max(16px,1rem); font-weight:400; }
-.field small { font-weight:400; }
+.field { display:grid; gap:var(--space-1); min-width:0; font-size:var(--type-label-size); font-weight:var(--type-label-weight); color:var(--on-surface-variant); }
+.field :is(input, select, textarea) { min-height:var(--target); width:100%; min-width:0; padding:var(--space-2) var(--space-2-5); border:var(--stroke-hairline) solid var(--outline); background:var(--surface); color:var(--on-surface); border-radius:var(--radius-control); font-size:var(--type-input-size); font-weight:var(--weight-regular); }
+.field small { font-weight:var(--weight-regular); }
 .fieldError { color:var(--error); }
 .button:active:not(:disabled)::before { filter:brightness(.85); }
 

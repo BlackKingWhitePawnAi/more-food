@@ -5,7 +5,7 @@
 .titleRow p+p{margin-block-start:var(--space-2)}
 .actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--space-2)}
 .actions>*{flex:1 1 max-content;min-inline-size:0}
-.preview{padding:var(--space-2);border:1px solid var(--card-outline);border-radius:12px}
+.preview{padding:var(--space-2);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-card)}
 .metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin:0}
-.metrics>div{min-inline-size:0;padding:var(--space-2);border:1px solid var(--card-outline);border-radius:8px}
-.metrics dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.metrics>div{min-inline-size:0;padding:var(--space-2);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-control)}
+.metrics dd{margin:0;font-weight:var(--weight-label);overflow-wrap:anywhere}

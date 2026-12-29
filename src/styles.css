@@ -1,119 +1,72 @@
+@import './design/tokens.css';
+
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
-  color: var(--on-surface);
-  background: var(--surface);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  color-scheme: light;
-
-  --primary: #2d7a40;
-  --on-primary: #ffffff;
-  --primary-container: #d8f5c2;
-  --on-primary-container: #182b1b;
-  --secondary: #ffd747;
-  --on-secondary: #182b1b;
-  --secondary-container: #fff3b5;
-  --on-secondary-container: #633c00;
-  --surface: #fffdf5;
-  --on-surface: #182b1b;
-  --surface-container: #f3f5e9;
-  --surface-container-low: #fafaf1;
-  --on-surface-variant: #52664e;
-  --outline: #73836b;
-  --outline-variant: #d5ddce;
-  --error: #ba1a1a;
-  --on-error: #ffffff;
-  --error-container: #ffdad6;
-  --on-error-container: #410002;
-  --inverse-surface: #253629;
-  --inverse-on-surface: #fffdf5;
-  --inverse-primary: #d8f5c2;
-  --focus: var(--primary);
-  --scrim: rgb(24 43 27 / 52%);
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-6: 24px;
-  --space-8: 32px;
-  /* Compact rectangular component family, on the established 4/8 grid. */
-  --radius-small: 4px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-dialog: 16px;
-  --radius-pill: var(--radius-control); /* legacy alias; circles use 50% explicitly */
-  --target: 48px;
-  --mobile-nav-clearance: max(96px,6rem);
-  /* Depth separates major regions; nested cards use a quiet outline. */
-  --shadow-1: 0 1px 3px rgb(24 43 27 / 9%), 0 3px 10px rgb(24 43 27 / 6%);
-  --shadow-2: 0 3px 10px rgb(24 43 27 / 14%), 0 12px 28px rgb(24 43 27 / 15%);
-  --card-elevation: var(--shadow-1);
-  --card-outline: var(--outline-variant);
-  --card-flat-surface: var(--surface-container-low);
-
-  /* Transitional aliases keep existing screens functional while their PRs migrate. */
-  --canvas: var(--surface-container-low);
-  --ink: var(--on-surface);
-  --muted: var(--on-surface-variant);
-  --line: var(--outline-variant);
-  --accent: var(--primary);
-  --accent-soft: var(--primary-container);
-  --radius: var(--radius-card);
+  font-family:var(--font-family-system);
+  color:var(--on-surface);
+  background:var(--surface);
+  font-synthesis:none;
+  text-rendering:optimizeLegibility;
+  color-scheme:light;
 }
+:root[data-theme="dark"] { color-scheme:dark; }
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 280px; min-height: 100vh; line-height:1.45; }
+body { margin:0; min-width:280px; min-height:100vh; font-size:var(--type-p-size);font-weight:var(--type-p-weight);line-height:var(--type-p-leading);letter-spacing:var(--type-p-tracking); }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: .6; }
 :is(button, a, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
+  outline: var(--stroke-focus) solid var(--focus);
+  outline-offset: var(--stroke-focus);
 }
-input, select, textarea { font-size: max(16px, 1em); }
+input, select, textarea { font-size:var(--type-input-relative-size);font-weight:var(--type-input-weight); }
 :where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea) {
   min-block-size:var(--target); min-inline-size:0; max-inline-size:100%;
-  border:1px solid var(--outline); border-radius:var(--radius-control);
-  padding:8px 10px; color:var(--on-surface); background:var(--surface);
+  border:var(--stroke-hairline) solid var(--outline); border-radius:var(--radius-control);
+  padding:var(--space-2) var(--space-2-5); color:var(--on-surface); background:var(--surface);
 }
 :where(summary) { min-block-size:var(--target); align-content:center; cursor:pointer; }
-h1, h2, h3, h4, p { margin: 0; overflow-wrap:anywhere; }
-:where(h2,h3,h4){line-height:1.3;font-weight:700}
-:where(h2){font-size:1.2rem}
-:where(h3){font-size:1.05rem}
-:where(h4){font-size:.95rem}
-a { color: var(--primary); text-underline-offset: 3px; }
+h1, h2, h3, h4, h5, h6, p { margin:0; overflow-wrap:anywhere; }
+:where(h1,h2,h3,h4,h5,h6){line-height:var(--type-heading-leading);font-weight:var(--type-heading-weight);letter-spacing:var(--type-heading-tracking)}
+:where(h1){font-size:var(--type-h1-size);font-weight:var(--type-h1-weight);line-height:var(--type-h1-leading);letter-spacing:var(--type-h1-tracking)}
+:where(h2){font-size:var(--type-h2-size)}
+:where(h3){font-size:var(--type-h3-size)}
+:where(h4){font-size:var(--type-h4-size)}
+:where(h5){font-size:var(--type-h5-size)}
+:where(h6){font-size:var(--type-h6-size)}
+:where(small){font-size:var(--type-caption-relative-size)}
+:where(a){font-size:var(--type-link-size);font-weight:var(--type-link-weight);line-height:var(--type-link-leading);letter-spacing:var(--type-link-tracking);color:var(--primary);text-underline-offset:var(--type-link-underline-offset)}
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: var(--motion-reduced) !important; transition-duration: var(--motion-reduced) !important; scroll-behavior: auto !important; }
 }
 
 /* Required is communicated by the label marker and native accessibility,
    not a second painted stripe. An active field has one continuous contour:
    the outline overlaps its existing border instead of floating outside it.
    No border-width or padding changes, including on error. */
-.mf-required-mark{color:var(--primary);font-weight:750}
+.mf-required-mark{color:var(--primary);font-weight:var(--weight-display)}
 .mf-required-mark::after{content:" *"}
 :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox]):focus{
   border-color:var(--focus);
-  outline:2px solid var(--focus);
-  outline-offset:-2px;
+  outline:var(--stroke-focus) solid var(--focus);
+  outline-offset:calc(-1 * var(--stroke-focus));
 }
 :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox])[aria-invalid=true]{
   border-color:var(--error);
-  outline:2px solid var(--error);
-  outline-offset:-2px;
+  outline:var(--stroke-focus) solid var(--error);
+  outline-offset:calc(-1 * var(--stroke-focus));
 }
 :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox])[aria-invalid=true]:focus{
-  outline-width:3px;
-  outline-offset:-3px;
+  outline-width:var(--stroke-focus-error);
+  outline-offset:calc(-1 * var(--stroke-focus-error));
 }
-:where(button:not([aria-haspopup=listbox]),fieldset,[role=group],[role=radiogroup])[aria-invalid=true]{box-shadow:inset 0 0 0 2px var(--error)}
-:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]{outline:2px solid var(--error);outline-offset:2px}
-:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]:focus-visible{outline-width:3px}
+:where(button:not([aria-haspopup=listbox]),fieldset,[role=group],[role=radiogroup])[aria-invalid=true]{box-shadow:var(--shadow-error-inset)}
+:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]{outline:var(--stroke-focus) solid var(--error);outline-offset:var(--stroke-focus)}
+:root :is(input[type=checkbox],input[type=radio])[aria-invalid=true]:focus-visible{outline-width:var(--stroke-focus-error)}
 @media(forced-colors:active){
   :root :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=hidden]),select,textarea,button[aria-haspopup=listbox]):focus{outline-color:Highlight}
 }
-.mf-field-error{display:block;margin:0;min-inline-size:0;color:var(--error);font-weight:500;font-size:.85rem;line-height:1.35;overflow-wrap:anywhere}
-.mf-required-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.mf-field-error{display:block;margin:0;min-inline-size:0;color:var(--error);font-weight:var(--weight-medium);font-size:var(--type-error-size);line-height:var(--type-error-leading);overflow-wrap:anywhere}
+.mf-required-sr{position:absolute;width:1px;height:1px;padding:0;margin:calc(-1 * var(--space-rule));overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* A native modal makes the page inert, but does not lock its scrolling.
    Keep the root's scrollbar space stable and leave the modal itself scrollable.
@@ -132,8 +85,8 @@ dialog:modal { overscroll-behavior:contain; }
   grid-auto-rows:auto;
   row-gap:0;
   min-inline-size:0;
-  --mf-field-height:max(var(--target),2.8rem);
-  --mf-caption-size:.875rem;
+  --mf-field-height:var(--field-height);
+  --mf-caption-size:var(--type-label-size);
 }
 :root label[data-mf-floating] { grid-template-columns:minmax(0,1fr); }
 :root [data-mf-floating] > [data-mf-floating-caption] {
@@ -145,18 +98,18 @@ dialog:modal { overscroll-behavior:contain; }
   z-index:1;
   max-inline-size:calc(100% - 16px);
   min-inline-size:0;
-  margin-inline-start:8px;
-  padding-inline:4px;
-  margin-block-end:-.625em;
+  margin-inline-start:var(--space-2);
+  padding-inline:var(--space-1);
+  margin-block-end:var(--space-floating-notch-overlap);
   background:var(--surface);
   color:var(--on-surface-variant);
   font-size:var(--mf-caption-size);
-  font-weight:600;
-  line-height:1.25;
+  font-weight:var(--weight-label);
+  line-height:var(--leading-caption);
   overflow-wrap:anywhere;
   transform:scale(.875);
   transform-origin:left center;
-  transition:transform .15s ease, color .15s ease, background-color .15s ease;
+  transition:transform var(--motion-quick) ease, color var(--motion-quick) ease, background-color var(--motion-quick) ease;
   pointer-events:none;
 }
 :root [data-mf-floating] > :is(input:not([type=hidden],[type=checkbox],[type=radio],[type=file],[type=range]),select,textarea) {
@@ -170,7 +123,7 @@ dialog:modal { overscroll-behavior:contain; }
 :root [data-mf-floating] > textarea { min-block-size:max(var(--mf-field-height),3rem); }
 /* Inline errors/hints occupy a full row, not the autocomplete create-button
    column. Otherwise an intrinsic error string can steal the input track. */
-:root [data-mf-floating] > :is(small,.mf-field-error) { grid-column:1/-1; margin-block-start:4px; }
+:root [data-mf-floating] > :is(small,.mf-field-error) { grid-column:1/-1; margin-block-start:var(--space-1); }
 :root [data-mf-floating]:has(> :is(input,textarea,select):focus) > [data-mf-floating-caption] { color:var(--focus); }
 :root [data-mf-floating]:has(> :is(input,textarea,select)[aria-invalid=true]) > [data-mf-floating-caption] { color:var(--error); }
 :root [data-mf-floating]:has(> :is(input,textarea):placeholder-shown:not(:focus)) > [data-mf-floating-caption] {
@@ -199,41 +152,11 @@ dialog:modal { overscroll-behavior:contain; }
 /* Tapping controls is an action, not a text selection. Keep actual editing
    and explicitly copyable data selectable, including read-only fields.
    Do not suppress touch events, scrolling, zooming or the clipboard. */
-:where(button, label, summary, nav, h1, h2, h3, h4, [role="button"], [role="tab"], [role="option"], [data-testid="starter-recipe-card"]) {
+:where(button, label, summary, nav, h1, h2, h3, h4, h5, h6, [role="button"], [role="tab"], [role="option"], [data-testid="starter-recipe-card"]) {
   -webkit-user-select:none;
   user-select:none;
 }
 :where(input, textarea, select, [contenteditable]:not([contenteditable="false"]), pre, code, [data-selectable-text], [data-selectable-text] *) {
   -webkit-user-select:text;
   user-select:text;
-}
-
-/* Dark Material 3 semantic roles. Keep More Food green and yellow; never invert media. */
-:root[data-theme="dark"] {
-  color-scheme:dark;
-  --primary:#a1d9a4;
-  --on-primary:#12391d;
-  --primary-container:#284d2d;
-  --on-primary-container:#d8f5c2;
-  --secondary:#ffd747;
-  --on-secondary:#302600;
-  --secondary-container:#594600;
-  --on-secondary-container:#fff0a3;
-  --surface:#162019;
-  --on-surface:#e7f0e2;
-  --surface-container:#222e25;
-  --surface-container-low:#1a261e;
-  --on-surface-variant:#c0cebc;
-  --outline:#94a38e;
-  --outline-variant:#465448;
-  --error:#ffb4ab;
-  --on-error:#580008;
-  --error-container:#5c1719;
-  --on-error-container:#ffdad6;
-  --inverse-surface:#e7f0e2;
-  --inverse-on-surface:#1a261e;
-  --inverse-primary:#285d35;
-  --scrim:rgb(0 0 0 / 62%);
-  --shadow-1:0 1px 3px rgb(0 0 0 / 25%),0 3px 10px rgb(0 0 0 / 20%);
-  --shadow-2:0 3px 10px rgb(0 0 0 / 32%),0 12px 28px rgb(0 0 0 / 34%);
 }

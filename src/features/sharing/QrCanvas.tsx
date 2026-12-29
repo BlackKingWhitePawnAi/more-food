@@ -40,6 +40,6 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   }, [rendered,onReady])
   return <div ref={host} style={{ minWidth: 0, width: '100%', display: 'grid', justifyItems: 'center' }}>
     {error || rendered === null ? <p role="alert">{error || 'Недостаточно места для показа QR без искажений.'}</p> : !rendered ? <p role="status">Формируем QR…</p> :
-      <canvas ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'white' }}/>}
+      <canvas ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
   </div>
 }

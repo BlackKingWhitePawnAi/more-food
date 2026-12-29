@@ -1,3 +1,4 @@
+import {chartGeometry,chartHeatColor} from '../design/render-tokens'
 import { InfoBadgePopover } from './InfoBadgePopover'
 import { FloatingLabel } from './FloatingLabel'
 import { ExpansionItem } from './ExpansionItem'
@@ -30,8 +31,8 @@ const fmt=(value:number|null,partial?:boolean,estimated?:boolean,empty?:boolean)
 const maxOf=(values:(number|null)[])=>Math.max(1,...values.filter(valid))
 const tone=(index:number)=>['var(--primary)','var(--on-secondary-container)','var(--outline)','var(--on-surface)','var(--secondary)'][index%5]
 
-function Table({title,headers,rows}:{title:string;headers:string[];rows:string[][]}){
-  return <ExpansionItem className={styles.tableDetails} heading={<>Данные: {title}</>}><div className={styles.tableScroll} role="region" aria-label={'Таблица: '+title} tabIndex={0}><table><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></ExpansionItem>
+function Table({title,headers,rows,periodColumn=false}:{title:string;headers:string[];rows:string[][];periodColumn?:boolean}){
+  return <ExpansionItem className={styles.tableDetails} heading={<>Данные: {title}</>}><div className={styles.tableScroll} role="region" aria-label={'Таблица: '+title} tabIndex={0}><table data-period={periodColumn||undefined}><caption className={styles.srOnly}>{title}</caption><thead><tr>{headers.map((header,index)=><th key={index} scope="col">{header}</th>)}</tr></thead><tbody>{rows.map((row,index)=><tr key={index}>{row.map((cell,col)=>col===0?<th key={col} scope="row">{cell}</th>:<td key={col}>{cell}</td>)}</tr>)}</tbody></table></div></ExpansionItem>
 }
 const partialNote='Часть — известный итог: некоторые данные отсутствуют. Неизвестно или нет записей — не ноль.'
 
@@ -68,7 +69,7 @@ export function TrendChart({title,unit,points,mode='bars',selectedIndex,onSelect
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{points.map((p,i)=><option key={i} value={i}>{p.label}</option>)}</select></FloatingLabel>
     <dl className={styles.readout}><div><dt>План, {unit}</dt><dd>{point.planned===null?'Норма не задана':fmt(point.planned,point.plannedPartial,point.plannedEstimated,point.plannedEmpty)}</dd></div><div><dt>Факт, {unit}</dt><dd>{fmt(point.actual,point.actualPartial,point.actualEstimated,point.actualEmpty)}</dd>{point.actualEvents!==undefined&&<small>Записей: {point.actualEvents}</small>}</div></dl>
 
-    <Table title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей в дневнике']} rows={points.map(p=>[p.label,p.planned===null?'Норма не задана':fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),String(p.actualEvents??'—')])}/>
+    <Table periodColumn title={title} headers={['Период','План, '+unit,'Факт, '+unit,'Записей в дневнике']} rows={points.map(p=>[p.label,p.planned===null?'Норма не задана':fmt(p.planned,p.plannedPartial,p.plannedEstimated,p.plannedEmpty),fmt(p.actual,p.actualPartial,p.actualEstimated,p.actualEmpty),String(p.actualEvents??'—')])}/>
   </section>
 }
 
@@ -98,11 +99,11 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
   const index=Math.min(days.length-1,chosen>=0?chosen:selected??days.length-1),current=days[index]!,max=maxOf(days.map(d=>d.value))
   const select=(i:number)=>{setSelected(i);onSelect?.(days[i]!.date)}
   return <section className={styles.chart} aria-label={title}>
-    <LocalChart height={Math.max(120,Math.ceil((days.length+6)/7)*26+30)} options={{visualMap:{show:false,min:0,max,inRange:{color:[palette.empty,palette.container]}},calendar:{orient:'vertical',range:[days[0]!.date,days.at(-1)!.date],cellSize:['auto',26],top:24,left:4,right:4,bottom:4,dayLabel:{firstDay:1,nameMap:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],margin:4},monthLabel:{show:false},yearLabel:{show:false}},series:[{id:'calories-heatmap',type:'heatmap',coordinateSystem:'calendar',data:days.map((day,i)=>({value:[day.date,valid(day.value)?day.value:day.empty?-2:-1],label:{show:true,formatter:String(Number(day.date.slice(-2)))+(!valid(day.value)?day.empty?'—':'?':day.partial?'*':'')},itemStyle:{color:valid(day.value)?`rgba(${palette.rgb},${.08+day.value/max*.38})`:day.empty?palette.empty:palette.unknown,borderColor:i===index?palette.primary:palette.border,borderWidth:i===index?2:1}}))}]}} onSelect={select}/>
+    <LocalChart height={Math.max(120,Math.ceil((days.length+6)/7)*26+30)} options={{visualMap:{show:false,min:0,max,inRange:{color:[palette.empty,palette.container]}},calendar:{orient:'vertical',range:[days[0]!.date,days.at(-1)!.date],cellSize:['auto',26],top:24,left:4,right:4,bottom:4,dayLabel:{firstDay:1,nameMap:['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],margin:chartGeometry.dayLabelMargin},monthLabel:{show:false},yearLabel:{show:false}},series:[{id:'calories-heatmap',type:'heatmap',coordinateSystem:'calendar',data:days.map((day,i)=>({value:[day.date,valid(day.value)?day.value:day.empty?-2:-1],label:{show:true,formatter:String(Number(day.date.slice(-2)))+(!valid(day.value)?day.empty?'—':'?':day.partial?'*':'')},itemStyle:{color:valid(day.value)?chartHeatColor(palette.rgb,day.value/max):day.empty?palette.empty:palette.unknown,borderColor:i===index?palette.primary:palette.border,borderWidth:i===index?chartGeometry.selectedBorder:chartGeometry.border}}))}]}} onSelect={select}/>
     <div className={styles.helpRow}><small>— нет записей · ? неизвестно · * часть</small><InfoBadgePopover variant="question" label={title}>Темнее — большее значение в выбранном периоде; — нет записей, ? запись есть, калории неизвестны, * известная часть.</InfoBadgePopover></div>
     <FloatingLabel className={styles.selector} caption={<>Дата</>}><select value={index} onChange={event=>select(Number(event.currentTarget.value))}>{days.map((day,i)=><option key={day.date} value={i}>{dateLabel(day.date)}</option>)}</select></FloatingLabel>
     <p><strong>{dateLabel(current.date)}:</strong> {fmt(current.value,current.partial,current.estimated,current.empty)}{current.events!==undefined&&<> · записей: {current.events}</>}</p>
-    <Table title={title} headers={['Дата','Значение','Записей']} rows={days.map(day=>[dateLabel(day.date),fmt(day.value,day.partial,day.estimated,day.empty),String(day.events??'—')])}/>
+    <Table periodColumn title={title} headers={['Дата','Значение','Записей']} rows={days.map(day=>[dateLabel(day.date),fmt(day.value,day.partial,day.estimated,day.empty),String(day.events??'—')])}/>
   </section>
 }
 
@@ -127,6 +128,6 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect,missi
     <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
     <div className={styles.helpRow}><small>Пропуски — не нули</small><InfoBadgePopover variant="question" label={title}>{series.some(s=>s.values.some(p=>p.partial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</InfoBadgePopover></div>
-    <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
+    <Table periodColumn title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
   </section>
 }

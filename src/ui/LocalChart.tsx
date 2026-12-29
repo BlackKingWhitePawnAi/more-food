@@ -1,3 +1,4 @@
+import {chartTypography} from '../design/render-tokens'
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import type {EChartsCoreOption,EChartsType} from 'echarts/core'
 import {useTheme} from '../features/settings/ThemeProvider'
@@ -29,7 +30,7 @@ export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOpt
       if(disposed)return
       chart=init(element,resolved==='dark'?'dark':undefined,{renderer:'svg',width:Math.max(1,element.clientWidth),height:current.current.height})
       instance.current=chart
-      const textStyle=()=>({fontFamily:getComputedStyle(element).fontFamily,fontSize:Math.max(12,Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize)*.75))})
+      const textStyle=()=>({fontFamily:getComputedStyle(element).fontFamily,fontSize:Math.max(chartTypography.minimumSize,Math.round(parseFloat(getComputedStyle(document.documentElement).fontSize)*chartTypography.rootRatio))})
       chart.setOption({animation:false,backgroundColor:'transparent',textStyle:textStyle(),...current.current.options})
       resize=new ResizeObserver(()=>{if(!disposed&&instance.current===chart&&element.clientWidth>0){chart?.resize({width:element.clientWidth,height:current.current.height});chart?.setOption({textStyle:textStyle()})}})
       resize.observe(element)

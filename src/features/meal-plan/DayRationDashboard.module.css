@@ -1,6 +1,6 @@
 .dashboard{display:grid;gap:var(--space-2);padding:var(--space-3);min-width:0;container-type:inline-size}
 /* One shared number row, not three independently centered columns. */
-.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(48px,1fr) auto minmax(48px,1fr);column-gap:var(--space-1);row-gap:2px;text-align:center}
+.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(48px,1fr) auto minmax(48px,1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
 /* The settings shortcut belongs under the target's own number, not in
    a fourth full-card row. Its touch target remains 48px. */
 .energy[data-goal-action]{grid-template-rows:minmax(24px,auto) auto minmax(38px,auto)}
@@ -9,8 +9,8 @@
 .side[data-side=target]{grid-column:3}
 .side .caption{align-self:end}
 .side small,.centerContent small{align-self:start}
-.caption,.side small,.centerContent small,.notice{color:var(--on-surface-variant);font-size:.72rem;line-height:1.3}
-.side strong,.centerContent strong{font-size:1rem;font-weight:750;line-height:1.2;align-self:start;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.caption,.side small,.centerContent small,.notice{color:var(--on-surface-variant);font-size:var(--type-energy-caption-size);line-height:var(--leading-heading)}
+.side strong,.centerContent strong{font-size:var(--type-energy-number-size);font-weight:var(--type-energy-number-weight);line-height:var(--leading-tight);align-self:start;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .energyCenter{grid-column:2;position:relative;isolation:isolate;min-height:100px;color:var(--primary)}
 .ring{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .centerContent{position:relative;z-index:1;display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;text-align:center;min-width:0;width:80%;color:var(--on-surface)}
@@ -18,12 +18,12 @@
 .centerContent small{grid-row:3;overflow-wrap:anywhere}
 .energyCenter[data-over]{color:var(--error)}
 .targetFooter{display:grid;justify-items:center;align-self:start;min-width:0;width:100%}
-.goalLink{justify-self:center;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:.73rem!important;line-height:1.1!important;padding:4px!important}
-.macros{display:grid;gap:6px;min-width:0}
-.macro{min-width:0;display:grid;gap:3px;font-size:.8rem;line-height:1.25}
-.macroLabel{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0}
-.macroLabel strong{font-size:.8rem;text-align:end}
-.track{height:6px;border-radius:999px;background:var(--surface-container);overflow:hidden;min-width:0}
+.goalLink{justify-self:center;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:var(--type-energy-action-size) !important;line-height:var(--type-energy-action-leading) !important;padding:var(--space-1) !important}
+.macros{display:grid;gap:var(--space-1-5);min-width:0}
+.macro{min-width:0;display:grid;gap:var(--space-optical-tight);font-size:var(--type-energy-macro-size);line-height:var(--leading-caption)}
+.macroLabel{display:flex;justify-content:space-between;align-items:center;gap:var(--space-1) var(--space-2);flex-wrap:wrap;min-width:0}
+.macroLabel strong{font-size:var(--type-energy-macro-size);text-align:end}
+.track{height:6px;border-radius:var(--radius-full);background:var(--surface-container);overflow:hidden;min-width:0}
 .track>div{height:100%;background:var(--primary);border-radius:inherit}
 .macro[data-over] .track>div{background:var(--error)}
 .macro[data-over] small{color:var(--error)}
@@ -44,7 +44,7 @@
 .energy[data-extreme] .side[data-side=target]{grid-column:1;grid-row:5/span 3}
 .energyCenter[data-long]{display:flex;flex-direction:column;align-items:center;justify-content:center}
 .energyCenter[data-long] .ring{position:static;width:min(100%,6rem);height:6rem}
-.energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:2px}
+.energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:var(--space-half)}
 .energyCenter[data-long] .centerContent strong,.energyCenter[data-long] .centerContent small{grid-row:auto}
 @container (max-width:17rem){
   .energy,.energy[data-goal-action]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
@@ -54,6 +54,6 @@
   .side[data-side=target]{grid-column:2}
 }
 
-.ringProgress{transition:stroke-dasharray 480ms cubic-bezier(.2,.8,.2,1),stroke-opacity 240ms ease}
-.track>div{transition:width 480ms cubic-bezier(.2,.8,.2,1),background-color 240ms ease}
+.ringProgress{transition:stroke-dasharray var(--motion-progress) cubic-bezier(.2,.8,.2,1),stroke-opacity var(--motion-colour) ease}
+.track>div{transition:width var(--motion-progress) cubic-bezier(.2,.8,.2,1),background-color var(--motion-colour) ease}
 @media(prefers-reduced-motion:reduce){.ringProgress,.track>div{transition:none}}

@@ -1,19 +1,19 @@
-.section{display:grid;gap:var(--space-3);margin-block:12px;min-width:0}
+.section{display:grid;gap:var(--space-3);margin-block:var(--space-3);min-width:0}
 .header,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);min-width:0}
 .header{justify-content:space-between}
-.section h3{margin:0;font-size:1rem}
-.section p,.section small{margin:0;color:var(--on-surface-variant);line-height:1.5;font-size:.875rem;overflow-wrap:anywhere}
-.fileLabel{display:grid;gap:4px;font-size:.875rem;font-weight:600;color:var(--on-surface-variant)}
-.fileLabel input{width:100%;min-width:0;max-width:100%;padding:8px;border:1px solid var(--outline);border-radius:var(--radius-control);min-height:48px;font-size:max(16px,1rem);color:var(--on-surface)}
-.fileLabel input::file-selector-button{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:var(--radius-control);padding:8px 10px;margin-right:6px;font:inherit}
-.preview{display:grid;gap:12px;background:var(--card-flat-surface);border:1px solid var(--card-outline);border-radius:var(--radius-card);padding:var(--space-3);min-width:0;box-shadow:none}
+.section h3{margin:0;font-size:var(--type-card-heading-size)}
+.section p,.section small{margin:0;color:var(--on-surface-variant);line-height:var(--leading-description);font-size:var(--type-description-size);overflow-wrap:anywhere}
+.fileLabel{display:grid;gap:var(--space-1);font-size:var(--type-description-size);font-weight:var(--weight-label);color:var(--on-surface-variant)}
+.fileLabel input{width:100%;min-width:0;max-width:100%;padding:var(--space-2);border:var(--stroke-hairline) solid var(--outline);border-radius:var(--radius-control);min-height:var(--target);font-size:var(--type-input-size);color:var(--on-surface)}
+.fileLabel input::file-selector-button{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:var(--radius-control);padding:var(--space-2) var(--space-2-5);margin-right:var(--space-1-5);font:inherit}
+.preview{display:grid;gap:var(--space-3);background:var(--card-flat-surface);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-card);padding:var(--space-3);min-width:0;box-shadow:none}
 .preview strong{overflow-wrap:anywhere}
-.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.5rem,100%),1fr));gap:var(--space-2);padding:0;margin:0;font-size:.78rem}
-.counts div{display:grid;gap:4px;background:var(--surface-container);border-radius:var(--radius-control);padding:8px;min-width:0}
-.counts dd{margin:0;font-variant-numeric:tabular-nums;font-size:1.15rem;font-weight:700;color:var(--primary)}
-.warning,.error{background:var(--error-container);color:var(--on-error-container)!important;padding:12px;border-radius:var(--radius-card);font-weight:600}
-.notice{background:var(--primary-container);color:var(--on-primary-container)!important;padding:12px;border-radius:var(--radius-card)}
-.confirm{display:flex;gap:8px;align-items:center;font-size:.875rem;min-height:48px}
+.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.5rem,100%),1fr));gap:var(--space-2);padding:0;margin:0;font-size:var(--type-description-compact-size)}
+.counts div{display:grid;gap:var(--space-1);background:var(--surface-container);border-radius:var(--radius-control);padding:var(--space-2);min-width:0}
+.counts dd{margin:0;font-variant-numeric:tabular-nums;font-size:var(--type-title-compact-size);font-weight:var(--weight-heading);color:var(--primary)}
+.warning,.error{background:var(--error-container);color:var(--on-error-container)!important;padding:var(--space-3);border-radius:var(--radius-card);font-weight:var(--weight-label)}
+.notice{background:var(--primary-container);color:var(--on-primary-container)!important;padding:var(--space-3);border-radius:var(--radius-card)}
+.confirm{display:flex;gap:var(--space-2);align-items:center;font-size:var(--type-description-size);min-height:var(--target)}
 .confirm input{flex-shrink:0;width:20px;height:20px;accent-color:var(--primary)}
 
 /* Count tiles keep a bounded inline track even when a translated word is
@@ -27,14 +27,14 @@
 .counts :is(dt,dd){min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
 .actions{align-items:stretch}
 .actions>button{flex:1 1 max-content;min-width:0}
-.section button{padding-block:8px;max-width:100%;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:break-word}
+.section button{padding-block:var(--space-2);max-width:100%;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:break-word}
 .section button>span{min-width:0}
 .section :is(p,small,label){overflow-wrap:break-word}
 .section p{text-wrap:pretty}
-.confirm{align-items:flex-start;padding-block:12px}
+.confirm{align-items:flex-start;padding-block:var(--space-3)}
 .confirm input{margin:0;align-self:flex-start}
 @media(max-width:430px){
   .section,.preview{padding:var(--space-3)}
   .preview{padding:var(--space-2)}
-  .section button{padding-inline:12px}
+  .section button{padding-inline:var(--space-3)}
 }

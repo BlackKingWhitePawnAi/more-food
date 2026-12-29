@@ -75,7 +75,7 @@ function AppShell() {
     // Enlarged labels can need two rows. Measure actual navigation height so
     // main content and the operation FAB clear the rail, including safe area.
     const measure=()=>{
-      if(mobile.matches)shell.style.setProperty('--mobile-nav-clearance',`max(96px,6rem,calc(${Math.ceil(sidebar.getBoundingClientRect().height)+8}px - env(safe-area-inset-bottom)))`)
+      if(mobile.matches)shell.style.setProperty('--mobile-nav-clearance',`max(var(--mobile-nav-base-clearance),calc(${Math.ceil(sidebar.getBoundingClientRect().height)}px + var(--space-2) - env(safe-area-inset-bottom)))`)
       else shell.style.removeProperty('--mobile-nav-clearance')
     }
     const observer=new ResizeObserver(measure)
@@ -108,7 +108,7 @@ function AppShell() {
     button.focus({preventScroll:true})
     // Restart only our own decoration, never replace the real header control.
     const animation=window.matchMedia('(prefers-reduced-motion: reduce)').matches?null:button.animate(
-      [{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary)',offset:0},{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 10px var(--secondary)',offset:.5},{boxShadow:'0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary)',offset:1}],
+      [{boxShadow:'var(--shadow-map-highlight)',offset:0},{boxShadow:'var(--shadow-map-highlight-expanded)',offset:.5},{boxShadow:'var(--shadow-map-highlight)',offset:1}],
       {duration:650,iterations:2,easing:'ease-in-out'})
     const timer=window.setTimeout(()=>{button.removeAttribute('data-map-highlight');mapHintCleanup.current=null},2400)
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}

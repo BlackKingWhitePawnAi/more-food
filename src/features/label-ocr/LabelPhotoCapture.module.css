@@ -12,7 +12,7 @@
   inline-size: 100%;
   margin-inline: auto;
   object-fit: contain;
-  border: 2px solid var(--outline);
+  border: var(--stroke-focus) solid var(--outline);
   border-radius:var(--radius-card);
   background: var(--surface-container);
 }
@@ -40,7 +40,7 @@
   color: var(--on-secondary-container);
   background: var(--secondary-container);
   border-radius:var(--radius-card);
-  font-size: .875rem;
-  line-height: 1.4;
+  font-size: var(--type-description-size);
+  line-height: var(--leading-compact);
 }
 .crop input[type="range"] { accent-color: var(--primary); }

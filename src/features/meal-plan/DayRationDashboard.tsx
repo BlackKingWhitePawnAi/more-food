@@ -29,8 +29,8 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
     <div className={styles.side} data-side="actual"><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actual}</strong><small>ккал</small></div>
     <div className={styles.energyCenter} data-long={center.number.length>16||undefined} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
-        <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="8"/>
-        {data.ratio!==null&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" pathLength="100"
+        <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="var(--stroke-ring)"/>
+        {data.ratio!==null&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="var(--stroke-ring)" strokeLinecap="round" pathLength="100"
           className={styles.ringProgress} strokeOpacity={data.ratio>0?1:0} strokeDasharray={String(data.ratio*100)+' 100'} transform="rotate(-90 50 50)"/>}
       </svg>
       <div className={styles.centerContent}><strong data-testid="day-kcal-center">{center.number}</strong><small>{center.label}</small></div>
