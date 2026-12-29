@@ -24,7 +24,8 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
   // never shorten or clip the bounds/uncertainty markers to keep the alignment.
   const longest=Math.max(actual.length,center.number.length,target.length)
   const wide=longest>16||center.number.length>11
-  return <div className={styles.energy} data-wide={wide||undefined} data-extreme={longest>20||undefined}>
+  const showGoalAction=settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings
+  return <div className={styles.energy} data-wide={wide||undefined} data-extreme={longest>20||undefined} data-goal-action={Boolean(showGoalAction)||undefined}>
     <div className={styles.side} data-side="actual"><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actual}</strong><small>ккал</small></div>
     <div className={styles.energyCenter} data-long={center.number.length>16||undefined} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
@@ -34,8 +35,9 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
       </svg>
       <div className={styles.centerContent}><strong data-testid="day-kcal-center">{center.number}</strong><small>{center.label}</small></div>
     </div>
-    <div className={styles.side} data-side="target"><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{target}</strong><small>ккал</small></div>
-    {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Задать цель</Button>}
+    <div className={styles.side} data-side="target"><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{target}</strong>
+      {showGoalAction?<div className={styles.targetFooter}><small>ккал</small><Button variant="text" className={styles.goalLink} onClick={showGoalAction}>Задать цель</Button></div>:<small>ккал</small>}
+    </div>
   </div>
 }
 

@@ -7,3 +7,4 @@
 .dateControl:focus-within{outline:2px solid var(--focus);outline-offset:2px}
 .dateControl.dateControl input:focus-visible{opacity:1}
 @container (min-width:36rem){.dateNavigation{max-width:420px;width:100%;justify-self:center}}
+@container (max-width:17rem){.dateText{font-size:.82rem}}

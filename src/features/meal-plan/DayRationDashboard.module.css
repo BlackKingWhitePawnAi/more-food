@@ -1,6 +1,9 @@
 .dashboard{display:grid;gap:var(--space-2);padding:var(--space-3);min-width:0;container-type:inline-size}
 /* One shared number row, not three independently centered columns. */
-.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(38px,1fr) auto minmax(38px,1fr);column-gap:var(--space-1);row-gap:2px;text-align:center}
+.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(48px,1fr) auto minmax(48px,1fr);column-gap:var(--space-1);row-gap:2px;text-align:center}
+/* The settings shortcut belongs under the target's own number, not in
+   a fourth full-card row. Its touch target remains 48px. */
+.energy[data-goal-action]{grid-template-rows:minmax(24px,auto) auto minmax(38px,auto)}
 .side,.energyCenter{display:grid;grid-row:1/span 3;grid-template-rows:subgrid;justify-items:center;min-width:0}
 .side[data-side=actual]{grid-column:1}
 .side[data-side=target]{grid-column:3}
@@ -14,7 +17,8 @@
 .centerContent strong{grid-row:2}
 .centerContent small{grid-row:3;overflow-wrap:anywhere}
 .energyCenter[data-over]{color:var(--error)}
-.goalLink{grid-row:4;grid-column:3;justify-self:center;font-size:.73rem!important;line-height:1.1!important;padding:4px!important}
+.targetFooter{display:grid;justify-items:center;align-self:start;min-width:0;width:100%}
+.goalLink{justify-self:center;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:.73rem!important;line-height:1.1!important;padding:4px!important}
 .macros{display:grid;gap:6px;min-width:0}
 .macro{min-width:0;display:grid;gap:3px;font-size:.8rem;line-height:1.25}
 .macroLabel{display:flex;justify-content:space-between;align-items:center;gap:4px 8px;flex-wrap:wrap;min-width:0}
@@ -25,7 +29,7 @@
 .macro[data-over] small{color:var(--error)}
 .notice{overflow-wrap:anywhere}
 @container (min-width:36rem){
-  .energy{grid-template-columns:1fr minmax(100px,128px) 1fr}
+  .energy{grid-template-columns:1fr minmax(128px,148px) 1fr;grid-template-rows:minmax(54px,1fr) auto minmax(54px,1fr)}
   .macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 }
 /* When the text no longer fits comfortably, give the ring its own row while
@@ -33,24 +37,21 @@
 .energy[data-wide]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
 .energy[data-wide] .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,14rem);min-height:10rem;justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
 .energy[data-wide] .side{grid-row:2/span 3}
-.energy[data-wide] .side[data-side=target],.energy[data-wide] .goalLink{grid-column:2}
-.energy[data-wide] .goalLink{grid-row:5}
+.energy[data-wide] .side[data-side=target]{grid-column:2}
 .energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}
 .energy[data-extreme] .energyCenter{grid-column:1}
 .energy[data-extreme] .side[data-side=actual]{grid-column:1;grid-row:2/span 3}
 .energy[data-extreme] .side[data-side=target]{grid-column:1;grid-row:5/span 3}
-.energy[data-extreme] .goalLink{grid-column:1;grid-row:8}
 .energyCenter[data-long]{display:flex;flex-direction:column;align-items:center;justify-content:center}
 .energyCenter[data-long] .ring{position:static;width:min(100%,6rem);height:6rem}
 .energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:2px}
 .energyCenter[data-long] .centerContent strong,.energyCenter[data-long] .centerContent small{grid-row:auto}
 @container (max-width:17rem){
-  .energy{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
+  .energy,.energy[data-goal-action]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
+  .energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}
   .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,10rem);min-height:8rem;justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
   .side{grid-row:2/span 3}
-  .side[data-side=target],.goalLink{grid-column:2}
-  .goalLink{grid-row:5}
-  .dateText{font-size:.82rem}
+  .side[data-side=target]{grid-column:2}
 }
 
 .ringProgress{transition:stroke-dasharray 480ms cubic-bezier(.2,.8,.2,1),stroke-opacity 240ms ease}

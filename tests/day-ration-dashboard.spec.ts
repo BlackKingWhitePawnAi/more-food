@@ -50,7 +50,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
     const lot=form.getByRole('combobox',{name:'Партия товара',exact:true})
     await lot.click();await lot.fill('Продукт тестовый');await form.getByRole('option',{name:/Продукт тестовый/}).click()
     await form.getByLabel(/Количество товара/).fill(quantity)
-    await form.getByRole('button',{name:'Добавить употребление товара'}).click()
+    await form.getByRole('button',{name:'Запланировать употребление товара'}).click()
     await expect(form).toHaveCount(0)
   }
   await planEating('1350')

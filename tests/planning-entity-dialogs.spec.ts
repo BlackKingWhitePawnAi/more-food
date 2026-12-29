@@ -104,7 +104,7 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  expect(batchPlan.mealPlans).toHaveLength(1);expect(batchPlan.cookedBatches).toHaveLength(0);expect(batchPlan.stockOperations).toHaveLength(0)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  await assertHeader('ready-batch')
- await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
+ await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
  await expect(eating).toHaveCount(0);await expect(open).toBeFocused()
  expect((await data(page)).mealPlans).toHaveLength(2)
  await dismiss(page);await open.click()
@@ -138,7 +138,7 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  expect((await data(page)).mealPlans).toHaveLength(2)
  expect((await data(page)).stockOperations).toHaveLength(1)
  await eating.getByLabel('Количество товара, г').fill('40')
- await eating.getByRole('button',{name:'Добавить употребление товара'}).click()
+ await eating.getByRole('button',{name:'Запланировать употребление товара'}).click()
  await expect(eating).toHaveCount(0)
  const saved=await data(page)
  expect(saved.mealPlans).toHaveLength(3);expect(saved.stockLots[0]).toMatchObject({remainingQty:100000});expect(saved.stockOperations).toHaveLength(1)
