@@ -1,0 +1,117 @@
+import {expect,test,type Page} from '@playwright/test'
+import type {MealPlanRecord,PlanningSettingsRecord} from '../src/infrastructure/planning/types'
+import type {NutrientTotal,NutritionTotals} from '../src/domain/nutrition'
+import type {NutritionGoals} from '../src/domain/nutrition/targets'
+
+const today='2026-12-28',rest='2026-12-29',over='2026-12-30',zero='2026-12-31',complete='2027-01-01',empty='2027-01-02'
+const known=(known:number,estimated=false):NutrientTotal=>({known,status:'complete',knownItems:1,missingItems:0,estimated})
+const unknown:NutrientTotal={known:0,status:'unknown',knownItems:0,missingItems:1,estimated:false}
+const unknowns:NutritionTotals={kcal:unknown,proteinG:unknown,fatG:unknown,carbsG:unknown}
+const row=(id:string,date:string,perServing:NutritionTotals):MealPlanRecord=>({id,date,actualDate:date,status:'cooked',recipeId:'summary-fixture',cookServings:0,eatServings:1,snapshot:{title:id,items:[],servings:1,perServing}})
+const rows=[
+ row('Частичные КБЖУ',today,{kcal:known(731.945,true),proteinG:known(0),fatG:known(1.15),carbsG:unknown}),
+ row('Неизвестное дополнение',today,unknowns),
+ row('Всё неизвестно',rest,unknowns),
+ row('Выше цели',over,{kcal:known(3000.019),proteinG:known(150.129),fatG:known(90),carbsG:known(350)}),
+ row('Неизвестное дополнение к избытку',over,unknowns),
+ row('Известный ноль',zero,{kcal:known(0),proteinG:known(0),fatG:known(0),carbsG:known(0)}),
+ row('Полный факт',complete,{kcal:known(2500),proteinG:known(120),fatG:known(80),carbsG:known(300)})
+]
+const goal:NutritionGoals={mode:'auto',algorithm:'mifflin-st-jeor-v1',targets:{kcal:2447.5,proteinG:122.375,fatG:2447.5*.3/9,carbsG:2447.5*.5/4},profile:{sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true,training:{weekdays:[1],activity:'high'}}}
+async function seed(page:Page,goals?:NutritionGoals,includeRows=false){
+ await page.evaluate(({rows,goals,includeRows})=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction(['settings','mealPlans'],'readwrite'),table=tx.objectStore('settings'),get=table.get('planning')
+   get.onsuccess=()=>{
+    const value:PlanningSettingsRecord=get.result??{id:'planning',shoppingWeekdays:[1],horizonDays:7}
+    if(goals)value.nutritionGoals=goals;else delete value.nutritionGoals
+    table.put(value)
+   }
+   if(includeRows)for(const record of rows)tx.objectStore('mealPlans').put(record)
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }),{rows,goals,includeRows})
+ await page.reload()
+}
+async function records(page:Page){
+ return page.evaluate(()=>new Promise<unknown[]>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+   const db=open.result,names=['mealPlans','stockLots','stockOperations','cookedBatches','settings'],tx=db.transaction(names,'readonly')
+   const gets=names.map(name=>tx.objectStore(name).getAll())
+   tx.oncomplete=()=>{db.close();resolve(gets.map(get=>get.result))};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+}
+test('main summary removes question suffix without misreporting incomplete, approximate, zero or training-day facts',async({page,isMobile},info)=>{
+ test.setTimeout(90000)
+ await page.clock.setFixedTime(new Date(empty+'T12:00:00Z'))
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));if(!localStorage.getItem('more-food:theme:v1'))localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))})
+ await page.goto('./')
+ const dash=page.getByTestId('day-ration-dashboard'),actual=dash.getByTestId('day-kcal-actual'),center=dash.getByTestId('day-kcal-center'),target=dash.getByTestId('day-kcal-target')
+ await expect(actual).toHaveText('0',{timeout:20000})
+ await seed(page,undefined,true)
+ await page.getByLabel('Выбранная дата').fill(today)
+ await expect(actual).toHaveText('≈ ≥ 731,94')
+ await expect(center).toHaveText('?')
+ await expect(target).toHaveText('—')
+ await expect(dash.getByRole('group',{name:/Калории: известная часть: оценочный минимум 731,94 ккал.*цель не задана/})).toBeVisible()
+ await expect(dash.getByRole('group',{name:/Белки: известная часть: не менее 0 г/})).toBeVisible()
+ await expect(dash).not.toContainText('+ ?')
+ await expect(dash).toContainText('≥ — известная часть')
+ await seed(page,goal)
+ await page.getByLabel('Выбранная дата').fill(today)
+ const before=await records(page)
+ const macro=(name:string)=>dash.getByRole('progressbar',{name,exact:true})
+ await expect(actual).toHaveText('≈ ≥ 731,94')
+ // Monday training: (10*80+6.25*180-5*30+5)*1.725=3070.5.
+ await expect(target).toHaveText(/3\s070,5/)
+ await expect(center).toHaveText(/≤ 2\s338,56/)
+ await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/известная часть: оценочный минимум 731,94 ккал.*данные неполные.*Осталось: не более 2\s338,56 ккал/)
+ await expect(macro('Белки')).toContainText('≥ 0')
+ await expect(macro('Жиры')).toContainText('≥ 1,15')
+ await expect(macro('Углеводы')).toContainText('—')
+ await expect(macro('Углеводы')).not.toHaveAttribute('aria-valuenow',/./)
+ await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText('+ ?')
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
+  await page.reload()
+  await page.getByLabel('Выбранная дата').fill(today)
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+  await expect(actual).toHaveText('≈ ≥ 731,94')
+  for(const width of isMobile?[393,320]:[1280,393,320])for(const scale of [100,200]){
+   await page.setViewportSize({width,height:844})
+   await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
+   expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+   await expect(dash).not.toContainText('+ ?')
+   if(width<=393)await dash.screenshot({path:info.outputPath('summary-'+theme+'-'+width+'-'+scale+'.png'),style:'a[href="#main-content"]{visibility:hidden}'})
+  }
+  await page.locator('html').evaluate(el=>{el.style.fontSize=''})
+ }
+ const date=page.getByLabel('Выбранная дата')
+ await date.fill(rest)
+ await expect(actual).toHaveText('—')
+ await expect(target).toHaveText(/2\s447,5/)
+ await expect(center).toHaveText(/≤ 2\s447,5/)
+ await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/неизвестно.*данные неполные.*Осталось: не более 2\s338,56 ккал/)
+ await expect(macro('Белки')).toContainText('—')
+ await date.fill(over)
+ await expect(actual).toHaveText(/≥ 3\s000,01/)
+ await expect(center).toHaveText('≥ 552,51')
+ await expect(dash).toContainText('Сверх цели')
+ await expect(macro('Белки')).toContainText('≥ 150,12')
+ await expect(macro('Калории')).toHaveAttribute('aria-valuenow','100')
+ await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/Сверх цели: не менее 552,51 ккал/)
+ await date.fill(zero)
+ await expect(actual).toHaveText('0')
+ await expect(center).toHaveText(/2\s447,5/)
+ await expect(macro('Белки')).toContainText('0 /')
+ await expect(dash).not.toContainText('КБЖУ неполные')
+ await date.fill(complete)
+ await expect(actual).toHaveText(/2\s500/)
+ await expect(center).toHaveText('52,5')
+ await expect(dash).toContainText('Сверх цели')
+ await expect(dash).not.toContainText('+ ?')
+ await date.fill(empty);await expect(actual).toHaveText('0')
+ expect(await records(page)).toEqual(before)
+})
