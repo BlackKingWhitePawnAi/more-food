@@ -143,7 +143,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await page.setViewportSize({width:320,height:760})
   const style=await page.addStyleTag({content:':root{font-size:200% !important}'})
   await checkShareHelp(page,dialog,true)
-  await expect(dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
   await style.evaluate(el=>(el as HTMLElement).remove())
   await page.setViewportSize(originalViewport)
   expect(recipe.kind).toBe('recipe');if(recipe.kind!=='recipe')throw Error()
