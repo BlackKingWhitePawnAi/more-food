@@ -19,6 +19,7 @@ test('local JSON receipt review is explicit, partial imports deduplicate, source
     {...data.items[0],rawName:'Молоко JSON',rawText:'Молоко JSON 1 л',gtin14:'04006381333931',quantity:1,unit:'l',priceMinor:10000,lineTotalMinor:10000}]
   const json=JSON.stringify(data)
   await page.getByRole('button',{name:'Открыть сканер'}).click()
+  await page.getByRole('dialog',{name:'Сканер',exact:true}).getByText('Другие способы',{exact:true}).click()
   await page.getByRole('button',{name:'Добавить чек без QR'}).click()
   const dialog=page.getByRole('dialog',{name:'Импорт чека'})
   await dialog.getByText('Импорт электронного JSON-чека',{exact:true}).click()
