@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
 import { defaultSection, getSection, sections } from './navigation'
@@ -53,7 +53,7 @@ function AppShell() {
   const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
-  const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0)
+  const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0),restoreScroll=useRef<number|null>(null)
   const tourPage:TourPage=mapOpen?'map':activeSection
   const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
   const tourInstance=useRef(0)
@@ -112,9 +112,10 @@ function AppShell() {
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}
   }
   useEffect(()=>()=>mapHintCleanup.current?.(),[activeSection,mapOpen])
+  useLayoutEffect(()=>{if(!mapOpen&&restoreScroll.current!==null){const y=restoreScroll.current;restoreScroll.current=null;window.scrollTo(0,y)}},[mapOpen])
   const closeMap=useCallback(()=>{
     if(hasBusyAppOperation()||pwa.updating)return
-    setTour(null);setTourSpace(null);operations.suspendSection('map');setMapOpen(false);requestAnimationFrame(()=>window.scrollTo(0,returnScroll.current))
+    setTour(null);setTourSpace(null);operations.suspendSection('map');restoreScroll.current=returnScroll.current;setMapOpen(false)
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
@@ -279,7 +280,7 @@ function AppShell() {
   return (
     <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
-      <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating}>
+      <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
           <div><strong>More Food</strong><small>Питание без лишнего</small></div>

@@ -11,7 +11,7 @@ async function checkHeaderRow(page:Page,name:string,width:number){
     const buttons=[...element.querySelectorAll('button')].filter(b=>b.getClientRects().length>0).map(button=>{const box=button.getBoundingClientRect();return {name:button.getAttribute('aria-label'),width:box.width,height:box.height,left:box.left,right:box.right,centerY:(box.top+box.bottom)/2}})
     return {lines:[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).length,titleLeft:text.left,titleRight:text.right,titleCenterY:(heading.top+heading.bottom)/2,headerLeft:headerBounds.left,headerRight:headerBounds.right,headerHeight:headerBounds.height,buttons}
   })
-  expect(metrics.lines,JSON.stringify(metrics)).toBe(1);expect(metrics.titleLeft).toBeGreaterThanOrEqual(metrics.headerLeft-.5);expect(metrics.headerHeight).toBeLessThanOrEqual(49);expect(metrics.buttons).toHaveLength(width<600?4:3)
+  expect(metrics.lines,JSON.stringify(metrics)).toBe(1);expect(metrics.titleLeft).toBeGreaterThanOrEqual(metrics.headerLeft-.5);expect(metrics.headerHeight).toBeLessThanOrEqual(49);expect(metrics.buttons).toHaveLength(width<600||name==='Карта'?4:3)
   let previousRight=metrics.titleRight
   for(const button of metrics.buttons){expect(button.width).toBeGreaterThanOrEqual(48);expect(button.height).toBeGreaterThanOrEqual(48);expect(Math.abs(button.centerY-metrics.titleCenterY),JSON.stringify({name,width,metrics})).toBeLessThanOrEqual(1);expect(button.left).toBeGreaterThanOrEqual(previousRight-.5);expect(button.right).toBeLessThanOrEqual(metrics.headerRight+.5);previousRight=button.right}
 }
@@ -36,7 +36,7 @@ for(const width of [320,360,361,375,390,393,430,768,1024]) {
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
     }
     await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))
-    await page.getByRole('button',{name:'Карта',exact:true}).click();await checkHeaderRow(page,'Карта',width);await expect(page.getByTestId('tour-map')).toHaveText('Карта')
+    await page.getByRole('button',{name:'Карта',exact:true}).click();await checkHeaderRow(page,'Карта',width);await expect(page.getByTestId('tour-map')).toHaveText('Карта');await expect(nav).toBeHidden()
     await page.getByRole('button',{name:'Назад к разделу',exact:true}).click();await checkHeaderRow(page,'Графики',width)
     const settings=page.getByRole('button',{name:'Настройки',exact:true})
     await expect(settings).toBeVisible()

@@ -30,7 +30,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
   const recognizeAgain = (product?: Product,gtin?:string,offDraft?:OffDraft) => setStage({ kind:'scan', product,gtin,offDraft,autoStart:false })
   function close() {
     onClose()
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll:true }))
+    requestAnimationFrame(() => {const active=document.activeElement,target=trigger.current;if(target?.isConnected&&(active===document.body||active===document.documentElement||active===target||!active?.isConnected))target.focus({preventScroll:true})})
   }
 
   if (stage.kind === 'scan') return <ScannerDialog
