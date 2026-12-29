@@ -698,6 +698,23 @@ it('quick ingredient purchase can cover a projected weekly occurrence in the sam
 })
 
 describe('ready meal quick eat and separate cooking',()=>{
+ it('classifies explicit expiry, copy, and stock adjustment refusals without private input in diagnostics',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   const {journal}=await import('../diagnostics/journal')
+   const spy=vi.spyOn(journal,'record')
+   try{
+     await expect(repo.setBatchExpiry({batchId:'SECRET_BATCH'})).rejects.toMatchObject({code:'NOT_FOUND'})
+     await expect(repo.copyMeal({id:'new',sourceId:'SECRET_SOURCE',date:MON})).rejects.toMatchObject({code:'INVALID_STATE'})
+     await expect(repo.adjust({key:'',lotId:'SECRET_LOT',remainingQty:-1,note:'SECRET_NOTE'})).rejects.toMatchObject({code:'invalid'})
+     await expect(repo.recordScannedEating({id:'SECRET_EAT',date:MON,consumption:{gtin14:'04006381333931',name:'SECRET_PRODUCT',quantity:-1,unit:'g',nutrition:{basis:'per100g',kcal:100,proteinG:0,fatG:0,carbsG:0},source:'manual'}})).rejects.toMatchObject({name:'ValidationError'})
+     const terminals=spy.mock.calls.filter(c=>c[0]!=='database'&&c[2]!=='started')
+     expect(terminals.map(c=>[c[0],c[1],c[2],c[4]])).toEqual([
+       ['planning','setBatchExpiry','rejected','NOT_FOUND'],['planning','copyMeal','rejected','INVALID_STATE'],['stock','adjust','rejected','invalid'],['planning','recordScannedEating','rejected','invalid']
+     ])
+     expect(JSON.stringify(spy.mock.calls)).not.toContain('SECRET')
+   }finally{spy.mockRestore()}
+ })
+
  it('diagnoses actual missing stock separately from a successful retry with safe aggregate details',async()=>{
    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
    const {journal}=await import('../diagnostics/journal')
