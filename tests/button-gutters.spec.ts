@@ -2,7 +2,7 @@ import {expect,test,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {scanProductBarcode} from './barcode-camera-helper'
 
-test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
+test.beforeEach(async({page})=>{await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))})
 
 async function paintedGutters(first:Locator){
   return first.evaluate(button=>{

@@ -14,7 +14,6 @@ const stepAnchors:Record<TourPage,string[]>={
  map:['tour-map','tour-map-city','tour-map-search']
 }
 const count=Object.fromEntries(pages.map(([id])=>[id,stepAnchors[id].length]))
-const tile='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII='
 
 function coach(page:Page){return page.getByTestId('page-onboarding')}
 function button(page:Page,name:string){return coach(page).getByRole('button',{name,exact:true})}
@@ -38,7 +37,7 @@ async function mockExternal(context:BrowserContext){
  await context.route('**/*',r=>{
   const url=r.request().url()
   if(url.startsWith('http://127.0.0.1:'))return r.continue()
-  if(url.startsWith('https://tile.openstreetmap.org/'))return r.fulfill({contentType:'image/png',body:Buffer.from(tile,'base64')})
+  if(url.startsWith('https://vector.openstreetmap.org/'))return r.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)})
   return r.abort()
  })
  return external
@@ -173,7 +172,7 @@ test('automatic nonmodal guides follow all six actual pages, highlight real yell
   await complete(page)
  }
  expect(await snapshot(page)).toEqual(before)
- expect(external.every(url=>url.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
+ expect(external.every(url=>url.startsWith('https://vector.openstreetmap.org/'))).toBe(true)
  await expectNoSensors(page)
  const state=await localState(page)
  expect(state?.version).toBe(2);expect(state?.enabled).toBe(true);expect(new Set(state?.seen)).toEqual(new Set(pages.map(([id])=>id)))
@@ -357,7 +356,7 @@ test.describe('first-run scanner and map safety',()=>{
   await expectMarker(page,false,'map')
   await complete(page)
   await expect(page.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
-  expect(external.every(url=>url.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
+  expect(external.every(url=>url.startsWith('https://vector.openstreetmap.org/'))).toBe(true)
   await expectNoSensors(page)
  })
 })

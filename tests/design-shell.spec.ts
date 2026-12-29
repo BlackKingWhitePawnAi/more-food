@@ -35,7 +35,7 @@ for(const width of [320,360,361,375,390,393,430,768,1024]) {
       await checkHeaderRow(page,name,width)
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
     }
-    await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))
+    await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))
     await page.getByRole('button',{name:'Карта',exact:true}).click();await checkHeaderRow(page,'Карта',width);await expect(page.getByTestId('tour-map')).toHaveText('Карта');await expect(nav).toBeHidden()
     await page.getByRole('button',{name:'Назад к разделу',exact:true}).click();await checkHeaderRow(page,'Графики',width)
     const settings=page.getByRole('button',{name:'Настройки',exact:true})

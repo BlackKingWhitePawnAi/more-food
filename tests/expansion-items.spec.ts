@@ -62,7 +62,7 @@ test('shared expansion items work across actual pages, dialogs and keyboard with
   test.setTimeout(90_000)
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.setViewportSize({width:isMobile?320:1000,height:800})
-  await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))
+  await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))
   await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
   await page.goto('./')
   await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30_000})

@@ -2,8 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import Map from 'ol/Map.js'
 import View from 'ol/View.js'
-import TileLayer from 'ol/layer/Tile.js'
-import XYZ from 'ol/source/XYZ.js'
+import {createVectorBasemap,loadVectorTemplate} from './vectorBasemap'
 import Overlay from 'ol/Overlay.js'
 import {fromLonLat,toLonLat,transformExtent} from 'ol/proj.js'
 import 'ol/ol.css'
@@ -45,12 +44,18 @@ export default function MapCanvas(props:Props){
   // Compute the marker's allowable pixel box from the actual map and card.
   // A single scheduled nonanimated center adjustment avoids duplicate
   // autoPan calls based on stale DOM transforms when the sheet resizes.
+  // Basemap attribution is fixed in the upper-left map corner; leave a
+  // 40px clear strip for it while enabled so the place card cannot cover it.
+  const popupTop=()=>latest.current.tiles?40:12
+  const sizePopup=()=>target.style.setProperty('--map-popup-height',Math.max(60,target.clientHeight-100-popupTop())+'px')
   const fit=()=>{
    if(fitFrame.current)return
    fitFrame.current=requestAnimationFrame(()=>{
     fitFrame.current=0
     const position=popup.getPosition(),size=instance.getSize()
-    if(!position||!size||!popupHost.offsetHeight)return
+    if(!position||!size)return
+    sizePopup()
+    if(!popupHost.offsetHeight)return
     instance.renderSync()
     const pixel=instance.getPixelFromCoordinate(position)
     if(!pixel)return
@@ -58,7 +63,7 @@ export default function MapCanvas(props:Props){
     if(width===undefined||height===undefined)return
     const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value))
     const x=clamp(pixel[0]!,halfWidth+12,width-halfWidth-12)
-    const y=clamp(pixel[1]!,popupHost.offsetHeight+42,height-48)
+    const y=clamp(pixel[1]!,popupHost.offsetHeight+30+popupTop(),height-48)
     if(Math.abs(pixel[0]!-x)<1&&Math.abs(pixel[1]!-y)<1)return
     const center=instance.getCoordinateFromPixel([width/2+pixel[0]!-x,height/2+pixel[1]!-y])
     if(center)instance.getView().setCenter(center)
@@ -76,14 +81,19 @@ export default function MapCanvas(props:Props){
   instance.on('click',event=>{if(latest.current.popupMarker){dismissedGestures.add(event.originalEvent);latest.current.onDismiss()}})
   instance.on('singleclick',event=>{if(dismissedGestures.has(event.originalEvent))return;const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
   instance.on('dblclick',event=>{if(dismissedGestures.has(event.originalEvent))return false})
-  const observer=new ResizeObserver(()=>{instance.updateSize();target.style.setProperty('--map-popup-height',Math.max(60,target.clientHeight-112)+'px');target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())fit()});observer.observe(host.current);update()
+  const observer=new ResizeObserver(()=>{instance.updateSize();sizePopup();target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())fit()});observer.observe(host.current);update()
   return ()=>{cancelAnimationFrame(fitFrame.current);fitFrame.current=0;scheduleFit.current=()=>{};observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
  },[popupHost])
+ useEffect(()=>{scheduleFit.current()},[props.tiles])
  useEffect(()=>{const instance=map.current;if(!instance||!props.tiles)return
-  const tiles=new XYZ({url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attributions:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',attributionsCollapsible:false,wrapX:false,maxZoom:19})
-  tiles.on('tileloaderror',()=>latest.current.onTileError())
-  const layer=new TileLayer({source:tiles,preload:0});instance.getLayers().insertAt(0,layer)
-  return ()=>{instance.removeLayer(layer);tiles.dispose();layer.dispose()}
+  const controller=new AbortController()
+  let installed:ReturnType<typeof createVectorBasemap>|undefined
+  void loadVectorTemplate(controller.signal).then(template=>{
+    if(controller.signal.aborted||map.current!==instance)return
+    installed=createVectorBasemap(template,()=>latest.current.onTileError())
+    instance.getLayers().insertAt(0,installed.layer)
+  }).catch(()=>{if(!controller.signal.aborted)latest.current.onTileError()})
+  return ()=>{controller.abort();if(installed){instance.removeLayer(installed.layer);installed.source.dispose();installed.layer.dispose()}}
  },[props.tiles,props.tileAttempt])
  // OpenLayers positions actual focusable marker buttons. They expose the
  // same count as the venue list to keyboard/assistive technology users.

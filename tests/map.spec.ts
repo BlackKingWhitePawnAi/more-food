@@ -1,5 +1,5 @@
 import {expect,test,type Page} from '@playwright/test'
-test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
+test.beforeEach(async({page})=>{await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))})
 const nav=(page:Page)=>page.getByRole('navigation',{name:'Основная навигация'})
 const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений',exact:true})
 const mapPreference=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
@@ -12,7 +12,7 @@ test('OpenLayers header map and local restaurant menu import, explicit intake no
  test.setTimeout(90000)
  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
  if(isMobile)await page.setViewportSize({width:320,height:760})
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://vector.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await expect(nav(page).getByRole('button')).toHaveCount(5)
  await page.getByRole('button',{name:'Карта',exact:true}).click()
@@ -93,7 +93,7 @@ test('OpenLayers header map and local restaurant menu import, explicit intake no
 test('scanner opens above map and returns to same local map, no unexpected network or records',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.addInitScript(()=>Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{throw new DOMException('Denied','NotAllowedError')}}))
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://vector.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await page.getByRole('button',{name:'Карта',exact:true}).click()
  await expect(map(page)).toBeVisible()
@@ -153,7 +153,7 @@ test('restaurant dish remove asks only for a populated live row and decline pres
 
 test('map markers and venue list count same-dish nutrition matches and distinguish unavailable data',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
- const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://tile.openstreetmap.org/'))external.push(r.url())})
+ const external:string[]=[];page.on('request',r=>{if(r.url().startsWith('https://')&&!r.url().startsWith('https://vector.openstreetmap.org/'))external.push(r.url())})
  await page.goto('./');if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await page.getByRole('button',{name:'Карта',exact:true}).click()
  async function cafe(name:string,latitude:string){
@@ -230,8 +230,8 @@ test('city search uses verified local data and bounded POI failure without restr
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await region.getByRole('button',{name:'Искать здесь'}).click()
  await expect(region.getByRole('alert')).toContainText(/недоступен|недоступна|не удалось/i)
- expect(external.some(url=>url.startsWith('https://tile.openstreetmap.org/'))).toBe(true)
- expect(external.filter(url=>!url.startsWith('https://tile.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee'])
+ expect(external.some(url=>url.startsWith('https://vector.openstreetmap.org/'))).toBe(true)
+ expect(external.filter(url=>!url.startsWith('https://vector.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee'])
  expect(await records(page)).toEqual(before)
 })
 
@@ -247,7 +247,7 @@ test('closing or superseding pending geolocation preserves tile choice and searc
   pending!.success({coords:{latitude:40.7128,longitude:-74.006,accuracy:1,altitude:null,altitudeAccuracy:null,heading:null,speed:null},timestamp:Date.now()} as GeolocationPosition)
  },index)
  const requests:string[]=[],tileRequests:string[]=[]
- page.on('request',r=>{if(r.url().startsWith('https://tile.openstreetmap.org/'))tileRequests.push(r.url())})
+ page.on('request',r=>{if(r.url().startsWith('https://vector.openstreetmap.org/'))tileRequests.push(r.url())})
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
   const data=new URLSearchParams(route.request().postData()??'').get('data')!
   requests.push(data)
@@ -334,7 +334,7 @@ test('map location, viewport and hidden tiles restore across navigation and relo
   Object.defineProperty(navigator.geolocation,'getCurrentPosition',{configurable:true,value:()=>{Reflect.set(window,'__mapRestoreGeoCalls',Reflect.get(window,'__mapRestoreGeoCalls')+1)}})
  })
  const requests:string[]=[]
- page.on('request',r=>{if(r.url().startsWith('https://tile.openstreetmap.org/')||r.url().includes('/api/interpreter'))requests.push(r.url())})
+ page.on('request',r=>{if(r.url().startsWith('https://vector.openstreetmap.org/')||r.url().includes('/api/interpreter'))requests.push(r.url())})
  const open=()=>page.getByRole('button',{name:'Карта',exact:true}).click()
  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
  await page.goto('./')
@@ -730,4 +730,83 @@ test('one map tap selects an area after a selected marker is filtered out',async
  const position={x:30,y:Math.floor(box.height/2)}
  if(isMobile)await canvas.tap({position});else await canvas.click({position})
  await expect.poll(async()=>(await mapPreference(page)).point).not.toEqual(before)
+})
+
+test('vector map requests only the visible official MVT basemap after navigation and keeps attribution',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ // At view zoom 4, the 512px source tile 3/4/4 is centered exactly on
+ // this Mercator coordinate. Three separated horizontal line geometries
+ // let us observe actual rendered canvas pixels, not just a mock request.
+ await page.addInitScript(()=>{
+  localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
+  localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lng:22.5,lat:Math.atan(Math.sinh(-Math.PI/8))*180/Math.PI},zoom:4},tiles:true}))
+ })
+ const varint=(value:number)=>{const bytes:number[]=[];do{let byte=value&127;value>>>=7;if(value)byte|=128;bytes.push(byte)}while(value);return Buffer.from(bytes)}
+ const field=(n:number,b:Buffer)=>Buffer.concat([varint((n<<3)|2),varint(b.length),b])
+ const num=(n:number,v:number)=>Buffer.concat([varint(n<<3),varint(v)])
+ const pack=(values:number[])=>Buffer.concat(values.map(varint))
+ const feature=(tag:number,offset:number)=>Buffer.concat([field(2,pack([0,tag])),num(3,2),field(4,pack([9,512,offset*2,10,6144,0]))])
+ const layer=(name:string,key:string,values:Buffer[],features:Buffer[])=>field(3,Buffer.concat([num(15,2),field(1,Buffer.from(name)),...features.map(f=>field(2,f)),field(3,Buffer.from(key)),...values.map(v=>field(4,v)),num(5,4096)]))
+ const tile=Buffer.concat([layer('boundaries','admin_level',[num(4,2),num(4,4)],[feature(0,1280),feature(1,2048)]),layer('streets','kind',[field(1,Buffer.from('primary'))],[feature(0,2688)])])
+ const requests:string[]=[]
+ await page.route('https://vector.openstreetmap.org/**',route=>{
+  requests.push(route.request().url())
+  return route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:route.request().url().endsWith('/3/4/4.mvt')?tile:Buffer.alloc(0)})
+ })
+ await page.goto('./');expect(requests).toHaveLength(0)
+ await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),viewport=region.getByRole('region',{name:'Интерактивная карта'})
+ await expect.poll(()=>requests.some(url=>url.endsWith('/3/4/4.mvt'))).toBe(true)
+ const attribution=viewport.getByRole('link',{name:'OpenStreetMap contributors',exact:true})
+ await expect(attribution).toBeVisible()
+ // Collapse the panel to ensure the always-on-map attribution is not just
+ // present in the accessibility tree, but actually reachable above it.
+ await region.getByRole('button',{name:'Свернуть панель'}).click()
+ await expect(region.getByRole('button',{name:'Развернуть панель'})).toHaveAttribute('aria-expanded','false')
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const attributionReachable=()=>attribution.evaluate(link=>{
+  const rects=[...link.getClientRects()]
+  return rects.length>0&&rects.every(r=>{const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===link||link.contains(hit)})
+ })
+ await expect.poll(attributionReachable).toBe(true)
+ // The transparent OL tile canvas has no other synthetic features. A strip
+ // samples 64 CSS pixels around each line; even a dashed antialiased stroke
+ // should have nontransparent pixels. National line must leave none.
+ await expect.poll(()=>viewport.evaluate(host=>{
+  const canvas=host.querySelector<HTMLCanvasElement>('.ol-layer canvas')
+  if(!canvas)return null
+  const h=host.getBoundingClientRect(),r=canvas.getBoundingClientRect(),ctx=canvas.getContext('2d')
+  if(!ctx||!r.width||!r.height)return null
+  const sx=canvas.width/r.width,sy=canvas.height/r.height
+  return [-96,0,80].map(offset=>{
+   const x=Math.round((h.x+h.width/2-32-r.x)*sx),y=Math.round((h.y+h.height/2+offset-4-r.y)*sy)
+   const w=Math.round(64*sx),hh=Math.round(8*sy)
+   if(x<0||y<0||x+w>canvas.width||y+hh>canvas.height)return null
+   const rgba=ctx.getImageData(x,y,w,hh).data
+   for(let i=3;i<rgba.length;i+=4)if(rgba[i]!>0)return true
+   return false
+  })
+ })).toEqual([false,true,true])
+ await expect(region.getByText('Часть подложки недоступна.',{exact:true})).toHaveCount(0)
+ await region.getByRole('button',{name:'Развернуть панель'}).click()
+ // A marker card must not cover the attribution either.
+ await region.getByRole('button',{name:'Добавить вручную'}).click()
+ const dialog=page.getByRole('dialog',{name:'Добавить заведение'})
+ await dialog.getByLabel('Название',{exact:true}).fill('Кафе тест')
+ await dialog.getByLabel('Тип заведения').selectOption('cafe')
+ await dialog.getByLabel('Широта').fill('-21,94');await dialog.getByLabel('Долгота').fill('22,5')
+ await dialog.getByRole('button',{name:'Сохранить заведение'}).click()
+ const popup=region.getByRole('region',{name:'Карточка заведения'})
+ await expect(popup.getByRole('heading',{name:'Кафе тест'})).toBeVisible()
+ await expect.poll(async()=>{
+  const link=await attribution.boundingBox(),card=await popup.boundingBox()
+  return Boolean(link&&card&&link.y+link.height<=card.y)
+ }).toBe(true)
+ await expect.poll(attributionReachable).toBe(true)
+ await popup.getByRole('button',{name:'Закрыть карточку заведения'}).click()
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ const count=requests.length
+ await page.waitForTimeout(300);expect(requests).toHaveLength(count)
+ await page.getByRole('button',{name:'Назад к разделу'}).click()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
 })
