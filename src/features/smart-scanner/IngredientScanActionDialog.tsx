@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {useState} from 'react'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
@@ -12,14 +13,14 @@ import styles from '../planning/Planning.module.css'
 
 /** The generic loose reference is transactional, not a fabricated branded SKU.
  * No persistent data is written by opening the scanner or this form. */
-export function IngredientScanActionDialog({ingredient,kind,onDone}:{ingredient:Ingredient;kind:'buy'|'eat';onDone:()=>void}){
+export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDone,diagnosticTrace}:{ingredient:Ingredient;kind:'buy'|'eat';onDone:()=>void;onCancel?:()=>void;diagnosticTrace?:DiagnosticTrace}){
  const today=useCurrentLocalDate(),a=useAction(),[key]=useState(()=>crypto.randomUUID())
  const [quantity,setQuantity]=useState(''),[date,setDate]=useState(today),[expiry,setExpiry]=useState('')
  const buy=kind==='buy'
  let previewQuantity:number|undefined
  try{previewQuantity=amountInput(quantity)}catch{/* incomplete amount */}
  const genericPreview:Product={id:'generic-ingredient:'+ingredient.id,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual',updatedAt:''}
- return <EntityDialogShell title={buy?'Добавить покупку':consumptionAction(ingredient.baseUnit)+' сейчас'} onCancel={onDone} operation={{status:a.busy?'running':'draft'}}>
+ return <EntityDialogShell title={buy?'Добавить покупку':consumptionAction(ingredient.baseUnit)+' сейчас'} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
   {close=><form className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target)} onSubmit={e=>{
    e.preventDefault();const form=e.currentTarget
    if(!a.validate(form))return
@@ -27,8 +28,8 @@ export function IngredientScanActionDialog({ingredient,kind,onDone}:{ingredient:
    try{amount=amountInput(quantity);if(!amount)throw Error('Укажите положительное количество.')}
    catch(error){a.fail(error instanceof Error?error.message:'Проверьте количество.',form,form.elements.namedItem('quantity') as HTMLElement);return}
    void a.run(async()=>{
-    if(buy)await planning.purchaseIngredient({key,ingredientId:ingredient.id,quantity:amount,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined})
-    else await planning.recordIngredientEating({id:key,ingredientId:ingredient.id,date,quantity:amount,unit:ingredient.baseUnit})
+    if(buy)await planning.purchaseIngredient({key,ingredientId:ingredient.id,quantity:amount,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined},diagnosticTrace)
+    else await planning.recordIngredientEating({id:key,ingredientId:ingredient.id,date,quantity:amount,unit:ingredient.baseUnit},diagnosticTrace)
     onDone()
    },buy?'Покупка добавлена в запасы.':'Употребление записано в дневник.')
   }}>

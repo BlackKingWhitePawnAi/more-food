@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
@@ -13,8 +14,8 @@ import { amountInput, unitLabel, useAction, useCurrentLocalDate } from '../plann
 import { onePurchaseUnit } from '../planning/receiptQuantity'
 import styles from '../planning/Planning.module.css'
 
-export function EatScannedProduct({ product:initialProduct, ingredient, onDone,onCancel }: {
-  product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
+export function EatScannedProduct({ product:initialProduct, ingredient, onDone,onCancel,diagnosticTrace }: {
+  diagnosticTrace?:DiagnosticTrace;product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
 }) {
   const [product,setProduct]=useState(initialProduct),[editing,setEditing]=useState(false)
   const editTrigger=useRef<HTMLButtonElement|null>(null),amountRef=useRef<HTMLInputElement|null>(null),notify=useNotify()
@@ -45,7 +46,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         return
       }
       void action.run(async () => {
-        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit })
+        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit },diagnosticTrace)
         onDone(product)
       }, 'Употребление записано в дневник.')
     }}>

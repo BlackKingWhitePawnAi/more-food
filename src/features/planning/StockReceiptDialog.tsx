@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useId,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
@@ -22,12 +23,13 @@ import styles from './Planning.module.css'
 export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
 interface Props {
+  diagnosticTrace?:DiagnosticTrace;
   initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
   initialSavedProduct?:Product;initialSavedIngredient?:Ingredient;
   fixedProduct?:boolean;allowKindChange?:boolean;allowPackageAmount?:boolean;hintQuantity?:number;
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
-export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved}:Props){
+export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
   const today=useCurrentLocalDate(),a=useAction(),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}|undefined>(()=>initialSavedProduct?.id===initialProductId?{product:initialSavedProduct,ingredient:initialSavedIngredient}:undefined)
@@ -97,7 +99,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiryValue||undefined}
         // The receipt transaction returns the actual committed lot ID.
         // Never report a failed save merely because a subsequent read fails.
-        const lotId=kind==='purchase'?await planning.purchase(receipt):await planning.addExistingStock(receipt)
+        const lotId=kind==='purchase'?await planning.purchase(receipt,diagnosticTrace):await planning.addExistingStock(receipt,diagnosticTrace)
         onSaved(lotId)
       },kind==='purchase'?'Покупка добавлена в запасы.':'Запас дома добавлен.',message=>{
         const field=/срок/i.test(message)?'expires':/дат|будущ/i.test(message)?'purchased':/количество/i.test(message)?'quantity':undefined

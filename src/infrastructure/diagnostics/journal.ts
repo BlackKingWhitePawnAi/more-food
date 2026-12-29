@@ -270,10 +270,11 @@ export function beginDiagnostic<C extends DiagnosticCategory>(category:C,action:
   }
   return Object.assign(finish,{trace})
 }
-export async function diagnose<C extends DiagnosticCategory,T>(category:C,action:DiagnosticAction<C>,run:()=>PromiseLike<T>|T,parent?:DiagnosticTrace):Promise<T>{
+export async function diagnose<C extends DiagnosticCategory,T>(category:C,action:DiagnosticAction<C>,run:(setContext:(context:DiagnosticContext)=>void)=>PromiseLike<T>|T,parent?:DiagnosticTrace):Promise<T>{
   const finish=beginDiagnostic(category,action,parent)
-  try{const value=await run();finish('success');return value}
-  catch(error){const code=errorCode(error);finish(error instanceof DiagnosticRejection?'rejected':code==='aborted'?'cancelled':'error',code,error instanceof DiagnosticRejection?error.diagnosticContext:undefined,errorType(error));throw error}
+  let context:DiagnosticContext|undefined
+  try{const value=await run(next=>{context=next});finish('success',undefined,context);return value}
+  catch(error){const code=errorCode(error);finish(error instanceof DiagnosticRejection?'rejected':code==='aborted'?'cancelled':'error',code,error instanceof DiagnosticRejection?{...context,...error.diagnosticContext}:context,errorType(error));throw error}
 }
 export function initializeDiagnostics(target:Window){
   journal.prune()

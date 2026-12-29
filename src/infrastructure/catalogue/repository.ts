@@ -1,3 +1,4 @@
+import {diagnose,type DiagnosticTrace} from '../diagnostics/journal'
 import {diagnoseMutation} from '../diagnostics/mutation'
 import Dexie, { type Table } from 'dexie'
 import {isGenericIngredientProduct} from '../../domain/catalogue/genericProduct'
@@ -66,7 +67,7 @@ export class CatalogueRepository {
   constructor(public readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString()) {}
 
   async initialize(): Promise<void> {
-    await initializeExpandedCatalogueSeed(this.db)
+    await diagnose('database','open',async()=>{await initializeExpandedCatalogueSeed(this.db)})
   }
 
   ingredients(): Promise<Ingredient[]> { return this.db.ingredients.toArray() }
@@ -100,7 +101,7 @@ export class CatalogueRepository {
     })
   })}
 
-  async saveProduct(draft: ProductDraft, photo?: Photo): Promise<Product> {return diagnoseMutation('catalogue','saveProduct',async()=>{
+  async saveProduct(draft: ProductDraft, photo?: Photo,diagnosticTrace?:DiagnosticTrace): Promise<Product> {return diagnoseMutation('catalogue','saveProduct',async()=>{
     try {
       return await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
         const ingredient = await this.db.ingredients.get(draft.ingredientId)
@@ -132,7 +133,7 @@ export class CatalogueRepository {
       if (error instanceof Error && error.name === 'ConstraintError') throw new CatalogueError('Товар с таким GTIN уже сохранён.')
       throw error
     }
-  })}
+  },diagnosticTrace)}
 
   async setPreferredProduct(ingredientId: string, productId?: string): Promise<void> {return diagnoseMutation('catalogue','setPreferredProduct',async()=>{
     await this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
