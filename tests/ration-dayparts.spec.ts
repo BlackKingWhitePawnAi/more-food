@@ -26,7 +26,7 @@ test('ration diary dayparts use selected local actual date, hide empty groups an
  await page.clock.setFixedTime(new Date('2026-12-28T23:30:00Z')) // 04:30 on the next civil day in the device's timezone
  await page.goto('./')
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
- await expect(page.getByLabel('Дата',{exact:true})).toHaveValue(date)
+ await expect(page.getByLabel('Выбранная дата',{exact:true})).toHaveValue(date)
  const rows=[
   row('morning-a','Утренняя еда','06:00'),row('morning-b','Завтрак поздний','11:59'),
   row('day-a','Дневная еда','12:00'),row('day-b','Дневная еда 2','17:59'),
@@ -60,7 +60,7 @@ test('ration diary dayparts use selected local actual date, hide empty groups an
   await expect(day.getByTestId('daypart-unknown').getByRole('heading')).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
  }
- await page.getByLabel('Дата',{exact:true}).fill(previous)
+ await page.getByLabel('Выбранная дата',{exact:true}).fill(previous)
  await expect(groups.getByRole('heading')).toHaveText(['Утро','Ночь'])
  await expect(day.getByTestId('daypart-morning')).toContainText('Факт другой даты')
  await expect(day.getByTestId('daypart-night')).toContainText('Другой день')
