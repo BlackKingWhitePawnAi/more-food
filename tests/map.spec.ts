@@ -604,6 +604,8 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(region.getByRole('button',{name:'Добавить вручную'})).not.toBeVisible()
  await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(full!.height)
  const drag=async(label:string,dy:number)=>{
+  // Ordinary gestures use the settled hitbox; the separate pointer test covers interruption.
+  await expect(sheet).not.toHaveAttribute('data-motion',/./)
   const handle=region.getByRole('button',{name:label}),box=(await handle.boundingBox())!
   const x=box.x+box.width/2,y=box.y+box.height/2
   if(isMobile){
@@ -620,6 +622,7 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(region.getByRole('button',{name:'Свернуть панель'})).toHaveAttribute('aria-expanded','true')
  await drag('Свернуть панель',60)
  await expect(region.getByRole('button',{name:'Развернуть панель'})).toHaveAttribute('aria-expanded','false')
+ await expect(sheet).not.toHaveAttribute('data-motion',/./)
  await expect(search).toBeInViewport()
 
  await search.fill('Метка тест');expect(calls).toBe(0)
