@@ -56,15 +56,15 @@ test('compact diary history shows actual status plus one metadata row and only w
   const gate=controlled.historyJournalGate={held:0,released:false}
   const descriptor=Object.getOwnPropertyDescriptor(IDBRequest.prototype,'onsuccess')!
   Object.defineProperty(IDBRequest.prototype,'onsuccess',{...descriptor,set(this:IDBRequest,handler:((event:Event)=>void)|null){
-   const source=this.source,request=this
+   const source=this.source
    if(!(source instanceof IDBIndex)||source.objectStore.name!=='stockOperations'||source.name!=='occurredAt'||!handler){
-    descriptor.set!.call(request,handler);return
+    descriptor.set!.call(this,handler);return
    }
-   descriptor.set!.call(request,function(event:Event){
-    if(gate.released||request.result instanceof IDBCursor){handler.call(request,event);return}
+   descriptor.set!.call(this,(event:Event)=>{
+    if(gate.released||this.result instanceof IDBCursor){handler.call(this,event);return}
     gate.held++
     const keepAlive=()=>{
-     if(gate.released){handler.call(request,event);return}
+     if(gate.released){handler.call(this,event);return}
      source.objectStore.get('__test_journal_keepalive__').onsuccess=keepAlive
     }
     keepAlive()
