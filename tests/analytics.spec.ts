@@ -216,7 +216,7 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Аналитика живая/}).click()
-  await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
+  await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
   await expect(eating).toHaveCount(0)
   await dismiss();await go(page,'Графики')
   const view=root(page)

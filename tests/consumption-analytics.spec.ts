@@ -42,7 +42,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
   const preview=form.getByRole('region',{name:'КБЖУ выбранного количества'})
   await expect(preview).toContainText(known?'ккал: 180':'КБЖУ неизвестны')
   if(!known)await expect(preview).toContainText('КБЖУ указаны на 100 г, количество — в мл.')
-  await form.getByRole('button',{name:'Добавить употребление товара'}).click()
+  await form.getByRole('button',{name:'Запланировать употребление товара'}).click()
   await expect(form).toHaveCount(0)
   if(future)return
   const card=page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name})
@@ -179,7 +179,7 @@ test('fix incompatible product data from an open stock meal draft without losing
  await expect(preview.getByRole('button',{name:'Исправить данные товара'})).toHaveCount(0)
  const after=await page.evaluate(()=>new Promise<unknown>((resolve,reject)=>{const req=indexedDB.open('more-food');req.onsuccess=()=>{const db=req.result,names=['mealPlans','stockLots','stockOperations'],tx=db.transaction(names),all=names.map(name=>tx.objectStore(name).getAll());tx.oncomplete=()=>{db.close();resolve(all.map(r=>r.result))};tx.onerror=()=>reject(tx.error)}}))
  expect(after).toEqual(before)
- await form.getByRole('button',{name:'Добавить употребление товара'}).click()
+ await form.getByRole('button',{name:'Запланировать употребление товара'}).click()
  await expect(form).toHaveCount(0)
  expect(await readMeals(page)).toMatchObject([{status:'planned',directProduct:{quantity:450000,unit:'ml'},snapshot:{perServing:{kcal:{known:135,status:'complete'},carbsG:{known:33.75,status:'complete'}}}}])
 })
