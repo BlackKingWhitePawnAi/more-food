@@ -180,7 +180,8 @@ test('removing a reviewed barcode saves the card but requires a new explicit qui
  expect(calls).toHaveLength(1)
 })
 
-test('unknown OFF barcode eat directly without ingredient or catalogue writes',async({page})=>{
+test('unknown OFF barcode eat directly without ingredient or catalogue writes',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
  const get=await mockFound(page),scanner=await open(page),before=await read(page)
  await scanner.getByRole('button',{name:'Употребить сейчас',exact:true}).click()
  const action=page.getByRole('dialog',{name:'Съесть сейчас',exact:true})
@@ -188,8 +189,16 @@ test('unknown OFF barcode eat directly without ingredient or catalogue writes',a
  await expect(action.getByLabel('Количество',{exact:true})).toHaveValue('500')
  await action.getByLabel('Количество',{exact:true}).fill('125,0')
  await expect(action.getByRole('slider',{name:'Количество от упаковки'})).toHaveValue('0.25')
+ await action.getByRole('slider',{name:'Количество от упаковки'}).fill('0.5')
  await action.getByRole('slider',{name:'Количество от упаковки'}).fill('0.25')
  await expect(action.getByLabel('Количество',{exact:true})).toHaveValue('125')
+ const nutrition=action.getByRole('region',{name:'КБЖУ выбранного количества'})
+ await expect(nutrition).toContainText('Б: 27,5 г')
+ if(isMobile){
+  await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
+  expect(await nutrition.evaluate(el=>{const children=[...el.children].map(x=>x.getBoundingClientRect());return children[0]!.top===children[1]!.top&&children[2]!.top===children[3]!.top&&children[0]!.left===children[2]!.left&&el.scrollWidth<=el.clientWidth})).toBe(true)
+  await page.evaluate(()=>{document.documentElement.style.fontSize=''})
+ }
  expect(await read(page)).toEqual(before)
  await action.getByRole('button',{name:'Записать в дневник'}).click()
  await expect(action).not.toBeVisible();await expect(scanner).not.toBeVisible()
