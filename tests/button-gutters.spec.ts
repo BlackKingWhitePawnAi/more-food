@@ -163,3 +163,34 @@ test('shared button groups retain symmetric visual insets and one gutter across 
   }
   expect(groups).toBeGreaterThan(10)
 })
+
+test('catalogue explanation is compact question popover and fits enlarged mobile text',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'}),button=catalog.getByRole('button',{name:'Ингредиенты и товары — пояснение'})
+ const note=catalog.getByRole('note',{name:'Ингредиенты и товары — пояснение'})
+ await expect(button).toBeVisible();await expect(note).not.toBeVisible()
+ await button.click();await expect(note).toContainText('Ингредиенты нужны для рецептов')
+ const b=await note.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(0);expect(b!.x+b!.width).toBeLessThanOrEqual((await page.viewportSize())!.width)
+ await page.keyboard.press('Escape');await expect(note).not.toBeVisible()
+})
+
+test('catalogue ingredient actions remain direct compact icons above nutrition details',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'})
+ const row=catalog.getByRole('listitem').filter({hasText:'Абрикосы сырые'}).first()
+ await expect(row).toBeVisible()
+ for(const label of ['Изменить','Копировать Абрикосы сырые','Удалить']){
+   const button=row.getByRole('button',{name:label,exact:true});await expect(button).toBeVisible()
+   const r=await button.boundingBox();expect(r!.width).toBeGreaterThanOrEqual(48);expect(r!.height).toBeGreaterThanOrEqual(48)
+ }
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const actions=await row.getByRole('button',{name:'Изменить',exact:true}).boundingBox()
+ const disclosure=await row.getByText('КБЖУ и источники',{exact:true}).boundingBox()
+ expect(actions!.y).toBeLessThan(disclosure!.y)
+ expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+})
