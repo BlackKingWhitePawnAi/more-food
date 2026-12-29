@@ -4,6 +4,7 @@ interface MockState {
   requests: string[]
   stops: string[]
   zooms: string[]
+  controls?: {torch?:boolean;zoom?:number}[]
   active: number
   peak: number
   enumerations: number
@@ -48,10 +49,13 @@ async function mockCameras(page: Page, generic = false,setup:Partial<MockState>=
       const track=stream.getVideoTracks()[0]!
       state.active++;state.peak=Math.max(state.peak,state.active)
       Object.defineProperty(track,'label',{value:choices.find(choice=>choice.deviceId===id)?.label??''})
-      track.getSettings=()=>({...(state.hideBrowserDeviceId&&typeof exact!=='string'?{}:{deviceId:id}),zoom:0.5} as MediaTrackSettings)
-      track.getCapabilities=()=>id==='main'?({zoom:{min:0.5,max:4}} as MediaTrackCapabilities):({})
+      let zoom=.5,torch=false
+      track.getSettings=()=>({...(state.hideBrowserDeviceId&&typeof exact!=='string'?{}:{deviceId:id}),zoom,torch} as MediaTrackSettings)
+      track.getCapabilities=()=>id==='main'?({zoom:{min:0.5,max:4,step:.1},torch:true} as MediaTrackCapabilities):({})
       track.applyConstraints=async constraints=>{
-        if ((constraints?.advanced?.[0] as {zoom?:number}|undefined)?.zoom===1) state.zooms.push(id)
+        const change=constraints?.advanced?.[0] as {zoom?:number;torch?:boolean}|undefined
+        if(change?.zoom===1)state.zooms.push(id)
+        if(change){state.controls??=[];state.controls.push(change);if(change.zoom!==undefined)zoom=change.zoom;if(change.torch!==undefined)torch=change.torch}
       }
       const stop=track.stop.bind(track)
       track.stop=()=>{
@@ -119,7 +123,7 @@ test('generic labels retain browser choice and unavailable manual camera restore
   expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','main','ultra'])
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(1)
   expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
-  await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
   await expect(choices).not.toBeVisible()
 })
@@ -180,7 +184,7 @@ test('unknown active camera ID keeps browser-choice status and allows direct man
   await choices.getByRole('button',{name:'Задняя №2'}).click()
   await expect(choices.getByRole('button',{name:'Задняя №2'})).toHaveAttribute('aria-pressed','true')
   await expect(scanner.getByText('Текущая камера выбрана браузером.')).toHaveCount(0)
-  await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
 })
 
@@ -192,7 +196,7 @@ for(const width of [320,393]){
     const scanner=await openScanner(page)
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'})
     const title=scanner.getByRole('heading',{name:'Сканер товара'})
-    const start=scanner.getByRole('button',{name:'Остановить камеру'})
+    const start=scanner.getByRole('button',{name:'Закрыть сканер'})
     await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
     expect(await unbrokenWord(title,'Сканер')).toBe(true)
     expect(await unbrokenWord(title,'товара')).toBe(true)
@@ -229,11 +233,11 @@ for(const width of [320,393]){
     expect(await page.evaluate(()=>window.testCamera.requests)).toEqual(['environment','extra','front'])
     expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','extra'])
     expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
-    await scanner.getByRole('button',{name:'Остановить камеру'}).click()
+    await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
     expect(await page.evaluate(()=>window.testCamera.stops)).toEqual(['ultra','extra','front'])
     expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
     await expect(choices).not.toBeVisible()
-    await expect(scanner.getByRole('button',{name:'Включить камеру'})).toBeVisible()
+    await expect(scanner).not.toBeVisible()
   })
 }
 
@@ -246,9 +250,10 @@ test('camera view keeps controls and actionable status without persistent long d
     await expect(scanner.getByRole('group',{name:'Камера / объектив'})).not.toBeVisible()
     await scanner.getByText('Настройки камеры',{exact:true}).click()
     await expect(scanner.getByRole('group',{name:'Камера / объектив'}).getByRole('button',{name:'Задняя №0'})).toHaveAttribute('aria-pressed','true')
-    await expect(scanner.getByRole('status').filter({hasText:status})).toBeVisible()
+    await expect(scanner.getByRole('status').filter({hasText:'Поиск кода'})).toHaveCount(1)
+    await expect(scanner.getByText(status,{exact:true})).toHaveCount(0)
     await expect(scanner.getByText(/Выберите заднюю камеру|По номеру камеры нельзя|Поместите код в рамку|При бликах измените угол/)).toHaveCount(0)
-    await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+    await expect(scanner.getByRole('button',{name:'Закрыть сканер'})).toBeVisible()
     expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
   }
   await check(product,'Поиск штрихкода…')
@@ -272,9 +277,36 @@ test('automatic square scanner preview has one sweep, compact controls and reduc
  expect(await line.evaluate(el=>getComputedStyle(el).animationName)).not.toBe('none')
  await expect(scanner.getByRole('group',{name:'Камера / объектив'})).not.toBeVisible()
  await expect(scanner.getByRole('button',{name:'Включить камеру'})).toHaveCount(0)
- await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toBeVisible()
+ await expect(scanner.getByRole('button',{name:'Остановить камеру'})).toHaveCount(0)
  expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  await page.emulateMedia({reducedMotion:'reduce'});expect(await line.evaluate(el=>getComputedStyle(el).animationName)).toBe('none')
- await scanner.getByRole('button',{name:'Остановить камеру'}).click();await expect(line).toHaveCount(0)
+ await scanner.getByRole('button',{name:'Закрыть сканер'}).click();await expect(line).toHaveCount(0)
+ expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+})
+
+test('native torch and pinch zoom in the square preview, unsupported camera has no torch',async({page,isMobile})=>{
+ await mockCameras(page)
+ const scanner=await openScanner(page),preview=scanner.getByTestId('scanner-preview')
+ const torch=scanner.getByRole('button',{name:'Включить фонарь'})
+ await expect(torch).toBeVisible()
+ const box=(await preview.boundingBox())!,button=(await torch.boundingBox())!
+ expect(button.width).toBeGreaterThanOrEqual(48)
+ expect(Math.abs(box.x+box.width-button.x-button.width-8)).toBeLessThan(2)
+ expect(Math.abs(box.y+box.height-button.y-button.height-8)).toBeLessThan(2)
+ await torch.click()
+ await expect(scanner.getByRole('button',{name:'Выключить фонарь'})).toHaveAttribute('aria-pressed','true')
+ expect(await page.evaluate(()=>window.testCamera.controls)).toContainEqual({torch:true})
+ if(isMobile){
+   const session=await page.context().newCDPSession(page);const x=box.x+box.width/2,y=box.y+box.height/2
+   await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:x-20,y,id:1},{x:x+20,y,id:2}]})
+   await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-60,y,id:1},{x:x+60,y,id:2}]})
+   await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+   await expect.poll(()=>page.evaluate(()=>window.testCamera.controls?.some(c=>c.zoom===3))).toBe(true)
+ }
+ await scanner.getByText('Настройки камеры',{exact:true}).click()
+ await scanner.getByRole('button',{name:'Передняя камера'}).click()
+ await expect(scanner.getByRole('button',{name:/фонарь/})).toHaveCount(0)
+ await expect(preview).toHaveAttribute('data-zoomable','false')
+ await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
  expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
 })

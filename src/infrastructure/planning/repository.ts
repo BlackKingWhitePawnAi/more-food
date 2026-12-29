@@ -441,7 +441,9 @@ export class PlanningRepository {
       const prior=batch.discarded
       if(prior?.id===input.id){if(prior.servings!==input.servings||prior.expiresOn!==input.confirmedExpiredOn)throw new Error('Запись списания уже существует.');return}
       if(batch.expiresOn!==input.confirmedExpiredOn||batch.expiresOn>=date||batch.remainingServings!==input.servings||prior)throw new Error('Остаток или срок партии изменился.')
-      if((await this.mealsTable.where('batchId').equals(batch.id).toArray()).some(m=>m.status==='planned'&&m.cookServings===0&&m.eatServings>0))throw new Error('Сначала пропустите запланированные употребления этой партии.')
+      const uses=await this.mealsTable.where('batchId').equals(batch.id).toArray()
+      if(uses.some(m=>m.status==='planned'&&m.cookServings===0&&m.eatServings>0))throw new Error('Сначала пропустите запланированные употребления этой партии.')
+      if(uses.some(m=>m.status==='cooked'&&m.eatServings>0&&(m.actualDate??m.date)>date))throw new Error('Дата списания не может быть раньше записанного употребления.')
       await this.batchesTable.update(batch.id,{remainingServings:0,discarded:{id:input.id,date,expiresOn:input.confirmedExpiredOn,servings:input.servings}})
     })
   })}

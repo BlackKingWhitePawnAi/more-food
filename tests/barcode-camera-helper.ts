@@ -34,16 +34,17 @@ export async function presentBarcode(page:Page,code:string,{outsidePreview=false
       const module=outsidePreview?2:4,start=outsidePreview?20:(960-bits.length*module)/2
       ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(start+i*module,80,module,340)
     }
+    const current=Reflect.get(window,'testBarcodeScene') as {canvas:HTMLCanvasElement;track:MediaStreamTrack}|undefined
+    if(current?.track.readyState==='live'){current.canvas.getContext('2d')!.drawImage(canvas,0,0);return}
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
-    let available=true,requests=0
+    let requests=0
     Object.defineProperty(window,'testBarcodeRequests',{configurable:true,value:()=>requests})
     Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
       requests++
-      if(!available)throw new DOMException('No prepared test camera scene','NotReadableError')
-      available=false
       const stream=canvas.captureStream(12)
       const interval=window.setInterval(()=>{ctx.fillStyle='white';ctx.fillRect(0,0,1,1)},70)
       const track=stream.getVideoTracks()[0]!,stop=track.stop.bind(track)
+      Reflect.set(window,'testBarcodeScene',{canvas,track})
       track.stop=()=>{clearInterval(interval);stop()}
       return stream
     }})

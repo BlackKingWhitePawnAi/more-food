@@ -705,6 +705,8 @@ describe('ready meal quick eat and separate cooking',()=>{
    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
    const stamp=MON+'T12:00:00.000Z',backup=await exportPlanningBackup(db,stamp)
    expect(inspectPlanningBackup(backup).data.mealPlans.find(m=>m.id===input.id)?.immediateBatchConsumption).toBe(true)
+   const legacy=JSON.parse(backup);legacy.schemaVersion=9
+   expect(inspectPlanningBackup(JSON.stringify(legacy)).data).toEqual(inspectPlanningBackup(backup).data)
    const target=new MoreFoodDatabase('ready-backup-test-'+crypto.randomUUID())
    try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,stamp)).toBe(backup)}finally{await target.delete()}
  })
@@ -733,8 +735,15 @@ describe('ready meal quick eat and separate cooking',()=>{
    expect(inspectPlanningBackup(backup).data.mealPlans.find(m=>m.id===input.id)?.expiredAtConsumption).toBe(TUE)
    const target=new MoreFoodDatabase('expired-backup-'+crypto.randomUUID())
    try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,stamp)).toBe(backup)}finally{await target.delete()}
-   const broken=JSON.parse(backup);broken.tables.cookedBatches[0].discarded.servings=1
-   expect(()=>inspectPlanningBackup(JSON.stringify(broken))).toThrow()
+   for(const tamper of [
+     (x:ReturnType<typeof JSON.parse>)=>{x.tables.cookedBatches[0].discarded.servings=1},
+     (x:ReturnType<typeof JSON.parse>)=>{x.tables.cookedBatches[0].discarded.date=THU},
+     (x:ReturnType<typeof JSON.parse>)=>{x.tables.mealPlans.find((m:{id:string})=>m.id===input.id).expiredAtConsumption=FRI},
+     (x:ReturnType<typeof JSON.parse>)=>{x.schemaVersion=9},
+   ]){
+     const broken=JSON.parse(backup);tamper(broken)
+     expect(()=>inspectPlanningBackup(JSON.stringify(broken))).toThrow()
+   }
  })
  it('legacy future cooking offers the full quantity for explicit planned eating without changing an old confirmed meal',async()=>{
    await repo.purchase({key:'legacy-stock',productId:'p',quantity:q(1000),unit:'g',purchasedOn:MON})

@@ -355,7 +355,10 @@ function validateMealRelations(mealPlans: MealPlanRecord[], cookedBatches: Cooke
         cook.actualDate !== batch.cookedDate || !sameSnapshot(cook.snapshot, batch.snapshot))) {
       throw new BackupError('Партия ' + batch.id + ': связь с приготовлением нарушена.')
     }
-    if(batch.discarded&&mealPlans.some(m=>m.batchId===batch.id&&m.status==='planned'&&m.cookServings===0))throw new BackupError('Списанная партия зарезервирована.')
+    if(batch.discarded){
+      const date=batch.discarded.date
+      if(mealPlans.some(m=>m.batchId===batch.id&&(m.status==='planned'&&m.cookServings===0||m.status==='cooked'&&m.eatServings>0&&(m.actualDate??m.date)>date)))throw new BackupError('Списание партии противоречит истории употребления или резервам.')
+    }
     const consumed = BigInt(Math.round((cook?.eatServings??0)*1000))+BigInt(transferred.get(batch.id)??0)+BigInt(Math.round((batch.discarded?.servings??0)*1000)) + mealPlans.filter(
       x => x.batchId === batch.id && x.cookServings === 0 && x.status === 'cooked',
     ).reduce((sum,meal)=>sum+BigInt(Math.round(meal.eatServings*1000)),0n)
