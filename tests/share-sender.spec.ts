@@ -71,7 +71,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   await expect(dialog).not.toBeVisible()
   await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
   expect(await stock(page)).toBe(450000)
-  await page.getByRole('button',{name:'Показать журнал (2)'}).click()
+  await expect(page.getByTestId('stock-journal-count')).toHaveText('2')
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
   await page.reload();await go('Закупки');await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
 })
@@ -184,7 +184,7 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await page.getByRole('dialog',{name:'Списать остаток партии?'}).getByRole('button',{name:'Списать',exact:true}).click()
   await expect(page.getByText('Часть упаковки · 0 г',{exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Поделиться',exact:true})).toHaveCount(0)
-  await page.getByRole('button',{name:'Показать журнал (3)'}).click()
+  await expect(page.getByTestId('stock-journal-count')).toHaveText('3')
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
 })
 
