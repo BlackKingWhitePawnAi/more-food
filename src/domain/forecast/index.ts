@@ -11,6 +11,8 @@ export interface ForecastProduct {
   ingredientId: string;
   unit: BaseUnit;
   purchaseMode: 'packaged' | 'loose';
+  /** True only for a verified, unmodified canonical no-brand ingredient card. */
+  canonicalNoBrand?: true;
   /** Already converted to the product's ingredient base unit. */
   packageQty?: Milli;
   /** Explicit optional step for loose goods; default one fixed-point tick. */
@@ -116,6 +118,8 @@ export interface IngredientNetDemand extends IngredientDemand {
   short: Milli;
   /** Residual already suggested SKU purchase, not physical inventory. */
   coveredProjected:Milli;
+  /** Coverage from a specific SKU; the cook must explicitly select that product. */
+  coveredRequiringProduct:Milli;
   additionalShort:Milli;
 }
 export interface IngredientPurchaseSuggestion {
@@ -378,13 +382,14 @@ export function directReservations(stock: readonly ForecastStockLot[], meals: re
 function coverIngredientNeeds(gross:readonly IngredientDemand[],residual:readonly Lot[],products:ReadonlyMap<string,ForecastProduct>,days:ProjectedDay[],warnings:PlanningWarning[]):IngredientNetDemand[]{
   const lots=residual.filter(lot=>lot.remainingQty>0).map(lot=>({...lot})).sort((a,b)=>Number(Boolean(a.virtual))-Number(Boolean(b.virtual))||fefo(a,b));
   return gross.map(need=>{
-    let short=need.quantity,coverageUnknownExpiry=0,coveredProjected=0;
+    let short=need.quantity,coverageUnknownExpiry=0,coveredProjected=0,coveredRequiringProduct=0;
     for(const lot of lots){
       if(!short)break;
       if(lot.remainingQty<=0||lot.unit!==need.unit||products.get(lot.productId)?.ingredientId!==need.ingredientId
         ||lot.purchasedOn>need.date||(lot.expiresOn&&lot.expiresOn<need.date)||lot.virtual&&!lot.expiresOn&&lot.purchasedOn<need.date)continue;
       const use=Math.min(short,lot.remainingQty);
       lot.remainingQty-=use;short-=use;
+      if(!products.get(lot.productId)?.canonicalNoBrand)coveredRequiringProduct=addQty(coveredRequiringProduct,use);
       if(lot.virtual)coveredProjected=addQty(coveredProjected,use);
       else if(!lot.expiresOn)coverageUnknownExpiry=addQty(coverageUnknownExpiry,use);
       // Match the projected lot balance too; never present the same residual
@@ -405,7 +410,7 @@ function coverIngredientNeeds(gross:readonly IngredientDemand[],residual:readonl
         }
       }
     }
-    return {...need,coveredActual:need.quantity-short-coveredProjected,coverageUnknownExpiry,short:short+coveredProjected,coveredProjected,additionalShort:short};
+    return {...need,coveredActual:need.quantity-short-coveredProjected,coverageUnknownExpiry,short:short+coveredProjected,coveredProjected,coveredRequiringProduct,additionalShort:short};
   });
 }
 function groupIngredientPurchases(needs:readonly IngredientNetDemand[],input:PlanningInput,dates:readonly LocalDate[],shopping:Set<Weekday>):IngredientPurchaseSuggestion[]{

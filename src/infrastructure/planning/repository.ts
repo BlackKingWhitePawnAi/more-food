@@ -30,7 +30,8 @@ export function forecastProduct(product:Product, ingredient:Ingredient): Forecas
   const factors={densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG}
   const convert=(qty?:number)=>{if(qty===undefined) return undefined;const result=convertQuantity({milli:qty,unit:product.packageUnit},ingredient.baseUnit,factors);return result.ok?result.value.milli:0}
   return {id:product.id,ingredientId:ingredient.id,unit:ingredient.baseUnit,purchaseMode:product.purchaseMode,
-    packageQty:convert(product.packageQty),purchaseStep:convert(product.purchaseStep),shelfLifeDays:product.shelfLifeDays}
+    packageQty:convert(product.packageQty),purchaseStep:convert(product.purchaseStep),shelfLifeDays:product.shelfLifeDays,
+    ...(isGenericIngredientProduct(product,ingredient)?{canonicalNoBrand:true as const}:{})}
 }
 export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingredient[],products:readonly Product[]):PlanSnapshot {
   if(recipe.category!==undefined&&!isRecipeCategory(recipe.category))throw new Error('Неизвестная категория рецепта.')

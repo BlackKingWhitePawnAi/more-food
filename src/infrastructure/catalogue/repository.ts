@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie'
+import {isGenericIngredientProduct} from '../../domain/catalogue/genericProduct'
 import { SHARING_SCHEMA, type ShareTransferRecord } from '../sharing/records'
 import { PLANNING_SCHEMA, COOKING_SERIES_SCHEMA, type CookingSeriesRecord, type MealPlanRecord, type CookedBatchRecord, type PlanningSettingsRecord, type StockLotRecord, type StockOperationRecord } from '../planning/types'
 import { RECEIPT_SCHEMA, type ReceiptImportRecord, type ReceiptAliasRecord } from '../planning/receiptRecords'
@@ -86,7 +87,11 @@ export class CatalogueRepository {
       const linked = await this.db.products.where('ingredientId').equals(next.id).toArray()
       for (const product of linked) {
         const { gtin14, updatedAt, ...fields } = product
-        validateProduct({ ...fields, ...(gtin14 ? {gtin: gtin14} : {}) }, next, updatedAt)
+        // Keep the unmodified canonical card associated with a renamed ingredient.
+        // A user-edited or ordinary SKU is never renamed implicitly.
+        if(current&&current.name!==next.name&&isGenericIngredientProduct(product,current)){
+          await this.db.products.put(validateProduct({...fields,name:next.name+' · Без марки'},next,this.clock()))
+        }else validateProduct({ ...fields, ...(gtin14 ? {gtin: gtin14} : {}) }, next, updatedAt)
       }
       if (current?.preferredProductId) next.preferredProductId = current.preferredProductId
       await this.db.ingredients.put(next)
