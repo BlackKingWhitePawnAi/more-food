@@ -17,10 +17,18 @@ async function snapshot(page:Page) {
   }))
 }
 
-test('ingredient card uses direct actions, borderless disclosure heading and responsive value-label metrics in both themes',async({page},info)=>{
+// The hosted Linux runner can use wider system glyphs than the local cloud.
+// Exercise the original system stack and an installed wide fallback explicitly.
+for(const wideFallback of [false,true]) {
+const profile=wideFallback?' (wide system fallback)':''
+test('ingredient card uses direct actions, borderless disclosure heading and responsive value-label metrics in both themes'+profile,async({page},info)=>{
   test.setTimeout(90000)
-  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+  await page.addInitScript(wide=>{
+    localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
+    if(wide)document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.setProperty('--font-family-system','DejaVu Sans, sans-serif'),{once:true})
+  },wideFallback)
   await page.goto('./')
+  if(wideFallback)await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).fontFamily)).toContain('DejaVu Sans')
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
     await page.reload()
@@ -63,7 +71,7 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
         return {columns,headHeight:head.height,border:summaryStyle.borderBottomWidth,shadow:summaryStyle.boxShadow,
           headBackground:summaryStyle.backgroundColor,overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth,
           buttonsAbove:buttons.every(b=>b.width>=48&&b.height>=48&&b.bottom<=head.top+1&&b.x>=bounds.x&&b.right<=bounds.right+1),values,
-          termsAfterValues:terms.every((term,index)=>term.top>=values[index]!.bottom),labelsSingleLine:terms.every(term=>term.lines===1), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
+          termsAfterValues:terms.every((term,index)=>term.top>=values[index]!.bottom),labelsSingleLine:terms.every(term=>term.lines===1),captionTops:terms.map(term=>term.top), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
       })
       expect(geometry.border).toBe('0px')
       expect(geometry.shadow).toBe('none')
@@ -74,13 +82,15 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
       expect(geometry.overflow).toBeLessThanOrEqual(1)
       expect(geometry.documentOverflow).toBeLessThanOrEqual(1)
       expect(geometry.termsAfterValues).toBe(true)
-      expect(geometry.labelsSingleLine).toBe(true)
+      expect(geometry.labelsSingleLine,JSON.stringify({width,scale,geometry})).toBe(true)
       expect(geometry.columns).toBe(width===1280||scale==='100%'&&width>=393?4:2)
       expect(geometry.columns===2||geometry.columns===4).toBe(true)
       expect(geometry.values.every(value=>value.lines===1),JSON.stringify({width,scale,geometry})).toBe(true)
       for(let index=0;index<4;index+=geometry.columns){
         const row=geometry.values.slice(index,index+geometry.columns)
         expect(Math.max(...row.map(item=>item.top))-Math.min(...row.map(item=>item.top))).toBeLessThanOrEqual(1)
+        const captions=geometry.captionTops.slice(index,index+geometry.columns)
+        expect(Math.max(...captions)-Math.min(...captions)).toBeLessThanOrEqual(1)
       }
       await card.scrollIntoViewIfNeeded()
       await summary.blur()
@@ -104,9 +114,13 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
   }
 })
 
-test('ingredient card never invents unknown nutrition or provenance; viewing and canceled edit/copy/delete do not write',async({page})=>{
-  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+test('ingredient card never invents unknown nutrition or provenance; viewing and canceled edit/copy/delete do not write'+profile,async({page})=>{
+  await page.addInitScript(wide=>{
+    localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
+    if(wide)document.addEventListener('DOMContentLoaded',()=>document.documentElement.style.setProperty('--font-family-system','DejaVu Sans, sans-serif'),{once:true})
+  },wideFallback)
   await page.goto('./')
+  if(wideFallback)await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).fontFamily)).toContain('DejaVu Sans')
   await catalogue(page)
   const beforeSeed=await snapshot(page)
   const partial:Ingredient={id:'ingredient-card-partial',name:'Очень длинное название тестового ингредиента с неизвестными значениями',nameNormalized:'очень длинное название тестового ингредиента с неизвестными значениями',baseUnit:'ml',aliases:['пример'],category:'Напитки',source:'manual',sourceUrl:'javascript:alert(1)',defaultNutrition:{basis:'per100ml',kcal:0,proteinG:null,fatG:0,carbsG:null}}
@@ -187,3 +201,4 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
   expect(longMetrics).toEqual({columns:2,singleLine:true})
   expect(await snapshot(page)).toEqual(before)
 })
+}

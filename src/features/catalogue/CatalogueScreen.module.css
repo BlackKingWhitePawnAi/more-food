@@ -272,12 +272,29 @@
 }
 .ingredientSource a > span { min-inline-size:0; overflow-wrap:anywhere; }
 .ingredientSource svg { flex:none; }
+/* Fit both values and captions on the same two tracks even when a
+   system fallback renders one of the labels on a second line. */
+@supports (grid-template-rows:subgrid) {
+  .ingredientMetrics > div {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:subgrid;
+    grid-row:span 2;
+    align-items:start;
+  }
+  .ingredientMetrics dd { grid-row:1; }
+  .ingredientMetrics dt { grid-row:2; margin-block-start:0; }
+}
 @container catalogue-metrics (min-width:20rem) {
   .ingredientMetrics:not(.ingredientMetricsExtended) { grid-template-columns:repeat(4,minmax(0,1fr)); }
   .ingredientMetrics:not(.ingredientMetricsExtended) > div:not(:first-child) {
     border-inline-start:var(--stroke-hairline) solid var(--outline-variant);
     padding-inline-start:var(--space-1);
   }
+}
+@container catalogue-metrics (min-width:20rem) and (max-width:24rem) {
+  .ingredientMetrics:not(.ingredientMetricsExtended) dd { font-size:var(--type-metric-size); }
+  .ingredientMetrics:not(.ingredientMetricsExtended) dt { font-size:var(--type-description-compact-size); }
 }
 @container catalogue-metrics (min-width:28rem) {
   .ingredientMetrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
@@ -286,9 +303,16 @@
     padding-inline-start:var(--space-1);
   }
 }
-@container catalogue-metrics (max-width:10rem) {
+@container catalogue-metrics (max-width:12rem) {
   .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-metric-size); }
   .ingredientMetrics dt { font-size:var(--type-caption-size); }
+}
+/* At very narrow enlarged text, the separator cannot consume space
+   needed for a complete numeric value or the Cyrillic caption. */
+@container catalogue-metrics (max-width:9rem) {
+  .ingredientMetrics > div:nth-child(even) { border-inline-start:0; padding-inline-start:0; }
+  .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-description-size); }
+  .ingredientMetrics dt { font-size:var(--type-caption-dense-size); }
 }
 @container catalogue-list (max-width:26rem) {
   .list > .ingredientCard,.list > .ingredientCard:has(> .detail[open]) {
