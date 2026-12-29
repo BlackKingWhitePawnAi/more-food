@@ -12,7 +12,7 @@ async function files(dir, prefix='') {
   for(const entry of entries){
     const relative=prefix+entry.name
     if(entry.isDirectory())found.push(...await files(join(dir,entry.name),relative+'/'))
-    else if(entry.isFile()&&relative!=='sw.js')found.push(relative)
+    else if(entry.isFile()&&relative!=='sw.js'&&relative!=='map-vector-source.json')found.push(relative)
   }
   return found.sort()
 }

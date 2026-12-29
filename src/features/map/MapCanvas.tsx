@@ -2,8 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import Map from 'ol/Map.js'
 import View from 'ol/View.js'
-import TileLayer from 'ol/layer/Tile.js'
-import XYZ from 'ol/source/XYZ.js'
+import {createVectorBasemap,loadVectorTemplate} from './vectorBasemap'
 import Overlay from 'ol/Overlay.js'
 import {fromLonLat,toLonLat,transformExtent} from 'ol/proj.js'
 import 'ol/ol.css'
@@ -80,10 +79,14 @@ export default function MapCanvas(props:Props){
   return ()=>{cancelAnimationFrame(fitFrame.current);fitFrame.current=0;scheduleFit.current=()=>{};observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
  },[popupHost])
  useEffect(()=>{const instance=map.current;if(!instance||!props.tiles)return
-  const tiles=new XYZ({url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attributions:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',attributionsCollapsible:false,wrapX:false,maxZoom:19})
-  tiles.on('tileloaderror',()=>latest.current.onTileError())
-  const layer=new TileLayer({source:tiles,preload:0});instance.getLayers().insertAt(0,layer)
-  return ()=>{instance.removeLayer(layer);tiles.dispose();layer.dispose()}
+  const controller=new AbortController()
+  let installed:ReturnType<typeof createVectorBasemap>|undefined
+  void loadVectorTemplate(controller.signal).then(template=>{
+    if(controller.signal.aborted||map.current!==instance)return
+    installed=createVectorBasemap(template,()=>latest.current.onTileError())
+    instance.getLayers().insertAt(0,installed.layer)
+  }).catch(()=>{if(!controller.signal.aborted)latest.current.onTileError()})
+  return ()=>{controller.abort();if(installed){instance.removeLayer(installed.layer);installed.source.dispose();installed.layer.dispose()}}
  },[props.tiles,props.tileAttempt])
  // OpenLayers positions actual focusable marker buttons. They expose the
  // same count as the venue list to keyboard/assistive technology users.

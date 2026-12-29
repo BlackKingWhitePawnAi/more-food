@@ -41,7 +41,7 @@ test('green header sits above an unclipped rounded foreground sheet at normal an
     expect(geometry.headerButtons.every(b=>b.width>=48&&b.height>=48&&b.contrast>=4.5)).toBe(true)
     expect(geometry.pageFits).toBe(true)
     await page.screenshot({path:info.outputPath('sheet-'+width+'.png')})
-    await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))
+    await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))
     await header.getByRole('button',{name:'Карта',exact:true}).click()
     await expect(header.getByRole('heading',{name:'Карта',level:1})).toBeVisible()
     await expect(surface.getByRole('button',{name:'Моё местоположение'})).toBeVisible()
