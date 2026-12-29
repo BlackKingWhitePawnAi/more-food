@@ -146,7 +146,7 @@ function Completion({goals}:{goals:NutritionGoalAnalytics}){
     {!goals.hasTargets&&<p className={styles.muted}>Задайте нормы КБЖУ в настройках.</p>}
     <div className={styles.compareList}>{NUTRIENT_KEYS.map(key=><div key={key} className={styles.compareRow}>
       <strong>{labels[key].name}</strong>
-      {v[key].planned!==null&&v[key].actual!==null&&v[key].planned!>0?<><progress className={styles.progress} aria-label={'Доля нормы: '+labels[key].name} value={Math.min(v[key].actual!,v[key].planned!)} max={v[key].planned!}/><span>{v[key].estimated?'≈ ':''}{number.format(v[key].actual!/v[key].planned!*100)}% нормы</span></>:<span>Недостаточно данных</span>}
+      {v[key].planned!==null&&v[key].actual!==null&&v[key].planned!>0?<><progress className={styles.progress} aria-label={'Доля нормы: '+labels[key].name} value={Math.min(v[key].actual!,v[key].planned!)} max={v[key].planned!}/><span>{v[key].estimated?'≈ ':''}{number.format(v[key].actual!/v[key].planned!*100)}% нормы</span></>:v[key].planned===0||goals.totals[key]===0?<span>Норма 0 {labels[key].unit}</span>:<span>Недостаточно данных</span>}
       <span>{v[key].estimated&&v[key].delta!==null?'≈ ':''}{signed(v[key].delta,labels[key].unit)}</span>
       <small>Сопоставимых дней: {v[key].comparableDays}</small>
       {v[key].planned!==null&&v[key].actual!==null&&<small>План: {number.format(v[key].planned)} {labels[key].unit} · факт: {number.format(v[key].actual)} {labels[key].unit}</small>}
@@ -254,7 +254,7 @@ export function Analytics(){
           <HelpHeading title="Динамика КБЖУ">Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</HelpHeading>
           <div className={styles.choices} role="group" aria-label="Данные динамики"><Chip selected={trendKind==='actual'} onClick={()=>setTrendKind('actual')}>Факт</Chip><Chip selected={trendKind==='planned'} onClick={()=>setTrendKind('planned')}>План</Chip></div>
           <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>setRolling(false)}>По дням</Chip><Chip selected={rolling} onClick={()=>setRolling(true)}>Среднее 7 дней</Chip></div>
-          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
+          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={trendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
               if(trendKind==='planned')return {value:goals.days[d.date]![rolling?'rolling7':'target'][key]}
               const avg=d.rolling7.actual[key]

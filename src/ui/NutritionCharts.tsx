@@ -108,7 +108,7 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
 
 /** Shared chart model, independent of the renderer. Two labelled scales keep
  * energy and grams separate; controls/table remain native and accessible. */
-export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
+export function MultiTrendChart({title,dates,series,selectedIndex,onSelect,missingValueLabel}:{missingValueLabel?:string;title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
   const palette=chartColors[useTheme().resolved]
   const [hidden,setHidden]=useState<string[]>([]),[selected,setSelected]=useState<number|null>(null)
   if(!dates.length)return <p>Нет данных: {title}</p>
@@ -124,9 +124,9 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect}:{tit
     <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{dates[0]}</span><span>{dates.at(-1)}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></FloatingLabel>
-    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'}</dd></div>})}</dl>
+    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
     <div className={styles.helpRow}><small>Пропуски — не нули</small><InfoBadgePopover variant="question" label={title}>{series.some(s=>s.values.some(p=>p.partial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</InfoBadgePopover></div>
-    <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?fmt(p.value,p.partial,p.estimated,p.empty):'Нет записей'})])}/>
+    <Table title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
   </section>
 }
