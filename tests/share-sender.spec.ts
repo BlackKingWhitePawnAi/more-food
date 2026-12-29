@@ -28,6 +28,12 @@ async function stock(page:Page){
     try{return await new Promise<number>((resolve,reject)=>{const request=db.transaction('stockLots').objectStore('stockLots').getAll();request.onsuccess=()=>resolve(request.result.reduce((sum,row)=>sum+row.remainingQty,0));request.onerror=()=>reject(request.error)})}finally{db.close()}
   })
 }
+async function mealPlans(page:Page){
+  return page.evaluate(async()=>{
+    const db=await new Promise<IDBDatabase>((resolve,reject)=>{const open=indexedDB.open('more-food');open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error)})
+    try{return await new Promise<string>((resolve,reject)=>{const request=db.transaction('mealPlans').objectStore('mealPlans').getAll();request.onsuccess=()=>resolve(JSON.stringify(request.result));request.onerror=()=>reject(request.error)})}finally{db.close()}
+  })
+}
 test('actual sender QR shows two packages before debit, close keeps stock, new code exact commit and local journal',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
@@ -109,8 +115,26 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await page.getByLabel('Приготовить порций').fill('6');await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
-  const rawAfterCooking=await stock(page)
-  await page.getByRole('button',{name:'Поделиться',exact:true}).click();await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+  const rawAfterCooking=await stock(page),mealsAfterCooking=await mealPlans(page)
+  const actual=page.getByTestId('day-ration-dashboard').getByTestId('day-kcal-actual')
+  await expect(actual).toHaveText('0')
+  const card=page.getByTestId('ready-food-card')
+  const readyShare=card.getByRole('button',{name:'Поделиться готовой партией',exact:true})
+  await expect(readyShare).toBeEnabled()
+  const position=await readyShare.evaluate(el=>{const r=el.getBoundingClientRect(),badge=el.parentElement!.querySelector('span')!.getBoundingClientRect(),c=el.closest('article')!.getBoundingClientRect();return {width:r.width,height:r.height,right:c.right-r.right,top:r.top-c.top,badgeRight:badge.right,left:r.left,text:el.textContent}})
+  expect(position.width).toBe(48);expect(position.height).toBeGreaterThanOrEqual(48)
+  expect(position.right).toBeLessThanOrEqual(16);expect(position.top).toBeLessThanOrEqual(16)
+  expect(position.badgeRight).toBeLessThanOrEqual(position.left)
+  expect(position.text).toBe('')
+  await readyShare.click()
+  await expect(dialog.getByRole('textbox')).toHaveValue('1')
+  await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+  await expect(card).toContainText('6 порц.')
+  await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(readyShare).toBeFocused()
+  await expect(card).toContainText('6 порц.')
+  await readyShare.click();await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
   await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
   const cooked=await scanShown(dialog);expect(cooked.kind).toBe('cooked_batch');if(cooked.kind!=='cooked_batch')throw Error()
   expect(cooked.payload.lots[0]?.portions).toBe(2)
@@ -118,6 +142,8 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await expect(dialog).not.toBeVisible()
   await expect(page.getByRole('region',{name:'Готовые блюда'}).getByText('4 порц.',{exact:true})).toBeVisible()
   expect(await stock(page)).toBe(rawAfterCooking)
+  expect(await mealPlans(page)).toBe(mealsAfterCooking)
+  await expect(actual).toHaveText('0')
 })
 
 test('partial measured stock has compact share action, collapse and no debit before confirmation; empty lot only remains in history',async({page,isMobile})=>{
