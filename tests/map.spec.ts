@@ -647,9 +647,27 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(detail).toBeVisible()
  await marker.press('Escape')
  await expect(detail).toHaveCount(0)
- await marker.click();await expect(detail).toBeVisible()
- await canvas.click({position:{x:4,y:Math.floor(bounds!.height*.5)}})
- await expect(detail).toHaveCount(0)
+ const beforeDismiss=await mapPreference(page)
+ const background=async()=>{
+  const box=(await canvas.boundingBox())!,position={x:4,y:Math.floor(box.height*.5)}
+  if(isMobile)await canvas.tap({position});else await canvas.click({position})
+  await expect(detail).toHaveCount(0)
+  // OpenLayers also dispatches a delayed singleclick after its 250 ms
+  // double-click window. The dismiss gesture must not move the chosen
+  // point or accidentally zoom after the card is already gone.
+  await page.waitForTimeout(300)
+  const after=await mapPreference(page)
+  expect(after.point).toEqual(beforeDismiss.point)
+  expect(after.view.zoom).toBeCloseTo(beforeDismiss.view.zoom,5)
+ }
+ if(isMobile)await marker.tap();else await marker.click()
+ await expect(detail).toBeVisible()
+ await background()
+ // Cover the settled singleclick separately, not only the rapid pair.
+ if(isMobile)await marker.tap();else await marker.click()
+ await expect(detail).toBeVisible()
+ await page.waitForTimeout(300)
+ await background()
  expect(await records(page)).toEqual(before)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
  await page.getByRole('button',{name:'Назад к разделу'}).click()
