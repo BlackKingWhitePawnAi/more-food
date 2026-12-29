@@ -575,7 +575,7 @@ function validateCookingSeriesRelations(series:CookingSeriesRecord[],meals:MealP
       continue
     }
     const rule=byId.get(ref.seriesId)
-    if(!rule||meal.recipeId!==rule.recipeId||meal.batchId!==meal.id||meal.cookServings!==rule.cookServings||meal.eatServings!==rule.eatServings||meal.slot!==rule.slot
+    if(!rule||meal.recipeId!==rule.recipeId||meal.batchId!==meal.id||meal.cookServings!==rule.cookServings||(meal.eatServings!==rule.eatServings&&!(meal.status==='cooked'&&meal.eatServings===0))||meal.slot!==rule.slot
       ||!matchesCookingOccurrence({...rule,disabledFrom:undefined},ref.originalDate)||!sameSeriesSnapshot(rule.snapshot,meal.snapshot))
       throw new BackupError('Событие '+meal.id+': снимок или связь с серией нарушены.')
     if(rule.disabledFrom!==undefined&&meal.status==='planned'&&!rule.retainedOccurrences!.some(row=>row.id===meal.id))

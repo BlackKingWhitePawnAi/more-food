@@ -655,3 +655,23 @@ it('quick ingredient purchase can cover a projected weekly occurrence in the sam
  expect(await repo.stock()).toMatchObject([{productId:'generic-ingredient:i',remainingQty:q(80)}])
  expect(await repo.operations()).toHaveLength(1)
 })
+
+describe('ready meal quick eat and separate cooking',()=>{
+ it('cooking-only confirmation preserves all portions and does not create actual food intake, then quick eat is atomic/idempotent',async()=>{
+   await repo.purchase({key:'quick-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+   const [planned]=await repo.scheduleCooking({id:'legacy-combined',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:2})
+   await repo.markCooked(planned!.id,MON,FRI,true)
+   expect((await repo.batches())[0]).toMatchObject({remainingServings:2,producedServings:2})
+   expect((await repo.meals())[0]).toMatchObject({status:'cooked',eatServings:0})
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   await repo.scheduleEating({id:'reserve',batchId:planned!.id,date:TUE,servings:0.5})
+   await expect(repo.eatCookedBatchNow({id:'too-much',batchId:planned!.id,servings:2})).rejects.toThrow(/порций/)
+   const input={id:'eat-now',batchId:planned!.id,servings:1.5}
+   const results=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
+   expect(results[0]).toEqual(results[1]);expect(results[0]).toMatchObject({actualDate:MON,status:'cooked',cookServings:0,eatServings:1.5})
+   expect((await repo.batches())[0]).toMatchObject({remainingServings:0.5})
+   expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)
+   expect((await repo.meals()).filter(m=>m.id==='eat-now')).toHaveLength(1)
+   await expect(repo.eatCookedBatchNow({...input,servings:1})).rejects.toThrow(/другим количеством/)
+ })
+})

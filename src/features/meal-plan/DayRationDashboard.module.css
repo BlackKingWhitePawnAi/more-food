@@ -36,3 +36,7 @@
   .centerContent{min-height:8rem}
   .dateText{font-size:.82rem}
 }
+
+.ringProgress{transition:stroke-dasharray 480ms cubic-bezier(.2,.8,.2,1),stroke-opacity 240ms ease}
+.track>div{transition:width 480ms cubic-bezier(.2,.8,.2,1),background-color 240ms ease}
+@media(prefers-reduced-motion:reduce){.ringProgress,.track>div{transition:none}}
