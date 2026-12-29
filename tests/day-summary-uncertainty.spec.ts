@@ -93,7 +93,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText('—')
  await expect(target).toHaveText(/2\s447,5/)
  await expect(center).toHaveText(/≤ 2\s447,5/)
- await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/неизвестно.*данные неполные.*Осталось: не более 2\s338,56 ккал/)
+ await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/неизвестно.*данные неполные.*Осталось: не более 2\s447,5 ккал/)
  await expect(macro('Белки')).toContainText('—')
  await date.fill(over)
  await expect(actual).toHaveText(/≥ 3\s000,01/)
