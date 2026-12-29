@@ -138,9 +138,12 @@
 
 /* The map is a dedicated navigator view, independent of the normal page scroll. */
 .shell[data-map-open=true]{display:block}
-.shell[data-map-open=true] .sidebar{display:none}
-.shell[data-map-open=true] .main{max-width:none;min-height:100dvh;height:100dvh;padding:0;gap:0}
-.shell[data-map-open=true] .header{padding: max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));margin:0;flex-shrink:0}
+/* Keep the mobile rail's inline-size container measurable while hidden.
+   Recreating a display:none query container after a resize can leave the
+   previous column layout cached until a subsequent style/layout change. */
+.shell[data-map-open=true] .sidebar{position:fixed;inset:auto 0 0;height:auto;visibility:hidden;pointer-events:none;overflow:hidden}
+.shell[data-map-open=true] .main{max-width:none;min-height:100dvh;height:100dvh;padding:max(6px,env(safe-area-inset-top)) 0 0;gap:0}
+.shell[data-map-open=true] .header{padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));margin:0;flex-shrink:0}
 .shell[data-map-open=true] .mobileSettings{display:inline-flex!important}
 .shell[data-map-open=true] .contentSheet{margin:0;padding:0;border-radius:0;gap:0;min-height:0;box-shadow:none}
 .shell[data-map-open=true] .contentSheet>.overview,.shell[data-map-open=true] .contentSheet>.update{padding:8px}

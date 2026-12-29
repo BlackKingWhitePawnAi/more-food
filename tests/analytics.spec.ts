@@ -265,7 +265,7 @@ test('analytics help, stable heatmap, compact scrollable tables and weekday orde
   const help=view.getByRole('button',{name:'КБЖУ за период — пояснение',exact:true})
   const note=view.getByRole('note',{name:'КБЖУ за период — пояснение',exact:true})
   await expect(note).toBeHidden();await help.click();await expect(note).toBeVisible()
-  await expect(note).toContainText('Готовка без употребления не входит в КБЖУ')
+  await expect(note).toContainText('Приготовленное, но не съеденное блюдо не учитывается в КБЖУ')
   await page.keyboard.press('Escape');await expect(note).toBeHidden()
   await help.focus();await page.keyboard.press('Enter');await expect(note).toBeVisible()
   await page.getByRole('heading',{name:'Графики',exact:true}).click();await expect(note).toBeHidden()
