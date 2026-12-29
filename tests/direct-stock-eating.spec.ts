@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
@@ -45,7 +46,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   const today=await page.getByLabel('Дата покупки').inputValue()
   await page.getByLabel('Годен до (необязательно)').fill(today)
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText('Готовый йогурт тест · 500 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'Готовый йогурт тест');await expect(page.getByText('Готовый йогурт тест · 500 г',{exact:true})).toBeVisible()
   await dismiss(page)
   const before=await snapshots(page)
   expect(before.stockLots).toHaveLength(1);expect(before.stockOperations).toHaveLength(1)
@@ -118,7 +119,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await page.getByRole('button',{name:'Коррекция остатка'}).click()
   await page.getByRole('textbox',{name:'Новый остаток',exact:true}).fill('200')
   await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
-  await expect(page.getByText('Готовый йогурт тест · 200 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'Готовый йогурт тест');await expect(page.getByText('Готовый йогурт тест · 200 г',{exact:true})).toBeVisible()
   await dismiss(page)
   await go(page,'Рацион')
   await expect(day.getByText('Запас недоступен или просрочен. Проверьте количество и дату.')).toHaveCount(1)
@@ -170,7 +171,7 @@ test('unbound recipe ingredient can create its own product then explicitly enter
   const home=receipt.getByRole('button',{name:'Есть дома · Добавить в запасы Гречка дома тест'})
   await home.click()
   const homeDialog=page.getByRole('dialog',{name:'Запас дома'})
-  const amount=homeDialog.getByLabel('Фактическое количество, г')
+  const amount=homeDialog.getByLabel('Количество в запасе, г')
   await expect(amount).toHaveValue('')
   await amount.fill('0')
   await homeDialog.getByRole('button',{name:'Подтвердить запас дома'}).click()

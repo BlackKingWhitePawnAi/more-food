@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import { expect,test } from '@playwright/test'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 
@@ -44,9 +45,9 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await notice('Приготовление добавлено в календарь.')
   await go('Закупки')
-  const need=page.getByRole('region',{name:'Потребности без выбранного товара'})
+  const need=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
   await expect(need).toContainText('Ингредиент без товара · 200 г')
-  await expect(need).toContainText('не означает фактический дефицит')
+  await expect(need).toContainText('не значит, что всё нужно покупать')
   await expect(page.getByText('Закупок в периоде нет.',{exact:false})).not.toBeVisible()
   await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
   await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
@@ -68,7 +69,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await notice('Товар выбран для приготовления. КБЖУ не изменены.')
   await expect(unresolved).not.toBeVisible()
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
-  await expect(page.locator('[data-notification-host]')).toContainText('Не хватает фактических продуктов')
+  await expect(page.locator('[data-notification-host]')).toContainText('Не хватает продуктов дома')
   await dismissAll()
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
   await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText(/План: ккал: 240/)
@@ -78,13 +79,13 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(page.getByText('1 уп. · 500 г',{exact:false})).toBeVisible()
   await page.getByRole('button',{name:'Заполнить форму покупки'}).click()
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await notice('Покупка внесена в фактические остатки.')
+  await notice('Покупка добавлена в запасы.')
   await go('Рацион')
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
   await notice('Приготовление подтверждено; сырьё списано.')
   await expect(page.getByTestId('day-kcal-actual')).toContainText('480')
   await go('Закупки')
-  await expect(page.getByText('Новый конкретный товар · 300 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'Новый конкретный товар');await expect(page.getByText('Новый конкретный товар · 300 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Показать журнал (2)'}).click()
   await expect(page.getByText(/Списание приготовления/).first()).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)

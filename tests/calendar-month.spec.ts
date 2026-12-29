@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 import { expect,test } from '@playwright/test'
 
@@ -131,7 +132,7 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await expect(actual).toHaveText('0')
   await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Месячный продукт');await page.getByLabel(/Количество/).fill('800')
-  await page.getByRole('button',{name:'Подтвердить покупку'}).click();await notice('Покупка внесена в фактические остатки.')
+  await page.getByRole('button',{name:'Подтвердить покупку'}).click();await notice('Покупка добавлена в запасы.')
   await go('Рацион');await selected.fill('2026-03-01')
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click();await notice('Приготовление подтверждено; сырьё списано.')
   await expect(details).toContainText('По плану:')
@@ -144,5 +145,5 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await expect(actual).toHaveText('200')
   await selected.fill('2026-04-01')
   await expect(details).toContainText('План: ккал: 200');await expect(actual).toHaveText('0')
-  await go('Закупки');await expect(page.getByText('Месячный продукт · 400 г',{exact:true})).toBeVisible()
+  await go('Закупки');await openStockGroup(page,'Месячный продукт');await expect(page.getByText('Месячный продукт · 400 г',{exact:true})).toBeVisible()
 })

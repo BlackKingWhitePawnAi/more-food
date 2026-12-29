@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import { readFileSync } from 'node:fs'
 import { expect,test,type Page,type Locator } from '@playwright/test'
 import { prepareZXingModule,readBarcodes } from 'zxing-wasm/reader'
@@ -41,7 +42,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   await chooseIngredient(page,'Товар','QR тест товар')
   await page.getByLabel(/Количество/).fill('750')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText('QR тест товар · 750 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 750 г',{exact:true})).toBeVisible()
   const open=()=>page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   async function prepare(){
@@ -62,11 +63,11 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   const next=await prepare();expect(next.transferId).not.toBe(first.transferId)
   await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
   expect(await stock(page)).toBe(450000)
   await page.getByRole('button',{name:'Показать журнал (2)'}).click()
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
-  await page.reload();await go('Закупки');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+  await page.reload();await go('Закупки');await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
 })
 test('actual recipe and cooked share QR preserve pinned content; no false consumption on generation',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:360,height:760})
@@ -95,7 +96,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
   await expect(page.getByRole('heading',{name:'QR каша'})).toBeVisible()
   await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'QR крупа');await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click();await chooseRecipe(page,'Рецепт','QR каша')
   await page.getByLabel('Приготовить порций').fill('6');await page.getByLabel('Съесть в этот день').fill('0');await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
@@ -126,9 +127,10 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   const title=page.getByText('Часть упаковки · 60 г',{exact:true})
   await expect(title).toBeVisible()
-  await page.getByRole('button',{name:'Фактические остатки',exact:true}).click()
+  await page.getByRole('button',{name:'В наличии',exact:true}).click()
   await expect(title).toBeHidden()
-  await page.getByRole('button',{name:'Фактические остатки',exact:true}).click()
+  await page.getByRole('button',{name:'В наличии',exact:true}).click()
+  await openStockGroup(page,'Часть упаковки')
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   await dialog.getByRole('textbox').fill('15.5')
@@ -140,7 +142,7 @@ test('partial measured stock has compact share action, collapse and no debit bef
   expect(envelope.payload.lots[0]!.quantity).toBe(15500)
   expect(envelope.payload.lots[0]!.units).toBeUndefined()
   await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
-  await expect(page.getByText('Часть упаковки · 44,5 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'Часть упаковки');await expect(page.getByText('Часть упаковки · 44,5 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Списать остаток'}).click()
   await page.getByRole('dialog',{name:'Списать остаток партии?'}).getByRole('button',{name:'Списать',exact:true}).click()
   await expect(page.getByText('Часть упаковки · 0 г',{exact:true})).toHaveCount(0)
@@ -155,7 +157,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   await page.goto('./')
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Закупки');await expect(page.getByRole('heading',{name:'Фактические остатки'})).toBeVisible()
+  await go('Закупки');await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
   await page.evaluate(({unit})=>new Promise<void>((resolve,reject)=>{
     const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
       const db=open.result,tx=db.transaction(['ingredients','products'],'readwrite'),name='QR развес '+unit
@@ -168,7 +170,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   await chooseIngredient(page,'Товар','QR развес '+unit)
   await page.getByLabel(/Количество/).fill('30')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText(`QR развес ${unit} · 30 ${label}`,{exact:true})).toBeVisible()
+  await openStockGroup(page,'QR развес '+unit);await expect(page.getByText(`QR развес ${unit} · 30 ${label}`,{exact:true})).toBeVisible()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   const prepare=async()=>{
     await page.getByRole('button',{name:'Поделиться',exact:true}).click()

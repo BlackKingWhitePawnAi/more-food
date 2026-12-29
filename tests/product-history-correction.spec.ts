@@ -29,7 +29,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
   await go('Закупки')
   await page.getByRole('button',{name:'Добавить покупку'}).click()
-  const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
+  const purchase=page.getByRole('dialog',{name:'Добавить покупку'})
   await chooseIngredient(purchase,'Товар','Напиток тестовый')
   await purchase.getByLabel(/^Количество/).fill('900')
   await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()

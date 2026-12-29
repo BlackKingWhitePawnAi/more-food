@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
 import { STARTER_DATA_BYTES,STARTER_DATA_SHA256 } from '../src/domain/recipe-templates'
@@ -74,7 +75,7 @@ async function createStock(page:Page){
   await expect(page.getByText('QR запас',{exact:true})).toBeVisible()
   await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR запас')
   await page.getByRole('textbox',{name:/Количество/}).fill('750');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText('QR запас · 750 г',{exact:true})).toBeVisible()
+  await openStockGroup(page,'QR запас');await expect(page.getByText('QR запас · 750 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
@@ -104,7 +105,7 @@ test('offline two profiles: actual screen QR via camera, explicit incoming stock
     await expect(preview.getByText('Уже добавлено',{exact:true})).toBeVisible({timeout:20000})
     expect(await tables(b)).toEqual(received)
     await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
-    await expect(page.getByText('QR запас · 450 г',{exact:true})).toBeVisible()
+    await openStockGroup(page,'QR запас');await expect(page.getByText('QR запас · 450 г',{exact:true})).toBeVisible()
     const sent=await tables(page)
     expect(sent.stockOperations).toMatchObject([{kind:'purchase'},{kind:'share_out'}]);expect(sent.mealPlans).toHaveLength(0)
     await cameraFrame(page,images[0]!,true);await page.getByRole('button',{name:'Открыть сканер'}).click()

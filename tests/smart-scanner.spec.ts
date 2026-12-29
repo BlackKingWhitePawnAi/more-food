@@ -52,7 +52,7 @@ test('header scans product from video, buying affects stock and eating affects o
   await expect(scanner.getByText('Молоко тест · Проба',{exact:true})).toBeVisible({timeout:20000})
   expect(await counts(page)).toEqual(before)
   await scanner.getByRole('button',{name:'Купил',exact:true}).click()
-  const purchase=page.getByRole('dialog',{name:'Фактическая покупка'})
+  const purchase=page.getByRole('dialog',{name:'Добавить покупку'})
   await expect(purchase.getByRole('textbox',{name:/Количество/})).toHaveValue('500')
   await purchase.getByText('Упаковки по 500 мл',{exact:true}).click()
   await expect(purchase.getByRole('radio',{name:'Упаковки по 500 мл'})).toBeChecked()

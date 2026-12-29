@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 async function records(page:Page){
@@ -31,7 +32,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await chooseIngredient(page,'Товар','Йогурт для пропуска')
   await page.getByLabel(/Количество/).fill('500')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByText('Йогурт для пропуска · 500 г',{exact:true})).toBeVisible();await dismiss()
+  await openStockGroup(page,'Йогурт для пропуска');await expect(page.getByText('Йогурт для пропуска · 500 г',{exact:true})).toBeVisible();await dismiss()
   await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
   await page.getByLabel('Название рецепта').fill('Блюдо для пропуска')
   await page.getByLabel('Порции').fill('2')

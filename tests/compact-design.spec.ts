@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {test,expect,type Locator,type Page} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -79,7 +80,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  // Supply enough for both independent cooking dates.
  await page.getByLabel(/Количество/).fill('400')
  await page.getByRole('button',{name:'Подтвердить покупку'}).click()
- await expect(page.getByText('Гречка для примера · 400 г',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
+ await openStockGroup(page,'Гречка для примера');await expect(page.getByText('Гречка для примера · 400 г',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
  await capture('shopping')
  await go(page,'Рацион')
  await page.getByRole('button',{name:'Приготовлено',exact:true}).click()

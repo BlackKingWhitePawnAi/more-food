@@ -36,7 +36,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   await page.reload()
   await go('Закупки')
   await page.getByRole('button',{name:'Добавить покупку'}).click()
-  const buy=page.getByRole('dialog',{name:'Фактическая покупка'})
+  const buy=page.getByRole('dialog',{name:'Добавить покупку'})
   await chooseIngredient(buy,'Товар','Продукт тестовый')
   await buy.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(buy).toHaveCount(0)

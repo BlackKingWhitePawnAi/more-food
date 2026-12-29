@@ -1,3 +1,4 @@
+import {openStockGroup} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -119,7 +120,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await chooseIngredient(page,'Товар','Продукт для проверки интервалов')
   await page.getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await expect(page.getByRole('button',{name:'Коррекция остатка'})).toBeVisible();await dismiss()
+  await openStockGroup(page);await expect(page.getByRole('button',{name:'Коррекция остатка'})).toBeVisible();await dismiss()
   await page.getByRole('button',{name:'Дни покупок'}).click()
   const stockActions=groupFor(page.getByRole('button',{name:'Коррекция остатка'}))
   const daysGroup=page.getByRole('checkbox',{name:'Пн',exact:true}).locator('../..')

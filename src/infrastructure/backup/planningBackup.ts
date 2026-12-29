@@ -143,14 +143,14 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   const status = row.status
   if (status !== 'planned' && status !== 'cooked' && status !== 'skipped') throw new BackupError(path + ': неизвестный статус.')
   const actualDate = row.actualDate === undefined ? undefined : localDate(row.actualDate, path + '.actualDate')
-  if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': фактическая дата не соответствует статусу.')
+  if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': дата выполнения не соответствует статусу.')
   const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',sharing),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
   if(row.fromOutsideStock!==undefined){
     const snap=shared.snapshot,item=snap.items[0]
     if(row.recurrence!==undefined||row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||
       status!=='cooked'||actualDate!==shared.date||cookServings!==0||eatServings!==1||snap.servings!==1||
       snap.category!==undefined||snap.recipeOrigin!==undefined||snap.items.length!==1||!item?.productId)
-      throw new BackupError(path+': неверный снимок фактического употребления товара.')
+      throw new BackupError(path+': неверные данные записи о съеденном или выпитом товаре.')
     return correctedMeal({...shared,status,fromOutsideStock:true,cookServings:0,eatServings:1},row.actualNutritionCorrection,path)
   }
   if(row.directProduct!==undefined){
@@ -164,7 +164,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
       throw new BackupError(path+': снимок употребления товара не соответствует партии.')
     return correctedMeal({...shared,status,directProduct},row.actualNutritionCorrection,path)
   }
-  if(row.actualNutritionCorrection!==undefined)throw new BackupError(path+': уточнение относится только к фактическому употреблению товара.')
+  if(row.actualNutritionCorrection!==undefined)throw new BackupError(path+': уточнение относится только к уже съеденному или выпитому товару.')
   const recipeId=stringField(row.recipeId,path+'.recipeId',true)
   if((!sharing||cookServings>0)&&!data.recipes.some(x=>x.id===recipeId))throw new BackupError(path+': рецепт не найден.')
   const batchId = stringField(row.batchId, path + '.batchId', true)
@@ -273,7 +273,7 @@ function operationRow(input: unknown, index: number, lots: Map<string, StockLotR
   if (kind === 'consume') {
     const meal = referenceId ? meals.get(referenceId) : undefined
     if (!meal || (!meal.directProduct&&meal.cookServings <= 0) || meal.status !== 'cooked' || lines.some(line => line.consumedQty <= 0)) {
-      throw new BackupError(path + ': неверное фактическое списание на приготовление.')
+      throw new BackupError(path + ': неверное списание продуктов при приготовлении.')
     }
   } else if (kind==='share_in'||kind==='share_out') {
     const key=kind+':'+referenceId
@@ -348,7 +348,7 @@ function validateMealRelations(mealPlans: MealPlanRecord[], cookedBatches: Cooke
       x => x.batchId === batch.id && x.cookServings === 0 && x.status === 'cooked',
     ).reduce((sum,meal)=>sum+BigInt(Math.round(meal.eatServings*1000)),0n)
     if (BigInt(Math.round(batch.producedServings*1000))-consumed!==BigInt(Math.round(batch.remainingServings*1000))) {
-      throw new BackupError('Партия ' + batch.id + ': фактический остаток порций не соответствует употреблению.')
+      throw new BackupError('Партия ' + batch.id + ': остаток порций не соответствует дневнику.')
     }
   }
   for (const meal of mealPlans) {
@@ -488,7 +488,7 @@ function validateJournal(
   for (const meal of mealPlans) {
     const expectsConsume=meal.status==='cooked'&&(Boolean(meal.directProduct)||meal.cookServings>0&&meal.snapshot.items.some(item=>item.productId!==undefined))
     if ((consumeCounts.get(meal.id)??0) !== (expectsConsume?1:0)) {
-      throw new BackupError('Событие ' + meal.id + ': отсутствует единственное фактическое списание.')
+      throw new BackupError('Событие ' + meal.id + ': нет одной подтверждённой записи списания.')
     }
     // Generic-only actuals have no journal to cross-check, but their frozen
     // scaled quantities must still be valid just as in markCooked.

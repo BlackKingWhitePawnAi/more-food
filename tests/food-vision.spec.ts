@@ -368,7 +368,7 @@ test('confirmed apple ingredient offers eat and buy; selection and cancellation 
  const selected=scanner.getByRole('region',{name:'Выбранный ингредиент'})
  await expect(selected).toBeVisible();expect(await counts(page)).toEqual(before)
  await selected.getByRole('button',{name:'Купить',exact:true}).click()
- const buy=page.getByRole('dialog',{name:'Фактическая покупка',exact:true})
+ const buy=page.getByRole('dialog',{name:'Добавить покупку',exact:true})
  await expect(buy.getByLabel(/^Количество/)).toHaveValue('')
  await buy.getByLabel(/^Количество/).fill('300')
  expect(await counts(page)).toEqual(before)
