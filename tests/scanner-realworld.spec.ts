@@ -9,11 +9,15 @@ async function camera(page:Page,digits:string){
   const bytes=Uint8ClampedArray.from(atob(base64),char=>char.charCodeAt(0))
   const image=new ImageData(bytes,width,height)
   ctx.putImageData(image,0,0)
+  const current=Reflect.get(window,'testPortraitScene') as {canvas:HTMLCanvasElement;track:MediaStreamTrack;setImage:(i:ImageData)=>void}|undefined
+  if(current?.track.readyState==='live'){current.setImage(image);return}
   Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{configurable:true,value:async()=>{
    const stream=canvas.captureStream(12)
-   const timer=window.setInterval(()=>ctx.putImageData(image,0,0),85)
+   let frame=image
+   const timer=window.setInterval(()=>ctx.putImageData(frame,0,0),85)
    const track=stream.getVideoTracks()[0]!,stop=track.stop.bind(track)
+   Reflect.set(window,'testPortraitScene',{canvas,track,setImage:(i:ImageData)=>{frame=i}})
    track.stop=()=>{clearInterval(timer);stop()}
    return stream
   }})
@@ -41,9 +45,7 @@ test('real decoder recognizes faint small EAN13 in portrait camera, never accept
  await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
  await page.waitForTimeout(1500)
  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toHaveCount(0)
- await scanner.getByRole('button',{name:'Остановить камеру'}).click()
  await camera(page,'4670167514250')
- await scanner.getByRole('button',{name:'Включить камеру'}).click()
  await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('GTIN: 4670167514250',{timeout:20000})
  await expect(scanner.getByRole('heading',{name:'Товар не найден в каталоге'})).toBeVisible()
  expect(await counts(page)).toEqual(before)

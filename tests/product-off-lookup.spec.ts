@@ -242,7 +242,7 @@ test('compact OFF draft source and OCR disclosures remain accessible at phone wi
   await page.addInitScript(mode=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'})),isMobile?'dark':'light')
   await page.route('https://world.openfoodfacts.org/api/v3.6/product/**',async route=>{
     if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers:cors})
-    await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:'success',product:{code,product_name_ru:'Тестовое печенье'}})})
+    await route.fulfill({status:200,headers:cors,contentType:'application/json',body:JSON.stringify({status:'success',product:{code,product_name_ru:'Тестовое печенье',quantity:'400 г',product_quantity:500,product_quantity_unit:'g'}})})
   })
   const {dialog}=await openProduct(page)
   await scanProductBarcode(page,normalized,dialog)
@@ -255,6 +255,7 @@ test('compact OFF draft source and OCR disclosures remain accessible at phone wi
   await expect(dialog.getByRole('link',{name:'Open Food Facts',exact:true})).toHaveAttribute('href','https://world.openfoodfacts.org/product/'+code)
   await expect(dialog.getByText('Проверьте данные по упаковке',{exact:true})).toBeVisible()
   await expect(dialog.getByText(/^Нет данных:/)).toBeVisible()
+  await expect(dialog.getByText('Уточнить: 1',{exact:true})).toBeVisible()
   await expect(dialog.getByText(/Этикетка заполнит только пустые поля/)).not.toBeVisible()
   for(const width of [320,360,393,430]){
     await page.setViewportSize({width,height:850})
@@ -267,6 +268,7 @@ test('compact OFF draft source and OCR disclosures remain accessible at phone wi
         const panel=dialog.getByRole('note',{name:label+' — пояснение'})
         await expect(panel).toBeVisible()
         await expect(panel).toContainText(detail)
+        if(label==='Проверка данных OFF')await expect(panel).toContainText('Фасовка: размер или единица требуют проверки по упаковке.')
         const r=await panel.boundingBox()
         expect(r!.x).toBeGreaterThanOrEqual(0);expect(r!.x+r!.width).toBeLessThanOrEqual(width+1)
         await page.keyboard.press('Escape')
