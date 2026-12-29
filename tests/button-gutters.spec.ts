@@ -32,6 +32,7 @@ test('recipe toolbar and scope buttons have equal visible gutters in wrapped row
     expect(Math.abs(data.gapX-data.gapY)).toBeLessThan(1)
     expect(data.boxes.every(box=>box.height>=48&&box.width>=48)).toBe(true)
   }
+  await page.getByRole('button',{name:/Мои рецепты/}).click()
   const smart=page.getByRole('region',{name:'Умные фильтры'})
   await expect(smart).toBeVisible()
   await expect(smart.getByText(/Категории — любая выбранная/)).toHaveCount(0)

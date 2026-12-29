@@ -101,7 +101,7 @@ test('scanner opens above map and returns to same local map, no unexpected netwo
  await trigger.click()
  const scanner=page.getByRole('dialog',{name:'Сканер',exact:true})
  await expect(scanner.getByTestId('scanner-error')).toContainText('Камера недоступна')
- await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click()
+ await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByText('Ввести штрихкод вручную',{exact:true}).click()
  await scanner.getByRole('textbox',{name:'Штрихкод',exact:true}).fill('4006381333')
  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
  const question=page.getByRole('dialog',{name:'Закрыть без сохранения?'})

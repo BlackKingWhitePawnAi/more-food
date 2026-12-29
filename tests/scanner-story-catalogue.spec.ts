@@ -151,7 +151,7 @@ test('recipe scanner direct OCR and no-barcode manual drafts never submit the pa
   const baseline=await tables(page)
   await page.getByRole('button',{name:'Сканировать товар 1'}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар'})
-  await scanner.getByRole('button',{name:'Без штрихкода',exact:true}).click()
+  await scanner.getByText('Другие способы',{exact:true}).click();await scanner.getByRole('button',{name:'Без штрихкода',exact:true}).click()
   const draft=page.getByRole('dialog',{name:'Добавить товар в рецепт'})
   await expect(draft.getByRole('group',{name:'Штрихкод GTIN (необязательно)'})).toContainText('Штрихкод не указан')
   await expect(ingredientTrigger(draft,'Ингредиент')).toHaveValue('Гречневая крупа сухая')

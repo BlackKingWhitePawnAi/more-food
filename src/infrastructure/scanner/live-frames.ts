@@ -6,9 +6,9 @@ type PixelRect = { x:number; y:number; width:number; height:number }
 
 const fullArea = (width: number, height: number): PixelRect => ({ x:0, y:0, width, height })
 
-/** Convert the on-screen guide through the video's centered object-fit:contain. */
-export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, width: number, height: number): PixelRect {
-  const scale = Math.min(video.width / width, video.height / height)
+/** Convert the on-screen guide through the video's centered object-fit, including the square cropped preview. */
+export function scannerRegion(video: DOMRectReadOnly, guide: DOMRectReadOnly, width: number, height: number, fit: 'contain'|'cover' = 'contain'): PixelRect {
+  const scale = (fit==='cover'?Math.max:Math.min)(video.width / width, video.height / height)
   if (!(scale > 0)) return fullArea(width, height)
   const left = video.left + (video.width - width * scale) / 2
   const top = video.top + (video.height - height * scale) / 2
@@ -69,6 +69,8 @@ function newerFrame(previous:FrameIdentity,next:FrameIdentity):boolean{
 interface FrameLoop {
   video: HTMLVideoElement
   guide(): HTMLElement | null
+  /** CSS object-fit of the preview supplied by its owner. */
+  fit?: 'contain'|'cover'
   decoder: ScannerDecoder
   isCurrent(): boolean
   onDetection(detection: ScannerDetection): void
@@ -83,7 +85,7 @@ interface FrameLoop {
   onCodeEvidence?(): void
 }
 
-export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, onError, wantsClearFrame, onClearFrame, onCodeEvidence }: FrameLoop): () => void {
+export function scanLiveFrames({ video, guide, fit='contain', decoder, isCurrent, onDetection, onError, wantsClearFrame, onClearFrame, onCodeEvidence }: FrameLoop): () => void {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d', { willReadFrequently:true })
   if (!context) throw new Error('Canvas unavailable')
@@ -146,7 +148,7 @@ export function scanLiveFrames({ video, guide, decoder, isCurrent, onDetection, 
       if (video.readyState >= 2 && width && height) {
         const reticle = guide()
         const full = attempt % 3 === 2 || !reticle
-        const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height)
+        const region = full ? fullArea(width,height) : scannerRegion(video.getBoundingClientRect(),reticle.getBoundingClientRect(),width,height,fit)
         const maxSide = full && attempt % 6 === 2 ? 1280 : 1920
         attempt++
         const frame=frameIdentity(video,metadata)
