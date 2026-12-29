@@ -220,6 +220,7 @@ describe('generic ingredients and explicit later SKU allocation',()=>{
     expect((await repo.mealsTable.get('mixed'))?.snapshot).toEqual(meal!.snapshot)
   })
   it('deducts only available canonical no-brand stock in FEFO order, including partial and reserved lots, with immutable snapshot',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     await cat.setPreferredProduct('i',undefined)
     const recipe=await new RecipeRepository(db).save({id:'generic-cook',title:'Курица без марки',servings:2,items:[{id:'generic-item',ingredientId:'i',inputAmount:200,inputUnit:'g'}]})
     const [meal]=await repo.scheduleCooking({id:'stock-generic',recipe,date:MON,cookServings:2,eatServings:1})
