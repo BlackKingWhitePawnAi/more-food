@@ -1,3 +1,4 @@
+import {diagnoseMutation} from '../diagnostics/mutation'
 import {catalogue,type MoreFoodDatabase} from '../catalogue/repository'
 import {normalizeMenuText,validateVenueDraft,validateVenueRecord,validateRestaurantDraft,validateRestaurantRecord,validateRestaurantItemRecord,resolveRestaurantItem,menuIdentity,validateMenuImportRecord,type VenueRecord,type VenueDraft,type RestaurantRecipeDraft,type RestaurantRecipeItemRecord,type RestaurantRecipeRecord,type StoredRestaurantRecipe,type MenuImportRecord} from '../../domain/venues'
 function nextTime(clock:()=>string,prev?:string){const now=clock();return prev&&now<=prev?new Date(Date.parse(prev)+1).toISOString():now}
@@ -5,7 +6,7 @@ export class VenueRepository{
  constructor(public readonly db:MoreFoodDatabase,private readonly clock=()=>new Date().toISOString()){}
  async list(includeArchived=false){return (await this.db.venues.toArray()).filter(v=>includeArchived||!v.archivedAt)}
  get(id:string){return this.db.venues.get(id)}
- async save(input:VenueDraft):Promise<VenueRecord>{
+ async save(input:VenueDraft):Promise<VenueRecord>{return diagnoseMutation('map','saveVenue',async()=>{
   const draft=validateVenueDraft(input)
   return this.db.transaction('rw',[this.db.venues,this.db.recipes],async()=>{
    const old=await this.db.venues.get(draft.id)
@@ -18,11 +19,11 @@ export class VenueRepository{
    const candidate=validateVenueRecord({...draft,nameNormalized:normalizeMenuText(draft.name),createdAt:old?.createdAt??now,updatedAt:now,...(old?.archivedAt?{archivedAt:old.archivedAt}:{})})
    await this.db.venues.put(candidate);return candidate
   })
- }
- async archive(id:string,archived=true){return this.db.transaction('rw',this.db.venues,async()=>{
+ })}
+ async archive(id:string,archived=true){return diagnoseMutation('map','archiveVenue',async()=>{return this.db.transaction('rw',this.db.venues,async()=>{
   const old=await this.get(id);if(!old)throw new Error('Заведение не найдено.');const {archivedAt,...base}=old;const now=nextTime(this.clock,old.updatedAt)
   await this.db.venues.put(validateVenueRecord({...base,updatedAt:now,...(archived?{archivedAt:archivedAt??now}:{})}))
- })}
+ })})}
 }
 export interface MenuImportSelection{draft:RestaurantRecipeDraft;action:'create'|'update'|'keep';expectedUpdatedAt?:string}
 export interface CommitMenuImport{id:string;venueId:string;requestKey:string;method:MenuImportRecord['method'];sourceHash:string;selections:readonly MenuImportSelection[];warnings?:string[];rawText?:string}
@@ -59,13 +60,13 @@ export class RestaurantRecipeRepository{
   const rows=resolved.map((item,order)=>validateRestaurantItemRecord({...item,recipeId:d.id,order}))
   await this.db.recipeItems.where('recipeId').equals(d.id).delete();await this.db.recipes.put(record);await this.db.recipeItems.bulkAdd(rows);return {...record,items:resolved}
  }
- async save(draft:RestaurantRecipeDraft,revision?:string){const d=validateRestaurantDraft(draft);return this.db.transaction('rw',[this.db.venues,this.db.recipes,this.db.recipeItems,this.db.ingredients],()=>this.saveInside(d,revision))}
- async archive(id:string,archived=true){return this.db.transaction('rw',[this.db.recipes,this.db.venues],async()=>{
+ async save(draft:RestaurantRecipeDraft,revision?:string){return diagnoseMutation('map','saveRestaurantRecipe',async()=>{const d=validateRestaurantDraft(draft);return this.db.transaction('rw',[this.db.venues,this.db.recipes,this.db.recipeItems,this.db.ingredients],()=>this.saveInside(d,revision))})}
+ async archive(id:string,archived=true){return diagnoseMutation('map','archiveRestaurantRecipe',async()=>{return this.db.transaction('rw',[this.db.recipes,this.db.venues],async()=>{
   const r=await this.db.recipes.get(id);if(r?.sourceKind!=='restaurant')throw new Error('Блюдо не найдено.')
   const venue=await this.db.venues.get(r.venueId);if(!archived&&(!venue||venue.archivedAt))throw new Error('Сначала восстановите заведение.')
   const now=nextTime(this.clock,r.updatedAt),{archivedAt,...base}=r;await this.db.recipes.put(validateRestaurantRecord({...base,updatedAt:now,...(archived?{archivedAt:archivedAt??now}:{})}))
- })}
- async commitImport(input:CommitMenuImport):Promise<MenuImportRecord>{
+ })})}
+ async commitImport(input:CommitMenuImport):Promise<MenuImportRecord>{return diagnoseMutation('map','commitMenuImport',async()=>{
   if(!input.selections.length||input.selections.length>300)throw new Error('Выберите блюда.')
   if(input.rawText!==undefined&&await hashMenuRawText(input.rawText)!==input.sourceHash)throw new Error('Исходный текст меню изменился.')
   const selections=input.selections.map(s=>({...s,draft:validateRestaurantDraft(s.draft)}))
@@ -79,7 +80,7 @@ export class RestaurantRecipeRepository{
    for(const s of selections){const old=await this.db.recipes.get(s.draft.id);if(s.action==='create'&&old||s.action!=='create'&&(old?.sourceKind!=='restaurant'||old.venueId!==input.venueId||old.updatedAt!==s.expectedUpdatedAt))throw new Error('Блюдо изменилось.');if(s.action!=='keep')await this.saveInside(s.draft,s.expectedUpdatedAt,receipt.id)}
    await this.db.menuImports.add(receipt);return receipt
   })
- }
+ })}
 }
 export const venues=new VenueRepository(catalogue.db)
 export const restaurantRecipes=new RestaurantRecipeRepository(catalogue.db)

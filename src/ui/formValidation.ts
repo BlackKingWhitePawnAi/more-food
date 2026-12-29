@@ -1,3 +1,4 @@
+import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 type Mark = { id:string; message:HTMLElement; previousInvalid:string|null }
 const marks = new WeakMap<HTMLElement,Mark>()
@@ -114,7 +115,7 @@ export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true
     markFieldError(form,control,message,{focus:false})
     first??={control,message}
   }
-  if(first&&focus)focusField(first.control)
+  if(first){journal.record('ui','validation','error',undefined,'invalid');if(focus)focusField(first.control)}
   return first?.message
 }
 

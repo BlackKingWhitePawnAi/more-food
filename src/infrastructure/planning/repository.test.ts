@@ -688,9 +688,15 @@ describe('ready meal quick eat and separate cooking',()=>{
    expect((await repo.meals())[0]).toMatchObject({status:'cooked',eatServings:0})
    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
    await repo.scheduleEating({id:'reserve',batchId:planned!.id,date:TUE,servings:0.5})
-   await expect(repo.eatCookedBatchNow({id:'too-much',batchId:planned!.id,servings:2})).rejects.toThrow(/порций/)
+   const {journal}=await import('../diagnostics/journal')
+   const log=vi.spyOn(journal,'record')
    const input={id:'eat-now',batchId:planned!.id,servings:1.5}
-   const results=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
+   const results=await (async()=>{try{
+     await expect(repo.eatCookedBatchNow({id:'too-much',batchId:planned!.id,servings:2})).rejects.toThrow(/порций/)
+     const values=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
+     expect(log.mock.calls.map(c=>c.slice(0,3))).toEqual([['planning','eatCookedBatchNow','error'],['planning','eatCookedBatchNow','success'],['planning','eatCookedBatchNow','success']])
+     return values
+   }finally{log.mockRestore()}})()
    expect(results[0]).toEqual(results[1]);expect(results[0]).toMatchObject({actualDate:MON,status:'cooked',cookServings:0,eatServings:1.5,immediateBatchConsumption:true})
    expect((await repo.batches())[0]).toMatchObject({remainingServings:0.5})
    expect((await repo.operations()).filter(o=>o.kind==='consume')).toHaveLength(1)

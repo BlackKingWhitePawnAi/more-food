@@ -1,3 +1,4 @@
+import {beginDiagnostic,errorCode} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect, useId, useRef, useState, type FormEvent, type ComponentProps } from 'react'
 import { parseLabel, parseLabelFrames, validateReviewedLabel, type LabelDraft, type LabelFrame, type LabelUnit, type ReviewedLabel } from '../../domain/label/parser'
@@ -206,6 +207,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
 
   async function choosePhoto(id: string, file: File) {
     const request = Symbol()
+    const finish=beginDiagnostic('ocr','readPhoto')
     photoRequests.current.set(id, request)
     try {
       // Invalid files must not ask to discard a usable frame. Validate before
@@ -220,10 +222,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
       pictureUrls.current.add(url)
-      invalidateFrame(id, { file, url, transform:initialTransform() })
+      invalidateFrame(id, { file, url, transform:initialTransform() });finish('success')
     } catch (e) {
-      if (photoRequests.current.get(id) === request) reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.')
+      if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.')}
     } finally {
+      finish('cancelled','aborted')
       if (photoRequests.current.get(id) === request) photoRequests.current.delete(id)
     }
   }

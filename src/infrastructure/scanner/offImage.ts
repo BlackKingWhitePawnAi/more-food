@@ -1,3 +1,4 @@
+import {beginDiagnostic} from '../diagnostics/journal'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, OFF_PHOTO_LICENSE } from '../../domain/catalogue/validation'
 import type { OffDraft } from './off'
@@ -83,7 +84,7 @@ export function createOffImageDownloader({
   now=Date.now,timeoutMs=10000,
 }:DownloadOptions={}){
   let active=false
-  return async function download(draft:OffDraft,{signal}: {signal?:AbortSignal}={}):Promise<OffImageResult>{
+  async function download(draft:OffDraft,{signal}: {signal?:AbortSignal}={}):Promise<OffImageResult>{
     if(!matchingSource(draft))return {status:'invalid_url',reason:'Безопасная ссылка на фото этого товара отсутствует.'}
     // Freeze the validated pointer and attribution before the async request.
     const {imageUrl,provenance:{sourceId,sourceUrl:productSourceUrl}}=draft
@@ -124,6 +125,16 @@ export function createOffImageDownloader({
       controller.abort()
       clearTimeout(timer);signal?.removeEventListener('abort',abort);active=false
     }
+  }
+  return async(draft:OffDraft,options:{signal?:AbortSignal}={}):Promise<OffImageResult>=>{
+    const finish=beginDiagnostic('scanner','offImage')
+    try{
+      const result=await download(draft,options)
+      if(result.status==='downloaded')finish('success')
+      else if(result.status==='cancelled')finish('cancelled','aborted')
+      else finish('error',result.status==='unavailable'?'unavailable':'invalid')
+      return result
+    }catch(error){finish('error','unknown');throw error}
   }
 }
 /** Invoke only after the user requests a local image. No automatic fetch or save. */

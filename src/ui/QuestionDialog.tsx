@@ -1,3 +1,4 @@
+import {journal} from '../infrastructure/diagnostics/journal'
 import {createContext,useCallback,useContext,useLayoutEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {Button} from './components'
@@ -32,7 +33,7 @@ export function QuestionDialog({title,message,confirmLabel='Подтвердит
   },[])
   function answer(value:boolean){
     if(answered.current)return
-    answered.current=true;dialog.current?.close();onAnswer(value)
+    answered.current=true;if(!value)journal.record('ui','question','cancelled');dialog.current?.close();onAnswer(value)
   }
   function outside(event:{target:EventTarget|null;clientX:number;clientY:number}){
     const element=dialog.current

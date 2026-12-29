@@ -1,3 +1,4 @@
+import {diagnose} from '../diagnostics/journal'
 import {genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries,type RetainedCookingOccurrence} from '../../domain/recurrence'
 import {validateNutritionGoals,type NutritionGoals} from '../../domain/nutrition/targets'
@@ -723,7 +724,7 @@ export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
  async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
  decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}
 }
-export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt)
+export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>diagnose('settings','exportBackup',()=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt))
 export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData}
 export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  const {schemaVersion,exportedAt,tables}=readBackupEnvelope(text)
@@ -738,7 +739,7 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }
-export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{
+export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{return diagnose('settings','restoreBackup',async()=>{
  assertDatabaseTables(db,ALL_BACKUP_TABLES)
  const data=inspectPlanningBackup(text).data,tables=ALL_BACKUP_TABLES.map(name=>db.table(name))
  await db.transaction('rw',tables,async()=>{
@@ -748,4 +749,4 @@ export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{
   for(const table of tables)await table.clear()
   for(const name of ALL_BACKUP_TABLES)await db.table(name).bulkAdd(data[name])
  })
-}
+})}

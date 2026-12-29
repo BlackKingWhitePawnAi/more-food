@@ -1,3 +1,4 @@
+import {journal} from '../../infrastructure/diagnostics/journal'
 export type ThemeMode='light'|'dark'|'schedule'
 export type ResolvedTheme='light'|'dark'
 export interface ThemePreference{version:1;mode:ThemeMode;start:string;end:string}
@@ -14,7 +15,7 @@ export function parseTheme(value:unknown):ThemePreference{
  return {version:1,mode:p.mode!,start:p.start!,end:p.end!}
 }
 export function readTheme():ThemePreference{try{return parseTheme(JSON.parse(localStorage.getItem(themeStorageKey)??'null'))}catch{return {...defaultTheme}}}
-export function saveTheme(p:ThemePreference):boolean{try{localStorage.setItem(themeStorageKey,JSON.stringify(p));return localStorage.getItem(themeStorageKey)===JSON.stringify(p)}catch{return false}}
+export function saveTheme(p:ThemePreference):boolean{let saved=false;try{localStorage.setItem(themeStorageKey,JSON.stringify(p));saved=localStorage.getItem(themeStorageKey)===JSON.stringify(p)}catch{/* inaccessible storage */}journal.record('settings','saveTheme',saved?'success':'error',undefined,saved?undefined:'storage_unavailable');return saved}
 export function resolveTheme(p:ThemePreference,now:Date):ResolvedTheme{
  if(p.mode!=='schedule')return p.mode
  const start=clockMinutes(p.start),end=clockMinutes(p.end)

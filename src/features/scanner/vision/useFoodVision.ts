@@ -1,9 +1,10 @@
+import {beginDiagnostic,errorCode,journal} from '../../../infrastructure/diagnostics/journal'
 import {useEffect,useRef,useState} from 'react'
 import type {VisionProgress} from '../../../infrastructure/vision/model'
 import {foodPixels,productPixels} from '../../../infrastructure/vision/pixels'
 import {createUnionVisionSession,type UnionVisionSession,type UnionVisionResult,type UnionVisionProgress} from '../../../infrastructure/vision/union'
 
-type Run = {controller:AbortController}
+type Run = {controller:AbortController;finish:ReturnType<typeof beginDiagnostic<'scanner'>>;reportPrediction:()=>void;restartDiagnostic:()=>void}
 const intervalMs=3000
 
 /** Code scanner owns the camera, full-frame code gate, and generation. This
@@ -21,14 +22,14 @@ export function useFoodVision(){
  function dispose(){
   const run=current.current;current.current=null
   const session=sessionRef.current;sessionRef.current=undefined
-  run?.controller.abort();session?.close();busyRef.current=false;blockedRef.current=false
+  run?.finish('cancelled','aborted');run?.controller.abort();session?.close();busyRef.current=false;blockedRef.current=false
  }
  function stop(){
   dispose();photoRef.current=undefined;nextFrameAt.current=0;popupRef.current=false
   setPopupOpen(false);setBusy(false);setProgress(undefined);setStatus(undefined)
   setResult(undefined);setError('');setCompleted(false)
  }
- useEffect(()=>()=>{const run=current.current;current.current=null;const session=sessionRef.current;sessionRef.current=undefined;run?.controller.abort();session?.close()},[])
+ useEffect(()=>()=>{const run=current.current;current.current=null;const session=sessionRef.current;sessionRef.current=undefined;run?.finish('cancelled','aborted');run?.controller.abort();session?.close()},[])
 
  function codeEvidence(){
   stop();nextFrameAt.current=performance.now()+intervalMs
@@ -45,7 +46,10 @@ export function useFoodVision(){
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
  function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:(p.mode==='products'?'Детектор продуктов':'Модель блюд')+' · '+p.message})}
  function startRun():Run{
-  const run:Run={controller:new AbortController()}
+  let finish=beginDiagnostic('scanner','foodRecognition'),predictionReported=false
+  const run:Run={controller:new AbortController(),finish:(status,code)=>finish(status,code),
+   reportPrediction:()=>{if(!predictionReported){predictionReported=true;journal.record('scanner','foodPrediction','success')}},
+   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition');predictionReported=false}}
   current.current=run;return run
  }
  function inputs(raw:ImageData){
@@ -72,7 +76,7 @@ export function useFoodVision(){
     if(!isCurrent(run)){session.close();return}
     sessionRef.current=session;setStatus(session.status)
     if(Object.values(session.status).every(s=>s.state==='error')){
-     blockedRef.current=true;setCompleted(false);setResult(undefined);return
+     run.finish('error','unavailable');blockedRef.current=true;setCompleted(false);setResult(undefined);return
     }
     // Loading can take time. Live prediction waits for the next checked
     // frame instead of interpreting an old snapshot from before download.
@@ -84,10 +88,12 @@ export function useFoodVision(){
    if(!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
    const allFailed=Object.values(next.status).every(s=>s.state==='error')
    setStatus(next.status);setResult(allFailed?undefined:next);setCompleted(!allFailed)
-   if(allFailed)blockedRef.current=true
+   if(allFailed){run.finish('error','unavailable');blockedRef.current=true}
+   else if(explicitPhoto)run.finish('success')
+   else run.reportPrediction()
    if(explicitPhoto&&!allFailed){popupRef.current=true;setPopupOpen(true)}
   }catch(e){
-   if(isCurrent(run)){blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
+   if(isCurrent(run)){run.finish('error',errorCode(e));blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
   }finally{
    if(isCurrent(run)){busyRef.current=false;setBusy(false);setProgress(undefined);nextFrameAt.current=performance.now()+intervalMs}
   }
@@ -108,6 +114,7 @@ export function useFoodVision(){
    stop();if(photo){photoRef.current=photo;void perform(photo,true)}else resume()
    return
   }
+  run.restartDiagnostic()
   busyRef.current=true;blockedRef.current=false;setBusy(true);setError('')
   setProgress({message:'Повторная загрузка недоступных моделей'})
   try{
@@ -115,11 +122,12 @@ export function useFoodVision(){
    if(!isCurrent(run))return
    setStatus(next)
    blockedRef.current=Object.values(next).every(s=>s.state==='error')
+   if(blockedRef.current)run.finish('error','unavailable')
    if(photo&&!blockedRef.current){
     busyRef.current=false
     await perform(photo,true)
    }
-  }catch(e){if(isCurrent(run)){blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось загрузить модели.')}}
+  }catch(e){if(isCurrent(run)){run.finish('error',errorCode(e));blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось загрузить модели.')}}
   finally{if(isCurrent(run)){busyRef.current=false;setBusy(false);setProgress(undefined);nextFrameAt.current=performance.now()+intervalMs}}
  }
  return {enabled,busy,progress,status,result,error,completed,popupOpen,stop,codeEvidence,cancel,resume,wantsFrame,offerFrame,runPhoto,retry,openPopup,closePopup}

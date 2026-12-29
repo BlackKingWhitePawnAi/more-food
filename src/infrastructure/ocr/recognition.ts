@@ -1,3 +1,4 @@
+import {diagnose,journal} from '../diagnostics/journal'
 import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
@@ -7,9 +8,9 @@ let taskInProgress = false
 
 /** Separate catalogue and recipe dialogs can coexist as suspended operations. */
 export async function runLabelRecognitionTask<T>(task: () => Promise<T>): Promise<T> {
-  if (taskInProgress) throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')
+  if (taskInProgress) {journal.record('ocr','recognize','error',undefined,'unavailable');throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
   taskInProgress = true
-  try { return await task() }
+  try { return await diagnose('ocr','recognize',task) }
   finally { taskInProgress = false }
 }
 

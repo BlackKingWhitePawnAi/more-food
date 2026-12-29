@@ -1,3 +1,4 @@
+import {diagnose} from '../diagnostics/journal'
 import {normalizeSearch} from '../../domain/catalogue/validation'
 import {validPoint,type GeoPoint} from './overpass'
 const FILE='data/map-cities-v1.json',BYTES=2780167,SHA='c380d7cc0caa2e9d0c8311c771881579d2dd764bb651d29fcc7d3657a9b2bedf'
@@ -25,7 +26,7 @@ export function searchCities(cities:readonly MapCity[],query:string):MapCity[]{
  })
  return found.sort((a,b)=>a.rank-b.rank||b.city.population-a.city.population).slice(0,8).map(e=>e.city)
 }
-export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{
+export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{return diagnose('map','loadCities',async()=>{
  const url=new URL(import.meta.env.BASE_URL+FILE,document.baseURI)
  if(url.origin!==location.origin)throw Error('Список городов недоступен.')
  const response=await fetch(url,{signal,credentials:'omit',redirect:'error'})
@@ -35,4 +36,4 @@ export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{
  finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
  if(offset!==bytes.length||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')!==SHA)throw Error('Список городов повреждён.')
  return parseCities(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)))
-}
+})}

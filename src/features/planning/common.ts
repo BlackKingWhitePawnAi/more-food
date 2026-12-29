@@ -1,3 +1,4 @@
+import {journal} from '../../infrastructure/diagnostics/journal'
 import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState } from 'react'
@@ -22,7 +23,7 @@ export function useAction() {
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{
     setError('')
-    if(scope&&target)markFieldError(scope,target,message)
+    if(scope&&target){journal.record('ui','validation','error',undefined,'invalid');markFieldError(scope,target,message)}
     notify(message,'error')
   }
   const validate=(form:HTMLFormElement,names:Record<string,string>={})=>{
