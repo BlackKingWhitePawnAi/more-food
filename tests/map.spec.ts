@@ -691,10 +691,26 @@ test('sheet follows the pointer before release and settles, cancels and exposes 
  const expanded=(await sheet.boundingBox())!.height
  const cdp=await page.context().newCDPSession(page)
  const drag=async(dy:number,cancel=false,waitForSettle=true,interrupt=false)=>{
-  const box=(await handle.boundingBox())!,x=box.x+box.width*.8,y=box.y+box.height*(interrupt ? .85 : .5)
+  // Stabilize only the synthetic pointer's hitbox: sample and pause the
+  // actual in-flight height transition, then use genuine CDP input to take it
+  // over. The ordinary drags remain unpaused.
+  const {x,y}=interrupt?await sheet.evaluate(el=>{
+   const motion=el.getAnimations().find(animation=>animation instanceof CSSTransition&&animation.transitionProperty==='height')
+   if(!motion||el.getAttribute('data-motion')!=='settle')throw new Error('Expected active height transition')
+   motion.pause();motion.currentTime=80
+   const button=el.querySelector('button[aria-expanded]')!,rect=button.getBoundingClientRect()
+   const x=rect.x+rect.width*.8,y=rect.y+rect.height*.5,hit=document.elementFromPoint(x,y)
+   if(hit!==button&&!button.contains(hit))throw new Error('Synthetic pointer must hit sheet handle')
+   button.addEventListener('pointerdown',event=>Reflect.set(button,'__testPointerId',(event as PointerEvent).pointerId),{once:true})
+   return {x,y}
+  }):await handle.boundingBox().then(box=>({x:box!.x+box!.width*.8,y:box!.y+box!.height*.5}))
+  if(interrupt){const height=(await sheet.boundingBox())!.height;expect(height).toBeGreaterThan(collapsed+1);expect(height).toBeLessThan(expanded-1)}
   if(isMobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
   else await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
-  if(interrupt)await expect(sheet).toHaveAttribute('data-motion','drag')
+  if(interrupt){
+   await expect(sheet).toHaveAttribute('data-motion','drag')
+   expect(await handle.evaluate(button=>button.hasPointerCapture(Number(Reflect.get(button,'__testPointerId'))))).toBe(true)
+  }
   const start=(await sheet.boundingBox())!.height
   if(isMobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]})
   else await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y:y+dy,button:'left',buttons:1})
@@ -723,6 +739,17 @@ test('sheet follows the pointer before release and settles, cancels and exposes 
  await drag(60,false,false)
  await expect(sheet).toHaveAttribute('data-motion','settle')
  await drag(-40,false,true,true)
+ await expect(handle).toHaveAttribute('aria-expanded','true')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(expanded,0)
+ // Also interrupt an expansion from the compact detent in the opposite direction.
+ await drag(60)
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ await drag(-60,false,false)
+ await expect(sheet).toHaveAttribute('data-motion','settle')
+ await drag(40,false,true,true)
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(collapsed,0)
+ await drag(-60)
  await expect(handle).toHaveAttribute('aria-expanded','true')
  expect((await sheet.boundingBox())!.height).toBeCloseTo(expanded,0)
  // The independent content area scrolls without changing either detent.
