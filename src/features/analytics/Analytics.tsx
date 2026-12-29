@@ -135,7 +135,7 @@ function DayDetails({day,records,catalog,goals}:{goals:NutritionGoalAnalytics;da
       <small>{event.directProduct?'Товар из запасов · '+quantityText(event.directProduct.quantity,event.directProduct.unit):event.fromOutsideStock?'Товар вне запасов · '+(event.snapshot.items[0]?.normalizedQty!==undefined&&event.snapshot.items[0]?.normalizedUnit?quantityText(event.snapshot.items[0].normalizedQty,event.snapshot.items[0].normalizedUnit):'количество неизвестно'):event.eatServings>0&&(event.cookServings===0||event.status==='cooked')?number.format(event.eatServings)+' порц.':'Приготовление без употребления'}{event.slot?' · '+event.slot:''}</small>
       {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>Не все КБЖУ были доступны при записи.</small><InfoBadgePopover variant="question" label={'КБЖУ: '+event.snapshot.title}>{event.directProduct||event.fromOutsideStock?'Откройте раздел «Продукты» и проверьте карточку товара. ':''}Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</InfoBadgePopover></div>}
       {event.status==='cooked'&&(event.actualDate??event.date)===day.date&&<ActualNutritionCorrectionAction meal={event}/>}
-      {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>Запланировано: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
+      {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>По плану: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
     </li>)}</ul>}
   </section>
 }
