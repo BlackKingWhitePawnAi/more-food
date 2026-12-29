@@ -17,7 +17,7 @@ export function ProductNutritionPreview({product,ingredient,quantity,unit,onEdit
   const mismatch=unit==='ml'&&(product.nutrition??ingredient.defaultNutrition)?.basis==='per100g'?'КБЖУ указаны на 100 г, количество — в мл. Проверьте базу КБЖУ или плотность.':unit==='g'&&(product.nutrition??ingredient.defaultNutrition)?.basis==='per100ml'?'КБЖУ указаны на 100 мл, количество — в г. Проверьте базу КБЖУ или плотность.':unit==='pcs'?'Для перевода штук проверьте вес штуки и базу КБЖУ.':'Проверьте базу КБЖУ и коэффициент перевода.'
   return <section className={styles.panel} aria-label="КБЖУ выбранного количества">
     <strong>КБЖУ выбранного количества</strong>
-    <div className={styles.grid}>{NUTRIENT_KEYS.map((key,i)=>{const v=totals[key];return <small key={key}>{['ккал','Б','Ж','У'][i]+': '+(v.status==='unknown'?'?':(v.estimated?'≈ ':'')+fmt(v.known)+(i?' г':''))}</small>})}</div>
+    <div className={styles.summary}>{NUTRIENT_KEYS.map((key,i)=>{const v=totals[key];return <small key={key}>{['ккал','Б','Ж','У'][i]+': '+(v.status==='unknown'?'?':(v.estimated?'≈ ':'')+fmt(v.known)+(i?' г':''))}</small>})}</div>
     {unknown.length>0&&<p className={styles.muted}>{unknown.length===4?'КБЖУ неизвестны.':'Часть КБЖУ неизвестна.'} {unavailable?mismatch:'Проверьте КБЖУ по этикетке.'} Можно записать употребление с неизвестными значениями.</p>}
     {unavailable&&onEdit&&<Button variant="tonal" icon="edit" onClick={event=>onEdit(event.currentTarget)}>Исправить данные товара</Button>}
   </section>
