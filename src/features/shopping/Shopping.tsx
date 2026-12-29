@@ -1,3 +1,4 @@
+import {forecastNeedBadge} from './forecastCopy'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
@@ -128,7 +129,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
           <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
           <small>В наличии на этот день: {quantityText(row.coveredActual,row.unit)}{row.coverageUnknownExpiry>0?' · без срока '+quantityText(row.coverageUnknownExpiry,row.unit)+' (проверьте свежесть)':''}</small>
           <small>Не хватает сейчас: {quantityText(row.short,row.unit)}{row.coveredProjected>0?' · из ещё не купленного по плану '+quantityText(row.coveredProjected,row.unit)+'':''}</small>
-          <div className={styles.quickIngredientRow}><Badge tone={row.additionalShort||row.coveredProjected?'info':'success'}>{row.additionalShort?'Докупить: '+quantityText(row.additionalShort,row.unit):row.coveredProjected?'Хватает после покупки':'Хватает'}</Badge>
+          <div className={styles.quickIngredientRow}><Badge tone={forecastNeedBadge(row).tone}>{forecastNeedBadge(row).text}</Badge>
             {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
           </div>
         </li>)}</ul></ExpansionItem>

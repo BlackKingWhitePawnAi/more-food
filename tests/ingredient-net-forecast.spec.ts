@@ -60,7 +60,8 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  }
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2027-01-01')
  await expect(suggestions).toContainText('Можно купить вместе')
- await expect(generic.getByText('Хватает после покупки',{exact:true})).toBeVisible()
+ await expect(generic.getByText('Докупить: 200 г',{exact:true})).toHaveCount(2)
+ await expect(generic.getByText('Хватает после покупки',{exact:true})).toHaveCount(0)
  await expect(generic.getByText('Хватает',{exact:true})).toHaveCount(0)
  await expect(suggestions).toContainText('Фарш для прогноза · 400 г')
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2026-12-29')
