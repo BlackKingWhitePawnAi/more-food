@@ -1,0 +1,154 @@
+import {expect,test,type Page} from '@playwright/test'
+import type {Ingredient} from '../src/domain/catalogue/types'
+
+async function catalogue(page:Page) {
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  return page.getByRole('region',{name:'Каталог продуктов'})
+}
+
+async function snapshot(page:Page) {
+  return page.evaluate(()=>new Promise<Ingredient[]>((resolve,reject)=>{
+    const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('ingredients','readonly'),all=tx.objectStore('ingredients').getAll()
+      tx.oncomplete=()=>{db.close();resolve(all.result)}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+}
+
+test('ingredient card uses direct actions, borderless disclosure heading and responsive value-label metrics in both themes',async({page},info)=>{
+  test.setTimeout(90000)
+  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+  await page.goto('./')
+  for(const theme of ['light','dark']){
+    await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
+    await page.reload()
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+    const screen=await catalogue(page)
+    await screen.getByRole('searchbox').fill('Абрикосы сырые')
+    const card=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Абрикосы сырые',exact:true})})
+    await expect(card).toBeVisible()
+    await expect(card.getByText('Фрукты и ягоды · г',{exact:true})).toBeVisible()
+    await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
+    const before=await snapshot(page)
+    const summary=card.locator('summary')
+    await summary.focus()
+    await page.keyboard.press('Enter')
+    await expect(card.locator('details')).toHaveAttribute('open','')
+    await expect(card.getByText('КБЖУ заполнено',{exact:true})).toBeVisible()
+    await expect(card.getByText('На 100 г',{exact:true})).toBeVisible()
+    await expect(card.locator('dt')).toHaveText(['ккал','белки','жиры','углеводы'])
+    await expect(card.locator('dd')).toHaveText(['48','1,4 г','0,39 г','11,12 г'])
+    const link=card.getByRole('link',{name:'Справочные данные USDA (171697)',exact:true})
+    await expect(link).toHaveAttribute('href','https://fdc.nal.usda.gov/food-details/171697/nutrients')
+    await expect(link).toHaveAttribute('target','_blank')
+    await expect(card.getByText('Синонимы: абрикос',{exact:true})).toBeVisible()
+    for(const [width,scale] of [[1280,'100%'],[430,'100%'],[393,'100%'],[320,'100%'],[393,'200%'],[320,'200%']] as const){
+      await page.setViewportSize({width,height:900})
+      const font=await page.addStyleTag({content:'html{font-size:'+scale+'}'})
+      await page.mouse.move(1,1)
+      await expect.poll(()=>summary.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+      const geometry=await card.evaluate(el=>{
+        const summary=el.querySelector('summary')!,head=summary.getBoundingClientRect(),summaryStyle=getComputedStyle(summary)
+        const metrics=el.querySelector('dl')!,columns=getComputedStyle(metrics).gridTemplateColumns.split(' ').length
+        const bounds=el.getBoundingClientRect()
+        const buttons=Array.from(el.querySelectorAll('button')).map(b=>b.getBoundingClientRect())
+        const values=Array.from(metrics.querySelectorAll('dd')).map(value=>{
+          const range=document.createRange();range.selectNodeContents(value)
+          const rects=Array.from(range.getClientRects())
+          return {lines:new Set(rects.map(r=>Math.round(r.y+r.height/2))).size,top:value.getBoundingClientRect().top,bottom:value.getBoundingClientRect().bottom}
+        })
+        const terms=Array.from(metrics.querySelectorAll('dt')).map(d=>d.getBoundingClientRect().top)
+        return {columns,headHeight:head.height,border:summaryStyle.borderBottomWidth,shadow:summaryStyle.boxShadow,
+          headBackground:summaryStyle.backgroundColor,overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth,
+          buttonsAbove:buttons.every(b=>b.width>=48&&b.height>=48&&b.bottom<=head.top+1&&b.x>=bounds.x&&b.right<=bounds.right+1),values,
+          termsAfterValues:terms.every((top,index)=>top>=values[index]!.bottom), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
+      })
+      expect(geometry.border).toBe('0px')
+      expect(geometry.shadow).toBe('none')
+      expect(geometry.headBackground).toBe('rgba(0, 0, 0, 0)')
+      expect(geometry.headHeight).toBeGreaterThanOrEqual(48)
+      expect(geometry.linkHeight).toBeGreaterThanOrEqual(48)
+      expect(geometry.buttonsAbove).toBe(true)
+      expect(geometry.overflow).toBeLessThanOrEqual(1)
+      expect(geometry.documentOverflow).toBeLessThanOrEqual(1)
+      expect(geometry.termsAfterValues).toBe(true)
+      expect(geometry.columns).toBe(width===1280||scale==='100%'&&width>=393?4:2)
+      expect(geometry.columns===2||geometry.columns===4).toBe(true)
+      expect(geometry.values.every(value=>value.lines===1),JSON.stringify({width,scale,geometry})).toBe(true)
+      for(let index=0;index<4;index+=geometry.columns){
+        const row=geometry.values.slice(index,index+geometry.columns)
+        expect(Math.max(...row.map(item=>item.top))-Math.min(...row.map(item=>item.top))).toBeLessThanOrEqual(1)
+      }
+      await card.scrollIntoViewIfNeeded()
+      await summary.blur()
+      if(width!==1280)await card.screenshot({path:info.outputPath(theme+'-'+width+'-'+scale+'.png')})
+      await font.evaluate(el=>el.remove())
+    }
+    await summary.focus()
+    await page.keyboard.press('Space')
+    await expect(card.locator('details')).not.toHaveAttribute('open','')
+    await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
+    expect(await snapshot(page)).toEqual(before)
+  }
+})
+
+test('ingredient card never invents unknown nutrition or provenance; viewing and canceled edit/copy/delete do not write',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+  await page.goto('./')
+  await catalogue(page)
+  const beforeSeed=await snapshot(page)
+  const partial:Ingredient={id:'ingredient-card-partial',name:'Очень длинное название тестового ингредиента с неизвестными значениями',nameNormalized:'очень длинное название тестового ингредиента с неизвестными значениями',baseUnit:'ml',aliases:['пример'],category:'Напитки',source:'manual',sourceUrl:'javascript:alert(1)',defaultNutrition:{basis:'per100ml',kcal:0,proteinG:null,fatG:0,carbsG:null}}
+  const missing:Ingredient={id:'ingredient-card-missing',name:'Тест без КБЖУ',nameNormalized:'тест без кбжу',baseUnit:'g',aliases:[],source:'manual'}
+  await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('ingredients','readwrite')
+      rows.forEach(row=>tx.objectStore('ingredients').put(row))
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }),[partial,missing])
+  await page.reload()
+  const screen=await catalogue(page)
+  const before=await snapshot(page)
+  expect(before.length).toBe(beforeSeed.length+2)
+  await screen.getByRole('searchbox').fill(partial.name)
+  const card=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:partial.name,exact:true})})
+  await expect(card).toBeVisible()
+  await card.locator('summary').click()
+  await expect(card.getByText('На 100 мл',{exact:true})).toBeVisible()
+  await expect(card.locator('dd')).toHaveText(['0','Неизвестно','0 г','Неизвестно'])
+  await expect(card.getByText('КБЖУ: 2/4',{exact:true})).toBeVisible()
+  await expect(card.getByText('Вручную',{exact:true})).toBeVisible()
+  await expect(card.getByRole('link')).toHaveCount(0)
+  await page.setViewportSize({width:320,height:900})
+  const font=await page.addStyleTag({content:'html{font-size:200%}'})
+  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  await font.evaluate(el=>el.remove())
+  for(const [name,title] of [['Изменить','Редактировать ингредиент'],['Копировать '+partial.name,'Копия ингредиента']] as const){
+    const trigger=card.getByRole('button',{name,exact:true})
+    await trigger.click()
+    const dialog=page.getByRole('dialog',{name:title,exact:true})
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByLabel('ккал',{exact:true})).toHaveValue('0')
+    await expect(dialog.getByLabel('Белки, г',{exact:true})).toHaveValue('')
+    await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+    await expect(dialog).not.toBeVisible()
+    await expect(trigger).toBeFocused()
+  }
+  const remove=card.getByRole('button',{name:'Удалить',exact:true})
+  await remove.click()
+  const question=page.getByRole('dialog',{name:'Удаление записи'})
+  await expect(question.getByRole('button',{name:'Отмена',exact:true})).toBeFocused()
+  await question.getByRole('button',{name:'Отмена',exact:true}).click()
+  await expect(remove).toBeFocused()
+  await screen.getByRole('searchbox').fill(missing.name)
+  const absent=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:missing.name,exact:true})})
+  await absent.locator('summary').click()
+  await expect(absent.getByText('КБЖУ неизвестны',{exact:true})).toBeVisible()
+  await expect(absent.locator('dd')).toHaveCount(0)
+  expect(await snapshot(page)).toEqual(before)
+})
