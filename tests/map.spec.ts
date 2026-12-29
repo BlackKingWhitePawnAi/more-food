@@ -609,6 +609,25 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(search).toBeInViewport()
  await expect(region.getByRole('button',{name:'Добавить вручную'})).not.toBeVisible()
  await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(full!.height)
+ const drag=async(label:string,dy:number)=>{
+  const handle=region.getByRole('button',{name:label}),box=(await handle.boundingBox())!
+  const x=box.x+box.width/2,y=box.y+box.height/2
+  if(isMobile){
+   const cdp=await page.context().newCDPSession(page)
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]})
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+   await cdp.detach()
+  }else{
+   await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x,y+dy,{steps:4});await page.mouse.up()
+  }
+ }
+ await drag('Развернуть панель',-60)
+ await expect(region.getByRole('button',{name:'Свернуть панель'})).toHaveAttribute('aria-expanded','true')
+ await drag('Свернуть панель',60)
+ await expect(region.getByRole('button',{name:'Развернуть панель'})).toHaveAttribute('aria-expanded','false')
+ await expect(search).toBeInViewport()
+
  await search.fill('Метка тест');expect(calls).toBe(0)
  await region.getByRole('button',{name:'Искать по названию'}).click()
  const marker=region.getByRole('button',{name:'Метка Метка тест',exact:true})
@@ -616,6 +635,7 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await marker.click()
  const detail=region.getByRole('region',{name:'Карточка заведения'})
  await expect(detail).toBeInViewport()
+ await expect.poll(async()=>{const card=await detail.boundingBox(),bounds=await canvas.boundingBox();return Boolean(card&&bounds&&card.y>=bounds.y&&card.y+card.height<=bounds.y+bounds.height-12)}).toBe(true)
  const pos=await marker.boundingBox(),card=await detail.boundingBox(),bounds=await canvas.boundingBox()
  expect(card!.y+card!.height).toBeLessThanOrEqual(pos!.y+4)
  expect(card!.x).toBeGreaterThanOrEqual(bounds!.x-1)
@@ -628,7 +648,7 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await marker.press('Escape')
  await expect(detail).toHaveCount(0)
  await marker.click();await expect(detail).toBeVisible()
- await canvas.click({position:{x:Math.floor(bounds!.width*.85),y:Math.floor(bounds!.height*.85)}})
+ await canvas.click({position:{x:4,y:Math.floor(bounds!.height*.5)}})
  await expect(detail).toHaveCount(0)
  expect(await records(page)).toEqual(before)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)

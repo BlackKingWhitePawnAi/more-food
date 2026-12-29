@@ -62,3 +62,6 @@
 .searchActions button{white-space:normal;overflow-wrap:anywhere;min-width:0}
 .sheet{max-height:min(48dvh,calc(var(--map-viewport-height,100dvh)*.48))}
 .sheet[data-expanded=false]{max-height:min(34dvh,calc(var(--map-viewport-height,100dvh)*.34))}
+
+.canvas :global(.ol-zoom){top:auto;left:auto;right:8px;bottom:28px}
+.canvas :global(.ol-attribution){right:auto;left:8px;bottom:14px;max-width:calc(100% - 76px)}

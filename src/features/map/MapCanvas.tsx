@@ -28,23 +28,48 @@ export default function MapCanvas(props:Props){
  const host=useRef<HTMLDivElement>(null),map=useRef<Map|null>(null),overlays=useRef(new globalThis.Map<string,Overlay>()),latest=useRef(props),initial=useRef(props.initial)
  const [popupHost]=useState(()=>{const element=document.createElement('div');element.className=styles.popupHost!;return element})
  const popupOverlay=useRef<Overlay|null>(null)
+ const fitFrame=useRef(0)
+ const scheduleFit=useRef<()=>void>(()=>{})
  const selectedId=props.popupMarker?.id,selectedLat=props.popupMarker?.lat,selectedLng=props.popupMarker?.lng
  useLayoutEffect(()=>{latest.current=props},[props])
  useEffect(()=>{
   if(!host.current)return
   const start=initial.current,markers=overlays.current
-  const instance=new Map({target:host.current,layers:[],view:new View({center:fromLonLat([start.point.lng,start.point.lat]),zoom:start.zoom,minZoom:2,maxZoom:19,constrainRotation:true,multiWorld:false})})
+  const instance=new Map({target:host.current,layers:[],view:new View({center:fromLonLat([start.point.lng,start.point.lat]),zoom:start.zoom,minZoom:2,maxZoom:19,constrainRotation:true,multiWorld:false,showFullExtent:true})})
   map.current=instance
   const popup=new Overlay({element:popupHost,positioning:'bottom-center',offset:[0,-30],stopEvent:true,insertFirst:false})
   instance.addOverlay(popup);popupOverlay.current=popup
   const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&latest.current.popupMarker&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();const marker=overlays.current.get(latest.current.popupMarker.id)?.getElement();latest.current.onDismiss();(marker as HTMLElement|undefined)?.focus({preventScroll:true})}}
   host.current.addEventListener('keydown',escape)
   const target=host.current
+  // Compute the marker's allowable pixel box from the actual map and card.
+  // A single scheduled nonanimated center adjustment avoids duplicate
+  // autoPan calls based on stale DOM transforms when the sheet resizes.
+  const fit=()=>{
+   if(fitFrame.current)return
+   fitFrame.current=requestAnimationFrame(()=>{
+    fitFrame.current=0
+    const position=popup.getPosition(),size=instance.getSize()
+    if(!position||!size||!popupHost.offsetHeight)return
+    instance.renderSync()
+    const pixel=instance.getPixelFromCoordinate(position)
+    if(!pixel)return
+    const [width,height]=size,halfWidth=popupHost.offsetWidth/2
+    if(width===undefined||height===undefined)return
+    const clamp=(value:number,min:number,max:number)=>Math.max(min,Math.min(max,value))
+    const x=clamp(pixel[0]!,halfWidth+12,width-halfWidth-12)
+    const y=clamp(pixel[1]!,popupHost.offsetHeight+42,height-48)
+    if(Math.abs(pixel[0]!-x)<1&&Math.abs(pixel[1]!-y)<1)return
+    const center=instance.getCoordinateFromPixel([width/2+pixel[0]!-x,height/2+pixel[1]!-y])
+    if(center)instance.getView().setCenter(center)
+   })
+  }
+  scheduleFit.current=fit
   const update=()=>{const measured=measure(instance);if(measured?.bounds)latest.current.onView(measured.view,measured.bounds)}
   instance.on('moveend',update)
   instance.on('singleclick',event=>{const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
-  const observer=new ResizeObserver(()=>{instance.updateSize();target.style.setProperty('--map-popup-height',Math.max(80,target.clientHeight-90)+'px');target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())popup.panIntoView({margin:8})});observer.observe(host.current);update()
-  return ()=>{observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
+  const observer=new ResizeObserver(()=>{instance.updateSize();target.style.setProperty('--map-popup-height',Math.max(60,target.clientHeight-112)+'px');target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())fit()});observer.observe(host.current);update()
+  return ()=>{cancelAnimationFrame(fitFrame.current);fitFrame.current=0;scheduleFit.current=()=>{};observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
  },[popupHost])
  useEffect(()=>{const instance=map.current;if(!instance||!props.tiles)return
   const tiles=new XYZ({url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',attributions:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>',attributionsCollapsible:false,wrapX:false,maxZoom:19})
@@ -83,10 +108,9 @@ export default function MapCanvas(props:Props){
   if(!overlay)return
   if(!selectedId||selectedLat===undefined||selectedLng===undefined){overlay.setPosition(undefined);return}
   overlay.setPosition(fromLonLat([selectedLng,selectedLat]))
-  const fit=()=>overlay.panIntoView({margin:8})
-  const observer=new ResizeObserver(fit);observer.observe(popupHost)
-  const frame=requestAnimationFrame(fit)
-  return ()=>{cancelAnimationFrame(frame);observer.disconnect()}
+  const fit=()=>scheduleFit.current()
+  const observer=new ResizeObserver(fit);observer.observe(popupHost);fit()
+  return ()=>observer.disconnect()
  },[selectedId,selectedLat,selectedLng,popupHost])
  return <><div ref={host} className={styles.canvas} tabIndex={0} aria-label="Интерактивная карта" role="region" data-no-swipe/>{createPortal(props.popup,popupHost)}</>
 }
