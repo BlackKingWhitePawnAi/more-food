@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { readFileSync } from 'node:fs'
 import { expect,test,type Page,type Locator } from '@playwright/test'
 import { prepareZXingModule,readBarcodes } from 'zxing-wasm/reader'
@@ -44,7 +44,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   await page.getByLabel('Размер упаковки').fill('150')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('QR тест товар',{exact:true})).toBeVisible()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   await chooseIngredient(page,'Товар','QR тест товар')
   await page.getByLabel(/Количество/).fill('750')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
@@ -73,7 +73,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   expect(await stock(page)).toBe(450000)
   await expect(page.getByTestId('stock-journal-count')).toHaveText('2')
   await expect(page.getByText(/Передано через QR/)).toBeVisible()
-  await page.reload();await go('Закупки');await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
+  await page.reload();await go('Закупки');await openShoppingSections(page);await openStockGroup(page,'QR тест товар');await expect(page.getByText('QR тест товар · 450 г',{exact:true})).toBeVisible()
 })
 test('actual recipe and cooked share QR preserve pinned content; no false consumption on generation',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:360,height:760})
@@ -109,7 +109,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toHaveCount(0)
   await dialog.getByRole('button',{name:'Закрыть',exact:true}).click()
   await expect(page.getByRole('heading',{name:'QR каша'})).toBeVisible()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'QR крупа');await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click();await chooseRecipe(page,'Рецепт','QR каша')
   await page.getByLabel('Приготовить порций').fill('6');await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
@@ -155,7 +155,7 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await page.getByLabel('Название',{exact:true}).fill('Часть упаковки')
   await page.getByLabel('Размер упаковки').fill('150')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   await chooseIngredient(page,'Товар','Часть упаковки')
   await page.getByLabel(/Количество/).fill('60')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
@@ -194,7 +194,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   await page.goto('./')
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Закупки');await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
+  await go('Закупки');await openShoppingSections(page);await expect(page.getByRole('heading',{name:'В наличии'})).toBeVisible()
   await page.evaluate(({unit})=>new Promise<void>((resolve,reject)=>{
     const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
       const db=open.result,tx=db.transaction(['ingredients','products'],'readwrite'),name='QR развес '+unit
@@ -203,7 +203,7 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
       tx.objectStore('products').add({id:'qr-product',ingredientId:'qr-ingredient',name,source:'manual',purchaseMode:'loose',packageUnit:unit,updatedAt:new Date().toISOString()})
     }
   }),{unit})
-  await page.reload();await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
+  await page.reload();await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','QR развес '+unit)
   await page.getByLabel(/Количество/).fill('30')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()

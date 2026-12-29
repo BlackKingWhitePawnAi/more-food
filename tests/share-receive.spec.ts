@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
 import { STARTER_DATA_BYTES,STARTER_DATA_SHA256 } from '../src/domain/recipe-templates'
@@ -73,7 +73,7 @@ async function createStock(page:Page){
   await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click();await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('QR запас');await page.getByLabel('Размер упаковки').fill('150');await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('QR запас',{exact:true})).toBeVisible()
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR запас')
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR запас')
   await page.getByRole('textbox',{name:/Количество/}).fill('750');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'QR запас');await expect(page.getByText('QR запас · 750 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()

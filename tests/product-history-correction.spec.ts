@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -27,7 +28,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await page.reload()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   const purchase=page.getByRole('dialog',{name:'Добавить покупку'})
   await chooseIngredient(purchase,'Товар','Напиток тестовый')

@@ -1,3 +1,4 @@
+import {openHomeReceipt} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -53,8 +54,7 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  const saved=await data(page)
  expect(saved.stockOperations).toHaveLength(1);expect(saved.stockLots[0]).toMatchObject({remainingQty:90000,initialQty:90000,unit:'g'})
  await dismiss(page)
- await page.getByRole('button',{name:'Добавить запас дома'}).click()
- const home=page.getByRole('dialog',{name:'Запас дома'})
+ const home=await openHomeReceipt(page)
  await chooseIngredient(home,'Товар','Шоколад 90 г')
  await expect(home.getByLabel(/^Количество в запасе/)).toHaveValue('')
  await home.getByLabel(/^Количество в запасе/).fill('25')

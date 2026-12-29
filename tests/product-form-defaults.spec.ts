@@ -1,3 +1,4 @@
+import {openShoppingSections,openHomeReceipt} from './stock-group-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient,openIngredient,chooseRecipe} from './search-select-helper'
 import {discardChangedDraft} from './question-helper'
@@ -20,7 +21,7 @@ async function product(scope:Locator,label:string,name:string){const field=await
 async function dismiss(page:Page){const b=page.getByRole('button',{name:'Закрыть уведомление'});if(await b.isVisible())await b.click()}
 
 test('purchase defaults follow selected package and civil date, manual override/clear survives compatible changes',async({page,isMobile})=>{
- await seed(page);await nav(page,'Закупки').click();const before=await records(page)
+ await seed(page);await nav(page,'Закупки').click();await openShoppingSections(page);const before=await records(page)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  const add=page.getByRole('button',{name:'Добавить покупку'});await add.click();const form=page.getByRole('dialog',{name:'Добавить покупку'}),qty=form.getByLabel(/^Количество/),date=form.getByLabel('Дата покупки'),expires=form.getByLabel('Годен до')
  await expect(qty).toHaveValue('');await expect(expires).toHaveValue('');await date.fill('2026-12-20');await chooseIngredient(form,'Товар','Упаковка А')
@@ -33,7 +34,7 @@ test('purchase defaults follow selected package and civil date, manual override/
  const purchased=await records(page);expect(purchased.stockLots).toHaveLength(1);expect(purchased.stockLots?.[0]).toMatchObject({productId:'defaults-c',unit:'ml',initialQty:600000,purchasedOn:'2026-12-23'});expect(purchased.stockLots?.[0]?.expiresOn).toBeUndefined()
  await dismiss(page);await add.click();await date.fill('2026-12-24');await chooseIngredient(form,'Товар','Упаковка А');await expect(expires).toHaveValue('2026-12-26');await form.getByRole('button',{name:'Подтвердить покупку'}).click();await expect(form).toHaveCount(0)
  expect((await records(page)).stockLots?.find(x=>x.productId==='defaults-a')).toMatchObject({initialQty:500000,expiresOn:'2026-12-26'})
- await dismiss(page);await page.getByRole('button',{name:'Добавить запас дома'}).click();const home=page.getByRole('dialog',{name:'Запас дома'});await chooseIngredient(home,'Товар','Упаковка А');await expect(home.getByLabel(/^Количество в запасе/)).toHaveValue('');await expect(home.getByLabel('Годен до')).toHaveValue('')
+ await dismiss(page);await openHomeReceipt(page);const home=page.getByRole('dialog',{name:'Добавить покупку'});await chooseIngredient(home,'Товар','Упаковка А');await expect(home.getByLabel(/^Количество в запасе/)).toHaveValue('');await expect(home.getByLabel('Годен до')).toHaveValue('')
  expect(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })
 
@@ -49,7 +50,7 @@ test('recipe row package defaults and compatible manual/imported values preserve
  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Рецепт автозаполнения',exact:true})});await card.getByRole('button',{name:'Редактировать рецепт'}).click();const editor=page.getByRole('dialog',{name:'Редактировать рецепт'});await expect(editor.getByLabel('Количество 1')).toHaveValue('850');await product(editor,'Товар 1','Упаковка Б');await expect(editor.getByLabel('Количество 1')).toHaveValue('850');await editor.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
  await page.getByRole('button',{name:'Импорт из текста',exact:true}).click();const imported=page.getByRole('dialog',{name:'Импорт рецепта из текста'});await imported.getByLabel('Текст рецепта').fill('Импорт упаковки (1 порция)\nОвёс автозаполнение — 125 г');await imported.getByRole('button',{name:'Распознать текст'}).click();await imported.getByRole('button',{name:'Перенести в форму рецепта'}).click();await expect(recipe.getByLabel('Количество 1')).toHaveValue('125');await product(recipe,'Товар 1','Упаковка А');await expect(recipe.getByLabel('Количество 1')).toHaveValue('125');await recipe.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
  await nav(page,'Рацион').click();await page.getByRole('button',{name:'Запланировать приготовление'}).click();const cooking=page.getByRole('dialog',{name:'Новое приготовление'});await chooseRecipe(cooking,'Рецепт','Рецепт автозаполнения');await cooking.getByRole('button',{name:'Добавить приготовление'}).click();await expect(cooking).toHaveCount(0);await dismiss(page)
- await nav(page,'Закупки').click();await page.getByRole('button',{name:'Заполнить форму покупки'}).click();const purchase=page.getByRole('dialog',{name:'Добавить покупку'});await expect(purchase.getByLabel(/^Количество/)).toHaveValue('1000');await expect(purchase.getByLabel('Годен до')).toHaveValue('2026-12-30');expect((await records(page)).stockLots).toEqual(before.stockLots)
+ await nav(page,'Закупки').click();await openShoppingSections(page);await page.getByRole('button',{name:'Заполнить форму покупки'}).click();const purchase=page.getByRole('dialog',{name:'Добавить покупку'});await expect(purchase.getByLabel(/^Количество/)).toHaveValue('1000');await expect(purchase.getByLabel('Годен до')).toHaveValue('2026-12-30');expect((await records(page)).stockLots).toEqual(before.stockLots)
 })
 
 test('fixed scanner purchase offers one package and known editable expiry',async({page})=>{

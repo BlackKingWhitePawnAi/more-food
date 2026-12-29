@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 
@@ -49,7 +50,7 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await chooser.fill('2027-01-04')
  await expect(day).toContainText('Еженедельное повторение')
  expect((await counts(page)).mealPlans).toBe(0)
- await go('Закупки')
+ await go('Закупки');await openShoppingSections(page)
  await expect(page.getByText('2 уп. · 200 г',{exact:false}).first()).toBeVisible()
  expect((await counts(page)).mealPlans).toBe(0)
  await go('Графики')

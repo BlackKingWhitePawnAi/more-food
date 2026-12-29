@@ -42,3 +42,12 @@
   .item > .heading, .chevron { transition: none; }
   .item[open] > :not(summary) { animation: none; }
 }
+
+.sectionItem{min-inline-size:0;max-inline-size:100%}
+.sectionHeader{display:flex;align-items:center;gap:var(--space-1);min-inline-size:0}
+.sectionTitle{flex:1;min-inline-size:0;margin:0}
+.sectionButton{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2);width:100%;min-height:var(--target);padding:var(--space-1) var(--space-2);border:0;border-radius:var(--radius-control);background:transparent;color:var(--on-surface);font:inherit;text-align:start;cursor:pointer;overflow-wrap:anywhere}
+.sectionButton:hover{background:var(--surface-container-low)}
+.sectionItem[data-expanded=true] .sectionButton .chevron{transform:rotate(-90deg)}
+.sectionContent{display:grid;min-inline-size:0;gap:var(--space-3);padding-block-start:var(--space-2)}
+.sectionContent[hidden]{display:none}

@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
 import { chooseIngredient } from './search-select-helper'
@@ -101,7 +101,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await inspect('product-form',page.getByRole('dialog',{name:'Новый товар'}))
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Продукт проверки формы кнопок',{exact:true})).toBeVisible()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Продукт проверки формы кнопок')
   await page.getByLabel(/Количество/).fill('800')
