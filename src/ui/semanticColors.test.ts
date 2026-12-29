@@ -1,6 +1,7 @@
+import {chartColors} from '../design/render-tokens'
 import {expect,it} from 'vitest'
 import {readFileSync} from 'node:fs'
-const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8')
+const css=readFileSync(new URL('../design/tokens.css',import.meta.url),'utf8')
 type Rgb=[number,number,number]
 function rgb(role:string):Rgb {
   const hex=new RegExp('--'+role+':\\s*#([0-9a-f]{6})\\b','i').exec(css)?.[1]
@@ -35,4 +36,15 @@ it('dark theme semantic text pairs and control outlines meet contrast thresholds
  }
  for(const [bg,fg] of [['primary','on-primary'],['primary-container','on-primary-container'],['secondary','on-secondary'],['secondary-container','on-secondary-container'],['surface','on-surface'],['surface-container','on-surface-variant'],['surface-container-low','on-surface-variant'],['error','on-error'],['error-container','on-error-container'],['inverse-surface','inverse-on-surface'],['inverse-surface','inverse-primary']] as const)expect(contrast(darkRgb(bg),darkRgb(fg)),bg+'/'+fg).toBeGreaterThanOrEqual(4.5)
  for(const role of ['outline','primary','error'])expect(contrast(darkRgb(role),darkRgb('surface')),role).toBeGreaterThanOrEqual(3)
+})
+
+it('renderer palettes are matched to the same semantic CSS color roles',()=>{
+ const mapping={primary:'primary',secondary:'on-secondary-container',outline:'outline',ink:'on-surface',gold:'secondary',surface:'surface',empty:'surface-container',container:'primary-container',unknown:'secondary-container',border:'outline-variant'} as const
+ for(const theme of ['light','dark'] as const){
+  const source=theme==='light'?css.split(':root[data-theme="dark"]')[0]!:css.split(':root[data-theme="dark"]')[1]!
+  for(const [key,role] of Object.entries(mapping)){
+   const value=new RegExp('--'+role+':\\s*#([0-9a-f]{6})\\b','i').exec(source)?.[1]
+   expect(chartColors[theme][key as keyof typeof mapping],theme+'/'+role).toBe('#'+value)
+  }
+ }
 })

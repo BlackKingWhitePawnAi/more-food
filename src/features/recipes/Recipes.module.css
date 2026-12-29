@@ -10,12 +10,12 @@
 .row legend { padding-inline: var(--space-1-5); font-weight: var(--weight-action); color: var(--on-surface-variant); }
 .form h2 { font-size: var(--type-dialog-title-size); }
 .form label { display: grid; gap: var(--space-1-5); color: var(--on-surface-variant); font-size: var(--type-label-size); font-weight: var(--type-label-weight); min-width: 0; }
-.form input, .form select, .form textarea { color: var(--ink); width: 100%; min-width: 0; border: var(--stroke-hairline) solid var(--line); border-radius:var(--radius-control); background: var(--canvas); padding: var(--space-2-5) var(--space-3); font-weight: var(--weight-regular); min-height: 44px; }
+.form input, .form select, .form textarea { color: var(--ink); width: 100%; min-width: 0; border: var(--stroke-hairline) solid var(--line); border-radius:var(--radius-control); background: var(--canvas); padding: var(--space-2-5) var(--space-3); font-weight: var(--weight-regular); min-height: var(--size-legacy-compact); }
 .metaGrid, .rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); gap: var(--space-3); min-width: 0; }
 .packaging { display: grid; gap: var(--space-1-5); margin-block: var(--space-2-5); font-size: var(--type-description-size); }
 .normalized { margin-block: var(--space-2-5); color: var(--accent); font-weight: var(--weight-action); font-size: var(--type-body-compact-size); }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.primary, .secondary, .danger, .textDanger { min-height: 42px; border-radius:var(--radius-control); padding: var(--space-2-5) var(--space-3-5); font-size: var(--type-button-size); font-weight: var(--type-button-weight); }
+.primary, .secondary, .danger, .textDanger { min-height: var(--size-legacy-compact-row); border-radius:var(--radius-control); padding: var(--space-2-5) var(--space-3-5); font-size: var(--type-button-size); font-weight: var(--type-button-weight); }
 .primary { background: var(--primary); color: var(--on-primary); border: var(--stroke-hairline) solid var(--primary); }
 .secondary { background: var(--surface); color: var(--accent); border: var(--stroke-hairline) solid var(--line); }
 .danger { background: var(--error); color: var(--on-error); border: var(--stroke-hairline) solid var(--error); }
@@ -40,9 +40,9 @@ button:disabled { opacity: .6; }
 .error { color: var(--error); font-size: var(--type-error-size); line-height: var(--leading-description); }
 .confirm { display: grid; gap: var(--space-2-5); }
 .instructions { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: var(--space-2); }
-.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: calc(-1 * var(--space-rule)); overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.visuallyHidden { position: absolute; width: var(--size-sr-only); height: var(--size-sr-only); padding: 0; margin: calc(-1 * var(--space-rule)); overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 
-.productDialog { width: calc(100% - 1.5rem); max-width: 640px; max-height: 90dvh; overflow-y: auto; padding: var(--space-4); border: var(--stroke-hairline) solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.productDialog { width: calc(100% - var(--size-dialog-relative-gutter)); max-width: var(--size-entity-dialog); max-height: 90dvh; overflow-y: auto; padding: var(--space-4); border: var(--stroke-hairline) solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
 .productDialog::backdrop { background: var(--scrim); }
 .savedNotice { padding: var(--space-3) var(--space-4); border-radius:var(--radius-control); background: var(--surface); border: var(--stroke-hairline) solid var(--accent); color: var(--accent); overflow-wrap: anywhere; }
 /* Material 3 compact recipe cards and editor */
@@ -51,7 +51,7 @@ button:disabled { opacity: .6; }
 .form,.card,.empty { border-color: var(--outline-variant); border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-1); }
 .card { gap: var(--space-3); padding: var(--space-3); align-content: start; }
 .cardHeader { display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; }
-.recipeEmblem { display:grid; place-items:center; background:var(--primary-container); color:var(--on-primary-container); width:44px; height:44px; border-radius:var(--radius-control); flex:none; }
+.recipeEmblem { display:grid; place-items:center; background:var(--primary-container); color:var(--on-primary-container); width:var(--size-legacy-compact); height:var(--size-legacy-compact); border-radius:var(--radius-control); flex:none; }
 .cardTitle { display:grid; gap:var(--space-2); min-width:0; }
 .badges { display:flex; flex-wrap:wrap; gap:var(--space-1); }
 .card h3 { font-size: var(--type-title-compact-size); }

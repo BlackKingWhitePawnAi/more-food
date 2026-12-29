@@ -2,6 +2,6 @@
 .panel h4,.panel p { margin:0; }
 .panel p,.credit { font-size:var(--type-description-size); line-height:var(--leading-description); color:var(--on-surface-variant); overflow-wrap:anywhere; }
 .credit a { color:var(--primary); }
-.image { display:block; max-inline-size:100%; inline-size:min(100%,220px); max-block-size:220px; object-fit:contain; border-radius:var(--radius-control); justify-self:center; }
+.image { display:block; max-inline-size:100%; inline-size:min(100%,var(--size-map-photo-min)); max-block-size:var(--size-map-photo-min); object-fit:contain; border-radius:var(--radius-control); justify-self:center; }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-1); min-inline-size:0; }
 .actions > button { min-inline-size:0; max-inline-size:100%; min-block-size:var(--target); overflow-wrap:anywhere; white-space:normal; }

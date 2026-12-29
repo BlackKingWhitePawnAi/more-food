@@ -18,7 +18,7 @@
 }
 .previewScroll {
   overflow: auto;
-  max-block-size: min(45vh, 23rem);
+  max-block-size: min(45vh, var(--size-camera-preview-limit));
   border-radius:var(--radius-card);
   background: var(--surface-container);
 }

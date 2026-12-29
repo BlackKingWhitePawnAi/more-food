@@ -10,3 +10,4 @@ export const chartTypography={minimumSize:12,rootRatio:.75} as const
 
 export const chartGeometry={dayLabelMargin:4,selectedBorder:2,border:1} as const
 export const chartHeatColor=(rgb:string,ratio:number)=>`rgba(${rgb},${.08+ratio*.38})`
+export const mapGeometry={labelOutlineWidth:3} as const

@@ -1,13 +1,23 @@
 import {describe,expect,it} from 'vitest'
 import type {MealPlanRecord,PlanSnapshot} from '../../infrastructure/planning/types'
 import type {NutrientTotal} from '../../domain/nutrition'
-import {mealSummary} from './mealSummary'
+import {mealSummary,mealCardMetadata} from './mealSummary'
 
 const n:NutrientTotal={known:20,status:'complete',knownItems:1,missingItems:0,estimated:false}
 const snapshot:PlanSnapshot={title:'Тест',servings:4,items:[],perServing:{kcal:n,proteinG:n,fatG:n,carbsG:n}}
 const date='2026-12-29'
 const recipe={id:'r',recipeId:'recipe',date,snapshot,cookServings:4,eatServings:2,status:'planned'} satisfies MealPlanRecord
 describe('ration event summaries',()=>{
+  it('keeps a compact category/type and actual quantity beside the status without duplicate status labels',()=>{
+    expect(mealCardMetadata({...recipe,status:'cooked',slot:'Обед',snapshot:{...snapshot,category:'lunch'}})).toBe('Обед · 4 порц. · Съедено: 2 порц.')
+    expect(mealCardMetadata({...recipe,status:'cooked',eatServings:0})).toBe('4 порц.')
+    expect(mealCardMetadata({...recipe,status:'planned',snapshot:{...snapshot,category:'dinner'}})).toBe('Ужин · Приготовить: 4 порц.')
+    expect(mealCardMetadata({...recipe,cookServings:0,eatServings:1,status:'cooked',slot:'Перекус',snapshot:{...snapshot,category:'snack'}})).toBe('Перекус · 1 порц.')
+    const drink={id:'drink',date,snapshot,cookServings:0,eatServings:1,status:'cooked',directProduct:{lotId:'lot',productId:'p',ingredientId:'i',quantity:2000,unit:'ml'}} satisfies MealPlanRecord
+    expect(mealCardMetadata(drink)).toBe('2 мл · товар из запасов')
+    expect(mealCardMetadata({...drink,status:'planned'})).toBe('Выпить: 2 мл · товар из запасов')
+    expect(mealCardMetadata({id:'outside',date,snapshot,cookServings:0,eatServings:1,status:'cooked',fromOutsideStock:true})).toBe('количество неизвестно · вне запасов')
+  })
   it('uses the immutable recorded legacy quantity and does not mark a plan or cook-only batch eaten',()=>{
     expect(mealSummary(recipe)).toBe('Приготовить: 4')
     expect(mealSummary({...recipe,status:'skipped'})).toBe('Приготовить: 4')

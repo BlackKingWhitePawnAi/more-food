@@ -78,7 +78,8 @@ test('header scans product from video, buying affects stock and eating affects o
   expect(stock).toBe(1000000)
   await page.getByRole('button',{name:'Рацион',exact:true}).click()
   const day=page.getByRole('region',{name:'Блюда выбранной даты'})
-  await expect(day.getByText('Выпито: 125 мл · вне запасов',{exact:true})).toBeVisible()
+  await expect(day.getByText('Выпито',{exact:true})).toBeVisible()
+  await expect(day.getByText('125 мл · вне запасов',{exact:true})).toBeVisible()
   expect(await counts(page)).toEqual({...purchased,mealPlans:before.mealPlans!+1})
 
 })

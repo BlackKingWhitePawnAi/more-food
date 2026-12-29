@@ -2,10 +2,10 @@
    corners keep large wrapped text inside its semantic background. Equal
    inset on all four sides preserves the same painted gutter as the layout
    gap in wrapped rows/columns, without shrinking the 48px hit target. */
-.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(var(--space-2),var(--space-control-text-padding)) clamp(var(--space-2),2.5vw,var(--space-3)); border: 0; border-radius:var(--radius-control); background: transparent; font-size: var(--type-button-size); font-weight: var(--type-button-weight); color: var(--primary); line-height: var(--type-button-leading); text-align:center; }
+.button { position: relative; z-index: 0; isolation: isolate; min-height: var(--target); min-width: var(--target); max-width: 100%; padding: max(var(--space-2),var(--space-control-text-padding)) var(--space-button-adaptive-padding); border: 0; border-radius:var(--radius-control); background: transparent; font-size: var(--type-button-size); font-weight: var(--type-button-weight); color: var(--primary); line-height: var(--type-button-leading); text-align:center; }
 .button::before { content:""; position:absolute; z-index:-1; inset:var(--space-1); border-radius:var(--radius-control); background:transparent; border:var(--stroke-hairline) solid transparent; transition:filter var(--motion-quick) ease; }
 .button:hover:not(:disabled)::before { filter:brightness(.93); }
-.buttonContents { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:32px; min-width:0; max-width:100%; }
+.buttonContents { display:flex; align-items:center; justify-content:center; gap:var(--space-2); min-height:var(--size-control-content); min-width:0; max-width:100%; }
 .buttonContents svg, .badge svg { flex:none; display:block; }
 .buttonLabel,.badgeLabel { min-width:0; text-align:center; overflow-wrap:anywhere; word-break:normal; text-wrap:balance; }
 .primary { color:var(--on-primary); }
@@ -19,7 +19,7 @@
 .danger { color:var(--on-error); }
 .danger::before { background:var(--error); }
 .iconButton { flex:none; width:var(--target); padding:var(--space-1); }
-.iconButton .buttonContents { min-height:40px; }
+.iconButton .buttonContents { min-height:var(--size-control-paint); }
 .iconButton::before { inset:var(--space-1); }
 .card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:var(--stroke-hairline) solid transparent; padding:var(--space-3); }
 .elevatedCard { box-shadow:var(--card-elevation); }

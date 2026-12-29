@@ -1,10 +1,10 @@
 .dateNavigation{display:grid;grid-template-columns:var(--target) minmax(0,1fr) var(--target);align-items:center;gap:var(--space-2);min-width:0}
-.dateNavigation[data-compact]{gap:var(--space-1);max-width:420px;width:100%;justify-self:center}
+.dateNavigation[data-compact]{gap:var(--space-1);max-width:var(--size-compact-dialog);width:100%;justify-self:center}
 .previous svg{transform:rotate(180deg)}
 .dateControl.dateControl{position:relative;display:grid;place-items:center;min-height:var(--target);min-width:0;border-radius:var(--radius-control);border:var(--stroke-hairline) solid var(--outline-variant);color:var(--primary);background:var(--surface-container-low);font-size:var(--type-button-size);cursor:pointer;padding:var(--space-1)}
 .dateText{display:flex;align-items:center;justify-content:center;gap:var(--space-1);flex-wrap:wrap;min-width:0;text-align:center;overflow-wrap:anywhere;pointer-events:none}
 .dateControl.dateControl input{position:absolute;inset:0;opacity:0;width:100%;height:100%;min-height:var(--target);cursor:pointer;z-index:1}
 .dateControl:focus-within{outline:var(--stroke-focus) solid var(--focus);outline-offset:var(--stroke-focus)}
 .dateControl.dateControl input:focus-visible{opacity:1}
-@container (min-width:36rem){.dateNavigation{max-width:420px;width:100%;justify-self:center}}
+@container (min-width:36rem){.dateNavigation{max-width:var(--size-compact-dialog);width:100%;justify-self:center}}
 @container (max-width:17rem){.dateText{font-size:var(--type-label-dense-size)}}

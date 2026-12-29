@@ -31,10 +31,13 @@ test('legacy ration cards distinguish cooked and eaten portions without rewritin
   await page.reload()
   const day=page.getByRole('region',{name:'Блюда выбранной даты'})
   const card=(name:string)=>day.getByRole('listitem').filter({has:page.getByText(name,{exact:true})})
-  await expect(card('Тестовая готовка')).toContainText('Приготовлено: 4 · Съедено: 2 порц.')
-  await expect(card('Только готовка')).toContainText('Приготовлено: 4')
+  await expect(card('Тестовая готовка').getByText('Приготовлено',{exact:true})).toBeVisible()
+  await expect(card('Тестовая готовка').getByTestId('meal-card-metadata')).toHaveText('4 порц. · Съедено: 2 порц.')
+  await expect(card('Только готовка').getByText('Приготовлено',{exact:true})).toBeVisible()
+  await expect(card('Только готовка').getByTestId('meal-card-metadata')).toHaveText('4 порц.')
   await expect(card('Только готовка')).not.toContainText('Съедено:')
-  await expect(card('Готовая порция')).toContainText('Съедено: 1 порц.')
+  await expect(card('Готовая порция').getByText('Съедено',{exact:true})).toBeVisible()
+  await expect(card('Готовая порция').getByTestId('meal-card-metadata')).toHaveText('1 порц.')
   await expect(card('Запланированная готовка')).toContainText('Приготовить: 4')
   await expect(card('Запланированная готовка')).not.toContainText('Съедено:')
   await day.getByText('Пропущенные (1)',{exact:true}).click()
@@ -44,7 +47,7 @@ test('legacy ration cards distinguish cooked and eaten portions without rewritin
   if(isMobile){
     await page.setViewportSize({width:320,height:760})
     await page.addStyleTag({content:'html{font-size:200%}'})
-    await expect(card('Тестовая готовка').getByText('Приготовлено: 4 · Съедено: 2 порц.',{exact:true})).toBeVisible()
+    await expect(card('Тестовая готовка').getByText('4 порц. · Съедено: 2 порц.',{exact:true})).toBeVisible()
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   const persisted=await page.evaluate(()=>new Promise<MealPlanRecord[]>((resolve,reject)=>{
