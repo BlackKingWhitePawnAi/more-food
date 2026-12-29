@@ -10,8 +10,8 @@ const total=(value:number|null,estimated=false):NutrientTotal=>value===null?{kno
 function snapshot(title:string,kcal:number|null,protein:number|null,fat:number|null,carbs:number|null,estimated=false):PlanSnapshot{
   return {title,servings:1,items:[],perServing:{kcal:total(kcal),proteinG:total(protein,estimated),fatG:total(fat),carbsG:total(carbs)}}
 }
-function recipe(id:string,date:string,status:MealPlanRecord['status'],snap:PlanSnapshot,eatServings=1,actualDate?:string,slot?:string):MealPlanRecord{
-  return {id,recipeId:'test-'+id,batchId:id,date,status,snapshot:snap,cookServings:status==='cooked'?eatServings||2:eatServings===0?2:0,eatServings,actualDate,slot}
+function recipe(id:string,date:string,status:MealPlanRecord['status'],snap:PlanSnapshot,eatServings=1,actualDate?:string,slot?:string,cookOverride?:number):MealPlanRecord{
+  return {id,recipeId:'test-'+id,batchId:id,date,status,snapshot:snap,cookServings:cookOverride??(status==='cooked'?eatServings||2:eatServings===0?2:0),eatServings,actualDate,slot}
 }
 // Synthetic frozen history deliberately needs no current catalogue or recipe
 // data. Analytics must never recalculate it from today's products.
@@ -24,7 +24,7 @@ const fixture:MealPlanRecord[]=[
   recipe('prior','2026-02-15','cooked',snapshot('Прошлый период',100,5,2,10),1,'2026-02-15'),
   recipe('cook-only','2026-03-10','planned',snapshot('Только приготовление',200,15,10,15),0),
   // A pending legacy combined cook must not count as an eating plan.
-  {...recipe('legacy-cook','2026-03-11','planned',snapshot('Старый план готовки',300,15,10,15)),cookServings:2},
+  recipe('legacy-cook','2026-03-11','planned',snapshot('Старый план готовки',300,15,10,15),1,undefined,undefined,2),
 
 ]
 async function seed(page:Page,rows:MealPlanRecord[]){
@@ -133,6 +133,10 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await expect(details).toContainText('На эту дату нет событий.')
   await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
   await expect(view.getByRole('region',{name:'КБЖУ по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
+  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'11.03.2026'})
+  await expect(details).toContainText('Старый план готовки')
+  await expect(details.getByText('Приготовление без употребления',{exact:true})).toBeVisible()
+  await expect(details).toContainText('План: Нет записей')
   await chooseCustom(page,'2025-03-02','2026-03-02')
   const annual=view.getByRole('region',{name:'Калории по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})
   await expect(annual.locator('option')).toHaveCount(366)
