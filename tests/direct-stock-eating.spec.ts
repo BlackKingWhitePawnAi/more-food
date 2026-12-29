@@ -183,7 +183,7 @@ test('unbound recipe ingredient can create its own product then explicitly enter
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   }
   await homeDialog.getByRole('button',{name:'Подтвердить запас дома'}).click()
-  await expect(receipt.getByText(/в запасах сегодня: 200 г/)).toBeVisible()
+  await expect(receipt.getByText('200/100 г',{exact:true})).toBeVisible()
   const stocked=await snapshots(page)
   expect(stocked.stockLots).toHaveLength(1);expect(stocked.stockLots[0]).toMatchObject({remainingQty:200000,productId:bound.products[0]?.id})
   expect(stocked.stockOperations).toHaveLength(1)
