@@ -22,7 +22,7 @@
 .card .counterButton::before{background:var(--surface-container);border-color:var(--card-outline)}
 /* Keep the complete title and 48px targets at large text/narrow widths;
    the full-sized actions reflow rather than overlap. */
-@container ready-card (max-width:15.5rem){.controls{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
+@container ready-card (max-width:14.25rem){.controls{grid-template-columns:minmax(0,1fr);gap:var(--space-1)}}
 .celebration{position:fixed;z-index:60;width:0;height:0;pointer-events:none}
 .celebration span{position:absolute;font-size:1.5rem;animation:burst 800ms ease-out both;transform:rotate(var(--angle)) translateX(0) rotate(calc(-1 * var(--angle)))}
 @keyframes burst{0%{opacity:1;transform:rotate(var(--angle)) translateX(0) rotate(calc(-1 * var(--angle))) scale(.5)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--angle)) translateX(105px) rotate(calc(-1 * var(--angle))) scale(1.1)}}
