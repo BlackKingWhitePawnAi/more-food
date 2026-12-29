@@ -71,7 +71,7 @@ test('compact diary history shows actual status plus one metadata row and only w
  const metadata=(title:string)=>card(title).getByTestId('meal-card-metadata')
  await expect(partial.getByText('Приготовлено',{exact:true})).toBeVisible()
  await expect(metadata('Индейка на гриле с длинным названием')).toHaveText('Обед · 4 порц. · Съедено: 2 порц.')
- await expect(partial.getByText('По плану: 28.12 · факт: 29.12',{exact:true})).toBeVisible()
+ await expect(partial.getByText('По плану: пн, 28 дек. · факт: вт, 29 дек.',{exact:true})).toBeVisible()
  await expect(metadata('Бутерброд с рыбой')).toHaveText('Перекус · 1 порц.')
  await expect(card('Бутерброд с рыбой').getByText('Съедено',{exact:true})).toBeVisible()
  await expect(metadata('Чак Чак гречишный')).toHaveText('150 г · товар из запасов')
@@ -99,6 +99,17 @@ test('compact diary history shows actual status plus one metadata row and only w
   await page.reload()
   await expect(summary).toBeVisible()
   await summary.click()
+  // ExpansionItem's default green open style must not override the warning tone.
+  expect(await summary.evaluate(el=>{
+   const expected=document.createElement('span')
+   expected.style.backgroundColor='var(--secondary-container)'
+   expected.style.color='var(--on-secondary-container)'
+   el.append(expected)
+   const current=getComputedStyle(el),tokens=getComputedStyle(expected)
+   const matches=current.backgroundColor===tokens.backgroundColor&&current.color===tokens.color
+   expected.remove()
+   return matches
+  })).toBe(true)
   for(const width of isMobile?[393,320]:[1280,430,320])for(const scale of [100,200]){
    await page.setViewportSize({width,height:820})
    await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)

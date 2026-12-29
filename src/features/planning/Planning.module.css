@@ -204,10 +204,10 @@ form.actions>label{flex:1 1 min(12rem,100%);min-width:0}
 }
 /* Use our shared disclosure and token palette, not reference radii/colors. */
 .historyShortage,.historyCoverage{margin-block-start:var(--space-1)}
-.historyShortage>summary,.historyShortage[open]>summary,.historyShortage>summary:hover{
+.historyShortage[data-expansion-item]>summary,.historyShortage[data-expansion-item][open]>summary,.historyShortage[data-expansion-item]>summary:hover{
  background:var(--secondary-container);color:var(--on-secondary-container)
 }
-.historyShortage>summary>[data-expansion-chevron]{color:inherit}
+.historyShortage[data-expansion-item]>summary>[data-expansion-chevron]{color:inherit}
 .historyShortage[open]>summary,.historyCoverage[open]>summary{margin-block-end:var(--space-1)}
 .historyShortage>summary svg,.historyCoverage>summary svg{flex:none}
 .historyShortage .cookedGeneric,.historyCoverage .cookedGeneric{padding:var(--space-1) var(--space-1) 0}
