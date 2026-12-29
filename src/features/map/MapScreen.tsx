@@ -1,8 +1,9 @@
 import {beginDiagnostic,journal} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent,type MouseEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {venues,restaurantRecipes} from '../../infrastructure/venues/repository'
 import {VENUE_KINDS,normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type VenueKind,type StoredRestaurantRecipe} from '../../domain/venues'
@@ -53,12 +54,98 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const [point,setPoint]=useState<GeoPoint|undefined>(stored?.point),[city,setCity]=useState(stored?.city),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
  const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
  const [panelExpanded,setPanelExpanded]=useState(true)
- const screenRef=useRef<HTMLElement>(null),sheetScrollRef=useRef<HTMLDivElement>(null)
- useLayoutEffect(()=>{if(!panelExpanded&&sheetScrollRef.current)sheetScrollRef.current.scrollTop=0},[panelExpanded])
- const handleDrag=useRef<{id:number;y:number;dragged:boolean}|null>(null)
- function beginSheetDrag(e:PointerEvent<HTMLButtonElement>){if(e.button!==0)return;handleDrag.current={id:e.pointerId,y:e.clientY,dragged:false};e.currentTarget.setPointerCapture(e.pointerId)}
- function endSheetDrag(e:PointerEvent<HTMLButtonElement>){const drag=handleDrag.current;if(!drag||drag.id!==e.pointerId)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>32){drag.dragged=true;setPanelExpanded(dy<0)}}
- function toggleSheet(){if(handleDrag.current?.dragged){handleDrag.current=null;return}handleDrag.current=null;setPanelExpanded(x=>!x)}
+ const screenRef=useRef<HTMLElement>(null),sheetRef=useRef<HTMLDivElement>(null),sheetScrollRef=useRef<HTMLDivElement>(null),sheetContentRef=useRef<HTMLDivElement>(null)
+ const [sheetMoving,setSheetMoving]=useState(false)
+ const handleDrag=useRef<{id:number;y:number;start:number;collapsed:number;expanded:number;wasExpanded:boolean;dragged:boolean;interrupted:boolean}|null>(null)
+ const settleTimer=useRef<number|undefined>(undefined),suppressClick=useRef(false)
+ useLayoutEffect(()=>{if(!panelExpanded&&!sheetMoving&&sheetScrollRef.current)sheetScrollRef.current.scrollTop=0},[panelExpanded,sheetMoving])
+ const finishSheetMotion=useCallback(()=>{
+  if(settleTimer.current!==undefined){window.clearTimeout(settleTimer.current);settleTimer.current=undefined}
+  const sheet=sheetRef.current
+  if(sheet){sheet.style.removeProperty('height');delete sheet.dataset.motion}
+  setSheetMoving(false)
+ },[])
+ useEffect(()=>()=>{if(settleTimer.current!==undefined)window.clearTimeout(settleTimer.current)},[])
+ useEffect(()=>{
+  if(!active)return
+  const resize=()=>{if(handleDrag.current||settleTimer.current!==undefined){handleDrag.current=null;suppressClick.current=true;finishSheetMotion()}}
+  window.addEventListener('resize',resize);window.visualViewport?.addEventListener('resize',resize)
+  return ()=>{window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize)}
+ },[active,finishSheetMotion])
+
+ // Measure the actual natural detents, including current text size, viewport,
+ // keyboard and search content, synchronously before the browser paints.
+ function sheetDetents(){
+  const sheet=sheetRef.current,content=sheetContentRef.current,scroll=sheetScrollRef.current
+  if(!sheet||!content||!scroll)return
+  const oldHeight=sheet.style.height,oldMotion=sheet.dataset.motion,oldExpanded=sheet.dataset.expanded,oldHidden=content.hidden,oldScroll=scroll.scrollTop
+  const start=sheet.getBoundingClientRect().height
+  delete sheet.dataset.motion;sheet.style.removeProperty('height')
+  sheet.dataset.expanded='false';content.hidden=true
+  const collapsed=sheet.getBoundingClientRect().height
+  sheet.dataset.expanded='true';content.hidden=false
+  const expanded=sheet.getBoundingClientRect().height
+  sheet.dataset.expanded=oldExpanded;content.hidden=oldHidden
+  if(oldMotion){
+   // A second gesture or tap takes over the currently painted height, not
+   // the old animation's target. Freeze it and cancel the prior cleanup.
+   if(settleTimer.current!==undefined){window.clearTimeout(settleTimer.current);settleTimer.current=undefined}
+   sheet.dataset.motion='drag';sheet.style.height=start+'px'
+  }else sheet.style.height=oldHeight
+  scroll.scrollTop=oldScroll
+  return {start,collapsed:Math.min(collapsed,expanded),expanded:Math.max(collapsed,expanded)}
+ }
+ function exposeSheetMotion(height:number){
+  const sheet=sheetRef.current
+  if(!sheet)return
+  if(settleTimer.current!==undefined){window.clearTimeout(settleTimer.current);settleTimer.current=undefined}
+  sheet.style.height=height+'px';sheet.dataset.motion='drag'
+  setSheetMoving(true)
+ }
+ function settleSheet(expanded:boolean,detents:{collapsed:number;expanded:number}){
+  const sheet=sheetRef.current
+  setPanelExpanded(expanded)
+  if(!sheet||window.matchMedia('(prefers-reduced-motion: reduce)').matches){finishSheetMotion();return}
+  exposeSheetMotion(sheet.getBoundingClientRect().height)
+  // Commit the current height as the animation's start before changing it.
+  void sheet.offsetHeight
+  sheet.dataset.motion='settle'
+  sheet.style.height=(expanded?detents.expanded:detents.collapsed)+'px'
+  settleTimer.current=window.setTimeout(finishSheetMotion,240)
+ }
+ function beginSheetDrag(e:PointerEvent<HTMLButtonElement>){
+  if(e.button!==0||!e.isPrimary)return
+  const interrupted=Boolean(sheetRef.current?.dataset.motion)
+  const detents=sheetDetents()
+  if(!detents)return
+  suppressClick.current=false
+  handleDrag.current={id:e.pointerId,y:e.clientY,wasExpanded:panelExpanded,dragged:false,interrupted,...detents}
+  e.currentTarget.setPointerCapture(e.pointerId)
+ }
+ function moveSheetDrag(e:PointerEvent<HTMLButtonElement>){
+  const drag=handleDrag.current
+  if(!drag||drag.id!==e.pointerId)return
+  const dy=e.clientY-drag.y
+  if(!drag.dragged&&Math.abs(dy)<6)return
+  drag.dragged=true
+  exposeSheetMotion(Math.max(drag.collapsed,Math.min(drag.expanded,drag.start-dy)))
+ }
+ function endSheetDrag(e:PointerEvent<HTMLButtonElement>,cancelled=false){
+  const drag=handleDrag.current
+  if(!drag||drag.id!==e.pointerId)return
+  handleDrag.current=null
+  const dy=e.clientY-drag.y
+  if(!cancelled&&Math.abs(dy)>=6)drag.dragged=true
+  suppressClick.current=drag.dragged||cancelled
+  if(drag.dragged||drag.interrupted)settleSheet(!cancelled&&Math.abs(dy)>32?dy<0:drag.wasExpanded,drag)
+ }
+ function toggleSheet(e:MouseEvent<HTMLButtonElement>){
+  if(suppressClick.current&&e.detail>0){suppressClick.current=false;return}
+  suppressClick.current=false
+  const detents=sheetDetents()
+  if(detents)settleSheet(!panelExpanded,detents)
+  else setPanelExpanded(x=>!x)
+ }
  function closePlace(){screenRef.current?.querySelector<HTMLButtonElement>('[aria-label^="Метка "][aria-pressed=true]')?.focus({preventScroll:true});setSelected('')}
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
  const ask=useQuestion()
@@ -179,14 +266,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    </Card>:null
  return <section ref={screenRef} className={styles.screen} aria-label="Карта заведений" data-no-swipe>
    <div className={styles.mapStage} inert={cacheBusy}><Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} popup={popup} popupMarker={markers.find(m=>m.id===selected)} onDismiss={()=>setSelected('')} onPoint={p=>{if(locating)cancel();if(selected)setSelected('');if(place||candidate)return;setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(clearLock.current)return;if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&(distanceKm(requestCenter.current.point,v.point)>.75||Math.abs(requestCenter.current.zoom-v.zoom)>.3))controller.current.abort()}}/>}</Suspense></div>
-  <div className={styles.sheet} data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-panel-content" onPointerDown={beginSheetDrag} onPointerUp={endSheetDrag} onPointerCancel={()=>{handleDrag.current=null}} onClick={toggleSheet}>{panelExpanded?'Свернуть панель':'Развернуть панель'}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll}><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><FloatingLabel caption={<>Поиск мест</>}><input type="search" maxLength={80} placeholder="Название в сохранённых местах и результатах" value={query} onChange={e=>setQuery(e.target.value)}/></FloatingLabel><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>Искать по названию</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div><small className={styles.muted}>По кнопке название и область будут отправлены сервису поиска. Не вводите личные данные.</small></form>
+  <div ref={sheetRef} className={styles.sheet} data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-panel-content" onPointerDown={beginSheetDrag} onPointerMove={moveSheetDrag} onPointerUp={e=>endSheetDrag(e)} onPointerCancel={e=>endSheetDrag(e,true)} onLostPointerCapture={e=>endSheetDrag(e,true)} onClick={toggleSheet}>{panelExpanded?'Свернуть панель':'Развернуть панель'}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll} data-testid="map-sheet-scroll"><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><div className={styles.searchHeading}><FloatingLabel caption={<>Поиск мест</>}><input type="search" maxLength={80} placeholder="Название в сохранённых местах и результатах" value={query} onChange={e=>setQuery(e.target.value)}/></FloatingLabel><InfoBadgePopover variant="question" label="Приватность карты и поиск">{tiles?'При включённой подложке OSM получает область карты и IP. ':'Подложка OSM выключена. '}Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку на карте.</InfoBadgePopover></div><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>Искать по названию</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div><small className={styles.muted}>Поиск передаёт название и область. Не вводите личные данные.</small></form>
    {searched&&!results.length&&!error&&<p role="status">{previousArea?'В предыдущем районе ничего не найдено.':'В этом районе ничего не найдено.'}</p>}
    {error&&<p role="alert" className={styles.error}>{error}</p>}
-  </Card><div id="map-panel-content" hidden={!panelExpanded} className={styles.panelContent}><Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div>
+  </Card><div ref={sheetContentRef} id="map-panel-content" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.panelContent}><Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div>
    <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
    <ExpansionItem heading={<>Подходит под мой запрос</>}><div className={styles.coords}><FloatingLabel caption={<>Ккал до</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Белок от, г</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</ExpansionItem>
   </Card>
-  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2><p className={styles.muted}>При открытии карты OSM получает область карты и IP. Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку на карте.</p>
+  <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2>
    <a href="https://overpass.private.coffee/" target="_blank" rel="noopener noreferrer">Условия и приватность сервиса поиска</a>
    <div className={styles.actions}><Button variant="tonal" icon="location" disabled={cacheBusy||locating} onClick={locate}>{locating?'Определяем…':'Моё местоположение'}</Button><Button variant="tonal" icon="map" disabled={cacheBusy||locating} onClick={changeTiles} aria-pressed={tiles}>{tiles?'Скрыть подложку':'Показать подложку OSM'}</Button></div>
    <FloatingLabel caption={<>Найти город</>}><input data-testid="tour-map-city" type="search" disabled={cacheBusy} placeholder="Например, Екатеринбург" value={cityQuery} onFocus={()=>setCityActive(true)} onChange={e=>{setCityQuery(e.target.value);setCityActive(true)}}/></FloatingLabel>

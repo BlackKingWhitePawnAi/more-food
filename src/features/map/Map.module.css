@@ -40,7 +40,7 @@
 .canvas{position:absolute;inset:0;height:100%;width:100%;border-radius:0}
 .sheet{position:relative;z-index:1;display:flex;flex-direction:column;min-height:0;flex:0 0 auto;background:var(--surface);border-radius:24px 24px 0 0;box-shadow:var(--shadow-2);margin-top:-12px;padding:0 max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:hidden}
 .sheetHeader{display:flex;justify-content:center;flex-shrink:0}
-.sheetHandle{border:0;background:transparent;color:var(--on-surface-variant);font-family:inherit;font-size:.75rem;font-weight:600;line-height:1.2;min-height:48px;min-width:48px;display:grid;justify-items:center;align-content:center;gap:4px;padding:4px 16px;cursor:pointer;touch-action:none}
+.sheetHandle{border:0;background:transparent;color:var(--on-surface-variant);font-family:inherit;font-size:.75rem;font-weight:600;line-height:1.2;min-height:48px;min-width:48px;width:100%;display:grid;justify-items:center;align-content:center;gap:4px;padding:4px 16px;cursor:pointer;touch-action:none}
 .sheetHandle::before{content:'';width:32px;height:4px;border-radius:4px;background:var(--outline)}
 .sheetScroll{overflow-y:auto;overscroll-behavior:contain;min-height:0;display:grid;align-content:start;gap:8px;scrollbar-width:thin;padding:2px}
 .searchCard,.panelContent,.popupCard{display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
@@ -73,3 +73,14 @@
 /* Attribution stays inside the exposed map even as the bottom sheet
    overlaps the map and the user increases text size. */
 .canvas :global(.ol-attribution),.canvas :global(.ol-attribution.ol-uncollapsible){right:auto;left:8px;top:8px;bottom:auto;max-width:calc(100% - 16px)}
+
+.searchHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;min-width:0}
+.searchHeading>*{min-width:0}
+/* Explicit measured height while dragging or settling, so the map and the
+   docked panel resize together. The default responsive detents return after. */
+.sheet[data-motion]{max-height:none;flex:0 0 auto}
+.sheet[data-motion=settle]{transition:height 220ms cubic-bezier(.2,0,0,1)}
+@media(prefers-reduced-motion:reduce){.sheet[data-motion=settle]{transition:none}}
+.searchHeading>button{min-inline-size:var(--target)}
+[data-map-compact] .sheet[data-motion][data-expanded]{max-height:none;flex:0 0 auto}
+[data-map-compact] .sheet[data-motion][data-expanded]:has(.searchForm input:focus){max-height:none}
