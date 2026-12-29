@@ -13,6 +13,7 @@ interface MockState {
   release?: () => void
   endActive?: () => void
   hideBrowserDeviceId?: boolean
+  frameColor?: string
 }
 declare global { interface Window { testCamera: MockState } }
 
@@ -44,7 +45,7 @@ async function mockCameras(page: Page, generic = false,setup:Partial<MockState>=
       const canvas=document.createElement('canvas')
       canvas.width=80;canvas.height=60
       const ctx=canvas.getContext('2d')!
-      ctx.fillStyle='white';ctx.fillRect(0,0,80,60)
+      ctx.fillStyle=state.frameColor??'white';ctx.fillRect(0,0,80,60)
       const stream=canvas.captureStream(10)
       const track=stream.getVideoTracks()[0]!
       state.active++;state.peak=Math.max(state.peak,state.active)
@@ -309,4 +310,51 @@ test('native torch and pinch zoom in the square preview, unsupported camera has 
  await expect(preview).toHaveAttribute('data-zoomable','false')
  await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
  expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+})
+
+test('all camera entrypoints keep the measured guide and scan line but draw no corners',async({page,isMobile},testInfo)=>{
+ if(isMobile){await page.setViewportSize({width:320,height:760});await page.addInitScript(()=>document.documentElement.style.fontSize='200%')}
+ await mockCameras(page,false,{frameColor:'#253629'})
+ const product=await openScanner(page)
+ async function check(scanner:Locator,entry:string){
+   const preview=scanner.getByTestId('scanner-preview'),guide=scanner.getByTestId('scanner-reticle'),line=scanner.getByTestId('scanner-scan-line')
+   await expect(guide).toBeVisible()
+   await expect(preview).toHaveAttribute('data-scanning','true')
+   await expect(line).toBeVisible()
+   const geometry=await guide.evaluate(el=>{
+     const style=getComputedStyle(el),rect=el.getBoundingClientRect(),parent=el.parentElement!.getBoundingClientRect()
+     return {backgroundImage:style.backgroundImage,backgroundColor:style.backgroundColor,borderWidth:style.borderTopWidth,
+       borderRightWidth:style.borderRightWidth,borderBottomWidth:style.borderBottomWidth,borderLeftWidth:style.borderLeftWidth,
+       boxShadow:style.boxShadow,outlineStyle:style.outlineStyle,pointerEvents:style.pointerEvents,
+       insetX:(rect.left-parent.left)/parent.width,insetY:(rect.top-parent.top)/parent.height,
+       widthRatio:rect.width/parent.width,heightRatio:rect.height/parent.height,
+       square:Math.abs(parent.width-parent.height),radius:getComputedStyle(el.parentElement!).borderTopLeftRadius}
+   })
+   expect(geometry).toMatchObject({backgroundImage:'none',backgroundColor:'rgba(0, 0, 0, 0)',borderWidth:'0px',
+     borderRightWidth:'0px',borderBottomWidth:'0px',borderLeftWidth:'0px',boxShadow:'none',outlineStyle:'none',pointerEvents:'none'})
+   expect(geometry.insetX).toBeCloseTo(.1,2);expect(geometry.insetY).toBeCloseTo(.1,2)
+   expect(geometry.widthRatio).toBeCloseTo(.8,2);expect(geometry.heightRatio).toBeCloseTo(.8,2)
+   expect(geometry.square).toBeLessThan(1);expect(parseFloat(geometry.radius)).toBeGreaterThan(0)
+   expect(await line.evaluate(el=>getComputedStyle(el).animationName)).not.toBe('none')
+   expect(await line.evaluate(el=>getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+   await preview.screenshot({path:testInfo.outputPath(entry+'-no-corners.png')})
+   expect(await scanner.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+   await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+   await expect(scanner).toHaveCount(0)
+   expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
+ }
+ await check(product,'catalogue')
+ await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ const draft=page.getByRole('dialog',{name:'Новый товар',exact:true})
+ await draft.getByRole('button',{name:'Сканировать штрихкод',exact:true}).click()
+ await check(page.getByRole('dialog',{name:'Сканировать товар',exact:true}),'product-editor')
+ await draft.getByRole('button',{name:'Отмена',exact:true}).click()
+ await expect(draft).toHaveCount(0)
+ await page.getByRole('button',{name:'Открыть сканер'}).click()
+ await check(page.getByRole('dialog',{name:'Сканер',exact:true}),'header')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
+ await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await page.getByRole('button',{name:'Сканировать товар 1',exact:true}).click()
+ await check(page.getByRole('dialog',{name:'Сканировать товар',exact:true}),'recipe')
+ expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)
 })
