@@ -85,9 +85,9 @@ function AppShell() {
     if(!mapOpen)return
     const shell=shellRef.current,viewport=window.visualViewport
     if(!shell||!viewport)return
-    const resize=()=>shell.style.setProperty('--map-viewport-height',viewport.height+'px')
+    const resize=()=>{shell.style.setProperty('--map-viewport-height',viewport.height+'px');shell.toggleAttribute('data-map-compact',viewport.height<600)}
     resize();viewport.addEventListener('resize',resize)
-    return ()=>{viewport.removeEventListener('resize',resize);shell.style.removeProperty('--map-viewport-height')}
+    return ()=>{viewport.removeEventListener('resize',resize);shell.style.removeProperty('--map-viewport-height');shell.removeAttribute('data-map-compact')}
   },[mapOpen])
   const unfinished=useHasUnfinishedOperations()
   useEffect(()=>{

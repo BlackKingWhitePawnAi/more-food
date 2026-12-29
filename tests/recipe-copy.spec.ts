@@ -35,7 +35,7 @@ test('recipe copy is an independent prefilled editable draft, protected and save
  await expect(page.getByRole('heading',{name:'Исходная каша',exact:true})).toBeVisible()
  await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click()
  await chooseRecipe(page,'Рецепт','Исходная каша')
- await page.getByLabel('Съесть в этот день').fill('1');await page.getByRole('button',{name:'Добавить приготовление'}).click()
+ await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeVisible()
  // Integration: update the current package after the source recipe and its
  // plan were frozen. The copy must retain 800 g; a new row should suggest 900.

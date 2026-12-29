@@ -243,12 +243,20 @@ describe('ingredient net shortages and safe consolidated purchases',()=>{
  it('respects existing FEFO stock and leaves no unnecessary extra purchase',()=>{
    const input={...base,products:[product('chicken',500)],stock:[lot('later','chicken',100,MON,FRI),lot('earlier','chicken',100,MON,TUE)]}
    const result=planPurchases(input)
-   expect(result.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:0},{date:THU,coveredActual:q(100),short:0}])
+   expect(result.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),short:0,coveredRequiringProduct:q(100)},{date:THU,coveredActual:q(100),short:0,coveredRequiringProduct:q(100)}])
    expect(result.ingredientPurchaseSuggestions).toEqual([])
    expect(result.days[0]?.remaining.chicken).toBe(q(100))
    expect(result.days.at(-1)?.remaining.chicken).toBe(0)
    expect(result.warnings.filter(w=>w.code==='expired-stock')).toEqual([])
    expect(input.stock.map(l=>l.remainingQty)).toEqual([q(100),q(100)])
+ })
+ it('distinguishes canonical no-brand stock from conditional SKU coverage without duplicate purchases',()=>{
+   const genericProduct:ForecastProduct={id:'generic-ingredient:chicken',ingredientId:'chicken',unit:'g',purchaseMode:'loose',canonicalNoBrand:true}
+   const result=planPurchases({...base,products:[genericProduct,product('chicken',500)],stock:[lot('generic','generic-ingredient:chicken',75,MON,MON),lot('brand','chicken',125,MON,FRI)]})
+   expect(result.ingredientNetDemand).toMatchObject([{date:MON,coveredActual:q(100),coveredRequiringProduct:q(25),additionalShort:0},{date:THU,coveredActual:q(100),coveredRequiringProduct:q(100),additionalShort:0}])
+   expect(result.ingredientPurchaseSuggestions).toEqual([])
+   const genericOnly=planPurchases({...base,products:[genericProduct],stock:[lot('generic','generic-ingredient:chicken',200,MON,FRI)]})
+   expect(genericOnly.ingredientNetDemand).toMatchObject([{coveredActual:q(100),coveredRequiringProduct:0,additionalShort:0},{coveredActual:q(100),coveredRequiringProduct:0,additionalShort:0}])
  })
  it('excludes expired and wrong ingredient/unit lots; marks actual unknown expiry without pretending guaranteed freshness',()=>{
    const input={...base,products:[product('chicken',500),{...product('other-brand',500),ingredientId:'chicken'},product('different',500)],
@@ -270,7 +278,7 @@ describe('ingredient net shortages and safe consolidated purchases',()=>{
  it('separates actual coverage and residual already suggested pack; avoids duplicate purchases',()=>{
    const result=planPurchases({...base,products:[product('chicken',500,7)],meals:[...base.meals,meal(MON,'concrete',{chicken:300})]})
    expect(result.purchases).toMatchObject([{purchaseQty:q(500),neededQty:q(300)}])
-   expect(result.ingredientNetDemand).toMatchObject([{coveredActual:0,short:q(100),coveredProjected:q(100),additionalShort:0},{coveredActual:0,short:q(100),coveredProjected:q(100),additionalShort:0}])
+   expect(result.ingredientNetDemand).toMatchObject([{coveredActual:0,short:q(100),coveredProjected:q(100),coveredRequiringProduct:q(100),additionalShort:0},{coveredActual:0,short:q(100),coveredProjected:q(100),coveredRequiringProduct:q(100),additionalShort:0}])
    expect(result.ingredientPurchaseSuggestions).toEqual([])
    expect(result.days.at(-1)?.remaining.chicken).toBe(0)
  })
@@ -291,6 +299,7 @@ describe('optional known-expiry cooked leftover suggestion',()=>{
    expect(planPurchases({...input,cookedBatches:[{...batch,expiresOn:undefined}]}).leftoverSuggestions).toEqual([])
    expect(planPurchases({...input,cookedBatches:[{...batch,snapshot:{...batch.snapshot,servings:1}}]}).leftoverSuggestions).toEqual([])
    expect(planPurchases({...input,meals:[first,next,meal(THU,'reserved',{chicken:100},{recipeId:'same',batchId:'actual',cookServings:0,eatServings:1})]}).leftoverSuggestions).toEqual([])
-   expect(planPurchases({...input,meals:[{...first,eatServings:1},{...next,eatServings:0}]}).leftoverSuggestions).toEqual([])
+   expect(planPurchases({...input,meals:[{...first,eatServings:1},{...next,eatServings:0}]}).leftoverSuggestions).toEqual([{mealId:'a',batchId:'actual',recipeId:'same',date:MON,servings:2,expiresOn:THU}])
+   expect(planPurchases({...input,meals:[{...first,eatServings:0},{...next,eatServings:0}]}).leftoverSuggestions).toMatchObject([{mealId:'a',servings:2}])
  })
 })
