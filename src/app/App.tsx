@@ -1,3 +1,4 @@
+import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
@@ -270,6 +271,7 @@ function AppShell() {
       if(next)navigate(next,true)
     })
   },[activeSection,database.ready,navigate,pwa.updating,mapOpen])
+  useEffect(()=>setDiagnosticRoute(mapOpen?'map':activeSection),[mapOpen,activeSection])
   const section = mapOpen?{label:"Карта",subtitle:"Сохранённые места и поиск заведений"}:getSection(activeSection)
   function resume(sectionId:OperationLocation,id:string){
     if(hasBusyAppOperation()||pwa.updating){notify("Дождитесь завершения текущей операции.","info");return}

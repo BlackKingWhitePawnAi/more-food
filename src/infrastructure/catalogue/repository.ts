@@ -1,4 +1,5 @@
-import {diagnoseMutation} from '../diagnostics/mutation'
+import {diagnose,setDiagnosticDatabaseVersion,type DiagnosticTrace} from '../diagnostics/journal'
+import {diagnoseMutation,diagnoseTransaction} from '../diagnostics/mutation'
 import Dexie, { type Table } from 'dexie'
 import {isGenericIngredientProduct} from '../../domain/catalogue/genericProduct'
 import { SHARING_SCHEMA, type ShareTransferRecord } from '../sharing/records'
@@ -66,7 +67,8 @@ export class CatalogueRepository {
   constructor(public readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString()) {}
 
   async initialize(): Promise<void> {
-    await initializeExpandedCatalogueSeed(this.db)
+    await diagnose('database','open',async setContext=>{await this.db.open();setDiagnosticDatabaseVersion(this.db.verno);setContext({schemaVersion:this.db.verno})})
+    await diagnose('database','seed',()=>initializeExpandedCatalogueSeed(this.db))
   }
 
   ingredients(): Promise<Ingredient[]> { return this.db.ingredients.toArray() }
@@ -76,9 +78,9 @@ export class CatalogueRepository {
     return this.db.products.where('gtin14').equals(normalizeGTIN(code)).first()
   }
 
-  async saveIngredient(draft: IngredientDraft): Promise<Ingredient> {return diagnoseMutation('catalogue','saveIngredient',async()=>{
+  async saveIngredient(draft: IngredientDraft): Promise<Ingredient> {return diagnoseMutation('catalogue','saveIngredient',async(_setContext,trace)=>{
     const next = validateIngredient(draft)
-    return this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
       const current = await this.db.ingredients.get(next.id)
       if (current?.baseUnit !== undefined && current.baseUnit !== next.baseUnit) {
         // Unit changes can invalidate future recipe/stock references: require a new entity.
@@ -97,12 +99,12 @@ export class CatalogueRepository {
       if (current?.preferredProductId) next.preferredProductId = current.preferredProductId
       await this.db.ingredients.put(next)
       return next
-    })
+    }))
   })}
 
-  async saveProduct(draft: ProductDraft, photo?: Photo): Promise<Product> {return diagnoseMutation('catalogue','saveProduct',async()=>{
+  async saveProduct(draft: ProductDraft, photo?: Photo,diagnosticTrace?:DiagnosticTrace): Promise<Product> {return diagnoseMutation('catalogue','saveProduct',async(_setContext,trace)=>{
     try {
-      return await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
+      return await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
         const ingredient = await this.db.ingredients.get(draft.ingredientId)
         if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
         const existing = await this.db.products.get(draft.id)
@@ -127,15 +129,15 @@ export class CatalogueRepository {
           await this.removeUnreferencedPhoto(existing.photoId)
         }
         return next
-      })
+      }))
     } catch (error) {
       if (error instanceof Error && error.name === 'ConstraintError') throw new CatalogueError('Товар с таким GTIN уже сохранён.')
       throw error
     }
-  })}
+  },diagnosticTrace)}
 
-  async setPreferredProduct(ingredientId: string, productId?: string): Promise<void> {return diagnoseMutation('catalogue','setPreferredProduct',async()=>{
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+  async setPreferredProduct(ingredientId: string, productId?: string): Promise<void> {return diagnoseMutation('catalogue','setPreferredProduct',async(_setContext,trace)=>{
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
       const ingredient = await this.db.ingredients.get(ingredientId)
       if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
       if (productId) {
@@ -146,11 +148,11 @@ export class CatalogueRepository {
         delete ingredient.preferredProductId
       }
       await this.db.ingredients.put(ingredient)
-    })
+    }))
   })}
 
-  async deleteIngredient(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteIngredient',async()=>{
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
+  async deleteIngredient(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteIngredient',async(_setContext,trace)=>{
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
       if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.ingredientId===id)).count())throw new CatalogueError('Ингредиент используется в серии приготовлений.')
       if (await this.db.mealPlans.filter(m=>(m.snapshot.items.some(i=>i.ingredientId===id)||Boolean(m.snapshot.restaurant?.components.some(i=>i.ingredientId===id)))).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
         throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.')
@@ -162,10 +164,10 @@ export class CatalogueRepository {
         throw new CatalogueError('Сначала удалите товары этого ингредиента.')
       }
       await this.db.ingredients.delete(id)
-    })
+    }))
   })}
-  async deleteProduct(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteProduct',async()=>{
-    await this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.cookingSeries], async () => {
+  async deleteProduct(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteProduct',async(_setContext,trace)=>{
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.cookingSeries], async () => {
       if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.productId===id)).count())throw new CatalogueError('Товар используется в серии приготовлений.')
       if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.productId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.productId===id)).count() || await this.db.stockLots.where('productId').equals(id).count() || await this.db.stockOperations.filter(o=>o.lines.some(l=>l.productId===id)).count()) {
         throw new CatalogueError('Товар используется в календаре, запасах или истории операций.')
@@ -182,7 +184,7 @@ export class CatalogueRepository {
       }
       await this.db.products.delete(id)
       if (product.photoId) await this.removeUnreferencedPhoto(product.photoId)
-    })
+    }))
   })}
 
   private async removeUnreferencedPhoto(id: string): Promise<void> {
@@ -201,11 +203,11 @@ export class CatalogueRepository {
 
   getPhoto(id: string): Promise<Photo | undefined> { return this.db.photos.get(id) }
 
-  async deletePhoto(id: string): Promise<void> {return diagnoseMutation('catalogue','deletePhoto',async()=>{
-    await this.db.transaction('rw', [this.db.photos, this.db.products], async () => {
+  async deletePhoto(id: string): Promise<void> {return diagnoseMutation('catalogue','deletePhoto',async(_setContext,trace)=>{
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.photos, this.db.products], async () => {
       if (await this.db.products.where('photoId').equals(id).count()) throw new CatalogueError('Фото используется в карточке товара.')
       await this.db.photos.delete(id)
-    })
+    }))
   })}
 }
 

@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
@@ -160,12 +161,13 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
 }
 
 interface ProductFormProps {
+  diagnosticTrace?:DiagnosticTrace;
   initial?: Product; initialGtin?: string; initialIngredientId?: string; initialName?:string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft;
   startWithLabel?:boolean; controlledLabelOpen?:boolean; onLabelOpenChange?:(open:boolean)=>void; onLabelDraftChange?:(dirty:boolean)=>void; ingredients: Ingredient[];
   lookupLocal?:(gtin:string)=>Promise<Product|undefined>; hideTitle?:boolean; repository?:CatalogueRepository; allowIngredientCreate?:boolean
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
-export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, onLabelDraftChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, save, cancel }:ProductFormProps) {
+export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, onLabelDraftChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, diagnosticTrace, save, cancel }:ProductFormProps) {
   const [createdIngredient,setCreatedIngredient]=useState<Ingredient>()
   const ingredients=createdIngredient&&!providedIngredients.some(item=>item.id===createdIngredient.id)?[...providedIngredients,createdIngredient]:providedIngredients
   const [ingredientOpen,setIngredientOpen]=useState(false)
@@ -455,7 +457,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <FloatingLabel caption={<>Расчётный срок хранения, дней</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
       <FloatingLabel caption={<>Состав</>}><textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
-      {offDraft&&<OffPhotoImport draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
+      {offDraft&&<OffPhotoImport diagnosticTrace={diagnosticTrace} draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote('')}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
         <p>Фото OFF уже выбрано. Фото этикетки не заменит его без вашего решения.</p>
@@ -502,9 +504,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
-    {barcodeOpen&&createPortal(<ScannerDialog lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
+    {barcodeOpen&&createPortal(<ScannerDialog diagnosticTrace={diagnosticTrace} lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
     {labelOpen&&<Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
-      <LabelOcrDialog onApply={applyLabel} onCancel={()=>setLabelOpen(false)} onDraftChange={onLabelDraftChange}
+      <LabelOcrDialog diagnosticTrace={diagnosticTrace} onApply={applyLabel} onCancel={()=>setLabelOpen(false)} onDraftChange={onLabelDraftChange}
         requireNet={mode==='packaged'} existing={values}/>
     </Suspense>}
   </>

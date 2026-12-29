@@ -36,7 +36,7 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
     pending?.reject(error);pending=undefined
   }
   const abort=()=>stop(cancelled())
-  const timer=window.setTimeout(()=>stop(new Error('Время ожидания PaddleOCR истекло. Попробуйте меньший кадр или другой движок.')),120000)
+  const timer=window.setTimeout(()=>stop(new DOMException('Время ожидания PaddleOCR истекло. Попробуйте меньший кадр или другой движок.','TimeoutError')),120000)
   signal?.addEventListener('abort',abort,{once:true})
   worker.onerror=worker.onmessageerror=()=>stop(failed())
   worker.onmessage=({data}:MessageEvent<{kind:string;wasmModuleUrl?:string}|WorkerResponse>)=>{

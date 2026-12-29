@@ -1,4 +1,4 @@
-import {diagnose,journal} from '../diagnostics/journal'
+import {diagnose,journal,type DiagnosticTrace} from '../diagnostics/journal'
 import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
@@ -7,10 +7,16 @@ export const MAX_LABEL_FRAMES = 6
 let taskInProgress = false
 
 /** Separate catalogue and recipe dialogs can coexist as suspended operations. */
-export async function runLabelRecognitionTask<T>(task: () => Promise<T>): Promise<T> {
-  if (taskInProgress) {journal.record('ocr','recognize','error',undefined,'unavailable');throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
+export async function runLabelRecognitionTask<T>(task: () => Promise<T>,options:{trace?:DiagnosticTrace;signal?:AbortSignal;engine?:OcrEngine}={}): Promise<T> {
+  if (taskInProgress) {journal.record('ocr','recognize','error',undefined,'unavailable',{trace:options.trace});throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
   taskInProgress = true
-  try { return await diagnose('ocr','recognize',task) }
+  try { return await diagnose('ocr','recognize',async setContext=>{
+    setContext({model:options.engine??'tesseract',backend:'wasm'})
+    const result=await task()
+    if(options.signal?.aborted)throw new DOMException('Распознавание отменено.','AbortError')
+    if(Array.isArray(result)&&result.every(v=>typeof v==='string'))setContext({model:options.engine??'tesseract',backend:'wasm',outcome:result.some(v=>v.trim())?'detected':'noResult'})
+    return result
+  },options.trace) }
   finally { taskInProgress = false }
 }
 
@@ -41,7 +47,7 @@ export function recognizeLabelImages(
       else resolve(texts ?? [])
     }
     const abort = () => finish(new DOMException('Распознавание отменено.', 'AbortError'))
-    const timer = window.setTimeout(() => finish(new Error('Время ожидания распознавания истекло. Попробуйте меньший кадр или ручной ввод.')), 120000)
+    const timer = window.setTimeout(() => finish(new DOMException('Время ожидания распознавания истекло. Попробуйте меньший кадр или ручной ввод.','TimeoutError')), 120000)
     signal?.addEventListener('abort', abort, { once: true })
     worker.onmessage = (event: MessageEvent<RecognitionMessage>) => {
       const result = event.data

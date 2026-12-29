@@ -1,3 +1,4 @@
+import {journal} from '../diagnostics/journal'
 import 'fake-indexeddb/auto'
 import {describe,it,expect,vi} from 'vitest'
 import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,matchesVenueCandidate,DexieVenueCache,type VenueCache,type VenueCacheEntry} from './overpass'
@@ -97,6 +98,22 @@ describe('bounded local map provider',()=>{
    expect(await new OverpassProvider(request,()=>at,cache).searchDetailed(bounds)).toMatchObject({fromCache:false})
   }
   expect(request).toHaveBeenCalledTimes(bad.length)
+ })
+ it('diagnoses transport failure and stale cache fallback without a query or coordinates',async()=>{
+  let now=Date.parse(time)
+  const request=vi.fn<typeof fetch>().mockResolvedValueOnce(ok()).mockRejectedValue(new TypeError('secret provider URL'))
+  const provider=new OverpassProvider(request,()=>now)
+  const spy=vi.spyOn(journal,'record')
+  try{
+   await provider.searchDetailed(bounds)
+   now+=86400001
+   expect(await provider.searchDetailed(bounds)).toMatchObject({stale:true,fromCache:true})
+   const stale=spy.mock.calls.filter(c=>c[0]==='map'&&c[1]==='search'&&c[2]==='success').at(-1)
+   expect(stale?.[5]?.context).toMatchObject({endpoint:'poi-search',cache:'hit',network:'error',outcome:'partial'})
+   now+=7*86400000
+   await expect(provider.searchDetailed(bounds)).rejects.toMatchObject({code:'network'})
+   expect(JSON.stringify(spy.mock.calls)).not.toMatch(/secret provider|56\.834|60\.607/)
+  }finally{spy.mockRestore()}
  })
  it('persistent cache survives new provider and serves stale when offline, expires after seven days',async()=>{
   let now=Date.parse(time)

@@ -1,4 +1,4 @@
-import {diagnose,beginDiagnostic} from '../diagnostics/journal'
+import {diagnose,beginDiagnostic,DiagnosticFailure,type ErrorCode} from '../diagnostics/journal'
 import Dexie,{type Table} from 'dexie'
 import {normalizeMenuText,safeVenueLink,type VenueKind} from '../../domain/venues'
 export interface GeoPoint{lat:number;lng:number}
@@ -96,8 +96,8 @@ export class DexieVenueCache implements VenueCache{
  async put(entry:VenueCacheEntry){await this.db.transaction('rw',this.table,async()=>{await this.table.where('at').below(entry.at-maxStale).delete();await this.table.put(entry);const keys=await this.table.orderBy('at').primaryKeys();if(keys.length>maxEntries)await this.table.bulkDelete(keys.slice(0,-maxEntries))})}
  close(){this.db.close()}
 }
-export class VenueSearchError extends Error{
- constructor(message:string,readonly retryAt?:number){super(message)}
+export class VenueSearchError extends DiagnosticFailure{
+ constructor(message:string,readonly retryAt?:number,code:ErrorCode='unavailable'){super(code,message);this.name='VenueSearchError'}
 }
 function retryDelay(value:string|null,now:number){
  if(!value)return 15000
@@ -113,7 +113,7 @@ export class OverpassProvider{
  constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache()){}
  async clearCache(){const finish=beginDiagnostic('map','clearCache');this.cacheGeneration++;await this.fallback.clear();try{await this.cache.clear();finish('success');return true}catch{finish('error','storage_unavailable');return false}}
  async search(bounds:GeoBounds,signal?:AbortSignal):Promise<VenueCandidate[]>{return (await this.searchDetailed(bounds,{},signal)).rows}
- async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async()=>{
+ async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async setContext=>{
   const q=buildOverpassQuery(bounds,options),{category,query}=normalizedOptions(options)
   const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
   check()
@@ -125,19 +125,23 @@ export class OverpassProvider{
   // Cache can fail or be corrupted. Only exact key/shape/time and bounded rows are usable.
   if(cached&&!validCacheEntry(cached,key,now,bounds))cached=undefined
   const cachedResult=(stale:boolean):VenueSearchResult=>({...structuredClone(cached!.result),fromCache:true,stale})
-  if(cached&&now-cached.at<maxAge)return cachedResult(false)
+  if(cached&&now-cached.at<maxAge){setContext({cache:'hit',outcome:'complete'});return cachedResult(false)}
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
   if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.')
   const waiting=Math.max(this.last+15000,this.retryAt)
-  if(now<waiting){const prior=stale();if(prior)return prior;throw new VenueSearchError('Сервис карты ограничил число запросов. Повторите позже.',waiting)}
+  if(now<waiting){const prior=stale();setContext({cache:prior?'hit':'miss',outcome:prior?'partial':'blocked',retryAfterSeconds:Math.ceil((waiting-now)/1000)});if(prior)return prior;throw new VenueSearchError('Сервис карты ограничил число запросов. Повторите позже.',waiting)}
   this.last=now;this.active=true
   const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,12000)
   signal?.addEventListener('abort',abort,{once:true})
+  let httpStatus:number|undefined
   try{
    check()
+   setContext({method:'POST',endpoint:'poi-search',cache:'miss'})
    const response=await this.request(endpoint,{method:'POST',body:new URLSearchParams({data:q}),signal:controller.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin'})
+   httpStatus=response.status;setContext({method:'POST',endpoint:'poi-search',httpStatus,network:'online',cache:'miss'})
    if(response.status===429||response.status===504||response.status===503){
     this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(response.headers.get('Retry-After'),this.now()))
+    setContext({method:'POST',endpoint:'poi-search',httpStatus,cache:'miss',network:'online',retryAfterSeconds:Math.ceil((this.retryAt-this.now())/1000)})
     throw new VenueSearchError(response.status===429?'Сервис карты ограничил число запросов. Повторите позже.':'Сервис карты временно недоступен. Повторите позже.',this.retryAt)
    }
    if(!response.ok||!response.body)throw new VenueSearchError('Сервис карты недоступен.')
@@ -151,12 +155,12 @@ export class OverpassProvider{
    check()
    return {...entry.result,stale:false,fromCache:false}
   }catch(e){
-   check();const prior=stale();if(prior)return prior
-   if(controller.signal.aborted)throw new VenueSearchError('Сервис карты не успел ответить. Повторите поиск позже.')
+   check();const prior=stale();setContext({method:'POST',endpoint:'poi-search',httpStatus,cache:prior?'hit':'miss',outcome:prior?'partial':'failed',network:controller.signal.aborted?'timeout':httpStatus===undefined?'error':'online',retryAfterSeconds:this.retryAt>this.now()?Math.ceil((this.retryAt-this.now())/1000):undefined});if(prior)return prior
+   if(controller.signal.aborted)throw new VenueSearchError('Сервис карты не успел ответить. Повторите поиск позже.',undefined,'timeout')
    if(e instanceof VenueSearchError)throw e
-   if(e instanceof SyntaxError)throw new VenueSearchError('Сервис карты вернул некорректный ответ.')
+   if(e instanceof SyntaxError)throw new VenueSearchError('Сервис карты вернул некорректный ответ.',undefined,'invalid')
    if(e instanceof Error&&e.message==='Сервис карты не завершил поиск.')throw new VenueSearchError(e.message)
-   throw new VenueSearchError('Поиск заведений недоступен. Повторите позже или добавьте место вручную.')
+   throw new VenueSearchError('Поиск заведений недоступен. Повторите позже или добавьте место вручную.',undefined,httpStatus===undefined?'network':'unavailable')
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);this.active=false}
  })}
 }

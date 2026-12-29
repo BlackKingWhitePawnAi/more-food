@@ -698,6 +698,48 @@ it('quick ingredient purchase can cover a projected weekly occurrence in the sam
 })
 
 describe('ready meal quick eat and separate cooking',()=>{
+ it('classifies explicit expiry, copy, and stock adjustment refusals without private input in diagnostics',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   const {journal}=await import('../diagnostics/journal')
+   const spy=vi.spyOn(journal,'record')
+   try{
+     await expect(repo.setBatchExpiry({batchId:'SECRET_BATCH'})).rejects.toMatchObject({code:'NOT_FOUND'})
+     await expect(repo.copyMeal({id:'new',sourceId:'SECRET_SOURCE',date:MON})).rejects.toMatchObject({code:'INVALID_STATE'})
+     await expect(repo.adjust({key:'',lotId:'SECRET_LOT',remainingQty:-1,note:'SECRET_NOTE'})).rejects.toMatchObject({code:'invalid'})
+     await expect(repo.recordScannedEating({id:'SECRET_EAT',date:MON,consumption:{gtin14:'04006381333931',name:'SECRET_PRODUCT',quantity:-1,unit:'g',nutrition:{basis:'per100g',kcal:100,proteinG:0,fatG:0,carbsG:0},source:'manual'}})).rejects.toMatchObject({name:'ValidationError'})
+     const terminals=spy.mock.calls.filter(c=>c[0]!=='database'&&c[2]!=='started')
+     expect(terminals.map(c=>[c[0],c[1],c[2],c[4]])).toEqual([
+       ['planning','setBatchExpiry','rejected','NOT_FOUND'],['planning','copyMeal','rejected','INVALID_STATE'],['stock','adjust','rejected','invalid'],['planning','recordScannedEating','rejected','invalid']
+     ])
+     expect(JSON.stringify(spy.mock.calls)).not.toContain('SECRET')
+   }finally{spy.mockRestore()}
+ })
+
+ it('diagnoses actual missing stock separately from a successful retry with safe aggregate details',async()=>{
+   repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
+   const {journal}=await import('../diagnostics/journal')
+   const [planned]=await repo.scheduleCooking({id:'diag-cook',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:0})
+   const log=vi.spyOn(journal,'record')
+   try{
+     await expect(repo.markCooked(planned!.id,MON)).rejects.toThrow(/Не хватает/)
+     expect((await repo.meals())[0]).toMatchObject({status:'planned'})
+     await repo.addExistingStock({key:'diag-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+     await repo.markCooked(planned!.id,MON)
+     const terminals=log.mock.calls.filter(c=>c[1]==='markCooked'&&c[2]!=='started')
+     expect(terminals[0]).toEqual(['planning','markCooked','rejected',expect.any(Number),'INSUFFICIENT_STOCK',expect.objectContaining({context:expect.objectContaining({transaction:'rolledBack',missingIngredientsCount:1,requiredIngredientsCount:1})})])
+     expect(terminals[1]).toEqual(['planning','markCooked','success',expect.any(Number),undefined,expect.objectContaining({context:expect.objectContaining({transaction:'committed',missingIngredientsCount:0,requiredIngredientsCount:1})})])
+     expect(terminals[0]![5]?.trace?.traceId).not.toBe(terminals[1]![5]?.trace?.traceId)
+     const txs=log.mock.calls.filter(c=>c[0]==='database'&&c[1]==='transaction'&&c[2]!=='started')
+     expect(txs).toEqual(expect.arrayContaining([
+       expect.arrayContaining(['database','transaction','rejected',expect.any(Number),'INSUFFICIENT_STOCK',expect.objectContaining({context:{transaction:'notCommitted'}})]),
+       expect.arrayContaining(['database','transaction','success',expect.any(Number),undefined,expect.objectContaining({context:{transaction:'committed'}})])
+     ]))
+     expect(txs[0]![5]?.trace).toMatchObject({traceId:terminals[0]![5]?.trace?.traceId,parentSpanId:terminals[0]![5]?.trace?.spanId})
+
+     expect(JSON.stringify(terminals)).not.toContain('diag-cook')
+   }finally{log.mockRestore()}
+ })
+
  it('cooking-only confirmation preserves all portions and does not create actual food intake, then quick eat is atomic/idempotent',async()=>{
    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>MON)
    await repo.purchase({key:'quick-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
@@ -713,7 +755,7 @@ describe('ready meal quick eat and separate cooking',()=>{
    const results=await (async()=>{try{
      await expect(repo.eatCookedBatchNow({id:'too-much',batchId:planned!.id,servings:2})).rejects.toThrow(/порций/)
      const values=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
-     expect(log.mock.calls.map(c=>c.slice(0,3))).toEqual([['planning','eatCookedBatchNow','error'],['planning','eatCookedBatchNow','success'],['planning','eatCookedBatchNow','success']])
+     expect(log.mock.calls.filter(c=>c[0]==='planning'&&c[2]!=='started').map(c=>c.slice(0,3))).toEqual([['planning','eatCookedBatchNow','rejected'],['planning','eatCookedBatchNow','success'],['planning','eatCookedBatchNow','success']])
      return values
    }finally{log.mockRestore()}})()
    expect(results[0]).toEqual(results[1]);expect(results[0]).toMatchObject({actualDate:MON,status:'cooked',cookServings:0,eatServings:1.5,immediateBatchConsumption:true,actualTime:new Date(MON+'T12:00:00Z').toTimeString().slice(0,5)})

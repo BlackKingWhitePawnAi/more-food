@@ -1,4 +1,4 @@
-import {beginDiagnostic,errorCode} from '../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,errorCode,type DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect, useId, useRef, useState, type FormEvent, type ComponentProps } from 'react'
 import { parseLabel, parseLabelFrames, validateReviewedLabel, type LabelDraft, type LabelFrame, type LabelUnit, type ReviewedLabel } from '../../domain/label/parser'
@@ -88,7 +88,8 @@ async function preparePicture(picture: Picture) {
   return { blob, diagnostics:{ geometry, quality, preparationMs:performance.now() - started } }
 }
 
-export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, requireNet = true }: {
+export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, requireNet = true,diagnosticTrace }: {
+  diagnosticTrace?:DiagnosticTrace
   onApply: (draft: LabelReviewDraft) => void; onCancel: () => void; onDraftChange?: (dirty: boolean) => void
   existing?: { name: string; qty: string; unit: LabelUnit }
   requireNet?: boolean
@@ -207,7 +208,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
 
   async function choosePhoto(id: string, file: File) {
     const request = Symbol()
-    const finish=beginDiagnostic('ocr','readPhoto')
+    const finish=beginDiagnostic('ocr','readPhoto',diagnosticTrace)
     photoRequests.current.set(id, request)
     try {
       // Invalid files must not ask to discard a usable frame. Validate before
@@ -315,7 +316,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           onImage:applyResult,engine,
           regions:chosen.map(({ picture }) => Boolean(target && Object.values(picture.transform.crop).some(value => value > 0))),
         })
-      })
+      },{trace:diagnosticTrace,signal:abort.signal,engine})
       if (!isCurrent()) return
       if (!texts.some(value => value.trim())) reportAsyncError('Текст не распознан. Измените кадрирование, переснимите фото или введите текст.')
       else if (visible() && !document.hidden) notify('Текст распознан. Проверьте черновик по этикетке.')

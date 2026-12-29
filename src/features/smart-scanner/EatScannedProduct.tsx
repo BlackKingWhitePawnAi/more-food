@@ -1,4 +1,5 @@
 import {useActualTime} from '../planning/ActualTimeField'
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
@@ -14,8 +15,8 @@ import { amountInput, unitLabel, useAction, useCurrentLocalDate } from '../plann
 import { onePurchaseUnit } from '../planning/receiptQuantity'
 import styles from '../planning/Planning.module.css'
 
-export function EatScannedProduct({ product:initialProduct, ingredient, onDone,onCancel }: {
-  product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
+export function EatScannedProduct({ product:initialProduct, ingredient, onDone,onCancel,diagnosticTrace }: {
+  diagnosticTrace?:DiagnosticTrace;product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
 }) {
   const [product,setProduct]=useState(initialProduct),[editing,setEditing]=useState(false)
   const editTrigger=useRef<HTMLButtonElement|null>(null),amountRef=useRef<HTMLInputElement|null>(null),notify=useNotify()
@@ -47,7 +48,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         return
       }
       void action.run(async () => {
-        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined })
+        await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined },diagnosticTrace)
         onDone(product)
       }, 'Употребление записано в дневник.')
     }}>
@@ -61,11 +62,11 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         <Button icon="check" type="submit" disabled={action.busy}>Записать в дневник</Button>
         <Button variant="text" disabled={action.busy} onClick={close}>Отмена</Button>
       </div>
-    </form>{editing&&<ProductFormDialog title="Исправить данные товара" initial={product} ingredients={[ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
+    </form>{editing&&<ProductFormDialog diagnosticTrace={diagnosticTrace} title="Исправить данные товара" initial={product} ingredients={[ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
      cancel={()=>setEditing(false)} save={async(draft,photo)=>{
        let previousAmount:number|undefined
        try{previousAmount=readQuantity()}catch{/* keep incomplete input as a visible hint if basis changes */}
-       const saved=await catalogue.saveProduct(draft,photo)
+       const saved=await catalogue.saveProduct(draft,photo,diagnosticTrace)
        // The existing product cannot change its linked ingredient and its
        // ingredient's base unit is immutable. A changed package is not the
        // same physical amount: preserve the old normalized consumption.

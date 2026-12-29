@@ -1,4 +1,4 @@
-import {beginDiagnostic} from '../diagnostics/journal'
+import {beginDiagnostic,type DiagnosticContext,type DiagnosticTrace} from '../diagnostics/journal'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, OFF_PHOTO_LICENSE } from '../../domain/catalogue/validation'
 import type { OffDraft } from './off'
@@ -84,24 +84,26 @@ export function createOffImageDownloader({
   now=Date.now,timeoutMs=10000,
 }:DownloadOptions={}){
   let active=false
-  async function download(draft:OffDraft,{signal}: {signal?:AbortSignal}={}):Promise<OffImageResult>{
+  async function download(draft:OffDraft,{signal}: {signal?:AbortSignal}={},report:(context:DiagnosticContext)=>void):Promise<OffImageResult>{
     if(!matchingSource(draft))return {status:'invalid_url',reason:'Безопасная ссылка на фото этого товара отсутствует.'}
     // Freeze the validated pointer and attribution before the async request.
     const {imageUrl,provenance:{sourceId,sourceUrl:productSourceUrl}}=draft
     if(signal?.aborted)return cancelled()
-    if(!isOnline())return unavailable()
+    if(!isOnline()){report({network:'offline'});return unavailable()}
     if(active)return {status:'unavailable',reason:'Фото уже загружается. Дождитесь результата.'}
     active=true
     const controller=new AbortController(),abort=()=>controller.abort()
     signal?.addEventListener('abort',abort,{once:true})
     const timer=setTimeout(abort,timeoutMs)
     try{
+      report({method:'GET',endpoint:'off-image'})
       const response=await fetcher(imageUrl,{
         method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',
         referrerPolicy:'no-referrer',headers:{Accept:'image/jpeg,image/png,image/webp'},signal:controller.signal,
       })
+      report({method:'GET',endpoint:'off-image',httpStatus:response.status,network:'online'})
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return unavailable()
+      if(controller.signal.aborted){report({network:'timeout'});return unavailable()}
       if(response.redirected||['opaque','opaqueredirect'].includes(response.type)
         ||(response.url&&response.url!==imageUrl))return invalidResponse()
       if(!response.ok)return unavailable()
@@ -119,6 +121,7 @@ export function createOffImageDownloader({
         source:'off',sourceId,sourceUrl:imageUrl,productSourceUrl,retrievedAt:new Date(now()).toISOString(),
         license:OFF_PHOTO_LICENSE,attribution:'Open Food Facts contributors'}}
     }catch{
+      report({network:controller.signal.aborted&&!signal?.aborted?'timeout':'error'})
       return signal?.aborted?cancelled():unavailable()
     }finally{
       // Failed MIME/size/header checks must not leave an unread download open.
@@ -126,13 +129,14 @@ export function createOffImageDownloader({
       clearTimeout(timer);signal?.removeEventListener('abort',abort);active=false
     }
   }
-  return async(draft:OffDraft,options:{signal?:AbortSignal}={}):Promise<OffImageResult>=>{
-    const finish=beginDiagnostic('scanner','offImage')
+  return async(draft:OffDraft,options:{signal?:AbortSignal;diagnosticTrace?:DiagnosticTrace}={}):Promise<OffImageResult>=>{
+    const finish=beginDiagnostic('scanner','offImage',options.diagnosticTrace)
+    let context:DiagnosticContext={}
     try{
-      const result=await download(draft,options)
-      if(result.status==='downloaded')finish('success')
-      else if(result.status==='cancelled')finish('cancelled','aborted')
-      else finish('error',result.status==='unavailable'?'unavailable':'invalid')
+      const result=await download(draft,options,next=>{context={...context,...next}})
+      if(result.status==='downloaded')finish('success',undefined,{...context,outcome:'complete'})
+      else if(result.status==='cancelled')finish('cancelled','aborted',context)
+      else finish('error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'?'unavailable':'invalid',context)
       return result
     }catch(error){finish('error','unknown');throw error}
   }

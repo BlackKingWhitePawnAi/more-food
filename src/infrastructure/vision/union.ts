@@ -1,3 +1,4 @@
+import {beginDiagnostic,errorCode,journal,type DiagnosticTrace} from '../diagnostics/journal'
 import type {VisionMode,VisionProgress} from './model'
 import {candidatesFromDetections,candidatesFromLogits,type FoodCandidate} from './labels'
 
@@ -63,13 +64,36 @@ const failure=(error:unknown)=>error instanceof Error?error.message:'Не уда
  * cancellation. No models are downloaded again each frame. */
 export async function createUnionVisionSession(
   signal:AbortSignal,report:(p:UnionVisionProgress)=>void,
-  dependencies:UnionVisionDependencies=defaults,
+  dependencies:UnionVisionDependencies=defaults,diagnosticTrace?:DiagnosticTrace,
 ):Promise<UnionVisionSession>{
   if(signal.aborted)throw cancelled()
   const controller=new AbortController()
   const clients:Partial<Record<VisionMode,Client>>={}
   const status=initialStatus()
   let closed=false,busy=false
+  type Sample={processed:number;failed:number;detected:number;duration:number;scoreSum:number;scoreCount:number}
+  const empty=():Sample=>({processed:0,failed:0,detected:0,duration:0,scoreSum:0,scoreCount:0})
+  const metrics:Record<VisionMode,Sample>={products:empty(),dishes:empty()}
+  function flushMetric(mode:VisionMode){
+    const sample=metrics[mode]
+    if(!sample.processed)return
+    metrics[mode]=empty()
+    if(!diagnosticTrace||journal.mode()!=='performance')return
+    journal.record('scanner','inference',sample.failed===sample.processed?'error':'success',sample.duration,sample.failed===sample.processed?'unavailable':undefined,{
+      trace:diagnosticTrace,context:{model:mode,processedFrames:sample.processed,failedFrames:sample.failed,detectedFrames:sample.detected,
+        inferenceMs:sample.duration/sample.processed,confidence:sample.scoreCount?sample.scoreSum/sample.scoreCount:undefined,confidenceSamples:sample.scoreCount,
+        outcome:sample.failed===sample.processed?'failed':sample.detected?'detected':'noResult'},
+    })
+  }
+  function collectMetric(mode:VisionMode,start:number,candidates?:FoodCandidate[]){
+    if(!diagnosticTrace||journal.mode()!=='performance')return
+    const sample=metrics[mode]
+    sample.processed++;sample.duration+=Math.max(0,performance.now()-start)
+    if(candidates===undefined)sample.failed++
+    else if(candidates.length){sample.detected++;const score=candidates[0]!.score;sample.scoreCount++;sample.scoreSum+=score}
+    // At most one aggregated event per 20 model invocations or session end.
+    if(sample.processed>=20)flushMetric(mode)
+  }
   function assertActive(){if(closed||signal.aborted||controller.signal.aborted)throw cancelled()}
   function snapshot():UnionVisionStatus{
     return {products:{...status.products},dishes:{...status.dishes}}
@@ -77,6 +101,7 @@ export async function createUnionVisionSession(
   function close(){
     if(closed)return
     closed=true
+    for(const mode of unionModes)flushMetric(mode)
     signal.removeEventListener('abort',close)
     controller.abort()
     for(const mode of unionModes){clients[mode]?.close();delete clients[mode]}
@@ -96,6 +121,7 @@ export async function createUnionVisionSession(
   async function prepare(mode:VisionMode){
     assertActive()
     let client:Client|undefined
+    const diagnostic=diagnosticTrace?beginDiagnostic('scanner','modelLoad',diagnosticTrace,{model:mode,backend:'wasm',cache:'unknown'}):undefined
     try{
       const bytes=await dependencies.download(controller.signal,withMode(mode),mode)
       assertActive()
@@ -105,7 +131,9 @@ export async function createUnionVisionSession(
       assertActive()
       clients[mode]=client
       status[mode]={state:'ready'}
+      diagnostic?.('success',undefined,{model:mode,backend:'wasm',cache:'unknown',modelsReady:1,modelsFailed:0})
     }catch(error){
+      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1})
       client?.close()
       assertActive()
       status[mode]={state:'error',message:failure(error)}
@@ -125,6 +153,7 @@ export async function createUnionVisionSession(
         assertActive()
         const client=clients[mode]
         if(!client)continue
+        const started=performance.now()
         try{
           withMode(mode)({message:'Распознавание еды'})
           // Transfer a compact independent buffer so the caller may safely
@@ -132,10 +161,13 @@ export async function createUnionVisionSession(
           const raw=await client.run(inputs[mode].data.slice().buffer)
           assertActive()
           candidates[mode]=mode==='products'?candidatesFromDetections(raw):candidatesFromLogits(raw)
+          collectMetric(mode,started,candidates[mode])
         }catch(error){
           client.close()
           delete clients[mode]
           assertActive()
+          if(diagnosticTrace)journal.record('scanner','modelInferenceFailed','error',performance.now()-started,errorCode(error),{trace:diagnosticTrace,context:{model:mode,inferenceMs:performance.now()-started,outcome:'failed'}})
+          collectMetric(mode,started)
           status[mode]={state:'error',message:failure(error)}
         }
       }

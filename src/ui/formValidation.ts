@@ -115,7 +115,7 @@ export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true
     markFieldError(form,control,message,{focus:false})
     first??={control,message}
   }
-  if(first){journal.record('ui','validation','error',undefined,'invalid');if(focus)focusField(first.control)}
+  if(first){journal.record('ui','validation','rejected',undefined,'invalid');if(focus)focusField(first.control)}
   return first?.message
 }
 

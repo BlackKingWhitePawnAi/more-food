@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
 import {fileURLToPath} from 'node:url'
 import {readFileSync} from 'node:fs'
@@ -175,6 +176,9 @@ test('one smart live camera automatically runs the union, accessible popup dedup
  await liveCamera(page)
  await unionReplyFixture(page)
  await page.goto('./')
+ await page.getByRole('button',{name:'Настройки',exact:true}).click()
+ await page.getByLabel('Уровень диагностики').selectOption('performance')
+ await page.getByRole('button',{name:'Закрыть настройки'}).click()
  expect(modelAssets(requested)).toEqual([])
  const before=await counts(page),scanner=await open(page)
  await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
@@ -224,6 +228,20 @@ test('one smart live camera automatically runs the union, accessible popup dedup
  await expect(popup).toHaveCount(0)
  expect(await cameraStats(page)).toEqual({attempts:1,stops:0})
  expect(await counts(page)).toEqual(before)
+ expect(external).toEqual([])
+ await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
+ await page.getByRole('button',{name:'Настройки',exact:true}).click()
+ const pending=page.waitForEvent('download')
+ await page.getByRole('button',{name:'Скачать журнал',exact:true}).click()
+ const file=await pending,log=JSON.parse(await readFile((await file.path())!,'utf8'))
+ expect(log.mode).toBe('performance')
+ const metrics=log.records.filter((r:{action:string})=>r.action==='inference')
+ expect(metrics).toEqual(expect.arrayContaining([
+  expect.objectContaining({context:expect.objectContaining({model:'products',processedFrames:expect.any(Number),confidence:expect.any(Number),confidenceSamples:expect.any(Number)})}),
+  expect.objectContaining({context:expect.objectContaining({model:'dishes',processedFrames:expect.any(Number),confidence:expect.any(Number),confidenceSamples:expect.any(Number)})})
+ ]))
+ expect(metrics.every((r:{context:{model:string}})=>r.context.model!=='union')).toBe(true)
+ expect(JSON.stringify(log)).not.toMatch(/Яблоко|Пицца|Яблочный пирог/)
  expect(external).toEqual([])
 })
 

@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 2,
+  "windowHours": 24,
+  "exportedAt": "2026-12-29T12:21:00.000Z",
+  "mode": "basic",
+  "app": {
+    "appVersion": "0.1.0",
+    "gitCommitSha": "1111111111111111111111111111111111111111",
+    "buildId": "1111111111111111111111111111111111111111",
+    "storageSchemaVersion": 8,
+    "visionModels": {
+      "dishes": "af237923fd4636f5c6156059e372871a2b63e4a851f377f1b92ae8c71d018890",
+      "products": "2b79e6a7fb1ec6a33f332b9b10d82d9de4b7b49dcd26b5946921bb356895c954"
+    }
+  },
+  "runtime": {
+    "os": "Android",
+    "browser": "Chrome",
+    "browserMajor": 150,
+    "mobile": true,
+    "standalone": true,
+    "online": false,
+    "cameraApi": true,
+    "wasm": true,
+    "webgpu": false,
+    "longTasksSupported": true,
+    "serviceWorker": {"state":"ready","controlled":true,"activeBuildSha":null,"activeVersion":null,"availableBuildSha":null,"availableVersion":null}
+  },
+  "bounds": {
+    "retentionHours":168,"maxRecords":10000,"maxBytes":5242880,"count":2,
+    "firstTimestamp":"2026-12-29T12:20:49.144Z","lastTimestamp":"2026-12-29T12:20:49.218Z",
+    "droppedCount":0,"dropCountScope":"retainedSessions","dropReasons":{"expired":0,"limit":0,"invalid":0,"storage":0},
+    "storageErrorCount":0,"outsideWindowCount":0,"pendingPersistenceCount":0
+  },
+  "records": [
+    {
+      "sourceSchemaVersion":2,"timestamp":"2026-12-29T12:20:49.144Z","category":"planning","action":"markCooked","status":"started","level":"debug","version":"0.1.0",
+      "gitCommitSha":"1111111111111111111111111111111111111111","eventId":"00000000-0000-4000-8000-000000000001","sessionId":"00000000-0000-4000-8000-000000000002","traceId":"00000000-0000-4000-8000-000000000003","spanId":"00000000-0000-4000-8000-000000000004","route":"meal-plan"
+    },
+    {
+      "sourceSchemaVersion":2,"timestamp":"2026-12-29T12:20:49.218Z","category":"planning","action":"markCooked","status":"rejected","level":"warn","version":"0.1.0","durationMs":74,
+      "gitCommitSha":"1111111111111111111111111111111111111111","eventId":"00000000-0000-4000-8000-000000000005","sessionId":"00000000-0000-4000-8000-000000000002","traceId":"00000000-0000-4000-8000-000000000003","spanId":"00000000-0000-4000-8000-000000000004","route":"meal-plan",
+      "errorCode":"INSUFFICIENT_STOCK","error":{"code":"INSUFFICIENT_STOCK","type":"BusinessRuleError","message":"Insufficient stock"},
+      "context":{"requiredIngredientsCount":4,"missingIngredientsCount":1,"transaction":"rolledBack","outcome":"rolledBack"}
+    }
+  ]
+}
