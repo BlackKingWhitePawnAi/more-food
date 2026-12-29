@@ -1,3 +1,4 @@
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -631,7 +632,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
-    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2></div><p className={styles.note}>Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</p></div>
+    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div></div>
     <div className={styles.toolbarActions}>
       <Button data-testid="tour-products-ingredient" variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
       <Button data-testid="tour-products-product" icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
@@ -686,8 +687,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
         <ul className={styles.list}>{visibleIngredients.map(item => <li className={styles.ingredientCard} key={item.id}>
           <div className={styles.rowIdentity}><div className={styles.thumbnail}><Icon name="brand" size={25}/></div><div className={styles.rowText}><strong>{item.name}</strong><div className={styles.badges}><Badge>{item.category || 'Ингредиент'} · {unitLabels[item.baseUnit]}</Badge><NutritionBadge nutrition={item.defaultNutrition}/></div></div></div>
-          <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/>
           <div className={styles.rowActions}><IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',initial:item})}}/><IconButton icon="copy" label={`Копировать ${item.name}`} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/><IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/></div>
+          <NutritionDetails nutrition={item.defaultNutrition} sourceUrl={item.sourceUrl} sourceId={item.sourceId} aliases={item.aliases}/>
         </li>)}</ul>
         </> : <>
         <h3>Товары</h3>
@@ -700,12 +701,12 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={displayNutrition.nutrition} inherited={displayNutrition.inherited}/></div>
             {displayNutrition.inherited.length>0&&displayNutrition.nutrition&&<small className={styles.fieldSource}>По ингредиенту, на {displayNutrition.nutrition.basis==='per100ml'?'100 мл':'100 г'}: {displayNutrition.inherited.map(key=>nutrientLabels[key]+' ≈ '+displayNutrition.nutrition![key]!.toLocaleString('ru-RU',{maximumFractionDigits:2})).join(' · ')}</small>}
             {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
-            <NutritionDetails {...displayNutrition} product={item}/>
             <div className={styles.rowActions}>
               <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
               <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product',initial:item,offerHistory:true})}}/>
               <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}}/>
             </div>
+            <NutritionDetails {...displayNutrition} product={item}/>
           </li>
         })}</ul></>}
       </>}

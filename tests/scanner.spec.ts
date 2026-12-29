@@ -1,4 +1,4 @@
-import { scanCamera,presentBarcode } from './barcode-camera-helper'
+import { presentBarcode } from './barcode-camera-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 import { readFileSync } from 'node:fs'
@@ -65,13 +65,13 @@ test('real local WASM decodes GS1/UPC-E camera frames and ignores QR; no remote 
   expect(requests.some(url => new URL(url).pathname.endsWith('.wasm'))).toBe(true)
   expect(requests.filter(url => !url.startsWith('http://127.0.0.1:'))).toEqual([])
   if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
+  await presentBarcode(page,'upce.png')
   await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
-  await scanCamera(page,'upce.png',scanner)
+  await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toBeVisible({timeout:20000})
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: 042100005264')
   if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
-  await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
   await presentBarcode(page,'plain-qr.png')
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
+  await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
   await page.waitForTimeout(1200)
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).not.toBeVisible()
@@ -116,7 +116,8 @@ test('camera denial allows retry and a fake camera stream stops after one accept
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode, { timeout: 15_000 })
   await expect.poll(() => page.evaluate(() => (window as Window & { scannerStops?: number }).scannerStops)).toBe(1)
   await expect(scanner.getByRole('button', { name: 'Создать карточку товара' })).toHaveCount(1)
-  await expect(scanner.getByRole('button', { name: 'Включить камеру' })).toBeVisible()
+  await expect(scanner.getByRole('button', { name: 'Включить камеру' })).not.toBeVisible()
+  await expect(scanner.getByRole('button', { name: 'Сканировать другой код' })).toBeVisible()
 })
 
 test('unknown scanned SKU can be confirmed in a recipe without saving the recipe prematurely', async ({ page }) => {

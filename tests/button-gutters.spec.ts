@@ -27,10 +27,16 @@ test('recipe toolbar and scope buttons have equal visible gutters in wrapped row
     const data=await paintedGutters(first)
     expect(data.wrapped).toBe(true)
     expect(data.rowGap).toBe(data.columnGap)
-    expect(data.gapX).toBeGreaterThan(0)
+    expect(data.gapX).toBeCloseTo(12,0)
+    expect(data.rowGap).toBe('4px')
     expect(Math.abs(data.gapX-data.gapY)).toBeLessThan(1)
     expect(data.boxes.every(box=>box.height>=48&&box.width>=48)).toBe(true)
   }
+  await page.getByRole('button',{name:/Мои рецепты/}).click()
+  const smart=page.getByRole('region',{name:'Умные фильтры'})
+  await expect(smart).toBeVisible()
+  await expect(smart.getByText(/Категории — любая выбранная/)).toHaveCount(0)
+  expect(await smart.getByRole('button',{name:'Завтрак',exact:true}).evaluate(el=>{const css=getComputedStyle(el.parentElement!);return [css.rowGap,css.columnGap]})).toEqual(['4px','4px'])
   await page.screenshot({path:info.outputPath('recipe-button-gutters.png')})
   await page.setViewportSize({width:320,height:800})
   await page.addStyleTag({content:'html{font-size:200%}'})
@@ -157,4 +163,35 @@ test('shared button groups retain symmetric visual insets and one gutter across 
     await expect(settings).toHaveCount(0)
   }
   expect(groups).toBeGreaterThan(10)
+})
+
+test('catalogue explanation is compact question popover and fits enlarged mobile text',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'}),button=catalog.getByRole('button',{name:'Ингредиенты и товары — пояснение'})
+ const note=catalog.getByRole('note',{name:'Ингредиенты и товары — пояснение'})
+ await expect(button).toBeVisible();await expect(note).not.toBeVisible()
+ await button.click();await expect(note).toContainText('Ингредиенты нужны для рецептов')
+ const b=await note.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(0);expect(b!.x+b!.width).toBeLessThanOrEqual((await page.viewportSize())!.width)
+ await page.keyboard.press('Escape');await expect(note).not.toBeVisible()
+})
+
+test('catalogue ingredient actions remain direct compact icons above nutrition details',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'})
+ const row=catalog.getByRole('listitem').filter({hasText:'Абрикосы сырые'}).first()
+ await expect(row).toBeVisible()
+ for(const label of ['Изменить','Копировать Абрикосы сырые','Удалить']){
+   const button=row.getByRole('button',{name:label,exact:true});await expect(button).toBeVisible()
+   const r=await button.boundingBox();expect(r!.width).toBeGreaterThanOrEqual(48);expect(r!.height).toBeGreaterThanOrEqual(48)
+ }
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const actions=await row.getByRole('button',{name:'Изменить',exact:true}).boundingBox()
+ const disclosure=await row.getByText('КБЖУ и источники',{exact:true}).boundingBox()
+ expect(actions!.y).toBeLessThan(disclosure!.y)
+ expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })
