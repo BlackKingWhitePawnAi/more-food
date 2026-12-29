@@ -54,7 +54,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const [point,setPoint]=useState<GeoPoint|undefined>(stored?.point),[city,setCity]=useState(stored?.city),[locating,setLocating]=useState(false),[query,setQuery]=useState('')
  const [maxKcal,setMaxKcal]=useState(''),[minProtein,setMinProtein]=useState(''),[onlyMenu,setOnlyMenu]=useState(false),[menuSort,setMenuSort]=useState<'default'|'kcal'|'protein'>('default')
  const [panelExpanded,setPanelExpanded]=useState(true)
- const screenRef=useRef<HTMLElement>(null),sheetRef=useRef<HTMLDivElement>(null),sheetScrollRef=useRef<HTMLDivElement>(null),sheetContentRef=useRef<HTMLDivElement>(null)
+ const screenRef=useRef<HTMLElement>(null),sheetRef=useRef<HTMLDivElement>(null),sheetScrollRef=useRef<HTMLDivElement>(null),searchDetailsRef=useRef<HTMLDivElement>(null),sheetContentRef=useRef<HTMLDivElement>(null)
  const [sheetMoving,setSheetMoving]=useState(false)
  const handleDrag=useRef<{id:number;y:number;start:number;collapsed:number;expanded:number;wasExpanded:boolean;dragged:boolean;interrupted:boolean}|null>(null)
  const settleTimer=useRef<number|undefined>(undefined),suppressClick=useRef(false)
@@ -76,16 +76,16 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  // Measure the actual natural detents, including current text size, viewport,
  // keyboard and search content, synchronously before the browser paints.
  function sheetDetents(){
-  const sheet=sheetRef.current,content=sheetContentRef.current,scroll=sheetScrollRef.current
-  if(!sheet||!content||!scroll)return
-  const oldHeight=sheet.style.height,oldMotion=sheet.dataset.motion,oldExpanded=sheet.dataset.expanded,oldHidden=content.hidden,oldScroll=scroll.scrollTop
+  const sheet=sheetRef.current,details=searchDetailsRef.current,content=sheetContentRef.current,scroll=sheetScrollRef.current
+  if(!sheet||!details||!content||!scroll)return
+  const oldHeight=sheet.style.height,oldMotion=sheet.dataset.motion,oldExpanded=sheet.dataset.expanded,oldDetailsHidden=details.hidden,oldContentHidden=content.hidden,oldScroll=scroll.scrollTop
   const start=sheet.getBoundingClientRect().height
   delete sheet.dataset.motion;sheet.style.removeProperty('height')
-  sheet.dataset.expanded='false';content.hidden=true
+  sheet.dataset.expanded='false';details.hidden=true;content.hidden=true
   const collapsed=sheet.getBoundingClientRect().height
-  sheet.dataset.expanded='true';content.hidden=false
+  sheet.dataset.expanded='true';details.hidden=false;content.hidden=false
   const expanded=sheet.getBoundingClientRect().height
-  sheet.dataset.expanded=oldExpanded;content.hidden=oldHidden
+  sheet.dataset.expanded=oldExpanded;details.hidden=oldDetailsHidden;content.hidden=oldContentHidden
   if(oldMotion){
    // A second gesture or tap takes over the currently painted height, not
    // the old animation's target. Freeze it and cancel the prior cleanup.
@@ -145,6 +145,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   const detents=sheetDetents()
   if(detents)settleSheet(!panelExpanded,detents)
   else setPanelExpanded(x=>!x)
+ }
+ // Search is always reachable in the compact detent. Focusing or editing
+ // this exact input opens its actions without replacing it or issuing a request.
+ function expandForSearch(){
+  if(panelExpanded)return
+  const detents=sheetDetents()
+  if(detents)settleSheet(true,detents)
+  else setPanelExpanded(true)
  }
  function closePlace(){screenRef.current?.querySelector<HTMLButtonElement>('[aria-label^="Метка "][aria-pressed=true]')?.focus({preventScroll:true});setSelected('')}
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
@@ -248,7 +256,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   const area=bounds??localBounds(center)
   if(!canSearch(area)){setError('Приблизьте карту: выбранная область слишком большая.');return}
   const c=new AbortController();controller.current=c;requestCenter.current={point:center,zoom:view.zoom};setSearching(true);setError('')
-  try{const category=filter;const {rows,...info}=await venueProvider.searchDetailed(area,{category,query:nameQuery.trim()},c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearchInfo({...info,query:nameQuery.trim(),category});setResultsCenter({point:center,zoom:view.zoom});setSearched(true);setPanelExpanded(true);setSelected(id=>id.startsWith('osm:')&&!rows.some(v=>'osm:'+v.sourceId===id)?'':id)}}catch(e){if(!c.signal.aborted&&visible.current)setError((e instanceof Error?e.message:'Поиск недоступен.')+(e instanceof VenueSearchError&&e.retryAt&&Number.isFinite(e.retryAt)?' Повторить после '+new Date(e.retryAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.':''))}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
+  try{const category=filter;const {rows,...info}=await venueProvider.searchDetailed(area,{category,query:nameQuery.trim()},c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearchInfo({...info,query:nameQuery.trim(),category});setResultsCenter({point:center,zoom:view.zoom});setSearched(true);setSelected(id=>id.startsWith('osm:')&&!rows.some(v=>'osm:'+v.sourceId===id)?'':id)}}catch(e){if(!c.signal.aborted&&visible.current)setError((e instanceof Error?e.message:'Поиск недоступен.')+(e instanceof VenueSearchError&&e.retryAt&&Number.isFinite(e.retryAt)?' Повторить после '+new Date(e.retryAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.':''))}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
  }
  const previousArea=resultsCenter&&(distanceKm(resultsCenter.point,view.point)>.75||Math.abs(resultsCenter.zoom-view.zoom)>.3)
  function openForm(draft:FormDraft,editing=false){if(form){notify('Продолжите открытый черновик через незавершённые операции.','info');return}setForm({draft,editing})}
@@ -266,9 +274,9 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    </Card>:null
  return <section ref={screenRef} className={styles.screen} aria-label="Карта заведений" data-no-swipe>
    <div className={styles.mapStage} inert={cacheBusy}><Suspense fallback={<p role="status">Загрузка карты…</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} popup={popup} popupMarker={markers.find(m=>m.id===selected)} onDismiss={()=>setSelected('')} onPoint={p=>{if(locating)cancel();if(selected)setSelected('');if(place||candidate)return;setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(clearLock.current)return;if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&(distanceKm(requestCenter.current.point,v.point)>.75||Math.abs(requestCenter.current.zoom-v.zoom)>.3))controller.current.abort()}}/>}</Suspense></div>
-  <div ref={sheetRef} className={styles.sheet} data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-panel-content" onPointerDown={beginSheetDrag} onPointerMove={moveSheetDrag} onPointerUp={e=>endSheetDrag(e)} onPointerCancel={e=>endSheetDrag(e,true)} onLostPointerCapture={e=>endSheetDrag(e,true)} onClick={toggleSheet}>{panelExpanded?'Свернуть панель':'Развернуть панель'}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll} data-testid="map-sheet-scroll"><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><div className={styles.searchHeading}><FloatingLabel caption={<>Поиск мест</>}><input type="search" maxLength={80} placeholder="Название в сохранённых местах и результатах" value={query} onChange={e=>setQuery(e.target.value)}/></FloatingLabel><InfoBadgePopover variant="question" label="Приватность карты и поиск">{tiles?'При включённой подложке OSM получает область карты и IP. ':'Подложка OSM выключена. '}Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку на карте.</InfoBadgePopover></div><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>Искать по названию</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div><small className={styles.muted}>Поиск передаёт название и область. Не вводите личные данные.</small></form>
+  <div ref={sheetRef} className={styles.sheet} data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-search-details map-panel-content" onPointerDown={beginSheetDrag} onPointerMove={moveSheetDrag} onPointerUp={e=>endSheetDrag(e)} onPointerCancel={e=>endSheetDrag(e,true)} onLostPointerCapture={e=>endSheetDrag(e,true)} onClick={toggleSheet}>{panelExpanded?'Свернуть панель':'Развернуть панель'}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll} data-testid="map-sheet-scroll"><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><div className={styles.searchHeading}><FloatingLabel caption={<>Поиск мест</>}><input type="search" maxLength={80} placeholder="Название в сохранённых местах и результатах" value={query} onFocus={expandForSearch} onChange={e=>{setQuery(e.target.value);expandForSearch()}}/></FloatingLabel><InfoBadgePopover variant="question" label="Приватность карты и поиск">{tiles?'При включённой подложке OSM получает область карты и IP. ':'Подложка OSM выключена. '}Поиск заведений по кнопке передаёт Private.coffee область, введённое название и IP. Не вводите личные имена и адреса. На устройстве сохраняются выбранная область и последние результаты с запросами (до 8, актуальны 24 часа; до 7 суток при ошибке). Поиск адресов недоступен, можно выбрать город или точку на карте.</InfoBadgePopover></div><div ref={searchDetailsRef} id="map-search-details" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.searchDetails}><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>Искать по названию</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?'Ищем…':'Искать здесь'}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>Отменить поиск</Button>}</div><small className={styles.muted}>Поиск передаёт название и область. Не вводите личные данные.</small>
    {searched&&!results.length&&!error&&<p role="status">{previousArea?'В предыдущем районе ничего не найдено.':'В этом районе ничего не найдено.'}</p>}
-   {error&&<p role="alert" className={styles.error}>{error}</p>}
+   {error&&<p role="alert" className={styles.error}>{error}</p>}</div></form>
   </Card><div ref={sheetContentRef} id="map-panel-content" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.panelContent}><Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div>
    <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
    <ExpansionItem heading={<>Подходит под мой запрос</>}><div className={styles.coords}><FloatingLabel caption={<>Ккал до</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Белок от, г</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</ExpansionItem>

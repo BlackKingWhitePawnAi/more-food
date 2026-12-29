@@ -602,6 +602,8 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await region.getByRole('button',{name:'Свернуть панель'}).click()
  await expect(search).toBeInViewport()
  await expect(region.getByRole('button',{name:'Добавить вручную'})).not.toBeVisible()
+ await expect(region.getByRole('button',{name:'Искать здесь'})).not.toBeVisible()
+ await expect(region.getByRole('button',{name:'Искать по названию'})).not.toBeVisible()
  await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(full!.height)
  const drag=async(label:string,dy:number)=>{
   // Ordinary gestures use the settled hitbox; the separate pointer test covers interruption.
@@ -626,6 +628,8 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(search).toBeInViewport()
 
  await search.fill('Метка тест');expect(calls).toBe(0)
+ await expect(search).toBeFocused();await expect(sheet).toHaveAttribute('data-expanded','true')
+ await expect(sheet).not.toHaveAttribute('data-motion',/./)
  await region.getByRole('button',{name:'Искать по названию'}).click()
  const marker=region.getByRole('button',{name:'Метка Метка тест',exact:true})
  await expect(marker).toBeVisible();expect(calls).toBe(1)
@@ -757,6 +761,7 @@ test('map search stays usable when the keyboard reduces only visualViewport',asy
  await region.getByRole('button',{name:'Свернуть панель'}).click()
  const layoutHeight=await page.evaluate(()=>innerHeight)
  await search.focus()
+ await expect(sheet).toHaveAttribute('data-expanded','true')
  await page.evaluate(()=>{
   const viewport=window.visualViewport!
   Object.defineProperty(viewport,'height',{configurable:true,get:()=>280})
@@ -777,6 +782,83 @@ test('map search stays usable when the keyboard reduces only visualViewport',asy
  })
  await expect.poll(async()=>(await canvas.boundingBox())!.height).toBeGreaterThan(220)
  await expect(search).toBeInViewport()
+})
+
+test('collapsed map sheet ends at search and preserves pending results, errors and focus',async({page},info)=>{
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'))
+ await page.setViewportSize({width:390,height:844})
+ let calls=0,release:()=>void=()=>{}
+ await page.route('https://overpass.private.coffee/api/interpreter*',async route=>{
+  const call=++calls
+  await new Promise<void>(resolve=>{release=resolve})
+  if(call===1)return route.fulfill({json:{elements:[{type:'node',id:987621,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+  return route.fulfill({status:503,body:'Service unavailable',headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),sheet=region.getByTestId('map-bottom-sheet'),canvas=region.getByRole('region',{name:'Интерактивная карта'}),handle=sheet.getByRole('button',{name:/панель/}),input=region.getByLabel('Поиск мест')
+ const details=sheet.locator('#map-search-details'),content=sheet.locator('#map-panel-content'),help=region.getByRole('button',{name:'Приватность карты и поиск — пояснение'})
+ const collapse=async()=>{
+  await expect(sheet).not.toHaveAttribute('data-motion',/./)
+  await handle.click();await expect(handle).toHaveAttribute('aria-expanded','false')
+  await expect(sheet).not.toHaveAttribute('data-motion',/./)
+  for(const part of [details,content]){await expect(part).toHaveAttribute('hidden','');await expect(part).toHaveAttribute('inert','');await expect(part).not.toBeVisible()}
+  await expect(input).toBeInViewport();await expect(help).toBeInViewport()
+  await expect(region.getByRole('button',{name:'Искать по названию'})).not.toBeVisible()
+  await expect(region.getByRole('button',{name:'Искать здесь'})).not.toBeVisible()
+  await expect(region.getByText('Поиск передаёт название и область. Не вводите личные данные.',{exact:true})).not.toBeVisible()
+  const panel=(await sheet.boundingBox())!,field=(await input.boundingBox())!,question=(await help.boundingBox())!
+  expect(panel.y+panel.height-Math.max(field.y+field.height,question.y+question.height)).toBeLessThanOrEqual(24)
+  return panel.height
+ }
+ const focusSearch=async()=>{
+  await input.focus();await expect(input).toBeFocused();await expect(handle).toHaveAttribute('aria-expanded','true')
+  await expect(sheet).not.toHaveAttribute('data-motion',/./)
+  await expect(details).toBeVisible();await expect(details).not.toHaveAttribute('inert','')
+ }
+ await expect(canvas).toBeVisible()
+ const before=await records(page),location=await mapPreference(page),expanded=(await sheet.boundingBox())!.height
+ const compact=await collapse()
+ expect(compact).toBeLessThanOrEqual(128);expect(compact).toBeLessThan(expanded-100)
+ expect(calls).toBe(0)
+ await sheet.screenshot({path:info.outputPath('map-search-collapsed-390.png')})
+ await focusSearch();await input.fill('Кафе');await expect(input).toBeFocused();expect(calls).toBe(0)
+ await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(1)
+ expect(await collapse()).toBeCloseTo(compact,0)
+ await expect(region.getByRole('button',{name:'Отменить поиск'})).not.toBeVisible()
+ release()
+ await expect(region.getByRole('button',{name:'Метка Кафе тест',exact:true})).toBeVisible()
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(compact,0)
+ await expect(region.getByRole('heading',{name:'Результаты поиска'})).not.toBeVisible()
+ await focusSearch();await expect(input).toHaveValue('Кафе')
+ await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
+ await input.fill('Другое место');expect(calls).toBe(1)
+ // Advance wall clock through the provider's existing 15-second limiter.
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
+ await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(2)
+ expect(await collapse()).toBeCloseTo(compact,0)
+ release()
+ const error=details.locator('[role=alert]')
+ await expect(error).toHaveCount(1);await expect(error).not.toBeVisible()
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(compact,0)
+ // A query, result and error are not reset by collapse or focus.
+ await input.focus();await expect(input).toBeFocused();await expect(input).toHaveValue('Другое место')
+ await expect(handle).toHaveAttribute('aria-expanded','true');await expect(error).toBeVisible()
+ await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
+ expect(calls).toBe(2)
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await expect(sheet).not.toHaveAttribute('data-motion',/./);await collapse()
+ await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})
+ await expect(input).toBeInViewport();await expect(help).toBeInViewport();await expect(error).not.toBeVisible()
+ const narrow=(await sheet.boundingBox())!,field=(await input.boundingBox())!,question=(await help.boundingBox())!
+ expect(narrow.y+narrow.height-Math.max(field.y+field.height,question.y+question.height)).toBeLessThanOrEqual(24)
+ await expect(sheet).not.toHaveAttribute('data-motion',/./)
+ await sheet.screenshot({path:info.outputPath('map-search-collapsed-320-large.png')})
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ expect(await records(page)).toEqual(before)
+ expect((await mapPreference(page)).point).toEqual(location.point)
 })
 
 test('one map tap selects an area after a selected marker is filtered out',async({page,isMobile})=>{
