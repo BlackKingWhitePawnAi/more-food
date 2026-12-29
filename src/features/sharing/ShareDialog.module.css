@@ -1,5 +1,8 @@
 .body,.form,.preview{display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
 .body p{margin:0}
+.titleRow{display:flex;align-items:center;gap:var(--space-2);min-inline-size:0}
+.titleRow>strong{flex:1;min-inline-size:0}
+.titleRow p+p{margin-block-start:var(--space-2)}
 .actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:var(--space-2)}
 .actions>*{flex:1 1 max-content;min-inline-size:0}
 .preview{padding:var(--space-2);border:1px solid var(--card-outline);border-radius:12px}

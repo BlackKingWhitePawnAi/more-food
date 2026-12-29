@@ -8,6 +8,7 @@ import { encodeTransfer } from '../../domain/sharing/codec'
 import { validateShareEnvelope } from '../../domain/sharing/schema'
 import { Button, Field } from '../../ui/components'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
+import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { useNotify } from '../../ui/notify'
 import { amountInput, displayDate, quantityText } from '../planning/common'
 import { QrCanvas } from './QrCanvas'
@@ -71,8 +72,13 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   function submit(event:FormEvent){event.preventDefault();if(valid&&!busy)void generate(choose())}
   return <EntityDialogShell title="Поделиться через QR" onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
     {close=><div className={styles.body}>
-      <strong>{target.title}</strong>
-      <p>QR содержит передаваемые данные без интернета. Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения. Другой клиент может использовать показанный код даже после закрытия.</p>
+      <div className={styles.titleRow}>
+        <strong>{target.title}</strong>
+        <InfoBadgePopover variant="question" label="О передаче через QR">
+          <p>QR содержит передаваемые данные без интернета. Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения. Другой клиент может использовать показанный код даже после закрытия.</p>
+          {target.kind==='recipe'&&<p>Передаётся копия. Исходный рецепт не удаляется.</p>}
+        </InfoBadgePopover>
+      </div>
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
         {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label><input type="checkbox" checked={measured} disabled={busy} onChange={event=>toggleMeasure(event.target.checked)}/> Передать в {target.baseUnit==='pcs'?'штуках':target.baseUnit==='ml'?'миллилитрах':'граммах'}</label>}
         <p>{measured?'Укажите количество ('+(target.kind==='product_stock'?quantityText(1000,target.baseUnit).replace(/^1\s*/, ''):'')+'). Для такого QR получателю нужна обновлённая версия приложения.':('Выберите целое количество '+(target.kind==='cooked_batch'?'порций':target.unitLabel)+'.')} До кнопки «Поделился» остаток не изменится.</p>
@@ -95,7 +101,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
         </div>}
         {preview.frames.length>1&&<p>Покажите получателю все части QR. Порядок сканирования не важен.</p>}
         {target.kind!=='recipe'&&<Button variant="text" disabled={busy} onClick={()=>void generate(choose())}>Сформировать новый QR (старый не отзывается)</Button>}
-        {target.kind==='recipe'?<p>Передаётся копия. Исходный рецепт не удаляется.</p>:<p>После передачи нажмите «Поделился» для локального списания показанного количества. Приложение не может проверить, получил ли его другой человек.</p>}
+        {target.kind!=='recipe'&&<p>После передачи нажмите «Поделился» для локального списания показанного количества. Приложение не может проверить, получил ли его другой человек.</p>}
       </div>}
       <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>Закрыть</Button>
         {target.kind!=='recipe'&&<Button disabled={!preview||!ready||busy} onClick={()=>void commit()}>{busy?'Сохранение…':'Поделился'}</Button>}
