@@ -1,10 +1,10 @@
 import {test} from 'node:test'
-import {mkdirSync,mkdtempSync,copyFileSync,writeFileSync,rmSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,copyFileSync,writeFileSync,rmSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-import {checkCss,checkTs} from './check-design-tokens.mjs'
+import {checkCss,checkTs,fontTokenContext} from './check-design-tokens.mjs'
 test('CSS visual values and undeclared local tokens must use the canonical scale',()=>{
  const bad=checkCss('.card{padding:13px;color:#abc;font-size:1.4rem;--private-gap:9px;box-shadow:0 2px 4px black;border-radius:7px;margin:var(--fallback, 8px);height:123px;background:rebeccapurple}','src/card.css')
  assert.equal(bad.length,9);assert.ok(bad.every(x=>x.startsWith('src/card.css:1:')))
@@ -39,6 +39,9 @@ test('fixed flex and grid tracks use named layout dimensions; fractions remain r
 })
 
 const fontComposition='var(--weight-heading) var(--type-body-size)/var(--leading-body) var(--font-family-system)'
+const canonicalCss=readFileSync(fileURLToPath(new URL('../src/design/tokens.css',import.meta.url)),'utf8')
+const testCanonicalCss=canonicalCss+'\n:root{--font-body:'+fontComposition+';--font-fallback:'+fontComposition+'}'
+const approvedFixture=fontTokenContext(testCanonicalCss)
 const literalFonts=[
  '700 96%/1.4 Arial',
  'var(--type-body-size) Arial',
@@ -59,7 +62,7 @@ const literalFonts=[
 ]
 test('font shorthand rejects mixed literal weight, relative size, leading, family and fallbacks',()=>{
  for(const value of literalFonts){
-  const diagnostics=checkCss('.card{\n FONT: '+value+' !important;\n}','src/Font.css')
+  const diagnostics=checkCss('.card{\n FONT: '+value+' !important;\n}','src/Font.css',approvedFixture)
   assert.equal(diagnostics.length,1,value)
   assert.match(diagnostics[0],/^src\/Font\.css:2: font: literal font shorthand/,value)
  }
@@ -72,7 +75,7 @@ test('font shorthand accepts inheritance/reset, a semantic reference and token-o
   'var(--weight-heading) /* size */ var(--type-body-size) / var(--leading-body) var(--font-family-system)',
   'var(--font-body, var(--font-fallback))',
   'var(--font-body, '+fontComposition+')'
- ]) assert.deepEqual(checkCss('.card{font:'+value+'}','src/Font.css'),[],value)
+ ]) assert.deepEqual(checkCss('.card{font:'+value+'}','src/Font.css',approvedFixture),[],value)
 })
 
 test('font shorthand uses the same contract for JSX, literal aliases, templates, CSS text and DOM style',()=>{
@@ -87,6 +90,19 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'element.style.font='+bad,
   'element.style["font"]='+mixed,
   'element.style.setProperty("font",'+bad+')',
+  'element.style.setProperty("font",'+bad+',"important")',
+  'element.style["cssText"]='+JSON.stringify('font:'+literalFonts[0]),
+  'const prop="font";element.style[prop]='+bad,
+  'const style=element.style;style.font='+bad,
+  'const style=element.style;style.setProperty("font",'+bad+',"important")',
+  'const style=element["style"],prop="font";style["setProperty"](prop,'+bad+',"important")',
+  'const style=element.style;style["cssText"]='+JSON.stringify('font:'+literalFonts[0]),
+  'const prop="font";const view=<div style={{[prop]:'+bad+'}}/>',
+  'const view=<div style={{"--x":"700 medium/1.4 Arial",font:"var(--x)"}}/>',
+  'const view=<div style={{"--x":condition?"var(--font-body)":"700 medium/1.4 Arial",font:"var(--x)"}}/>',
+  'element.style.setProperty("--x","700 medium/1.4 Arial");element.style.font="var(--x)"',
+  'const style=element.style;style.setProperty("--x","700 medium/1.4 Arial","important");style.font="var(--x)"',
+
   'Object.assign(element.style,{font:'+mixed+'})',
   'element.style.cssText='+JSON.stringify('font:'+literalFonts[0]),
   'element.style.cssText="font: "+'+bad,
@@ -96,7 +112,7 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'const view=<div style={{font:`${unknownSize} Arial`}}/>',
  ]
  for(const source of sources){
-  const diagnostics=checkTs(source,'src/Font.tsx')
+  const diagnostics=checkTs(source,'src/Font.tsx',approvedFixture)
   assert.equal(diagnostics.length,1,source)
   assert.match(diagnostics[0],/^src\/Font\.tsx:1: font: literal font shorthand/,source)
  }
@@ -107,11 +123,17 @@ test('font shorthand uses the same contract for JSX, literal aliases, templates,
   'const size="var(--type-body-size)",family="var(--font-family-system)";const view=<div style={{font:size+" "+family}}/>',
   'const size="var(--type-body-size)",family="var(--font-family-system)";const view=<div style={{font:`${size} ${family}`}}/>',
   'element.style.setProperty("font",'+JSON.stringify(fontComposition)+')',
+  'const style=element.style;style.setProperty("font",'+JSON.stringify(fontComposition)+',"important")',
+  'const prop="font";element.style[prop]="inherit"',
+  'const view=<div style={{"--x":'+JSON.stringify(fontComposition)+',font:"var(--x)"}}/>',
+  'const view=<div style={{"--x":condition?"var(--font-body)":"var(--font-fallback)",font:"var(--x)"}}/>',
+  'element.style.setProperty("--x",'+JSON.stringify(fontComposition)+');element.style.font="var(--x)"',
+
   'element.style.cssText='+JSON.stringify('font:'+fontComposition),
   'const f='+JSON.stringify(fontComposition)+';element.style.cssText="font: "+f',
   'const layer={font:kind==="place"?mapFonts.place:mapFonts.other}'
  ]
- for(const source of good)assert.deepEqual(checkTs(source,'src/Font.tsx'),[],source)
+ for(const source of good)assert.deepEqual(checkTs(source,'src/Font.tsx',approvedFixture),[],source)
 })
 
 test('real design-token CLI rejects shorthand in CSS and TSX, with nonzero exit and file:line diagnostics',()=>{
@@ -120,20 +142,55 @@ test('real design-token CLI rejects shorthand in CSS and TSX, with nonzero exit 
  const workspace=mkdtempSync(fileURLToPath(new URL('../.design-check-',import.meta.url)))
  try{
   const scripts=join(workspace,'scripts'),src=join(workspace,'src')
-  mkdirSync(scripts);mkdirSync(src)
+  mkdirSync(scripts);mkdirSync(src);mkdirSync(join(src,'design'))
+  writeFileSync(join(src,'design','tokens.css'),testCanonicalCss)
   const entry=join(scripts,'check-design-tokens.mjs')
   copyFileSync(fileURLToPath(new URL('./check-design-tokens.mjs',import.meta.url)),entry)
   const css=join(src,'sample.css'),jsx=join(src,'View.tsx')
   writeFileSync(css,'.card{\nfont: 700 96%/1.4 Arial;\n}')
+  writeFileSync(join(src,'aliases.css'),'.local{--x:700 medium/1.4 Arial}')
+  writeFileSync(join(src,'consumer.css'),'.card{font:var(--x)}')
   writeFileSync(jsx,'const view=<div style={{font:"var(--type-body-size) Arial"}}/>')
   const fail=spawnSync(process.execPath,[entry],{cwd:workspace,encoding:'utf8'})
   assert.equal(fail.status,1,fail.stderr)
   assert.match(fail.stderr,/src\/sample\.css:2: font: literal font shorthand/)
   assert.match(fail.stderr,/src\/View\.tsx:1: font: literal font shorthand/)
+  assert.match(fail.stderr,/src\/consumer\.css:1: font: literal font shorthand/)
   writeFileSync(css,'.card{font:'+fontComposition+'}')
+  writeFileSync(join(src,'aliases.css'),'.local{--x:var(--font-body)}')
   writeFileSync(jsx,'const view=<div style={{font:"inherit"}}/>')
   const pass=spawnSync(process.execPath,[entry],{cwd:workspace,encoding:'utf8'})
   assert.equal(pass.status,0,pass.stderr)
   assert.match(pass.stdout,/Design tokens: no hardcoded visual values/)
  }finally{rmSync(workspace,{recursive:true,force:true})}
+})
+
+test('font shorthand resolves local CSS aliases to central roles and rejects literals, cycles and unknown references',()=>{
+ for(const source of [
+  '.x{--x:700 medium/1.4 Arial;font:var(--x)}',
+  '.x{--x:var(--y);--y:700 medium/1.4 Arial;font:var(--x)}',
+  '.x{--x:var(--y);--y:var(--x);font:var(--x)}',
+  '.x{font:var(--unknown-font)}',
+  '.x{--font-family-system:Arial;font:'+fontComposition+'}'
+ ]){
+  const diagnostics=checkCss(source,'src/Font.css',approvedFixture)
+  assert.ok(diagnostics.some(d=>d.includes('font: literal font shorthand')),source)
+ }
+ for(const source of [
+  '.x{--x:var(--font-body);font:var(--x)}',
+  '.x{--x:var(--y);--y:'+fontComposition+';font:var(--x)}',
+  '.x{--font-family-system:var(--font-fallback);font:'+fontComposition+'}'
+ ])assert.deepEqual(checkCss(source,'src/Font.css',approvedFixture),[],source)
+ const foreign=fontTokenContext(testCanonicalCss,['.source{--x:700 medium/1.4 Arial}'])
+ assert.equal(checkCss('.card{font:var(--x)}','src/Consumer.css',foreign).length,1)
+ const shared=fontTokenContext(testCanonicalCss,['.source{--x:var(--font-body)}'])
+ assert.deepEqual(checkCss('.card{font:var(--x)}','src/Consumer.css',shared),[])
+ assert.deepEqual(checkTs('const view=<div style={{font:"var(--x)"}}/>','src/Consumer.tsx',shared),[])
+})
+
+test('multiline CSS text reports the actual JS expression source line',()=>{
+ const source='// owner\nconst style=element.style;\nstyle["cssText"]="color:currentColor;\\nfont:700 96%/1.4 Arial"'
+ const diagnostics=checkTs(source,'src/Style.js',approvedFixture)
+ assert.equal(diagnostics.length,1)
+ assert.match(diagnostics[0],/^src\/Style\.js:3: font: literal font shorthand/)
 })
