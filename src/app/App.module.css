@@ -150,3 +150,8 @@
 .mapScreenTransition{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
 .mapScreenTransition[hidden]{display:none}
 .shell[data-map-open=true] .main{height:var(--map-viewport-height,100dvh);min-height:var(--map-viewport-height,100dvh)}
+
+/* An inline first-run coach is nonmodal. In the compact navigator it must
+   leave enough map and sheet to scroll to rather than compressing them to
+   nothing, even during a tour or its reserved dialog-return slot. */
+.shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(200px,calc(var(--map-viewport-height,100dvh) - 80px))}
