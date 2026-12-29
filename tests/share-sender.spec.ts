@@ -140,7 +140,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   expect(cooked.payload.lots[0]?.portions).toBe(2)
   await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
   await expect(dialog).not.toBeVisible()
-  await expect(page.getByRole('region',{name:'Готовые блюда'}).getByRole('img',{name:'4 порций',exact:true})).toBeVisible()
+  await expect(page.getByRole('region',{name:'Готовые блюда'}).getByRole('img',{name:'Доступно порций: 4',exact:true})).toBeVisible()
   expect(await stock(page)).toBe(rawAfterCooking)
   expect(await mealPlans(page)).toBe(mealsAfterCooking)
   await expect(actual).toHaveText('0')

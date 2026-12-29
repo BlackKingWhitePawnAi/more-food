@@ -10,7 +10,7 @@ import {displayDate} from '../planning/common'
 /** Native date inputs can temporarily have badInput with an empty value
  * while editing segments. Only complete dates or explicit clearing commit. */
 export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disabled?:boolean}){
-  const input=useRef<HTMLInputElement>(null),committed=useRef(batch.expiresOn??''),lock=useRef(false)
+  const input=useRef<HTMLInputElement>(null),committed=useRef(batch.expiresOn??''),lock=useRef(false),pending=useRef<string|undefined>(undefined)
   const [busy,setBusy]=useState(false)
   const notify=useNotify()
   useEffect(()=>{
@@ -20,13 +20,13 @@ export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disab
   const restore=(field:HTMLInputElement)=>{field.value=committed.current}
   async function save(event:ChangeEvent<HTMLInputElement>){
     const field=event.currentTarget,value=field.value
-    if(lock.current)return
+    if(lock.current){field.value=pending.current??committed.current;return}
     if(field.validity.badInput)return
     if(value&&(!isLocalDate(value)||value<batch.cookedDate)){
       restore(field);notify('Срок хранения не может быть раньше приготовления.','error');return
     }
     if(value===committed.current)return
-    lock.current=true;setBusy(true)
+    lock.current=true;pending.current=value;setBusy(true)
     try{
       await trackAppOperation(()=>planning.setBatchExpiry({batchId:batch.id,expiresOn:value||undefined}))
       committed.current=value
@@ -34,7 +34,7 @@ export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disab
     }catch(error){
       restore(field)
       notify(error instanceof Error?error.message:'Не удалось сохранить срок хранения.','error')
-    }finally{lock.current=false;setBusy(false)}
+    }finally{restore(field);pending.current=undefined;lock.current=false;setBusy(false)}
   }
   return <FloatingLabel caption="Годен до"><input ref={input} name="batchExpiry" id={'batch-expiry-'+batch.id}
     aria-label={`Срок хранения партии ${batch.snapshot.title} ${displayDate(batch.cookedDate)}`} type="date"
