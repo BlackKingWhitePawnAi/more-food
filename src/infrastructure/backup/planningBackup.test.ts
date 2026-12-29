@@ -129,7 +129,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(9)
+    expect(preview.sourceVersion).toBe(11)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -202,7 +202,7 @@ describe('generic ingredient snapshots', () => {
     const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
     await planning.markCooked('generic-only-cook',date)
     const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
-    expect(preview.sourceVersion).toBe(9)
+    expect(preview.sourceVersion).toBe(11)
     expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
     expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
     expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
@@ -340,7 +340,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 10 })
+    const future = corrupt(backup, x => { x.schemaVersion = 12 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })

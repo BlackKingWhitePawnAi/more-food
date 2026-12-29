@@ -19,8 +19,12 @@ test('ready-food carousel only records explicit eating, updates calories and por
   test.setTimeout(90000)
   await page.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'))
   await page.emulateMedia({reducedMotion:'no-preference'})
-  if(isMobile)await page.setViewportSize({width:320,height:760})
+  if(isMobile){
+    await page.setViewportSize({width:320,height:760})
+    await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
+  }
   await page.goto('./')
+  if(isMobile)await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
   const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
   const dashboard=page.getByTestId('day-ration-dashboard'),actual=dashboard.getByTestId('day-kcal-actual')
@@ -81,7 +85,47 @@ test('ready-food carousel only records explicit eating, updates calories and por
   expect(before.batches.map(b=>b.remainingServings).sort()).toEqual([2,3])
   expect(ledger.lots[0]?.remainingQty).toBe(500000)
   expect(ledger.operations).toHaveLength(3)
-  const two=cards.filter({hasText:'2 порц.'}),three=cards.filter({hasText:'3 порц.'})
+  // Date selection commits immediately without an extra submit or mutation
+  // of portions, frozen meals, consumption or stock.
+  const batchesRegion=page.getByRole('region',{name:'Готовые партии'})
+  const batchCard=batchesRegion.getByRole('listitem').filter({hasText:'2 порц.'})
+  const expiry=batchCard.getByLabel(/Срок хранения партии/)
+  await expect(batchesRegion.getByRole('button',{name:'Сохранить срок'})).toHaveCount(0)
+  await expect(batchCard.getByText('Срок не указан',{exact:true})).toBeVisible()
+  const targetId=before.batches.find(b=>b.remainingServings===2)!.id
+  await expiry.fill('2026-12-31')
+  await expect.poll(async()=> (await records(page)).batches.find(b=>b.id===targetId)?.expiresOn).toBe('2026-12-31')
+  await expect(batchCard.getByText(/^До /)).toBeVisible()
+  const datedCard=cards.filter({has:page.getByRole('img',{name:'Доступно порций: 2',exact:true})})
+  await expect(datedCard.getByTestId('ready-food-expiry')).toContainText(/До /)
+  expect(await datedCard.evaluate(el=>{
+    const available=el.querySelector('[data-testid="ready-food-available"]')!,expiry=el.querySelector('[data-testid="ready-food-expiry"]')!
+    return ['color','background-color'].every(prop=>getComputedStyle(available).getPropertyValue(prop)===getComputedStyle(expiry).getPropertyValue(prop))
+  })).toBe(true)
+  await expect(actual).toHaveText('0')
+  const afterExpiry=await records(page)
+  expect(afterExpiry.meals).toEqual(before.meals)
+  expect(afterExpiry.batches).toEqual(before.batches.map(b=>b.id===targetId?{...b,expiresOn:'2026-12-31'}:b))
+  await page.reload();await expect(expiry).toHaveValue('2026-12-31')
+  await expiry.fill('2026-12-28')
+  await expect(expiry).toHaveValue('2026-12-31')
+  await expect(page.getByRole('alert').filter({hasText:'Срок хранения не может быть раньше приготовления.'})).toBeVisible()
+  expect(await records(page)).toEqual(afterExpiry)
+  await dismiss()
+  if(isMobile){
+    await page.addStyleTag({content:'html{font-size:200%}'})
+    expect(await batchCard.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    expect(await expiry.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+    await page.locator('html').evaluate(el=>{el.style.fontSize='100%'})
+  }
+  await expiry.fill('')
+  await expect.poll(async()=> (await records(page)).batches.find(b=>b.id===targetId)?.expiresOn).toBeUndefined()
+  await expect(batchCard.getByText('Срок не указан',{exact:true})).toBeVisible()
+  expect(await records(page)).toEqual(before)
+  expect(await stockLedger(page)).toEqual(ledger)
+  await dismiss()
+  const two=cards.filter({has:page.getByRole('img',{name:'Доступно порций: 2',exact:true})}),three=cards.filter({has:page.getByRole('img',{name:'Доступно порций: 3',exact:true})})
   await expect(two.getByTestId('ready-food-portions')).toHaveText('1')
   await expect(three.getByTestId('ready-food-portions')).toHaveText('1')
   const cardBoxes=await cards.evaluateAll(elements=>elements.map(el=>{const r=el.getBoundingClientRect();return {y:r.top,x:r.left,width:r.width}}))
@@ -104,6 +148,13 @@ test('ready-food carousel only records explicit eating, updates calories and por
     await page.screenshot({path:info.outputPath('ready-food-mobile.png')})
     await page.locator('html').evaluate(el=>{el.style.fontSize='100%'})
   }
+  const badgeColors=await cards.evaluateAll(elements=>elements.map(el=>{
+    const badge=el.querySelector('[data-testid="ready-food-available"]')!
+    return {card:getComputedStyle(el).backgroundColor,badge:getComputedStyle(badge).backgroundColor}
+  }))
+  expect(badgeColors[0]!.card).toBe(badgeColors[1]!.badge)
+  expect(badgeColors[1]!.card).toBe(badgeColors[0]!.badge)
+  await expect(two.getByTestId('ready-food-available')).toHaveText('2')
   const share=three.getByRole('button',{name:'Поделиться готовой партией'})
   await share.click()
   const shareDialog=page.getByRole('dialog',{name:'Поделиться через QR'})
@@ -131,7 +182,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(protein).toHaveAttribute('aria-valuetext',/10 г \/ 120/)
   const transitions=await Promise.all([ring.locator('circle').last().evaluate(el=>getComputedStyle(el).transitionProperty),protein.locator('[aria-hidden=true]>div').evaluate(el=>getComputedStyle(el).transitionProperty)])
   expect(transitions[0]).toContain('stroke-dasharray');expect(transitions[1]).toContain('width')
-  const one=cards.filter({hasText:'1 порц.'})
+  const one=cards.filter({has:page.getByRole('img',{name:'Доступно порций: 1',exact:true})})
   await expect(one).toHaveCount(1);await expect(cards).toHaveCount(2)
   await expect(one.getByRole('button',{name:'Больше порций'})).toBeDisabled()
   await expect(celebration).toHaveCount(0)
@@ -152,7 +203,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
   await expect(eating).toHaveCount(0);await dismiss()
   await date.fill('2026-12-29');await expect(cards).toHaveCount(1)
-  await expect(cards.first()).toContainText('2 порц.')
+  await expect(cards.first().getByRole('img',{name:'Доступно порций: 2'})).toHaveText('2')
   await cards.first().getByRole('button',{name:'Поделиться готовой партией'}).click()
   await expect(shareDialog).toContainText('Доступно целых: 2')
   await shareDialog.getByRole('button',{name:'Закрыть',exact:true}).click()

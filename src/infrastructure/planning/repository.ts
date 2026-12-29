@@ -1,3 +1,4 @@
+import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
 import {diagnoseMutation} from '../diagnostics/mutation'
 import {allocateCookingStock} from '../../domain/forecast/cooking-stock'
 import {isGenericIngredientProduct,genericIngredientProductId} from '../../domain/catalogue/genericProduct'
@@ -315,6 +316,24 @@ export class PlanningRepository {
       return row
     })
   })}
+  async recordScannedEating(input:{id:string;date:string;consumption:ScannedConsumption}):Promise<MealPlanRecord>{
+    return diagnoseMutation('planning','recordScannedEating',async()=>{
+      dateCheck(input.date)
+      if(!input.id||input.date>this.today())throw new Error('Проверьте дату употребления.')
+      const snapshot=scannedConsumptionSnapshot(input.consumption)
+      return this.db.transaction('rw',[this.mealsTable,this.cookingSeriesTable],async()=>{
+        await this.assertUnreservedOccurrenceId(input.id)
+        const existing=await this.mealsTable.get(input.id)
+        if(existing){
+          if(existing.fromOutsideStock&&existing.date===input.date&&JSON.stringify(existing.scannedConsumption)===JSON.stringify(input.consumption))return existing
+          throw new Error('Эта операция уже записана с другими данными.')
+        }
+        const row:MealPlanRecord={id:input.id,date:input.date,actualDate:input.date,status:'cooked',cookServings:0,eatServings:1,fromOutsideStock:true,scannedConsumption:input.consumption,snapshot}
+        await this.mealsTable.add(row)
+        return row
+      })
+    })
+  }
   private async readCorrectionPreview(meal:MealPlanRecord):Promise<CorrectionPreview|undefined>{
     const item=meal.snapshot.items[0]
     if(!item?.productId)return
@@ -412,21 +431,39 @@ export class PlanningRepository {
   /** Record a ready portion immediately, without a provisional planned row.
    * The same transaction checks free portions, commits the diary and decrements
    * the chosen batch. Reusing the request ID is safe, never a second debit. */
-  async eatCookedBatchNow(input:{id:string;batchId:string;servings:number;date?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','eatCookedBatchNow',async()=>{
+  async eatCookedBatchNow(input:{id:string;batchId:string;servings:number;date?:string;confirmedExpiredOn?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','eatCookedBatchNow',async()=>{
     const date=input.date??this.today();dateCheck(date)
     if(!input.id||date!==this.today()||!validServings(input.servings))throw new Error('Укажите доступное количество порций на сегодня.')
     return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       const prior=await this.mealsTable.get(input.id)
-      if(prior){if(prior.batchId!==input.batchId||prior.immediateBatchConsumption!==true||prior.status!=='cooked'||prior.cookServings!==0||prior.actualDate!==date||prior.eatServings!==input.servings)throw new Error('Запись уже существует с другим количеством.');return prior}
+      if(prior){if(prior.batchId!==input.batchId||prior.immediateBatchConsumption!==true||prior.status!=='cooked'||prior.cookServings!==0||prior.actualDate!==date||prior.eatServings!==input.servings||prior.expiredAtConsumption!==input.confirmedExpiredOn)throw new Error('Запись уже существует с другим количеством или сроком.');return prior}
       await this.assertUnreservedOccurrenceId(input.id)
       const batch=await this.batchesTable.get(input.batchId)
-      if(!batch||batch.cookedDate>date||batch.expiresOn&&batch.expiresOn<date)throw new Error('Готовая партия закончилась или просрочена.')
+      if(!batch||batch.cookedDate>date)throw new Error('Готовая партия закончилась или просрочена.')
+      const expired=batch.expiresOn&&batch.expiresOn<date?batch.expiresOn:undefined
+      if(expired!==input.confirmedExpiredOn)throw new Error('Срок партии изменился или требуется предупреждение о просрочке.')
       const used=servingMilli(input.servings),remaining=servingMilli(batch.remainingServings)
       const reserved=(await this.mealsTable.where('batchId').equals(batch.id).toArray()).filter(m=>m.status==='planned'&&m.cookServings===0).reduce((sum,m)=>sum+BigInt(servingMilli(m.eatServings)),0n)
       if(BigInt(used)>BigInt(remaining)-reserved)throw new Error('Свободных порций не хватает. Проверьте остаток.')
-      const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot}
+      const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot,...(expired?{expiredAtConsumption:expired}:{})}
       await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000})
       await this.mealsTable.add(row);return row
+    })
+  })}
+  /** Explicit disposal of the entire expired remainder; never create an intake event. */
+  async discardExpiredBatch(input:{id:string;batchId:string;servings:number;confirmedExpiredOn:string}):Promise<void>{return diagnoseMutation('planning','discardExpiredBatch',async()=>{
+    const date=this.today();dateCheck(date);dateCheck(input.confirmedExpiredOn)
+    if(!input.id||!validServings(input.servings))throw new Error('Укажите остаток партии.')
+    await this.db.transaction('rw',[this.mealsTable,this.batchesTable],async()=>{
+      const batch=await this.batchesTable.get(input.batchId)
+      if(!batch)throw new Error('Готовая партия не найдена.')
+      const prior=batch.discarded
+      if(prior?.id===input.id){if(prior.servings!==input.servings||prior.expiresOn!==input.confirmedExpiredOn)throw new Error('Запись списания уже существует.');return}
+      if(batch.expiresOn!==input.confirmedExpiredOn||batch.expiresOn>=date||batch.remainingServings!==input.servings||prior)throw new Error('Остаток или срок партии изменился.')
+      const uses=await this.mealsTable.where('batchId').equals(batch.id).toArray()
+      if(uses.some(m=>m.status==='planned'&&m.cookServings===0&&m.eatServings>0))throw new Error('Сначала пропустите запланированные употребления этой партии.')
+      if(uses.some(m=>m.status==='cooked'&&m.eatServings>0&&(m.actualDate??m.date)>date))throw new Error('Дата списания не может быть раньше записанного употребления.')
+      await this.batchesTable.update(batch.id,{remainingServings:0,discarded:{id:input.id,date,expiresOn:input.confirmedExpiredOn,servings:input.servings}})
     })
   })}
   async copyMeal(input:{sourceId:string;id:string;date:string;cookOnly?:boolean}):Promise<MealPlanRecord>{return diagnoseMutation('planning','copyMeal',async()=>{
@@ -458,7 +495,7 @@ export class PlanningRepository {
       const date=input.expiresOn||undefined
       if(date&&date<batch.cookedDate)throw new Error('Срок хранения не может быть раньше приготовления.')
       const uses=await this.mealsTable.where('batchId').equals(batch.id).toArray()
-      if(date&&uses.some(m=>m.status==='cooked'&&m.eatServings>0&&(m.actualDate??m.date)>date))throw new Error('Срок хранения не может быть раньше уже подтверждённого употребления.')
+      if(date&&uses.some(m=>m.status==='cooked'&&m.eatServings>0&&!m.expiredAtConsumption&&(m.actualDate??m.date)>date))throw new Error('Срок хранения не может быть раньше уже подтверждённого употребления.')
       // A new expiry may conflict with a planned future eating event; retain it and expose warning.
       if(date)await this.batchesTable.update(batch.id,{expiresOn:date})
       else {const {expiresOn,...rest}=batch;void expiresOn;await this.batchesTable.put(rest)}

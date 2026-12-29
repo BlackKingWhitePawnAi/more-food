@@ -178,3 +178,12 @@
   grid-template-areas:"identity" "actions" "detail";
  }
 }
+
+/* Source attribution, review summary and OCR help stay compact above inputs. */
+.sourceCompact,.reviewHeading,.labelAction { display:flex; align-items:center; gap:var(--space-1); min-inline-size:0; }
+.sourceCompact > :first-child,.reviewHeading > span { min-inline-size:0; overflow-wrap:anywhere; }
+.offReview { display:grid; gap:var(--space-1); min-inline-size:0; font-size:.875rem; color:var(--on-surface-variant); }
+.offReview > .badges:empty { display:none; }
+.offReview > p,.offReview p,.sourceCompact p { margin:0; }
+.labelAction > button:first-child { flex:1 1 0; min-inline-size:0; overflow-wrap:anywhere; }
+.sourceCompact > button,.reviewHeading > button,.labelAction > button:last-of-type { flex:none; }

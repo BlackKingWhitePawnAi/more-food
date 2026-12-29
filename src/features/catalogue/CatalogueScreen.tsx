@@ -395,14 +395,22 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
       {!hideTitle&&<h3>{initial?'Редактировать товар':'Новый товар'}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
-      {offDraft&&<div className={styles.sourceNotice}><p>Сведения из Open Food Facts требуют проверки по упаковке. Укажите ингредиент и проверьте фасовку перед сохранением.</p>
-        {offDraft.missing.length>0&&<p>Не найдено: {offDraft.missing.join(', ')}.</p>}
-        {offDraft.ambiguous.length>0&&<p>Требует уточнения по исходному ответу: {offDraft.ambiguous.join(', ')}.</p>}
-        {offWarnings.map(warning=><p key={warning}>{warning}</p>)}
+      {offDraft&&<div className={styles.offReview} aria-label="Проверка данных OFF">
+        <div className={styles.reviewHeading}><span>Проверьте данные по упаковке</span><InfoBadgePopover variant="question" label="Проверка данных OFF">
+          <p>Укажите ингредиент и проверьте фасовку перед сохранением.</p>
+          {offDraft.missing.length>0&&<p>Не найдено: {offDraft.missing.join(', ')}.</p>}
+          {offDraft.ambiguous.length>0&&<p>Требует уточнения по исходному ответу: {offDraft.ambiguous.join(', ')}.</p>}
+        </InfoBadgePopover></div>
+        <div className={styles.badges}>
+          {offDraft.missing.length>0&&<Badge tone="neutral">Нет данных: {offDraft.missing.length}</Badge>}
+          {offDraft.ambiguous.length>0&&<Badge tone="info">Уточнить: {offDraft.ambiguous.length}</Badge>}
+        </div>
+        {offWarnings.map(warning=><p className={styles.note} key={warning}>{warning}</p>)}
       </div>}
-      {provenance.source==='label'&&<p className={styles.note}>Источник карточки: этикетка товара.</p>}
-      <Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
-      <small>Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</small>
+      {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>Источник: этикетка товара</Badge></div>}
+      <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
+        <InfoBadgePopover variant="question" label="Заполнение по этикетке">Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</InfoBadgePopover>
+      </div>
       {lastLabel&&<ExpansionItem heading={<>Распознанный текст (для проверки, не сохраняется)</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
       {(['label','off'] as const).map(source=>{
         const options=conflicts.filter(item=>(item.source??'label')===source)
@@ -532,8 +540,8 @@ function OffAttribution({provenance,compact=false,fields=[]}:{provenance:Provena
     {fields.length>0?<p>{sourceFieldsText(fields)}</p>:<p>Исходная карточка</p>}
     {metadata}
   </dd></div>
-  return <div className={styles.sourceNotice}><p>Источник карточки: {title}</p>{metadata}
-    <p>Отдельные поля могли быть уточнены по этикетке или вручную.</p></div>
+  return <div className={styles.sourceCompact}><Badge>Источник: {title}</Badge><InfoBadgePopover variant="question" label="Источник карточки">{metadata}
+    <p>Отдельные поля могли быть уточнены по этикетке или вручную.</p></InfoBadgePopover></div>
 }
 
 function ProductOrigins({product}:{product:Product}) {

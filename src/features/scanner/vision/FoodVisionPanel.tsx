@@ -7,7 +7,7 @@ import {planning} from '../../../infrastructure/planning/repository'
 import type {Ingredient,Product} from '../../../domain/catalogue/types'
 import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
-import {Badge,Button,IconButton,ExpansionItem} from '../../../ui/components'
+import {Badge,Button,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
 import type {FoodVisionController} from './useFoodVision'
 
@@ -33,20 +33,17 @@ export function FoodCandidateTrigger({vision,popupId,onClick}:{vision:FoodVision
  </Button>
 }
 
-export function FoodVisionPanel({vision,popupId,cameraActive,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
- vision:FoodVisionController;popupId:string;cameraActive:boolean
+export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onProduct,onIngredient,onOpenPopup,onClosePopup}:{
+ vision:FoodVisionController;popupId:string;cameraActive:boolean;onCancelPhoto:()=>void
  onProduct:(product:Product)=>void;onIngredient:(ingredient:Ingredient,action:'buy'|'eat')=>void;onOpenPopup:()=>void;onClosePopup:()=>void
 }){
  const failed=vision.status?Object.entries(vision.status).filter(([,value])=>value.state==='error'):[]
  const ready=vision.status?Object.values(vision.status).some(s=>s.state==='ready'):false
  return <section className={styles.visionCompact} role="region" aria-label="Распознавание еды">
-  <div className={styles.foodStatus}>
-   {cameraActive&&<IconButton icon={vision.enabled?'close':'repeat'} variant="text" label={vision.enabled?'Остановить распознавание еды':'Включить распознавание еды'} aria-pressed={vision.enabled} onClick={vision.enabled?vision.cancel:vision.resume}/>}
-  </div>
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
    <p>{vision.progress?.message??'Распознавание еды'}</p>
    {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label="Прогресс распознавания"/>:<progress aria-label="Прогресс распознавания"/>}
-   {!cameraActive&&<Button variant="tonal" onClick={vision.cancel}>Отменить распознавание еды</Button>}
+   {!cameraActive&&<Button variant="tonal" onClick={onCancelPhoto}>Отменить распознавание еды</Button>}
   </div>}
   {ready&&!vision.busy&&<span className={styles.hint} role="status">Распознавание еды готово.</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
