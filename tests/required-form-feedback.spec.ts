@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {stockLedger} from './stock-ledger-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient,chooseRecipe,recipeTrigger} from './search-select-helper'
@@ -70,7 +70,7 @@ test('required planner and stock fields identify errors without writing until co
   await dismiss();await save.click()
   await expect(page.getByRole('status').filter({hasText:'Приготовление добавлено в календарь.'})).toHaveCount(1)
   expect(await count('mealPlans')).toBe(1)
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
   const purchase=page.getByRole('button',{name:'Подтвердить покупку'})
   const product=page.getByRole('combobox',{name:'Товар',exact:true}),qty=page.getByLabel(/^Количество/)

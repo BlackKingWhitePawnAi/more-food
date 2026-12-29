@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -115,22 +115,23 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(copyActions,'copy-actions',width,scale)}
   await setSize(widths[0]!,100)
   await copy.getByRole('button',{name:'Отмена'}).click()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Продукт для проверки интервалов')
   await page.getByRole('dialog',{name:'Добавить покупку'}).getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page);await expect(page.getByRole('button',{name:'Коррекция остатка'})).toBeVisible();await dismiss()
-  await page.getByRole('button',{name:'Дни покупок'}).click()
   const stockActions=groupFor(page.getByRole('button',{name:'Коррекция остатка'}))
+  for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(stockActions,'stock-actions',width,scale)}
+  await page.getByRole('button',{name:'Дни покупок'}).click()
   const daysGroup=page.getByRole('checkbox',{name:'Пн',exact:true}).locator('../..')
   for(const width of widths)for(const scale of [100,200]){
-    await setSize(width,scale);await groupMetrics(stockActions,'stock-actions',width,scale)
-    await groupMetrics(daysGroup,'weekdays',width,scale,'label')
+    await setSize(width,scale);await groupMetrics(daysGroup,'weekdays',width,scale,'label')
     const targets=await daysGroup.getByRole('checkbox').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})))
     expect(targets).toHaveLength(7);expect(targets.every(target=>target.width>=48&&target.height>=48)).toBe(true)
   }
   await setSize(widths[0]!,100)
+  await page.getByRole('button',{name:'Закрыть дни покупок'}).click()
   await page.getByRole('button',{name:'Коррекция остатка'}).click()
   const adjust=groupFor(page.getByRole('button',{name:'Сохранить коррекцию остатка'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(adjust,'adjust-actions',width,scale)}

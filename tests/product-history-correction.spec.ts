@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -27,7 +28,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await page.reload()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   const purchase=page.getByRole('dialog',{name:'Добавить покупку'})
   await chooseIngredient(purchase,'Товар','Напиток тестовый')
@@ -42,7 +43,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await lot.click();await lot.fill('Напиток тестовый');await form.getByRole('option',{name:/Напиток тестовый/}).click()
   await form.getByLabel(/Количество товара/).fill('450')
   await expect(form.getByRole('region',{name:'КБЖУ выбранного количества'})).toContainText('КБЖУ неизвестны')
-  await form.getByRole('button',{name:'Добавить употребление товара'}).click();await expect(form).toHaveCount(0)
+  await form.getByRole('button',{name:'Запланировать употребление товара'}).click();await expect(form).toHaveCount(0)
   await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:'Напиток тестовый'}).getByRole('button',{name:'Выпито',exact:true}).click()
   await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:'Напиток тестовый'})).toContainText('Выпито')
   await expect(page.getByTestId('day-kcal-actual')).toHaveText('—')

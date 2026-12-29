@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -69,7 +70,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   if(await page.getByRole('button',{name:'Закрыть уведомление'}).isVisible())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
   await day.scrollIntoViewIfNeeded()
   await day.screenshot({path:info.outputPath('day-and-meal-normal.png')})
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   const needs=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
   await outlined(needs)
   expect((await visualSurface(needs.getByRole('listitem').first())).shadow).toBe('none')

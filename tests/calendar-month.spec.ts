@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 import { expect,test } from '@playwright/test'
 
@@ -59,7 +59,7 @@ for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los
       await page.getByRole('button',{name:'Закрыть форму употребления'}).click()
       // Date survives tab changes within the session; native picker fallback
       // remains a real editable input, even without showPicker.
-      await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click()
+      await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click();await openShoppingSections(page)
       await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рацион',exact:true}).click()
       await expect(chooser).toHaveValue('2027-01-13')
       await chooser.evaluate(el=>Object.defineProperty(el,'showPicker',{configurable:true,value:()=>el.setAttribute('data-picker-opened','true')}))
@@ -130,7 +130,7 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   const actual=page.getByTestId('day-kcal-actual')
   await expect(details).toContainText('План: ккал: —')
   await expect(actual).toHaveText('0')
-  await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
+  await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Месячный продукт');await page.getByRole('dialog',{name:'Добавить покупку'}).getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click();await notice('Покупка добавлена в запасы.')
   await go('Рацион');await selected.fill('2026-03-01')
@@ -151,5 +151,5 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await expect(first.getByTestId('ready-food-available')).toHaveText('1')
   await selected.fill('2026-04-01')
   await expect(details).toContainText('План: ккал: —');await expect(actual).toHaveText('0')
-  await go('Закупки');await openStockGroup(page,'Месячный продукт');await expect(page.getByText('Месячный продукт · 400 г',{exact:true})).toBeVisible()
+  await go('Закупки');await openShoppingSections(page);await openStockGroup(page,'Месячный продукт');await expect(page.getByText('Месячный продукт · 400 г',{exact:true})).toBeVisible()
 })

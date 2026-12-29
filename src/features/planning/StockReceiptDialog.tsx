@@ -26,10 +26,10 @@ interface Props {
   diagnosticTrace?:DiagnosticTrace;
   initialKind?:ReceiptKind;initialProductId?:string;initialQuantity?:number;
   initialSavedProduct?:Product;initialSavedIngredient?:Ingredient;
-  fixedProduct?:boolean;allowKindChange?:boolean;allowPackageAmount?:boolean;hintQuantity?:number;
+  title?:string;fixedProduct?:boolean;allowKindChange?:boolean;allowPackageAmount?:boolean;hintQuantity?:number;
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
-export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
+export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,title,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
   const today=useCurrentLocalDate(),a=useAction(),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}|undefined>(()=>initialSavedProduct?.id===initialProductId?{product:initialSavedProduct,ingredient:initialSavedIngredient}:undefined)
@@ -78,7 +78,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
     setKind(next);setQuantityMode('base');setQuantityReset(false)
   }
   const names={quantity:kind==='home'?'количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
-  return <EntityDialogShell title={allowKindChange?'Добавить в запасы':kind==='purchase'?'Добавить покупку':'Запас дома'} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+  return <EntityDialogShell title={title??(allowKindChange?'Добавить в запасы':kind==='purchase'?'Добавить покупку':'Запас дома')} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
       const invalid=validateRequiredFields(form,{names,focus:Boolean(product&&ingredient)})

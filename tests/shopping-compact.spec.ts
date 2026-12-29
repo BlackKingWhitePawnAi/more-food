@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 const day='2026-12-28',time=day+'T12:00:00Z'
@@ -49,7 +50,7 @@ test('shopping shows only meaningful exact needs and aligns both summary cards w
   }
  }),{cases,day,time})
  const before=await records(page)
- await page.reload();await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click()
+ await page.reload();await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click();await openShoppingSections(page)
  const needs=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
  const days=needs.locator('details').filter({has:page.getByText('Что нужно по дням',{exact:true})})
  const row=(name:string)=>days.getByRole('listitem').filter({hasText:name+' · '})

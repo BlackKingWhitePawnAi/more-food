@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {test,expect,type Locator,type Page} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -75,7 +75,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.getByLabel('Дата копии').fill('2026-03-17')
  await page.getByRole('button',{name:'Создать копию'}).click();await expect(page.locator('[data-notification-host]')).toContainText('Копия добавлена в календарь.');await dismiss(page)
  await page.getByLabel('Выбранная дата').fill('2026-03-15')
- await go(page,'Закупки')
+ await go(page,'Закупки');await openShoppingSections(page)
  await page.getByRole('button',{name:'Заполнить форму покупки'}).first().click()
  // Supply enough for both independent cooking dates.
  await page.getByRole('dialog',{name:'Добавить покупку'}).getByLabel(/Количество/).fill('400')
