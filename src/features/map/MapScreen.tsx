@@ -1,3 +1,4 @@
+import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -143,11 +144,12 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }
  function locate(){
   if(clearLock.current)return
-  if(!navigator.geolocation){setError('Геолокация недоступна.');return}
+  const finish=beginDiagnostic('map','locate')
+  if(!navigator.geolocation){finish('error','unavailable');setError('Геолокация недоступна.');return}
   const id=++generation.current;setLocating(true);setError('');controller.current?.abort()
   // Pause the raster layer while permission is pending without overwriting
   // its user-controlled state; backing out or declining restores it.
-  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current)return;setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p))selectArea(p,16);else setError('Местоположение недоступно. Выберите город или точку на карте.')},()=>{if(id===generation.current&&visible.current){setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите город или точку на карте.')}},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
+  navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current){finish('cancelled','aborted');return}setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p)){finish('success');selectArea(p,16)}else {finish('error','invalid');setError('Местоположение недоступно. Выберите город или точку на карте.')}},error=>{if(id===generation.current&&visible.current){finish('error',error.code===1?'permission_denied':error.code===3?'timeout':'unavailable');setLocating(false);setError('Местоположение недоступно или разрешение отклонено. Выберите город или точку на карте.')}else finish('cancelled','aborted')},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
  }
  async function search(nameQuery=''){
   if(clearLock.current||searching||controller.current||locating||request||!externalAvailable)return

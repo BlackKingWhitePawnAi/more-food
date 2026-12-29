@@ -1,3 +1,4 @@
+import {diagnose} from '../diagnostics/journal'
 import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
@@ -9,7 +10,7 @@ let taskInProgress = false
 export async function runLabelRecognitionTask<T>(task: () => Promise<T>): Promise<T> {
   if (taskInProgress) throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')
   taskInProgress = true
-  try { return await task() }
+  try { return await diagnose('ocr','recognize',task) }
   finally { taskInProgress = false }
 }
 

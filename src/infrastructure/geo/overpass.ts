@@ -1,3 +1,4 @@
+import {diagnose,beginDiagnostic} from '../diagnostics/journal'
 import Dexie,{type Table} from 'dexie'
 import {normalizeMenuText,safeVenueLink,type VenueKind} from '../../domain/venues'
 export interface GeoPoint{lat:number;lng:number}
@@ -110,9 +111,9 @@ export class OverpassProvider{
  private cacheGeneration=0
  private fallback=new MemoryCache()
  constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache()){}
- async clearCache(){this.cacheGeneration++;await this.fallback.clear();try{await this.cache.clear();return true}catch{return false}}
+ async clearCache(){const finish=beginDiagnostic('map','clearCache');this.cacheGeneration++;await this.fallback.clear();try{await this.cache.clear();finish('success');return true}catch{finish('error','storage_unavailable');return false}}
  async search(bounds:GeoBounds,signal?:AbortSignal):Promise<VenueCandidate[]>{return (await this.searchDetailed(bounds,{},signal)).rows}
- async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{
+ async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async()=>{
   const q=buildOverpassQuery(bounds,options),{category,query}=normalizedOptions(options)
   const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
   check()
@@ -157,6 +158,6 @@ export class OverpassProvider{
    if(e instanceof Error&&e.message==='Сервис карты не завершил поиск.')throw new VenueSearchError(e.message)
    throw new VenueSearchError('Поиск заведений недоступен. Повторите позже или добавьте место вручную.')
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);this.active=false}
- }
+ })}
 }
 export const venueProvider=new OverpassProvider(undefined,undefined,new DexieVenueCache())

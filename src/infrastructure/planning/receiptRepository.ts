@@ -1,3 +1,4 @@
+import {diagnoseMutation} from '../diagnostics/mutation'
 import type { BaseUnit } from '../../domain/catalogue/types'
 import { fiscalReceiptId,sameFiscalIdentity,validFiscalIdentity } from '../../domain/receipt/fiscal'
 import type { NormalizedReceipt, ReceiptAlias, ReceiptItem } from '../../domain/receipt/types'
@@ -59,7 +60,7 @@ export class ReceiptRepository {
     })
   }
 
-  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap,acceptUnknownSale}: ReceiptImportInput): Promise<{added:string[];alreadyImported:string[]}> {
+  async import({receipt,purchasedOn,lines,sourceItems,acceptPossibleOverlap,acceptUnknownSale}: ReceiptImportInput): Promise<{added:string[];alreadyImported:string[]}> {return diagnoseMutation('stock','importReceipt',async()=>{
     if (receipt.fiscal && (receipt.fiscal.operation !== 'sale' || receipt.fiscal.n !== 1) ||
         receipt.operation !== 'sale' && receipt.operation !== 'unknown') {
       throw new Error('Добавить в покупки можно только чек продажи.')
@@ -129,7 +130,7 @@ export class ReceiptRepository {
       }
       return {added,alreadyImported}
     })
-  }
+  })}
 }
 
 export const receiptRepository = new ReceiptRepository(planning)

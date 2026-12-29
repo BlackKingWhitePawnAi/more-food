@@ -1,3 +1,4 @@
+import {diagnoseMutation} from '../diagnostics/mutation'
 import type {MoreFoodDatabase} from '../catalogue/repository'
 import {catalogue} from '../catalogue/repository'
 import {forecastProduct} from '../planning/repository'
@@ -9,14 +10,14 @@ import type {ForecastProduct} from '../../domain/forecast'
 export class NotificationRepository{
  constructor(readonly db:MoreFoodDatabase,private readonly now=()=>new Date().toISOString()){}
  async settings(){return (await this.db.notificationSettings.get('notifications'))??defaultNotificationSettings()}
- async saveSettings(settings:NotificationSettings){await this.db.notificationSettings.put(validateNotificationSettings(settings))}
+ async saveSettings(settings:NotificationSettings){return diagnoseMutation('settings','saveNotifications',async()=>{await this.db.notificationSettings.put(validateNotificationSettings(settings))})}
  history(){return this.db.notifications.orderBy('createdAt').reverse().toArray()}
- async read(id:string){await this.db.transaction('rw',this.db.notifications,async()=>{
+ async read(id:string){return diagnoseMutation('settings','readNotification',async()=>{await this.db.transaction('rw',this.db.notifications,async()=>{
   const row=await this.db.notifications.get(id);if(row&&!row.readAt){const now=this.now();await this.db.notifications.update(id,{readAt:now<row.createdAt?row.createdAt:now})}
- })}
- async readAll(){await this.db.transaction('rw',this.db.notifications,async()=>{
+ })})}
+ async readAll(){return diagnoseMutation('settings','readAllNotifications',async()=>{await this.db.transaction('rw',this.db.notifications,async()=>{
   const now=this.now();for(const row of await this.db.notifications.toArray())if(!row.readAt)await this.db.notifications.update(row.id,{readAt:now<row.createdAt?row.createdAt:now})
- })}
+ })})}
  /** Serialize snapshot, eligibility and unique insertion across tabs. A
   * pending claim belongs only to the caller that INSERTED it; never retry
   * existing pending rows after a crash, restore or another tab's check. */

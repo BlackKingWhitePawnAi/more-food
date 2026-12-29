@@ -1,3 +1,4 @@
+import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import { useId, useState, type ChangeEvent } from 'react'
 import type Dexie from 'dexie'
 import { MAX_BACKUP_BYTES, BackupError } from '../../infrastructure/backup/format'
@@ -68,6 +69,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setError('')
     setFileError('')
     if (!file) return
+    const finish=beginDiagnostic('settings','inspectBackup')
     setBusy(true)
     try {
       if (file.size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
@@ -94,8 +96,9 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
           { label: 'Передачи QR', count: data.shareTransfers.length },
           {label:'Уведомления',count:data.notifications.length},
         ],
-      })
+      });finish('success')
     } catch (cause) {
+      finish('error','invalid')
       const message = 'Файл не принят: ' + getErrorMessage(cause) + ' Данные приложения не изменены.'
       setFileError(message); notify(message, 'error')
     } finally { setBusy(false) }

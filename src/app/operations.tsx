@@ -1,3 +1,4 @@
+import {journal} from '../infrastructure/diagnostics/journal'
 import {createContext,useCallback,useContext,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore,type ReactNode} from 'react'
 import type {SectionId} from './navigation'
 import {cancelMinimizeMotion,minimizeMotion} from './minimizeMotion'
@@ -56,6 +57,7 @@ export function createOperationStore(){
       const rootId=root(id)
       if(hidden.has(rootId))return
       hidden.add(rootId)
+      journal.record('operation','suspend','success')
       for(const entry of stack(id).reverse())entry.suspend()
       emit()
     },
@@ -64,6 +66,7 @@ export function createOperationStore(){
       cancelMinimizeMotion()
       const rootId=root(id)
       if(!hidden.delete(rootId))return
+      journal.record('operation','resume','success')
       for(const entry of stack(id))entry.resume()
       emit()
     },
@@ -72,6 +75,7 @@ export function createOperationStore(){
       if(!entry)return
       for(const item of stack(id).reverse())item.suspend()
       entry.cancel()
+      journal.record('operation','cancelRequest','success')
     },
   }
 }

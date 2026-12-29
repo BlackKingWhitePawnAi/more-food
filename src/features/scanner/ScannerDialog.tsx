@@ -1,3 +1,4 @@
+import {beginDiagnostic,errorCode} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ShareAssembler} from '../../domain/sharing/codec'
@@ -173,7 +174,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
   function reportAsyncError(message: string) { setAnnouncedError(true); setErrorState(message); notifyVisible(message, 'error') }
 
-  function stopMedia() {
+  const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
+  function stopMedia(diagnosticStatus:'success'|'error'|'cancelled'|'preserve'='cancelled') {
+    if(diagnosticStatus!=='preserve'){cameraDiagnostic.current?.(diagnosticStatus,diagnosticStatus==='cancelled'?'aborted':diagnosticStatus==='error'?'unknown':undefined);cameraDiagnostic.current=undefined}
     stopFrames.current?.()
     stopFrames.current = null
     decoder.current?.close()
@@ -288,17 +291,20 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if (token !== generation.current || accepted.current === token) return
     accepted.current = token
     setError('')
-    stopMedia()
+    stopMedia('success')
     clearCamera()
     setBusy(true)
+    const finish=beginDiagnostic('scanner','lookupCatalogue')
     try {
       const product = onBarcode?undefined:await lookup(gtin)
-      if (token !== generation.current) return
+      if (token !== generation.current){finish('cancelled','aborted');return}
+      finish('success')
       setCandidate({ gtin, ...(product ? { product } : {}) })
       if(submittedRevision!==undefined)acceptedManualRevision.current=submittedRevision
       if(!product&&!onBarcode&&decoded&&smart?.onUnknownAction)void searchOff(gtin,token)
       else notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
-    } catch {
+    } catch(error) {
+      finish(token===generation.current?'error':'cancelled',token===generation.current?errorCode(error):'aborted')
       if (token === generation.current) reportAsyncError('Не удалось открыть каталог. Повторите попытку или введите товар вручную.')
     } finally { if (token === generation.current) setBusy(false) }
   }
@@ -315,11 +321,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         return
       }
       hasPartial.current=false;setShareProgress(undefined);accepted.current=token
-      stopMedia();clearCamera();setShareEnvelope(result.envelope)
+      stopMedia('success');clearCamera();setShareEnvelope(result.envelope)
     }catch(cause){
       if(token!==generation.current)return
       setError(cause instanceof Error?'Ошибка передачи MoreFood: '+cause.message:'Некорректный QR MoreFood.')
-      if(!hasPartial.current){accepted.current=token;stopMedia();clearCamera()}
+      if(!hasPartial.current){accepted.current=token;stopMedia('error');clearCamera()}
     }finally{if(shareJob.current===token)shareJob.current=null}
   }
 
@@ -329,7 +335,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(result.kind==='product'){await accept(result.gtin,token,undefined,true);return}
     if(!smart)return
     accepted.current=token
-    stopMedia()
+    stopMedia('success')
     clearCamera()
     setError('')
     setReceipt(result.fiscal)
@@ -346,7 +352,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(found.length>1){
       if(!smart){setError('На изображении несколько товаров. Наведите камеру на один штрихкод.');return}
       accepted.current=token
-      stopMedia()
+      stopMedia('success')
       clearCamera()
       setError('')
       setResults(found)
@@ -359,6 +365,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function decodePhoto(file: File) {
     if(hasPendingAppOperation())return
     const token=begin(hasPartial.current)
+    const finish=beginDiagnostic('scanner','photo')
     setBusy(true)
     try {
       const pixels=await readScannerPhoto(file)
@@ -367,9 +374,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       decoder.current=local
       const detection=await local.decode(pixels)
       await handleDetection(detection,token,true)
+      if(token===generation.current)finish(detection.results.length?'success':'error',detection.results.length?undefined:'invalid')
     } catch(e) {
+      if(token===generation.current)finish('error',errorCode(e))
       if(token===generation.current)reportAsyncError(e instanceof Error&&e.message.startsWith('Выберите')?e.message:'Не удалось распознать код на фото. Выберите другой файл или введите штрихкод.')
     } finally {
+      finish('cancelled','aborted')
       if(token===generation.current){stopMedia();setBusy(false)}
     }
   }
@@ -503,7 +513,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     const previousId = activeCameraId
     const previousChoices = cameraChoices
     const token = begin(preserveShare)
+    cameraDiagnostic.current=beginDiagnostic('scanner','camera')
     if (!navigator.mediaDevices?.getUserMedia) {
+      cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
       return
     }
@@ -568,7 +580,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       // Only an explicit, unique main lens label justifies one automatic switch.
       const mainId = requestedId ? undefined : preferredRearCamera(choices,currentId,firstTrack.label)
       if (mainId) {
-        stopMedia()
+        stopMedia('preserve')
         try { stream = await open(mainId) }
         catch {
           if (token !== generation.current) return
@@ -624,10 +636,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           },
           onCodeEvidence:()=>{if(token===generation.current)dismissFoodForCode()},
         }:{}),
-        onError:()=>{cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
+        onError:()=>{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
       })
-    } catch {
+    } catch(error) {
       if (token === generation.current) {
+        cameraDiagnostic.current?.('error',errorCode(error));cameraDiagnostic.current=undefined
         cancelOperation()
         reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, затем повторите попытку.')
       }

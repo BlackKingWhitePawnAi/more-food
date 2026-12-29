@@ -1,10 +1,12 @@
+import {beginDiagnostic} from '../diagnostics/journal'
 import {notificationRoute,notificationText,type NotificationRecord} from '../../domain/notifications'
 export function systemPermission():NotificationPermission|'unsupported'{
  return typeof Notification==='undefined'?'unsupported':Notification.permission
 }
 export async function requestSystemPermission():Promise<NotificationPermission|'unsupported'>{
- if(typeof Notification==='undefined'||typeof Notification.requestPermission!=='function')return 'unsupported'
- try{return await Notification.requestPermission()}catch{return 'unsupported'}
+ const finish=beginDiagnostic('settings','requestNotifications')
+ if(typeof Notification==='undefined'||typeof Notification.requestPermission!=='function'){finish('error','unavailable');return 'unsupported'}
+ try{const result=await Notification.requestPermission();finish(result==='granted'?'success':result==='default'?'cancelled':'error',result==='denied'?'permission_denied':undefined);return result}catch{finish('error','unavailable');return 'unsupported'}
 }
 type WorkerIdentity=Pick<ServiceWorker,'scriptURL'|'state'>
 type RegistrationIdentity={scope:string;active:WorkerIdentity|null}

@@ -1,3 +1,4 @@
+import {beginDiagnostic} from '../diagnostics/journal'
 import type { Nutrition, Provenance } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
 import { mapOffNutrition, type OffNutritionValues } from './offNutrition'
@@ -156,7 +157,7 @@ const REQUEST_INTERVAL=4500 // at most 14 starts within any rolling minute per t
 type OffClientOptions={fetcher?:typeof fetch;now?:()=>number;isOnline?:()=>boolean;timeoutMs?:number}
 export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,isOnline=()=>typeof navigator==='undefined'||navigator.onLine!==false,timeoutMs=10000}:OffClientOptions={}){
   let nextRequestAt=0,active=false
-  return async function lookup(code:string,{signal}: {signal?:AbortSignal}={}):Promise<OffLookupResult>{
+  async function lookup(code:string,{signal}: {signal?:AbortSignal}={}):Promise<OffLookupResult>{
     let gtin14:string
     try{gtin14=normalizeGTIN(code)}catch{return {status:'invalid_gtin',reason:'Введите корректный GTIN из 8, 12, 13 или 14 цифр.'}}
     if(signal?.aborted)return cancelled()
@@ -206,6 +207,16 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
     }finally{
       clearTimeout(timeout);signal?.removeEventListener('abort',abort);active=false
     }
+  }
+  return async (code:string,options:{signal?:AbortSignal}={}):Promise<OffLookupResult>=>{
+    const finish=beginDiagnostic('scanner','lookupOff')
+    try{
+      const result=await lookup(code,options)
+      if(result.status==='found'||result.status==='not_found')finish('success')
+      else if(result.status==='cancelled')finish('cancelled','aborted')
+      else finish('error',result.status==='unavailable'?'unavailable':'invalid')
+      return result
+    }catch(error){finish('error','unknown');throw error}
   }
 }
 

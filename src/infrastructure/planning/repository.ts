@@ -1,3 +1,4 @@
+import {diagnoseMutation} from '../diagnostics/mutation'
 import {allocateCookingStock} from '../../domain/forecast/cooking-stock'
 import {isGenericIngredientProduct,genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {dateSeries} from '../../domain/analytics'
@@ -88,30 +89,30 @@ export class PlanningRepository {
   get productsTable(){return this.db.table<Product,string>('products')}
   get ingredientsTable(){return this.db.table<Ingredient,string>('ingredients')}
   async settings():Promise<PlanningSettingsRecord>{return (await this.settingsTable.get('planning'))??defaultSettings()}
-  async saveSettings(days:readonly Weekday[],horizonDays:number):Promise<void>{
+  async saveSettings(days:readonly Weekday[],horizonDays:number):Promise<void>{return diagnoseMutation('planning','saveSettings',async()=>{
     if(days.some(d=>!ALL.includes(d))||!Number.isInteger(horizonDays)||horizonDays<1||horizonDays>31)throw new Error('Проверьте дни покупок и период до 31 дня.')
     await this.db.transaction('rw',this.settingsTable,async()=>{await this.settingsTable.put({...await this.settings(),shoppingWeekdays:[...new Set(days)].sort((a,b)=>a-b),horizonDays})})
-  }
-  async applyNutritionProfile(profile:NutritionProfile):Promise<void>{
+  })}
+  async applyNutritionProfile(profile:NutritionProfile):Promise<void>{return diagnoseMutation('planning','applyNutritionProfile',async()=>{
     const calculated=calculateNutritionTargets(profile)
     if(!calculated.ok)throw new Error(Object.values(calculated.errors)[0]??'Проверьте параметры расчёта.')
     const nutritionGoals=validateNutritionGoals({mode:'auto',profile,algorithm:NUTRITION_ALGORITHM,targets:calculated.targets})
     await this.db.transaction('rw',this.settingsTable,async()=>{await this.settingsTable.put({...await this.settings(),nutritionGoals})})
-  }
-  async saveManualNutritionTargets(input:NutritionTargets):Promise<void>{
+  })}
+  async saveManualNutritionTargets(input:NutritionTargets):Promise<void>{return diagnoseMutation('planning','saveManualNutritionTargets',async()=>{
     const targets=validateManualTargets(input)
     await this.db.transaction('rw',this.settingsTable,async()=>{
       const settings=await this.settings(),previous=settings.nutritionGoals
       const nutritionGoals=validateNutritionGoals({mode:'manual',targets,...(previous?.profile?{profile:previous.profile,algorithm:previous.algorithm}:{})})
       await this.settingsTable.put({...settings,nutritionGoals})
     })
-  }
-  async clearNutritionTargets():Promise<void>{
+  })}
+  async clearNutritionTargets():Promise<void>{return diagnoseMutation('planning','clearNutritionTargets',async()=>{
     await this.db.transaction('rw',this.settingsTable,async()=>{
       const {nutritionGoals,...settings}=await this.settings();void nutritionGoals
       await this.settingsTable.put(settings)
     })
-  }
+  })}
   meals(){return this.mealsTable.orderBy('date').toArray()}
   cookingSeries(){return this.cookingSeriesTable.toArray()}
   /** Calendar reads retain persisted history and project only its requested
@@ -154,7 +155,7 @@ export class PlanningRepository {
     const match=/^([A-Za-z0-9_-]{1,128}):(\d{4}-\d{2}-\d{2})(?![\s\S])/.exec(id)
     if(await this.cookingSeriesTable.get(id)||match&&await this.cookingSeriesTable.get(match[1]!))throw new Error('Идентификатор зарезервирован серией приготовления.')
   }
-  async createCookingSeries(input:{id:string;recipe:ResolvedRecipe&{updatedAt?:string};start:string;days:readonly Weekday[];cookServings:number;eatServings:number;slot?:string}):Promise<CookingSeriesRecord>{
+  async createCookingSeries(input:{id:string;recipe:ResolvedRecipe&{updatedAt?:string};start:string;days:readonly Weekday[];cookServings:number;eatServings:number;slot?:string}):Promise<CookingSeriesRecord>{return diagnoseMutation('planning','createCookingSeries',async()=>{
     dateCheck(input.start)
     const days=normalizeSeriesWeekdays(input.days)
     if(!validServings(input.cookServings)||!validServings(input.eatServings,true)||input.eatServings>input.cookServings)throw new Error('Проверьте порции.')
@@ -178,14 +179,14 @@ export class PlanningRepository {
         snapshot:frozenSnapshot(current,ingredients,products),createdAt:now,updatedAt:now,...(input.slot===undefined?{}:{slot:input.slot})})
       await this.cookingSeriesTable.add(series);return series
     })
-  }
+  })}
   async previewDisableCookingSeries(id:string):Promise<DisableSeriesPlan>{
     return this.db.transaction('r',[this.cookingSeriesTable,this.mealsTable],async()=>{
       const series=await this.cookingSeriesTable.get(id);if(!series)throw new Error('Серия не найдена.')
       return planDisableCookingSeries(series,await this.meals(),this.today())
     })
   }
-  async disableCookingSeries(id:string,expected?:DisableSeriesPlan):Promise<DisableSeriesPlan>{
+  async disableCookingSeries(id:string,expected?:DisableSeriesPlan):Promise<DisableSeriesPlan>{return diagnoseMutation('planning','disableCookingSeries',async()=>{
     return this.db.transaction('rw',[this.cookingSeriesTable,this.mealsTable],async()=>{
       const series=await this.cookingSeriesTable.get(id);if(!series)throw new Error('Серия не найдена.')
       const plan=planDisableCookingSeries(series,await this.meals(),this.today())
@@ -196,12 +197,12 @@ export class PlanningRepository {
       for(const mealId of plan.cancelIds)await this.mealsTable.update(mealId,{status:'skipped'})
       return plan
     })
-  }
+  })}
   batches(){return this.batchesTable.toArray()}
   stock(){return this.stockTable.toArray()}
   operations(){return this.operationsTable.orderBy('occurredAt').reverse().toArray()}
   private async catalog(){const ingredients=await this.ingredientsTable.toArray(),products=await this.productsTable.toArray();return {ingredients,products,forecast:products.map(p=>{const i=ingredients.find(x=>x.id===p.ingredientId);if(!i)throw new Error(`Ингредиент товара ${p.name} не найден.`);return forecastProduct(p,i)})}}
-  async scheduleCooking(input:{id:string;recipe:ResolvedRecipe & {updatedAt?:string};date:string;cookServings:number;eatServings:number;slot?:string;repeat?:{end:string;days:Weekday[]}}):Promise<MealPlanRecord[]> {
+  async scheduleCooking(input:{id:string;recipe:ResolvedRecipe & {updatedAt?:string};date:string;cookServings:number;eatServings:number;slot?:string;repeat?:{end:string;days:Weekday[]}}):Promise<MealPlanRecord[]> {return diagnoseMutation('planning','scheduleCooking',async()=>{
     dateCheck(input.date)
     if(!input.id||!validServings(input.cookServings)||!validServings(input.eatServings,true)||input.eatServings>input.cookServings)throw new Error('Порции должны быть положительными; съедаемые не больше приготовленных.')
     if(input.repeat&&(!input.repeat.days.length||input.repeat.end<input.date||input.repeat.end>addDays(input.date,30)))throw new Error('Выберите дни повторения и период до 31 дня.')
@@ -220,11 +221,11 @@ export class PlanningRepository {
       for(const row of rows)await this.assertUnreservedOccurrenceId(row.id)
       await this.mealsTable.bulkAdd(rows);return rows
     })
-  }
-  scheduleRestaurantEating(input:{id:string;recipeId:string;expectedUpdatedAt:string;date:string;servings:number;slot?:string;actualDate?:string}):Promise<MealPlanRecord>{
+  })}
+  scheduleRestaurantEating(input:{id:string;recipeId:string;expectedUpdatedAt:string;date:string;servings:number;slot?:string;actualDate?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','scheduleRestaurantEating',()=>{
     return this.scheduleRestaurantEvent(input)
-  }
-  async scheduleRestaurantRepeat(input:{id:string;recipeId:string;expectedUpdatedAt:string;date:string;servings:number;slot?:string;end:string;days:readonly Weekday[]}):Promise<MealPlanRecord[]>{
+  })}
+  async scheduleRestaurantRepeat(input:{id:string;recipeId:string;expectedUpdatedAt:string;date:string;servings:number;slot?:string;end:string;days:readonly Weekday[]}):Promise<MealPlanRecord[]>{return diagnoseMutation('planning','scheduleRestaurantRepeat',async()=>{
     dateCheck(input.date);dateCheck(input.end)
     if(!input.id||input.end<input.date||input.end>addDays(input.date,30)||!input.days.length||input.days.some(d=>!ALL.includes(d)))throw new Error('Выберите дни повторения и период до 31 дня.')
     const repeat={id:input.id,start:input.date,end:input.end,days:[...new Set(input.days)].sort((a,b)=>a-b)}
@@ -238,7 +239,7 @@ export class PlanningRepository {
       for(const date of dates)rows.push(await this.scheduleRestaurantEvent({...input,id:input.id+':'+date,date},repeat))
       return rows
     })
-  }
+  })}
   private async scheduleRestaurantEvent(input:{id:string;recipeId:string;expectedUpdatedAt:string;date:string;servings:number;slot?:string;actualDate?:string},repeat?:{id:string;start:string;end:string;days:Weekday[]}):Promise<MealPlanRecord>{
     dateCheck(input.date);timestamp(input.expectedUpdatedAt)
     if(!input.id||!validServings(input.servings))throw new Error('Укажите положительное число порций.')
@@ -263,11 +264,11 @@ export class PlanningRepository {
       await this.mealsTable.add(row);return row
     })
   }
-  async voidRestaurantConsumption(id:string){return this.db.transaction('rw',this.mealsTable,async()=>{
+  async voidRestaurantConsumption(id:string){return diagnoseMutation('planning','voidRestaurantConsumption',async()=>{return this.db.transaction('rw',this.mealsTable,async()=>{
     const meal=await this.mealsTable.get(id);if(!meal?.restaurant||meal.status!=='cooked'||!meal.actualDate)throw new Error('Нельзя отменить это событие.')
     if(meal.restaurant.voidedAt)return
     const at=this.clock();timestamp(at);await this.mealsTable.update(id,{restaurant:{...meal.restaurant,voidedAt:at}})
-  })}
+  })})}
   private async checkDirectStock(lotId:string,date:string,quantity:number,unit:BaseUnit,excludeId?:string):Promise<DirectStockOption>{
     const lot=await this.stockTable.get(lotId)
     if(!lot||lot.state!=='active'||lot.purchasedOn>date||(lot.expiresOn&&lot.expiresOn<date))throw new Error('Партия недоступна на выбранную дату.')
@@ -290,7 +291,7 @@ export class PlanningRepository {
       }).sort((a,b)=>a.product.name.localeCompare(b.product.name,'ru')||(a.lot.expiresOn??'9999-12-31').localeCompare(b.lot.expiresOn??'9999-12-31')||a.lot.id.localeCompare(b.lot.id))
     })
   }
-  async recordProductEating(input:{id:string;productId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{
+  async recordProductEating(input:{id:string;productId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{return diagnoseMutation('planning','recordProductEating',async()=>{
     dateCheck(input.date)
     if(input.date>this.today())throw new Error('Нельзя записать приём пищи будущей датой.')
     if(!input.id||!validQty(input.quantity))throw new Error('Укажите положительное количество.')
@@ -312,7 +313,7 @@ export class PlanningRepository {
       await this.mealsTable.add(row)
       return row
     })
-  }
+  })}
   private async readCorrectionPreview(meal:MealPlanRecord):Promise<CorrectionPreview|undefined>{
     const item=meal.snapshot.items[0]
     if(!item?.productId)return
@@ -324,7 +325,7 @@ export class PlanningRepository {
       return meal?this.readCorrectionPreview(meal):undefined
     })
   }
-  async applyNutritionCorrection(id:string,confirmed:CorrectionPreview):Promise<boolean>{
+  async applyNutritionCorrection(id:string,confirmed:CorrectionPreview):Promise<boolean>{return diagnoseMutation('planning','applyNutritionCorrection',async()=>{
     return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
       const meal=await this.mealsTable.get(id)
       if(!meal)throw new Error('Запись в дневнике не найдена.')
@@ -335,7 +336,7 @@ export class PlanningRepository {
       await this.mealsTable.update(id,{actualNutritionCorrection:correction})
       return true
     })
-  }
+  })}
   /** Read-only invitation after saving a catalogue product; no inferred conversions. */
   async previewProductNutritionCorrections(productId:string):Promise<ProductNutritionCorrectionRow[]>{
     return this.db.transaction('r',[this.mealsTable,this.productsTable,this.ingredientsTable],async()=>{
@@ -352,7 +353,7 @@ export class PlanningRepository {
   }
   /** Apply precisely the visible preview in one transaction, or leave every fact intact.
    * Previously applied identical evidence is an idempotent no-op. */
-  async applyProductNutritionCorrections(productId:string,confirmed:readonly ProductNutritionCorrectionRow[]):Promise<number>{
+  async applyProductNutritionCorrections(productId:string,confirmed:readonly ProductNutritionCorrectionRow[]):Promise<number>{return diagnoseMutation('planning','applyProductNutritionCorrections',async()=>{
     if(!productId||new Set(confirmed.map(row=>row.mealId)).size!==confirmed.length||
       confirmed.some(row=>row.preview.context.productId!==productId||!row.preview.entries.length))
       throw new Error('Некорректный выбор записей для уточнения КБЖУ.')
@@ -371,7 +372,7 @@ export class PlanningRepository {
       for(const {id,correction} of updates)await this.mealsTable.update(id,{actualNutritionCorrection:correction})
       return updates.length
     })
-  }
+  })}
   private productEatingSnapshot(product:Product,ingredient:Ingredient,quantity:number,unit:BaseUnit):PlanSnapshot{
     // Actual quantity is already in the ingredient base unit; missing package
     // size must not prevent recording known grams/millilitres/pieces.
@@ -381,7 +382,7 @@ export class PlanningRepository {
       items:[{ingredientId:ingredient.id,productId:product.id,normalizedQty:quantity,normalizedUnit:unit}],
       perServing:nutrition.value.perServing}
   }
-  async scheduleDirectEating(input:{id:string;lotId:string;date:string;quantity:number;unit:BaseUnit;slot?:string}):Promise<MealPlanRecord>{
+  async scheduleDirectEating(input:{id:string;lotId:string;date:string;quantity:number;unit:BaseUnit;slot?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','scheduleDirectEating',async()=>{
     dateCheck(input.date);if(!input.id||!validQty(input.quantity))throw new Error('Укажите положительное количество.')
     return this.db.transaction('rw',[this.mealsTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
       await this.assertUnreservedOccurrenceId(input.id)
@@ -391,8 +392,8 @@ export class PlanningRepository {
       const row:MealPlanRecord={id:input.id,date:input.date,status:'planned',directProduct,cookServings:0,eatServings:1,slot:input.slot,snapshot}
       await this.mealsTable.add(row);return row
     })
-  }
-  async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string}):Promise<MealPlanRecord>{
+  })}
+  async scheduleEating(input:{id:string;batchId:string;date:string;servings:number;slot?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','scheduleEating',async()=>{
     dateCheck(input.date);if(!validServings(input.servings))throw new Error('Укажите положительное число порций.')
     return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       await this.assertUnreservedOccurrenceId(input.id)
@@ -406,8 +407,8 @@ export class PlanningRepository {
       const row:MealPlanRecord={id:input.id,date:input.date,recipeId:batch?.recipeId??cook!.recipeId!,cookServings:0,eatServings:input.servings,snapshot:batch?.snapshot??cook!.snapshot,status:'planned',batchId:input.batchId,slot:input.slot}
       await this.mealsTable.add(row);return row
     })
-  }
-  async copyMeal(input:{sourceId:string;id:string;date:string}):Promise<MealPlanRecord>{
+  })}
+  async copyMeal(input:{sourceId:string;id:string;date:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','copyMeal',async()=>{
     dateCheck(input.date);if(!input.id||input.id===input.sourceId)throw new Error('Для копии нужен новый идентификатор.')
     return this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
       await this.assertUnreservedOccurrenceId(input.id)
@@ -428,8 +429,8 @@ export class PlanningRepository {
       const row:MealPlanRecord={id:input.id,date:input.date,recipeId:source.recipeId,cookServings:source.cookServings,eatServings:source.eatServings,snapshot:structuredClone(source.snapshot),slot:source.slot,status:'planned',batchId:input.id}
       await this.mealsTable.add(row);return row
     })
-  }
-  async setBatchExpiry(input:{batchId:string;expiresOn?:string}):Promise<void>{
+  })}
+  async setBatchExpiry(input:{batchId:string;expiresOn?:string}):Promise<void>{return diagnoseMutation('planning','setBatchExpiry',async()=>{
     if(input.expiresOn)dateCheck(input.expiresOn)
     await this.db.transaction('rw',[this.batchesTable,this.mealsTable],async()=>{
       const batch=await this.batchesTable.get(input.batchId);if(!batch)throw new Error('Готовая партия не найдена.')
@@ -441,22 +442,22 @@ export class PlanningRepository {
       if(date)await this.batchesTable.update(batch.id,{expiresOn:date})
       else {const {expiresOn,...rest}=batch;void expiresOn;await this.batchesTable.put(rest)}
     })
-  }
-  async skipMeal(id:string):Promise<void>{await this.db.transaction('rw',[this.mealsTable,this.cookingSeriesTable],async()=>{
+  })}
+  async skipMeal(id:string):Promise<void>{return diagnoseMutation('planning','skipMeal',async()=>{await this.db.transaction('rw',[this.mealsTable,this.cookingSeriesTable],async()=>{
     const meal=await this.readOrMaterializeMeal(id);if(!meal||meal.status==='skipped')return;if(meal.status==='cooked')throw new Error('Нельзя вернуть уже списанные продукты через пропуск.')
     if(meal.cookServings>0&&(await this.mealsTable.where('batchId').equals(meal.id).toArray()).some(x=>x.id!==meal.id&&x.status==='planned'))throw new Error('Сначала пропустите запланированные употребления этой партии.')
     await this.mealsTable.update(id,{status:'skipped'})
-  })}
-  async moveMeal(id:string,date:string):Promise<void>{dateCheck(date);await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
+  })})}
+  async moveMeal(id:string,date:string):Promise<void>{return diagnoseMutation('planning','moveMeal',async()=>{dateCheck(date);await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
     const meal=await this.readOrMaterializeMeal(id);if(!meal||meal.status!=='planned')throw new Error('Перенос доступен только для запланированного события.')
     if(meal.directProduct){const d=meal.directProduct;await this.checkDirectStock(d.lotId,date,d.quantity,d.unit,id)}
     else if(meal.cookServings>0){const dependent=await this.mealsTable.where('batchId').equals(meal.id).toArray();if(dependent.some(x=>x.id!==id&&x.status==='planned'&&x.date<date))throw new Error('Партия будет приготовлена после запланированного употребления.')}
     else if(meal.batchId){const batch=await this.batchesTable.get(meal.batchId),cook=await this.mealsTable.get(meal.batchId);if(date<(batch?.cookedDate??cook?.date??date)||(batch?.expiresOn&&date>batch.expiresOn))throw new Error('Дата вне срока партии.')}
     await this.mealsTable.update(id,{date})
-  })}
+  })})}
   /** Allocate every still-generic row for this ingredient in one planned cook.
    *  Nutrition/quantities remain frozen, explicit rows and other meals are untouched. */
-  async assignProduct(input:{mealId:string;ingredientId:string;productId:string}):Promise<void>{
+  async assignProduct(input:{mealId:string;ingredientId:string;productId:string}):Promise<void>{return diagnoseMutation('planning','assignProduct',async()=>{
     await this.db.transaction('rw',[this.mealsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
       const meal=await this.readOrMaterializeMeal(input.mealId)
       if(!meal||meal.status!=='planned'||meal.cookServings<=0)throw new Error('Выберите запланированное приготовление.')
@@ -473,8 +474,8 @@ export class PlanningRepository {
         if(dependent.id!==meal.id&&dependent.cookServings===0&&dependent.status!=='cooked')await this.mealsTable.update(dependent.id,{snapshot})
       }
     })
-  }
-  async markCooked(id:string,actualDate=this.today(),expiresOn?:string):Promise<void>{
+  })}
+  async markCooked(id:string,actualDate=this.today(),expiresOn?:string):Promise<void>{return diagnoseMutation('planning','markCooked',async()=>{
     dateCheck(actualDate);if(actualDate>this.today())throw new Error('Дата записи не может быть в будущем.');if(expiresOn){dateCheck(expiresOn);if(expiresOn<actualDate)throw new Error('Срок хранения не может быть раньше приготовления.')}
     await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
       const meal=await this.readOrMaterializeMeal(id);if(!meal)throw new Error('Событие не найдено.')
@@ -514,20 +515,20 @@ export class PlanningRepository {
       }
       await this.mealsTable.update(id,{status:'cooked',actualDate})
     })
-  }
+  })}
   /** Explicitly recorded existing inventory uses the same receipt journal,
    * but distinct canonical intent and a visible provenance note.
    * Both receipt methods return the committed lot ID, including a retry. */
-  addExistingStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
+  addExistingStock(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{return diagnoseMutation('stock','addExistingStock',()=>{
     return this.receiveStock(input,true)
-  }
-  purchase(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
+  })}
+  purchase(input:{key:string;productId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{return diagnoseMutation('stock','purchase',()=>{
     return this.receiveStock(input,false)
-  }
+  })}
   /** Explicit quick receipt for an unassigned ingredient. The forecast
    * row, canonical unbranded catalogue record and journal become one
    * transaction; any stale row or collision rolls back without a purchase. */
-  async purchaseIngredientNeed(input:{key:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit;purchasedOn:string;expectedIngredientExpiry?:Readonly<Record<string,string>>}):Promise<string>{
+  async purchaseIngredientNeed(input:{key:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit;purchasedOn:string;expectedIngredientExpiry?:Readonly<Record<string,string>>}):Promise<string>{return diagnoseMutation('stock','purchaseIngredientNeed',async()=>{
     dateCheck(input.date);dateCheck(input.purchasedOn)
     if(!input.key||!input.ingredientId||!validQty(input.quantity)||input.purchasedOn!==this.today()||input.date<input.purchasedOn)throw new Error('Потребность изменилась. Обновите прогноз.')
     const productId=genericIngredientProductId(input.ingredientId)
@@ -543,10 +544,10 @@ export class PlanningRepository {
       await this.ensureGenericIngredientProduct(ingredient)
       return this.purchase(receipt)
     })
-  }
+  })}
   /** A confirmed loose ingredient receipt creates the canonical no-brand
    * reference and stock journal in the same transaction. */
-  async purchaseIngredient(input:{key:string;ingredientId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
+  async purchaseIngredient(input:{key:string;ingredientId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{return diagnoseMutation('stock','purchaseIngredient',async()=>{
     const productId=genericIngredientProductId(input.ingredientId)
     const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn,expiresOn:input.expiresOn}
     return this.db.transaction('rw',[this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable],async()=>{
@@ -556,10 +557,10 @@ export class PlanningRepository {
       await this.ensureGenericIngredientProduct(ingredient)
       return this.purchase(receipt)
     })
-  }
+  })}
   /** An explicit outside-stock ingredient consumption preserves the existing
    * immutable product snapshot and never writes a stock operation. */
-  async recordIngredientEating(input:{id:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{
+  async recordIngredientEating(input:{id:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{return diagnoseMutation('stock','recordIngredientEating',async()=>{
     const productId=genericIngredientProductId(input.ingredientId)
     const eating={id:input.id,productId,date:input.date,quantity:input.quantity,unit:input.unit}
     return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
@@ -569,7 +570,7 @@ export class PlanningRepository {
       await this.ensureGenericIngredientProduct(ingredient)
       return this.recordProductEating(eating)
     })
-  }
+  })}
   private async ensureGenericIngredientProduct(ingredient:Ingredient):Promise<void>{
     const productId=genericIngredientProductId(ingredient.id)
     const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
@@ -595,7 +596,7 @@ export class PlanningRepository {
       return id
     })
   }
-  async adjust(input:{key:string;lotId:string;remainingQty:number;discard?:boolean;note?:string}):Promise<void>{
+  async adjust(input:{key:string;lotId:string;remainingQty:number;discard?:boolean;note?:string}):Promise<void>{return diagnoseMutation('stock','adjust',async()=>{
     if(!input.key||!validQty(input.remainingQty,true)||input.discard&&input.remainingQty!==0)throw new Error('Укажите корректный остаток.')
     const intent=JSON.stringify(['adjust',input.lotId,input.remainingQty,!!input.discard,input.note??null])
     await this.db.transaction('rw',[this.stockTable,this.operationsTable],async()=>{
@@ -604,8 +605,8 @@ export class PlanningRepository {
       await this.stockTable.update(lot.id,{remainingQty:input.remainingQty,state:input.discard?'discarded':'active'})
       await this.operationsTable.add({id:`adjust:${input.key}`,kind:input.discard?'discard':'adjust',occurredAt:this.clock(),referenceId:lot.id,idempotencyKey:input.key,lines:[{lotId:lot.id,productId:lot.productId,unit:lot.unit,beforeQty:lot.remainingQty,afterQty:input.remainingQty,consumedQty:Math.max(0,lot.remainingQty-input.remainingQty)}],note:input.note,intent})
     })
-  }
-  async reverseOperation(input:{key:string;operationId:string;note?:string}):Promise<void>{
+  })}
+  async reverseOperation(input:{key:string;operationId:string;note?:string}):Promise<void>{return diagnoseMutation('stock','reverseOperation',async()=>{
     if(!input.key||!input.operationId)throw new Error('Некорректный ключ обратной операции.')
     const intent=JSON.stringify(['reverse',input.operationId,input.note??null])
     await this.db.transaction('rw',[this.stockTable,this.operationsTable],async()=>{
@@ -619,7 +620,7 @@ export class PlanningRepository {
       await this.operationsTable.add({id:`reverse:${input.key}`,kind:'reversal',occurredAt:this.clock(),referenceId:operation.id,idempotencyKey:input.key,
         lines:[{lotId:line.lotId,productId:line.productId,unit:line.unit,beforeQty:line.afterQty,afterQty:line.beforeQty,consumedQty:Math.max(0,line.afterQty-line.beforeQty)}],note:input.note,intent})
     })
-  }
+  })}
   async forecast(start:string,expectedIngredientExpiry?:Readonly<Record<string,string>>):Promise<PlanningResult>{
     dateCheck(start)
     return this.db.transaction('r',[this.settingsTable,this.stockTable,this.mealsTable,this.ingredientsTable,this.productsTable,this.batchesTable,this.cookingSeriesTable],async()=>{

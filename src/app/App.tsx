@@ -13,6 +13,7 @@ import { Analytics } from '../features/analytics/Analytics'
 import { ShareApp } from '../features/settings/ShareApp'
 import {ThemeSettings} from '../features/settings/ThemeSettings'
 import { BackupSettings } from '../features/settings/BackupSettings'
+import {DiagnosticsSettings} from "../features/settings/DiagnosticsSettings"
 import {NutritionNormsSettings} from '../features/settings/NutritionNorms'
 import { catalogue } from '../infrastructure/catalogue/repository'
 import styles from './App.module.css'
@@ -364,6 +365,7 @@ function AppShell() {
         <ThemeSettings/>
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
+        <DiagnosticsSettings/>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return

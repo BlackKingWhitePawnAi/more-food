@@ -1,3 +1,4 @@
+import {diagnoseMutation} from '../diagnostics/mutation'
 import type { MoreFoodDatabase } from '../catalogue/repository'
 import {isHomeRecipe,isHomeRecipeItem,type RecipeItemRecord,type RecipeRecord} from '../recipes/types'
 import type { PlanSnapshot, StockLotRecord, JournalLine } from '../planning/types'
@@ -60,7 +61,7 @@ export class ShareRepository {
     const {held}=directReservations(selected.map(row=>row.lot),meals)
     return stockEnvelope(identity, selection.productId, selected.map(row=>({...row,lot:{...row.lot,remainingQty:row.lot.remainingQty-(held.get(row.lot.id)??0)}})), c, this.today())
   }
-  async prepare(selection: OutgoingSelection, id = crypto.randomUUID()): Promise<OutgoingTransferRecord> {
+  async prepare(selection: OutgoingSelection, id = crypto.randomUUID()): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','prepare',async()=>{
     const intent = structuredClone(selection)
     return this.db.transaction('rw', this.tables, async () => {
       const prior = await this.db.shareTransfers.get(id)
@@ -75,8 +76,8 @@ export class ShareRepository {
       await this.db.shareTransfers.add(record)
       return record
     })
-  }
-  async commitOutgoing(id: string): Promise<OutgoingTransferRecord> {
+  })}
+  async commitOutgoing(id: string): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','commitOutgoing',async()=>{
     return this.db.transaction('rw', this.tables, async () => {
       const record = await this.db.shareTransfers.get(id)
       if (!record || record.direction !== 'outgoing') return fail('Передача не найдена.')
@@ -105,7 +106,7 @@ export class ShareRepository {
       await this.db.shareTransfers.put(next)
       return next
     })
-  }
+  })}
   async previewIncoming(input:unknown,choices:ShareMatchChoices={}):Promise<{status:'ready'|'alreadyImported'|'own'|'idConflict'}|{status:'catalogConflict';conflict:ShareMatchConflict}>{
     const envelope=validateShareEnvelope(input)
     return this.db.transaction('r',[this.db.shareTransfers,this.db.ingredients,this.db.products],async()=>{
@@ -116,7 +117,7 @@ export class ShareRepository {
       return {status:'ready'}
     })
   }
-  async import(input: unknown, choices: ShareMatchChoices = {}): Promise<ImportTransferResult> {
+  async import(input: unknown, choices: ShareMatchChoices = {}): Promise<ImportTransferResult> {return diagnoseMutation('sharing','import',async()=>{
     const envelope = validateShareEnvelope(input)
     return this.db.transaction('rw', this.tables, async () => {
       const id = envelope.transferId, prior = await this.db.shareTransfers.get(id)
@@ -170,5 +171,5 @@ export class ShareRepository {
       await this.db.shareTransfers.add(record)
       return { record, alreadyImported: false }
     })
-  }
+  })}
 }

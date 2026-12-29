@@ -1,3 +1,4 @@
+import {diagnose} from '../diagnostics/journal'
 import { isRecipeCategory, type RecipeCategory } from '../../domain/recipes'
 import { linkIngredient } from './matching'
 import type { CatalogIndex, ImportedRecipeDraft, ImportedUnit, ExtractedItem } from './types'
@@ -122,7 +123,7 @@ export function publicRecipeJsonUrl(input:string):URL {
     ||host==='localhost.localdomain'||host.endsWith('.localdomain'))throw new Error('Допустима только публичная HTTPS-ссылка без параметров, паролей и локальных адресов.')
   return url
 }
-export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promise<AiRecipe[]> {
+export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promise<AiRecipe[]> {return diagnose('recipes','import',async()=>{
   const url=publicRecipeJsonUrl(input)
   const controller=new AbortController()
   const abort=()=>controller.abort()
@@ -148,4 +149,4 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
     }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
     return parseAiRecipeJson(text)
   }finally{clearTimeout(timeout);signal?.removeEventListener('abort',abort)}
-}
+})}
