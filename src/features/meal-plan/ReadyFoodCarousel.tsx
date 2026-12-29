@@ -11,11 +11,14 @@ import styles from './ReadyFoodCarousel.module.css'
 type PositionedCelebration={id:number;x:number;y:number}
 type PendingDebit={batchId:string;expected:number}
 function isDebitPending(pending:PendingDebit|undefined,batches:readonly CookedBatchRecord[]){const current=pending&&batches.find(b=>b.id===pending.batchId);return Boolean(current&&pending&&Math.round(current.remainingServings*1000)>pending.expected)}
-function PortionsCard({batch,free,busy,onEat}:{batch:CookedBatchRecord;free:number;busy:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
+type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement)=>void
+function PortionsCard({batch,free,busy,onEat,onShare,shareBlocked}:{batch:CookedBatchRecord;free:number;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
  const [chosen,setChosen]=useState(1)
  const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
  return <article className={styles.card} data-testid="ready-food-card" aria-label={batch.snapshot.title}>
-  <Badge tone="success">{fmt(free)} порц.</Badge>
+  <div className={styles.cardHeader}><Badge tone="success">{fmt(free)} порц.</Badge>
+   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="tonal" disabled={shareBlocked||busy||free<1} onClick={event=>onShare(batch,event.currentTarget)}/>
+  </div>
   <h3>{batch.snapshot.title}</h3>
   {batch.expiresOn&&<small>До {displayDate(batch.expiresOn)}</small>}
   <div className={styles.counter} aria-label={'Количество порций '+batch.snapshot.title}>
@@ -26,7 +29,7 @@ function PortionsCard({batch,free,busy,onEat}:{batch:CookedBatchRecord;free:numb
   <Button icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
  </article>
 }
-export function ReadyFoodCarousel({batches,meals,today,active,onEaten}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void}){
+export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;shareBlocked:boolean}){
  const notify=useNotify(),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<PendingDebit>(),pendingRef=useRef<PendingDebit|undefined>(undefined),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
  useEffect(()=>()=>clearTimeout(timer.current),[])
  // IndexedDB commits before live queries refresh. Hold the action lock through
@@ -49,7 +52,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten}:{batches:
  }
  return <>{active&&rows.length>0&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe>
   <h2>Готовая еда</h2><div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
-  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} busy={busy} onEat={eat}/>)}
+  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked}/>)}
   </div></section>}
   {celebration&&<div key={celebration.id} className={styles.celebration} data-testid="ready-food-celebration" aria-hidden="true" style={{left:celebration.x,top:celebration.y}}>{Array.from({length:8},(_,i)=><span key={i} style={{'--angle':i*45+'deg'} as CSSProperties}>{i%2?'🎊':'🎉'}</span>)}</div>}
  </>

@@ -5,7 +5,9 @@
 .card:nth-child(even){background:var(--primary-container);color:var(--on-primary-container)}
 .card h3{font-size:1rem;line-height:1.3}
 .card>small{font-size:.78rem}
-.card>span{justify-self:start}
+.cardHeader{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:start;gap:4px;min-width:0}
+.cardHeader>span{justify-self:start;align-self:center}
+.share{justify-self:end}
 .counter{display:grid;grid-template-columns:minmax(48px,auto) minmax(0,1fr) minmax(48px,auto);align-items:center;gap:4px;text-align:center;min-width:0}
 .counter strong{font-variant-numeric:tabular-nums}
 .celebration{position:fixed;z-index:60;width:0;height:0;pointer-events:none}
