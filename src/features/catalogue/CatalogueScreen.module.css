@@ -278,6 +278,10 @@
     padding-inline-start:var(--space-1);
   }
 }
+@container catalogue-metrics (max-width:10rem) {
+  .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-metric-size); }
+  .ingredientMetrics dt { font-size:var(--type-caption-size); }
+}
 @container catalogue-list (max-width:21rem) {
   .list > .ingredientCard,.list > .ingredientCard:has(> .detail[open]) {
     grid-template-columns:minmax(0,1fr);

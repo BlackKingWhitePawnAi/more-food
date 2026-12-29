@@ -59,11 +59,11 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
           const rects=Array.from(range.getClientRects())
           return {lines:new Set(rects.map(r=>Math.round(r.y+r.height/2))).size,top:value.getBoundingClientRect().top,bottom:value.getBoundingClientRect().bottom}
         })
-        const terms=Array.from(metrics.querySelectorAll('dt')).map(d=>d.getBoundingClientRect().top)
+        const terms=Array.from(metrics.querySelectorAll('dt')).map(d=>{const range=document.createRange();range.selectNodeContents(d);return {top:d.getBoundingClientRect().top,lines:new Set(Array.from(range.getClientRects()).map(r=>Math.round(r.y+r.height/2))).size}})
         return {columns,headHeight:head.height,border:summaryStyle.borderBottomWidth,shadow:summaryStyle.boxShadow,
           headBackground:summaryStyle.backgroundColor,overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth,
           buttonsAbove:buttons.every(b=>b.width>=48&&b.height>=48&&b.bottom<=head.top+1&&b.x>=bounds.x&&b.right<=bounds.right+1),values,
-          termsAfterValues:terms.every((top,index)=>top>=values[index]!.bottom), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
+          termsAfterValues:terms.every((term,index)=>term.top>=values[index]!.bottom),labelsSingleLine:terms.every(term=>term.lines===1), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
       })
       expect(geometry.border).toBe('0px')
       expect(geometry.shadow).toBe('none')
@@ -74,6 +74,7 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
       expect(geometry.overflow).toBeLessThanOrEqual(1)
       expect(geometry.documentOverflow).toBeLessThanOrEqual(1)
       expect(geometry.termsAfterValues).toBe(true)
+      expect(geometry.labelsSingleLine).toBe(true)
       expect(geometry.columns).toBe(width===1280||scale==='100%'&&width>=393?4:2)
       expect(geometry.columns===2||geometry.columns===4).toBe(true)
       expect(geometry.values.every(value=>value.lines===1),JSON.stringify({width,scale,geometry})).toBe(true)
@@ -85,6 +86,15 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
       await summary.blur()
       if(width!==1280)await card.screenshot({path:info.outputPath(theme+'-'+width+'-'+scale+'.png')})
       await font.evaluate(el=>el.remove())
+    }
+    if(theme==='light'){
+      const href='https://fdc.nal.usda.gov/food-details/171697/nutrients'
+      await page.context().route(href,route=>route.fulfill({contentType:'text/html',body:'<title>USDA test fixture</title>'}))
+      const [popup]=await Promise.all([page.waitForEvent('popup'),link.click()])
+      await expect(popup).toHaveURL(href)
+      await expect(popup).toHaveTitle('USDA test fixture')
+      await popup.close()
+      await page.context().unroute(href)
     }
     await summary.focus()
     await page.keyboard.press('Space')
