@@ -11,7 +11,7 @@ import {scannedConsumptionSnapshot} from '../../domain/nutrition/scanned'
 import styles from '../planning/Planning.module.css'
 
 const labels:Record<NutrientKey,string>={kcal:'Ккал',proteinG:'Белки, г',fatG:'Жиры, г',carbsG:'Углеводы, г'}
-export function EatUnknownScannedProduct({gtin,off,onDone}:{gtin:string;off?:OffDraft;onDone:()=>void}){
+export function EatUnknownScannedProduct({gtin,off,onDone,onCancel}:{gtin:string;off?:OffDraft;onDone:()=>void;onCancel:()=>void}){
   const [id]=useState(()=>crypto.randomUUID()),today=useCurrentLocalDate(),action=useAction()
   const [name,setName]=useState(off?.name??''),[date,setDate]=useState(today)
   const [unit,setUnit]=useState<'g'|'ml'>(off?.nutrition?.basis==='per100ml'?'ml':off?.nutrition?.basis==='per100g'?'g':off?.packageUnit??'g')
@@ -25,7 +25,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone}:{gtin:string;off?:Off
   }
   let preview:ReturnType<typeof scannedConsumptionSnapshot>|undefined
   try{preview=scannedConsumptionSnapshot(read())}catch{/* incomplete */}
-  return <EntityDialogShell title={consumptionAction(unit)+' сейчас'} onCancel={onDone} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
+  return <EntityDialogShell title={consumptionAction(unit)+' сейчас'} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
     try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption});onDone()},'Употребление записано в дневник.')}

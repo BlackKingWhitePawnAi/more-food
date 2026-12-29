@@ -36,7 +36,7 @@ async function mockFound(page:Page,body=found){
  return get
 }
 
-for(const intent of ['Купить','Употребить сейчас'] as const){
+for(const intent of ['Купить'] as const){
  test('automatic OFF miss → '+intent+' reviews data once, saves card, then explicitly records quantity',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:760})
   const get=await mockFound(page),scanner=await open(page),before=await read(page)
@@ -63,19 +63,18 @@ for(const intent of ['Купить','Употребить сейчас'] as cons
   await scanner.getByRole('button',{name:intent,exact:true}).click()
   await chooseIngredient(form,'Ингредиент','Куриная грудка сырая')
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()
-  const action=page.getByRole('dialog',{name:intent==='Купить'?'Добавить покупку':'Съесть сейчас',exact:true})
+  const action=page.getByRole('dialog',{name:'Добавить покупку',exact:true})
   await expect(action).toBeVisible()
   const saved=await read(page)
   expect(saved.products).toHaveLength(before.products!.length+1)
   expect(saved.products![0]).toMatchObject({source:'off',gtin14:'0'+code,sourceId:code,fieldSources:{name:'off',package:'off',kcal:'off'},nutrition:{kcal:120,carbsG:0}})
   expect(saved.stockLots).toEqual(before.stockLots);expect(saved.mealPlans).toEqual(before.mealPlans)
   await action.getByRole('textbox',{name:/Количество/}).fill('125')
-  await action.getByRole('button',{name:intent==='Купить'?'Подтвердить покупку':'Записать в дневник'}).click()
+  await action.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(scanner.getByRole('button',{name:'Купил',exact:true})).toBeVisible()
   const end=await read(page)
   expect(end.products).toHaveLength(1);expect(get).toHaveLength(1)
-  if(intent==='Купить'){expect(end.stockLots).toHaveLength(1);expect(end.stockLots![0]).toMatchObject({remainingQty:125000});expect(end.stockOperations).toHaveLength(1);expect(end.mealPlans).toEqual(before.mealPlans)}
-  else{expect(end.stockLots).toEqual(before.stockLots);expect(end.stockOperations).toEqual(before.stockOperations);expect(end.mealPlans).toHaveLength(1);expect(end.mealPlans![0]).toMatchObject({fromOutsideStock:true,snapshot:{items:[{normalizedQty:125000,normalizedUnit:'g'}]}})}
+  expect(end.stockLots).toHaveLength(1);expect(end.stockLots![0]).toMatchObject({remainingQty:125000});expect(end.stockOperations).toHaveLength(1);expect(end.mealPlans).toEqual(before.mealPlans)
   await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
   await presentBarcode(page,code);await page.getByRole('button',{name:'Открыть сканер'}).click()
   await expect(scanner.getByRole('heading',{name:'Товар найден',exact:true})).toBeVisible()
@@ -175,4 +174,22 @@ test('removing a reviewed barcode saves the card but requires a new explicit qui
  const end=await read(page);expect(end.products).toHaveLength(1);expect(end.products![0]).not.toHaveProperty('gtin14')
  expect(end.mealPlans).toEqual(before.mealPlans);expect(end.stockLots).toEqual(before.stockLots)
  expect(calls).toHaveLength(1)
+})
+
+test('unknown OFF barcode eat directly without ingredient or catalogue writes',async({page})=>{
+ const get=await mockFound(page),scanner=await open(page),before=await read(page)
+ await scanner.getByRole('button',{name:'Употребить сейчас',exact:true}).click()
+ const action=page.getByRole('dialog',{name:'Съесть сейчас',exact:true})
+ await expect(action.getByLabel('Название')).toHaveValue('Индейка тест')
+ await expect(action.getByLabel('Количество',{exact:true})).toHaveValue('500')
+ await action.getByRole('slider',{name:'Количество от упаковки'}).fill('0.25')
+ await expect(action.getByLabel('Количество',{exact:true})).toHaveValue('125')
+ expect(await read(page)).toEqual(before)
+ await action.getByRole('button',{name:'Записать в дневник'}).click()
+ await expect(action).not.toBeVisible();await expect(scanner).not.toBeVisible()
+ const end=await read(page)
+ expect(end.products).toEqual(before.products);expect(end.stockLots).toEqual(before.stockLots);expect(end.stockOperations).toEqual(before.stockOperations);expect(get).toHaveLength(1)
+ expect(end.mealPlans).toHaveLength(1)
+ expect(end.mealPlans![0]).toMatchObject({fromOutsideStock:true,scannedConsumption:{gtin14:'0'+code,quantity:125000,unit:'g'},snapshot:{title:'Индейка тест',perServing:{kcal:{known:150}}}})
+ await page.reload();expect((await read(page)).mealPlans).toEqual(end.mealPlans)
 })
