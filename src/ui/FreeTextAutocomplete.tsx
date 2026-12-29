@@ -17,7 +17,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
   const expanded=open&&!disabled&&options.length>0
   const activeIndex=activeValue===undefined?-1:options.indexOf(activeValue)
   const activeId=expanded&&activeIndex>=0?listId+'-'+activeIndex:undefined
-  useAnchoredListbox(expanded,input,menu)
+  useAnchoredListbox(expanded,input,menu,true)
   useEffect(()=>{
     if(!expanded)return
     const outside=(event:PointerEvent)=>{

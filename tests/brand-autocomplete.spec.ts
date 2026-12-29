@@ -71,6 +71,12 @@ test('brand autocomplete suggests committed names, keeps free input and edits on
       const r=el.getBoundingClientRect(),box=el.closest('[role=listbox]')!.getBoundingClientRect()
       return box.top>=0&&box.bottom<=451&&box.left>=0&&box.right<=innerWidth+1&&document.elementFromPoint(r.left+8,Math.max(r.top,box.top)+Math.min(8,box.height/2))?.closest('[role=option]')===el
     })).toBe(true)
+    const panel=list.locator('..')
+    if(await panel.getAttribute('data-side')==='above'){
+      const caption=await brand.locator('..').locator('[data-mf-floating-caption]').boundingBox()
+      const menu=await panel.boundingBox()
+      expect(menu!.y+menu!.height).toBeLessThanOrEqual(caption!.y+1)
+    }
     await page.screenshot({path:info.outputPath('brand-keyboard-320.png')})
     await option.tap()
     await page.evaluate(()=> (window as Window&{resizeBrandViewport?:(height:number)=>void}).resizeBrandViewport!(800))

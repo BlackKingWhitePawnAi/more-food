@@ -2,7 +2,7 @@ import {useLayoutEffect,type RefObject} from 'react'
 
 /** Anchor a top-layer menu in the *visual* viewport. On mobile the layout
  * viewport often does not shrink when the keyboard appears. */
-function positionMenu(field: HTMLInputElement, panel: HTMLElement, reveal: boolean) {
+function positionMenu(field: HTMLInputElement, panel: HTMLElement, reveal: boolean,respectCaption:boolean) {
   const vv=window.visualViewport
   const viewport={left:vv?.offsetLeft??0,top:vv?.offsetTop??0,width:vv?.width??window.innerWidth,height:vv?.height??window.innerHeight}
   const inset=8,gap=4
@@ -28,7 +28,11 @@ function positionMenu(field: HTMLInputElement, panel: HTMLElement, reveal: boole
     rect=field.getBoundingClientRect()
   }
   const below=Math.max(0,bottom-Math.max(top,rect.bottom+gap))
-  const above=Math.max(0,Math.min(bottom,rect.top-gap)-top)
+  // Free text labels remain readable even when the menu flips above the
+  // input: the floating caption protrudes beyond the input border.
+  const caption=respectCaption?field.parentElement?.querySelector('[data-mf-floating-caption]')?.getBoundingClientRect():undefined
+  const aboveEdge=Math.min(rect.top,caption?.top??rect.top)-gap
+  const above=Math.max(0,Math.min(bottom,aboveEdge)-top)
   const flip=below<Math.min(192,viewport.height*.42)&&above>below
   const available=flip?above:below
   // If browser has not yet scrolled a focused control into view, reserve
@@ -37,7 +41,7 @@ function positionMenu(field: HTMLInputElement, panel: HTMLElement, reveal: boole
   const x=Math.max(left,Math.min(rect.left,right-width))
   panel.style.left=x+'px'
   panel.style.width=width+'px'
-  panel.style.top=(flip?Math.min(bottom,rect.top-gap):Math.max(top,Math.min(bottom,rect.bottom+gap)))+'px'
+  panel.style.top=(flip?Math.min(bottom,aboveEdge):Math.max(top,Math.min(bottom,rect.bottom+gap)))+'px'
   panel.style.maxHeight=Math.max(0,Math.min(available,288))+'px'
   panel.dataset.side=flip?'above':'below'
   panel.toggleAttribute('data-compact',available<100)
@@ -54,7 +58,7 @@ export function keepActiveVisible(viewport:HTMLElement,item:HTMLElement){
   else if(itemBox.height<=listBox.height&&itemBox.bottom>listBox.bottom)viewport.scrollTop+=itemBox.bottom-listBox.bottom
 }
 
-export function useAnchoredListbox(expanded:boolean,input:RefObject<HTMLInputElement|null>,menu:RefObject<HTMLDivElement|null>){
+export function useAnchoredListbox(expanded:boolean,input:RefObject<HTMLInputElement|null>,menu:RefObject<HTMLDivElement|null>,respectCaption=false){
   useLayoutEffect(()=>{
     if(!expanded||!input.current||!menu.current)return
     const field=input.current,panel=menu.current
@@ -65,10 +69,10 @@ export function useAnchoredListbox(expanded:boolean,input:RefObject<HTMLInputEle
     const schedule=(reveal=false)=>{
       needsReveal||=reveal
       if(frame)return
-      frame=requestAnimationFrame(()=>{frame=0;positionMenu(field,panel,needsReveal);needsReveal=false})
+      frame=requestAnimationFrame(()=>{frame=0;positionMenu(field,panel,needsReveal,respectCaption);needsReveal=false})
     }
     const resize=()=>schedule(true),scroll=()=>schedule()
-    positionMenu(field,panel,true)
+    positionMenu(field,panel,true,respectCaption)
     const observer=new ResizeObserver(scroll)
     observer.observe(field)
     window.addEventListener('resize',resize)
@@ -83,5 +87,5 @@ export function useAnchoredListbox(expanded:boolean,input:RefObject<HTMLInputEle
       window.visualViewport?.removeEventListener('scroll',scroll)
       if(typeof panel.hidePopover==='function'&&panel.matches(':popover-open'))panel.hidePopover()
     }
-  },[expanded,input,menu])
+  },[expanded,input,menu,respectCaption])
 }
