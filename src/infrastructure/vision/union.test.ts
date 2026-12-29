@@ -1,3 +1,4 @@
+import {journal,createDiagnosticTrace} from '../diagnostics/journal'
 import {describe,expect,it,vi} from 'vitest'
 import {foodLabels} from './labels'
 import {createUnionVisionSession,unionFoodCandidates,type UnionVisionDependencies,type UnionVisionInputs} from './union'
@@ -89,6 +90,22 @@ describe('Scanner-lifetime dual-model engine',()=>{
     session.close()
     expect(m.events.slice(-2)).toEqual(['close:products','close:dishes'])
     await expect(session.run(frames())).rejects.toMatchObject({name:'AbortError'})
+  })
+  it('aggregates duration and top score separately per model, never labels or a cross-model score',async()=>{
+    const m=mockSessions(),controller=new AbortController(),trace=createDiagnosticTrace()
+    journal.setMode('performance')
+    const spy=vi.spyOn(journal,'record')
+    try{
+      const session=await createUnionVisionSession(controller.signal,()=>{},m.dependency,trace)
+      await session.run(frames());await session.run(frames())
+      expect(spy.mock.calls.filter(c=>c[1]==='inference')).toHaveLength(0)
+      session.close()
+      const events=spy.mock.calls.filter(c=>c[1]==='inference')
+      expect(events).toHaveLength(2)
+      expect(events[0]![5]).toMatchObject({trace,context:{model:'products',processedFrames:2,failedFrames:0,detectedFrames:2,confidenceSamples:2,confidence:.85,inferenceMs:expect.any(Number)}})
+      expect(events[1]![5]).toMatchObject({trace,context:{model:'dishes',processedFrames:2,failedFrames:0,detectedFrames:2,confidenceSamples:2,confidence:expect.any(Number)}})
+      expect(JSON.stringify(events)).not.toMatch(/pizza|apple|Пицца|Яблоко/)
+    }finally{spy.mockRestore();journal.setMode('basic')}
   })
   it('rejects an overlapping operation instead of queuing frames; abort closes both workers',async()=>{
     const m=mockSessions(),controller=new AbortController()

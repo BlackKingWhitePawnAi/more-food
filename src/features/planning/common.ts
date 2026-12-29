@@ -23,7 +23,7 @@ export function useAction() {
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{
     setError('')
-    if(scope&&target){journal.record('ui','validation','error',undefined,'invalid');markFieldError(scope,target,message)}
+    if(scope&&target){journal.record('ui','validation','rejected',undefined,'invalid');markFieldError(scope,target,message)}
     notify(message,'error')
   }
   const validate=(form:HTMLFormElement,names:Record<string,string>={})=>{

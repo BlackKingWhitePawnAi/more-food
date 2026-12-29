@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import {expect,test,type Page,type Route} from '@playwright/test'
 import {presentBarcode} from './barcode-camera-helper'
 import {chooseIngredient} from './search-select-helper'
@@ -219,4 +220,26 @@ test('unknown OFF barcode eat directly without ingredient or catalogue writes',a
  await page.reload();expect((await read(page)).mealPlans).toEqual(end.mealPlans)
  await expect(page.getByTestId('daypart-morning').getByText('Съедено: 125 г · вне запасов',{exact:true})).toBeVisible()
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('150')
+ await page.getByRole('button',{name:'Настройки',exact:true}).click()
+ const pending=page.waitForEvent('download')
+ await page.getByRole('button',{name:'Скачать журнал',exact:true}).click()
+ const download=await pending
+ const log=JSON.parse(await readFile((await download.path())!,'utf8'))
+ const trace=log.records.find((r:{action:string;status:string})=>r.action==='recordScannedEating'&&r.status==='success')?.traceId
+ expect(trace).toBeTruthy()
+ const events=log.records.filter((r:{traceId?:string})=>r.traceId===trace)
+ expect(events).toEqual(expect.arrayContaining([
+  expect.objectContaining({action:'session',status:'started'}),
+  expect.objectContaining({action:'barcodeDetected',status:'success',context:{format:'gtin'}}),
+  expect.objectContaining({action:'lookupCatalogue',status:'success',context:{outcome:'notFound'}}),
+  expect.objectContaining({action:'lookupOff',status:'success',context:expect.objectContaining({outcome:'found',httpStatus:200})}),
+  expect.objectContaining({action:'actionSelected',status:'success',context:{intent:'eat'}}),
+  expect.objectContaining({action:'recordScannedEating',status:'success'}),
+  expect.objectContaining({action:'actionCompleted',status:'success',context:{intent:'eat',outcome:'committed'}})
+ ]))
+ expect(JSON.stringify(log)).not.toContain(code)
+ expect(JSON.stringify(log)).not.toContain('Индейка тест')
+ expect(JSON.stringify(log)).not.toContain('actualTime')
+ expect(JSON.stringify(log)).not.toContain('06:00')
+
 })

@@ -26,10 +26,12 @@ export function searchCities(cities:readonly MapCity[],query:string):MapCity[]{
  })
  return found.sort((a,b)=>a.rank-b.rank||b.city.population-a.city.population).slice(0,8).map(e=>e.city)
 }
-export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{return diagnose('map','loadCities',async()=>{
+export async function loadMapCities(signal:AbortSignal):Promise<MapCity[]>{return diagnose('map','loadCities',async setContext=>{
  const url=new URL(import.meta.env.BASE_URL+FILE,document.baseURI)
  if(url.origin!==location.origin)throw Error('Список городов недоступен.')
+ setContext({method:'GET',endpoint:'cities'})
  const response=await fetch(url,{signal,credentials:'omit',redirect:'error'})
+ setContext({method:'GET',endpoint:'cities',httpStatus:response.status,network:'online'})
  if(response.status!==200||response.redirected||!response.body)throw Error('Список городов недоступен. Можно выбрать точку на карте.')
  const bytes=new Uint8Array(BYTES),reader=response.body.getReader();let offset=0
  try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)throw Error('Список городов повреждён.');bytes.set(value,offset);offset+=value.length}}

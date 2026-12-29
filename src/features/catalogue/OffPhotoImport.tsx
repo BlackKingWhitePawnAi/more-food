@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { useEffect, useRef, useState } from 'react'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl } from '../../domain/catalogue/validation'
@@ -31,7 +32,8 @@ function LocalPhotoPreview({photo,onReady,onInvalid}:{photo:ImportedPhoto;onRead
   return <img ref={ref} className={styles.image} alt="Предпросмотр фотографии товара Open Food Facts" onLoad={event=>{const img=event.currentTarget;if(img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=25_000_000)onReady();else onInvalid()}} onError={onInvalid} />
 }
 
-export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active=true,onSelect}:{
+export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active=true,onSelect,diagnosticTrace}:{
+  diagnosticTrace?:DiagnosticTrace
   draft:OffDraft
   selected?:Photo
   manualPhotoChosen:boolean
@@ -65,7 +67,7 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active
       // only after this explicit click, then display a local Blob URL.
       const {downloadOffImage}=await import('../../infrastructure/scanner/offImage')
       if(request.signal.aborted||!canNotify())return
-      const result=await downloadOffImage(draft,{signal:request.signal})
+      const result=await downloadOffImage(draft,{signal:request.signal,diagnosticTrace})
       if(controller.current!==request||request.signal.aborted||!canNotify())return
       if(result.status==='downloaded'){setImageReady(false);setPreview(result.photo)}
       else {

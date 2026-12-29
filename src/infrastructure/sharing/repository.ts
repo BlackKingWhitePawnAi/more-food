@@ -1,4 +1,4 @@
-import {diagnoseMutation} from '../diagnostics/mutation'
+import {diagnoseMutation,diagnoseTransaction} from '../diagnostics/mutation'
 import type { MoreFoodDatabase } from '../catalogue/repository'
 import {isHomeRecipe,isHomeRecipeItem,type RecipeItemRecord,type RecipeRecord} from '../recipes/types'
 import type { PlanSnapshot, StockLotRecord, JournalLine } from '../planning/types'
@@ -61,9 +61,9 @@ export class ShareRepository {
     const {held}=directReservations(selected.map(row=>row.lot),meals)
     return stockEnvelope(identity, selection.productId, selected.map(row=>({...row,lot:{...row.lot,remainingQty:row.lot.remainingQty-(held.get(row.lot.id)??0)}})), c, this.today())
   }
-  async prepare(selection: OutgoingSelection, id = crypto.randomUUID()): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','prepare',async()=>{
+  async prepare(selection: OutgoingSelection, id = crypto.randomUUID()): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','prepare',async(_setContext,trace)=>{
     const intent = structuredClone(selection)
-    return this.db.transaction('rw', this.tables, async () => {
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const prior = await this.db.shareTransfers.get(id)
       if (prior) {
         if (prior.direction !== 'outgoing' || !same(prior.selection, intent)) return fail('Идентификатор передачи уже использован.')
@@ -75,10 +75,10 @@ export class ShareRepository {
         status: intent.kind === 'recipe' ? 'committed' : 'prepared', ...(intent.kind === 'recipe' ? { committedAt: createdAt } : {}) }
       await this.db.shareTransfers.add(record)
       return record
-    })
+    }))
   })}
-  async commitOutgoing(id: string): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','commitOutgoing',async()=>{
-    return this.db.transaction('rw', this.tables, async () => {
+  async commitOutgoing(id: string): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','commitOutgoing',async(_setContext,trace)=>{
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const record = await this.db.shareTransfers.get(id)
       if (!record || record.direction !== 'outgoing') return fail('Передача не найдена.')
       if (record.status === 'committed') return record
@@ -105,7 +105,7 @@ export class ShareRepository {
       const next: OutgoingTransferRecord = { ...record, status: 'committed', committedAt }
       await this.db.shareTransfers.put(next)
       return next
-    })
+    }))
   })}
   async previewIncoming(input:unknown,choices:ShareMatchChoices={}):Promise<{status:'ready'|'alreadyImported'|'own'|'idConflict'}|{status:'catalogConflict';conflict:ShareMatchConflict}>{
     const envelope=validateShareEnvelope(input)
@@ -117,9 +117,9 @@ export class ShareRepository {
       return {status:'ready'}
     })
   }
-  async import(input: unknown, choices: ShareMatchChoices = {}): Promise<ImportTransferResult> {return diagnoseMutation('sharing','import',async()=>{
+  async import(input: unknown, choices: ShareMatchChoices = {}): Promise<ImportTransferResult> {return diagnoseMutation('sharing','import',async(_setContext,trace)=>{
     const envelope = validateShareEnvelope(input)
-    return this.db.transaction('rw', this.tables, async () => {
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const id = envelope.transferId, prior = await this.db.shareTransfers.get(id)
       if (prior) {
         if (prior.direction === 'outgoing') return fail('Нельзя импортировать собственный QR.')
@@ -170,6 +170,6 @@ export class ShareRepository {
       const record: IncomingTransferRecord = { id, direction: 'incoming', envelope, resultIds, committedAt, ingredientRefs: [...match.ingredientIds], productRefs: [...match.productIds] }
       await this.db.shareTransfers.add(record)
       return { record, alreadyImported: false }
-    })
+    }))
   })}
 }

@@ -1,3 +1,4 @@
+import {DomainValidationError} from '../validationError'
 /** Estimate for eligible adults; not a medical prescription. The activity
  * and goal multipliers and 20/30/50 split are this app's MVP assumptions. */
 export const NUTRITION_ALGORITHM='mifflin-st-jeor-v1' as const
@@ -71,23 +72,23 @@ export function nutritionTargetsForDate(goals:NutritionGoals|undefined,date:stri
  return calculated.ok?calculated.training?.targets??goals.targets:goals.targets
 }
 function shape(value:unknown,keys:readonly string[]):asserts value is Record<string,unknown>{
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new Error('Некорректные нормы КБЖУ.')
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new DomainValidationError('Некорректные нормы КБЖУ.')
 }
 const targetKeys=['kcal','proteinG','fatG','carbsG'] as const
 export function validateManualTargets(targets:NutritionTargets):NutritionTargets{
  shape(targets,targetKeys)
- for(const key of targetKeys)if(typeof targets[key]!=='number'||!Number.isFinite(targets[key])||targets[key]<0||key==='kcal'&&targets[key]===0)throw new Error('Укажите конечную положительную калорийность и неотрицательные БЖУ.')
+ for(const key of targetKeys)if(typeof targets[key]!=='number'||!Number.isFinite(targets[key])||targets[key]<0||key==='kcal'&&targets[key]===0)throw new DomainValidationError('Укажите конечную положительную калорийность и неотрицательные БЖУ.')
  return {...targets}
 }
 export function validateNutritionGoals(goals:NutritionGoals):NutritionGoals{
  shape(goals,['mode','targets','profile','algorithm'])
- if(goals.mode!=='auto'&&goals.mode!=='manual')throw new Error('Неизвестный режим нормы.')
+ if(goals.mode!=='auto'&&goals.mode!=='manual')throw new DomainValidationError('Неизвестный режим нормы.')
  const targets=validateManualTargets(goals.targets)
  if(goals.profile!==undefined){
   shape(goals.profile,['sex','ageYears','weightKg','heightCm','activity','goal','applicable','training'])
   const calculated=calculateNutritionTargets(goals.profile)
-  if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new Error('Некорректный сохранённый профиль нормы.')
-  if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new Error('Нормы не соответствуют сохранённому расчёту.')
- }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new Error('Отсутствует профиль расчёта.')
+  if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new DomainValidationError('Некорректный сохранённый профиль нормы.')
+  if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new DomainValidationError('Нормы не соответствуют сохранённому расчёту.')
+ }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new DomainValidationError('Отсутствует профиль расчёта.')
  return {mode:goals.mode,targets,...(goals.profile?{profile:{...goals.profile,...(goals.profile.training?{training:{activity:goals.profile.training.activity,weekdays:[...goals.profile.training.weekdays].sort((a,b)=>a-b)}}:{})},algorithm:NUTRITION_ALGORITHM}:{})}
 }

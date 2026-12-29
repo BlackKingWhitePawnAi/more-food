@@ -1,4 +1,4 @@
-import {beginDiagnostic} from '../diagnostics/journal'
+import {beginDiagnostic,type DiagnosticTrace,type DiagnosticContext} from '../diagnostics/journal'
 import type { Nutrition, Provenance } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
 import { mapOffNutrition, type OffNutritionValues } from './offNutrition'
@@ -157,15 +157,15 @@ const REQUEST_INTERVAL=4500 // at most 14 starts within any rolling minute per t
 type OffClientOptions={fetcher?:typeof fetch;now?:()=>number;isOnline?:()=>boolean;timeoutMs?:number}
 export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,isOnline=()=>typeof navigator==='undefined'||navigator.onLine!==false,timeoutMs=10000}:OffClientOptions={}){
   let nextRequestAt=0,active=false
-  async function lookup(code:string,{signal}: {signal?:AbortSignal}={}):Promise<OffLookupResult>{
+  async function lookup(code:string,{signal}: {signal?:AbortSignal}={},report:(context:DiagnosticContext)=>void):Promise<OffLookupResult>{
     let gtin14:string
     try{gtin14=normalizeGTIN(code)}catch{return {status:'invalid_gtin',reason:'Введите корректный GTIN из 8, 12, 13 или 14 цифр.'}}
     if(signal?.aborted)return cancelled()
-    if(!isOnline())return {status:'unavailable',reason:'Нет подключения к интернету. Можно заполнить карточку вручную.'}
-    if(active)return {status:'unavailable',reason:'Поиск уже выполняется. Дождитесь результата.'}
+    if(!isOnline()){report({network:'offline'});return {status:'unavailable',reason:'Нет подключения к интернету. Можно заполнить карточку вручную.'}}
+    if(active){report({outcome:'blocked'});return {status:'unavailable',reason:'Поиск уже выполняется. Дождитесь результата.'}}
     const started=now()
     if(started<nextRequestAt){
-      const retryAfterSeconds=Math.ceil((nextRequestAt-started)/1000)
+      const retryAfterSeconds=Math.ceil((nextRequestAt-started)/1000);report({retryAfterSeconds})
       return {status:'unavailable',reason:'Повторите поиск немного позже или заполните карточку вручную.',retryAfterSeconds}
     }
     active=true;nextRequestAt=started+REQUEST_INTERVAL
@@ -180,8 +180,9 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
         method:'GET',mode:'cors',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
         headers:{Accept:'application/json','X-User-Agent':OFF_IDENTITY},signal:controller.signal,
       })
+      report({method:'GET',endpoint:'off-product',httpStatus:response.status,network:'online'})
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}}
       if(response.redirected||response.type==='opaque'||response.type==='opaqueredirect')return invalidResponse()
       if(response.status===404)return notFound()
       if(response.status===429||response.status===503){
@@ -199,22 +200,24 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
         return invalidResponse()
       }
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло.'}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло.'}}
       return mapOffProduct(body,gtin14,new Date(now()).toISOString())
     }catch{
+      report({method:'GET',endpoint:'off-product',network:controller.signal.aborted&&!signal?.aborted?'timeout':'error'})
       if(signal?.aborted)return cancelled()
       return {status:'unavailable',reason:controller.signal.aborted?'Время ожидания Open Food Facts истекло.':'Не удалось связаться с Open Food Facts. Можно заполнить карточку вручную.'}
     }finally{
       clearTimeout(timeout);signal?.removeEventListener('abort',abort);active=false
     }
   }
-  return async (code:string,options:{signal?:AbortSignal}={}):Promise<OffLookupResult>=>{
-    const finish=beginDiagnostic('scanner','lookupOff')
+  return async (code:string,options:{signal?:AbortSignal;diagnosticTrace?:DiagnosticTrace}={}):Promise<OffLookupResult>=>{
+    const finish=beginDiagnostic('scanner','lookupOff',options.diagnosticTrace)
+    let context:DiagnosticContext={}
     try{
-      const result=await lookup(code,options)
-      if(result.status==='found'||result.status==='not_found')finish('success')
-      else if(result.status==='cancelled')finish('cancelled','aborted')
-      else finish('error',result.status==='unavailable'?'unavailable':'invalid')
+      const result=await lookup(code,options,next=>{context={...context,...next}})
+      if(result.status==='found'||result.status==='not_found')finish('success',undefined,{...context,outcome:result.status==='found'?'found':'notFound'})
+      else if(result.status==='cancelled')finish('cancelled','aborted',{...context,reason:typeof options.signal?.reason==='string'?options.signal.reason as DiagnosticContext['reason']:'unknown'})
+      else finish(result.status==='invalid_gtin'?'rejected':'error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'?'unavailable':'invalid',{...context,...(result.status==='unavailable'&&result.retryAfterSeconds?{retryAfterSeconds:result.retryAfterSeconds}:{})})
       return result
     }catch(error){finish('error','unknown');throw error}
   }

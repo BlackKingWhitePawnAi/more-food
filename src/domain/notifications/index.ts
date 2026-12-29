@@ -1,3 +1,4 @@
+import {DomainValidationError} from '../validationError'
 import {isLocalDate} from '../forecast'
 import type {BaseUnit} from '../quantities'
 
@@ -30,17 +31,17 @@ export function localNotificationClock(now:Date,active:boolean):NotificationCloc
  return {localDate:`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`,minute:now.getHours()*60+now.getMinutes(),now:now.toISOString(),active}
 }
 export function timeMinute(value:string):number{
- if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw Error('Укажите время в формате ЧЧ:ММ.')
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw new DomainValidationError('Укажите время в формате ЧЧ:ММ.')
  const [h,m]=value.split(':').map(Number);return h!*60+m!
 }
 export function validateNotificationSettings(value:NotificationSettings):NotificationSettings{
- if(!value||value.id!=='notifications'||typeof value.enabled!=='boolean'||typeof value.systemEnabled!=='boolean'||!value.perType)throw Error('Некорректные настройки уведомлений.')
+ if(!value||value.id!=='notifications'||typeof value.enabled!=='boolean'||typeof value.systemEnabled!=='boolean'||!value.perType)throw new DomainValidationError('Некорректные настройки уведомлений.')
  const times=NOTIFICATION_TYPES.map(type=>{
   const rule=value.perType[type]
-  if(!rule||typeof rule.enabled!=='boolean'||typeof rule.time!=='string')throw Error('Некорректные настройки уведомлений.')
+  if(!rule||typeof rule.enabled!=='boolean'||typeof rule.time!=='string')throw new DomainValidationError('Некорректные настройки уведомлений.')
   return timeMinute(rule.time)
  })
- if(times.some((n,i)=>i>0&&n<=times[i-1]!))throw Error('Укажите время по порядку: покупки, сроки, калории.')
+ if(times.some((n,i)=>i>0&&n<=times[i-1]!))throw new DomainValidationError('Укажите время по порядку: покупки, сроки, калории.')
  return structuredClone(value)
 }
 export function notificationKey(type:NotificationType,date:string){return type+':'+date}
