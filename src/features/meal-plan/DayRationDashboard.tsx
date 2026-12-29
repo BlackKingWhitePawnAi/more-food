@@ -21,9 +21,14 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
   const center=data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(Math.abs(data.difference)),label:data.difference<0?'Сверх цели':'Осталось'}:
     data.knownDifference!==null?{number:(data.knownDifference<0?'≥ ':'≤ ')+fmt(data.knownDifference<0?Math.floor(-data.knownDifference*100)/100:Math.ceil(data.knownDifference*100)/100),label:data.knownDifference<0?'Сверх цели':'Осталось'}:
     {number:data.incomplete?'?':actualText(data),label:'ккал'}
-  return <div className={styles.energy}>
-    <div className={styles.side}><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actualText(data)}</strong><small>ккал</small></div>
-    <div className={styles.energyCenter} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
+  const actual=actualText(data),target=data.target!==null&&data.target>0?fmt(data.target):'—'
+  // Extremely long localized numerals need more room than the three-column card;
+  // never shorten or clip the bounds/uncertainty markers to keep the alignment.
+  const longest=Math.max(actual.length,center.number.length,target.length)
+  const wide=longest>16||center.number.length>11
+  return <div className={styles.energy} data-wide={wide||undefined} data-extreme={longest>20||undefined}>
+    <div className={styles.side} data-side="actual"><span className={styles.caption}>Съедено</span><strong data-testid="day-kcal-actual">{actual}</strong><small>ккал</small></div>
+    <div className={styles.energyCenter} data-long={center.number.length>16||undefined} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал')}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
         <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="8"/>
         {data.ratio!==null&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" pathLength="100"
@@ -31,9 +36,8 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
       </svg>
       <div className={styles.centerContent}><strong data-testid="day-kcal-center">{center.number}</strong><small>{center.label}</small></div>
     </div>
-    <div className={styles.side}><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{data.target!==null&&data.target>0?fmt(data.target):'—'}</strong><small>ккал</small>
-      {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Задать цель</Button>}
-    </div>
+    <div className={styles.side} data-side="target"><span className={styles.caption}>Цель</span><strong data-testid="day-kcal-target">{target}</strong><small>ккал</small></div>
+    {settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings&&<Button variant="text" className={styles.goalLink} onClick={onOpenSettings}>Задать цель</Button>}
   </div>
 }
 

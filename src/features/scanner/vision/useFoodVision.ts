@@ -1,15 +1,15 @@
-import {beginDiagnostic,errorCode,journal} from '../../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,errorCode,journal,type DiagnosticTrace,type DiagnosticContext} from '../../../infrastructure/diagnostics/journal'
 import {useEffect,useRef,useState} from 'react'
 import type {VisionProgress} from '../../../infrastructure/vision/model'
 import {foodPixels,productPixels} from '../../../infrastructure/vision/pixels'
 import {createUnionVisionSession,type UnionVisionSession,type UnionVisionResult,type UnionVisionProgress} from '../../../infrastructure/vision/union'
 
-type Run = {controller:AbortController;finish:ReturnType<typeof beginDiagnostic<'scanner'>>;reportPrediction:()=>void;restartDiagnostic:()=>void}
+type Run = {controller:AbortController;getTrace:()=>DiagnosticTrace;finish:(status:'success'|'cancelled'|'error',code?:ReturnType<typeof errorCode>,context?:DiagnosticContext)=>void;reportPrediction:(hasCandidates:boolean)=>void;restartDiagnostic:()=>void;counts:()=>{processedFrames:number;skippedFrames:number};tickProcessed:()=>void;tickSkipped:()=>void}
 const intervalMs=3000
 
 /** Code scanner owns the camera, full-frame code gate, and generation. This
  * hook only receives checked frame snapshots. Never queues or opens hardware. */
-export function useFoodVision(){
+export function useFoodVision(parent:DiagnosticTrace){
  const current=useRef<Run|null>(null),enabledRef=useRef(true),popupRef=useRef(false)
  const sessionRef=useRef<UnionVisionSession|undefined>(undefined),busyRef=useRef(false),blockedRef=useRef(false)
  const nextFrameAt=useRef(0),photoRef=useRef<ImageData|undefined>(undefined)
@@ -19,37 +19,38 @@ export function useFoodVision(){
  const [error,setError]=useState('')
  const [completed,setCompleted]=useState(false)
 
- function dispose(){
+ function dispose(reason:DiagnosticContext['reason']='superseded'){
   const run=current.current;current.current=null
   const session=sessionRef.current;sessionRef.current=undefined
-  run?.finish('cancelled','aborted');run?.controller.abort();session?.close();busyRef.current=false;blockedRef.current=false
+  run?.finish('cancelled','aborted',{reason,...run.counts()});run?.controller.abort();session?.close();busyRef.current=false;blockedRef.current=false
  }
- function stop(){
-  dispose();photoRef.current=undefined;nextFrameAt.current=0;popupRef.current=false
+ function stop(reason:DiagnosticContext['reason']='superseded'){
+  dispose(reason);photoRef.current=undefined;nextFrameAt.current=0;popupRef.current=false
   setPopupOpen(false);setBusy(false);setProgress(undefined);setStatus(undefined)
   setResult(undefined);setError('');setCompleted(false)
  }
- useEffect(()=>()=>{const run=current.current;current.current=null;const session=sessionRef.current;sessionRef.current=undefined;run?.finish('cancelled','aborted');run?.controller.abort();session?.close()},[])
+ useEffect(()=>()=>{const run=current.current;current.current=null;const session=sessionRef.current;sessionRef.current=undefined;run?.finish('cancelled','aborted',{reason:'componentUnmount',...run.counts()});run?.controller.abort();session?.close()},[])
 
  function codeEvidence(){
-  stop();nextFrameAt.current=performance.now()+intervalMs
+  stop('barcodeDetected');nextFrameAt.current=performance.now()+intervalMs
  }
  function cancel(){
-  enabledRef.current=false;setEnabled(false);stop()
+  enabledRef.current=false;setEnabled(false);stop('userCancelled')
  }
  function resume(){
   enabledRef.current=true;setEnabled(true);nextFrameAt.current=0
  }
  function wantsFrame(){
-  return enabledRef.current&&!popupRef.current&&!document.hidden&&!busyRef.current&&!blockedRef.current&&performance.now()>=nextFrameAt.current
+  const ready=enabledRef.current&&!popupRef.current&&!document.hidden&&!busyRef.current&&!blockedRef.current&&performance.now()>=nextFrameAt.current
+  if(!ready&&current.current)current.current.tickSkipped();return ready
  }
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
  function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:(p.mode==='products'?'Детектор продуктов':'Модель блюд')+' · '+p.message})}
  function startRun():Run{
-  let finish=beginDiagnostic('scanner','foodRecognition'),predictionReported=false
-  const run:Run={controller:new AbortController(),finish:(status,code)=>finish(status,code),
-   reportPrediction:()=>{if(!predictionReported){predictionReported=true;journal.record('scanner','foodPrediction','success')}},
-   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition');predictionReported=false}}
+  let finish=beginDiagnostic('scanner','foodRecognition',parent),predictionReported=false,positiveReported=false,processedFrames=0,skippedFrames=0
+  const run:Run={controller:new AbortController(),getTrace:()=>finish.trace,counts:()=>({processedFrames,skippedFrames}),tickProcessed:()=>{processedFrames++},tickSkipped:()=>{skippedFrames++},finish:(status,code,context)=>finish(status,code,context),
+   reportPrediction:hasCandidates=>{if(!predictionReported||hasCandidates&&!positiveReported){predictionReported=true;if(hasCandidates)positiveReported=true;journal.record('scanner','foodPrediction','success',undefined,undefined,{trace:run.getTrace(),context:{outcome:hasCandidates?'detected':'noResult'}})}},
+   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition',parent);processedFrames=skippedFrames=0;predictionReported=positiveReported=false}}
   current.current=run;return run
  }
  function inputs(raw:ImageData){
@@ -62,7 +63,7 @@ export function useFoodVision(){
   popupRef.current=true;setPopupOpen(true)
   // A clicked snapshot is frozen. Stop the bounded background request now,
   // rather than let it change while the person is choosing a candidate.
-  if(busyRef.current){dispose();setBusy(false);setProgress(undefined)}
+  if(busyRef.current){dispose('popupOpened');setBusy(false);setProgress(undefined)}
  }
  function closePopup(){popupRef.current=false;setPopupOpen(false);nextFrameAt.current=performance.now()+intervalMs}
 
@@ -72,7 +73,10 @@ export function useFoodVision(){
   busyRef.current=true;setBusy(true);setError('');setProgress({message:'Подготовка распознавания еды'})
   try{
    if(!sessionRef.current){
-    const session=await createUnionVisionSession(run.controller.signal,p=>report(run,p))
+    const load=beginDiagnostic('scanner','modelLoad',run.getTrace(),{model:'union',backend:'wasm',cache:'unknown'})
+    let session:UnionVisionSession
+    try{session=await createUnionVisionSession(run.controller.signal,p=>report(run,p),undefined,run.getTrace());const count=Object.values(session.status).filter(s=>s.state==='ready').length;load(count?'success':'error',count?undefined:'unavailable',{model:'union',modelsReady:count,modelsFailed:2-count,backend:'wasm',cache:'unknown'})}
+    catch(cause){load(run.controller.signal.aborted?'cancelled':'error',errorCode(cause),{model:'union'});throw cause}
     if(!isCurrent(run)){session.close();return}
     sessionRef.current=session;setStatus(session.status)
     if(Object.values(session.status).every(s=>s.state==='error')){
@@ -85,15 +89,16 @@ export function useFoodVision(){
    if(!raw||!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
    setProgress({message:'Распознавание еды'})
    const next=await sessionRef.current.run(inputs(raw))
+   run.tickProcessed()
    if(!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
    const allFailed=Object.values(next.status).every(s=>s.state==='error')
    setStatus(next.status);setResult(allFailed?undefined:next);setCompleted(!allFailed)
    if(allFailed){run.finish('error','unavailable');blockedRef.current=true}
-   else if(explicitPhoto)run.finish('success')
-   else run.reportPrediction()
+   else if(explicitPhoto)run.finish('success',undefined,{...run.counts(),outcome:next.candidates.length?'detected':'noResult'})
+   else run.reportPrediction(next.candidates.length>0)
    if(explicitPhoto&&!allFailed){popupRef.current=true;setPopupOpen(true)}
   }catch(e){
-   if(isCurrent(run)){run.finish('error',errorCode(e));blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
+   if(isCurrent(run)){run.finish('error',errorCode(e),{reason:'modelError',...run.counts()});blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось распознать еду.');setResult(undefined);setCompleted(false)}
   }finally{
    if(isCurrent(run)){busyRef.current=false;setBusy(false);setProgress(undefined);nextFrameAt.current=performance.now()+intervalMs}
   }
@@ -127,7 +132,7 @@ export function useFoodVision(){
     busyRef.current=false
     await perform(photo,true)
    }
-  }catch(e){if(isCurrent(run)){run.finish('error',errorCode(e));blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось загрузить модели.')}}
+  }catch(e){if(isCurrent(run)){run.finish('error',errorCode(e),{reason:'modelError',...run.counts()});blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось загрузить модели.')}}
   finally{if(isCurrent(run)){busyRef.current=false;setBusy(false);setProgress(undefined);nextFrameAt.current=performance.now()+intervalMs}}
  }
  return {enabled,busy,progress,status,result,error,completed,popupOpen,stop,codeEvidence,cancel,resume,wantsFrame,offerFrame,runPhoto,retry,openPopup,closePopup}

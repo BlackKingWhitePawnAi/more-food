@@ -41,7 +41,7 @@ export async function createVisionClient(signal:AbortSignal,report:(p:VisionProg
   function request(type:'init'|'run',buffer:ArrayBuffer){
     if(closed||pending)return Promise.reject(Error('Распознавание недоступно или уже выполняется.'))
     return new Promise<unknown>((resolve,reject)=>{
-      const current=++id,timer=window.setTimeout(()=>{if(pending?.id===current){pending=undefined;reject(Error('Превышено время распознавания.'));close()}},90000)
+      const current=++id,timer=window.setTimeout(()=>{if(pending?.id===current){pending=undefined;reject(new DOMException('Превышено время распознавания.','TimeoutError'));close()}},90000)
       pending={id:current,resolve,reject,timer}
       worker.postMessage({id:current,type,[type==='init'?'model':'pixels']:buffer},[buffer])
     })

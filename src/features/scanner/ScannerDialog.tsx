@@ -1,4 +1,4 @@
-import {beginDiagnostic,errorCode,journal} from '../../infrastructure/diagnostics/journal'
+import {beginDiagnostic,errorCode,journal,createDiagnosticTrace,type DiagnosticTrace,type DiagnosticContext} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {ShareAssembler} from '../../domain/sharing/codec'
 import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/schema'
@@ -34,6 +34,7 @@ interface Candidate {
 export type UnknownProductAction='create'|'buy'|'eat'
 
 interface ScannerDialogProps {
+  diagnosticTrace?:DiagnosticTrace
   lookup: (gtin: string) => Promise<Product | undefined>
   onSelect: (product: Product) => void
   onCreate?: (gtin: string, offDraft?: OffDraft) => void
@@ -99,7 +100,7 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
   </p>
 }
 
-export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart }: ScannerDialogProps) {
+export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart,diagnosticTrace }: ScannerDialogProps) {
   const notify = useNotify(),ask=useQuestion()
   const errorId=useId()
   const shown=useRef(true)
@@ -111,7 +112,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
-  const foodVision=useFoodVision(),foodPopupId=useId()
+  const [ownTrace]=useState(createDiagnosticTrace),trace=diagnosticTrace??ownTrace
+  const sessionDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
+  const exitReason=useRef<DiagnosticContext['reason']>('componentUnmount')
+  const foodVision=useFoodVision(trace),foodPopupId=useId()
   const foodPopupFocus=useRef<HTMLElement|null>(null)
   function openFoodPopup(){
     foodPopupFocus.current=document.activeElement instanceof HTMLElement?document.activeElement:null
@@ -181,14 +185,15 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const qrDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const qrErrorReported=useRef(false)
   function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
+  const cameraStart=useRef(0)
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   function pauseFrames(){
     stopFrames.current?.();stopFrames.current=null
     decoder.current?.close();decoder.current=null
     setRecognizing(false)
   }
-  function stopMedia(diagnosticStatus:'success'|'error'|'cancelled'|'preserve'='cancelled') {
-    if(diagnosticStatus!=='preserve'){cameraDiagnostic.current?.(diagnosticStatus,diagnosticStatus==='cancelled'?'aborted':diagnosticStatus==='error'?'unknown':undefined);cameraDiagnostic.current=undefined}
+  function stopMedia(diagnosticStatus:'success'|'error'|'cancelled'|'preserve'='cancelled',reason:DiagnosticContext['reason']='superseded') {
+    if(diagnosticStatus!=='preserve'){cameraDiagnostic.current?.(diagnosticStatus,diagnosticStatus==='cancelled'?'aborted':diagnosticStatus==='error'?'unknown':undefined,{reason});cameraDiagnostic.current=undefined}
     pauseFrames()
     const stream = media.current
     media.current = null
@@ -214,12 +219,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     finishQr('cancelled')
     initialCameraPending.current=false
     pausedPreview.current=Boolean(candidate||receipt||shareEnvelope||results.length||foodIngredient)
-    foodVision.stop();foodPopupFocus.current=null
+    foodVision.stop('hidden');foodPopupFocus.current=null
     generation.current++
     accepted.current=null
-    stopMedia()
+    stopMedia('cancelled','hidden')
     if(offController.current){
-      offController.current.abort();offController.current=null
+      offController.current.abort('hidden');offController.current=null
       setOffResult({status:'cancelled',reason:'Поиск приостановлен. При необходимости повторите его.'})
       setOffConfirmed(false)
     }
@@ -242,7 +247,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
     void startCamera(undefined,true,true)
   })
-  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia()})
+  const startSession=useEffectEvent(()=>{sessionDiagnostic.current=beginDiagnostic('scanner','session',trace,{mode:smart?'smart':'barcode'})})
+  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia('cancelled',exitReason.current);sessionDiagnostic.current?.(exitReason.current==='actionSelected'?'success':'cancelled',exitReason.current==='actionSelected'?undefined:'aborted',{reason:exitReason.current});sessionDiagnostic.current=undefined})
   useEffect(()=>{
     document.addEventListener('visibilitychange',onVisibilityChange)
     window.addEventListener('pagehide',onPageHide)
@@ -255,6 +261,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   },[])
   useEffect(() => {
     const element = dialog.current
+    startSession()
     const operationRef = generation
     shown.current=initialVisible.current
     if (element && !element.open && initialVisible.current) element.showModal()
@@ -263,34 +270,34 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       window.cancelAnimationFrame(frame)
       shown.current=false
       operationRef.current++
-      offController.current?.abort()
+      offController.current?.abort(exitReason.current)
       offController.current = null
       releaseOnUnmount()
       if (element?.open) element.close()
     }
   }, [])
 
-  function cancelOff() {
-    offController.current?.abort()
+  function cancelOff(reason:DiagnosticContext['reason']='userCancelled') {
+    offController.current?.abort(reason)
     offController.current = null
     setOffLoading(false)
     setOffResult(null)
     setOffConfirmed(false)
   }
 
-  function cancelOperation(keepPreview=false) {
+  function cancelOperation(keepPreview=false,reason:DiagnosticContext['reason']='superseded') {
     finishQr('cancelled')
     initialCameraPending.current=false
-    foodVision.stop();foodPopupFocus.current=null
+    foodVision.stop(reason);foodPopupFocus.current=null
     generation.current++
-    cancelOff()
+    cancelOff(reason)
     accepted.current = null
-    if(keepPreview&&media.current){pauseFrames()}else{stopMedia();clearCamera()}
+    if(keepPreview&&media.current){pauseFrames()}else{stopMedia(reason==='actionSelected'?'success':'cancelled',reason);clearCamera()}
     setBusy(false)
   }
 
-  function begin(preserveShare=false,keepPreview=true): number {
-    cancelOperation(keepPreview)
+  function begin(preserveShare=false,keepPreview=true,reason:DiagnosticContext['reason']='superseded'): number {
+    cancelOperation(keepPreview,reason)
     pausedPreview.current=false
     foodVision.resume()
     shareJob.current=null
@@ -307,7 +314,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function holdResult(){
     pausedPreview.current=true
     pauseFrames()
-    cameraDiagnostic.current?.('success');cameraDiagnostic.current=undefined
+    // The preview remains live after detection. Its duration ends when hardware is released.
   }
 
   async function accept(gtin: string, token: number, decoded=false) {
@@ -316,11 +323,12 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setError('')
     holdResult()
     setBusy(true)
-    const finish=beginDiagnostic('scanner','lookupCatalogue')
+    if(decoded)journal.record('scanner','barcodeDetected','success',undefined,undefined,{trace,context:{format:'gtin'}})
+    const finish=beginDiagnostic('scanner','lookupCatalogue',trace)
     try {
       const product = onBarcode?undefined:await lookup(gtin)
       if (token !== generation.current){finish('cancelled','aborted');return}
-      finish('success')
+      finish('success',undefined,{outcome:onBarcode?'notAttempted':product?'found':'notFound'})
       setCandidate({ gtin, ...(product ? { product } : {}) })
       if(!product&&!onBarcode&&decoded&&smart?.onUnknownAction)void searchOff(gtin,token)
       else notifyVisible(onBarcode?'Штрихкод распознан.':product?'Товар найден в каталоге.':'Код распознан. Добавьте карточку товара.', product?'success':'info')
@@ -333,7 +341,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function acceptShare(text:string,token:number){
     if(!smart||token!==generation.current||accepted.current===token||shareJob.current!==null)return
     shareJob.current=token
-    qrDiagnostic.current??=beginDiagnostic('scanner','qr')
+    qrDiagnostic.current??=beginDiagnostic('scanner','qr',trace)
     try{
       const result=await assembler.current.accept(text)
       if(token!==generation.current)return
@@ -361,7 +369,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     accepted.current=token
     holdResult()
     setError('')
-    journal.record('scanner','qr','success')
+    journal.record('scanner','qr','success',undefined,undefined,{trace,context:{format:'receipt',outcome:'detected'}})
     setReceipt(result.fiscal)
   }
 
@@ -388,7 +396,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function decodePhoto(file: File) {
     if(hasPendingAppOperation())return
     const token=begin(hasPartial.current)
-    const finish=beginDiagnostic('scanner','photo')
+    const finish=beginDiagnostic('scanner','photo',trace)
     setBusy(true)
     try {
       const pixels=await readScannerPhoto(file)
@@ -412,7 +420,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   async function decodeFoodPhoto(file:File){
     if(!smart||hasPartial.current||hasPendingAppOperation())return
     const token=begin()
-    const finish=beginDiagnostic('scanner','foodPhoto')
+    const finish=beginDiagnostic('scanner','foodPhoto',trace)
     setBusy(true)
     let local:ScannerDecoder|undefined
     try{
@@ -442,7 +450,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function actOnFoodIngredient(ingredient:Ingredient,action:'buy'|'eat'){
     if(!smart)return
-    cancelOperation();smart.onIngredient(ingredient,action)
+    exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onIngredient(ingredient,action)
   }
 
   async function searchOff(gtin:string,token:number) {
@@ -458,7 +466,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     try {
       const { lookupOffProduct } = await import('../../infrastructure/scanner/off')
       if (controller.signal.aborted || token !== generation.current) return
-      const result = await lookupOffProduct(gtin,{signal:controller.signal})
+      const result = await lookupOffProduct(gtin,{signal:controller.signal,diagnosticTrace:trace})
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
       // Defend the UI handoff as well as relying on the response validator.
       const checked:OffLookupResult = result.status === 'found' && result.draft.gtin14 !== gtin
@@ -484,16 +492,16 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   function openUnknownAction(intent:UnknownProductAction){
     if(!candidate||candidate.product||!smart?.onUnknownAction)return
     const gtin=candidate.gtin,draft=offResult?.status==='found'?offResult.draft:undefined
-    cancelOperation()
+    exitReason.current='actionSelected';cancelOperation(false,'actionSelected')
     smart.onUnknownAction(intent,gtin,draft)
   }
 
   function openDraft(gtin: string, draft?: OffDraft) {
-    cancelOperation()
+    exitReason.current='actionSelected';cancelOperation(false,'actionSelected')
     onCreate?.(gtin,draft)
   }
   function openLabel(gtin?: string, offDraft?: OffDraft) {
-    cancelOperation()
+    exitReason.current='actionSelected';cancelOperation(false,'actionSelected')
     onCreateLabel?.(gtin,offDraft)
   }
   function openManual() {
@@ -503,7 +511,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function discardScanner(){
     if(hasPendingAppOperation()){notifyVisible('Дождитесь завершения сохранения.','info');return}
-    cancelOperation()
+    exitReason.current='userClosed';cancelOperation(false,'userClosed')
     onClose()
   }
 
@@ -534,10 +542,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       return
     }
     if(keepResult&&cameraOpening.current===generation.current)return
-    const token = keepResult?generation.current:begin(preserveShare,false)
+    const token = keepResult?generation.current:begin(preserveShare,false,requestedId?'modeChanged':'superseded')
     cameraOpening.current=token
     setError('')
-    cameraDiagnostic.current=beginDiagnostic('scanner','camera')
+    cameraStart.current=performance.now();cameraDiagnostic.current=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
@@ -633,6 +641,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       element.srcObject = stream
       await element.play()
       if (token !== generation.current) return
+      const actualSettings=track.getSettings?.()
+      const stats:DiagnosticContext={width:actualSettings?.width,height:actualSettings?.height,fps:actualSettings?.frameRate,facingMode:actualSettings?.facingMode as DiagnosticContext['facingMode'],permission:'granted'}
+      journal.record('scanner','cameraInitialized','success',performance.now()-cameraStart.current,undefined,{trace:cameraDiagnostic.current?.trace??trace,context:stats})
       setCamera('active')
       if(capabilities.torch)setTorch(false)
       const limits=capabilities.zoom
@@ -648,7 +659,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if(!pausedPreview.current)resumeFrames(token)
     } catch(error) {
       if (token === generation.current) {
-        cameraDiagnostic.current?.('error',errorCode(error));cameraDiagnostic.current=undefined
+        cameraDiagnostic.current?.('error',errorCode(error),{permission:errorCode(error)==='permission_denied'?'denied':'unknown'});cameraDiagnostic.current=undefined
         cancelOperation()
         reportAsyncError('Камера недоступна или разрешение не выдано. Проверьте настройки браузера, затем повторите попытку.')
       }
@@ -659,7 +670,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     const element=video.current
     if(!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
     pauseFrames();foodVision.resume();setRecognizing(true)
-    cameraDiagnostic.current??=beginDiagnostic('scanner','camera')
+    cameraDiagnostic.current??=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
     try{
       const local=createScannerDecoder(Boolean(smart),Boolean(smart))
       decoder.current=local
@@ -778,7 +789,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop();pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop('userCancelled');pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
       <div className={styles.manual}>
       {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
@@ -800,8 +811,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <p className={styles.detailText}>Состав: {candidate.product.composition ?? 'не указан'}</p>
         <SourcePreview provenance={candidate.product} />
         {smart?<div className={styles.controls}>
-          <Button icon="check" onClick={()=>{cancelOperation();smart.onBuy(candidate.product!)}}>Купил</Button>
-          <Button icon="meal-plan" variant="secondary" onClick={()=>{cancelOperation();smart.onEat(candidate.product!)}}>{consumptionAction(smart.ingredientUnit?.(candidate.product),'Употребить')} сейчас</Button>
+          <Button icon="check" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onBuy(candidate.product!)}}>Купил</Button>
+          <Button icon="meal-plan" variant="secondary" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onEat(candidate.product!)}}>{consumptionAction(smart.ingredientUnit?.(candidate.product),'Употребить')} сейчас</Button>
         </div>:<Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>Выбрать найденный товар</Button>}
         {onSupplementLabel && needsLabel(candidate.product) && <Button icon="camera" variant="tonal" onClick={() => {
           cancelOperation()
@@ -859,7 +870,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       <strong>{receiptAmount(receipt.totalMinor)}</strong>
       <p>{receipt.timestamp.replace('T',' ')}</p>
       <p className={styles.hint}>{receipt.operation==='sale'?'Реквизиты прочитаны. Добавьте товарные позиции из чека.':'Этот тип расчёта нельзя добавить как покупку.'}</p>
-      {receipt.operation==='sale'&&<Button onClick={()=>{cancelOperation();smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
+      {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
   </dialog>

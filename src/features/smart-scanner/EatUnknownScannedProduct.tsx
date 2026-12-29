@@ -1,4 +1,5 @@
 import {useActualTime} from '../planning/ActualTimeField'
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {useState} from 'react'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -13,7 +14,7 @@ import {scannedConsumptionSnapshot} from '../../domain/nutrition/scanned'
 import styles from '../planning/Planning.module.css'
 
 const labels:Record<NutrientKey,string>={kcal:'Ккал',proteinG:'Белки, г',fatG:'Жиры, г',carbsG:'Углеводы, г'}
-export function EatUnknownScannedProduct({gtin,off,onDone,onCancel}:{gtin:string;off?:OffDraft;onDone:()=>void;onCancel:()=>void}){
+export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTrace}:{diagnosticTrace?:DiagnosticTrace;gtin:string;off?:OffDraft;onDone:()=>void;onCancel:()=>void}){
   const [id]=useState(()=>crypto.randomUUID()),today=useCurrentLocalDate(),action=useAction()
   const [name,setName]=useState(off?.name??''),[date,setDate]=useState(today)
   const actualTime=useActualTime(today,today)
@@ -32,7 +33,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel}:{gtin:string
   return <EntityDialogShell title={consumptionAction(unit||undefined,'Употребить')+' сейчас'} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
-    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined});onDone()},'Употребление записано в дневник.')}
+    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},'Употребление записано в дневник.')}
     catch(error){action.fail(error instanceof Error?error.message:'Проверьте данные.',event.currentTarget)}
   }}>
     {off&&<small>Источник: <a href={off.provenance.sourceUrl} target="_blank" rel="noreferrer">Open Food Facts</a> · {off.provenance.license}. Проверьте по упаковке.</small>}

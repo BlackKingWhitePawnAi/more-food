@@ -1,3 +1,4 @@
+import {diagnoseTransaction} from '../diagnostics/mutation'
 import {isActualTime} from '../../domain/nutrition/dayparts'
 import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
 import {diagnose} from '../diagnostics/journal'
@@ -781,14 +782,14 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }
-export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{return diagnose('settings','restoreBackup',async()=>{
+export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{return diagnose('settings','restoreBackup',async(_setContext,trace)=>{
  assertDatabaseTables(db,ALL_BACKUP_TABLES)
  const data=inspectPlanningBackup(text).data,tables=ALL_BACKUP_TABLES.map(name=>db.table(name))
- await db.transaction('rw',tables,async()=>{
+ await diagnoseTransaction(trace,()=>db.transaction('rw',tables,async()=>{
   const local=await db.table<NotificationRecord,string>('notifications').toArray()
   data.notifications=mergeRestoredNotifications(local,data.notifications)
   data.notificationSettings=data.notificationSettings.map(row=>({...row,systemEnabled:false}))
   for(const table of tables)await table.clear()
   for(const name of ALL_BACKUP_TABLES)await db.table(name).bulkAdd(data[name])
- })
+ }))
 })}

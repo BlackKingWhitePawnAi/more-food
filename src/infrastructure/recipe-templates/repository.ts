@@ -1,4 +1,4 @@
-import {diagnoseMutation} from '../diagnostics/mutation'
+import {diagnoseMutation,diagnoseTransaction} from '../diagnostics/mutation'
 import type {Ingredient} from '../../domain/catalogue/types'
 import {normalizeSearch,validateIngredient} from '../../domain/catalogue/validation'
 import type {Weekday} from '../../domain/forecast'
@@ -107,20 +107,20 @@ export class ReadyStarterRepository{
  private writeTables(){
    return [this.db.ingredients,this.db.products,this.db.recipes,this.db.recipeItems,this.db.mealPlans,this.db.cookingSeries]
  }
- save(selection:ReadyStarterSelection){return diagnoseMutation('recipes','saveStarter',()=>{
-   return this.db.transaction('rw',this.writeTables(),()=>this.materialize(selection))
+ save(selection:ReadyStarterSelection){return diagnoseMutation('recipes','saveStarter',(_setContext,trace)=>{
+   return diagnoseTransaction(trace,()=>this.db.transaction('rw',this.writeTables(),()=>this.materialize(selection)))
  })}
- schedule(selection:ReadyStarterSelection,input:CookInput){return diagnoseMutation('recipes','scheduleStarter',()=>{
-   return this.db.transaction('rw',this.writeTables(),async()=>{
+ schedule(selection:ReadyStarterSelection,input:CookInput){return diagnoseMutation('recipes','scheduleStarter',(_setContext,trace)=>{
+   return diagnoseTransaction(trace,()=>this.db.transaction('rw',this.writeTables(),async()=>{
      const recipe=await this.materialize(selection)
      return this.planning.scheduleCooking({...input,recipe})
-   })
+   }))
  })}
- createSeries(selection:ReadyStarterSelection,input:SeriesInput){return diagnoseMutation('recipes','seriesStarter',()=>{
-   return this.db.transaction('rw',this.writeTables(),async()=>{
+ createSeries(selection:ReadyStarterSelection,input:SeriesInput){return diagnoseMutation('recipes','seriesStarter',(_setContext,trace)=>{
+   return diagnoseTransaction(trace,()=>this.db.transaction('rw',this.writeTables(),async()=>{
      const recipe=await this.materialize(selection)
      return this.planning.createCookingSeries({...input,recipe})
-   })
+   }))
  })}
 }
 export const readyStarterRecipes=new ReadyStarterRepository(catalogue.db)

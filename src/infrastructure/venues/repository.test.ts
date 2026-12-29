@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import {describe,it,expect} from 'vitest'
+import {describe,it,expect,vi} from 'vitest'
 import {MoreFoodDatabase} from '../catalogue/repository'
 import {PlanningRepository} from '../planning/repository'
 import {RecipeRepository} from '../recipes/repository'
@@ -58,7 +58,8 @@ describe('venue/import/event integration',()=>{
    expect(voided.summary.actual.events).toBe(0);expect(voided.summary.planned.events).toBe(0);expect(voided.groups.foods).toEqual([])
    const current=(await recipes.get('r'))!
    const timed={id:'timed-restaurant',recipeId:'r',expectedUpdatedAt:current.updatedAt,date,servings:1,actualDate:date,actualTime:'18:00'}
-   const timedRow=await planning.scheduleRestaurantEating(timed)
+   const {journal}=await import('../diagnostics/journal'),diagnosticSpy=vi.spyOn(journal,'record')
+   const timedRow=await (async()=>{try{const result=await planning.scheduleRestaurantEating(timed);const parent=diagnosticSpy.mock.calls.find(c=>c[1]==='scheduleRestaurantEating'&&c[2]==='success'),child=diagnosticSpy.mock.calls.find(c=>c[0]==='database'&&c[1]==='transaction'&&c[2]==='success');expect(child?.[5]).toMatchObject({context:{transaction:'committed'},trace:{traceId:parent?.[5]?.trace?.traceId,parentSpanId:parent?.[5]?.trace?.spanId}});expect(JSON.stringify(diagnosticSpy.mock.calls)).not.toContain('18:00');return result}finally{diagnosticSpy.mockRestore()}})()
    expect(timedRow.actualTime).toBe('18:00')
    expect(await planning.scheduleRestaurantEating(timed)).toEqual(timedRow)
    await expect(planning.scheduleRestaurantEating({...timed,actualTime:'19:00'})).rejects.toThrow(/Ключ/)

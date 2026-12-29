@@ -1,4 +1,4 @@
-import {beginDiagnostic,diagnose} from '../diagnostics/journal'
+import {beginDiagnostic,diagnose,setDiagnosticWorker,setDiagnosticPwaState} from '../diagnostics/journal'
 import { useEffect, useRef, useState } from 'react'
 
 interface InstallPrompt extends Event {
@@ -57,8 +57,22 @@ export function usePwa() {
     let stopped = false
     let registration: ServiceWorkerRegistration | undefined
     const watched = new Set<ServiceWorker>()
+    let activeBuildWorker:ServiceWorker|null= null,waitingBuildWorker:ServiceWorker|null=null
+    function inspectWorker(worker:ServiceWorker|null,which:'active'|'available'){
+      if(which==='active'){if(worker===activeBuildWorker)return;activeBuildWorker=worker}
+      else{if(worker===waitingBuildWorker)return;waitingBuildWorker=worker}
+      setDiagnosticWorker(which,null)
+      if(!worker)return
+      const channel=new MessageChannel(),timer=setTimeout(()=>channel.port1.close(),1500)
+      channel.port1.onmessage=event=>{
+        clearTimeout(timer);channel.port1.close()
+        if(!stopped&&worker===(which==='active'?activeBuildWorker:waitingBuildWorker))setDiagnosticWorker(which,event.data)
+      }
+      try{worker.postMessage({type:'MORE_FOOD_DIAGNOSTIC_BUILD_V2'},[channel.port2])}catch{clearTimeout(timer);channel.port1.close()}
+    }
     const refresh = () => {
       if (stopped || !registration) return
+      inspectWorker(navigator.serviceWorker.controller,'active');inspectWorker(registration.waiting,'available')
       if ((registration.waiting || registration.installing?.state==='installed') && navigator.serviceWorker.controller) setState('waiting')
       else if (registration.active && navigator.serviceWorker.controller?.scriptURL === registration.active.scriptURL) setState('ready')
       else setState('checking')
@@ -121,6 +135,7 @@ export function usePwa() {
       window.removeEventListener('appinstalled',onInstalled)
     }
   },[])
+  useEffect(()=>setDiagnosticPwaState(state),[state])
   async function install() {
     if (!invite) return
     setInvite(undefined)
