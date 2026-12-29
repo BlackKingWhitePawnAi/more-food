@@ -135,3 +135,15 @@
 
 /* A user-requested map hint decorates the existing header action, never a second button. */
 .headerActions button[data-map-highlight] { box-shadow:0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary); }
+
+/* The map is a dedicated navigator view, independent of the normal page scroll. */
+.shell[data-map-open=true]{display:block}
+.shell[data-map-open=true] .sidebar{display:none}
+.shell[data-map-open=true] .main{max-width:none;min-height:100dvh;height:100dvh;padding:0;gap:0}
+.shell[data-map-open=true] .header{padding: max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));margin:0;flex-shrink:0}
+.shell[data-map-open=true] .mobileSettings{display:inline-flex!important}
+.shell[data-map-open=true] .contentSheet{margin:0;padding:0;border-radius:0;gap:0;min-height:0;box-shadow:none}
+.shell[data-map-open=true] .contentSheet>.overview,.shell[data-map-open=true] .contentSheet>.update{padding:8px}
+.mapScreenTransition{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.mapScreenTransition[hidden]{display:none}
+.shell[data-map-open=true] .main{height:var(--map-viewport-height,100dvh);min-height:var(--map-viewport-height,100dvh)}

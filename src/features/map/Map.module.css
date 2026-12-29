@@ -32,3 +32,34 @@
 .screen select{width:100%;min-inline-size:0;max-inline-size:100%}
 
 .mapHintLink{font:inherit;text-align:start;overflow-wrap:anywhere;max-inline-size:100%;color:var(--primary);text-decoration:underline;font-weight:650;border:0;padding:0 4px;background:transparent;min-block-size:var(--target);min-inline-size:var(--target);border-radius:var(--radius-control)}
+
+/* Navigator: the map fills the available viewport, with the control surface
+   docked to its lower edge. The independent scroll area never pans the map. */
+.screen{display:flex;flex-direction:column;flex:1;min-height:0;gap:0;position:relative;background:var(--surface-container)}
+.mapStage{position:relative;flex:1;min-height:220px;min-width:0}
+.canvas{position:absolute;inset:0;height:100%;width:100%;border-radius:0}
+.sheet{position:relative;z-index:1;display:flex;flex-direction:column;min-height:0;flex:0 0 auto;max-height:48dvh;background:var(--surface);border-radius:24px 24px 0 0;box-shadow:var(--shadow-2);margin-top:-12px;padding:0 max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:hidden}
+.sheet[data-expanded=false]{max-height:34dvh}
+.sheetHeader{display:flex;justify-content:center;flex-shrink:0}
+.sheetHandle{border:0;background:transparent;color:var(--on-surface-variant);font:600 .75rem/1.2 inherit;min-height:48px;min-width:48px;display:grid;justify-items:center;align-content:center;gap:4px;padding:4px 16px;cursor:pointer}
+.sheetHandle::before{content:'';width:32px;height:4px;border-radius:4px;background:var(--outline)}
+.sheetScroll{overflow-y:auto;overscroll-behavior:contain;min-height:0;display:grid;align-content:start;gap:8px;scrollbar-width:thin;padding:2px}
+.searchCard,.panelContent,.popupCard{display:grid;gap:8px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.searchCard{border:0!important;box-shadow:none!important;padding:4px!important;background:var(--surface)!important}
+.panelContent[hidden]{display:none}
+.popupHost{width:min(340px,var(--map-popup-width,calc(100vw - 24px)));position:relative;pointer-events:auto}
+.popupHost:empty{display:none}
+.popupHost::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:8px solid transparent;border-top-color:var(--surface);pointer-events:none}
+.popupCard{max-height:min(360px,var(--map-popup-height,240px));overflow:auto;overscroll-behavior:contain;box-shadow:var(--shadow-2);padding:12px!important;overflow-wrap:anywhere}
+.popupCard .heading{flex-wrap:nowrap;align-items:flex-start}
+.popupCard .heading h2{min-width:0;overflow-wrap:anywhere}
+.popupCard .heading button{flex-shrink:0}
+.popupCard button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+@media(min-width:700px){.sheet{width:min(680px,100%);align-self:center}.sheetScroll{padding-inline:8px}}
+@media(max-height:500px){.sheet{max-height:55dvh}.mapStage{min-height:160px}}
+.searchForm{display:grid;gap:8px;min-width:0}
+.searchActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.searchActions button{white-space:normal;overflow-wrap:anywhere;min-width:0}
+.sheetHandle{font-family:inherit;font-size:.75rem;font-weight:600;line-height:1.2}
+.sheet{max-height:min(48dvh,calc(var(--map-viewport-height,100dvh)*.48))}
+.sheet[data-expanded=false]{max-height:min(34dvh,calc(var(--map-viewport-height,100dvh)*.34))}

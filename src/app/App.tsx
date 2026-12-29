@@ -80,6 +80,14 @@ function AppShell() {
     observer.observe(sidebar);mobile.addEventListener('change',measure);measure()
     return ()=>{observer.disconnect();mobile.removeEventListener('change',measure);shell.style.removeProperty('--mobile-nav-clearance')}
   },[])
+  useEffect(()=>{
+    if(!mapOpen)return
+    const shell=shellRef.current,viewport=window.visualViewport
+    if(!shell||!viewport)return
+    const resize=()=>shell.style.setProperty('--map-viewport-height',viewport.height+'px')
+    resize();viewport.addEventListener('resize',resize)
+    return ()=>{viewport.removeEventListener('resize',resize);shell.style.removeProperty('--map-viewport-height')}
+  },[mapOpen])
   const unfinished=useHasUnfinishedOperations()
   useEffect(()=>{
     if(!unfinished)return
@@ -269,7 +277,7 @@ function AppShell() {
     operations.resume(id)
   }
   return (
-    <div ref={shellRef} className={styles.shell}>
+    <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
       <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating}>
         <div className={styles.brand}>
@@ -327,7 +335,7 @@ function AppShell() {
           <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
         </section>}
         {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
-        {database.ready&&mapVisited&&<div className={styles.screenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
         </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
