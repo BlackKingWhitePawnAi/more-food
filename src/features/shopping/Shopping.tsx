@@ -124,11 +124,12 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
             {row.needsExtraShoppingDay&&<small className={styles.warning}>Понадобится купить ещё: {displayDate(row.buyOn)}.</small>}
             {row.catalogueProductIds?.length&&<small>Подходящие товары по сроку хранения: {row.catalogueProductIds.map(name).join(', ')}</small>}
           </li>)}</ul>
-        </section>:<p className={styles.muted}>По плану ингредиентов хватает. Проверьте сроки и не забудьте запланированные покупки.</p>}
+        </section>:<p className={styles.muted}>{genericNeeds.some(row=>row.coveredRequiringProduct)?'Ингредиентов хватит, если выбрать подходящие товары.':'По плану ингредиентов хватает.'} Проверьте сроки и не забудьте запланированные покупки.</p>}
         <ExpansionItem open heading={<>Что нужно по дням</>}><ul className={styles.list}>{genericNeeds.map(row=><li key={JSON.stringify([row.date,row.ingredientId,row.unit])}>
           <strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><small>{displayDate(row.date)} · Приготовлений: {row.mealIds.length} · {mealNames(row.mealIds)}</small>
           <small>В наличии на этот день: {quantityText(row.coveredActual,row.unit)}{row.coverageUnknownExpiry>0?' · без срока '+quantityText(row.coverageUnknownExpiry,row.unit)+' (проверьте свежесть)':''}</small>
           <small>Не хватает сейчас: {quantityText(row.short,row.unit)}{row.coveredProjected>0?' · из ещё не купленного по плану '+quantityText(row.coveredProjected,row.unit)+'':''}</small>
+          {row.coveredRequiringProduct>0&&<small>Нужно выбрать товар: {quantityText(row.coveredRequiringProduct,row.unit)}.</small>}
           <div className={styles.quickIngredientRow}><Badge tone={forecastNeedBadge(row).tone}>{forecastNeedBadge(row).text}</Badge>
             {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
           </div>

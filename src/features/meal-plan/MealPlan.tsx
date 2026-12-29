@@ -26,7 +26,7 @@ import styles from '../planning/Planning.module.css'
 import { Badge, Button, Card, ExpansionItem } from '../../ui/components'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { recipeCategoryLabels, type RecipeCategory } from '../../domain/recipes'
-import { UnallocatedIngredients, CookingStockReceipts } from './CookingStock'
+import { UnallocatedIngredients, CookingStockReceipts, GenericCookedSummary } from './CookingStock'
 import { PlannedCookingDialog } from './PlannedCookingDialog'
 import { PlannedEatingDialog,type EatingSource } from './PlannedEatingDialog'
 import { fullCalendarDate, shiftDay } from '../planning/calendar'
@@ -78,17 +78,17 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const [productCreate,setProductCreate]=useState<{mealId:string;ingredient:Ingredient}>(),productTrigger=useRef<HTMLButtonElement|null>(null)
   const [draftRows,setDraftRows]=useState<Record<string,MealPlanRecord>>({})
   const [stopBusy,setStopBusy]=useState(false),stopLock=useRef(false)
-  const [skuChoices,setSkuChoices]=useState<Record<string,Record<string,string>>>({})
 
   const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),calendarRows=useLiveQuery(()=>planning.calendarMeals(selected,selected),[selected,today]),batches=useLiveQuery(()=>planning.batches(),[],[]),stock=useLiveQuery(()=>planning.stock(),[],[]),a=useAction()
   const settings=useLiveQuery(()=>planning.settings(),[])
+  const persistedMeals=useLiveQuery(()=>planning.meals(),[],[]),operations=useLiveQuery(()=>planning.operations(),[],[])
   const series=useLiveQuery(()=>planning.cookingSeries(),[],[])
   // Open drafts keep their source when day navigation moves beyond its
   // projection window. Authoritative persisted rows override cached ones;
   // stopped/missed rule occurrences are not recreated by remembered drafts.
   const meals=[...(calendarRows??[]),...Object.values(draftRows).filter(row=>{
     const rule=series.find(item=>item.id===row.recurrence?.seriesId)
-    return (row.id===copyId||row.id===moveId||productCreate?.mealId===row.id||Boolean(expiryDrafts[row.id])||Object.values(skuChoices[row.id]??{}).some(Boolean))&&!calendarRows?.some(item=>item.id===row.id)&&Boolean(rule&&row.recurrence&&row.date>=today&&matchesCookingOccurrence(rule,row.recurrence.originalDate))
+    return (row.id===copyId||row.id===moveId||productCreate?.mealId===row.id||Boolean(expiryDrafts[row.id]))&&!calendarRows?.some(item=>item.id===row.id)&&Boolean(rule&&row.recurrence&&row.date>=today&&matchesCookingOccurrence(rule,row.recurrence.originalDate))
   })]
   const remember=(row:MealPlanRecord)=>{if(row.recurrence)setDraftRows(previous=>({...previous,[row.id]:row}))}
   async function stopSeries(id:string){
@@ -96,7 +96,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     // Stopping may invalidate projected rows; do not silently discard an
     // open or minimized edit for one of those same occurrences.
     const affectedDraft=meals.some(row=>row.recurrence?.seriesId===id&&row.status==='planned'&&(
-      row.id===copyId||row.id===moveId||productCreate?.mealId===row.id||expiryIds.includes(row.id)||hasPendingSku(row)
+      row.id===copyId||row.id===moveId||productCreate?.mealId===row.id||expiryIds.includes(row.id)
     ))
     if(affectedDraft){notify('Сначала завершите или отмените черновики событий этой серии.','info');return}
     stopLock.current=true;setStopBusy(true)
@@ -107,7 +107,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     }catch(error){notify(error instanceof Error?error.message:'Не удалось проверить серию.','error')}
     finally{stopLock.current=false;setStopBusy(false)}
   }
-  const {claims,held}=directReservations(stock,meals)
+  const {claims,held}=directReservations(stock,persistedMeals)
   const shortDirect=new Set(claims.filter(({meal,covered})=>covered<meal.directProduct.quantity).map(({meal})=>meal.id))
   const overdue=meals.filter(m=>m.status==='planned'&&m.date<today)
   const entries=meals.filter(m=>m.date===selected||m.status==='cooked'&&(m.actualDate??m.date)===selected)
@@ -139,9 +139,8 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     if(productCreate){notify('Продолжите черновик товара через незавершённые операции.','info');return}
     productTrigger.current=trigger;setProductCreate({mealId,ingredient})
   }
-  function setChoice(mealId:string,ingredientId:string,value:string){const row=meals.find(m=>m.id===mealId);if(row&&value)remember(row);setSkuChoices(old=>({...old,[mealId]:{...old[mealId],[ingredientId]:value}}))}
   async function assign(mealId:string,ingredientId:string,productId:string){
-    await a.run(async()=>{await planning.assignProduct({mealId,ingredientId,productId});setChoice(mealId,ingredientId,'')},'Товар выбран для приготовления. КБЖУ не изменены.')
+    await a.run(()=>planning.assignProduct({mealId,ingredientId,productId}),'Товар выбран для приготовления. КБЖУ не изменены.')
   }
   function openEdit(kind:'copy'|'move',meal:MealPlanRecord,trigger:HTMLButtonElement){
     if(copyId||moveId){notify('Продолжите открытый черновик события через незавершённые операции.','info');return}
@@ -157,15 +156,10 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     if(batch)return value!==(batch.expiresOn??'')
     return Boolean(value&&meals.some(item=>item.id===id&&item.status==='planned'))
   }).map(([id])=>id)
-  const hasPendingSku=(m:MealPlanRecord)=>m.status==='planned'&&m.snapshot.items.some(i=>!i.productId&&Boolean(skuChoices[m.id]?.[i.ingredientId]))
-  const pendingSku=meals.find(hasPendingSku)
   const expiryOperation=useInlineOperation({enabled:expiryIds.length>0,label:'Срок хранения',dirty:true,onCancel:()=>setExpiryDrafts({}),onResume:()=>{
     const id=expiryIds[0],meal=meals.find(m=>m.id===id&&m.status==='planned')
     if(meal)setSelected(meal.date)
     requestAnimationFrame(()=>document.getElementById((meal?'meal-expiry-':'batch-expiry-')+id)?.focus())
-  },status:'draft'})
-  const skuOperation=useInlineOperation({enabled:Boolean(pendingSku),label:'Выбор товаров для приготовления',dirty:true,onCancel:()=>setSkuChoices({}),onResume:()=>{
-    if(pendingSku){setSelected(pendingSku.date);const ingredient=pendingSku.snapshot.items.find(i=>!i.productId&&Boolean(skuChoices[pendingSku.id]?.[i.ingredientId]));if(ingredient)requestAnimationFrame(()=>document.getElementById('meal-sku-'+pendingSku.id+'-'+ingredient.ingredientId)?.focus())}
   },status:'draft'})
   const expiryGroupSuspended=expiryIds.length>0&&!expiryOperation.visible
   const suspendedExpiry=(id:string)=>expiryGroupSuspended&&expiryIds.includes(id)
@@ -187,23 +181,22 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     {a.error&&<p className={styles.error}>{a.error}</p>}
     {expiryIds.length>0&&expiryOperation.visible&&expiryOperation.managed&&<div className={styles.actions}><small>Срок хранения изменён</small><Button variant="text" onClick={expiryOperation.minimize} disabled={a.busy}>Свернуть срок хранения</Button></div>}
     {expiryGroupSuspended&&<p className={styles.muted} id="expiry-group-suspended">Продолжите свёрнутый черновик срока хранения в списке операций, чтобы изменить даты.</p>}
-    {pendingSku&&skuOperation.visible&&skuOperation.managed&&<div className={styles.actions}><small>Выбор товара не подтверждён</small><Button variant="text" onClick={skuOperation.minimize} disabled={a.busy}>Свернуть выбор товара</Button></div>}
     {receipt&&<StockReceiptDialog initialKind="home" initialProductId={receipt.productId} fixedProduct hintQuantity={receipt.quantity} returnFocusRef={receiptTrigger} onCancel={()=>setReceipt(undefined)} onSaved={()=>setReceipt(undefined)}/>}
     {productCreate&&<ProductFormDialog portal title="Создать товар для приготовления" returnFocusRef={productTrigger} initialIngredientId={productCreate.ingredient.id} initialName={productCreate.ingredient.name} ingredients={[productCreate.ingredient]} allowIngredientCreate={false} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setProductCreate(undefined)}
       save={async(draft,photo)=>{
         if(draft.ingredientId!==productCreate.ingredient.id)throw new Error('Выберите ингредиент этого приготовления.')
         const saved=await catalogue.saveProduct(draft,photo),mealId=productCreate.mealId,ingredientId=productCreate.ingredient.id
-        setChoice(mealId,ingredientId,saved.id);setProductCreate(undefined);notify('Товар создан.','success')
+        setProductCreate(undefined);notify('Товар создан.','success')
         await assign(mealId,ingredientId,saved.id)
         requestAnimationFrame(()=>document.getElementById('meal-receipt-'+mealId+'-'+saved.id)?.focus({preventScroll:true}))
       }}/>}
 
     <Card className={`${styles.card} ${styles.day} ${selected===today?styles.today:''}`} aria-label="Блюда выбранной даты">
       <div className={styles.headerRow}><h3>{fullCalendarDate(selected)}</h3>{selected===today&&<Badge tone="success">Сегодня</Badge>}</div>
-      <small>Факт: {dayActual?totalsText(dayActual):'—'}</small>{activeEntries.length===0?<p className={styles.emptyState}>{skippedEntries.length?'Все события этого дня пропущены.':'Нет блюд на выбранную дату. Добавьте приготовление или употребление кнопками выше.'}</p>:<><small>План: {totals(activeEntries.filter(m=>m.status==='planned'))}</small><ul className={styles.list}>{activeEntries.map(m=><li key={m.id}><div className={styles.headerRow}><strong className={styles.itemTitle}>{m.snapshot.title}</strong><MealStatus meal={m} today={today}/></div><RecipeCategoryBadge category={m.snapshot.category}/>{m.recurrence&&<small>Еженедельное повторение</small>}{m.snapshot.restaurant&&<small>Ресторан · {m.snapshot.restaurant.venueName}</small>}{m.status==='cooked'&&m.actualDate&&m.actualDate!==m.date&&<small className={styles.muted}>По плану: {displayDate(m.date)} · факт: {displayDate(m.actualDate)}</small>}<small>{m.slot&&`${m.slot} · `}{m.cookServings?`Приготовить: ${fmt(m.cookServings)} · `:''}{eatingSummary(m)}</small><ActualNutritionCorrectionAction meal={m} disabled={a.busy}/>{m.status==='planned'&&m.directProduct&&(shortDirect.has(m.id)||stock.some(lot=>lot.id===m.directProduct!.lotId&&Boolean(lot.expiresOn&&lot.expiresOn<today)))&&<p role="status" className={styles.error}>Запас недоступен или просрочен. Проверьте количество и дату.</p>}{m.status==='planned'&&m.cookServings===0&&!m.directProduct&&batches.some(b=>b.id===m.batchId&&b.expiresOn&&b.expiresOn<m.date)&&<p role="status" className={styles.error}>На плановую дату партия просрочена. Перенесите или пропустите употребление.</p>}{m.status==='planned'&&m.cookServings>0&&m.cookServings>m.eatServings&&<FloatingLabel caption={<>Срок хранения после приготовления</>}><input id={'meal-expiry-'+m.id} aria-label={`Годен до для ${m.snapshot.title} ${displayDate(m.date)}`} type="date" min={today} disabled={expiryGroupSuspended} aria-describedby={expiryGroupSuspended?'expiry-group-suspended':undefined} value={suspendedExpiry(m.id)?'':expiryDrafts[m.id]??''} onChange={e=>{const row=e.currentTarget.closest('li');if(row)a.refresh(row,e.currentTarget);remember(m);setExpiryDrafts(old=>({...old,[m.id]:e.target.value}))}}/></FloatingLabel>}{m.status==='planned'&&m.cookServings>0&&<UnallocatedIngredients meal={m} ingredients={ingredients} products={products} busy={a.busy||!skuOperation.visible} choices={skuOperation.visible?skuChoices[m.id]??{}:{}} onChoice={(ingredientId,value)=>setChoice(m.id,ingredientId,value)} onCreate={(ingredient,trigger)=>openProduct(m.id,ingredient,trigger)} onAssign={(ingredientId,productId)=>assign(m.id,ingredientId,productId)}/>}{m.status==='planned'&&m.cookServings>0&&<CookingStockReceipts meal={m} ingredients={ingredients} products={products} stock={stock} held={held} today={today} busy={a.busy} onReceipt={openReceipt}/>}{m.status==='cooked'&&m.cookServings>0&&m.snapshot.items.some(i=>!i.productId)&&<small>Ингредиенты без товара не списаны из запасов.</small>}{m.status==='planned'&&hasPendingSku(m)&&<p className={styles.muted}>Подтвердите выбранный товар или оставьте ингредиент без товара.</p>}{m.status==='planned'&&<div className={styles.actions}><Button className={styles.compactButton} icon="check" type="button" disabled={a.busy||suspendedExpiry(m.id)||hasPendingSku(m)} onClick={event=>{
+      <small>Факт: {dayActual?totalsText(dayActual):'—'}</small>{activeEntries.length===0?<p className={styles.emptyState}>{skippedEntries.length?'Все события этого дня пропущены.':'Нет блюд на выбранную дату. Добавьте приготовление или употребление кнопками выше.'}</p>:<><small>План: {totals(activeEntries.filter(m=>m.status==='planned'))}</small><ul className={styles.list}>{activeEntries.map(m=><li key={m.id}><div className={styles.headerRow}><strong className={styles.itemTitle}>{m.snapshot.title}</strong><MealStatus meal={m} today={today}/></div><RecipeCategoryBadge category={m.snapshot.category}/>{m.recurrence&&<small>Еженедельное повторение</small>}{m.snapshot.restaurant&&<small>Ресторан · {m.snapshot.restaurant.venueName}</small>}{m.status==='cooked'&&m.actualDate&&m.actualDate!==m.date&&<small className={styles.muted}>По плану: {displayDate(m.date)} · факт: {displayDate(m.actualDate)}</small>}<small>{m.slot&&`${m.slot} · `}{m.cookServings?`Приготовить: ${fmt(m.cookServings)} · `:''}{eatingSummary(m)}</small><ActualNutritionCorrectionAction meal={m} disabled={a.busy}/>{m.status==='planned'&&m.directProduct&&(shortDirect.has(m.id)||stock.some(lot=>lot.id===m.directProduct!.lotId&&Boolean(lot.expiresOn&&lot.expiresOn<today)))&&<p role="status" className={styles.error}>Запас недоступен или просрочен. Проверьте количество и дату.</p>}{m.status==='planned'&&m.cookServings===0&&!m.directProduct&&batches.some(b=>b.id===m.batchId&&b.expiresOn&&b.expiresOn<m.date)&&<p role="status" className={styles.error}>На плановую дату партия просрочена. Перенесите или пропустите употребление.</p>}{m.status==='planned'&&m.cookServings>0&&m.cookServings>m.eatServings&&<FloatingLabel caption={<>Срок хранения после приготовления</>}><input id={'meal-expiry-'+m.id} aria-label={`Годен до для ${m.snapshot.title} ${displayDate(m.date)}`} type="date" min={today} disabled={expiryGroupSuspended} aria-describedby={expiryGroupSuspended?'expiry-group-suspended':undefined} value={suspendedExpiry(m.id)?'':expiryDrafts[m.id]??''} onChange={e=>{const row=e.currentTarget.closest('li');if(row)a.refresh(row,e.currentTarget);remember(m);setExpiryDrafts(old=>({...old,[m.id]:e.target.value}))}}/></FloatingLabel>}{m.status==='planned'&&m.cookServings>0&&<UnallocatedIngredients meal={m} ingredients={ingredients} products={products} stock={stock} held={held} today={today} busy={a.busy} onCreate={(ingredient,trigger)=>openProduct(m.id,ingredient,trigger)} onAssign={(ingredientId,productId)=>assign(m.id,ingredientId,productId)}/>}{m.status==='planned'&&m.cookServings>0&&<CookingStockReceipts meal={m} ingredients={ingredients} products={products} stock={stock} held={held} today={today} busy={a.busy} onReceipt={openReceipt}/>}{m.status==='cooked'&&m.cookServings>0&&m.snapshot.items.some(i=>!i.productId)&&<GenericCookedSummary meal={m} ingredients={ingredients} operations={operations}/>}{m.status==='planned'&&<div className={styles.actions}><Button className={styles.compactButton} icon="check" type="button" disabled={a.busy||suspendedExpiry(m.id)} onClick={event=>{
       const row=event.currentTarget.closest('li'),expiry=row?.querySelector<HTMLInputElement>('input[type=date]')
       if(row&&expiry&&!expiry.validity.valid){a.fail('Срок хранения не может быть раньше приготовления.',row,expiry);return}
-      void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined),m.cookServings?(m.snapshot.items.every(i=>!i.productId)?'Приготовление подтверждено; запасы не изменены.':m.snapshot.items.some(i=>!i.productId)?'Приготовление подтверждено; списаны только выбранные товары.':'Приготовление подтверждено; сырьё списано.'):m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.')
+      void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined),m.cookServings?(m.snapshot.items.some(i=>!i.productId)?'Приготовление подтверждено.':'Приготовление подтверждено; сырьё списано.'):m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.')
     }}>{m.cookServings?'Приготовлено':consumptionPast(mealConsumptionUnit(m))}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
 {m.restaurant&&m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить запись в дневнике?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidRestaurantConsumption(m.id),'Употребление отменено.')}}>Отменить запись</Button></div>}
 </li>)}</ul></>}

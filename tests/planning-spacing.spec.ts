@@ -118,7 +118,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await go('Закупки')
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Продукт для проверки интервалов')
-  await page.getByLabel(/Количество/).fill('800')
+  await page.getByRole('dialog',{name:'Добавить покупку'}).getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page);await expect(page.getByRole('button',{name:'Коррекция остатка'})).toBeVisible();await dismiss()
   await page.getByRole('button',{name:'Дни покупок'}).click()

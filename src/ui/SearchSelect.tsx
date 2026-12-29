@@ -13,6 +13,8 @@ export type SearchOption = {
 }
 type SearchSelectProps = {
   label: string
+  /** A shorter visible caption retains the full accessible label. */
+  visibleLabel?:string
   options: readonly SearchOption[]
   value: string
   onChange: (value: string) => void
@@ -88,7 +90,7 @@ function keepActiveVisible(viewport:HTMLElement,item:HTMLElement){
 /** Controlled ID selector with manual list selection. The visible editable
  * field is only a search draft; typing can never write a catalogue ID. */
 export function SearchSelect({
-  label, options, value, onChange, placeholder = 'Выберите вариант', disabled = false,
+  label, visibleLabel, options, value, onChange, placeholder = 'Выберите вариант', disabled = false,
   required = false, id, name, error, onCreate, createLabel='Создать вариант', createDisabled=false,
 }: SearchSelectProps) {
   const generatedId=useId()
@@ -201,7 +203,7 @@ export function SearchSelect({
     close()
   }}>
     <div className={styles.field} data-mf-floating="" data-create={Boolean(onCreate)||undefined}>
-      <label id={labelId} htmlFor={triggerId} className={styles.label} data-mf-floating-caption="">{label}{required&&!disabled&&<RequiredMark/>}</label>
+      <label id={labelId} htmlFor={triggerId} className={styles.label} data-mf-floating-caption="">{visibleLabel?<><span aria-hidden="true">{visibleLabel}</span><span className="mf-required-sr">{label}</span></>:label}{required&&!disabled&&<RequiredMark/>}</label>
       <input ref={input} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
         aria-activedescendant={expanded?activeId:undefined} aria-required={required||undefined} aria-invalid={error?true:undefined}

@@ -1,3 +1,4 @@
+import {genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries,type RetainedCookingOccurrence} from '../../domain/recurrence'
 import {validateNutritionGoals,type NutritionGoals} from '../../domain/nutrition/targets'
 import {validateVenueRecord,validateRestaurantRecord,validateRestaurantItemRecord,validateRestaurantItem,validateRestaurantDraft,calculateRestaurantNutrition,validateMenuImportRecord,menuIdentity,type VenueRecord,type RestaurantRecipeRecord,type RestaurantRecipeItemRecord,type RestaurantSnapshotEvidence,type MenuImportRecord} from '../../domain/venues'
@@ -445,10 +446,27 @@ function validateJournal(
         for (const line of op.lines) {
           consumed.set(line.productId, (consumed.get(line.productId) ?? 0n) + BigInt(line.consumedQty))
         }
-        if (demand.warnings.some(w=>w.code!=='select-product') || demand.demand.length !== consumed.size ||
-            demand.demand.some(x => consumed.get(x.productId) !== BigInt(x.quantity))) {
+        const explicit=new Map(demand.demand.map(row=>[row.productId,BigInt(row.quantity)]))
+        const generic=new Map<string,bigint>()
+        for(const row of demand.ingredientDemand){
+          const id=genericIngredientProductId(row.ingredientId)
+          if(forecastProducts.some(p=>p.id===id&&p.ingredientId===row.ingredientId&&p.unit===row.unit))generic.set(id,BigInt(row.quantity))
+        }
+        // Legacy rows without a chosen SKU may have no movement; new ones may
+        // have a bounded partial movement of their canonical no-brand item.
+        // Explicit SKU amounts remain mandatory. A canonical ID explicitly
+        // selected in another row must cover that amount before generic use.
+        if (demand.warnings.some(w=>w.code!=='select-product') ||
+            [...explicit].some(([id,qty])=>(consumed.get(id)??0n)<qty) ||
+            [...consumed].some(([id,qty])=>qty>(explicit.get(id)??0n)+(generic.get(id)??0n))) {
           throw new BackupError('Событие ' + meal.id + ': списание не соответствует сохранённому рецепту.')
         }
+        const actual=meal.actualDate??meal.date
+        if(op.lines.some(line=>{
+          if(!generic.has(line.productId))return false
+          const lot=stockLots.find(l=>l.id===line.lotId)
+          return !lot||lot.purchasedOn>actual||Boolean(lot.expiresOn&&lot.expiresOn<actual)||Boolean(lot.openedOn&&lot.openedOn>actual)
+        }))throw new BackupError('Событие '+meal.id+': партия ингредиента недоступна на дату приготовления.')
       }
     } else if (op.kind === 'reversal') {
       const target = op.referenceId ? opIndex.get(op.referenceId) : undefined
@@ -487,7 +505,9 @@ function validateJournal(
   }
   for (const meal of mealPlans) {
     const expectsConsume=meal.status==='cooked'&&(Boolean(meal.directProduct)||meal.cookServings>0&&meal.snapshot.items.some(item=>item.productId!==undefined))
-    if ((consumeCounts.get(meal.id)??0) !== (expectsConsume?1:0)) {
+    const count=consumeCounts.get(meal.id)??0
+    const mayConsumeGeneric=meal.status==='cooked'&&!meal.fromOutsideStock&&!meal.directProduct&&meal.cookServings>0&&meal.snapshot.items.some(item=>!item.productId)
+    if(expectsConsume?count!==1:mayConsumeGeneric?count>1:count!==0){
       throw new BackupError('Событие ' + meal.id + ': нет одной подтверждённой записи списания.')
     }
     // Generic-only actuals have no journal to cross-check, but their frozen

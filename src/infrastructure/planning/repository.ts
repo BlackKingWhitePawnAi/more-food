@@ -1,10 +1,12 @@
+import {allocateCookingStock} from '../../domain/forecast/cooking-stock'
+import {isGenericIngredientProduct,genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {dateSeries} from '../../domain/analytics'
 import {materializeCookingOccurrence,MAX_SERIES_PROJECTION_DAYS,normalizeSeriesWeekdays,planDisableCookingSeries,projectCookingOccurrences,validateCookingSeries,type DisableSeriesPlan} from '../../domain/recurrence'
 import {calculateProductConsumption} from '../../domain/nutrition/product'
 import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
-import { addDays, allocateActualStock, buildDemand, directReservations, expandRepeat, isLocalDate, weekday, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
+import { addDays, directReservations, expandRepeat, isLocalDate, weekday, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
 import { calculateNutrition } from '../../domain/nutrition'
 import {previewActualNutritionCorrection,isAppliedCorrection,mergeActualNutritionCorrection,type CorrectionPreview} from '../../domain/nutrition/actualCorrection'
 import { convertQuantity } from '../../domain/quantities'
@@ -28,7 +30,8 @@ export function forecastProduct(product:Product, ingredient:Ingredient): Forecas
   const factors={densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG}
   const convert=(qty?:number)=>{if(qty===undefined) return undefined;const result=convertQuantity({milli:qty,unit:product.packageUnit},ingredient.baseUnit,factors);return result.ok?result.value.milli:0}
   return {id:product.id,ingredientId:ingredient.id,unit:ingredient.baseUnit,purchaseMode:product.purchaseMode,
-    packageQty:convert(product.packageQty),purchaseStep:convert(product.purchaseStep),shelfLifeDays:product.shelfLifeDays}
+    packageQty:convert(product.packageQty),purchaseStep:convert(product.purchaseStep),shelfLifeDays:product.shelfLifeDays,
+    ...(isGenericIngredientProduct(product,ingredient)?{canonicalNoBrand:true as const}:{})}
 }
 export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingredient[],products:readonly Product[]):PlanSnapshot {
   if(recipe.category!==undefined&&!isRecipeCategory(recipe.category))throw new Error('Неизвестная категория рецепта.')
@@ -498,13 +501,11 @@ export class PlanningRepository {
       } else {
         const {forecast,products,ingredients}=await this.catalog()
         if(!meal.snapshot.items.length||meal.snapshot.items.some(item=>!ingredients.some(i=>i.id===item.ingredientId&&i.baseUnit===item.normalizedUnit)))throw new Error('В рецепте не хватает данных, чтобы списать продукты.')
-        const built=buildDemand({start:meal.date,end:meal.date,meals:[meal],products:forecast,stock:[]})
-        if(built.warnings.some(w=>w.code!=='select-product'))throw new Error('В рецепте не хватает данных, чтобы списать продукты.')
-        // No selected SKU is an actual meal/batch, not a stock movement.
-        if(built.demand.length){
-          const stock=await this.stock(),{held}=directReservations(stock,await this.mealsTable.toArray())
-          const allocation=allocateActualStock({date:actualDate,products:forecast,stock:stock.map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),requirements:built.demand.map(x=>({productId:x.productId,unit:x.unit,quantity:x.quantity}))})
-          if(!allocation.ok)throw new Error('Не хватает продуктов дома: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
+        const stock=await this.stock(),{held}=directReservations(stock,await this.mealsTable.toArray())
+        const genericProductIds=new Set(products.filter(p=>{const i=ingredients.find(row=>row.id===p.ingredientId);return i&&isGenericIngredientProduct(p,i)}).map(p=>p.id))
+        const allocation=allocateCookingStock({meal,date:actualDate,products:forecast,stock:stock.filter(l=>!l.openedOn||l.openedOn<=actualDate).map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),genericProductIds})
+        if(!allocation.ok)throw new Error('Не хватает продуктов дома: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
+        if(allocation.lines.length){
           const lines=allocation.lines.map(line=>{const reserved=held.get(line.lotId)??0;return {...line,beforeQty:line.beforeQty+reserved,afterQty:line.afterQty+reserved}})
           for(const line of lines)await this.stockTable.update(line.lotId,{remainingQty:line.afterQty})
           const key=`cook:${id}`
@@ -530,7 +531,7 @@ export class PlanningRepository {
   async purchaseIngredientNeed(input:{key:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit;purchasedOn:string;expectedIngredientExpiry?:Readonly<Record<string,string>>}):Promise<string>{
     dateCheck(input.date);dateCheck(input.purchasedOn)
     if(!input.key||!input.ingredientId||!validQty(input.quantity)||input.purchasedOn!==this.today()||input.date<input.purchasedOn)throw new Error('Потребность изменилась. Обновите прогноз.')
-    const productId='generic-ingredient:'+input.ingredientId
+    const productId=genericIngredientProductId(input.ingredientId)
     const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn}
     return this.db.transaction('rw',[this.settingsTable,this.mealsTable,this.batchesTable,this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable,this.cookingSeriesTable],async()=>{
       const prior=await this.operationsTable.where('idempotencyKey').equals(input.key).first()
@@ -547,7 +548,7 @@ export class PlanningRepository {
   /** A confirmed loose ingredient receipt creates the canonical no-brand
    * reference and stock journal in the same transaction. */
   async purchaseIngredient(input:{key:string;ingredientId:string;quantity:number;unit:BaseUnit;purchasedOn:string;expiresOn?:string}):Promise<string>{
-    const productId='generic-ingredient:'+input.ingredientId
+    const productId=genericIngredientProductId(input.ingredientId)
     const receipt={key:input.key,productId,quantity:input.quantity,unit:input.unit,purchasedOn:input.purchasedOn,expiresOn:input.expiresOn}
     return this.db.transaction('rw',[this.productsTable,this.ingredientsTable,this.stockTable,this.operationsTable],async()=>{
       if(await this.operationsTable.where('idempotencyKey').equals(input.key).first())return this.purchase(receipt)
@@ -560,7 +561,7 @@ export class PlanningRepository {
   /** An explicit outside-stock ingredient consumption preserves the existing
    * immutable product snapshot and never writes a stock operation. */
   async recordIngredientEating(input:{id:string;ingredientId:string;date:string;quantity:number;unit:BaseUnit}):Promise<MealPlanRecord>{
-    const productId='generic-ingredient:'+input.ingredientId
+    const productId=genericIngredientProductId(input.ingredientId)
     const eating={id:input.id,productId,date:input.date,quantity:input.quantity,unit:input.unit}
     return this.db.transaction('rw',[this.mealsTable,this.productsTable,this.ingredientsTable,this.cookingSeriesTable],async()=>{
       if(await this.mealsTable.get(input.id))return this.recordProductEating(eating)
@@ -571,14 +572,13 @@ export class PlanningRepository {
     })
   }
   private async ensureGenericIngredientProduct(ingredient:Ingredient):Promise<void>{
-    const productId='generic-ingredient:'+ingredient.id
+    const productId=genericIngredientProductId(ingredient.id)
     const canonical=validateProduct({id:productId,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual'},ingredient,this.clock())
     const existing=await this.productsTable.get(productId)
     if(existing){
         // A reserved ID cannot accidentally become another real SKU. If the
         // user subsequently edited its card, use ordinary explicit purchase.
-        const allowed=new Set(Object.keys(canonical))
-        if(Object.keys(existing).some(key=>!allowed.has(key))||existing.ingredientId!==canonical.ingredientId||existing.packageUnit!==canonical.packageUnit||existing.purchaseMode!==canonical.purchaseMode||existing.source!==canonical.source||existing.name!==canonical.name)
+        if(!isGenericIngredientProduct(existing,ingredient))
           throw new Error('Карточка «Без марки» уже изменена. Выберите конкретный товар.')
     }else await this.productsTable.add(canonical)
   }
