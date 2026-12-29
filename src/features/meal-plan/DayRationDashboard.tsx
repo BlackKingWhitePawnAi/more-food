@@ -36,7 +36,7 @@ function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;se
   const center=data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(Math.abs(data.difference)),label:data.difference<0?'Сверх цели':'Осталось'}:
     data.knownDifference!==null?{number:(data.knownDifference<0?'≥ ':'≤ ')+fmt(data.knownDifference<0?Math.floor(-data.knownDifference*100)/100:Math.ceil(data.knownDifference*100)/100),label:data.knownDifference<0?'Сверх цели':'Осталось'}:
     {number:data.incomplete?'?':actualText(data),label:'ккал'}
-  const centerDescription=center.label==='ккал'?undefined:center.label+': '+center.number.replace(/^≤ /,'не более ').replace(/^≥ /,'не менее ').replace(/^≈ /,'около ')+' ккал'
+  const centerDescription=center.label==='ккал'?undefined:center.label+': '+center.number.replace(/^≤ /,'не более ').replace(/^≥ /,'не менее ').replace(/^≈ /,'около ')+' ккал'+(data.incomplete&&data.estimated?' (по оценочным данным)':'')
   const actual=actualText(data),target=data.target!==null&&data.target>0?fmt(data.target):'—'
   // Extremely long localized numerals need more room than the three-column card;
   // never shorten or clip the bounds/uncertainty markers to keep the alignment.
@@ -79,7 +79,7 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
     </div>
     {loading?<small role="status" className={styles.notice}>Загрузка данных…</small>:
       !totals?<small className={styles.notice}>Не удалось рассчитать КБЖУ</small>:
-      Object.values(data).some(item=>item.incomplete)&&<small className={styles.notice}>КБЖУ неполные{Object.values(data).some(item=>item.incomplete&&item.actual!==null)?' · ≥ — известная часть':''}{data.kcal.knownDifference!==null?' · остаток по известным данным':''}</small>}
+      Object.values(data).some(item=>item.incomplete)&&<small className={styles.notice}>КБЖУ неполные{Object.values(data).some(item=>item.incomplete&&item.actual!==null)?' · ≥ — известная часть':''}{data.kcal.knownDifference!==null?' · '+(data.kcal.knownDifference<0?'избыток':'остаток')+' по '+(data.kcal.estimated?'оценочным':'известным')+' данным':''}</small>}
     <DateNavigation selected={selected} today={today} onChange={onChange}/>
   </Card>
 }

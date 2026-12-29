@@ -3,7 +3,7 @@ import type {MealPlanRecord,PlanningSettingsRecord} from '../src/infrastructure/
 import type {NutrientTotal,NutritionTotals} from '../src/domain/nutrition'
 import type {NutritionGoals} from '../src/domain/nutrition/targets'
 
-const today='2026-12-28',rest='2026-12-29',over='2026-12-30',zero='2026-12-31',complete='2027-01-01',empty='2027-01-02'
+const long='2026-12-27',today='2026-12-28',rest='2026-12-29',over='2026-12-30',zero='2026-12-31',complete='2027-01-01',empty='2027-01-02'
 const known=(known:number,estimated=false):NutrientTotal=>({known,status:'complete',knownItems:1,missingItems:0,estimated})
 const unknown:NutrientTotal={known:0,status:'unknown',knownItems:0,missingItems:1,estimated:false}
 const unknowns:NutritionTotals={kcal:unknown,proteinG:unknown,fatG:unknown,carbsG:unknown}
@@ -15,7 +15,8 @@ const rows=[
  row('Выше цели',over,{kcal:known(3000.019),proteinG:known(150.129),fatG:known(90),carbsG:known(350)}),
  row('Неизвестное дополнение к избытку',over,unknowns),
  row('Известный ноль',zero,{kcal:known(0),proteinG:known(0),fatG:known(0),carbsG:known(0)}),
- row('Полный факт',complete,{kcal:known(2500),proteinG:known(120),fatG:known(80),carbsG:known(300)})
+ row('Полный факт',complete,{kcal:known(2500),proteinG:known(120),fatG:known(80),carbsG:known(300)}),
+ row('Длинные числа',long,{kcal:known(98765432101234.56,true),proteinG:known(98765432101234.56),fatG:known(98765432101234.56),carbsG:known(98765432101234.56)})
 ]
 const goal:NutritionGoals={mode:'auto',algorithm:'mifflin-st-jeor-v1',targets:{kcal:2447.5,proteinG:122.375,fatG:2447.5*.3/9,carbsG:2447.5*.5/4},profile:{sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true,training:{weekdays:[1],activity:'high'}}}
 async function seed(page:Page,goals?:NutritionGoals,includeRows=false){
@@ -58,6 +59,11 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(dash.getByRole('group',{name:/Белки: известная часть: не менее 0 г/})).toBeVisible()
  await expect(dash).not.toContainText('+ ?')
  await expect(dash).toContainText('≥ — известная часть')
+ await page.getByLabel('Выбранная дата').fill(rest)
+ await expect(actual).toHaveText('—')
+ await expect(center).toHaveText('?')
+ await expect(target).toHaveText('—')
+ await expect(dash.getByRole('group',{name:/Калории: неизвестно ккал.*цель не задана.*данные неполные/})).toBeVisible()
  await seed(page,goal)
  await page.getByLabel('Выбранная дата').fill(today)
  const before=await records(page)
@@ -66,11 +72,12 @@ test('main summary removes question suffix without misreporting incomplete, appr
  // Monday training: (10*80+6.25*180-5*30+5)*1.725=3070.5.
  await expect(target).toHaveText(/3\s070,5/)
  await expect(center).toHaveText(/≤ 2\s338,56/)
- await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/известная часть: оценочный минимум 731,94 ккал.*данные неполные.*Осталось: не более 2\s338,56 ккал/)
+ await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/известная часть: оценочный минимум 731,94 ккал.*данные неполные.*Осталось: не более 2\s338,56 ккал \(по оценочным данным\)/)
  await expect(macro('Белки')).toContainText('≥ 0')
  await expect(macro('Жиры')).toContainText('≥ 1,15')
  await expect(macro('Углеводы')).toContainText('—')
  await expect(macro('Углеводы')).not.toHaveAttribute('aria-valuenow',/./)
+ await expect(dash).toContainText('остаток по оценочным данным')
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText('+ ?')
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
@@ -99,6 +106,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText(/≥ 3\s000,01/)
  await expect(center).toHaveText('≥ 552,51')
  await expect(dash).toContainText('Сверх цели')
+ await expect(dash).toContainText('избыток по известным данным')
  await expect(macro('Белки')).toContainText('≥ 150,12')
  await expect(macro('Калории')).toHaveAttribute('aria-valuenow','100')
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/Сверх цели: не менее 552,51 ккал/)
@@ -112,6 +120,14 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(center).toHaveText('52,5')
  await expect(dash).toContainText('Сверх цели')
  await expect(dash).not.toContainText('+ ?')
+ await date.fill(long)
+ await page.setViewportSize({width:320,height:844})
+ await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
+ await expect(actual).toHaveText(/≈ 98\s765\s432\s101\s234,56/)
+ for(const label of ['Белки','Жиры','Углеводы'])await expect(macro(label)).toContainText(/98\s765\s432\s101\s234,56/)
+ expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ await dash.screenshot({path:info.outputPath('summary-dark-long-320-200.png'),style:'a[href="#main-content"]{visibility:hidden}'})
  await date.fill(empty);await expect(actual).toHaveText('0')
  expect(await records(page)).toEqual(before)
 })
