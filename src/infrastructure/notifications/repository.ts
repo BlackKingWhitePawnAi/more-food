@@ -1,3 +1,4 @@
+import {nutritionTargetsForDate} from '../../domain/nutrition/targets'
 import {diagnoseMutation} from '../diagnostics/mutation'
 import type {MoreFoodDatabase} from '../catalogue/repository'
 import {catalogue} from '../catalogue/repository'
@@ -33,7 +34,7 @@ export class NotificationRepository{
    try{forecastProducts=products.map(p=>{const i=ingredients.find(i=>i.id===p.ingredientId);if(!i)throw Error('Missing ingredient');return forecastProduct(p,i)})}catch{/* invalid shopping data */}
    let projected:typeof existing=[]
    try{projected=projectCookingOccurrences(series,existing,clock.localDate,clock.localDate,clock.localDate) as typeof existing}catch{forecastProducts=undefined}
-   const snapshot=notificationSnapshot({date:clock.localDate,meals:[...existing,...projected],stock,batches,products,ingredients,forecastProducts,targetKcal:planningSettings?.nutritionGoals?.targets.kcal})
+   const snapshot=notificationSnapshot({date:clock.localDate,meals:[...existing,...projected],stock,batches,products,ingredients,forecastProducts,targetKcal:nutritionTargetsForDate(planningSettings?.nutritionGoals,clock.localDate)?.kcal})
    if(!isCurrent())return []
    const latest=refreshClock()
    if(!latest.active||latest.localDate!==clock.localDate||latest.minute<clock.minute)return []

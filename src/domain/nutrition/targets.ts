@@ -10,11 +10,13 @@ export interface NutritionProfile{
  activity:keyof typeof ACTIVITY_FACTORS;goal:keyof typeof GOAL_FACTORS;
  /** Explicit confirmation that pregnancy, lactation and therapeutic nutrition do not apply. */
  applicable:boolean
+ /** Optional ISO weekday schedule; each factor is total activity for that day. */
+ training?:{weekdays:number[];activity:keyof typeof ACTIVITY_FACTORS}
 }
 export interface NutritionTargets{kcal:number;proteinG:number;fatG:number;carbsG:number}
 export interface NutritionGoals{mode:'auto'|'manual';targets:NutritionTargets;profile?:NutritionProfile;algorithm?:typeof NUTRITION_ALGORITHM}
 export type NutritionTargetErrors=Partial<Record<keyof NutritionProfile|'result',string>>
-export type NutritionTargetResult={ok:true;ree:number;tdee:number;bmi:number;targets:NutritionTargets}|{ok:false;errors:NutritionTargetErrors}
+export type NutritionTargetResult={ok:true;ree:number;tdee:number;bmi:number;targets:NutritionTargets;training?:{targets:NutritionTargets;tdee:number;average:NutritionTargets}}|{ok:false;errors:NutritionTargetErrors}
 export function parseProfileNumber(raw:string):number|null{
  const value=raw.trim()
  if(!/^\d+(?:[.,]\d+)?$/.test(value))return null
@@ -22,7 +24,7 @@ export function parseProfileNumber(raw:string):number|null{
  return Number.isFinite(parsed)?parsed:null
 }
 function hasOwn(value:object,key:unknown):boolean{return typeof key==='string'&&Object.hasOwn(value,key)}
-export function calculateNutritionTargets(input:Partial<NutritionProfile>):NutritionTargetResult{
+function calculateDailyTargets(input:Partial<NutritionProfile>):NutritionTargetResult{
  if(!input||typeof input!=='object')return {ok:false,errors:{result:'Заполните параметры расчёта.'}}
  const profile=input as NutritionProfile
  const errors:NutritionTargetErrors={}
@@ -43,6 +45,31 @@ export function calculateNutritionTargets(input:Partial<NutritionProfile>):Nutri
  if(targets.proteinG<.8*profile.weightKg)return {ok:false,errors:{result:'Оценка белка ниже 0,8 г/кг. Индивидуально пересмотрите норму и установите её вручную.'}}
  return {ok:true,ree,tdee,bmi,targets}
 }
+/** Keep the existing algorithm/guardrails for each explicitly selected activity. */
+export function calculateNutritionTargets(input:Partial<NutritionProfile>):NutritionTargetResult{
+ const rest=calculateDailyTargets(input)
+ if(!input||input.training===undefined)return rest
+ const training=input.training
+ if(!training||typeof training!=='object'||Array.isArray(training)||Object.keys(training).some(key=>!['weekdays','activity'].includes(key))||!Array.isArray(training.weekdays)||training.weekdays.length<1||training.weekdays.length>7||training.weekdays.some(day=>!Number.isInteger(day)||day<1||day>7)||new Set(training.weekdays).size!==training.weekdays.length||!hasOwn(ACTIVITY_FACTORS,training.activity))
+   return {ok:false,errors:{...(rest.ok?{}:rest.errors),training:'Выберите дни и активность тренировочного дня.'}}
+ if(!rest.ok)return rest
+ const workout=calculateDailyTargets({...input,activity:training.activity,training:undefined})
+ if(!workout.ok)return {ok:false,errors:{training:workout.errors.result??'Проверьте параметры тренировочного дня.'}}
+ const days=training.weekdays.length
+ const average=Object.fromEntries(Object.entries(rest.targets).map(([key,amount])=>[key,(amount*(7-days)+workout.targets[key as keyof NutritionTargets]*days)/7])) as unknown as NutritionTargets
+ return {...rest,training:{targets:workout.targets,tdee:workout.tdee,average}}
+}
+
+/** Date is a civil YYYY-MM-DD label, not an instant. UTC interpretation only
+ * determines its weekday, independent of the user's time zone. */
+export function nutritionTargetsForDate(goals:NutritionGoals|undefined,date:string):NutritionTargets|undefined{
+ if(!goals)return undefined
+ if(goals.mode!=='auto'||!goals.profile?.training||!/^\d{4}-\d{2}-\d{2}$/.test(date))return goals.targets
+ const civil=new Date(date+'T00:00:00.000Z')
+ if(!Number.isFinite(civil.getTime())||civil.toISOString().slice(0,10)!==date||!goals.profile.training.weekdays.includes(civil.getUTCDay()||7))return goals.targets
+ const calculated=calculateNutritionTargets(goals.profile)
+ return calculated.ok?calculated.training?.targets??goals.targets:goals.targets
+}
 function shape(value:unknown,keys:readonly string[]):asserts value is Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new Error('Некорректные нормы КБЖУ.')
 }
@@ -57,10 +84,10 @@ export function validateNutritionGoals(goals:NutritionGoals):NutritionGoals{
  if(goals.mode!=='auto'&&goals.mode!=='manual')throw new Error('Неизвестный режим нормы.')
  const targets=validateManualTargets(goals.targets)
  if(goals.profile!==undefined){
-  shape(goals.profile,['sex','ageYears','weightKg','heightCm','activity','goal','applicable'])
+  shape(goals.profile,['sex','ageYears','weightKg','heightCm','activity','goal','applicable','training'])
   const calculated=calculateNutritionTargets(goals.profile)
   if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new Error('Некорректный сохранённый профиль нормы.')
   if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new Error('Нормы не соответствуют сохранённому расчёту.')
  }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new Error('Отсутствует профиль расчёта.')
- return {mode:goals.mode,targets,...(goals.profile?{profile:{...goals.profile},algorithm:NUTRITION_ALGORITHM}:{})}
+ return {mode:goals.mode,targets,...(goals.profile?{profile:{...goals.profile,...(goals.profile.training?{training:{activity:goals.profile.training.activity,weekdays:[...goals.profile.training.weekdays].sort((a,b)=>a-b)}}:{})},algorithm:NUTRITION_ALGORITHM}:{})}
 }

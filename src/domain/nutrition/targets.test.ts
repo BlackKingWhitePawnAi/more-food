@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {calculateNutritionTargets,parseProfileNumber,ACTIVITY_FACTORS,GOAL_FACTORS,type NutritionProfile} from './targets'
+import {calculateNutritionTargets,nutritionTargetsForDate,validateNutritionGoals,NUTRITION_ALGORITHM,parseProfileNumber,ACTIVITY_FACTORS,GOAL_FACTORS,type NutritionProfile} from './targets'
 const profile:NutritionProfile={sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true}
 describe('Mifflin adult estimate',()=>{
  it('matches exact male and female reference',()=>{
@@ -32,5 +32,31 @@ describe('Mifflin adult estimate',()=>{
   expect(!energy.ok&&energy.errors.result).toContain('1200')
   const protein=calculateNutritionTargets({...profile,weightKg:350,heightCm:100,ageYears:78,sex:'female',goal:'lose',activity:'minimal'})
   expect(!protein.ok&&protein.errors.result).toContain('0,8')
+ })
+})
+
+describe('weekday training targets',()=>{
+ const scheduled: NutritionProfile={...profile,training:{weekdays:[1,4],activity:'high'}}
+ it('calculates independent day estimates and weighted weekly mean, exact civil-date lookup',()=>{
+   const a=calculateNutritionTargets(scheduled);expect(a.ok).toBe(true)
+   if(!a.ok)throw Error('invalid profile')
+   expect(a.targets.kcal).toBe(2447.5);expect(a.training?.targets.kcal).toBe(3070.5)
+   expect(a.training?.average.kcal).toBe((5*2447.5+2*3070.5)/7)
+   const goals=validateNutritionGoals({mode:'auto',targets:a.targets,algorithm:NUTRITION_ALGORITHM,profile:scheduled})
+   expect(nutritionTargetsForDate(goals,'2026-12-28')?.kcal).toBe(3070.5)
+   expect(nutritionTargetsForDate(goals,'2026-12-29')?.kcal).toBe(2447.5)
+   expect(nutritionTargetsForDate(goals,'2026-12-31')?.kcal).toBe(3070.5)
+   expect(nutritionTargetsForDate(goals,'2027-01-01')?.kcal).toBe(2447.5)
+   expect(nutritionTargetsForDate(goals,'2026-02-30')).toEqual(a.targets)
+   expect(nutritionTargetsForDate({...goals,mode:'manual'},'2026-12-28')).toEqual(a.targets)
+ })
+ it('preserves old profiles and validates duplicate/out-of-range weekdays, activity and unsafe estimates',()=>{
+   const old=calculateNutritionTargets(profile);expect(old.ok&&old.training).toBeUndefined()
+   for(const training of [{weekdays:[],activity:'high'},{weekdays:[1,1],activity:'high'},{weekdays:[0,8],activity:'high'},{weekdays:[1],activity:''},{weekdays:[1.1],activity:'low'}])
+     expect(calculateNutritionTargets({...profile,training:training as NutritionProfile['training']}).ok).toBe(false)
+   const seven=calculateNutritionTargets({...scheduled,training:{weekdays:[1,2,3,4,5,6,7],activity:'high'}})
+   expect(seven.ok&&seven.training?.average.kcal).toBe(seven.ok&&seven.training?.targets.kcal)
+   const safeRest=calculateNutritionTargets({...profile,sex:'female',ageYears:78,heightCm:150,weightKg:60,activity:'high',training:{weekdays:[1],activity:'minimal'}})
+   expect(safeRest.ok).toBe(false)
  })
 })
