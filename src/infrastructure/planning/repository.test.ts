@@ -24,6 +24,73 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     await expect(repo.recordProductEating({...input,quantity:q(50)})).rejects.toThrow(/другими данными/)
   })
+  it('atomically records exact-lot stock intake without a planned row, preserves reservations, time and strict backup',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
+    await repo.purchase({key:'stock-fact',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON,expiresOn:FRI})
+    const lotId='purchase:stock-fact'
+    await repo.scheduleDirectEating({id:'reserve-stock',lotId,date:TUE,quantity:q(200),unit:'g'})
+    const input={id:'now-stock',lotId,date:MON,quantity:q(125.25),unit:'g' as const,actualTime:'05:59',slot:'Перекус'}
+    const before=await repo.stock()
+    await expect(repo.recordStockEating({...input,id:'too-much',quantity:q(301)})).rejects.toThrow(/недостаточно/)
+    await expect(repo.recordStockEating({...input,id:'expired',date:SUN})).rejects.toThrow(/недоступна/)
+    await expect(repo.recordStockEating({...input,id:'future',date:'2027-01-04'})).rejects.toThrow(/будущей/)
+    await expect(repo.recordStockEating({...input,id:'bad-time',actualTime:'25:00'})).rejects.toThrow(/время/)
+    const fail=()=>{throw Error('write failed')}
+    db.mealPlans.hook('creating',fail)
+    try{await expect(repo.recordStockEating(input)).rejects.toThrow(/write failed/)}finally{db.mealPlans.hook('creating').unsubscribe(fail)}
+    expect(await repo.stock()).toEqual(before);expect(await repo.operations()).toHaveLength(1);expect(await repo.meals()).toHaveLength(1)
+    const [first,again]=await Promise.all([repo.recordStockEating(input),repo.recordStockEating(input)])
+    expect(first).toEqual(again);expect(first).toMatchObject({status:'cooked',actualDate:MON,actualTime:'05:59',directProduct:{lotId,quantity:q(125.25),unit:'g'},slot:'Перекус'})
+    expect(first.snapshot.perServing.kcal.known).toBeCloseTo(150.3)
+    expect(await repo.stock()).toMatchObject([{remainingQty:q(374.75)}])
+    expect((await repo.meals()).filter(m=>m.status==='planned').map(m=>m.id)).toEqual(['reserve-stock'])
+    expect((await repo.directStock(MON))[0]?.availableQty).toBe(q(174.75))
+    expect((await repo.operations()).filter(o=>o.kind==='consume')).toMatchObject([{referenceId:first.id,idempotencyKey:'eat-stock:now-stock',lines:[{beforeQty:q(500),afterQty:q(374.75),consumedQty:q(125.25)}]}])
+    await expect(repo.recordStockEating({...input,quantity:q(1)})).rejects.toThrow(/другими/)
+    await expect(repo.recordStockEating({...input,actualTime:'06:00'})).rejects.toThrow(/другими/)
+    expect(await repo.batches()).toEqual([])
+    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
+    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(12)
+    const target=new MoreFoodDatabase('stock-fact-restore-'+crypto.randomUUID())
+    try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
+  })
+  it('records ml and pcs exact stock quantity only in the saved base unit',async()=>{
+    for(const unit of ['ml','pcs'] as const){
+      const id='unit-'+unit
+      await cat.saveIngredient({id,name:id,aliases:[],baseUnit:unit,source:'manual'})
+      await cat.saveProduct({id:'product-'+id,ingredientId:id,name:id,purchaseMode:'loose',packageUnit:unit,source:'manual'})
+      const lotId=await repo.purchase({key:id,productId:'product-'+id,quantity:q(10),unit,purchasedOn:MON})
+      const input={id:'consume-'+id,lotId,date:MON,quantity:q(1.125),unit}
+      await expect(repo.recordStockEating({...input,unit:'g'})).rejects.toThrow(/единица/)
+      const fact=await repo.recordStockEating(input)
+      expect(fact.directProduct?.quantity).toBe(q(1.125));expect(fact.directProduct?.unit).toBe(unit)
+      expect(fact).not.toHaveProperty('actualTime')
+      expect((await repo.stock()).find(lot=>lot.id===lotId)?.remainingQty).toBe(q(8.875))
+    }
+  })
+  it('records an actual ready portion for a past date, preserving time, reservations and a single raw-stock debit',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
+    await repo.purchase({key:'past-raw',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+    await repo.scheduleCooking({id:'past-cook',recipe:makeRecipe(),date:MON,cookServings:2,eatServings:0})
+    await repo.markCooked('past-cook',MON,FRI,true)
+    await repo.scheduleEating({id:'past-reserve',batchId:'past-cook',date:FRI,servings:0.5})
+    const stock=await repo.stock(),ops=await repo.operations()
+    const input={id:'past-ready',batchId:'past-cook',date:TUE,servings:1.25,actualTime:'22:59'}
+    await expect(repo.eatCookedBatchNow({...input,id:'before-cook',date:'2026-12-27'})).rejects.toThrow(/партия/i)
+    await expect(repo.eatCookedBatchNow({...input,id:'future-ready',date:'2027-01-04'})).rejects.toThrow(/будущей/)
+    await expect(repo.eatCookedBatchNow({...input,id:'over-ready',servings:1.75})).rejects.toThrow(/порций/)
+    await expect(repo.eatCookedBatchNow({...input,id:'expired-ready',date:SUN})).rejects.toThrow(/предупреждение/)
+    const [first,again]=await Promise.all([repo.eatCookedBatchNow(input),repo.eatCookedBatchNow(input)])
+    expect(first).toEqual(again);expect(first).toMatchObject({status:'cooked',actualDate:TUE,actualTime:'22:59',immediateBatchConsumption:true,eatServings:1.25})
+    await expect(repo.eatCookedBatchNow({...input,actualTime:'18:00'})).rejects.toThrow(/другим/)
+    const unknown=await repo.eatCookedBatchNow({id:'past-unknown',batchId:'past-cook',date:TUE,servings:0.25,actualTime:null})
+    expect(unknown).not.toHaveProperty('actualTime')
+    expect((await repo.batches())[0]?.remainingServings).toBe(0.5)
+    expect(await repo.stock()).toEqual(stock);expect(await repo.operations()).toEqual(ops)
+    const {exportPlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+    expect(inspectPlanningBackup(await exportPlanningBackup(db,MON+'T12:00:00.000Z')).data.mealPlans).toContainEqual(first)
+  })
   it('records direct barcode facts without creating catalogue or inventory rows; backup is round-trip strict',async()=>{
     const input={id:'direct-code',date:MON,consumption:{gtin14:'04006381333931',name:'Synthetic drink',quantity:q(450),unit:'ml' as const,source:'manual' as const,nutrition:{basis:'per100ml' as const,kcal:40,proteinG:0,fatG:0,carbsG:10}}}
     const [first,second]=await Promise.all([repo.recordScannedEating(input),repo.recordScannedEating(input)])
