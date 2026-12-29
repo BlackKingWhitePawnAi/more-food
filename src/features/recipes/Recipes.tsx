@@ -531,7 +531,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
-    <div hidden={recipeScope==='restaurant'}>
+    <div className={styles.libraryBody} hidden={recipeScope==='restaurant'}>
     {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip data-testid="tour-recipes-library" selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
     {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
@@ -544,7 +544,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}
       {([['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']] as const).map(([key,label])=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{label}</Chip>)}
       {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>Сбросить ({categories.length+smartFilters.length})</Button>}
-      </div><p className={styles.hint}>Категории — любая выбранная; остальные условия — все. КБЖУ на порцию, только полные данные (включая отмеченные оценки). Без мяса и время — только при известной маркировке; у своих рецептов без таких данных совпадений нет.</p></section>}
+      </div></section>}
     {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:activeTab==='starter'?null:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
