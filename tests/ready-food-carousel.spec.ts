@@ -200,7 +200,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Готовое блюдо для теста/}).click()
   await eating.getByLabel('Порций',{exact:true}).fill('1')
-  await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
+  await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
   await expect(eating).toHaveCount(0);await dismiss()
   await date.fill('2026-12-29');await expect(cards).toHaveCount(1)
   await expect(cards.first().getByRole('img',{name:'Доступно порций: 2'})).toHaveText('2')

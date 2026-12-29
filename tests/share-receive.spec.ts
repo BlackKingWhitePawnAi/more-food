@@ -217,7 +217,7 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     await b.getByRole('button',{name:'Запланировать съесть'}).click()
     await b.getByRole('combobox',{name:'Партия',exact:true}).click()
     await b.getByRole('listbox',{name:'Партия'}).getByRole('option',{name:/QR адаптация карбонары/}).click()
-    await b.getByRole('button',{name:'Добавить употребление'}).click();await b.getByRole('button',{name:'Съедено',exact:true}).click()
+    await b.getByRole('button',{name:'Запланировать употребление',exact:true}).click();await b.getByRole('button',{name:'Съедено',exact:true}).click()
     await expect(b.getByRole('region',{name:'Готовые блюда'}).getByRole('img',{name:'Доступно порций: 1',exact:true})).toBeVisible()
     const consumed=await tables(b)
     expect(consumed.mealPlans).toMatchObject([{cookServings:0,eatServings:1,status:'cooked'}])

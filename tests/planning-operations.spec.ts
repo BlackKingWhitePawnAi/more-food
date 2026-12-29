@@ -135,7 +135,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await cooking.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(eating.getByRole('combobox',{name:'Партия',exact:true})).toHaveValue(/Блюдо для партии/)
  await expect(eating.getByLabel('Порций')).toHaveValue('1.5')
- await eating.getByRole('button',{name:'Добавить употребление',exact:true}).click()
+ await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
  await expect(eating).toHaveCount(0);await dismiss(page)
  expect((await records(page)).mealPlans).toHaveLength(2)
  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
