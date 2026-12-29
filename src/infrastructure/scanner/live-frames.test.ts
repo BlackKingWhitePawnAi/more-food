@@ -113,7 +113,7 @@ function cleanFrameHarness(){
   vi.useFakeTimers()
   const callbacks:VideoFrameRequestCallback[]=[]
   let marker=0
-  const draw=vi.fn(()=>{marker++})
+  const draw=vi.fn((...args:unknown[])=>{void args;marker++})
   const read=vi.fn((_x:number,_y:number,width:number,height:number)=>({
     width,height,data:new Uint8ClampedArray([marker,0,0,255]),colorSpace:'srgb',
   }) as ImageData)
@@ -251,4 +251,40 @@ it('optional visual callback failures cannot stop or block the barcode loop',asy
 it('maps a square cover preview to the centered underlying landscape frame',()=>{
  const video=rect(0,0,300,300),guide=rect(30,30,240,240)
  expect(scannerRegion(video,guide,1920,1080,'cover')).toEqual({x:528,y:108,width:864,height:864})
+})
+
+it('cover fallback and food sampling inspect only the visible square, never an offscreen barcode',async()=>{
+  const h=cleanFrameHarness()
+  Object.defineProperty(h.video,'getBoundingClientRect',{value:()=>rect(0,0,320,320)})
+  // The 480x320 sensor contains a barcode at x=35, outside the
+  // centered square x=80..400. Simulate a decoder hit if any draw covers it.
+  const offscreen:ScannerDetection={results:[{kind:'product',gtin:'04670167514250'}],unsupported:false}
+  const decode=vi.fn(async()=>{
+    const [,x,,width]=h.draw.mock.lastCall as [unknown,number,number,number]
+    return x<=35&&x+width>35?offscreen:clearDetection
+  })
+  const onDetection=vi.fn(),onCodeEvidence=vi.fn(),onClearFrame=vi.fn(),onError=vi.fn()
+  try{
+    const stop=scanLiveFrames({video:h.video,fit:'cover',
+      guide:()=>({getBoundingClientRect:()=>rect(32,32,256,256)}) as HTMLElement,
+      decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection,onError,onCodeEvidence,onClearFrame})
+    await h.frame(1);await h.frame(2);await h.frame(3)
+    expect(h.draw.mock.calls[2]).toEqual([h.video,80,0,320,320,0,0,320,320])
+    expect(onCodeEvidence).not.toHaveBeenCalled()
+    expect(onDetection).toHaveBeenCalledTimes(3);expect(onDetection).toHaveBeenLastCalledWith(clearDetection)
+    expect(onClearFrame).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({width:320,height:320}))
+    stop();expect(onError).not.toHaveBeenCalled()
+  }finally{h.restore()}
+})
+
+it('does not decode the sensor while a cover preview has no visible area',async()=>{
+  const h=cleanFrameHarness(),decode=vi.fn().mockResolvedValue(clearDetection),onError=vi.fn()
+  let visible=false
+  Object.defineProperty(h.video,'getBoundingClientRect',{value:()=>visible?rect(0,0,320,320):rect(0,0,0,0)})
+  try{
+    const stop=scanLiveFrames({video:h.video,fit:'cover',guide:()=>null,decoder:{decode,close:()=>{}},isCurrent:()=>true,onDetection:()=>{},onError})
+    await h.frame(1);expect(decode).not.toHaveBeenCalled()
+    visible=true;await h.frame(2);expect(decode).toHaveBeenCalledTimes(1)
+    stop();expect(onError).not.toHaveBeenCalled()
+  }finally{h.restore()}
 })
