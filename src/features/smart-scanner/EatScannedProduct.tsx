@@ -1,5 +1,5 @@
 import {consumptionAction} from '../planning/consumptionLabels'
-import { FloatingLabel } from '../../ui/FloatingLabel'
+import {ConsumptionAmountFields} from './ConsumptionAmountFields'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useRef,useState } from 'react'
 import {useNotify} from '../../ui/notify'
@@ -9,7 +9,6 @@ import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { planning } from '../../infrastructure/planning/repository'
 import { Button } from '../../ui/components'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
-import { RequiredText } from '../../ui/RequiredText'
 import { amountInput, unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
 import { onePurchaseUnit } from '../planning/receiptQuantity'
 import styles from '../planning/Planning.module.css'
@@ -52,13 +51,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
     }}>
       <strong>{product.name}</strong>
       <p className={styles.muted}>Запись появится в дневнике питания за выбранную дату. Остатки не изменятся.</p>
-      {packageAmount&&<FloatingLabel caption="Количество от упаковки"><input type="range" aria-label="Количество от упаковки" min=".01" max="1" step=".01" value={Math.max(.01,Math.min(1,Number(quantity)/Number(packageAmount)||.01))} onChange={e=>setQuantity(String(Math.round(Number(e.target.value)*Number(packageAmount)*1000)/1000))}/></FloatingLabel>}
-      <div className={styles.grid}>
-        <FloatingLabel caption={<><RequiredText>Количество, {unitLabel(ingredient.baseUnit)}</RequiredText></>}><input ref={amountRef} name="quantity" required inputMode="decimal" value={quantity} disabled={action.busy} onChange={event => {setQuantity(event.target.value);setQuantityNote('')}} />
-        </FloatingLabel>
-        <FloatingLabel caption={<><RequiredText>Дата употребления</RequiredText></>}><input name="date" type="date" max={today} required value={date} disabled={action.busy} onChange={event => setDate(event.target.value)} />
-        </FloatingLabel>
-      </div>
+      <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote('')}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel(ingredient.baseUnit)} date={date} today={today} onDate={setDate} busy={action.busy} amountRef={amountRef}/>
       {quantityNote&&<p className={styles.muted} role="status">{quantityNote}</p>}
       <ProductNutritionPreview product={product} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit} onEdit={action.busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(true)}}/>
       {action.error && <p className={styles.error}>{action.error}</p>}
