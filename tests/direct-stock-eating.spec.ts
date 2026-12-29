@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
@@ -39,7 +39,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(product).toHaveCount(0)
   await dismiss(page)
-  await go(page,'Закупки')
+  await go(page,'Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   await chooseIngredient(page,'Товар','Готовый йогурт тест')
   await page.getByLabel(/Количество/).fill('500')
@@ -117,7 +117,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
     await expect(page.getByRole('button',{name:'Запланировать употребление товара'})).toHaveCount(0)
     await dismiss(page)
   }
-  await go(page,'Закупки')
+  await go(page,'Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Коррекция остатка'}).click()
   await page.getByRole('textbox',{name:'Новый остаток',exact:true}).fill('200')
   await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()

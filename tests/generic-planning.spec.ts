@@ -1,4 +1,4 @@
-import {openStockGroup} from './stock-group-helper'
+import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test } from '@playwright/test'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 
@@ -38,13 +38,13 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
   await notice('Приготовление подтверждено.')
   await expect(page.getByText('0/200 г',{exact:true})).toBeVisible()
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление'}).click()
   await chooseRecipe(page,'Рецепт','План без SKU')
   await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await notice('Приготовление добавлено в календарь.')
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   const need=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
   await expect(need).toContainText('Ингредиент без товара · 200 г')
   await expect(need).toContainText('не значит, что всё нужно покупать')
@@ -67,7 +67,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await dismissAll()
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
   await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText(/План: ккал: —/)
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await expect(need).not.toBeVisible()
   await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
   await expect(page.getByText('1 уп. · 500 г',{exact:false})).toBeVisible()
@@ -88,7 +88,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
     await expect(actual).toHaveText(total)
   }
   await expect(cards).toHaveCount(0)
-  await go('Закупки')
+  await go('Закупки');await openShoppingSections(page)
   await openStockGroup(page,'Новый конкретный товар');await expect(page.getByText('Новый конкретный товар · 300 г',{exact:true})).toBeVisible()
   await expect(page.getByTestId('stock-journal-count')).toHaveText('2')
   await expect(page.getByText(/Списание приготовления/).first()).toBeVisible()

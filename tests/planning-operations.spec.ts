@@ -57,7 +57,7 @@ test('nested cooking and receipt drafts survive cross-section FAB resume with ex
  await product.getByLabel('Размер упаковки').fill('90')
  await product.getByRole('button',{name:'Свернуть',exact:true}).click()
  await expect(page.locator('dialog[open]')).toHaveCount(0);await expect(fab(page,2)).toBeVisible()
- await page.getByRole('button',{name:'Добавить запас дома',exact:true}).click()
+ await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
  await expect(page.locator('dialog[open]')).toHaveCount(0);await expect(fab(page,2)).toBeVisible()
  expect(await records(page)).toEqual(baseline)
  await resume(page,2,'Новое приготовление')

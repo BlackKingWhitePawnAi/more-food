@@ -1,3 +1,4 @@
+import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -19,7 +20,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
  }))
  await page.reload();if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
- await go('Закупки')
+ await go('Закупки');await openShoppingSections(page)
  for(const name of ['Напиток неизвестный','Напиток известный']){
   await page.getByRole('button',{name:'Добавить покупку'}).click()
   const purchase=page.getByRole('dialog',{name:'Добавить покупку'})
@@ -152,7 +153,7 @@ test('fix incompatible product data from an open stock meal draft without losing
  }))
  await page.reload();if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
- await go('Закупки');await page.getByRole('button',{name:'Добавить покупку'}).click()
+ await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку'}).click()
  const purchase=page.getByRole('dialog',{name:'Добавить покупку'});await chooseIngredient(purchase,'Товар','Напиток 450')
  await purchase.getByLabel(/^Количество/).fill('450');await purchase.getByRole('button',{name:'Подтвердить покупку'}).click();await expect(purchase).toHaveCount(0)
  const before=await page.evaluate(()=>new Promise<unknown>((resolve,reject)=>{const req=indexedDB.open('more-food');req.onsuccess=()=>{const db=req.result,names=['mealPlans','stockLots','stockOperations'],tx=db.transaction(names),all=names.map(name=>tx.objectStore(name).getAll());tx.oncomplete=()=>{db.close();resolve(all.map(r=>r.result))};tx.onerror=()=>reject(tx.error)}}))
