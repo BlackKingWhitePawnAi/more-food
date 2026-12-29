@@ -26,7 +26,7 @@ function measure(instance:Map){
 const glyph={grocery:'🛒',cafe:'☕',restaurant:'🍴',fastFood:'🍔',other:'🍽'}
 export default function MapCanvas(props:Props){
  const host=useRef<HTMLDivElement>(null),map=useRef<Map|null>(null),overlays=useRef(new globalThis.Map<string,Overlay>()),latest=useRef(props),initial=useRef(props.initial)
- const [popupHost]=useState(()=>document.createElement('div'))
+ const [popupHost]=useState(()=>{const element=document.createElement('div');element.className=styles.popupHost!;return element})
  const popupOverlay=useRef<Overlay|null>(null)
  const selectedId=props.popupMarker?.id,selectedLat=props.popupMarker?.lat,selectedLng=props.popupMarker?.lng
  useLayoutEffect(()=>{latest.current=props},[props])
@@ -35,7 +35,6 @@ export default function MapCanvas(props:Props){
   const start=initial.current,markers=overlays.current
   const instance=new Map({target:host.current,layers:[],view:new View({center:fromLonLat([start.point.lng,start.point.lat]),zoom:start.zoom,minZoom:2,maxZoom:19,constrainRotation:true,multiWorld:false})})
   map.current=instance
-  popupHost.className=styles.popupHost!
   const popup=new Overlay({element:popupHost,positioning:'bottom-center',offset:[0,-30],stopEvent:true,insertFirst:false})
   instance.addOverlay(popup);popupOverlay.current=popup
   const escape=(event:KeyboardEvent)=>{if(event.key==='Escape'&&latest.current.popupMarker&&!document.querySelector('dialog[open]')){event.preventDefault();event.stopPropagation();const marker=overlays.current.get(latest.current.popupMarker.id)?.getElement();latest.current.onDismiss();(marker as HTMLElement|undefined)?.focus({preventScroll:true})}}
@@ -44,7 +43,7 @@ export default function MapCanvas(props:Props){
   const update=()=>{const measured=measure(instance);if(measured?.bounds)latest.current.onView(measured.view,measured.bounds)}
   instance.on('moveend',update)
   instance.on('singleclick',event=>{const [lng,lat]=toLonLat(event.coordinate);latest.current.onPoint({lat:lat!,lng:lng!})})
-  const observer=new ResizeObserver(()=>{instance.updateSize();popupHost.style.setProperty('--map-popup-height',Math.max(80,target.clientHeight-90)+'px');popupHost.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())popup.panIntoView({margin:8})});observer.observe(host.current);update()
+  const observer=new ResizeObserver(()=>{instance.updateSize();target.style.setProperty('--map-popup-height',Math.max(80,target.clientHeight-90)+'px');target.style.setProperty('--map-popup-width',Math.max(80,target.clientWidth-24)+'px');update();if(popup.getPosition())popup.panIntoView({margin:8})});observer.observe(host.current);update()
   return ()=>{observer.disconnect();target.removeEventListener('keydown',escape);markers.clear();instance.setTarget(undefined);instance.dispose();popupOverlay.current=null;map.current=null}
  },[popupHost])
  useEffect(()=>{const instance=map.current;if(!instance||!props.tiles)return
