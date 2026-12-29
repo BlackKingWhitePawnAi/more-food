@@ -16,11 +16,11 @@ function PortionsCard({batch,free,busy,onEat,onShare,shareBlocked}:{batch:Cooked
  const [chosen,setChosen]=useState(1)
  const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
  return <article className={styles.card} data-testid="ready-food-card" aria-label={batch.snapshot.title}>
-  <div className={styles.cardHeader}><Badge tone="success">{fmt(free)} порц.</Badge>
+  <div className={styles.cardHeader}><Badge className={styles.accentBadge} role="img" aria-label={'Доступно порций: '+fmt(free)} data-testid="ready-food-available">{fmt(free)}</Badge>
    <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="tonal" disabled={shareBlocked||busy||free<1} onClick={event=>onShare(batch,event.currentTarget)}/>
   </div>
   <h3>{batch.snapshot.title}</h3>
-  {batch.expiresOn&&<small>До {displayDate(batch.expiresOn)}</small>}
+  {batch.expiresOn&&<Badge className={styles.accentBadge} data-testid="ready-food-expiry">До {displayDate(batch.expiresOn)}</Badge>}
   <div className={styles.counter} aria-label={'Количество порций '+batch.snapshot.title}>
    <IconButton icon="minus" label="Меньше порций" variant="tonal" disabled={busy||quantity<=minimum} onClick={()=>setChosen(Math.max(minimum,quantity-1000)/1000)}/>
    <strong aria-live="polite" data-testid="ready-food-portions">{fmt(quantity/1000)}</strong>
