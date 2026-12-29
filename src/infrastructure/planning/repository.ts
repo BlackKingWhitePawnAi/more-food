@@ -536,11 +536,11 @@ export class PlanningRepository {
   })}
   async markCooked(id:string,actualDate=this.today(),expiresOn?:string,cookOnly=false):Promise<void>{return diagnoseMutation('planning','markCooked',async setContext=>{
     setContext({transaction:'notStarted'})
-    dateCheck(actualDate);if(actualDate>this.today())throw new DiagnosticRejection('INVALID_DATE','Дата записи не может быть в будущем.');if(expiresOn){dateCheck(expiresOn);if(expiresOn<actualDate)throw new DiagnosticRejection('INVALID_DATE','Срок хранения не может быть раньше приготовления.')}
-    let requiredIngredientsCount:number|undefined,missingIngredientsCount:number|undefined
+    if(!isLocalDate(actualDate))throw new DiagnosticRejection('INVALID_DATE','Укажите корректную дату.');if(actualDate>this.today())throw new DiagnosticRejection('INVALID_DATE','Дата записи не может быть в будущем.');if(expiresOn){if(!isLocalDate(expiresOn))throw new DiagnosticRejection('INVALID_DATE','Укажите корректную дату.');if(expiresOn<actualDate)throw new DiagnosticRejection('INVALID_DATE','Срок хранения не может быть раньше приготовления.')}
+    let requiredIngredientsCount:number|undefined,missingIngredientsCount:number|undefined,alreadyDone=false
     try{await this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.ingredientsTable,this.productsTable,this.cookingSeriesTable],async()=>{
       const meal=await this.readOrMaterializeMeal(id);if(!meal)throw new DiagnosticRejection('NOT_FOUND','Событие не найдено.')
-      if(meal.status==='cooked')return;if(meal.status!=='planned')throw new DiagnosticRejection('INVALID_STATE','Событие пропущено.')
+      if(meal.status==='cooked'){alreadyDone=true;return};if(meal.status!=='planned')throw new DiagnosticRejection('INVALID_STATE','Событие пропущено.')
       if(meal.restaurant){if(expiresOn)throw new DiagnosticRejection('INVALID_STATE','Срок хранения относится к приготовлению.');await this.mealsTable.update(id,{status:'cooked',actualDate});return}
       if(meal.directProduct){
         if(expiresOn)throw new DiagnosticRejection('INVALID_STATE','Настройка срока хранения относится только к приготовлению.')
@@ -567,7 +567,7 @@ export class PlanningRepository {
         const stock=await this.stock(),{held}=directReservations(stock,await this.mealsTable.toArray())
         const genericProductIds=new Set(products.filter(p=>{const i=ingredients.find(row=>row.id===p.ingredientId);return i&&isGenericIngredientProduct(p,i)}).map(p=>p.id))
         const allocation=allocateCookingStock({meal,date:actualDate,products:forecast,stock:stock.filter(l=>!l.openedOn||l.openedOn<=actualDate).map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),genericProductIds})
-        missingIngredientsCount=allocation.ok?0:new Set(allocation.shortages.map(shortage=>products.find(product=>product.id===shortage.productId)?.ingredientId??shortage.productId)).size
+        missingIngredientsCount=allocation.ok?allocation.generic.filter(row=>row.notTracked>0).length:new Set(allocation.shortages.map(shortage=>products.find(product=>product.id===shortage.productId)?.ingredientId??shortage.productId)).size
         if(!allocation.ok)throw new DiagnosticRejection('INSUFFICIENT_STOCK','Не хватает продуктов дома: '+allocation.shortages.map(x=>`${products.find(p=>p.id===x.productId)?.name??x.productId}: ${x.short/1000} ${x.unit}`).join(', ')+'. Сначала отметьте покупку.')
         if(allocation.lines.length){
           const lines=allocation.lines.map(line=>{const reserved=held.get(line.lotId)??0;return {...line,beforeQty:line.beforeQty+reserved,afterQty:line.afterQty+reserved}})
@@ -578,7 +578,7 @@ export class PlanningRepository {
         await this.batchesTable.add({id:meal.id,mealPlanId:meal.id,recipeId:meal.recipeId,snapshot:meal.snapshot,producedServings:meal.cookServings,remainingServings:(servingMilli(meal.cookServings)-(cookOnly?0:servingMilli(meal.eatServings)))/1000,cookedDate:actualDate,...(expiresOn?{expiresOn}:{})})
       }
       await this.mealsTable.update(id,{status:'cooked',actualDate,...(cookOnly&&meal.cookServings>0?{eatServings:0}:{})})
-    });setContext({requiredIngredientsCount,missingIngredientsCount,transaction:'committed',outcome:'committed'})
+    });setContext({requiredIngredientsCount,missingIngredientsCount,transaction:'committed',outcome:alreadyDone?'alreadyDone':'committed'})
     }catch(error){setContext({requiredIngredientsCount,missingIngredientsCount,transaction:'rolledBack',outcome:'rolledBack'});throw error}
   })}
   /** Explicitly recorded existing inventory uses the same receipt journal,

@@ -67,7 +67,7 @@ export class CatalogueRepository {
   constructor(public readonly db: MoreFoodDatabase, private readonly clock = () => new Date().toISOString()) {}
 
   async initialize(): Promise<void> {
-    await diagnose('database','open',async()=>{await initializeExpandedCatalogueSeed(this.db)})
+    await diagnose('database','open',async setContext=>{await initializeExpandedCatalogueSeed(this.db);setContext({schemaVersion:this.db.verno})})
   }
 
   ingredients(): Promise<Ingredient[]> { return this.db.ingredients.toArray() }

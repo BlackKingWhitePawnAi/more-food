@@ -2,8 +2,8 @@ import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
 const key='more-food:diagnostics:v1:'
 const keyV2='more-food:diagnostics:v2:'
-async function download(page:Page){
- await page.getByRole('button',{name:'Настройки',exact:true}).click()
+async function download(page:Page,alreadyOpen=false){
+ if(!alreadyOpen)await page.getByRole('button',{name:'Настройки',exact:true}).click()
  const settings=page.getByRole('dialog',{name:'Настройки'})
  const card=settings.getByRole('region',{name:'Диагностический журнал'})
  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
@@ -36,7 +36,8 @@ test('journal survives reload, exports only recent structured events, and makes 
  page.on('request',request=>{requests.push(request.url())})
  await context.setOffline(true)
  const result=await download(page)
- expect(result).toMatchObject({schemaVersion:2,windowHours:24,app:{appVersion:'0.1.0'},bounds:{retentionHours:168}})
+ expect(result).toMatchObject({schemaVersion:2,windowHours:24,app:{appVersion:'0.1.0',gitCommitSha:expect.stringMatching(/^[0-9a-f]{40}$/)},bounds:{retentionHours:168}})
+ expect(result.records.filter((row:{sourceSchemaVersion:number})=>row.sourceSchemaVersion===2).every((row:{gitCommitSha:string})=>row.gitCommitSha===result.app.gitCommitSha)).toBe(true)
  expect(result.records).toEqual(expect.arrayContaining([
   expect.objectContaining({category:'catalogue',action:'saveIngredient',status:'success',durationMs:expect.any(Number)}),
   expect.objectContaining({category:'settings',action:'inspectBackup',status:'error',errorCode:'invalid'}),
@@ -87,4 +88,30 @@ test('stopping real scanner UI records cancellation rather than a fabricated suc
  expect(result.records.filter((row:{category:string;action:string})=>row.category==='scanner'&&row.action==='camera'&&(row as {status?:string}).status!=='started')).toEqual([
   expect.objectContaining({status:'cancelled',errorCode:'aborted',durationMs:expect.any(Number),context:{reason:'userClosed'}})
  ])
+})
+
+test('diagnostics settings choose a period, session performance mode and confirmed clear',async({page})=>{
+ await page.addInitScript(({key})=>{
+  localStorage.setItem(key+'two-days',JSON.stringify({timestamp:new Date(Date.now()-48*3600000).toISOString(),category:'scanner',action:'photo',status:'success',version:'0.1.0'}))
+ },{key})
+ await page.goto('./')
+ await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+ await page.getByRole('button',{name:'Настройки',exact:true}).click()
+ const settings=page.getByRole('dialog',{name:'Настройки'})
+ await settings.getByLabel('Период выгрузки').selectOption('168')
+ await settings.getByLabel('Уровень диагностики').selectOption('performance')
+ const result=await download(page,true)
+ expect(result.windowHours).toBe(168);expect(result.mode).toBe('performance')
+ expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({action:'photo',sourceSchemaVersion:1})]))
+ expect(result.runtime.serviceWorker).toMatchObject({controlled:true,activeBuildSha:result.app.gitCommitSha,activeVersion:expect.stringMatching(/^[0-9a-f]{24}$/)})
+ await settings.getByRole('button',{name:'Очистить журнал'}).click()
+ const question=page.getByRole('dialog',{name:'Очистить диагностический журнал?'})
+ await question.getByRole('button',{name:'Отмена',exact:true}).click()
+ expect((await download(page,true)).records.some((r:{action:string})=>r.action==='photo')).toBe(true)
+ await settings.getByRole('button',{name:'Очистить журнал'}).click()
+ await question.getByRole('button',{name:'Очистить',exact:true}).click()
+ expect((await download(page,true)).records.some((r:{action:string})=>r.action==='photo')).toBe(false)
+ await page.reload()
+ await page.getByRole('button',{name:'Настройки',exact:true}).click()
+ await expect(settings.getByLabel('Уровень диагностики')).toHaveValue('basic')
 })

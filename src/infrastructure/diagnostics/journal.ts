@@ -62,12 +62,30 @@ const contextFields:Readonly<Record<string,readonly (keyof DiagnosticContext)[]>
 }
 const errorTypes=['AbortError','NotAllowedError','SecurityError','QuotaExceededError','DatabaseClosedError','InvalidStateError','TimeoutError','NetworkError','DataError','ValidationError','ZodError','CatalogueError','TypeError','RangeError','ReferenceError','BusinessRuleError','Error'] as const
 type ErrorType=typeof errorTypes[number]
+const frameModules=['planning','catalogue','recipes','diagnostics','scanner','vision','ocr','pwa','app','bundle'] as const
+type FrameModule=typeof frameModules[number]
+type SafeFrame={module:FrameModule;line:number;column:number}
+type ErrorEvidence={type?:ErrorType;stack?:SafeFrame[];cause?:{code:ErrorCode;type?:ErrorType}}
+function safeFrames(value:unknown):SafeFrame[]|undefined{
+ if(!Array.isArray(value))return
+ const result:SafeFrame[]=[]
+ for(const row of value.slice(0,6)){
+  if(!row||typeof row!=='object'||!frameModules.includes(row.module)||!Number.isSafeInteger(row.line)||!Number.isSafeInteger(row.column)||row.line<1||row.line>1000000||row.column<1||row.column>1000000)continue
+  result.push({module:row.module,line:row.line,column:row.column})
+ }
+ return result.length?result:undefined
+}
+function safeEvidence(value:unknown):ErrorEvidence{
+ if(!value||typeof value!=='object')return {}
+ const raw=value as {type?:unknown;stack?:unknown;cause?:{code?:unknown;type?:unknown}},stack=safeFrames(raw.stack)
+ return {...(validType(raw.type)?{type:raw.type}:{}),...(stack?{stack}:{}),...(validCode(raw.cause?.code)?{cause:{code:raw.cause.code,...(validType(raw.cause?.type)?{type:raw.cause.type}:{})}}:{})}
+}
 const errorMessages:Record<ErrorCode,string>={aborted:'Operation interrupted',permission_denied:'Permission denied',storage_unavailable:'Storage unavailable',timeout:'Operation timed out',network:'Network failure',invalid:'Validation failed',unavailable:'Resource unavailable',unknown:'Unclassified error',INSUFFICIENT_STOCK:'Insufficient stock',NOT_FOUND:'Record not found',INVALID_STATE:'Invalid operation state',INVALID_DATE:'Invalid date',INVALID_RECIPE:'Invalid recipe',CONFLICT:'Conflicting operation'}
 export class DiagnosticRejection extends Error {
   constructor(public readonly code:ErrorCode,message:string,public readonly diagnosticContext:DiagnosticContext={}){super(message);this.name='BusinessRuleError'}
 }
 export type DiagnosticTrace={traceId:string;spanId?:string}
-interface DiagnosticDetails {trace?:DiagnosticTrace;context?:DiagnosticContext;errorType?:ErrorType;route?:Route}
+interface DiagnosticDetails {trace?:DiagnosticTrace;context?:DiagnosticContext;errorType?:ErrorType;errorEvidence?:ErrorEvidence;route?:Route}
 interface DiagnosticRecord {
   sourceSchemaVersion:1|2
   timestamp:string
@@ -86,7 +104,7 @@ interface DiagnosticRecord {
   route?:Route
   context?:DiagnosticContext
   errorCode?:ErrorCode
-  error?:{code:ErrorCode;type?:ErrorType;message:string}
+  error?:{code:ErrorCode;message:string}&ErrorEvidence
 }
 export const LEGACY_DIAGNOSTIC_KEY = 'more-food:diagnostics:v1:'
 export const DIAGNOSTIC_KEY = 'more-food:diagnostics:v2:'
@@ -94,6 +112,7 @@ export const DIAGNOSTIC_WINDOW_MS = 168*60*60*1000
 export const DIAGNOSTIC_MAX_RECORDS = 10000
 export const DIAGNOSTIC_MAX_BYTES = 5*1024*1024
 const MODE_KEY='more-food:diagnostics:mode:v2'
+const STATS_KEY='more-food:diagnostics:stats:v2:'
 const MAX_RECORD_CHARS = 2000
 const FUTURE_GRACE_MS = 5*60*1000
 const version=packageInfo.version
@@ -131,11 +150,11 @@ function validate(value:unknown,now:number,legacy=false):DiagnosticRecord|undefi
   if(!Number.isFinite(at)||at<=now-DIAGNOSTIC_WINDOW_MS||at>now)return
   const status=row.status
   const code=status!=='success'&&status!=='started'&&validCode(row.errorCode)?row.errorCode:undefined
-  const type=validType((row.error as {type?:unknown}|undefined)?.type)?(row.error as {type:ErrorType}).type:undefined
+  const evidence=legacy?{}:safeEvidence(row.error)
   const result:DiagnosticRecord={sourceSchemaVersion:legacy?1:2,timestamp:new Date(at).toISOString(),category:row.category,action:row.action as DiagnosticAction<DiagnosticCategory>,
     status,level:status==='started'?'debug':status==='error'?'error':status==='rejected'?'warn':'info',version:row.version,
     ...(typeof row.durationMs==='number'&&Number.isFinite(row.durationMs)&&row.durationMs>=0&&row.durationMs<=DIAGNOSTIC_WINDOW_MS?{durationMs:Math.round(row.durationMs)}:{}),
-    ...(code?{errorCode:code,error:{code,...(type&&!legacy?{type}:{}),message:errorMessages[code]}}:{})}
+    ...(code?{errorCode:code,error:{code,...evidence,message:errorMessages[code]}}:{})}
   if(!legacy){
     for(const key of ['eventId','sessionId','traceId','spanId','parentSpanId'] as const)if(isId(row[key]))result[key]=row[key]
     if(typeof row.gitCommitSha==='string'&&shaPattern.test(row.gitCommitSha))result.gitCommitSha=row.gitCommitSha
@@ -171,14 +190,34 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
   storage?:()=>Store|undefined;now?:()=>number
 }={}){
   const session=id()
-  let sequence=0,timer:Timer|undefined,droppedCount=0
+  let sequence=0,timer:Timer|undefined,storageErrorCount=0
   const dropped={expired:0,limit:0,invalid:0,storage:0}
   const fallback=new Map<string,DiagnosticRecord>()
   let fallbackBytes=0,mutationsSincePrune=0
   function mode():DiagnosticMode{try{const m=storage()?.getItem(MODE_KEY);if(m==='debug')return m}catch{/* unavailable */}return 'basic'}
   let modeOverride:DiagnosticMode|undefined
   const getMode=()=>modeOverride??mode()
-  function drop(reason:keyof typeof dropped){dropped[reason]++;droppedCount++}
+  function drop(reason:keyof typeof dropped){dropped[reason]++}
+  const statsKey=STATS_KEY+session
+  function persistedDrops(store:Store|undefined,at:number){
+    const total={...dropped}
+    if(!store)return total
+    // Session-scoped eviction counters survive restart without a persistent
+    // identifier or cross-tab read/modify/write race. Old rows age out.
+    try{
+      const keys:string[]=[]
+      for(let i=0;i<store.length;i++){const key=store.key(i);if(key?.startsWith(STATS_KEY)&&key!==statsKey)keys.push(key)}
+      for(const key of keys){
+        let row:{at?:unknown;reasons?:Record<string,unknown>}|undefined
+        try{const raw=store.getItem(key);if(raw&&raw.length<=512)row=JSON.parse(raw)}catch{/* invalid */}
+        if(typeof row?.at!=='number'||!Number.isFinite(row.at)||row.at<=at-DIAGNOSTIC_WINDOW_MS||row.at>at+FUTURE_GRACE_MS){try{store.removeItem(key)}catch{/* no permission */}continue}
+        for(const reason of Object.keys(total) as (keyof typeof dropped)[]){const value=row.reasons?.[reason];if(typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<=10000000)total[reason]+=value}
+      }
+    }catch{/* retain current memory counters */}
+    return total
+  }
+  function saveDrops(store:Store|undefined,at:number){if(store&&Object.values(dropped).some(Boolean))try{store.setItem(statsKey,JSON.stringify({at,reasons:dropped}))}catch{/* memory counters still exported */}}
+
   function validateSnapshot(value:unknown,at:number,legacy:boolean){
     const stamp=(value as {timestamp?:unknown}|null)?.timestamp
     const time=typeof stamp==='string'?Date.parse(stamp):NaN
@@ -225,8 +264,9 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     for(const [key] of ordered.slice(0,first)){removePending(key);remove(key);drop('limit')}
     const kept=ordered.slice(first)
     if(store)for(const [key,row] of kept)if(fallback.has(key)){
-      try{store.setItem(key,JSON.stringify(row));removePending(key)}catch{/* retain bounded memory */}
+      try{store.setItem(key,JSON.stringify(row));removePending(key)}catch{storageErrorCount++;break}
     }
+    saveDrops(store,at)
     return kept.map(([,row])=>row).filter(row=>Date.parse(row.timestamp)<=at)
   }
   function flushPending(){
@@ -234,10 +274,11 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     let store:Store|undefined
     try{store=storage()}catch{/* unavailable */}
     if(store)for(const [key,row] of fallback){
-      try{store.setItem(key,JSON.stringify(row));removePending(key);mutationsSincePrune++}catch{/* retain pending memory */}
+      try{store.setItem(key,JSON.stringify(row));removePending(key);mutationsSincePrune++}catch{storageErrorCount++;break}
     }
     // Append batches write only new rows; prune/update totals periodically
     // rather than scanning all stored records on each camera event.
+    saveDrops(store,now())
     if(mutationsSincePrune>=128)try{snapshot(now())}catch{/* never impede work */}
   }
   function schedule(){if(timer===undefined)timer=setTimeout(()=>{try{flushPending()}catch{/* never impede work */}},250)}
@@ -245,7 +286,7 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     mode:getMode,
     setMode(value:DiagnosticMode){if(!['basic','debug','performance'].includes(value))return;modeOverride=value;try{if(value!=='performance')storage()?.setItem(MODE_KEY,value)}catch{/* current session still works */}},
     prune(){try{snapshot(now())}catch{/* Never impede work. */}},
-    clear(){let cleared=true;if(timer!==undefined){clearTimeout(timer);timer=undefined}fallback.clear();fallbackBytes=0;try{const store=storage();if(store){const keys=[];for(let i=0;i<store.length;i++){const k=store.key(i);if(k?.startsWith(DIAGNOSTIC_KEY)||k?.startsWith(LEGACY_DIAGNOSTIC_KEY))keys.push(k)}for(const k of keys)store.removeItem(k)}}catch{cleared=false}droppedCount=0;for(const k of Object.keys(dropped) as (keyof typeof dropped)[])dropped[k]=0;return cleared},
+    clear(){let cleared=true;if(timer!==undefined){clearTimeout(timer);timer=undefined}fallback.clear();fallbackBytes=0;try{const store=storage();if(store){const keys=[];for(let i=0;i<store.length;i++){const k=store.key(i);if(k?.startsWith(DIAGNOSTIC_KEY)||k?.startsWith(LEGACY_DIAGNOSTIC_KEY)||k?.startsWith(STATS_KEY))keys.push(k)}for(const k of keys)store.removeItem(k)}}catch{cleared=false}storageErrorCount=0;for(const k of Object.keys(dropped) as (keyof typeof dropped)[])dropped[k]=0;return cleared},
     record<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,status:Status,durationMs?:number,errorCode?:ErrorCode,details:DiagnosticDetails={}){
       try{
         if(!validAction(category,action)||!validStatus(status))return
@@ -253,7 +294,7 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
         const at=now()
         const record=validate({timestamp:new Date(at).toISOString(),category,action,status,durationMs,errorCode,version,gitCommitSha:buildSha,
           eventId:id(),sessionId:session,traceId:details.trace?.traceId??id(),spanId:details.trace?.spanId??id(),parentSpanId:(details.trace as SpanTrace|undefined)?.parentSpanId,
-          route:details.route??appRoute,context:details.context,error:{type:details.errorType}},at)
+          route:details.route??appRoute,context:details.context,error:{type:details.errorType,...details.errorEvidence}},at)
         if(!record)return
         const key=DIAGNOSTIC_KEY+session+':'+String(++sequence).padStart(10,'0')
         fallback.set(key,record);fallbackBytes+=recordSize(record)
@@ -263,14 +304,16 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
     },
     export(windowHours:WindowHours=24){
       const at=now(),rows=snapshot(at),records=rows.filter(r=>Date.parse(r.timestamp)>at-windowHours*3600000)
+      let store:Store|undefined;try{store=storage()}catch{/* memory only */}
+      const reasons=persistedDrops(store,at),droppedCount=Object.values(reasons).reduce((sum,n)=>sum+n,0)
       return {schemaVersion:2,windowHours,exportedAt:new Date(at).toISOString(),mode:getMode(),app:{appVersion:version,gitCommitSha:buildSha??null,buildId:buildSha??null,storageSchemaVersion:8,visionModels:{dishes:visionManifest.model.sha256,products:visionManifest.products.sha256}},
-        runtime:runtimeMetadata(),bounds:{retentionHours:168,maxRecords:DIAGNOSTIC_MAX_RECORDS,maxBytes:DIAGNOSTIC_MAX_BYTES,count:records.length,firstTimestamp:records[0]?.timestamp??null,lastTimestamp:records.at(-1)?.timestamp??null,droppedCount,dropCountScope:'currentSession',dropReasons:{...dropped},outsideWindowCount:rows.length-records.length,pendingPersistenceCount:fallback.size},records}
+        runtime:runtimeMetadata(),bounds:{retentionHours:168,maxRecords:DIAGNOSTIC_MAX_RECORDS,maxBytes:DIAGNOSTIC_MAX_BYTES,count:records.length,firstTimestamp:records[0]?.timestamp??null,lastTimestamp:records.at(-1)?.timestamp??null,droppedCount,dropCountScope:'retainedSessions',dropReasons:reasons,storageErrorCount,outsideWindowCount:rows.length-records.length,pendingPersistenceCount:fallback.size},records}
     },
   }
 }
 export const journal=createDiagnosticJournal()
-/** Do not inspect error messages, URL, stack or cause. Only established type
- * and a static message from the code catalogue are safe for export. */
+/** Do not read messages or export arbitrary URL, stack or cause strings.
+ * Established types and fixed source-position categories are safe evidence. */
 export function errorCode(error:unknown):ErrorCode{
   try{if(error instanceof DiagnosticRejection)return error.code;if(!(error instanceof Error))return 'unknown'
   switch(error.name){
@@ -284,15 +327,30 @@ export function errorCode(error:unknown):ErrorCode{
   }}catch{return 'unknown'}
 }
 function errorType(error:unknown):ErrorType|undefined{try{return error instanceof Error&&validType(error.name)?error.name:undefined}catch{return undefined}}
+function errorEvidence(error:unknown):ErrorEvidence{
+ try{
+  if(!(error instanceof Error))return {}
+  const stack:SafeFrame[]=[]
+  for(const row of (typeof error.stack==='string'?error.stack.slice(0,12000):'').split('\n').slice(0,30)){
+   const source=/\/src\/(?:infrastructure|features)\/(planning|catalogue|recipes|diagnostics|scanner|vision|ocr|pwa)\/[A-Za-z0-9_./-]+\.(?:tsx?|js):([0-9]{1,7}):([0-9]{1,7})\)?$/.exec(row)
+   const bundle=/\/assets\/(?:index|ScannerDialog|App|MapScreen)-[A-Za-z0-9_-]{6,12}\.js:([0-9]{1,7}):([0-9]{1,7})\)?$/.exec(row)
+   if(source)stack.push({module:source[1] as FrameModule,line:Number(source[2]),column:Number(source[3])})
+   else if(bundle)stack.push({module:'bundle',line:Number(bundle[1]),column:Number(bundle[2])})
+   if(stack.length>=6)break
+  }
+  const cause=error.cause instanceof Error?{code:errorCode(error.cause),type:errorType(error.cause)}:undefined
+  return {type:errorType(error),stack:safeFrames(stack),cause}
+ }catch{return {type:errorType(error)}}
+}
 type SpanTrace=DiagnosticTrace&{parentSpanId?:string}
 export function beginDiagnostic<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,parent?:DiagnosticTrace,initial?:DiagnosticContext){
   const start=globalThis.performance?.now()??Date.now(), trace:SpanTrace={traceId:parent?.traceId??id(),spanId:id(),parentSpanId:parent?.spanId}
   let closed=false
   journal.record(category,action,'started',undefined,undefined,{trace,context:initial})
-  function finish(status:Status,code?:ErrorCode,context?:DiagnosticContext,type?:ErrorType){
+  function finish(status:Status,code?:ErrorCode,context?:DiagnosticContext,type?:ErrorType,evidence?:ErrorEvidence){
     if(closed)return
     closed=true
-    try{journal.record(category,action,status,Math.max(0,(globalThis.performance?.now()??Date.now())-start),code,{trace,context,errorType:type})}catch{/* Never impede work. */}
+    try{journal.record(category,action,status,Math.max(0,(globalThis.performance?.now()??Date.now())-start),code,{trace,context,errorType:type,errorEvidence:evidence})}catch{/* Never impede work. */}
   }
   return Object.assign(finish,{trace})
 }
@@ -300,11 +358,11 @@ export async function diagnose<C extends DiagnosticCategory,T>(category:C,action
   const finish=beginDiagnostic(category,action,parent)
   let context:DiagnosticContext|undefined
   try{const value=await run(next=>{context=next});finish('success',undefined,context);return value}
-  catch(error){const code=errorCode(error);finish(error instanceof DiagnosticRejection?'rejected':code==='aborted'?'cancelled':'error',code,error instanceof DiagnosticRejection?{...context,...error.diagnosticContext}:context,errorType(error));throw error}
+  catch(error){const code=errorCode(error);finish(error instanceof DiagnosticRejection||['CatalogueError','ValidationError','ZodError'].includes(errorType(error)??'')?'rejected':code==='aborted'?'cancelled':'error',code,error instanceof DiagnosticRejection?{...context,...error.diagnosticContext}:context,errorType(error),errorEvidence(error));throw error}
 }
 const seenErrors=new WeakSet<object>()
 export function captureDiagnosticError(action:'uncaughtError'|'unhandledRejection'|'boundaryError',error:unknown){
- try{if(error&&typeof error==='object'){if(seenErrors.has(error))return;seenErrors.add(error)}journal.record('app',action,'error',undefined,errorCode(error),{errorType:errorType(error)})}catch{/* no recursion */}
+ try{if(error&&typeof error==='object'){if(seenErrors.has(error))return;seenErrors.add(error)}journal.record('app',action,'error',undefined,errorCode(error),{errorType:errorType(error),errorEvidence:errorEvidence(error)})}catch{/* no recursion */}
 }
 export function initializeDiagnostics(target:Window){
   journal.prune()

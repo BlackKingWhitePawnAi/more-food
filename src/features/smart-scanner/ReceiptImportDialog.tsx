@@ -1,3 +1,4 @@
+import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect,useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -34,7 +35,7 @@ const emptyReceipt = (fiscal?: FiscalIdentity): NormalizedReceipt => ({
 function money(minor: number) {
   return new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}).format(minor/100)
 }
-export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdentity; onClose: () => void }) {
+export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported,onCancelled }: { fiscal?: FiscalIdentity; onClose: () => void; diagnosticTrace?:DiagnosticTrace; onImported?:()=>void; onCancelled?:()=>void }) {
   const today=useCurrentLocalDate(), action=useAction(), notify=useNotify(),ask=useQuestion()
   const products=useLiveQuery(()=>catalogue.products(),[],[])
   const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
@@ -193,7 +194,8 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
         receipt:{...receipt,id:receiptId,items:receipt.items.map(item=>reviewed.get(item.id)??item)},
         sourceItems:receipt.items.map(item=>item.rawName.trim()?item:reviewed.get(item.id)??item),
         purchasedOn:date,lines,acceptPossibleOverlap:overlap,acceptUnknownSale:unknownSale,
-      })
+      },diagnosticTrace)
+      onImported?.()
       setReceipt(previous=>({...previous,id:receiptId,items:previous.items.map(item=>
         item.rawName.trim()?item:reviewed.get(item.id)??item)}))
       setSaved(true)
@@ -201,7 +203,7 @@ export function ReceiptImportDialog({ fiscal, onClose }: { fiscal?: FiscalIdenti
     },'Выбранные позиции добавлены в покупки.')
   }
 
-  return <EntityDialogShell title="Импорт чека" onCancel={onClose}
+  return <EntityDialogShell title="Импорт чека" onCancel={()=>{if(!saved)onCancelled?.();onClose()}}
     dirtyOnClose={()=>!(saved&&!staleText&&!staleJson&&receipt.items.every(item=>already.has(item.id)||item.kind==='excluded')||!dirty)}
     operation={{status:action.busy||ocr?'running':'draft'}}>
     {close=><div className={styles.screen}>

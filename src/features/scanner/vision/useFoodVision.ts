@@ -47,10 +47,10 @@ export function useFoodVision(parent:DiagnosticTrace){
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
  function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:(p.mode==='products'?'Детектор продуктов':'Модель блюд')+' · '+p.message})}
  function startRun():Run{
-  let finish=beginDiagnostic('scanner','foodRecognition',parent),predictionReported=false,processedFrames=0,skippedFrames=0
+  let finish=beginDiagnostic('scanner','foodRecognition',parent),predictionReported=false,positiveReported=false,processedFrames=0,skippedFrames=0
   const run:Run={controller:new AbortController(),getTrace:()=>finish.trace,counts:()=>({processedFrames,skippedFrames}),tickProcessed:()=>{processedFrames++},tickSkipped:()=>{skippedFrames++},finish:(status,code,context)=>finish(status,code,context),
-   reportPrediction:hasCandidates=>{if(!predictionReported){predictionReported=true;journal.record('scanner','foodPrediction','success',undefined,undefined,{trace:run.getTrace(),context:{outcome:hasCandidates?'detected':'noResult'}})}},
-   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition',parent);processedFrames=skippedFrames=0;predictionReported=false}}
+   reportPrediction:hasCandidates=>{if(!predictionReported||hasCandidates&&!positiveReported){predictionReported=true;if(hasCandidates)positiveReported=true;journal.record('scanner','foodPrediction','success',undefined,undefined,{trace:run.getTrace(),context:{outcome:hasCandidates?'detected':'noResult'}})}},
+   restartDiagnostic:()=>{finish('success');finish=beginDiagnostic('scanner','foodRecognition',parent);processedFrames=skippedFrames=0;predictionReported=positiveReported=false}}
   current.current=run;return run
  }
  function inputs(raw:ImageData){
@@ -75,7 +75,7 @@ export function useFoodVision(parent:DiagnosticTrace){
    if(!sessionRef.current){
     const load=beginDiagnostic('scanner','modelLoad',run.getTrace(),{model:'union',backend:'wasm',cache:'unknown'})
     let session:UnionVisionSession
-    try{session=await createUnionVisionSession(run.controller.signal,p=>report(run,p));const count=Object.values(session.status).filter(s=>s.state==='ready').length;load(count?'success':'error',count?undefined:'unavailable',{model:'union',modelsReady:count,modelsFailed:2-count,backend:'wasm',cache:'unknown'})}
+    try{session=await createUnionVisionSession(run.controller.signal,p=>report(run,p),undefined,load.trace);const count=Object.values(session.status).filter(s=>s.state==='ready').length;load(count?'success':'error',count?undefined:'unavailable',{model:'union',modelsReady:count,modelsFailed:2-count,backend:'wasm',cache:'unknown'})}
     catch(cause){load(run.controller.signal.aborted?'cancelled':'error',errorCode(cause),{model:'union'});throw cause}
     if(!isCurrent(run)){session.close();return}
     sessionRef.current=session;setStatus(session.status)
@@ -91,9 +91,9 @@ export function useFoodVision(parent:DiagnosticTrace){
    const started=performance.now()
    const next=await sessionRef.current.run(inputs(raw))
    run.tickProcessed()
-   journal.record('scanner','inference',Object.values(next.status).every(s=>s.state==='error')?'error':'success',performance.now()-started,undefined,{trace:run.getTrace(),context:{model:'union',processedFrames:1,inferenceMs:performance.now()-started,outcome:next.candidates.length?'detected':'noResult'}})
    if(!isCurrent(run)||(!explicitPhoto&&popupRef.current))return
    const allFailed=Object.values(next.status).every(s=>s.state==='error')
+   journal.record('scanner','inference',allFailed?'error':'success',performance.now()-started,allFailed?'unavailable':undefined,{trace:run.getTrace(),context:{model:'union',processedFrames:1,inferenceMs:performance.now()-started,outcome:allFailed?'failed':next.candidates.length?'detected':'noResult'}})
    setStatus(next.status);setResult(allFailed?undefined:next);setCompleted(!allFailed)
    if(allFailed){run.finish('error','unavailable');blockedRef.current=true}
    else if(explicitPhoto)run.finish('success',undefined,{...run.counts(),outcome:next.candidates.length?'detected':'noResult'})

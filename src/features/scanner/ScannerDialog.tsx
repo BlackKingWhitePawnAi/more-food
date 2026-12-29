@@ -219,7 +219,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     accepted.current=null
     stopMedia('cancelled','hidden')
     if(offController.current){
-      offController.current.abort();offController.current=null
+      offController.current.abort('hidden');offController.current=null
       setOffResult({status:'cancelled',reason:'Поиск приостановлен. При необходимости повторите его.'})
       setOffConfirmed(false)
     }
@@ -265,15 +265,15 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       window.cancelAnimationFrame(frame)
       shown.current=false
       operationRef.current++
-      offController.current?.abort()
+      offController.current?.abort(exitReason.current)
       offController.current = null
       releaseOnUnmount()
       if (element?.open) element.close()
     }
   }, [])
 
-  function cancelOff() {
-    offController.current?.abort()
+  function cancelOff(reason:DiagnosticContext['reason']='userCancelled') {
+    offController.current?.abort(reason)
     offController.current = null
     setOffLoading(false)
     setOffResult(null)
@@ -285,9 +285,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     initialCameraPending.current=false
     foodVision.stop(reason);foodPopupFocus.current=null
     generation.current++
-    cancelOff()
+    cancelOff(reason)
     accepted.current = null
-    if(keepPreview&&media.current){pauseFrames()}else{stopMedia('cancelled',reason);clearCamera()}
+    if(keepPreview&&media.current){pauseFrames()}else{stopMedia(reason==='actionSelected'?'success':'cancelled',reason);clearCamera()}
     setBusy(false)
   }
 
@@ -784,7 +784,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop();pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop('userCancelled');pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
       <div className={styles.manual}>
       {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}

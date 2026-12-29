@@ -1,3 +1,4 @@
+import {beginDiagnostic,errorCode,type DiagnosticTrace} from '../diagnostics/journal'
 import type {VisionMode,VisionProgress} from './model'
 import {candidatesFromDetections,candidatesFromLogits,type FoodCandidate} from './labels'
 
@@ -63,7 +64,7 @@ const failure=(error:unknown)=>error instanceof Error?error.message:'Не уда
  * cancellation. No models are downloaded again each frame. */
 export async function createUnionVisionSession(
   signal:AbortSignal,report:(p:UnionVisionProgress)=>void,
-  dependencies:UnionVisionDependencies=defaults,
+  dependencies:UnionVisionDependencies=defaults,diagnosticTrace?:DiagnosticTrace,
 ):Promise<UnionVisionSession>{
   if(signal.aborted)throw cancelled()
   const controller=new AbortController()
@@ -96,6 +97,7 @@ export async function createUnionVisionSession(
   async function prepare(mode:VisionMode){
     assertActive()
     let client:Client|undefined
+    const diagnostic=diagnosticTrace?beginDiagnostic('scanner','modelLoad',diagnosticTrace,{model:mode,backend:'wasm',cache:'unknown'}):undefined
     try{
       const bytes=await dependencies.download(controller.signal,withMode(mode),mode)
       assertActive()
@@ -105,7 +107,9 @@ export async function createUnionVisionSession(
       assertActive()
       clients[mode]=client
       status[mode]={state:'ready'}
+      diagnostic?.('success',undefined,{model:mode,backend:'wasm',cache:'unknown',modelsReady:1,modelsFailed:0})
     }catch(error){
+      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1})
       client?.close()
       assertActive()
       status[mode]={state:'error',message:failure(error)}

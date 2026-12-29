@@ -1,3 +1,5 @@
+import sample from '../../../docs/diagnostics-v2.sample.json'
+import {diagnosticExportSchema} from './export-schema'
 import {describe,it,expect,vi} from 'vitest'
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
@@ -17,6 +19,19 @@ function fixture(){
  return {options,store,values,advance:(ms:number)=>{time+=ms},setFail:(x:boolean)=>{fail=x},log:createDiagnosticJournal(options)}
 }
 describe('diagnostic journal v2',()=>{
+ it('validates the documented synthetic complete export',()=>{expect(diagnosticExportSchema.safeParse(sample).success).toBe(true)})
+ it('batches hot-path appends without reading the whole store in basic and performance mode',()=>{
+  for(const mode of ['basic','performance'] as const){
+   const f=fixture();f.log.setMode(mode);const read=vi.spyOn(f.store,'key'),start=performance.now()
+   for(let i=0;i<500;i++)f.log.record('scanner','inference','success',7,undefined,{context:{processedFrames:1,inferenceMs:7}})
+   const enqueueMs=performance.now()-start
+   expect(read).not.toHaveBeenCalled()
+   const result=f.log.export()
+   expect(result.records).toHaveLength(mode==='basic'?0:500)
+   console.log('synthetic logger enqueue',mode,Math.round(enqueueMs*100)/100,'ms / 500 calls; no storage snapshot in hot path')
+  }
+ })
+
  it('defaults to 24 hours, supports 1 h / 7 days, restores after restart, and prunes at retention boundary',()=>{
   const f=fixture()
   f.log.record('catalogue','saveProduct','success',4)
@@ -43,6 +58,8 @@ describe('diagnostic journal v2',()=>{
   expect(JSON.stringify(records).length*2).toBeLessThanOrEqual(DIAGNOSTIC_MAX_BYTES+records.length*2)
   expect(bounds.droppedCount).toBeGreaterThanOrEqual(6)
   expect(bounds.dropReasons.limit).toBeGreaterThanOrEqual(6)
+  expect(createDiagnosticJournal(f.options).export().bounds.droppedCount).toBe(bounds.droppedCount)
+  expect(diagnosticExportSchema.safeParse(f.log.export()).success).toBe(true)
  })
  it('safely reconstructs v1, never invents v1 trace or SHA, and rejects arbitrary action, context and error payloads',()=>{
   const f=fixture()
@@ -116,7 +133,9 @@ describe('diagnostic journal v2',()=>{
  })
  it('captures only static safe errors, deduplicates the same exception across handlers; performance mode ends with session',()=>{
   const spy=vi.spyOn(journal,'record'),cause=new TypeError('https://private/api?token=SECRET')
-  try{captureDiagnosticError('uncaughtError',cause);captureDiagnosticError('boundaryError',cause);expect(spy).toHaveBeenCalledTimes(1)}finally{spy.mockRestore()}
+  cause.stack='TypeError: SECRET\n at foo (https://private.test/src/infrastructure/planning/repository.ts:12:34)\n at bad (https://private.test/token=SECRET:1:2)'
+  cause.cause=new DOMException('secret','AbortError')
+  try{captureDiagnosticError('uncaughtError',cause);captureDiagnosticError('boundaryError',cause);expect(spy).toHaveBeenCalledTimes(1);const last=journal.export().records.filter(r=>r.action==='uncaughtError').at(-1);expect(last?.error).toMatchObject({type:'TypeError',stack:[{module:'planning',line:12,column:34}],cause:{code:'aborted',type:'AbortError'}});expect(JSON.stringify(last)).not.toMatch(/secret|private/i)}finally{spy.mockRestore()}
   const f=fixture()
   f.log.record('navigation','route','success');expect(f.log.export().records).toEqual([])
   f.log.setMode('debug');f.log.record('navigation','route','success');expect(f.log.export().records).toHaveLength(1)

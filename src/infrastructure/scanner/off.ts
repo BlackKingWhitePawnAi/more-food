@@ -182,7 +182,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
       })
       report({method:'GET',endpoint:'off-product',httpStatus:response.status,network:'online'})
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}}
       if(response.redirected||response.type==='opaque'||response.type==='opaqueredirect')return invalidResponse()
       if(response.status===404)return notFound()
       if(response.status===429||response.status===503){
@@ -200,7 +200,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
         return invalidResponse()
       }
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло.'}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло.'}}
       return mapOffProduct(body,gtin14,new Date(now()).toISOString())
     }catch{
       report({method:'GET',endpoint:'off-product',network:controller.signal.aborted&&!signal?.aborted?'timeout':'error'})
@@ -216,7 +216,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
     try{
       const result=await lookup(code,options,next=>{context={...context,...next}})
       if(result.status==='found'||result.status==='not_found')finish('success',undefined,{...context,outcome:result.status==='found'?'found':'notFound'})
-      else if(result.status==='cancelled')finish('cancelled','aborted',{...context,reason:'userCancelled'})
+      else if(result.status==='cancelled')finish('cancelled','aborted',{...context,reason:options.signal?.reason as DiagnosticContext['reason']??'unknown'})
       else finish(result.status==='invalid_gtin'?'rejected':'error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'?'unavailable':'invalid',{...context,...(result.status==='unavailable'&&result.retryAfterSeconds?{retryAfterSeconds:result.retryAfterSeconds}:{})})
       return result
     }catch(error){finish('error','unknown');throw error}

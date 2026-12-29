@@ -46,8 +46,8 @@ export function SmartScannerFlow({ onClose, trigger }: {
     onSelect={product => {selected('edit');setStage({ kind:'edit', product })}}
     onCreate={(gtin, offDraft) => {selected('create');setStage({ kind:'edit', gtin, offDraft })}}
     onCreateManual={() => setStage({ kind:'edit' })}
-    onCreateLabel={(gtin, offDraft) => setStage({ kind:'edit', gtin, offDraft, label:true })}
-    onSupplementLabel={product => setStage({ kind:'edit', product, label:true })}
+    onCreateLabel={(gtin, offDraft) => {selected('create');setStage({ kind:'edit', gtin, offDraft, label:true })}}
+    onSupplementLabel={product => {selected('edit');setStage({ kind:'edit', product, label:true })}}
     smart={{
       initialProduct:stage.product,initialIngredient:stage.ingredient,initialGtin:stage.gtin,initialOffDraft:stage.offDraft,initialFiscal:stage.fiscal,
       onBuy:product => {selected('buy');setStage({ kind:'buy', product })},
@@ -74,7 +74,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
 
   if(stage.kind==='directEat')return <EatUnknownScannedProduct diagnosticTrace={trace} gtin={stage.gtin} off={stage.offDraft} onDone={()=>{completed('eat');close()}} onCancel={()=>{cancelled('eat');recognizeAgain(undefined,stage.gtin,stage.offDraft)}}/>
   if(stage.kind==='ingredient')return <IngredientScanActionDialog diagnosticTrace={trace} ingredient={stage.ingredient} kind={stage.action} onDone={()=>{completed(stage.action);setStage({kind:'scan',ingredient:stage.ingredient})}} onCancel={()=>{cancelled(stage.action);setStage({kind:'scan',ingredient:stage.ingredient})}}/>
-  if (stage.kind === 'receipt') return <ReceiptImportDialog fiscal={stage.fiscal} onClose={() => setStage({kind:'scan',fiscal:stage.fiscal})} />
+  if (stage.kind === 'receipt') return <ReceiptImportDialog diagnosticTrace={trace} onImported={()=>completed('receipt')} onCancelled={()=>cancelled('receipt')} fiscal={stage.fiscal} onClose={() => setStage({kind:'scan',fiscal:stage.fiscal})} />
   if (stage.kind === 'buy') return <StockReceiptDialog diagnosticTrace={trace} fixedProduct allowPackageAmount initialProductId={stage.product.id} initialSavedProduct={stage.product} initialSavedIngredient={stage.ingredient}
     onCancel={() => {cancelled('buy');recognizeAgain(stage.product)}} onSaved={() => {completed('buy');recognizeAgain(stage.product)}} />
 
