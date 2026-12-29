@@ -7,7 +7,7 @@
 .filters {display:grid;gap:var(--space-2);min-inline-size:0}
 .filters label {display:grid;gap:var(--space-1);min-inline-size:0;font-weight:var(--weight-action)}
 .filters input {min-inline-size:0;max-inline-size:100%;width:100%;min-block-size:var(--target);padding:var(--space-2) var(--space-3);border:var(--stroke-hairline) solid var(--outline);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface);font-size:var(--type-input-size)}
-.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:var(--space-3);min-inline-size:0}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-recipe-card-min)),1fr));gap:var(--space-3);min-inline-size:0}
 .card {display:grid;align-content:start;gap:var(--space-2);min-inline-size:0;cursor:pointer}
 .card h3 {margin:0;line-height:var(--leading-heading)}
 .openCard {display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);width:100%;min-block-size:var(--target);min-inline-size:0;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:inherit;font:inherit;text-align:start}

@@ -6,7 +6,7 @@
 }
 .group button, .actions button { min-block-size: var(--target); min-inline-size: var(--target); }
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.actions > button { flex: 1 1 8rem; }
+.actions > button { flex: 1 1 var(--layout-compact-action-basis); }
 .video {
   display: block;
   inline-size: 100%;
@@ -18,7 +18,7 @@
 }
 .previewScroll {
   overflow: auto;
-  max-block-size: min(45vh, 23rem);
+  max-block-size: min(45vh, var(--size-camera-preview-limit));
   border-radius:var(--radius-card);
   background: var(--surface-container);
 }

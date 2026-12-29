@@ -2,7 +2,7 @@
 .actions,.heading,.filters{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;min-width:0}
 .heading{justify-content:space-between}
 .columns{display:grid;gap:var(--space-3);align-items:start;min-width:0}
-.canvas{height:clamp(240px,42vh,480px);width:100%;position:relative;isolation:isolate;overflow:hidden;background:var(--surface-container);border-radius:var(--radius-card)}
+.canvas{height:clamp(var(--size-preview-height),42vh,var(--size-medium-panel));width:100%;position:relative;isolation:isolate;overflow:hidden;background:var(--surface-container);border-radius:var(--radius-card)}
 .canvas :global(.ol-control button){width:var(--target);height:var(--target);background:var(--surface);color:var(--on-surface);font-size:var(--type-map-zoom-size)}
 .canvas :global(.ol-attribution){max-width:100%;overflow-wrap:anywhere}
 .canvas :global(.ol-attribution ul){white-space:normal;line-height:var(--leading-heading)}
@@ -36,25 +36,25 @@
 /* Navigator: the map fills the available viewport, with the control surface
    docked to its lower edge. The independent scroll area never pans the map. */
 .screen{display:flex;flex-direction:column;flex:1;min-height:0;gap:0;position:relative;background:var(--surface-container)}
-.mapStage{position:relative;flex:1;min-height:220px;min-width:0}
+.mapStage{position:relative;flex:1;min-height:var(--size-map-photo-min);min-width:0}
 .canvas{position:absolute;inset:0;height:100%;width:100%;border-radius:0}
 .sheet{position:relative;z-index:1;display:flex;flex-direction:column;min-height:0;flex:0 0 auto;background:var(--surface);border-radius:var(--radius-sheet) var(--radius-sheet) 0 0;box-shadow:var(--shadow-2);margin-top:calc(-1 * var(--space-3));padding:0 max(var(--space-3),env(safe-area-inset-right)) max(var(--space-2),env(safe-area-inset-bottom)) max(var(--space-3),env(safe-area-inset-left));overflow:hidden}
 .sheetHeader{display:flex;justify-content:center;flex-shrink:0}
 .sheetHandle{border:0;background:transparent;color:var(--on-surface-variant);font-family:inherit;font-size:var(--type-caption-size);font-weight:var(--weight-label);line-height:var(--leading-tight);min-height:var(--target);min-width:var(--target);width:100%;display:grid;justify-items:center;align-content:center;gap:var(--space-1);padding:var(--space-1) var(--space-4);cursor:pointer;touch-action:none}
-.sheetHandle::before{content:'';width:32px;height:4px;border-radius:var(--radius-small);background:var(--outline)}
+.sheetHandle::before{content:'';width:var(--size-control-content);height:var(--size-handle-line);border-radius:var(--radius-small);background:var(--outline)}
 .sheetScroll{overflow-y:auto;overscroll-behavior:contain;min-height:0;display:grid;align-content:start;gap:var(--space-2);scrollbar-width:thin;padding:var(--space-half)}
 .searchCard,.panelContent,.popupCard{display:grid;gap:var(--space-2);min-width:0;grid-template-columns:minmax(0,1fr)}
 .searchCard{border:0!important;box-shadow:none!important;padding:var(--space-1) !important;background:var(--surface)!important}
 .panelContent[hidden],.searchDetails[hidden]{display:none}
-.popupHost{width:min(340px,var(--map-popup-width,calc(100vw - 24px)));position:relative;pointer-events:auto}
+.popupHost{width:min(var(--size-popover-width),var(--map-popup-width,calc(100vw - var(--size-icon-large))));position:relative;pointer-events:auto}
 .popupHost:empty{display:none}
 .popupHost::after{content:'';position:absolute;top:100%;left:50%;transform:translateX(-50%);border:var(--space-2) solid transparent;border-top-color:var(--surface);pointer-events:none}
-.popupCard{max-height:min(360px,var(--map-popup-height,240px));overflow:auto;overscroll-behavior:contain;box-shadow:var(--shadow-2);padding:var(--space-3) !important;overflow-wrap:anywhere}
+.popupCard{max-height:min(var(--size-table-max-height),var(--map-popup-height,var(--size-preview-height)));overflow:auto;overscroll-behavior:contain;box-shadow:var(--shadow-2);padding:var(--space-3) !important;overflow-wrap:anywhere}
 .popupCard .heading{flex-wrap:nowrap;align-items:flex-start}
 .popupCard .heading h2{min-width:0;overflow-wrap:anywhere}
 .popupCard .heading button{flex-shrink:0}
 .popupCard button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
-@media(min-width:700px){.sheet{width:min(680px,100%);align-self:center}.sheetScroll{padding-inline:var(--space-2)}}
+@media(min-width:700px){.sheet{width:min(var(--size-map-sheet),100%);align-self:center}.sheetScroll{padding-inline:var(--space-2)}}
 .searchForm,.searchDetails{display:grid;gap:var(--space-2);min-width:0}
 .searchActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2)}
 .searchActions button{white-space:normal;overflow-wrap:anywhere;min-width:0}
@@ -64,13 +64,13 @@
    On focus, prioritize the search field and actions while keeping a map strip. */
 .sheet{max-height:min(48dvh,calc(var(--map-viewport-height,100dvh)*.48))}
 [data-map-compact] .mapStage{min-height:0}
-[data-map-compact] .sheet{flex:0 1 auto;max-height:min(calc(100% - 32px),max(152px,calc(var(--map-viewport-height,100dvh)*.48)))}
-[data-map-compact] .sheet:has(.searchForm input:focus){max-height:min(calc(100% - 32px),max(200px,calc(var(--map-viewport-height,100dvh)*.48)))}
+[data-map-compact] .sheet{flex:0 1 auto;max-height:min(calc(100% - var(--size-control-content)),max(var(--size-map-sheet-min),calc(var(--map-viewport-height,100dvh)*.48)))}
+[data-map-compact] .sheet:has(.searchForm input:focus){max-height:min(calc(100% - var(--size-control-content)),max(var(--size-content-min),calc(var(--map-viewport-height,100dvh)*.48)))}
 
 .canvas :global(.ol-zoom){top:auto;left:auto;right:8px;bottom:28px}
 /* Attribution stays inside the exposed map even as the bottom sheet
    overlaps the map and the user increases text size. */
-.canvas :global(.ol-attribution),.canvas :global(.ol-attribution.ol-uncollapsible){right:auto;left:8px;top:8px;bottom:auto;max-width:calc(100% - 16px)}
+.canvas :global(.ol-attribution),.canvas :global(.ol-attribution.ol-uncollapsible){right:auto;left:8px;top:8px;bottom:auto;max-width:calc(100% - var(--space-4))}
 
 .searchHeading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-1);min-width:0}
 .searchHeading>*{min-width:0}

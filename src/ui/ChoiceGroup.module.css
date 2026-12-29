@@ -2,13 +2,13 @@
 .group legend { max-inline-size:100%; color:var(--on-surface-variant); font-size:var(--type-label-size); font-weight:var(--weight-action); overflow-wrap:anywhere; }
 .choices {
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-option-min)),1fr));
   gap:var(--space-2);
   min-inline-size:0;
 }
 .choices .option { position:relative; display:grid; grid-template-columns:minmax(0,1fr); min-inline-size:0; min-block-size:var(--target); cursor:pointer; }
 .option input[type=radio] {
-  position:absolute; inline-size:1px!important; block-size:1px!important; min-block-size:0!important;
+  position:absolute; inline-size:var(--size-sr-only)!important; block-size:var(--size-sr-only)!important; min-block-size:0!important;
   min-inline-size:0!important; padding:0!important; margin:0; border:0; clip-path:inset(50%); overflow:hidden;
 }
 .surface {

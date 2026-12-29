@@ -29,8 +29,8 @@
 .chevron {
   display: grid;
   place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: var(--size-icon-large);
+  block-size: var(--size-icon-large);
   color: var(--primary);
   transform: rotate(90deg);
   transition: transform var(--motion-navigation) ease;

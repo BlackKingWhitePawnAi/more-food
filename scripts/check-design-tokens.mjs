@@ -4,19 +4,29 @@ import path from 'node:path'
 import {fileURLToPath} from 'node:url'
 import ts from 'typescript'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
-const visual=/^(?:font(?:-size|-weight|-family)?|line-height|letter-spacing|(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap|border(?:-[a-z]+)*(?:-radius|-color|-width)?|outline(?:-color|-width|-offset)?|box-shadow|text-shadow|color|background(?:-color|-image)?|fill|stroke|stroke-width|(?:min-)?(?:block|inline)-size)$/
+const visual=/^(?:font(?:-size|-weight|-family)?|line-height|letter-spacing|(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap|border(?:-[a-z]+)*(?:-radius|-color|-width)?|outline(?:-color|-width|-offset)?|box-shadow|text-shadow|color|[a-z-]+-color|background(?:-color|-image)?|fill|stroke|stroke-width|(?:min-)?(?:block|inline)-size)$/
+const tracks=/^(?:flex|flex-basis|grid-template-columns|grid-template-rows)$/
+const dimensions=/^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/
 const sizing=/^(?:font(?:-size|-weight|-family)?|line-height|letter-spacing|(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap|border(?:-[a-z]+)*(?:-radius|-width)?|outline(?:-width|-offset)?|box-shadow|text-shadow|stroke-width)$/
-const color=/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|lab|lch)\(/i
-const namedColor=/\b(?:white|black|red|green|blue|yellow|gray|grey|purple|orange|pink|brown|cyan|magenta)\b/i
-const lengths=/(?:^|[^\w.-])(?:-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+))(?:px|rem|em|pt|ch|lh)\b/i
+const color=/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/i
+const namedColor=/\b(?:white|black|red|green|blue|yellow|gray|grey|purple|orange|pink|brown|cyan|magenta|rebeccapurple|aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|blanchedalmond|blueviolet|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|dark[a-z]+|deep[a-z]+|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|greenyellow|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|light[a-z]+|lime|limegreen|linen|maroon|medium[a-z]+|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orangered|orchid|pale[a-z]+|papayawhip|peachpuff|peru|plum|powderblue|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|whitesmoke|yellowgreen)\b/i
+const lengths=/(?:^|[^\w.-])(?:-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+))(?:px|rem|em|pt|pc|mm|cm|in|ex|rex|ch|rch|ic|ric|cap|rcap|lh|rlh)\b/i
+const relativeMetric=/(?:^|[^\w.-])(?:-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+))(?:[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|%)(?=$|[^\w-])/i
+const spacing=/^(?:(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap)$/
 const numeric=/^\s*-?(?:[1-9]\d*(?:\.\d+)?|0?\.\d+)\s*$/
 const normalize=k=>k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())
-function reason(key,value){
+function reason(key,value,checkDimensions=false){
  // Strip token identifiers but not their fallbacks: var(--x, 13px) must fail.
- const v=value.replace(/--[\w-]+/g,'TOKEN')
+ const v=value.replace(/--[\w-]+/g,'TOKEN').replace(/\s*!important\s*$/i,'')
  if((visual.test(key)||key.startsWith('--'))&&(color.test(v)||namedColor.test(v)))return 'literal color'
- if((sizing.test(key)||key.startsWith('--'))&&(lengths.test(v)||numeric.test(v)))return 'literal visual metric'
- if(key==='font-family'&&!/^(?:inherit|initial|unset|revert|TOKEN|var\()/i.test(v.trim()))return 'literal font family'
+ if((sizing.test(key)||checkDimensions&&dimensions.test(key)||key.startsWith('--'))&&(lengths.test(v)||numeric.test(v)))return 'literal visual metric'
+ if(tracks.test(key)&&lengths.test(v))return 'literal fixed layout track'
+ if((spacing.test(key)||key.startsWith('--')||/^font-size$|^line-height$|^letter-spacing$/.test(key))&&relativeMetric.test(v))return 'literal relative visual metric'
+ if(key==='font'&&/^(?:caption|icon|menu|message-box|small-caption|status-bar)$/i.test(v.trim()))return 'literal system font shorthand'
+ if(key==='font-weight'&&/^(?:bold|bolder|lighter|normal)$/i.test(v.trim()))return 'literal font weight'
+ if(key==='font-size'&&/^(?:xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller|math)$/i.test(v.trim()))return 'literal font size'
+ if(/^(?:border|outline)(?:-[a-z-]+)?$/.test(key)&&/\b(?:thin|medium|thick)\b/i.test(v))return 'literal stroke width'
+ if(key==='font-family' &&!/^(?:inherit|initial|unset|revert|revert-layer|var\(TOKEN\))$/i.test(v.trim()))return 'literal font family'
  return ''
 }
 const line=(src,pos)=>src.slice(0,pos).split('\n').length
@@ -25,21 +35,33 @@ export function checkCss(source,file){
  const css=source.replace(/\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g,' '))
  const canonical=file==='src/design/tokens.css'
  for(const match of css.matchAll(/(?:^|[;{])\s*([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)){
-  const [,key,v]=match
-  const why=canonical?(!key.startsWith('--')?'token source may only define custom properties':''):reason(key,v)
-  if(why)out.push(`${file}:${line(css,match.index+match[0].indexOf(key))}: ${key}: ${why}; use design tokens`)
+  const [,rawKey,v]=match
+  const key=rawKey.startsWith('--')?rawKey:rawKey.toLowerCase()
+  const why=canonical?(!key.startsWith('--')?'token source may only define custom properties':''):reason(key,v,true)
+  if(why)out.push(`${file}:${line(css,match.index+match[0].indexOf(rawKey))}: ${key}: ${why}; use design tokens`)
  }
  return out
 }
 export function checkTs(source,file){
  if(file==='src/design/render-tokens.ts')return []
- const ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,file.endsWith('tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS)
+ const ast=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,file.endsWith('.tsx')?ts.ScriptKind.TSX:file.endsWith('.jsx')?ts.ScriptKind.JSX:file.endsWith('.js')?ts.ScriptKind.JS:ts.ScriptKind.TS)
  const out=[],initializers=new Map()
  function collect(node){if(ts.isVariableDeclaration(node)&&ts.isIdentifier(node.name)&&node.initializer)initializers.set(node.name.text,node.initializer);ts.forEachChild(node,collect)}
  collect(ast)
+ function inStyle(node){
+  for(let p=node.parent;p;p=p.parent){
+   if(ts.isJsxAttribute(p)&&p.name.getText(ast)==='style')return true
+   if(ts.isPropertyAssignment(p)&&p.name.getText(ast)==='style')return true
+   if(ts.isVariableDeclaration(p)&&/style$/i.test(p.name.getText(ast)))return true
+   if(ts.isCallExpression(p)&&p.expression.getText(ast)==='Object.assign'&&p.arguments[0]?.getText(ast).endsWith('.style'))return true
+   if(ts.isBinaryExpression(p)&&p.left.getText(ast).includes('.style.'))return true
+   if(ts.isStatement(p))break
+  }
+  return false
+ }
  function check(key,node,seen=new Set()){
   key=normalize(key)
-  if(!visual.test(key)&&!key.startsWith('--'))return
+  if(!visual.test(key)&&!tracks.test(key)&&!key.startsWith('--')&&key!=='css-text'&&!(dimensions.test(key)&&inStyle(node)))return
   if(ts.isIdentifier(node)&&initializers.has(node.text)&&!seen.has(node.text)){seen.add(node.text);check(key,initializers.get(node.text),seen);return}
   if(ts.isConditionalExpression(node)){check(key,node.whenTrue,new Set(seen));check(key,node.whenFalse,new Set(seen));return}
   if(ts.isParenthesizedExpression(node)){check(key,node.expression,seen);return}
@@ -47,7 +69,8 @@ export function checkTs(source,file){
   if(ts.isStringLiteralLike(node)||ts.isNumericLiteral(node))value=node.text
   else if(ts.isTemplateExpression(node))value=node.head.text+node.templateSpans.map(s=>' DYNAMIC '+s.literal.text).join('')
   else return
-  const why=reason(key,value)
+  if(key==='css-text'){for(const diagnostic of checkCss('x{'+value+'}',file))out.push(diagnostic.replace(file+':1:',file+':'+(ast.getLineAndCharacterOfPosition(node.getStart()).line+1)+':'));return}
+  const why=reason(key,value,inStyle(node))
   if(why)out.push(`${file}:${ast.getLineAndCharacterOfPosition(node.getStart()).line+1}: ${key}: ${why}; use design tokens`)
  }
  function visit(node){
@@ -66,7 +89,7 @@ export function checkTs(source,file){
 }
 function walk(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)])}
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const diagnostics=walk(path.join(root,'src')).filter(f=>/\.(css|tsx?)$/.test(f)&&!/\.test\.[jt]sx?$/.test(f)).flatMap(f=>{
+ const diagnostics=walk(path.join(root,'src')).filter(f=>/\.(css|[jt]sx?)$/.test(f)&&!/\.test\.[jt]sx?$/.test(f)).flatMap(f=>{
   const relative=path.relative(root,f).split(path.sep).join('/')
   return (f.endsWith('.css')?checkCss:checkTs)(fs.readFileSync(f,'utf8'),relative)
  })

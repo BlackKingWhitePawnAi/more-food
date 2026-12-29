@@ -1,20 +1,20 @@
-.shell { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:224px minmax(0,1fr); background:var(--primary-container); }
-.skipLink { position:fixed; z-index:70; left:1rem; top:0; transform:translateY(-100%); max-width:calc(100vw - 2rem); background:var(--surface); color:var(--on-surface); padding:var(--space-3) var(--space-4); border-radius:var(--radius-card); }
+.shell { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:var(--layout-sidebar-width) minmax(0,1fr); background:var(--primary-container); }
+.skipLink { position:fixed; z-index:70; left:1rem; top:0; transform:translateY(-100%); max-width:calc(100vw - var(--size-viewport-relative-gutter)); background:var(--surface); color:var(--on-surface); padding:var(--space-3) var(--space-4); border-radius:var(--radius-card); }
 .skipLink:focus { top:1rem; transform:none; }
 .sidebar { position:sticky; inset-block-start:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:var(--space-6) var(--space-3); background:var(--surface-container); border-right:var(--stroke-hairline) solid var(--outline-variant); }
 .brand { display:flex; gap:var(--space-3); align-items:center; padding:0 var(--space-2); margin-bottom:var(--space-6); }
-.brandIcon { display:grid; place-items:center; width:var(--target); height:var(--target); flex:0 0 48px; border-radius:var(--radius-card); color:var(--on-secondary); background:var(--secondary); }
+.brandIcon { display:grid; place-items:center; width:var(--target); height:var(--target); flex:0 0 var(--target); border-radius:var(--radius-card); color:var(--on-secondary); background:var(--secondary); }
 .brand strong { display:block; font-size:var(--type-title-compact-size); letter-spacing:var(--tracking-display); }
 .brand small { display:block; font-size:var(--type-caption-size); color:var(--on-surface-variant); line-height:var(--leading-description); }
 .navigation { display:grid; gap:var(--space-2); }
 .navItem, .desktopSettings { display:flex; align-items:center; gap:var(--space-3); color:var(--on-surface-variant); padding:var(--space-2) var(--space-2-5); background:transparent; border:0; font-size:var(--type-nav-size); font-weight:var(--weight-label); border-radius:var(--radius-control); text-align:left; min-height:var(--target); min-width:0; }
 .navItem:hover, .desktopSettings:hover { background:var(--surface); }
-.navIcon { display:grid; place-items:center; flex:0 0 40px; height:32px; border-radius:var(--radius-control); transition:background-color var(--motion-quick) ease; }
+.navIcon { display:grid; place-items:center; flex:0 0 var(--size-control-paint); height:var(--size-control-content); border-radius:var(--radius-control); transition:background-color var(--motion-quick) ease; }
 .navLabel { min-width:0; overflow-wrap:anywhere; }
 .navItem[aria-current="page"] { color:var(--on-primary-container); background:var(--primary-container); font-weight:var(--weight-heading); }
 .navItem[aria-current="page"] .navIcon { background:var(--primary); color:var(--on-primary); }
 .desktopSettings { margin-top:auto; }
-.main { --main-inline-start:clamp(var(--space-4),3vw,var(--space-10)); --main-inline-end:var(--main-inline-start); --main-bottom:var(--space-6); --main-gap:var(--space-4); min-width:0; width:100%; max-width:1360px; padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
+.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:var(--space-6); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
 .contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding:var(--space-4) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; background:var(--surface-container-low); box-shadow:var(--shadow-sheet); }
 .header { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); }
 .header>div { min-width:0; }
@@ -25,43 +25,43 @@
 .headerActions > button::before,.headerActions > div > button[data-testid="tour-notifications"]::before { background:var(--surface); }
 .header h1 { overflow-wrap:anywhere; text-wrap:balance; font-size:var(--type-h1-size); font-weight:var(--weight-display); line-height:var(--leading-display); letter-spacing:var(--tracking-display); }
 .mobileSettings { display:none!important; }
-.overviewReady { position:absolute;width:1px;height:1px;padding:0;margin:calc(-1 * var(--space-rule));overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.overviewReady { position:absolute;width:var(--size-sr-only);height:var(--size-sr-only);padding:0;margin:calc(-1 * var(--space-rule));overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
 .overview { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-width:0; }
 .update { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:var(--space-2); min-width:0; overflow-wrap:anywhere; padding:var(--space-3) var(--space-4); color:var(--on-secondary-container); background:var(--secondary-container); border-radius:var(--radius-card); font-size:var(--type-description-size); line-height:var(--leading-description); }
-.emptyCard { background:var(--surface); border:var(--stroke-hairline) solid transparent; box-shadow:var(--shadow-1); border-radius:var(--radius-card); padding:var(--space-hero-padding-block) var(--space-hero-padding-inline); min-height:min(400px,52vh); display:grid; place-items:center; align-content:center; text-align:center; gap:var(--space-4); }
+.emptyCard { background:var(--surface); border:var(--stroke-hairline) solid transparent; box-shadow:var(--shadow-1); border-radius:var(--radius-card); padding:var(--space-hero-padding-block) var(--space-hero-padding-inline); min-height:min(var(--size-empty-state-height),52vh); display:grid; place-items:center; align-content:center; text-align:center; gap:var(--space-4); }
 .emptyCard h2 { font-size:var(--type-hero-title-size); line-height:var(--leading-heading); letter-spacing:var(--tracking-hero); }
-.emptyIcon { width:76px; height:76px; border-radius:var(--radius-control); background:var(--primary-container); color:var(--primary); display:grid; place-items:center; }
-.emptyCard p { color:var(--on-surface-variant); line-height:var(--leading-hero); max-width:460px; }
+.emptyIcon { width:var(--size-hero-icon); height:var(--size-hero-icon); border-radius:var(--radius-control); background:var(--primary-container); color:var(--primary); display:grid; place-items:center; }
+.emptyCard p { color:var(--on-surface-variant); line-height:var(--leading-hero); max-width:var(--size-aux-dialog); }
 .detail { font-size:var(--type-description-size); }
 .footer { margin-top:auto; color:var(--on-surface-variant); font-size:var(--type-description-compact-size); line-height:var(--leading-description); }
-.dialog { border:var(--stroke-hairline) solid transparent; border-radius:var(--radius-dialog); background:var(--surface); color:var(--on-surface); padding:var(--space-6); max-width:480px; max-height:calc(100dvh - 32px); width:calc(100% - 32px); box-shadow:var(--shadow-2); overflow:auto; }
+.dialog { border:var(--stroke-hairline) solid transparent; border-radius:var(--radius-dialog); background:var(--surface); color:var(--on-surface); padding:var(--space-6); max-width:var(--size-medium-panel); max-height:calc(100dvh - var(--size-control-content)); width:calc(100% - var(--size-control-content)); box-shadow:var(--shadow-2); overflow:auto; }
 .dialog::backdrop { background:var(--scrim); }
 .dialogHeader { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); margin-bottom:var(--space-2); }
 .dialog p { color:var(--on-surface-variant); line-height:var(--leading-reading); margin-bottom:var(--space-4); }
 .dialog section h3 { margin-bottom:var(--space-2); }
 @media (min-width:600px) and (max-width:839px) {
-  .shell { grid-template-columns:104px minmax(0,1fr); }
+  .shell { grid-template-columns:var(--layout-rail-width) minmax(0,1fr); }
   .sidebar { padding:var(--space-4) var(--space-2); align-items:center; }
   .brand { padding:0; margin-bottom:var(--space-6); }
   .brand>div:last-child { display:none; }
   .navigation { width:100%; }
-  .navItem, .desktopSettings { flex-direction:column; justify-content:center; align-items:center; gap:var(--space-1); text-align:center; padding:var(--space-1-5) var(--space-half); font-size:var(--type-nav-rail-size); border-radius:var(--radius-control); width:100%; min-height:64px; }
-  .navIcon { flex:0 0 32px; width:62px; }
+  .navItem, .desktopSettings { flex-direction:column; justify-content:center; align-items:center; gap:var(--space-1); text-align:center; padding:var(--space-1-5) var(--space-half); font-size:var(--type-nav-rail-size); border-radius:var(--radius-control); width:100%; min-height:var(--size-nav-row); }
+  .navIcon { flex:0 0 var(--size-control-content); width:var(--size-nav-icon-block); }
   .main { --main-inline-start:var(--space-4); --main-bottom:var(--space-6); --main-gap:var(--space-4); padding-block-start:var(--space-6); }
 }
 @media (max-width:599px) {
   .shell { display:block; }
   .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:var(--space-1-5) max(var(--space-half),env(safe-area-inset-right)) max(var(--space-1-5),env(safe-area-inset-bottom)) max(var(--space-half),env(safe-area-inset-left)); border:0; border-top:var(--stroke-hairline) solid var(--outline-variant); box-shadow:var(--shadow-mobile-nav); }
   .navigation { grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:var(--space-rule); }
-  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:var(--space-1); padding:var(--space-1) 0; min-height:64px; min-inline-size:var(--target); font-size:var(--type-nav-mobile-size); line-height:var(--leading-tight); text-align:center; border-radius:var(--radius-control); }
-  .navIcon { flex:0 0 32px; width:100%; max-width:64px; min-width:0; }
+  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:var(--space-1); padding:var(--space-1) 0; min-height:var(--size-nav-row); min-inline-size:var(--target); font-size:var(--type-nav-mobile-size); line-height:var(--leading-tight); text-align:center; border-radius:var(--radius-control); }
+  .navIcon { flex:0 0 var(--size-control-content); width:100%; max-width:var(--size-nav-row); min-width:0; }
   .navLabel { width:auto; white-space:nowrap; overflow-wrap:normal; text-wrap:nowrap; }
   .navItem[aria-current="page"] { background:transparent; }
   .brand,.desktopSettings { display:none; }
   .mobileSettings { display:inline-flex!important; align-items:center; justify-content:center; }
   .main { --main-inline-start:max(var(--space-4),env(safe-area-inset-left)); --main-inline-end:max(var(--space-4),env(safe-area-inset-right)); --main-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom)); --main-gap:var(--space-3); min-height:100dvh; padding-block-start:max(var(--space-4),env(safe-area-inset-top)); }
   .contentSheet { padding-block-start:var(--space-4); }
-  .emptyCard { min-height:320px; }
+  .emptyCard { min-height:var(--size-compact-panel); }
   .dialog { padding:var(--space-4); }
 }
 /* Compact title and icon group on ordinary phones. At larger text or a
@@ -154,4 +154,4 @@
 /* An inline first-run coach is nonmodal. In the compact navigator it must
    leave enough map and sheet to scroll to rather than compressing them to
    nothing, even during a tour or its reserved dialog-return slot. */
-.shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(200px,calc(var(--map-viewport-height,100dvh) - 80px))}
+.shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(var(--size-content-min),calc(var(--map-viewport-height,100dvh) - var(--size-panel-min)))}

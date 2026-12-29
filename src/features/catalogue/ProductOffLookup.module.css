@@ -5,7 +5,7 @@
 .preview > span { justify-self:start; max-inline-size:100%; }
 .actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
 .actions > button { min-inline-size:0; max-inline-size:100%; min-block-size:var(--target); white-space:normal; overflow-wrap:anywhere; }
-.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr)); gap:var(--space-1); margin:0; }
+.metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-narrow-option-min)),1fr)); gap:var(--space-1); margin:0; }
 .metrics > div { min-inline-size:0; padding:var(--space-2); background:var(--surface-container); border-radius:var(--radius-control); }
 .metrics dt { color:var(--on-surface-variant); font-size:var(--type-caption-size); }
 .metrics dd { margin:var(--space-1) 0 0; font-weight:var(--weight-action); }

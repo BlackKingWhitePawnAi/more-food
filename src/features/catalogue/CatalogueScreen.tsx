@@ -618,7 +618,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.thumbnail}><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
         <h4>{ingredient.name}</h4>
-        <p>{ingredient.category||'Ингредиент'} · {unitLabels[ingredient.baseUnit]}</p>
+        <p>{ingredient.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
         {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
       </div>
     </div>
@@ -631,7 +631,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
             {nutrientKeys.map(key=><div key={key}>
               <dt>{ingredientMetricLabels[key]}</dt>
               <dd className={nutrition[key]===null?styles.unknownMetric:undefined}>
-                {nutrition[key]===null?'Неизвестно':<>{nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{key!=='kcal'&&' г'}</>}
+                {nutrition[key]===null?'Неизвестно':<>{nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{key!=='kcal'&&'\u00a0г'}</>}
               </dd>
             </div>)}
           </dl>

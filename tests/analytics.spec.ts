@@ -1,6 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
 
-test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
+test.beforeEach(async({page})=>{await page.addInitScript(()=>{if(!localStorage.getItem('more-food:theme:v1'))localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))})})
 import type {MealPlanRecord,PlanSnapshot} from '../src/infrastructure/planning/types'
 import type {NutrientTotal} from '../src/domain/nutrition'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -380,4 +380,40 @@ test('analytics plan is saved daily nutrition goals, not cooking or intended mea
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
  await noOverflow(page)
  expect(await data(page)).toEqual(before)
+})
+
+test('period and date table columns never split or overflow the page at large text',async({page,isMobile},info)=>{
+ test.setTimeout(120000)
+ await open(page);await seed(page,[...fixture,recipe('current-period','2026-03-13','cooked',snapshot('Тестовая запись',90,5,3,8),1,'2026-03-13')]);await page.reload();await go(page,'Графики')
+ if(isMobile){await page.setViewportSize({width:320,height:800});await page.addStyleTag({content:'html{font-size:200%}'})}
+ for(const theme of ['light','dark']){
+  await page.evaluate(mode=>{localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'}))},theme)
+  // The app theme provider also changes the ECharts renderer.
+  await page.reload();await go(page,'Графики')
+  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+  for(const period of ['Неделя','Месяц']){
+   await root(page).getByRole('button',{name:period,exact:true}).click()
+   for(const title of ['Калории по дням','КБЖУ по дням','Калории из дневника, ккал']){
+    const chart=root(page).getByRole('region',{name:title,exact:true})
+    await chart.getByText('Данные: '+title,{exact:true}).click()
+    const table=chart.getByRole('table'),region=chart.getByRole('region',{name:'Таблица: '+title})
+    await expect(table).toBeVisible()
+    const geometry=await table.evaluate(el=>{
+     const cells=[...el.querySelectorAll('tr > :first-child')]
+     return cells.map(cell=>{
+      const range=document.createRange();range.selectNodeContents(cell)
+      return {text:cell.textContent,nowrap:getComputedStyle(cell).whiteSpace,rects:[...range.getClientRects()].filter(r=>r.width>0&&r.height>0).length}
+     })
+    })
+    expect(geometry.length).toBeGreaterThan(1)
+    for(const cell of geometry){expect(cell.nowrap).toBe('nowrap');expect(cell.rects).toBe(1)}
+    expect(geometry[0]?.text).toBe(title==='Калории из дневника, ккал'?'Дата':'Период')
+    const box=await region.evaluate(el=>({height:el.clientHeight,scrollHeight:el.scrollHeight,overflow:getComputedStyle(el).overflowX,max:getComputedStyle(el).maxBlockSize}))
+    expect(box.overflow).toBe('auto');expect(box.max).not.toBe('none');expect(box.height).toBeLessThanOrEqual(360)
+    await noOverflow(page)
+    if(title==='Калории по дням')await region.screenshot({path:info.outputPath(`period-${theme}-${period}.png`)})
+    await chart.getByText('Данные: '+title,{exact:true}).click()
+   }
+  }
+ }
 })

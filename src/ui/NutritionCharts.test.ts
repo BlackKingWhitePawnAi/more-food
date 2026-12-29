@@ -17,7 +17,7 @@ describe('nutrition chart accessible representations',()=>{
       {label:'01.01',planned:0,actual:null},
       {label:'02.01',planned:150,actual:120,actualPartial:true,actualEstimated:true},
     ]}))
-    expect(text).toContain('<table>')
+    expect(text).toContain('<table data-period="true">')
     expect(text).toContain('<td>0</td>')
     expect(text).toContain('<td>Неизвестно</td>')
     expect(text).toContain('≈ 120 · часть')

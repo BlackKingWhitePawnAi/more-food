@@ -1,4 +1,4 @@
-import {mapColors,mapFonts} from '../../design/render-tokens'
+import {mapColors,mapFonts,mapGeometry} from '../../design/render-tokens'
 import type {FeatureLike} from 'ol/Feature'
 import MVT from 'ol/format/MVT'
 import VectorTileLayer from 'ol/layer/VectorTile'
@@ -42,7 +42,7 @@ function label(value:string,kind:'place'|'street'|'water'|'region'|'address'):St
  const style=new Style({zIndex:kind==='street'?20:kind==='address'?19:25,text:new Text({
   text:name,font:kind==='place'?mapFonts.place:kind==='region'?mapFonts.region:mapFonts.other,
   placement:kind==='street'?'line':'point',overflow:kind!=='street',
-  fill:new Fill({color:kind==='water'?mapColors.waterText:kind==='region'?mapColors.regionText:mapColors.label}),stroke:new Stroke({color:mapColors.labelOutline,width:3})
+  fill:new Fill({color:kind==='water'?mapColors.waterText:kind==='region'?mapColors.regionText:mapColors.label}),stroke:new Stroke({color:mapColors.labelOutline,width:mapGeometry.labelOutlineWidth})
  })})
  labelCache.set(key,style);return style
 }
