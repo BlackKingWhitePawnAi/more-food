@@ -114,28 +114,49 @@ test('catalogue list and product editor fit narrow screens at 200 percent text',
   }
 })
 
-test('ingredient detail summary shares a compact aligned action row at phone widths',async({page})=>{
+test('ingredient heading keeps direct compact actions above nutrition at phone widths',async({page})=>{
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const card=page.getByRole('listitem').filter({hasText:'Капуста краснокочанная сырая'})
   await expect(card).toBeVisible()
-  for(const width of [320,360,393,430]){
-    await resize(page,width)
-    const alignment=await card.evaluate(element=>{
-      const summary=element.querySelector('summary')!.getBoundingClientRect()
-      const buttons=Array.from(element.querySelectorAll('button')).map(button=>{
-        const box=button.getBoundingClientRect()
-        return {center:box.top+box.height/2,top:box.top,right:box.right,left:box.left,height:box.height,width:box.width}
+  const labels=['Изменить','Копировать Капуста краснокочанная сырая','Удалить']
+  const detail=card.getByText('КБЖУ и источники',{exact:true})
+  await expect(detail).toBeVisible()
+  // The card heading now owns direct actions. They share one row near the
+  // identity, wrapping before (not beside or after) the nutrition disclosure.
+  for(const fontSize of ['100%','200%']){
+    const style=await page.addStyleTag({content:`html{font-size:${fontSize}}`})
+    for(const width of [320,360,393,430]){
+      await resize(page,width)
+      for(const label of labels){
+        const button=card.getByRole('button',{name:label,exact:true})
+        await expect(button).toBeVisible()
+        await expect(button).toBeEnabled()
+      }
+      const alignment=await card.evaluate(element=>{
+        const summary=element.querySelector('summary')!.getBoundingClientRect()
+        const bounds=element.getBoundingClientRect()
+        const buttons=Array.from(element.querySelectorAll('button')).map(button=>{
+          const box=button.getBoundingClientRect()
+          return {center:box.top+box.height/2,bottom:box.bottom,right:box.right,left:box.left,height:box.height,width:box.width}
+        })
+        return {summaryTop:summary.top,left:bounds.left,right:bounds.right,scroll:element.scrollWidth,client:element.clientWidth,buttons}
       })
-      return {summaryCenter:summary.top+summary.height/2,summaryRight:summary.right,buttons}
-    })
-    expect(alignment.buttons).toHaveLength(3)
-    for(const button of alignment.buttons){
-      expect(button.height).toBeGreaterThanOrEqual(48)
-      expect(button.width).toBeGreaterThanOrEqual(48)
-      expect(Math.abs(button.center-alignment.summaryCenter)).toBeLessThanOrEqual(2)
-      expect(button.left).toBeGreaterThanOrEqual(alignment.summaryRight)
+      expect(alignment.buttons).toHaveLength(3)
+      expect(alignment.scroll).toBeLessThanOrEqual(alignment.client+1)
+      for(const button of alignment.buttons){
+        expect(button.height).toBeGreaterThanOrEqual(48)
+        expect(button.width).toBeGreaterThanOrEqual(48)
+        expect(Math.abs(button.center-alignment.buttons[0]!.center)).toBeLessThanOrEqual(2)
+        expect(button.bottom).toBeLessThanOrEqual(alignment.summaryTop+1)
+        expect(button.left).toBeGreaterThanOrEqual(alignment.left)
+        expect(button.right).toBeLessThanOrEqual(alignment.right)
+      }
+      for(let index=1;index<alignment.buttons.length;index++)expect(alignment.buttons[index]!.left-alignment.buttons[index-1]!.right).toBeGreaterThanOrEqual(4)
     }
-    for(let index=1;index<alignment.buttons.length;index++)expect(alignment.buttons[index]!.left-alignment.buttons[index-1]!.right).toBeGreaterThanOrEqual(4)
+    await style.evaluate(element=>{element.parentNode?.removeChild(element)})
   }
+  await detail.click()
+  await expect(card.locator('details')).toHaveAttribute('open','')
+  for(const width of [320,360,393,430])await resize(page,width)
 })

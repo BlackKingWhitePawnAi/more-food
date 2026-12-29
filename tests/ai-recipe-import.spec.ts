@@ -47,6 +47,7 @@ test('AI JSON preview, explicit per-recipe save, source guard and smart filters'
  await importer.getByRole('button',{name:'Закрыть импорт',exact:true}).click();await discardChangedDraft(page)
  await expect(page.getByRole('heading',{name:'Гречка из ИИ'})).toBeVisible()
  const filters=page.getByRole('region',{name:'Умные фильтры'})
+ await expect(filters.getByText(/Категории — любая выбранная/)).toHaveCount(0)
  await filters.getByRole('button',{name:'Завтрак',exact:true}).click()
  await expect(page.getByRole('heading',{name:'Гречка из ИИ'})).toHaveCount(0)
  await filters.getByRole('button',{name:'Обед',exact:true}).click()

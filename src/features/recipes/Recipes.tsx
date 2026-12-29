@@ -76,13 +76,12 @@ function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: str
       {NUTRIENT_KEYS.map(key => {
         const value = totals[key]
         return <div key={key}><dt>{nutrientLabels[key]}</dt><dd>
-          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Ориентировочно: </span><span aria-hidden="true">≈</span></>}
+          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Оценка: </span><span aria-hidden="true">≈</span></>}
           {value.status === 'unknown' ? 'Неизвестно' : numberFormat.format(value.known)}
           {value.status === 'partial' && <small>Неполные данные</small>}
         </dd></div>
       })}
     </dl>
-    {NUTRIENT_KEYS.some(key=>totals[key].estimated&&totals[key].status!=='unknown')&&<p className={styles.nutritionLegend}>≈ Ориентировочно</p>}
   </section>
 }
 
@@ -441,7 +440,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
       {recipe.category&&<Badge>{recipeCategoryLabels[recipe.category]}</Badge>}
       <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
-    </div></div></div>
+    </div></div><IconButton className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
     <ul className={styles.itemList}>
       {recipe.items.map(item => {
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
@@ -458,7 +457,7 @@ function RecipeCard({ recipe, ingredients, products, edit, copy, remove, onDelet
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><Button variant="tonal" icon="scanner" disabled={blocked} onClick={event=>share(event.currentTarget)}>Поделиться</Button><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}
@@ -531,7 +530,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик рецепта в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
-    <div hidden={recipeScope==='restaurant'}>
+    <div className={styles.libraryBody} hidden={recipeScope==='restaurant'}>
     {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip data-testid="tour-recipes-library" selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
     {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
@@ -544,7 +543,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}
       {([['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']] as const).map(([key,label])=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{label}</Chip>)}
       {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>Сбросить ({categories.length+smartFilters.length})</Button>}
-      </div><p className={styles.hint}>Категории — любая выбранная; остальные условия — все. КБЖУ на порцию, только полные данные (включая отмеченные оценки). Без мяса и время — только при известной маркировке; у своих рецептов без таких данных совпадений нет.</p></section>}
+      </div></section>}
     {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:activeTab==='starter'?null:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}

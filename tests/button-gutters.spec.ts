@@ -1,4 +1,6 @@
 import {expect,test,type Locator} from '@playwright/test'
+import {chooseIngredient} from './search-select-helper'
+import {scanProductBarcode} from './barcode-camera-helper'
 
 test.beforeEach(async({page})=>{await page.route('https://tile.openstreetmap.org/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmv0AAAAASUVORK5CYII=','base64')}))})
 
@@ -27,10 +29,16 @@ test('recipe toolbar and scope buttons have equal visible gutters in wrapped row
     const data=await paintedGutters(first)
     expect(data.wrapped).toBe(true)
     expect(data.rowGap).toBe(data.columnGap)
-    expect(data.gapX).toBeGreaterThan(0)
+    expect(data.gapX).toBeCloseTo(12,0)
+    expect(data.rowGap).toBe('4px')
     expect(Math.abs(data.gapX-data.gapY)).toBeLessThan(1)
     expect(data.boxes.every(box=>box.height>=48&&box.width>=48)).toBe(true)
   }
+  await page.getByRole('button',{name:/Мои рецепты/}).click()
+  const smart=page.getByRole('region',{name:'Умные фильтры'})
+  await expect(smart).toBeVisible()
+  await expect(smart.getByText(/Категории — любая выбранная/)).toHaveCount(0)
+  expect(await smart.getByRole('button',{name:'Завтрак',exact:true}).evaluate(el=>{const css=getComputedStyle(el.parentElement!);return [css.rowGap,css.columnGap]})).toEqual(['4px','4px'])
   await page.screenshot({path:info.outputPath('recipe-button-gutters.png')})
   await page.setViewportSize({width:320,height:800})
   await page.addStyleTag({content:'html{font-size:200%}'})
@@ -157,4 +165,87 @@ test('shared button groups retain symmetric visual insets and one gutter across 
     await expect(settings).toHaveCount(0)
   }
   expect(groups).toBeGreaterThan(10)
+})
+
+test('catalogue explanation is compact question popover and fits enlarged mobile text',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'}),button=catalog.getByRole('button',{name:'Ингредиенты и товары — пояснение'})
+ const note=catalog.getByRole('note',{name:'Ингредиенты и товары — пояснение'})
+ await expect(button).toBeVisible();await expect(note).not.toBeVisible()
+ await button.click();await expect(note).toContainText('Ингредиенты нужны для рецептов')
+ const b=await note.boundingBox();expect(b!.x).toBeGreaterThanOrEqual(0);expect(b!.x+b!.width).toBeLessThanOrEqual((await page.viewportSize())!.width)
+ await page.keyboard.press('Escape');await expect(note).not.toBeVisible()
+})
+
+test('catalogue ingredient actions remain direct compact icons above nutrition details',async({page,isMobile})=>{
+ if(isMobile)await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ const catalog=page.getByRole('region',{name:'Каталог продуктов'})
+ const row=catalog.getByRole('listitem').filter({hasText:'Абрикосы сырые'}).first()
+ await expect(row).toBeVisible()
+ for(const label of ['Изменить','Копировать Абрикосы сырые','Удалить']){
+   const button=row.getByRole('button',{name:label,exact:true});await expect(button).toBeVisible()
+   const r=await button.boundingBox();expect(r!.width).toBeGreaterThanOrEqual(48);expect(r!.height).toBeGreaterThanOrEqual(48)
+ }
+ if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
+ const actions=await row.getByRole('button',{name:'Изменить',exact:true}).boundingBox()
+ const disclosure=await row.getByText('КБЖУ и источники',{exact:true}).boundingBox()
+ expect(actions!.y).toBeLessThan(disclosure!.y)
+ expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+})
+
+test('long product identity and direct actions fit ordinary phones and enlarged text',async({page})=>{
+  await page.setViewportSize({width:393,height:820})
+  await page.goto('./')
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await page.getByRole('button',{name:'Добавить товар'}).click()
+  const form=page.getByRole('dialog',{name:'Новый товар'})
+  const brand='Большая семейная фабрика'
+  const name='Гречневая крупа отборная цельнозерновая для быстрого приготовления'
+  await chooseIngredient(form,'Ингредиент','Гречневая крупа сухая')
+  await form.getByLabel('Название',{exact:true}).fill(name)
+  await form.getByLabel('Бренд',{exact:true}).fill(brand)
+  await form.getByLabel('Размер упаковки').fill('800')
+  await scanProductBarcode(page,'4006381333931',form)
+  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+  const titleText=brand+' · '+name
+  const row=page.getByRole('listitem').filter({hasText:titleText})
+  const title=row.getByText(titleText,{exact:true})
+  const disclosure=row.getByText('КБЖУ и источники',{exact:true})
+  await expect(title).toBeVisible()
+  await expect(row.getByText('GTIN: 4006381333931',{exact:true})).toBeVisible()
+  const actions=[row.getByRole('button',{name:'Любимый ☆',exact:true}),row.getByRole('button',{name:'Изменить',exact:true}),row.getByRole('button',{name:'Удалить',exact:true})]
+  for(const width of [360,393])for(const scale of ['100%','200%']){
+    await page.setViewportSize({width,height:820})
+    await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale},scale)
+    const bounds=(await row.boundingBox())!
+    const heading=(await title.boundingBox())!
+    const detail=(await disclosure.boundingBox())!
+    expect(heading.width).toBeGreaterThan(bounds.width*.6)
+    const identityBottom=await title.evaluate(el=>el.closest('li')!.firstElementChild!.getBoundingClientRect().bottom)
+    for(const action of actions){
+      await expect(action).toBeVisible()
+      const rect=(await action.boundingBox())!
+      expect(rect.width).toBeGreaterThanOrEqual(48)
+      expect(rect.height).toBeGreaterThanOrEqual(48)
+      expect(rect.x).toBeGreaterThanOrEqual(bounds.x)
+      expect(rect.x+rect.width).toBeLessThanOrEqual(bounds.x+bounds.width+1)
+      expect(rect.y).toBeGreaterThanOrEqual(identityBottom)
+      expect(rect.y+rect.height).toBeLessThanOrEqual(detail.y+1)
+    }
+    expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  }
+  await disclosure.click()
+  const edit=(await actions[1]!.boundingBox())!
+  expect(edit.y).toBeLessThan((await disclosure.boundingBox())!.y)
+  await actions[2]!.click()
+  const confirmation=page.getByRole('dialog',{name:'Удаление записи'})
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button',{name:'Отмена',exact:true}).click()
+  await expect(title).toBeVisible()
 })
