@@ -1,15 +1,17 @@
-.shelf{min-width:0;display:grid;gap:8px}
+.shelf{container-type:inline-size;min-width:0;display:grid;gap:8px}
 .shelf h2{font-size:1.05rem;margin:0}
 .rail{display:flex;align-items:stretch;gap:8px;min-width:0;overflow:auto;padding:4px 4px 8px;scroll-snap-type:x proximity;overscroll-behavior-inline:contain;scrollbar-width:thin;touch-action:pan-x pan-y}
-.card{flex:0 0 min(74%,248px);min-width:0;display:grid;align-content:start;gap:8px;padding:12px;border-radius:var(--radius-card);background:var(--secondary-container);color:var(--on-secondary-container);box-shadow:var(--card-elevation);scroll-snap-align:start;overflow-wrap:anywhere}
+.card{flex:0 0 min(74%,248px);min-width:0;display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:var(--radius-card);background:var(--secondary-container);color:var(--on-secondary-container);box-shadow:var(--card-elevation);scroll-snap-align:start;overflow-wrap:anywhere}
+@container(max-width:12rem){.card{flex-basis:min(90%,248px)}}
 .card:nth-child(even){background:var(--primary-container);color:var(--on-primary-container)}
 .card h3{font-size:1rem;line-height:1.3}
 .card .accentBadge{background:var(--primary-container);color:var(--on-primary-container);justify-self:start;max-width:100%}
+.card>.accentBadge{align-self:flex-start}
 .card:nth-child(even) .accentBadge{background:var(--secondary-container);color:var(--on-secondary-container)}
 .cardHeader{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:start;gap:4px;min-width:0}
 .cardHeader>span{justify-self:start;align-self:center}
 .share{justify-self:end}
-.counter{display:grid;grid-template-columns:minmax(48px,auto) minmax(0,1fr) minmax(48px,auto);align-items:center;gap:4px;text-align:center;min-width:0}
+.counter{margin-block-start:auto;display:grid;grid-template-columns:minmax(48px,auto) minmax(0,1fr) minmax(48px,auto);align-items:center;gap:4px;text-align:center;min-width:0}
 .counter strong{font-variant-numeric:tabular-nums}
 .celebration{position:fixed;z-index:60;width:0;height:0;pointer-events:none}
 .celebration span{position:absolute;font-size:1.5rem;animation:burst 800ms ease-out both;transform:rotate(var(--angle)) translateX(0) rotate(calc(-1 * var(--angle)))}
