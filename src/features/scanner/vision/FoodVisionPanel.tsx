@@ -7,7 +7,7 @@ import {planning} from '../../../infrastructure/planning/repository'
 import type {Ingredient,Product} from '../../../domain/catalogue/types'
 import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
-import {Badge,Button,IconButton,ExpansionItem} from '../../../ui/components'
+import {Badge,Button,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
 import type {FoodVisionController} from './useFoodVision'
 
@@ -40,9 +40,6 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onProduct,onIngredi
  const failed=vision.status?Object.entries(vision.status).filter(([,value])=>value.state==='error'):[]
  const ready=vision.status?Object.values(vision.status).some(s=>s.state==='ready'):false
  return <section className={styles.visionCompact} role="region" aria-label="Распознавание еды">
-  <div className={styles.foodStatus}>
-   {cameraActive&&<IconButton icon={vision.enabled?'close':'repeat'} variant="text" label={vision.enabled?'Остановить распознавание еды':'Включить распознавание еды'} aria-pressed={vision.enabled} onClick={vision.enabled?vision.cancel:vision.resume}/>}
-  </div>
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
    <p>{vision.progress?.message??'Распознавание еды'}</p>
    {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label="Прогресс распознавания"/>:<progress aria-label="Прогресс распознавания"/>}

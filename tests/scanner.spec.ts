@@ -78,7 +78,7 @@ test('real local WASM decodes GS1/UPC-E camera frames and ignores QR; no remote 
   expect(requests.filter(url => !url.startsWith('http://127.0.0.1:'))).toEqual([])
 })
 
-test('camera denial allows retry and a fake camera stream stops after one accepted code', async ({ page }) => {
+test('camera denial allows retry and a fake camera stream keeps preview after one accepted code', async ({ page }) => {
   const image = `data:image/png;base64,${readFileSync(fixture('ean13')).toString('base64')}`
   await page.addInitScript(async ({ imageUrl }) => {
     const state = window as Window & { scannerStops?: number; scannerRequests?: number }
@@ -115,7 +115,9 @@ test('camera denial allows retry and a fake camera stream stops after one accept
   await expect(scanner.getByRole('textbox', { name: 'Штрихкод' })).toHaveCount(0)
   await scanner.getByRole('button', { name: 'Включить камеру' }).click()
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: '+shownCode, { timeout: 15_000 })
-  await expect.poll(() => page.evaluate(() => (window as Window & { scannerStops?: number }).scannerStops)).toBe(1)
+  await expect.poll(() => page.evaluate(() => (window as Window & { scannerStops?: number }).scannerStops)).toBe(0)
+  await expect(scanner.getByTestId('scanner-preview')).toBeVisible()
+  await expect(scanner.getByTestId('scanner-preview')).toHaveAttribute('data-scanning','false')
   await expect(scanner.getByRole('button', { name: 'Создать карточку товара' })).toHaveCount(1)
   await expect(scanner.getByRole('button', { name: 'Включить камеру' })).not.toBeVisible()
   await expect(scanner.getByRole('button', { name: 'Сканировать другой код' })).toBeVisible()
@@ -245,8 +247,6 @@ test('square camera ignores a real barcode outside its visible crop and scans it
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
   await page.waitForTimeout(1500)
   await expect(result).toHaveCount(0)
-  await scanner.getByRole('button',{name:'Остановить камеру'}).click()
   await presentBarcode(page,shownCode)
-  await scanner.getByRole('button',{name:'Включить камеру'}).click()
   await expect(result).toContainText('GTIN: '+shownCode,{timeout:20000})
 })
