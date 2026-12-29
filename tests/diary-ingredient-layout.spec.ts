@@ -45,6 +45,8 @@ test('cooked diary ingredient rows align names and coverage with one explanation
  await expect(summary).toBeVisible()
  await expect(summary.getByText('0/10 г',{exact:true})).toHaveCount(1)
  await expect(summary.getByText('0/5 г',{exact:true})).toHaveCount(2)
+ const notices=page.getByRole('button',{name:'Закрыть уведомление'})
+ while(await notices.first().isVisible())await notices.first().click()
  const baseline=await facts(page)
  const question=summary.getByRole('button',{name:'Списание ингредиентов — пояснение'})
  const note=summary.getByRole('note',{name:'Списание ингредиентов — пояснение'})
@@ -64,7 +66,8 @@ test('cooked diary ingredient rows align names and coverage with one explanation
    expect(row.text).not.toContain('·')
    expect(row.name.x).toBeCloseTo(measured.rows[0]!.name.x,0)
    expect(row.badge.right).toBeCloseTo(measured.rows[0]!.badge.right,0)
-   expect(row.name.right).toBeLessThanOrEqual(row.badge.x+1)
+   // Enlarged text may deliberately reflow the badge below its name.
+   expect(row.name.right<=row.badge.x+1||row.name.bottom<=row.badge.y+1).toBe(true)
    expect(row.badge.right).toBeLessThanOrEqual(measured.question.x+1)
    expect(row.row.right).toBeLessThanOrEqual(measured.summary.right+1)
    if(index)expect(row.row.y-measured.rows[index-1]!.row.bottom).toBeCloseTo(measured.gutter,0)
