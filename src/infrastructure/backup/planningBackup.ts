@@ -1,3 +1,4 @@
+import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
 import {diagnose} from '../diagnostics/journal'
 import {genericIngredientProductId} from '../../domain/catalogue/genericProduct'
 import {cookingOccurrenceId,matchesCookingOccurrence,validateCookingSeries,type RetainedCookingOccurrence} from '../../domain/recurrence'
@@ -138,7 +139,7 @@ function correctedMeal(meal:MealPlanRecord,raw:unknown,path:string):MealPlanReco
 function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=false,includesSeries=false,includesCorrection=false,includesImmediate=false): MealPlanRecord {
   const path = 'mealPlans[' + index + ']'
   const row = asObject(input, path)
-  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock',...(includesSeries?['recurrence']:[]),...(includesCorrection?['actualNutritionCorrection']:[]),...(includesImmediate?['immediateBatchConsumption']:[])], path)
+  exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock','scannedConsumption',...(includesSeries?['recurrence']:[]),...(includesCorrection?['actualNutritionCorrection']:[]),...(includesImmediate?['immediateBatchConsumption']:[])], path)
   const id = stringField(row.id, path + '.id', true)
   const cookServings = servings(row.cookServings, path + '.cookServings', true)
   const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
@@ -147,6 +148,23 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   const actualDate = row.actualDate === undefined ? undefined : localDate(row.actualDate, path + '.actualDate')
   if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': дата выполнения не соответствует статусу.')
   if(row.immediateBatchConsumption!==undefined&&(row.immediateBatchConsumption!==true||status!=='cooked'||cookServings!==0||actualDate!==row.date||row.fromOutsideStock!==undefined||row.directProduct!==undefined||row.recurrence!==undefined))throw new BackupError(path+': неверная запись быстрого употребления готовой порции.')
+  if(row.scannedConsumption!==undefined){
+    const c=asObject(row.scannedConsumption,path+'.scannedConsumption')
+    exactKeys(c,['gtin14','name','quantity','unit','nutrition','source'],path)
+    const n=asObject(c.nutrition,path+'.nutrition')
+    exactKeys(n,['basis','kcal','proteinG','fatG','carbsG'],path)
+    const consumption={gtin14:stringField(c.gtin14,path+'.gtin14',true),name:stringField(c.name,path+'.name',true),
+      quantity:milli(c.quantity,path+'.quantity'),unit:c.unit,source:c.source,nutrition:{basis:n.basis,...Object.fromEntries(['kcal','proteinG','fatG','carbsG'].map(k=>[k,n[k]===null?null:finiteNumber(n[k],path+'.'+k)]))}} as ScannedConsumption
+    const date=localDate(row.date,path+'.date')
+    if(row.fromOutsideStock!==true||row.recipeId!==undefined||row.batchId!==undefined||row.directProduct!==undefined||row.recurrence!==undefined||row.actualNutritionCorrection!==undefined||row.immediateBatchConsumption!==undefined||status!=='cooked'||date!==actualDate||cookServings!==0||eatServings!==1)throw new BackupError(path+': неверная запись сканирования.')
+    try{
+      const snap=scannedConsumptionSnapshot(consumption)
+      const raw=asObject(row.snapshot,path+'.snapshot')
+      exactKeys(raw,['title','servings','items','perServing'],path)
+      if(raw.title!==snap.title||raw.servings!==1||rowsField(raw.items,path+'.items').length!==0||JSON.stringify(nutritionTotals(raw.perServing,path+'.perServing',1))!==JSON.stringify(snap.perServing))throw new Error()
+      return {id,date,actualDate,status,cookServings:0,eatServings:1,fromOutsideStock:true,scannedConsumption:consumption,snapshot:snap,...optionalString(row,'slot',path)}
+    }catch{throw new BackupError(path+': неверный снимок съеденного товара.')}
+  }
   const shared = {id,date:localDate(row.date,path+'.date'),cookServings,eatServings,status,snapshot:snapshot(row.snapshot,data,path+'.snapshot',sharing),...optionalString(row,'slot',path),...(actualDate===undefined?{}:{actualDate})}
   if(row.fromOutsideStock!==undefined){
     const snap=shared.snapshot,item=snap.items[0]

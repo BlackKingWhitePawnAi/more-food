@@ -158,7 +158,7 @@ const descriptor={
  category:(meal:AnalyticsMeal):Descriptor=>isRecipeCategory(meal.snapshot.category)?{key:meal.snapshot.category,label:recipeCategoryLabels[meal.snapshot.category]}:{key:'unknown',label:'Без категории'},
  food:(meal:AnalyticsMeal):Descriptor=>{
   const kind=meal.directProduct||meal.fromOutsideStock?'product':'recipe'
-  const entityId=meal.directProduct?.productId??(meal.fromOutsideStock?meal.snapshot.items[0]?.productId:meal.recipeId)
+  const entityId=meal.scannedConsumption?.gtin14??meal.directProduct?.productId??(meal.fromOutsideStock?meal.snapshot.items[0]?.productId:meal.recipeId)
   const label=meal.snapshot.title
   return {key:JSON.stringify([kind,entityId,label]),kind,entityId,label}
  },
