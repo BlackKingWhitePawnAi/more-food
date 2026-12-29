@@ -4,18 +4,18 @@ import {fileURLToPath} from 'node:url'
 
 /** The only mocked piece is the camera hardware. A real canvas MediaStream
  * supplies barcode pixels to video; the production decoder reads the frame. */
-export async function presentBarcode(page:Page,code:string){
+export async function presentBarcode(page:Page,code:string,{outsidePreview=false}:{outsidePreview?:boolean}={}){
   const fixture=['gs1.png','upce.png','plain-qr.png','ean13.png','fiscal-qr.svg'].includes(code)
     ?'data:image/'+(code.endsWith('.svg')?'svg+xml':'png')+';base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+code,import.meta.url))).toString('base64'):undefined
   let digits=code
   if(digits.length===14&&digits.startsWith('0'))digits=digits.slice(1)
   if(digits.length===12)digits='0'+digits
-  await page.evaluate(async({fixture,digits})=>{
+  await page.evaluate(async({fixture,digits,outsidePreview})=>{
     const canvas=document.createElement('canvas');canvas.width=960;canvas.height=500
     const ctx=canvas.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,960,500)
     if(fixture){
       const img=new Image();img.src=fixture;await img.decode()
-      const scale=Math.min(900/img.width,440/img.height)
+      const scale=Math.min(440/img.width,440/img.height)
       ctx.imageSmoothingEnabled=false
       ctx.drawImage(img,(960-img.width*scale)/2,(500-img.height*scale)/2,img.width*scale,img.height*scale)
     }else{
@@ -29,7 +29,10 @@ export async function presentBarcode(page:Page,code:string){
       bits+='01010'
       for(let i=short?4:7;i<digits.length;i++)bits+=L[Number(digits[i])]!.replace(/[01]/g,bit=>bit==='0'?'1':'0')
       bits+='101'
-      ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(100+i*8,80,8,340)
+      // Normal fixtures fit the visible centered 500px square; the explicit
+      // offscreen specimen lies entirely in the hidden left sensor strip.
+      const module=outsidePreview?2:4,start=outsidePreview?20:(960-bits.length*module)/2
+      ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(start+i*module,80,module,340)
     }
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
     let available=true,requests=0
@@ -44,7 +47,7 @@ export async function presentBarcode(page:Page,code:string){
       track.stop=()=>{clearInterval(interval);stop()}
       return stream
     }})
-  },{fixture,digits})
+  },{fixture,digits,outsidePreview})
 }
 export async function scanCamera(page:Page,code:string,scanner:Locator=page.getByRole('dialog',{name:'Сканировать товар'})){
   await presentBarcode(page,code)
