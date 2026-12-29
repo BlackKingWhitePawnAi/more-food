@@ -8,7 +8,7 @@ import { RECEIPT_SCHEMA, type ReceiptImportRecord, type ReceiptAliasRecord } fro
 import type { Ingredient, IngredientDraft, Photo, Product, ProductDraft } from '../../domain/catalogue/types'
 import { CatalogueError, normalizeGTIN, validateIngredient, validateProduct, validatePhotoProvenance } from '../../domain/catalogue/validation'
 import { initializeExpandedCatalogueSeed } from './seed-v2'
-import type { AnyRecipeRecord, AnyRecipeItemRecord } from '../recipes/types'
+import {isHomeRecipe,isHomeRecipeItem,type AnyRecipeRecord,type AnyRecipeItemRecord} from '../recipes/types'
 import type {VenueRecord,MenuImportRecord} from '../../domain/venues'
 import type {NotificationRecord,NotificationSettings} from '../../domain/notifications'
 
@@ -78,9 +78,9 @@ export class CatalogueRepository {
     return this.db.products.where('gtin14').equals(normalizeGTIN(code)).first()
   }
 
-  async saveIngredient(draft: IngredientDraft): Promise<Ingredient> {return diagnoseMutation('catalogue','saveIngredient',async(_setContext,trace)=>{
+  async saveIngredient(draft: IngredientDraft, options: {refreshRecipeId?:string} = {}): Promise<Ingredient> {return diagnoseMutation('catalogue','saveIngredient',async(_setContext,trace)=>{
     const next = validateIngredient(draft)
-    return diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products,...(options.refreshRecipeId?[this.db.recipes,this.db.recipeItems]:[])], async () => {
       const current = await this.db.ingredients.get(next.id)
       if (current?.baseUnit !== undefined && current.baseUnit !== next.baseUnit) {
         // Unit changes can invalidate future recipe/stock references: require a new entity.
@@ -97,6 +97,24 @@ export class CatalogueRepository {
         }else validateProduct({ ...fields, ...(gtin14 ? {gtin: gtin14} : {}) }, next, updatedAt)
       }
       if (current?.preferredProductId) next.preferredProductId = current.preferredProductId
+      // Explicit edit from a recipe card updates that recipe's ingredient
+      // fallback, not its chosen SKU, pinned amounts or historical meal/batch snapshots.
+      if(options.refreshRecipeId){
+        const recipe=await this.db.recipes.get(options.refreshRecipeId)
+        const rows=(await this.db.recipeItems.where('recipeId').equals(options.refreshRecipeId).toArray())
+          .filter(isHomeRecipeItem).filter(row=>row.ingredientId===next.id)
+        if(!current||!recipe||!isHomeRecipe(recipe)||!rows.length)
+          throw new CatalogueError('Ингредиент больше не связан с этим рецептом.')
+        const changed=rows.filter(row=>JSON.stringify(row.nutritionSources?.ingredient)!==JSON.stringify(next.defaultNutrition))
+        if(changed.length){
+          await this.db.recipeItems.bulkPut(changed.map(row=>{
+            const {ingredient:_old,...sources}=row.nutritionSources??{}
+            void _old
+            return {...row,nutritionSources:{...sources,...(next.defaultNutrition?{ingredient:{...next.defaultNutrition}}:{})}}
+          }))
+          await this.db.recipes.put({...recipe,updatedAt:this.clock()})
+        }
+      }
       await this.db.ingredients.put(next)
       return next
     }))

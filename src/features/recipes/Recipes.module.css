@@ -190,3 +190,16 @@ button:disabled { opacity: .6; }
 .cardHeader>.cardTitle>h3{grid-column:2;grid-row:1;align-self:center}
 .cardHeader>.cardTitle>.badges{grid-column:2 / 4;grid-row:2}
 .recipeShare{grid-column:3;grid-row:1;align-self:start}
+
+/* The entire ingredient row opens its existing editor; keep text/quantity
+   aligned with the static fallback for unresolved historical references. */
+.itemList li .itemEdit{
+  grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,1fr) fit-content(42%);
+  gap:.5rem;align-items:start;min-inline-size:0;min-block-size:var(--target);
+  padding:0;border:0;border-radius:var(--radius-small);background:transparent;color:inherit;
+  text-align:start;font:inherit;cursor:pointer;
+}
+.itemList li .itemEdit:not(:disabled):hover{background:var(--surface-container)}
+.itemList li .itemEdit:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.itemList li .itemText{color:inherit;min-inline-size:0;overflow-wrap:anywhere}
+.itemList li .itemQuantity{color:var(--accent);text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

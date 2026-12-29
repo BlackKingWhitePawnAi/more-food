@@ -147,9 +147,9 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   </form>
 }
 
-export function IngredientFormDialog({title,repository=catalogue,initial,copy,onSaved,cancel,
+export function IngredientFormDialog({title,repository=catalogue,initial,copy,onSaved,cancel,refreshRecipeId,
   returnFocusRef,fallbackFocusRef,portal=true}:{
-  title?:string;repository?:CatalogueRepository;initial?:Ingredient;copy?:IngredientCopyDraft;
+  title?:string;repository?:CatalogueRepository;initial?:Ingredient;copy?:IngredientCopyDraft;refreshRecipeId?:string;
   onSaved:(ingredient:Ingredient)=>void;cancel:()=>void;portal?:boolean;
   returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }){
@@ -158,7 +158,7 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
     onCancel={cancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef} portal={portal}
     initialFocusSelector="input[name=name]" closeLabel="Закрыть карточку ингредиента">
     {close=><div className={styles.dialogBody}><IngredientForm hideTitle initial={initial} copy={copy}
-      save={async draft=>{const ingredient=await repository.saveIngredient(draft);notify('Ингредиент сохранён.');onSaved(ingredient)}} cancel={close}/></div>}
+      save={async draft=>{const ingredient=await repository.saveIngredient(draft,{refreshRecipeId});notify('Ингредиент сохранён.');onSaved(ingredient)}} cancel={close}/></div>}
   </EntityDialogShell>
 }
 
