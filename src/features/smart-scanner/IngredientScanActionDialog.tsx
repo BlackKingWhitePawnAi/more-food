@@ -37,7 +37,7 @@ export function IngredientScanActionDialog({ingredient,kind,onDone}:{ingredient:
    <div className={styles.grid}>
     <FloatingLabel caption={<><RequiredText>Количество, {unitLabel(ingredient.baseUnit)}</RequiredText></>}><input name="quantity" inputMode="decimal" required value={quantity} disabled={a.busy} onChange={e=>setQuantity(e.currentTarget.value)}/></FloatingLabel>
     <FloatingLabel caption={<><RequiredText>{buy?'Дата покупки':'Дата употребления'}</RequiredText></>}><input name="date" type="date" max={today} required value={date} disabled={a.busy} onChange={e=>setDate(e.currentTarget.value)}/></FloatingLabel>
-    {buy&&<FloatingLabel caption={<>Годен до (необязательно)</>}><input name="expires" type="date" min={date} value={expiry} disabled={a.busy} onChange={e=>setExpiry(e.currentTarget.value)}/></FloatingLabel>}
+    {buy&&<FloatingLabel caption={<>Годен до</>}><input name="expires" type="date" min={date} value={expiry} disabled={a.busy} onChange={e=>setExpiry(e.currentTarget.value)}/></FloatingLabel>}
    </div>
    {!buy&&<ProductNutritionPreview product={genericPreview} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit}/>}
    {a.error&&<p className={styles.error}>{a.error}</p>}

@@ -44,7 +44,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await chooseIngredient(page,'Товар','Готовый йогурт тест')
   await page.getByLabel(/Количество/).fill('500')
   const today=await page.getByLabel('Дата покупки').inputValue()
-  await page.getByLabel('Годен до (необязательно)').fill(today)
+  await page.getByLabel('Годен до').fill(today)
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'Готовый йогурт тест');await expect(page.getByText('Готовый йогурт тест · 500 г',{exact:true})).toBeVisible()
   await dismiss(page)
