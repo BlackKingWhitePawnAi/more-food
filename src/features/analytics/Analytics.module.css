@@ -6,13 +6,13 @@
 .heading>*{min-width:0;overflow-wrap:anywhere}
 .choices{display:flex;flex-wrap:wrap;gap:var(--space-2);min-width:0}
 .choices>button{max-width:100%;white-space:normal}
-.periodForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:var(--space-2);align-items:end}
+.periodForm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-field-min)),1fr));gap:var(--space-2);align-items:end}
 .periodForm label{display:grid;gap:var(--space-1);min-width:0;color:var(--on-surface-variant);font-size:var(--type-label-size);font-weight:var(--type-label-weight);overflow-wrap:anywhere}
 .periodForm input{display:block;min-width:0;max-width:100%;width:100%;min-height:var(--target);font-weight:var(--weight-regular);padding:var(--space-2) var(--space-2-5);border:var(--stroke-hairline) solid var(--outline);border-radius:var(--radius-control);background:var(--surface);color:var(--on-surface);font-size:var(--type-input-size)}
 .periodForm .error{grid-column:1/-1}
 .muted{color:var(--on-surface-variant);font-size:var(--type-description-size);line-height:var(--leading-description);overflow-wrap:anywhere}
 .error{color:var(--error);line-height:var(--leading-body);overflow-wrap:anywhere}
-.metrics,.completionMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:var(--space-2);min-width:0}
+.metrics,.completionMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-option-min)),1fr));gap:var(--space-2);min-width:0}
 .metric,.completionMetrics>div{display:grid;align-content:start;gap:var(--space-1);min-width:0;padding:var(--space-2);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-control);background:var(--card-flat-surface);overflow-wrap:anywhere}
 .metricValue{font-size:var(--type-metric-prominent-size);line-height:var(--leading-input);color:var(--on-surface);font-variant-numeric:tabular-nums}
 .metricCaption,.metric small,.completionMetrics span{font-size:var(--type-description-compact-size);color:var(--on-surface-variant);line-height:var(--leading-input)}
@@ -26,7 +26,7 @@
 .compareRow small,.coverageRow small,.dayTotals small{font-size:var(--type-description-compact-size);color:var(--on-surface-variant);line-height:var(--leading-compact)}
 .coverageRow>div{display:grid;gap:var(--space-half);min-width:0}
 .dayDetails{display:grid;gap:var(--space-2);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-card);padding:var(--space-3);background:var(--card-flat-surface);min-width:0}
-.dayTotals{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr))}
+.dayTotals{grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-option-min)),1fr))}
 .events{display:grid;gap:var(--space-2);list-style:none;margin:0;padding:0;min-width:0}
 .events>li{display:grid;gap:var(--space-1);min-width:0;overflow-wrap:anywhere;padding-block:var(--space-2);border-bottom:var(--stroke-hairline) solid var(--card-outline)}
 .events>li:last-child{border-bottom:0}

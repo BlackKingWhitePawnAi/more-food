@@ -28,3 +28,8 @@ test('important, modern units, all color properties and font fallback lists are 
  const js="const x=<div style={{fontWeight:'900!important',lineHeight:'1.1 !important',accentColor:'#f00',caretColor:'red',textDecorationColor:'#abc',fontFamily:'var(--font-family-system), Arial',padding:'2vi',margin:'2mm'}}/>"
  assert.equal(checkTs(js,'src/Example.tsx').length,8)
 })
+
+test('fixed flex and grid tracks use named layout dimensions; fractions remain responsive',()=>{
+ assert.equal(checkCss('.x{flex:0 0 48px;grid-template-columns:minmax(136px,1fr) 1fr;PADDING:13px;COLOR:red;font:menu}','src/Example.css').length,5)
+ assert.deepEqual(checkCss('.x{flex:1 1 var(--layout-action-basis);grid-template-columns:repeat(2,minmax(0,1fr))}','src/Example.css'),[])
+})

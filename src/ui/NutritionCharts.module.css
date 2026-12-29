@@ -1,7 +1,7 @@
 .chart{display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
 .legend,.endpoints{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--space-2);color:var(--on-surface-variant);font-size:var(--type-label-size)}
 .legend span{display:flex;align-items:center;gap:var(--space-1-5)}
-.legend i,.distribution i{display:inline-block;inline-size:var(--size-legend-key);block-size:var(--size-legend-key);flex:0 0 14px;border-radius:var(--radius-tiny);border:var(--stroke-hairline) solid var(--outline)}
+.legend i,.distribution i{display:inline-block;inline-size:var(--size-legend-key);block-size:var(--size-legend-key);flex:0 0 var(--size-legend-key);border-radius:var(--radius-tiny);border:var(--stroke-hairline) solid var(--outline)}
 .planKey{background:var(--secondary-container);border:var(--stroke-focus) dashed var(--on-secondary-container) !important}
 .actualKey{background:var(--primary)}
 .plot{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:var(--space-1-5);align-items:stretch}
@@ -19,7 +19,7 @@
 .partialPoint{fill:var(--surface);stroke:currentColor;stroke-width:var(--stroke-chart-point)}
 .selector{display:grid;gap:var(--space-1);font-size:var(--type-description-size);color:var(--on-surface-variant)}
 .selector select{min-height:var(--target);max-inline-size:100%;width:100%;color:var(--on-surface);background:var(--surface);border:var(--stroke-hairline) solid var(--outline);border-radius:var(--radius-control);padding:var(--space-2)}
-.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:var(--space-3);margin:0;padding:var(--space-2-5);background:var(--surface-container-low);border:var(--stroke-hairline) solid var(--outline-variant);border-radius:var(--radius-card)}
+.readout{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-chart-cell-min)),1fr));gap:var(--space-3);margin:0;padding:var(--space-2-5);background:var(--surface-container-low);border:var(--stroke-hairline) solid var(--outline-variant);border-radius:var(--radius-card)}
 .readout dt{font-size:var(--type-description-size);color:var(--on-surface-variant)}
 .readout dd{margin:var(--space-1) 0 0;font-weight:var(--weight-heading)}
 .chart small{color:var(--on-surface-variant);line-height:var(--leading-compact)}

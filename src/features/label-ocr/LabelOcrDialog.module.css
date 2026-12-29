@@ -3,7 +3,7 @@
 .header,.stepTitle,.actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
 .header{justify-content:space-between}.header h3{font-size:var(--type-dialog-title-size)}.header p,.dialog p{font-size:var(--type-description-size);line-height:var(--leading-description);color:var(--on-surface-variant)}
 .stepTitle h3{font-size:var(--type-card-heading-size)}
-.pictures,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:var(--space-3)}
+.pictures,.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-ocr-cell-min)),1fr));gap:var(--space-3)}
 .dialog fieldset{display:grid;gap:var(--space-3);min-width:0;margin:0;background:var(--surface-container);border:var(--stroke-hairline) solid transparent;border-radius:var(--radius-card);padding:var(--space-3)}
 .dialog .plainFields{background:transparent;border:0;padding:0}
 .dialog legend{font-size:var(--type-body-compact-size);font-weight:var(--weight-action);color:var(--on-surface-variant)}
@@ -30,8 +30,8 @@
 
 /* Align step badges to their headings; move whole controls to another row
    rather than compressing text into a narrow column. */
-.header>div{flex:1 1 14rem;min-width:0}
-.stepTitle>h3{flex:1 1 12rem;min-width:0}
+.header>div{flex:1 1 var(--layout-ocr-field-min);min-width:0}
+.stepTitle>h3{flex:1 1 var(--layout-form-field-min);min-width:0}
 .header h3,.stepTitle h3{overflow-wrap:break-word;text-wrap:balance}
 .header>span,.stepTitle>span,.step>span{max-width:100%;width:fit-content;overflow-wrap:break-word}
 .dialog span>svg{flex:none}
@@ -81,7 +81,7 @@
 
 
 .languageSettings { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; }
-.languageChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); gap:var(--space-2); min-inline-size:0; align-items:end; }
+.languageChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-ocr-field-min)),1fr)); gap:var(--space-2); min-inline-size:0; align-items:end; }
 .languageSettings p { font-size:var(--type-description-compact-size); overflow-wrap:anywhere; }
 
 .dialog .languageChoices label[for] { display:block; }

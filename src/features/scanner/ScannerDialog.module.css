@@ -38,7 +38,7 @@
 @media(max-width:430px){
   .dialog{padding:var(--space-3)}
   .header{flex-wrap:wrap-reverse}
-  .header h2{flex:1 1 8rem}
+  .header h2{flex:1 1 var(--layout-compact-action-basis)}
   .header .iconAction{margin-inline-start:auto}
   .dialog :is(.capture,.manual,.result){padding:var(--space-3)}
   .dialog button{padding-inline:var(--space-3)}
@@ -52,7 +52,7 @@
 .offPanel{background:var(--surface-container-low);color:var(--on-surface)}
 .offDraft{border-top:var(--stroke-hairline) solid var(--outline);padding-top:var(--space-3)}
 .offDraft>span{width:fit-content;max-width:100%}
-.nutrition dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:var(--space-1);margin:0}
+.nutrition dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-narrow-option-min)),1fr));gap:var(--space-1);margin:0}
 .nutrition dl>div{display:grid;gap:var(--space-1);min-width:0;padding:var(--space-2);background:var(--surface-container);color:var(--on-surface);border-radius:var(--radius-control)}
 .nutrition dt{font-size:var(--type-description-compact-size);color:var(--on-surface-variant);overflow-wrap:break-word}
 .nutrition dd{margin:0;font-size:var(--type-body-compact-size);font-weight:var(--weight-action);overflow-wrap:anywhere}
@@ -80,7 +80,7 @@
    labels. The grid collapses to single rows when enlarged text needs room. */
 .cameraSwitcher{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-width:0}
 .cameraTitle{font-size:var(--type-description-size);font-weight:var(--weight-action);color:var(--on-surface-variant)}
-.cameraChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:var(--space-1);min-width:0}
+.cameraChoices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-small-option-min)),1fr));gap:var(--space-1);min-width:0}
 .dialog .cameraChoice{min-height:var(--target);min-width:var(--target);padding-inline:var(--space-1)}
 .cameraChoice>span{gap:var(--space-1)}
 .cameraChoice svg{width:var(--size-icon-dense);height:var(--size-icon-dense)}
@@ -115,7 +115,7 @@
 .scanLine{position:absolute;inset:var(--scanner-line-inset);height:var(--size-progress-hairline);background:var(--secondary);box-shadow:var(--shadow-marker-glow);animation:scan-sweep var(--motion-scan) ease-in-out infinite alternate;pointer-events:none}
 @keyframes scan-sweep{from{top:12%;opacity:.65}to{top:88%;opacity:1}}
 .captureToolbar{display:flex;align-items:center;justify-content:center;gap:var(--space-2);flex-wrap:wrap;min-width:0}
-.scanStatus{font-size:var(--type-description-size);color:var(--on-surface-variant);flex:1 1 6rem;min-width:0;text-align:center;overflow-wrap:anywhere}
+.scanStatus{font-size:var(--type-description-size);color:var(--on-surface-variant);flex:1 1 var(--layout-narrow-option-min);min-width:0;text-align:center;overflow-wrap:anywhere}
 .visionCompact{display:grid;gap:var(--space-1);min-width:0}
 .visionCompact .foodStatus{justify-content:center}
 .visionCompact .foodStatus>button{min-height:var(--target)}

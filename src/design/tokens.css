@@ -117,6 +117,34 @@
   --size-energy-ring-large: 14rem;
   --size-chart-label-limit: 16rem;
   --size-camera-preview-limit: 23rem;
+  /* Intrinsic grid/flex tracks; media/container queries stay literal syntax. */
+  --layout-sidebar-width: 224px;
+  --layout-rail-width: 104px;
+  --layout-action-basis: 9rem;
+  --layout-option-min: 7.5rem;
+  --layout-chart-cell-min: 120px;
+  --layout-photo-action-min: 8.75rem;
+  --layout-ocr-cell-min: 175px;
+  --layout-ocr-field-min: 14rem;
+  --layout-form-field-min: 12rem;
+  --layout-compact-action-basis: 8rem;
+  --layout-narrow-option-min: 6rem;
+  --layout-catalog-field-min: 150px;
+  --layout-catalog-option-min: 11rem;
+  --layout-form-option-min: 10rem;
+  --layout-small-option-min: 7rem;
+  --layout-notification-action-basis: 16rem;
+  --layout-recipe-card-min: 18rem;
+  --layout-generic-cell-min: 160px;
+  --layout-recipe-field-min: 165px;
+  --layout-recipe-panel-min: 24rem;
+  --layout-energy-caption-row: 38px;
+  --layout-energy-ring-wide: 148px;
+  --layout-energy-number-row: 54px;
+  --layout-ready-card-max: 344px;
+  --layout-ready-counter-min: 136px;
+  --layout-planning-cell-min: 8.625rem;
+  --layout-weekday-control-min: 2rem;
   /* Compact rectangular component family, on the established 4/8 grid. */
   --radius-small: 4px;
   --radius-control: 8px;

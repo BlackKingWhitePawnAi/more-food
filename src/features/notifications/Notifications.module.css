@@ -16,7 +16,7 @@
 .dot{width:var(--size-status-dot);height:var(--size-status-dot);margin-block-start:var(--space-2);border-radius:var(--radius-round);background:var(--primary)}
 .empty{color:var(--on-surface-variant);overflow-wrap:anywhere;padding:var(--space-3)}
 .settings{display:grid;gap:var(--space-1);min-width:0;container-type:inline-size}
-.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,7rem);gap:var(--space-1);align-items:center;padding-block:var(--space-1)}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,var(--layout-small-option-min));gap:var(--space-1);align-items:center;padding-block:var(--space-1)}
 .timeField{position:relative;display:grid;align-items:center;min-width:0}
 .timeLabel{position:absolute;inset-block-start:0;inset-inline-start:var(--space-2);transform:translateY(-50%);padding-inline:var(--space-1);max-width:calc(100% - var(--space-4));background:var(--card-flat-surface);color:var(--on-surface-variant);font-size:var(--type-caption-size);font-weight:var(--weight-label);line-height:var(--leading-tight);overflow-wrap:anywhere;pointer-events:none}
 .timeField:focus-within .timeLabel{color:var(--primary)}
@@ -30,9 +30,9 @@
 @container (max-width:12rem){.rule{grid-template-columns:minmax(0,1fr);gap:var(--space-2)}.timeField{max-width:100%}}
 
 .permissionCue{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-1);min-width:0;background:var(--primary-container);color:var(--on-primary-container);border-color:transparent;padding:var(--space-2)}
-.permissionCopy{display:flex;gap:var(--space-2);align-items:center;flex:1 1 16rem;min-width:0}
+.permissionCopy{display:flex;gap:var(--space-2);align-items:center;flex:1 1 var(--layout-notification-action-basis);min-width:0}
 .permissionCopy>div{min-width:0;overflow-wrap:anywhere}
-.permissionIcon{display:grid;place-items:center;flex:0 0 44px;height:var(--size-legacy-compact);background:var(--surface);color:var(--primary);border-radius:var(--radius-control)}
+.permissionIcon{display:grid;place-items:center;flex:0 0 var(--size-legacy-compact);height:var(--size-legacy-compact);background:var(--surface);color:var(--primary);border-radius:var(--radius-control)}
 .permissionCopy h2{font-size:var(--type-card-heading-size);line-height:var(--leading-caption);margin:0}
 .permissionCopy p{font-size:var(--type-description-size);line-height:var(--leading-compact);margin:var(--space-1) 0 0}
 .permissionActions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:var(--space-1);min-width:0;margin-inline-start:auto}

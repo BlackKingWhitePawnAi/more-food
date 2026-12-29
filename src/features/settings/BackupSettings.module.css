@@ -8,7 +8,7 @@
 .fileLabel input::file-selector-button{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:var(--radius-control);padding:var(--space-2) var(--space-2-5);margin-right:var(--space-1-5);font:inherit}
 .preview{display:grid;gap:var(--space-3);background:var(--card-flat-surface);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-card);padding:var(--space-3);min-width:0;box-shadow:none}
 .preview strong{overflow-wrap:anywhere}
-.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(7.5rem,100%),1fr));gap:var(--space-2);padding:0;margin:0;font-size:var(--type-description-compact-size)}
+.counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(var(--layout-option-min),100%),1fr));gap:var(--space-2);padding:0;margin:0;font-size:var(--type-description-compact-size)}
 .counts div{display:grid;gap:var(--space-1);background:var(--surface-container);border-radius:var(--radius-control);padding:var(--space-2);min-width:0}
 .counts dd{margin:0;font-variant-numeric:tabular-nums;font-size:var(--type-title-compact-size);font-weight:var(--weight-heading);color:var(--primary)}
 .warning,.error{background:var(--error-container);color:var(--on-error-container)!important;padding:var(--space-3);border-radius:var(--radius-card);font-weight:var(--weight-label)}
@@ -19,7 +19,7 @@
 /* Count tiles keep a bounded inline track even when a translated word is
  * wider than the available card (large text or a wider system font). */
 .section,.preview{grid-template-columns:minmax(0,1fr)}
-.header>h3{flex:1 1 9rem;min-width:0;overflow-wrap:break-word;text-wrap:balance}
+.header>h3{flex:1 1 var(--layout-action-basis);min-width:0;overflow-wrap:break-word;text-wrap:balance}
 .header>span,.preview>span{width:fit-content;max-width:100%;overflow-wrap:break-word}
 .section span>svg{flex:none}
 .counts{min-inline-size:0;max-inline-size:100%}

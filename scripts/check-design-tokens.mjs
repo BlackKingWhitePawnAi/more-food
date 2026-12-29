@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url'
 import ts from 'typescript'
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..')
 const visual=/^(?:font(?:-size|-weight|-family)?|line-height|letter-spacing|(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap|border(?:-[a-z]+)*(?:-radius|-color|-width)?|outline(?:-color|-width|-offset)?|box-shadow|text-shadow|color|[a-z-]+-color|background(?:-color|-image)?|fill|stroke|stroke-width|(?:min-)?(?:block|inline)-size)$/
+const tracks=/^(?:flex|flex-basis|grid-template-columns|grid-template-rows)$/
 const dimensions=/^(?:(?:min|max)-)?(?:width|height|inline-size|block-size)$/
 const sizing=/^(?:font(?:-size|-weight|-family)?|line-height|letter-spacing|(?:padding|margin|gap|inset)(?:-[a-z-]+)?|(?:row|column)-gap|border(?:-[a-z]+)*(?:-radius|-width)?|outline(?:-width|-offset)?|box-shadow|text-shadow|stroke-width)$/
 const color=/#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\(/i
@@ -19,7 +20,9 @@ function reason(key,value,checkDimensions=false){
  const v=value.replace(/--[\w-]+/g,'TOKEN').replace(/\s*!important\s*$/i,'')
  if((visual.test(key)||key.startsWith('--'))&&(color.test(v)||namedColor.test(v)))return 'literal color'
  if((sizing.test(key)||checkDimensions&&dimensions.test(key)||key.startsWith('--'))&&(lengths.test(v)||numeric.test(v)))return 'literal visual metric'
+ if(tracks.test(key)&&lengths.test(v))return 'literal fixed layout track'
  if((spacing.test(key)||key.startsWith('--')||/^font-size$|^line-height$|^letter-spacing$/.test(key))&&relativeMetric.test(v))return 'literal relative visual metric'
+ if(key==='font'&&/^(?:caption|icon|menu|message-box|small-caption|status-bar)$/i.test(v.trim()))return 'literal system font shorthand'
  if(key==='font-weight'&&/^(?:bold|bolder|lighter|normal)$/i.test(v.trim()))return 'literal font weight'
  if(key==='font-size'&&/^(?:xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large|larger|smaller|math)$/i.test(v.trim()))return 'literal font size'
  if(/^(?:border|outline)(?:-[a-z-]+)?$/.test(key)&&/\b(?:thin|medium|thick)\b/i.test(v))return 'literal stroke width'
@@ -32,9 +35,10 @@ export function checkCss(source,file){
  const css=source.replace(/\/\*[\s\S]*?\*\//g,m=>m.replace(/[^\n]/g,' '))
  const canonical=file==='src/design/tokens.css'
  for(const match of css.matchAll(/(?:^|[;{])\s*([\w-]+)\s*:\s*([^;{}]+)(?=[;}])/g)){
-  const [,key,v]=match
+  const [,rawKey,v]=match
+  const key=rawKey.startsWith('--')?rawKey:rawKey.toLowerCase()
   const why=canonical?(!key.startsWith('--')?'token source may only define custom properties':''):reason(key,v,true)
-  if(why)out.push(`${file}:${line(css,match.index+match[0].indexOf(key))}: ${key}: ${why}; use design tokens`)
+  if(why)out.push(`${file}:${line(css,match.index+match[0].indexOf(rawKey))}: ${key}: ${why}; use design tokens`)
  }
  return out
 }
@@ -57,7 +61,7 @@ export function checkTs(source,file){
  }
  function check(key,node,seen=new Set()){
   key=normalize(key)
-  if(!visual.test(key)&&!key.startsWith('--')&&key!=='css-text'&&!(dimensions.test(key)&&inStyle(node)))return
+  if(!visual.test(key)&&!tracks.test(key)&&!key.startsWith('--')&&key!=='css-text'&&!(dimensions.test(key)&&inStyle(node)))return
   if(ts.isIdentifier(node)&&initializers.has(node.text)&&!seen.has(node.text)){seen.add(node.text);check(key,initializers.get(node.text),seen);return}
   if(ts.isConditionalExpression(node)){check(key,node.whenTrue,new Set(seen));check(key,node.whenFalse,new Set(seen));return}
   if(ts.isParenthesizedExpression(node)){check(key,node.expression,seen);return}

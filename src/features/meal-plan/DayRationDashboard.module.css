@@ -1,9 +1,9 @@
 .dashboard{display:grid;gap:var(--space-2);padding:var(--space-3);min-width:0;container-type:inline-size}
 /* One shared number row, not three independently centered columns. */
-.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(48px,1fr) auto minmax(48px,1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
+.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(var(--target),1fr) auto minmax(var(--target),1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
 /* The settings shortcut belongs under the target's own number, not in
    a fourth full-card row. Its touch target remains 48px. */
-.energy[data-goal-action]{grid-template-rows:minmax(24px,auto) auto minmax(38px,auto)}
+.energy[data-goal-action]{grid-template-rows:minmax(var(--size-icon-large),auto) auto minmax(var(--layout-energy-caption-row),auto)}
 .side,.energyCenter{display:grid;grid-row:1/span 3;grid-template-rows:subgrid;justify-items:center;min-width:0}
 .side[data-side=actual]{grid-column:1}
 .side[data-side=target]{grid-column:3}
@@ -29,7 +29,7 @@
 .macro[data-over] small{color:var(--error)}
 .notice{overflow-wrap:anywhere}
 @container (min-width:36rem){
-  .energy{grid-template-columns:1fr minmax(128px,148px) 1fr;grid-template-rows:minmax(54px,1fr) auto minmax(54px,1fr)}
+  .energy{grid-template-columns:1fr minmax(var(--size-scanner-viewport-reserve),var(--layout-energy-ring-wide)) 1fr;grid-template-rows:minmax(var(--layout-energy-number-row),1fr) auto minmax(var(--layout-energy-number-row),1fr)}
   .macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
 }
 /* When the text no longer fits comfortably, give the ring its own row while

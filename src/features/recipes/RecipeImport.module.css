@@ -5,9 +5,9 @@
 .panel textarea { resize: vertical; }
 .row { display: grid; min-width: 0; gap: var(--space-2); margin: 0; border: var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); padding: var(--space-2); }
 .row legend { padding-inline: var(--space-1-5); font-size: var(--type-label-size); font-weight: var(--weight-action); color: var(--on-surface-variant); }
-.rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: var(--space-3); min-width: 0; }
+.rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--layout-generic-cell-min)), 1fr)); gap: var(--space-3); min-width: 0; }
 .panel .check { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--ink); min-height: var(--size-compact-chip); }
-.check input { width: var(--size-icon); height: var(--size-icon); flex: 0 0 20px; accent-color: var(--accent); margin:var(--space-check-top) 0 0; }
+.check input { width: var(--size-icon); height: var(--size-icon); flex: 0 0 var(--size-icon); accent-color: var(--accent); margin:var(--space-check-top) 0 0; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .primary, .secondary { min-height: var(--size-legacy-compact); border-radius:var(--radius-control); padding: var(--space-2-5) var(--space-3-5); font-size: var(--type-button-size); font-weight: var(--type-button-weight); }
 .primary { background: var(--primary); color: var(--on-primary); border: var(--stroke-hairline) solid var(--primary); }
@@ -26,7 +26,7 @@
 .issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:var(--radius-card); padding:var(--space-3) var(--space-3) var(--space-3) var(--space-7); }
 
 /* Form rows align at the controls, and text naturally wraps at word boundaries. */
-.rowGrid { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); align-items:end; min-inline-size:0; }
+.rowGrid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-field-min)),1fr)); align-items:end; min-inline-size:0; }
 .rowGrid > label { align-self:end; }
 .panel label,.raw,.match,.hint,.issues,.error { overflow-wrap:break-word; word-break:normal; }
 .panel :is(input:not([type="checkbox"]),select,textarea) { font-size:var(--type-input-size); max-inline-size:100%; }
@@ -41,11 +41,11 @@
 .panel { border:0; box-shadow:var(--card-elevation); }
 .row { border:var(--stroke-hairline) solid var(--card-outline); background:var(--card-flat-surface); box-shadow:none; }
 .rowHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-inline-size:0; }
-.rowHeader .raw { flex:1 1 10rem; min-inline-size:0; }
+.rowHeader .raw { flex:1 1 var(--layout-form-option-min); min-inline-size:0; }
 .removeRow { color:var(--error); margin-inline-start:auto; min-block-size:var(--target); }
 .removedRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:0; padding:var(--space-3); margin:0; border:var(--stroke-hairline) solid var(--card-outline); border-radius:var(--radius-card); background:var(--surface-container); box-shadow:none; }
 .removedRow legend { padding-inline:var(--space-1-5); font-size:var(--type-label-size); color:var(--on-surface-variant); font-weight:var(--weight-action); }
-.removedContent { flex:1 1 12rem; min-width:0; display:grid; gap:var(--space-1); justify-items:start; }
+.removedContent { flex:1 1 var(--layout-form-field-min); min-width:0; display:grid; gap:var(--space-1); justify-items:start; }
 
 /* Required markers remain inline with custom selector labels. */
 .panel label[for] { display:block; }

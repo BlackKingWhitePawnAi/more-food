@@ -2,7 +2,7 @@
 .group legend { max-inline-size:100%; color:var(--on-surface-variant); font-size:var(--type-label-size); font-weight:var(--weight-action); overflow-wrap:anywhere; }
 .choices {
   display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-option-min)),1fr));
   gap:var(--space-2);
   min-inline-size:0;
 }
