@@ -674,6 +674,78 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(nav(page)).toBeVisible()
 })
 
+test('sheet follows the pointer before release and settles, cancels and exposes compact privacy help',async({page,isMobile})=>{
+ await page.setViewportSize({width:390,height:844})
+ let requests=0
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{requests++;return route.fulfill({json:{elements:[]}})})
+ await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),sheet=region.getByTestId('map-bottom-sheet'),handle=sheet.getByRole('button',{name:/панель/}),search=region.getByLabel('Поиск мест')
+ const help=sheet.getByRole('button',{name:'Приватность карты и поиск — пояснение'}),note=sheet.getByRole('note',{name:'Приватность карты и поиск — пояснение'})
+ await expect(help).toBeInViewport()
+ await expect(note).not.toBeVisible()
+ await help.click();await expect(note).toBeVisible();await expect(note).toContainText('Private.coffee');await expect(note).toContainText('Подложка OSM выключена');await expect(note).toContainText('до 7 суток')
+ await page.keyboard.press('Escape');await expect(note).not.toBeVisible()
+ const before=await records(page),location=await mapPreference(page)
+ const expanded=(await sheet.boundingBox())!.height
+ const cdp=await page.context().newCDPSession(page)
+ const drag=async(dy:number,cancel=false,waitForSettle=true,interrupt=false)=>{
+  const box=(await handle.boundingBox())!,x=box.x+box.width*.8,y=box.y+box.height*(interrupt ? .85 : .5)
+  if(isMobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+  else await cdp.send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',buttons:1,clickCount:1})
+  if(interrupt)await expect(sheet).toHaveAttribute('data-motion','drag')
+  const start=(await sheet.boundingBox())!.height
+  if(isMobile)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y+dy}]})
+  else await cdp.send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y:y+dy,button:'left',buttons:1})
+  await expect(sheet).toHaveAttribute('data-motion','drag')
+  const intermediate=(await sheet.boundingBox())!.height
+  expect(Math.abs(intermediate-(start-dy))).toBeLessThanOrEqual(2)
+  if(isMobile)await cdp.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]})
+  else{
+   if(cancel)await handle.evaluate(node=>{node.dispatchEvent(new PointerEvent('pointercancel',{pointerId:1,bubbles:true}))})
+   await cdp.send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y:y+dy,button:'left',buttons:0,clickCount:1})
+  }
+  if(waitForSettle)await expect(sheet).not.toHaveAttribute('data-motion',/./)
+ }
+ await drag(60)
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ const collapsed=(await sheet.boundingBox())!.height
+ expect(collapsed).toBeLessThan(expanded-60)
+ await expect(search).toBeInViewport();await expect(help).toBeInViewport()
+ await drag(-60,true)
+ await expect(handle).toHaveAttribute('aria-expanded','false')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(collapsed,0)
+ await drag(-60)
+ await expect(handle).toHaveAttribute('aria-expanded','true')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(expanded,0)
+ // A second gesture takes control before the previous animation settles.
+ await drag(60,false,false)
+ await expect(sheet).toHaveAttribute('data-motion','settle')
+ await drag(-40,false,true,true)
+ await expect(handle).toHaveAttribute('aria-expanded','true')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(expanded,0)
+ // The independent content area scrolls without changing either detent.
+ const scroll=sheet.getByTestId('map-sheet-scroll'),scrollBox=(await scroll.boundingBox())!
+ const sx=scrollBox.x+scrollBox.width*.8,sy=scrollBox.y+scrollBox.height*.8
+ if(isMobile){
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:sx,y:sy}]})
+  for(const dy of [25,50,75,100])await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:sx,y:sy-dy}]})
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+ }else{await page.mouse.move(sx,sy);await page.mouse.wheel(0,200)}
+ await expect.poll(()=>scroll.evaluate(node=>node.scrollTop)).toBeGreaterThan(0)
+ await expect(handle).toHaveAttribute('aria-expanded','true')
+ expect((await sheet.boundingBox())!.height).toBeCloseTo(expanded,0)
+ await cdp.detach()
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await handle.click();await expect(handle).toHaveAttribute('aria-expanded','false')
+ await expect(sheet).not.toHaveAttribute('data-motion',/./)
+ await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})
+ await expect(search).toBeInViewport();await expect(help).toBeInViewport()
+ await help.click();await expect(note).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ expect(requests).toBe(0);expect(await records(page)).toEqual(before);expect((await mapPreference(page)).point).toEqual(location.point)
+})
+
 test('map search stays usable when the keyboard reduces only visualViewport',async({page})=>{
  await page.setViewportSize({width:390,height:844})
  let calls=0
