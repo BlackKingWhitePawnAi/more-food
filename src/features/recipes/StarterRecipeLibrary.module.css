@@ -1,12 +1,11 @@
 .library,.detail {display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
 .header {display:flex;align-items:center;justify-content:space-between;gap:var(--space-2)}
 .header > div {min-inline-size:0}
+.header > button {flex:none;inline-size:var(--target);block-size:var(--target)}
 .header h2,.detail h3 {margin:0}
 .header p,.credit,.card small,.detail small,.count {color:var(--on-surface-variant);font-size:var(--type-description-size);line-height:var(--leading-body)}
 .credit {margin:0}
 .filters {display:grid;gap:var(--space-2);min-inline-size:0}
-.filters label {display:grid;gap:var(--space-1);min-inline-size:0;font-weight:var(--weight-action)}
-.filters input {min-inline-size:0;max-inline-size:100%;width:100%;min-block-size:var(--target);padding:var(--space-2) var(--space-3);border:var(--stroke-hairline) solid var(--outline);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface);font-size:var(--type-input-size)}
 .grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-recipe-card-min)),1fr));gap:var(--space-3);min-inline-size:0}
 .card {display:grid;align-content:start;gap:var(--space-2);min-inline-size:0;cursor:pointer}
 .card h3 {margin:0;line-height:var(--leading-heading)}
