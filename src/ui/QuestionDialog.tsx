@@ -1,3 +1,5 @@
+import {useLocale} from '../i18n/react'
+import {message as describeMessage,renderMessage,type MessageDescriptor,type MessageInput} from '../i18n/message'
 import {journal} from '../infrastructure/diagnostics/journal'
 import {createContext,useCallback,useContext,useLayoutEffect,useId,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
@@ -5,23 +7,25 @@ import {Button} from './components'
 import styles from './QuestionDialog.module.css'
 
 export interface QuestionOptions {
-  title:string
-  message?:ReactNode
-  confirmLabel?:string
-  cancelLabel?:string
+  title:MessageInput
+  message?:ReactNode|MessageDescriptor
+  confirmLabel?:MessageInput
+  cancelLabel?:MessageInput
   danger?:boolean
 }
 type Ask=(options:QuestionOptions)=>Promise<boolean>
 const QuestionContext=createContext<Ask|null>(null)
 export function useQuestion():Ask {
   const ask=useContext(QuestionContext)
-  if(!ask)throw new Error('QuestionProvider отсутствует')
+  if(!ask)throw new Error('QuestionProvider missing')
   return ask
 }
 
 /** Independent native top layer: no operation registration, no mutations until
  * the affirmative action; Escape, backdrop and cancellation are refusal. */
-export function QuestionDialog({title,message,confirmLabel='Подтвердить',cancelLabel='Отмена',danger=true,onAnswer}:QuestionOptions&{onAnswer:(answer:boolean)=>void}){
+export function QuestionDialog({title,message,confirmLabel=describeMessage('question.confirm'),cancelLabel=describeMessage('question.cancel'),danger=true,onAnswer}:QuestionOptions&{onAnswer:(answer:boolean)=>void}){
+  const {t}=useLocale()
+  const body=message&&typeof message==='object'&&Object.hasOwn(message,'key')&&Object.keys(message).every(key=>key==='key'||key==='args')?renderMessage(t,message as MessageDescriptor):message as ReactNode
   const dialog=useRef<HTMLDialogElement>(null)
   const answered=useRef(false),pointerOutside=useRef(false)
   const titleId=useId(),messageId=useId()
@@ -44,11 +48,11 @@ export function QuestionDialog({title,message,confirmLabel='Подтвердит
   return createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} aria-describedby={message?messageId:undefined}
     onCancel={event=>{event.preventDefault();event.stopPropagation();answer(false)}} onClose={()=>{if(!dialog.current?.open)answer(false)}}
     onPointerDown={event=>{pointerOutside.current=outside(event)}} onClick={event=>{if(pointerOutside.current&&outside(event))answer(false);pointerOutside.current=false}}>
-    <h2 id={titleId}>{title}</h2>
-    {message&&<div id={messageId} className={styles.message}>{message}</div>}
+    <h2 id={titleId}>{renderMessage(t,title)}</h2>
+    {message&&<div id={messageId} className={styles.message}>{body}</div>}
     <div className={styles.actions}>
-      <Button data-question-safe variant="secondary" onClick={()=>answer(false)}>{cancelLabel}</Button>
-      <Button variant={danger?'danger':'primary'} onClick={()=>answer(true)}>{confirmLabel}</Button>
+      <Button data-question-safe variant="secondary" onClick={()=>answer(false)}>{renderMessage(t,cancelLabel)}</Button>
+      <Button variant={danger?'danger':'primary'} onClick={()=>answer(true)}>{renderMessage(t,confirmLabel)}</Button>
     </div>
   </dialog>,document.body)
 }
@@ -81,4 +85,4 @@ export function QuestionProvider({children}:{children:ReactNode}){
   return <QuestionContext.Provider value={ask}>{children}{question&&<QuestionDialog key={question.id} {...question.options} onAnswer={finish}/>}</QuestionContext.Provider>
 }
 
-export const discardDraftQuestion:QuestionOptions={title:'Закрыть без сохранения?',message:'Несохранённые изменения будут потеряны.',confirmLabel:'Не сохранять',cancelLabel:'Продолжить редактирование'}
+export const discardDraftQuestion:QuestionOptions={title:describeMessage('question.discardTitle'),message:describeMessage('question.discardMessage'),confirmLabel:describeMessage('question.discardConfirm'),cancelLabel:describeMessage('question.continue')}

@@ -1,3 +1,5 @@
+import {useLocale} from '../i18n/react'
+import {message} from '../i18n/message'
 import {useEffect,useId,useRef,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {hasBusyAppOperation,hasPendingAppOperation} from '../app/updateGuard'
@@ -27,7 +29,8 @@ interface Props {
 
 /** The caller owns form state; minimizing closes only native top layers. */
 export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallbackFocusRef,
-  initialFocusSelector,focusSelector,portal=true,closeLabel='Закрыть диалог',beforeClose,dirtyOnClose,operation}:Props){
+  initialFocusSelector,focusSelector,portal=true,closeLabel,beforeClose,dirtyOnClose,operation}:Props){
+  const {t}=useLocale()
   const dialogRef=useRef<HTMLDialogElement>(null)
   const headingRef=useRef<HTMLHeadingElement>(null)
   const titleId=useId(),dialogId=titleId+"-dialog"
@@ -78,7 +81,7 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   async function closeTo(next:()=>void){
     const dialog=document.getElementById(dialogId)
     if(!(dialog instanceof HTMLDialogElement)||!dialog.open||closing.current)return
-    if(hasBusyAppOperation(dialog)){notify('Дождитесь завершения операции или отмените её.','info');return}
+    if(hasBusyAppOperation(dialog)){notify(message('dialog.waitOperation'),'info');return}
     closing.current=true
     try{
       const override=typeof dirtyOnClose==='function'?dirtyOnClose(dialog):dirtyOnClose
@@ -91,15 +94,15 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   }
   function close(){void closeTo(onCancel)}
   function minimize(){
-    if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return}
+    if(hasPendingAppOperation()){notify(message('dialog.waitSave'),'info');return}
     registration.minimize()
   }
   const element=<dialog id={dialogId} ref={dialogRef} className={styles.dialog} aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();event.stopPropagation();close()}} onSubmit={event=>event.stopPropagation()}>
     <header className={styles.header}><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
       <div className={styles.headerActions}>
-        {registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={minimize}/>}
-        <IconButton icon="close" label={closeLabel} onClick={close}/>
+        {registration.managed&&<IconButton icon="minimize" label={t('dialog.minimize')} onClick={minimize}/>}
+        <IconButton icon="close" label={closeLabel??t('dialog.close')} onClick={close}/>
       </div></header>
     {/* Render props receive close as an event handler; they never invoke it during render. */}
     {/* eslint-disable-next-line react-hooks/refs */}

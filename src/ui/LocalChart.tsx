@@ -1,3 +1,4 @@
+import {useLocale} from '../i18n/react'
 import {chartTypography} from '../design/render-tokens'
 import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import type {EChartsCoreOption,EChartsType} from 'echarts/core'
@@ -8,6 +9,7 @@ import {useTheme} from '../features/settings/ThemeProvider'
  * Keep the renderer alive across option and click-handler updates: recreating
  * it on every render visibly flashes the plot during date selection. */
 export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOption;height?:number;onSelect?:(index:number)=>void}){
+  const {t}=useLocale()
   const {resolved}=useTheme()
   const host=useRef<HTMLDivElement>(null),instance=useRef<EChartsType|undefined>(undefined)
   const current=useRef({options,height,onSelect})
@@ -42,8 +44,8 @@ export function LocalChart({options,height=240,onSelect}:{options:EChartsCoreOpt
     return ()=>{disposed=true;resize?.disconnect();if(instance.current===chart)instance.current=undefined;if(chart&&!chart.isDisposed())chart.dispose()}
   },[resolved])
   return <div style={{minWidth:0}}>
-    {status==='loading'&&<small role="status">Подготовка графика…</small>}
-    {status==='error'&&<p role="status">График недоступен. Значения можно посмотреть в таблице.</p>}
+    {status==='loading'&&<small role="status">{t('chart.preparing')}</small>}
+    {status==='error'&&<p role="status">{t('chart.unavailable')}</p>}
     <div ref={host} data-local-chart aria-hidden="true" style={{width:'100%',minWidth:0,height:status==='error'?0:height,overflow:'hidden'}}/>
   </div>
 }
