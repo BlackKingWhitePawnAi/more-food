@@ -4,6 +4,7 @@ import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
 import {planning} from '../../infrastructure/planning/repository'
 import {trackAppOperation} from '../../app/updateGuard'
 import {Button,IconButton} from '../../ui/components'
+import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
@@ -13,29 +14,25 @@ import styles from './ReadyFoodCarousel.module.css'
 type PositionedCelebration={id:number;x:number;y:number}
 type PendingDebit={batchId:string;expected:number}
 function isDebitPending(pending:PendingDebit|undefined,batches:readonly CookedBatchRecord[]){const current=pending&&batches.find(b=>b.id===pending.batchId);return Boolean(current&&pending&&Math.round(current.remainingServings*1000)>pending.expected)}
-type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement)=>void
+type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions:number)=>void
 const portionRules=new Intl.PluralRules('ru-RU',{maximumFractionDigits:3})
 function portionsText(value:number){const form=portionRules.select(value);return fmt(value)+' '+(form==='one'?'порция':form==='many'?'порций':'порции')}
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'})
 function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked}:{batch:CookedBatchRecord;free:number;today:string;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
- const [chosen,setChosen]=useState(1)
+ const notify=useNotify(),[chosen,setChosen]=useState(1)
  const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
  const soon=Boolean(batch.expiresOn&&batch.expiresOn<=addDays(today,1))
  return <article className={styles.card} data-testid="ready-food-card" aria-label={batch.snapshot.title}>
   <div className={styles.cardHeader}>
    <h3>{batch.snapshot.title}</h3>
-   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>onShare(batch,event.currentTarget)}/>
+   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>{if(quantity%1000!==0){notify('Для QR выберите целое количество порций.','info');return}onShare(batch,event.currentTarget,quantity/1000)}}/>
   </div>
   <span className={styles.available} role="img" aria-label={'Доступно порций: '+fmt(free)} data-testid="ready-food-available">{portionsText(free)}</span>
   {batch.expiresOn?<p className={styles.expiry+(soon?' '+styles.expirySoon:'')} data-testid="ready-food-expiry" data-expiry-soon={soon}>
    <Icon name="clock" size={20}/><span>До {shortDate.format(new Date(batch.expiresOn+'T00:00:00Z'))}{soon&&<span className={styles.srOnly}>. Срок истекает {batch.expiresOn===today?'сегодня':'завтра'}.</span>}</span>
   </p>:<p className={styles.expiry} data-testid="ready-food-unknown-expiry"><Icon name="clock" size={20}/><span>Срок не указан</span></p>}
   <div className={styles.controls} data-testid="ready-food-controls">
-   <div className={styles.counter} role="group" aria-label={'Количество порций '+batch.snapshot.title}>
-    <IconButton className={styles.counterButton} icon="minus" label="Меньше порций" variant="tonal" disabled={busy||quantity<=minimum} onClick={()=>setChosen(Math.max(minimum,quantity-1000)/1000)}/>
-    <strong aria-live="polite" data-testid="ready-food-portions">{fmt(quantity/1000)}</strong>
-    <IconButton className={styles.counterButton} icon="add" label="Больше порций" variant="tonal" disabled={busy||quantity>=available} onClick={()=>setChosen(Math.min(available,quantity+1000)/1000)}/>
-   </div>
+   <PortionStepper label={'Количество порций '+batch.snapshot.title} value={quantity} min={minimum} max={available} disabled={busy} onChange={next=>setChosen(next/1000)} valueTestId="ready-food-portions"/>
    <Button className={styles.eatButton} data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
   </div>
  </article>
