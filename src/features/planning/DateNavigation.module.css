@@ -8,3 +8,9 @@
 .dateControl.dateControl input:focus-visible{opacity:1}
 @container (min-width:36rem){.dateNavigation{max-width:var(--size-compact-dialog);width:100%;justify-self:center}}
 @container (max-width:17rem){.dateText{font-size:var(--type-label-dense-size)}}
+
+/* Ration reserves the same date line(s) for Сегодня and full local dates.
+   The exemplar is visual sizing only, not accessible text or a second date. */
+.dateNavigation[data-stable] .dateText{display:grid;grid-template-columns:auto minmax(0,1fr);width:100%}
+.dateNavigation[data-stable] .dateText::after{content:var(--layout-ration-date-sample);visibility:hidden;grid-area:1/2}
+.dateNavigation[data-stable] .dateTitle{grid-area:1/2;min-width:0}
