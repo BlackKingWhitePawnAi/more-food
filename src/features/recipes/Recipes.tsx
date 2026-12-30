@@ -1,3 +1,4 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActionMenu} from '../../ui/ActionMenu'
 import {SearchField} from '../../ui/SearchField'
@@ -286,7 +287,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const [submitted, setSubmitted] = useState(false)
   const [saveFailure,setSaveFailure]=useState(false)
   const saving = useRef(false)
-  const notify = useNotify()
+  const {notify,notifyError} = useReportNotify()
   const savedRows = (initial??copyFrom)?.items ?? []
   const recipeOrigin=initial?.recipeOrigin??copyFrom?.recipeOrigin??imported?.recipeOrigin
   const draft: RecipeDraft = {
@@ -333,7 +334,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
     try {
       const saved = await trackAppOperation(()=>copyFrom?repository.copy(copyFrom,draft,options):repository.save(draft, options))
       onSaved(saved)
-    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notify('Рецепт не сохранён. '+message,'error') }
+    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notifyError('Рецепт не сохранён. '+message,e) }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} onChange={()=>{if(saveFailure)setSaveFailure(false)}} noValidate aria-busy={busy}>
@@ -420,7 +421,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   const [confirm, setConfirm] = useState(false)
   const confirmation = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement|null>(null)
-  const notify = useNotify()
+  const {notify,notifyError} = useReportNotify()
   useEffect(() => {
     const dialog=confirmation.current
     if(confirm&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -437,7 +438,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
     setBusy(true)
     setError('')
     try { await trackAppOperation(remove);confirmation.current?.close();onDeleted();notify('Рецепт удалён.') }
-    catch (e) { const message=errorMessage(e);setError(message);notify(message,'error');setBusy(false) }
+    catch (e) { const message=errorMessage(e);setError(message);notifyError(message,e);setBusy(false) }
   }
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>
