@@ -15,7 +15,7 @@ const context=z.strictObject({
  outcome:z.enum(['found','notFound','notAttempted','detected','noResult','partial','complete','failed','committed','rolledBack','alreadyDone','blocked']).optional(),
  reason:z.enum(['userClosed','modeChanged','barcodeDetected','superseded','timeout','componentUnmount','hidden','actionSelected','permissionDenied','modelError','popupOpened','userCancelled','unknown']).optional(),
  format:z.enum(['gtin','receipt','share','unknown']).optional(),intent:z.enum(['buy','eat','create','addToStock','receipt','edit']).optional(),
- method:z.enum(['GET','POST']).optional(),endpoint:z.enum(['off-product','off-image','poi-search','cities','recipe-json']).optional(),
+ method:z.enum(['GET','POST']).optional(),endpoint:z.enum(['off-product','off-image','poi-search','cities','recipe-json']).optional(),provider:z.enum(['privateCoffee','dresel']).optional(),
  backend:z.enum(['wasm','webgpu','unknown']).optional(),facingMode:z.enum(['user','environment','left','right']).optional(),
  permission:z.enum(['granted','denied','unknown']).optional(),model:z.enum(['union','products','dishes','tesseract','paddle','unknown']).optional(),
  cache:z.enum(['hit','miss','unknown']).optional(),state:z.enum(['checking','ready','waiting','unsupported','unavailable']).optional(),
