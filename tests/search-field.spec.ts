@@ -31,6 +31,38 @@ async function contour(search:Locator){
  return result.inner
 }
 
+
+/** Inspect the actual browser paint, including idle state and nested feature
+ * selectors; a focus-only assertion misses the white input in Starter. */
+async function paint(search:Locator,focused:boolean){
+ const result=await search.evaluate(el=>{
+  const label=el.closest('label')!,outer=label.parentElement!,placeholder=label.querySelector('[aria-hidden=true]:not(svg)')!,hint=label.querySelector('small')!
+  const input=getComputedStyle(el),surface=getComputedStyle(outer),prompt=getComputedStyle(placeholder),description=getComputedStyle(hint)
+  const probe=document.createElement('span');probe.style.backgroundColor='var(--surface-container)';outer.append(probe)
+  const expectedSurface=getComputedStyle(probe).backgroundColor;probe.remove()
+  return {background:input.backgroundColor,border:input.borderWidth,shadow:input.boxShadow,outline:input.outlineStyle,
+   weight:input.fontWeight,promptWeight:prompt.fontWeight,hintWeight:description.fontWeight,
+   expectedInputWeight:surface.getPropertyValue('--type-input-weight').trim(),expectedHintWeight:surface.getPropertyValue('--type-description-weight').trim(),
+   surface:surface.backgroundColor,expectedSurface,outerOutline:surface.outlineStyle}
+ })
+ expect(result.background).toBe('rgba(0, 0, 0, 0)');expect(result.border).toBe('0px');expect(result.shadow).toBe('none');expect(result.outline).toBe('none')
+ expect(result.weight).toBe(result.expectedInputWeight);expect(result.promptWeight).toBe(result.expectedInputWeight);expect(result.hintWeight).toBe(result.expectedHintWeight)
+ expect(result.surface).toBe(result.expectedSurface);expect(result.outerOutline).toBe(focused?'solid':'none')
+}
+
+async function alignedSort(search:Locator,sort:Locator){
+ const shell=await search.evaluate(el=>{
+  const label=el.closest('label')!,surface=label.parentElement!,icon=label.querySelector('svg')!,box=surface.getBoundingClientRect(),i=icon.getBoundingClientRect()
+  return {left:box.left,right:box.right,top:box.top,bottom:box.bottom,iconCenter:i.top+i.height/2,center:box.top+box.height/2,gap:parseFloat(getComputedStyle(surface.parentElement!).columnGap)}
+ })
+ const box=await sort.boundingBox();expect(box).not.toBeNull()
+ expect(box!.width).toBeGreaterThanOrEqual(48);expect(box!.height).toBeGreaterThanOrEqual(48)
+ expect(box!.x-shell.right).toBeCloseTo(shell.gap,0)
+ expect(box!.y+box!.height/2).toBeCloseTo(shell.center,0)
+ expect(shell.iconCenter).toBeCloseTo(shell.center,0)
+ expect(await sort.evaluate(el=>getComputedStyle(el).opacity)).toBe('0')
+}
+
 async function exercise(page:Page,search:Locator,filtered:()=>Promise<void>,restored:()=>Promise<void>,isMobile:boolean){
  const clear=page.getByRole('button',{name:'Очистить поиск',exact:true})
  for(const theme of ['light','dark']){
@@ -39,11 +71,12 @@ async function exercise(page:Page,search:Locator,filtered:()=>Promise<void>,rest
    await page.setViewportSize({width,height:850})
    await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
    await expect(clear).toHaveCount(0)
+   await search.blur();await paint(search,false)
    if(isMobile)await search.tap();else await search.focus()
-   await expect(search).toBeFocused();expect(await contour(search)).toBe(width)
+   await expect(search).toBeFocused();expect(await contour(search)).toBe(width);await paint(search,true)
    await search.fill('несуществующий поиск 987654321')
    await filtered();await expect(clear).toBeVisible();await expect(search).toBeFocused()
-   expect(await contour(search)).toBe(width)
+   expect(await contour(search)).toBe(width);await paint(search,true)
    const geometry=await clear.evaluate(button=>{
     const outer=button.parentElement!,label=outer.querySelector('label')!,input=label.querySelector('input')!,hint=label.querySelector('small')!
     const b=button.getBoundingClientRect(),i=input.getBoundingClientRect(),h=hint.getBoundingClientRect(),o=outer.getBoundingClientRect()
@@ -112,4 +145,38 @@ test('recipe live search clears only its query and retains category and sort',as
   await expect(page.getByText('Найдено: 1',{exact:true})).toBeVisible()
   await expect(category).toHaveAttribute('aria-pressed','true');await expect(sort).toHaveValue('title:asc')
  },isMobile)
+})
+
+test('ready recipes use the same quiet search paint and compact aligned sort; help leaves the filter rows',async({page,isMobile},info)=>{
+ test.setTimeout(90000)
+ await setup(page);await nav(page,'Рецепты').click()
+ const shelf=page.getByRole('region',{name:'Готовые рецепты UniTools'})
+ await expect(shelf.getByRole('status')).toHaveText('Найдено: 501 из 501')
+ const search=shelf.getByRole('searchbox',{name:'Поиск готовых рецептов'})
+ const sort=shelf.getByRole('combobox',{name:'Сортировка готовых рецептов'})
+ const help=shelf.getByRole('button',{name:'Фильтр «Без мяса» — пояснение',exact:true})
+ await expect(shelf.locator('header').getByRole('button',{name:'Фильтр «Без мяса» — пояснение',exact:true})).toHaveCount(1)
+ await expect(help).toHaveCount(1);await expect(shelf.getByRole('link',{name:'CC BY-SA 4.0'})).toBeVisible()
+ await sort.selectOption('title:asc')
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme)
+  for(const [width,scale] of [[320,'200%'],[430,'100%']] as const){
+   await page.setViewportSize({width,height:850});await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
+   await search.blur();await paint(search,false);await alignedSort(search,sort)
+   const helpBounds=await help.boundingBox();expect(helpBounds!.width).toBe(48);expect(helpBounds!.height).toBe(48)
+   if(isMobile)await search.tap();else await search.focus()
+   await contour(search);await paint(search,true)
+   await search.fill('Spaghetti carbonara')
+   await expect(shelf.getByRole('status')).toHaveText('Найдено: 1 из 501')
+   await paint(search,true);await alignedSort(search,sort)
+   await page.screenshot({path:info.outputPath('starter-search-'+theme+'-'+width+'.png')})
+   await shelf.getByRole('button',{name:'Очистить поиск',exact:true}).click()
+   await expect(search).toHaveValue('');await expect(search).toBeFocused();await expect(sort).toHaveValue('title:asc')
+   await expect(shelf.getByRole('status')).toHaveText('Найдено: 501 из 501')
+  }
+ }
+ await help.click()
+ await expect(shelf.getByRole('note',{name:'Фильтр «Без мяса» — пояснение'})).toContainText('проверяйте состав')
+ await page.keyboard.press('Escape')
+ await expect(help).toHaveAttribute('aria-expanded','false')
 })
