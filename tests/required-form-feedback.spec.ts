@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {stockLedger} from './stock-ledger-helper'
@@ -23,7 +24,7 @@ test('required planner and stock fields identify errors without writing until co
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Тестовая крупа',{exact:true})).toBeVisible()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Тестовый план')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
   await page.getByLabel('Количество 1').fill('100')

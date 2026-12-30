@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
@@ -55,7 +56,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Продукт для проверки интервалов',{exact:true})).toBeVisible();await dismiss()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Блюдо для проверки интервалов')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')

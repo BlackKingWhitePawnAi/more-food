@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
@@ -109,7 +110,7 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Месячный продукт',{exact:true})).toBeVisible()
   await dismissAll()
-  await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await go('Рецепты');await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Месячный рацион');await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
   await chooseIngredient(page,'Товар 1','Месячный продукт · 800 г')

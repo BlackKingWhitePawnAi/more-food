@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect,test,type Page } from '@playwright/test'
 import { chooseIngredient } from './search-select-helper'
@@ -40,7 +41,7 @@ test('recipe ingredient row opens the canonical editor, refreshes fallback and p
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Упаковка для карточки',{exact:true})).toBeVisible()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await recipe.getByLabel('Название рецепта').fill('Блюдо для правки состава')
   await chooseIngredient(recipe,'Ингредиент 1','Тестовая крупа для карточки')

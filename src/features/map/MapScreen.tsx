@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import {beginDiagnostic,journal} from '../../infrastructure/diagnostics/journal'
 import {consumptionAction} from '../planning/consumptionLabels'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
@@ -278,7 +279,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    {searched&&!results.length&&!error&&<p role="status">{previousArea?'В предыдущем районе ничего не найдено.':'В этом районе ничего не найдено.'}</p>}
    {error&&<p role="alert" className={styles.error}>{error}</p>}</div></form>
   </Card><div ref={sheetContentRef} id="map-panel-content" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.panelContent}><Card className={styles.card}><div className={styles.heading}><h2>Места</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>Добавить вручную</Button></div>
-   <div className={styles.filters}>{([['all','Все'],['grocery','Магазины'],['food','Кафе и рестораны'],['favorite','Избранное']] as const).map(([id,label])=><Chip key={id} selected={filter===id} onClick={()=>setFilter(id)}>{label}</Chip>)}<Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
+   <div className={styles.filters}><SegmentedControl label="Категория места" value={filter} onChange={setFilter} options={[{value:'all',label:'Все'},{value:'grocery',label:'Магазины'},{value:'food',label:'Кафе и рестораны'},{value:'favorite',label:'Избранное'}]}/><Chip selected={withMenu} onClick={()=>setWithMenu(!withMenu)}>С меню</Chip><Chip selected={archived} onClick={()=>setArchived(!archived)}>Архив</Chip></div>
    <ExpansionItem heading={<>Подходит под мой запрос</>}><div className={styles.coords}><FloatingLabel caption={<>Ккал до</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Белок от, г</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/> Только данные из меню</label>{!validThresholds&&<p role="alert">Введите неотрицательные числа.</p>}</ExpansionItem>
   </Card>
   <div className={styles.columns}><Card className={styles.card}><h2>Область карты</h2>

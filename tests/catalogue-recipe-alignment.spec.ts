@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, openIngredient } from './search-select-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -47,7 +48,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await product.screenshot({path:testInfo.outputPath('product-card-393.png')})
   // Recipe title and metric values remain readable, not truncated.
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill(longTitle)
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('1234')

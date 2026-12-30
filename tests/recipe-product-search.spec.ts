@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test} from '@playwright/test'
@@ -23,7 +24,7 @@ test('recipe product search can select any local product and fills its linked in
     const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,r=db.transaction('recipes','readonly').objectStore('recipes').count();r.onsuccess=()=>{db.close();resolve(r.result)}}
   }))
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   const ingredient=ingredientTrigger(page,'Ингредиент 1'),sku=ingredientTrigger(page,'Товар 1')
   await expect(ingredient).toHaveAttribute('placeholder','Выберите ингредиент')
   await expect(sku).toBeEnabled()

@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
@@ -122,7 +123,7 @@ test('multipart actual sender recipe: photo fallback accepts out-of-order parts 
   try{
     await warm(page,context);await warm(b,recipient)
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты'}).click()
-    await page.getByRole('button',{name:'Добавить рецепт'}).click();await page.getByLabel('Название рецепта').fill('Большой QR рецепт')
+    await openNewRecipe(page);await page.getByLabel('Название рецепта').fill('Большой QR рецепт')
     await page.getByLabel('Порции').fill('2')
     await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
     await page.getByLabel('Количество 1').fill('100')

@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test } from '@playwright/test'
@@ -17,7 +18,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(page.getByText('Ингредиент без товара',{exact:true})).toBeVisible()
   await dismissAll()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('План без SKU')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Ингредиент без товара')

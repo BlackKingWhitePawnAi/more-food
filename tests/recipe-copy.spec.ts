@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -22,7 +23,7 @@ test('recipe copy is an independent prefilled editable draft, protected and save
  await page.getByLabel('Размер упаковки').fill('800')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Упаковка для копии',{exact:true})).toBeVisible()
- await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await go('Рецепты');await openNewRecipe(page)
  const form=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
  await form.getByLabel('Название рецепта').fill('Исходная каша');await form.getByLabel('Порции').fill('2')
  await form.getByRole('button',{name:'Завтрак',exact:true}).click()

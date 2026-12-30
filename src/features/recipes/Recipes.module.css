@@ -203,3 +203,16 @@ button:disabled { opacity: .6; }
 .itemList li .itemEdit:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:var(--stroke-focus)}
 .itemList li .itemText{color:inherit;min-inline-size:0;overflow-wrap:anywhere}
 .itemList li .itemQuantity{color:var(--accent);text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Compact independent actions; one add-menu and two import actions. */
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr)}
+.toolbarActions{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:stretch}
+.toolbarActions>*{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}
+.toolbarActions>button,.toolbarActions button[aria-haspopup=menu]{padding-inline:var(--space-2);font-size:var(--type-button-compact-size)}
+.toolbarActions>button>span,.toolbarActions button[aria-haspopup=menu]>span{gap:var(--space-1)}
+.aiAction[class]::before{background-image:var(--ai-action-gradient);background-size:200% 100%;animation:aiShimmer var(--motion-ai-shimmer) ease-in-out infinite alternate}
+@keyframes aiShimmer{from{background-position:0% 50%}to{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){.aiAction[class]::before{animation:none;background-position:50% 50%}}
+.filterRail{display:flex;align-items:center;gap:var(--space-1);overflow-x:auto;overscroll-behavior-inline:contain;min-inline-size:0;max-inline-size:100%;scrollbar-width:thin}
+.filterRail>button{flex:none;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.count{margin:0;color:var(--on-surface-variant);font-size:var(--type-caption-size)}

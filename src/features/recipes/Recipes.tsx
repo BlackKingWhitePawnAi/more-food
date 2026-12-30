@@ -1,3 +1,7 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
+import {ActionMenu} from '../../ui/ActionMenu'
+import {SearchField} from '../../ui/SearchField'
+import {normalizeSearch} from '../../domain/catalogue/validation'
 import {sortedRecipes,type RecipeSort} from '../../domain/recipes/sorting'
 import {RecipeSortControl} from './RecipeSortControl'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -482,6 +486,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   const [notice, setNotice] = useState('')
   const [sort,setSort]=useState<RecipeSort>('source')
   const [selectedId,setSelectedId]=useState('')
+  const [query,setQuery]=useState('')
   const [categories,setCategories]=useState<RecipeCategory[]>([])
   const [smartFilters,setSmartFilters]=useState<SmartRecipeFilter[]>([])
   const [libraryTab,setLibraryTab]=useState<'mine'|'starter'>()
@@ -504,61 +509,62 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   if(awaitingSelection&&saved?.some(recipe=>recipe.id===awaitingSelection)){setSelectedId(awaitingSelection);setAwaitingSelection(undefined)}
   const activeTab=libraryTab??(saved?.length?'mine':'starter')
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
+  const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
+  const searchTokens=normalizeSearch(query).split(' ').filter(Boolean)
   const visible=sortedRecipes((saved??[]).filter(recipe=>{
     if(activeId&&recipe.id!==activeId)return false
+    if(!activeId&&searchTokens.length){
+      const fields=[recipe.title,...recipe.items.flatMap(item=>{const ingredient=byIngredient.get(item.ingredientId);return ingredient?[ingredient.name,...ingredient.aliases]:[]}),...(recipe.category?[recipeCategoryLabels[recipe.category]]:[])].map(normalizeSearch)
+      if(!searchTokens.every(token=>fields.some(field=>field.includes(token))))return false
+    }
     const result=calculateNutrition(recipe)
     return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},categories,smartFilters)
   }),sort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}})
-  const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
   function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement|null){
     if(form){notify('Продолжите или отмените открытый черновик в списке операций.','info');return}
     formTrigger.current=trigger;setNotice('');setForm(next)
   }
-  const recipeOptions=[{value:'',label:'Все рецепты'},...(saved??[]).map(recipe=>({
-    value:recipe.id,label:recipe.title,
-    keywords:recipe.items.flatMap(item=>{
-      const ingredient=byIngredient.get(item.ingredientId)
-      return ingredient?[ingredient.name,...ingredient.aliases]:[]
-    }).concat(recipe.category?[recipeCategoryLabels[recipe.category]]:[])
-  }))]
+  const blocked=!ingredients||!products||!saved||Boolean(form)
+  const chooseLibrary=(tab:'mine'|'starter')=>{setLibraryTab(tab);if(recipeScope==='restaurant')setRecipeScope('all')}
   return <section className={styles.screen} aria-label="Ваши рецепты">
-    <header className={styles.toolbar}><div><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2></div>
-      <div className={styles.toolbarActions}>
-        <Button className={styles.aiAction} icon="sparkles" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'ai'},event.currentTarget)}>Импорт с ИИ</Button>
-        <Button variant="secondary" icon="upload" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'import'},event.currentTarget)}>Импорт из текста</Button>
-        <Button data-testid="tour-recipes-new" icon="add" disabled={!ingredients||!products||!saved||Boolean(form)} onClick={event=>openForm({kind:'new'},event.currentTarget)}>Добавить рецепт</Button>
+    <header className={styles.toolbar}><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2>
+      <div className={styles.toolbarActions} data-testid="recipe-header-actions">
+        <ActionMenu label="Добавить" textTrigger={{icon:'add',testId:'tour-recipes-new'}} disabled={blocked} actions={[
+          {label:'Добавить рецепт',icon:'recipes',onSelect:trigger=>openForm({kind:'new'},trigger)},
+          ...(onHighlightMap?[{label:'Меню заведения через карту',icon:'map' as const,onSelect:()=>onHighlightMap()}]:[])
+        ]}/>
+        <Button className={styles.aiAction} icon="sparkles" disabled={blocked} onClick={event=>openForm({kind:'ai'},event.currentTarget)}>Импорт с ИИ</Button>
+        <Button variant="outlined" icon="upload" aria-label="Импорт из текста" disabled={blocked} onClick={event=>openForm({kind:'import'},event.currentTarget)}>Из текста</Button>
       </div>
     </header>
-    <div className={styles.toolbarActions}><Chip selected={recipeScope==='all'} onClick={()=>setRecipeScope('all')}>Все</Chip><Chip selected={recipeScope==='home'} onClick={()=>setRecipeScope('home')}>Домашние</Chip><Chip selected={recipeScope==='restaurant'} onClick={()=>setRecipeScope('restaurant')}>Рестораны</Chip></div>
+    {saved&&<SegmentedControl label="Раздел рецептов" value={activeTab} onChange={chooseLibrary} options={[{value:'mine',label:'Мои рецепты ('+saved.length+')'},{value:'starter',label:'Готовые рецепты',testId:'tour-recipes-library'}]}/>}
+    <SegmentedControl label="Область рецептов" value={recipeScope} onChange={setRecipeScope} options={[{value:'all',label:'Все'},{value:'home',label:'Домашние'},{value:'restaurant',label:'Рестораны'}]}/>
     {form&&<p className={styles.hint}>Продолжите или отмените открытый черновик в списке незавершённых операций.</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{notice}</p>}
     <div className={styles.libraryBody} hidden={recipeScope==='restaurant'}>
-    {saved&&<div className={styles.libraryTabs} role="group" aria-label="Раздел рецептов"><Chip selected={activeTab==='mine'} onClick={()=>setLibraryTab('mine')}>Мои рецепты ({saved.length})</Chip><Chip data-testid="tour-recipes-library" selected={activeTab==='starter'} onClick={()=>setLibraryTab('starter')}>Готовые рецепты</Chip></div>}
-    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
+    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
-      <SearchSelect label="Поиск рецептов" value={activeId} onChange={id=>{setAwaitingSelection(undefined);setSelectedId(id)}} options={recipeOptions} placeholder="Все рецепты"
-        createDisabled={Boolean(form)||!ingredients||!products} createLabel="Создать рецепт" onCreate={trigger=>openForm({kind:'new',selectAfter:true},trigger)}/>
+      <SearchField label="Поиск рецептов" hint="Название, ингредиент или категория" value={activeId?saved.find(recipe=>recipe.id===activeId)?.title??'':query} onChange={text=>{setAwaitingSelection(undefined);setSelectedId('');setQuery(text)}}/>
       <RecipeSortControl label="Сортировка моих рецептов" value={sort} onChange={setSort}/>
-      <Badge>Найдено: {visible.length}</Badge>
     </div>}
-    {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.actions}>
+    {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.filterRail} data-no-swipe-start>
       {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}
       {([['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']] as const).map(([key,label])=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{label}</Chip>)}
       {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>Сбросить ({categories.length+smartFilters.length})</Button>}
-      </div></section>}
+      </div><p className={styles.count} aria-live="polite">Найдено: {visible.length}</p></section>}
     {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:activeTab==='starter'?null:saved.length?
       (visible.length?<div className={styles.cards}>{visible.map(recipe=>
         <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
           blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
-      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
+      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
       <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
     </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={recipeScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense>
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} repository={new ShareRepository(catalogueRepository.db)} onDone={()=>setShareTarget(undefined)}/>}
     {form?.kind==='ai'&&ingredients&&products&&<AiRecipeImport returnFocusRef={formTrigger} onCancel={()=>setForm(null)} renderReview={(recipe,complete,cancel,trigger)=>
       <RecipeFormDialog initialImport={aiRecipeImportDraft(recipe,{ingredients,products})} initialCategory={recipe.category??undefined} returnFocusRef={{current:trigger}}
-        repository={repository} catalogueRepository={catalogueRepository} onCancel={cancel} onSaved={savedRecipe=>{setLibraryTab('mine');setSelectedId('');setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');complete()}}/>}/>}
+        repository={repository} catalogueRepository={catalogueRepository} onCancel={cancel} onSaved={savedRecipe=>{setLibraryTab('mine');if(recipeScope==='restaurant')setRecipeScope('home');setSelectedId('');setQuery('');setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');complete()}}/>}/>}
     {form?.kind==='ingredient'&&<IngredientFormDialog key={form.initial.id} initial={form.initial} refreshRecipeId={form.recipeId}
       repository={catalogueRepository} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       onSaved={()=>setForm(null)} cancel={()=>setForm(null)}/>}
@@ -566,7 +572,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       initial={form.kind==='edit'?form.initial:undefined} imported={form.kind==='new'?form.imported:undefined} copyFrom={form.kind==='copy'?form.source:undefined} startWithImport={form.kind==='import'} initialImport={form.kind==='starter'&&ingredients?starterTemplateImportDraft(form.template,ingredients):undefined} initialOrigin={form.kind==='starter'?starterRecipeOrigin(form.template):undefined} returnFocusRef={formTrigger} fallbackFocusRef={heading}
       repository={repository} catalogueRepository={catalogueRepository}
       onCancel={()=>setForm(null)} onSaved={recipe=>{
-        setLibraryTab('mine')
+        setLibraryTab('mine');setQuery('');if(recipeScope==='restaurant')setRecipeScope('home')
         if(form.kind==='new'&&form.selectAfter||form.kind==='copy'){setCategories([]);setSmartFilters([]);setAwaitingSelection(recipe.id)}
         else {setSelectedId('');if(form.kind==='starter'){setCategories([]);setSmartFilters([])}}
         setForm(null);setNotice('Рецепт «'+recipe.title+'» сохранён.')

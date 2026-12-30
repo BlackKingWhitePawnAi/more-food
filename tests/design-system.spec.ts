@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -45,7 +46,7 @@ test('semantic typography, palette and responsive design visual matrix',async({p
    await dialog.screenshot({path:info.outputPath(`${baseline?'before':'after'}-${theme}-${width}-${scale}-product-dialog.png`)})
    await dialog.getByRole('button',{name:'Закрыть карточку товара',exact:true}).click()
    await go(page,'Рецепты')
-   await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+   await openNewRecipe(page)
    const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
    await recipe.screenshot({path:info.outputPath(`${baseline?'before':'after'}-${theme}-${width}-${scale}-recipe-dialog.png`)})
    await recipe.getByRole('button',{name:'Закрыть рецепт',exact:true}).click()

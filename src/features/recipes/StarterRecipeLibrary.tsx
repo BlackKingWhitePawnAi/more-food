@@ -1,7 +1,6 @@
 import {sortedRecipes,type RecipeSort} from '../../domain/recipes/sorting'
 import {RecipeSortControl} from './RecipeSortControl'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
-import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useMemo,useState,useRef,type MouseEvent,type PointerEvent} from 'react'
 import {normalizeSearch} from '../../domain/catalogue/validation'
 import {STARTER_SOURCE,STARTER_LICENSE_FILE,starterCategories,type StarterCategory,type StarterRecipeTemplate} from '../../domain/recipe-templates'
@@ -13,10 +12,12 @@ import {useAction} from '../planning/common'
 import {starterUnitLabels} from '../../infrastructure/recipe-templates/importDraft'
 import {Badge,Button,Card,Chip} from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
-import {Icon} from '../../app/Icon'
+import {Icon,type IconName} from '../../app/Icon'
+import {SearchField} from '../../ui/SearchField'
 import styles from './StarterRecipeLibrary.module.css'
 
 const categories:Record<StarterCategory,string>={main:'Основное блюдо',soup:'Суп',dessert:'Десерт',snack:'Закуска',breakfast:'Завтрак',bread:'Хлеб',side:'Гарнир',salad:'Салат',sauce:'Соус',drink:'Напиток'}
+const categoryIcons:Record<StarterCategory,IconName>={main:'dinner',soup:'lunch',dessert:'dessert',snack:'snack',breakfast:'breakfast',bread:'recipes',side:'lunch',salad:'recipes',sauce:'recipes',drink:'snack'}
 const dietLabels={vegetarian:'Вегетарианское',vegan:'Веганское',pescatarian:'Пескетарианское','gluten-free':'Без глютена'} as const
 const conditions:readonly [SmartRecipeFilter,string][]=[['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']]
 const cardInteractive='button,a,input,select,textarea,summary,[role="button"],[role="link"]'
@@ -89,9 +90,9 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
     <Attribution/>
     {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>Повторить загрузку</Button></div>:<p role="status">Загружаем подборку рецептов…</p>)}
     {catalog&&<>
-      <div className={styles.filters}><FloatingLabel caption={<>Поиск готовых рецептов</>}><input type="search" value={query} onChange={event=>{setQuery(event.target.value);setLimit(24)}} placeholder="Название, ингредиент, страна"/></FloatingLabel>
-        <div className={styles.badges} role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
-        <div className={styles.badges} role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
+      <div className={styles.filters}><SearchField label="Поиск готовых рецептов" hint="Название, ингредиент, страна" value={query} onChange={value=>{setQuery(value);setLimit(24)}}/>
+        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
+        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>Сбросить фильтры</Button>}
         <InfoBadgePopover label="Фильтр «Без мяса»" variant="question">По маркировке вегетарианского или веганского блюда; проверяйте состав.</InfoBadgePopover>
         <RecipeSortControl label="Сортировка готовых рецептов" value={sort} onChange={value=>{setSort(value);setLimit(24)}}/>

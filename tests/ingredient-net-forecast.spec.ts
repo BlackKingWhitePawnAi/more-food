@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections,openHomeReceipt} from './stock-group-helper'
 import {test,expect} from '@playwright/test'
@@ -15,7 +16,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Фарш для прогноза',{exact:true})).toBeVisible();await dismiss()
  await go('Рецепты')
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  await page.getByLabel('Название рецепта').fill('Котлеты для прогноза')
  await page.getByLabel('Порции').fill('2')
  await chooseIngredient(page,'Ингредиент 1','Фарш для прогноза')

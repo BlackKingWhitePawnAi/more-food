@@ -1,3 +1,4 @@
+import {openNewRecipe,newRecipeTrigger} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -30,9 +31,9 @@ test('pristine dialog closes directly; filled product X, Escape and Cancel are g
 })
 
 test('nested recipe draft and FAB question decline retain exact parent and child state; confirmed discard writes nothing',async({page,isMobile})=>{
- await page.goto('./');await nav(page,'Рецепты').click();const open=page.getByRole('button',{name:'Добавить рецепт',exact:true});await expect(open).toBeEnabled();const before=await counts(page)
+ await page.goto('./');await nav(page,'Рецепты').click();const open=newRecipeTrigger(page);await expect(open).toBeEnabled();const before=await counts(page)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await open.click();const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true});await recipe.getByLabel('Название рецепта').fill('Черновик рецепта');await recipe.getByLabel('Количество 1').fill('125')
+ await openNewRecipe(page);const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true});await recipe.getByLabel('Название рецепта').fill('Черновик рецепта');await recipe.getByLabel('Количество 1').fill('125')
  const plus=recipe.getByRole('button',{name:'Создать ингредиент 1'});await plus.click();const child=page.getByRole('dialog',{name:'Новый ингредиент',exact:true});await child.getByLabel('Название',{exact:true}).fill('Черновик ингредиента')
  await child.getByRole('button',{name:'Отмена',exact:true}).click();await safe(page);expect(await page.locator('dialog:modal').count()).toBe(3)
  await question(page).getByRole('button',{name:'Продолжить редактирование'}).click();await expect(child.getByLabel('Название',{exact:true})).toHaveValue('Черновик ингредиента')

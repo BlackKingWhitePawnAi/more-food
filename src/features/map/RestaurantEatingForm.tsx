@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {consumptionAction} from '../planning/consumptionLabels'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -7,7 +8,7 @@ import {restaurantRecipes,venues} from '../../infrastructure/venues/repository'
 import {planning,localToday} from '../../infrastructure/planning/repository'
 import {calculateRestaurantNutrition,type StoredRestaurantRecipe} from '../../domain/venues'
 import {SearchSelect} from '../../ui/SearchSelect'
-import {Button,Chip} from '../../ui/components'
+import {Button} from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import type {Weekday} from '../../domain/forecast'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
@@ -26,10 +27,10 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
   <p>Ресторанное употребление не расходует домашние запасы.</p>
   <SearchSelect label="Заведение (необязательно)" value={venueId} options={[{value:'',label:'Все заведения'},...places.map(v=>({value:v.id,label:v.name}))]} onChange={id=>{setVenueId(id);setRecipeId('')}} disabled={a.busy}/>
   <SearchSelect required label="Ресторанное блюдо" value={recipeId} options={recipes.filter(r=>!venueId||r.venueId===venueId).map(r=>({value:r.id,label:r.title+' · '+(places.find(v=>v.id===r.venueId)?.name??'')}))} onChange={id=>{setRecipeId(id);setMode('servings');setCount('1')}} disabled={a.busy}/>
-  {fixedActual===undefined&&<div className={styles.actions}><Chip selected={!actual} onClick={()=>setActual(false)}>Запланировать</Chip><Chip selected={actual} onClick={()=>setActual(true)}>Факт употребления</Chip></div>}
+  {fixedActual===undefined&&<SegmentedControl label="Тип употребления" value={actual?'actual':'planned'} disabled={a.busy} onChange={value=>setActual(value==='actual')} options={[{value:'planned',label:'Запланировать'},{value:'actual',label:'Факт употребления'}]}/>}
   <FloatingLabel caption={<>Дата</>}><input type="date" required value={date} max={actual?localToday():undefined} onChange={e=>{setDate(e.target.value);actualTime.forDate(e.target.value,localToday())}}/></FloatingLabel>
   {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={a.busy}/>}
-  {recipe?.portion&&<div className={styles.actions}><Chip selected={mode==='servings'} onClick={()=>{setMode('servings');setCount('1')}}>Порции</Chip><Chip selected={mode==='weight'} onClick={()=>{setMode('weight');setCount(String(recipe.portion!.milli/1000))}}>Количество ({recipe.portion.unit})</Chip></div>}
+  {recipe?.portion&&<SegmentedControl label="Способ указания количества" value={mode} disabled={a.busy} onChange={value=>{setMode(value);setCount(value==='servings'?'1':String(recipe.portion!.milli/1000))}} options={[{value:'servings',label:'Порции'},{value:'weight',label:'Количество ('+recipe.portion.unit+')'}]}/>}
   <FloatingLabel caption={<>{mode==='weight'?(recipe?.portion?.unit==='ml'?'Выпитое количество':'Съеденное количество'):'Порций'}</>}><input inputMode="decimal" required value={count} onChange={e=>setCount(e.target.value)}/></FloatingLabel>
   {!actual&&<><label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> Повторять употребление</label>{repeat&&<><FloatingLabel caption={<>Последняя дата</>}><input type="date" min={date} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></FloatingLabel><div className={styles.actions}>{(['Пн','Вт','Ср','Чт','Пт','Сб','Вс'] as const).map((name,i)=>{const day=(i+1) as Weekday;return <label key={day}><input type="checkbox" checked={days.includes(day)} onChange={e=>setDays(old=>e.target.checked?[...old,day]:old.filter(d=>d!==day))}/>{name}</label>})}</div></>}</>}
   <FloatingLabel caption={<>Приём пищи (необязательно)</>}><input value={slot} onChange={e=>setSlot(e.target.value)}/></FloatingLabel>

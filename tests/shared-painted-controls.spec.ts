@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect, test, type Locator } from '@playwright/test'
@@ -89,7 +90,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await inspect('meal',page.locator('main'))
   await go('Рецепты')
   await inspect('recipe-list',page.locator('main'))
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await inspect('recipe-form',page.getByRole('dialog',{name:'Новый рецепт'}))
   await page.getByRole('button',{name:'Отмена',exact:true}).click()
   await go('Продукты')
