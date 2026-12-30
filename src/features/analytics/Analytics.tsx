@@ -1,3 +1,4 @@
+import {PeriodReport} from './PeriodReport'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import type {ReactNode} from 'react'
@@ -186,6 +187,10 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 }
 
 export function Analytics(){
+  const [report,setReport]=useState(false)
+  return report?<PeriodReport onBack={()=>setReport(false)}/>:<AnalyticsCharts onReport={()=>setReport(true)}/>
+}
+function AnalyticsCharts({onReport}:{onReport:()=>void}){
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
@@ -222,6 +227,7 @@ export function Analytics(){
     setCustom({...draft});setPeriodError('');setDay('')
   }
   return <section className={styles.screen} aria-label="Графики рациона">
+    <Button icon="share" variant="tonal" onClick={onReport}>Итоги периода</Button>
     <Card className={styles.card}>
       <HelpHeading title="Период">Факт из сохранённого дневника, план из текущих настроек КБЖУ. Норма не меняет историю употребления.</HelpHeading>
       <SegmentedControl testId="tour-analytics-period" label="Период графиков" value={period} onChange={choosePeriod} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'},{value:'90',label:'90 дней'},{value:'custom',label:'Свой период'}]}/>

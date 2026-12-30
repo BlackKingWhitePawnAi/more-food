@@ -41,5 +41,15 @@ describe('period summary aggregate',()=>{
   expect(reportAverage(report,'kcal')).toBe('≈ 200 ккал')
   expect(report.averages.kcal.completeDays).toBe(1)
  })
+ it('uses confirmed historical nutrition correction instead of current catalogue',()=>{
+  const date='2026-04-01',context={productId:'product',ingredientId:'ingredient',quantity:250000,unit:'ml' as const,actualDate:date}
+  const row:AnalyticsMeal={id:'corrected',date,actualDate:date,status:'cooked',cookServings:0,eatServings:1,fromOutsideStock:true,
+   snapshot:{title:'Private product',servings:1,items:[{productId:context.productId,ingredientId:context.ingredientId,normalizedQty:context.quantity,normalizedUnit:context.unit}],perServing:{kcal:unknown,proteinG:complete(0),fatG:complete(0),carbsG:complete(0)}},
+   actualNutritionCorrection:{context,entries:[{nutrient:'kcal',source:'ingredient',sourceKind:'manual',basis:'per100ml',valuePer100:40,at:'2026-04-01T10:00:00.000Z'}]}}
+  const report=buildPeriodSummary([row],'month','2026-04-01','2026-04-30',date)
+  expect(reportAverage(report,'kcal')).toBe('≈ 100 ккал')
+  expect(report.completeDays).toBe(1)
+  expect(report.consumptionCount).toBe(1)
+ })
  it('uses Russian plural rules',()=>expect([1,2,5,11,21].map(n=>countWord(n,['запись','записи','записей']))).toEqual(['запись','записи','записей','записей','запись']))
 })
