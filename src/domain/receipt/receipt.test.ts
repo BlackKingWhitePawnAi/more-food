@@ -156,3 +156,23 @@ describe('numbered dark electronic receipt structure',()=>{
   expect(new Set(parsed.items.map(i=>i.id)).size).toBe(5)
  })
 })
+
+describe('structured receipt adjacency',()=>{
+ it('does not attach an unnumbered product amount to the preceding numbered row',()=>{
+  const parsed=parseReceiptText(['1. Молоко','1 шт. × 10,00 ₽','2. Хлеб','1 шт. × 20,00 ₽','Яблоки','3 кг × 30,00 ₽'].join('\n'))
+  expect(parsed.items).toMatchObject([
+   {rawName:'Молоко',quantity:1,unit:'pcs',priceMinor:1000},
+   {rawName:'Хлеб',quantity:1,unit:'pcs',priceMinor:2000},
+   {rawName:'Яблоки',quantity:3,unit:'kg',priceMinor:3000},
+  ])
+  expect(parsed.warnings.some(warning=>warning.includes('без номера'))).toBe(true)
+ })
+ it('breaks amount adjacency at a known service header and preserves an orphan for review',()=>{
+  const parsed=parseReceiptText(['1. Молоко','1 шт. × 10,00 ₽','2. Хлеб','1 шт. × 20,00 ₽','Кассир: Тест','3 кг × 30,00 ₽'].join('\n'))
+  expect(parsed.items).toMatchObject([
+   {rawName:'Молоко',quantity:1,unit:'pcs',priceMinor:1000},
+   {rawName:'Хлеб',quantity:1,unit:'pcs',priceMinor:2000},
+   {rawName:'',quantity:3,unit:'kg',priceMinor:3000},
+  ])
+ })
+})
