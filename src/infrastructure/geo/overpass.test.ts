@@ -132,3 +132,44 @@ describe('bounded local map provider',()=>{
   }finally{cache.close()}
  })
 })
+
+describe('nearby cache and independent outage fallback',()=>{
+ it('chooses only verified region and never rotates for 429, empty or abort',async()=>{
+  const {VenueSearchCoordinator}=await import('./overpass'),{dreselRegion}=await import('./dresel-region')
+  expect(dreselRegion(bounds)).toBe('asia')
+  expect(dreselRegion({south:55.747,west:37.602,north:55.759,east:37.625})).toBe('europe')
+  expect(dreselRegion({south:-23.55,west:-46.64,north:-23.54,east:-46.63})).toBeUndefined()
+  const request=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:504,headers:{'Retry-After':'120'}})).mockResolvedValueOnce(ok())
+  const now=Date.parse(time),provider=new VenueSearchCoordinator(request,()=>now)
+  const result=await provider.searchDetailed(bounds)
+  expect(result).toMatchObject({provider:'dresel',fromCache:false});expect(result.rows).toHaveLength(2)
+  expect(request.mock.calls.map(c=>String(c[0]))).toEqual(['https://overpass.private.coffee/api/interpreter','https://ovp.dresel.systems/api-as/interpreter'])
+  // Cached independent result is reused without touching the failed endpoint.
+  expect(await provider.searchDetailed(bounds)).toMatchObject({provider:'dresel',fromCache:true})
+  await expect(provider.searchDetailed({...bounds,east:60.608})).rejects.toMatchObject({retryAt:now+120000});expect(request).toHaveBeenCalledTimes(2)
+  for(const response of [new Response('',{status:429,headers:{'Retry-After':'100'}}),new Response(JSON.stringify({elements:[]})),new Response('',{status:404})]){
+   const fn=vi.fn<typeof fetch>(async()=>response),other=new VenueSearchCoordinator(fn)
+   if(response.status===200)expect(await other.searchDetailed(bounds)).toMatchObject({rows:[],provider:'privateCoffee'})
+   else await expect(other.searchDetailed(bounds)).rejects.toThrow()
+   expect(fn).toHaveBeenCalledTimes(1)
+  }
+  const controller=new AbortController(),abort=vi.fn<typeof fetch>(async()=>{controller.abort();throw new DOMException('aborted','AbortError')})
+  await expect(new VenueSearchCoordinator(abort).searchDetailed(bounds,{},controller.signal)).rejects.toMatchObject({name:'AbortError'})
+  expect(abort).toHaveBeenCalledTimes(1)
+ })
+ it('fresh overlapping nearby cache is clipped and labelled partial, expires and does not match another query/category',async()=>{
+  const {VenueSearchCoordinator}=await import('./overpass')
+  const at=Date.parse(time),cache=new DexieVenueCache('nearby-'+crypto.randomUUID()),fn=vi.fn<typeof fetch>(async()=>ok())
+  try{
+   await new VenueSearchCoordinator(fn,()=>at,cache).searchDetailed(bounds)
+   const expanded={...bounds,east:60.6075}
+   const prior=await new VenueSearchCoordinator(fn,()=>at,cache).searchDetailed(expanded,{nearby:true})
+   expect(prior).toMatchObject({provider:'privateCoffee',nearby:true,truncated:true,fromCache:true});expect(prior.rows).toHaveLength(2)
+   expect(fn).toHaveBeenCalledTimes(1)
+   await new VenueSearchCoordinator(fn,()=>at,cache).searchDetailed(expanded,{category:'food',nearby:true})
+   expect(fn).toHaveBeenCalledTimes(2)
+   await new VenueSearchCoordinator(fn,()=>at+86400001,cache).searchDetailed(expanded,{nearby:true})
+   expect(fn).toHaveBeenCalledTimes(3)
+  }finally{cache.close()}
+ })
+})

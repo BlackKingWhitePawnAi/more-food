@@ -1,5 +1,10 @@
 import {expect,test,type Page} from '@playwright/test'
-test.beforeEach(async({page})=>{await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))})
+test.beforeEach(async({page})=>{
+ await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))
+ // Every map test stays synthetic: specific provider mocks below override these.
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}}))
+ await page.route('https://ovp.dresel.systems/**',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'}}))
+})
 const nav=(page:Page)=>page.getByRole('navigation',{name:'Основная навигация'})
 const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений',exact:true})
 const mapPreference=(page:Page)=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
