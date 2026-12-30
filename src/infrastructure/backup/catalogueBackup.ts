@@ -29,7 +29,7 @@ const PHOTO_LIMIT = 10 * 1024 * 1024
 const ALLOWED_PHOTOS = ['image/jpeg', 'image/png', 'image/webp']
 
 function baseUnit(value: unknown, path: string): BaseUnit {
-  if (value !== 'g' && value !== 'ml' && value !== 'pcs') throw new BackupError(path + ': неизвестная единица.')
+  if (value !== 'g' && value !== 'ml' && value !== 'pcs') throw new BackupError(path + ': неизвестная единица.',{kind:'unit',path})
   return value
 }
 

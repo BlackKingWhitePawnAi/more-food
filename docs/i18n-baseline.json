@@ -1139,36 +1139,6 @@
       },
       "total": 2
     },
-    "src/features/catalogue/productDraftMerge.ts": {
-      "counts": {
-        "5931b194ee0d9737311dbfd9": 1,
-        "e6ca9c037a4f7c01df106084": 1,
-        "099860487d9d924f316aba5c": 1,
-        "14a78312b851c1d6e4923a8c": 1,
-        "49d0736432f11edcb164ec62": 1,
-        "9478e8e36722843afa2c1a8e": 1,
-        "cebf1f57b1d24e1d49ab8698": 1,
-        "3b27a3be2095b2aecad96072": 1,
-        "06caeddddea3ba7a4a74de15": 1,
-        "befd95c60d23f1a1a33bd4e5": 1,
-        "d0b665c3ebf0939dff0a4dc6": 1,
-        "addc2d5bce72d36472ecb5a1": 1,
-        "4408defa4636b099b434c451": 1,
-        "c2f505ada4e3eaa41cd8ef33": 1,
-        "3e36663e257253e43a760dc8": 1,
-        "6daf9d7b3898687676f4d6b3": 1,
-        "007dd3dabe03692ace1ecbcf": 1,
-        "2489f32de1d1cafc8b1d46ef": 2,
-        "7a6d2ede88f7c4c8c8791232": 1,
-        "f30eba9279f8765d2ba8614a": 1,
-        "8a7df56b80d4ab65e04aa5a1": 1,
-        "4aa8dfa2bbfb04d821526e6b": 1,
-        "9abd4415600c9dd166b997a5": 1,
-        "64af77f8c30df58bd6da9278": 1,
-        "95dce62b5180774fc55f06d3": 1
-      },
-      "total": 26
-    },
     "src/features/label-ocr/LabelOcrDialog.tsx": {
       "counts": {
         "4bfbd06aca94854a38e3c76b": 2,
