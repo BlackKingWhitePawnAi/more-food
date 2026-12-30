@@ -118,7 +118,7 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
   for(const [width,scale] of [[393,'100%'],[320,'200%']] as const){
    await page.setViewportSize({width,height:820});await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
    await aligned(library);await aligned(group(page,'Область рецептов'))
-   const metrics=await page.locator('[data-segmented-control]').evaluateAll(els=>els.flatMap(el=>Array.from(el.querySelectorAll('button')).map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,overflow:b.scrollWidth-b.clientWidth}))))
+   const metrics=await page.locator('[data-segmented-control]').evaluateAll(els=>els.flatMap(el=>Array.from(el.querySelectorAll('button')).filter(b=>b.getClientRects().length>0).map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,overflow:b.scrollWidth-b.clientWidth}))))
    expect(metrics.every(m=>m.width>=48&&m.height>=48&&m.overflow<=1)).toBe(true)
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
    await page.screenshot({path:info.outputPath('recipes-'+theme+'-'+width+'.png')})
@@ -131,7 +131,8 @@ test('catalogue, settings and analytics share the same indicator and keyboard se
  const cat=group(page,'Вид каталога')
  await cat.getByRole('button',{name:/Ингредиенты/}).focus();await page.keyboard.press('End')
  await expect(cat.getByRole('button',{name:/Товары/})).toHaveAttribute('aria-pressed','true');await aligned(cat)
- await expect(page.getByRole('list',{name:'Товары'})).toBeVisible()
+ await expect(page.getByRole('list',{name:'Товары'})).toBeAttached()
+ await expect(page.getByText('Добавьте свою первую товарную карточку.',{exact:true})).toBeVisible()
  await cat.getByRole('button',{name:/Ингредиенты/}).click();await aligned(cat)
  await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
  const settings=page.getByRole('dialog',{name:'Настройки'}),theme=settings.getByRole('group',{name:'Режим темы'})

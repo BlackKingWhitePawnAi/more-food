@@ -546,7 +546,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
       <SearchField label="Поиск рецептов" hint="Название, ингредиент или категория" value={activeId?saved.find(recipe=>recipe.id===activeId)?.title??'':query} onChange={text=>{setAwaitingSelection(undefined);setSelectedId('');setQuery(text)}}/>
-      <RecipeSortControl label="Сортировка моих рецептов" value={sort} onChange={setSort}/>
+      <RecipeSortControl compact label="Сортировка моих рецептов" value={sort} onChange={setSort}/>
     </div>}
     {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label="Умные фильтры"><div className={styles.filterRail} data-no-swipe-start>
       {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}

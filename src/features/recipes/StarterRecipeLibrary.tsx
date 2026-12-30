@@ -90,12 +90,11 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
     <Attribution/>
     {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>Повторить загрузку</Button></div>:<p role="status">Загружаем подборку рецептов…</p>)}
     {catalog&&<>
-      <div className={styles.filters}><SearchField label="Поиск готовых рецептов" hint="Название, ингредиент, страна" value={query} onChange={value=>{setQuery(value);setLimit(24)}}/>
+      <div className={styles.filters}><div className={styles.searchRow}><SearchField label="Поиск готовых рецептов" hint="Название, ингредиент, страна" value={query} onChange={value=>{setQuery(value);setLimit(24)}}/><RecipeSortControl compact label="Сортировка готовых рецептов" value={sort} onChange={value=>{setSort(value);setLimit(24)}}/></div>
         <div className={styles.filterRail} data-no-swipe-start role="group" aria-label="Категории готовых рецептов">{starterCategories.map(value=><Chip key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{categories[value]}</Chip>)}</div>
         <div className={styles.filterRail} data-no-swipe-start role="group" aria-label="Подбор готовых рецептов">{conditions.map(([key,label])=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{label}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>Сбросить фильтры</Button>}
         <InfoBadgePopover label="Фильтр «Без мяса»" variant="question">По маркировке вегетарианского или веганского блюда; проверяйте состав.</InfoBadgePopover>
-        <RecipeSortControl label="Сортировка готовых рецептов" value={sort} onChange={value=>{setSort(value);setLimit(24)}}/>
       </div>
       <p className={styles.count} role="status">Найдено: {matches.length} из {catalog.recipes.length}</p>
       {matches.length===0?<p>Нет совпадений. Попробуйте другое название или категорию.</p>:

@@ -8,7 +8,10 @@ export function SearchField({label,hint,value,onChange,inputRef}:{label:string;h
  return <label className={styles.search}>
   <Icon name="search"/>
   <span className={styles.content}>
-   <input ref={inputRef} type="search" aria-label={label} aria-describedby={hintId} placeholder={label} value={value} onChange={event=>onChange(event.target.value)}/>
+   <span className={styles.inputRow}>
+    <input ref={inputRef} type="search" aria-label={label} aria-describedby={hintId} value={value} onChange={event=>onChange(event.target.value)}/>
+    <span className={styles.placeholder} aria-hidden="true" data-has-value={Boolean(value)||undefined}>{label}</span>
+   </span>
    <small id={hintId}>{hint}</small>
   </span>
  </label>

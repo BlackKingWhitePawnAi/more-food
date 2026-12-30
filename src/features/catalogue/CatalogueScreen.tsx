@@ -759,7 +759,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       </Suspense>
     </EntityDialogShell>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
-      onClose={()=>setScannerOpen(false)}
+      onClose={()=>{setScannerOpen(false);requestAnimationFrame(()=>productTrigger.current?.focus())}}
       onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}

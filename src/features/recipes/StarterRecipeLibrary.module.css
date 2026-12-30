@@ -33,3 +33,4 @@
 @media(max-width:360px){.ingredients li{grid-template-columns:minmax(0,1fr)}}
 .filterRail{display:flex;gap:var(--space-1);align-items:center;overflow-x:auto;overscroll-behavior-inline:contain;min-inline-size:0;max-inline-size:100%;scrollbar-width:thin}
 .filterRail>button{flex:none;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.searchRow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2);min-inline-size:0}

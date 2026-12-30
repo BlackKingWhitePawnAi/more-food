@@ -9,7 +9,7 @@ async function rows(page:Page){
   }))
 }
 
-test('optional recipe categories persist, clear, and autocomplete selects exact recipes by title or ingredient alias',async({page,isMobile})=>{
+test('optional recipe categories persist, clear, and live search filters recipes by title or ingredient alias',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:740})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
@@ -60,7 +60,8 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   // Verify the complete visible group at the smallest text-scaled viewport.
   await page.setViewportSize({width:320,height:740})
   await page.addStyleTag({content:'html{font-size:200%}'})
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  const dims=await page.evaluate(()=>({inner:innerWidth,root:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll<HTMLElement>('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+1&&getComputedStyle(el).position!=='absolute'&&!el.closest('[data-no-swipe-start]')}).slice(0,25).map(el=>({name:el.tagName,class:el.className,right:el.getBoundingClientRect().right,text:el.textContent?.slice(0,30)}))}))
+  expect(dims.root,JSON.stringify(dims)).toBeLessThanOrEqual(dims.inner+1)
   const buttons=await categoryGroup.getByRole('button').evaluateAll(elements=>elements.map(element=>({height:element.getBoundingClientRect().height,scroll:element.scrollWidth,client:element.clientWidth})))
   expect(buttons).toHaveLength(6)
   for(const button of buttons){expect(button.height).toBeGreaterThanOrEqual(48);expect(button.scroll).toBeLessThanOrEqual(button.client+1)}
