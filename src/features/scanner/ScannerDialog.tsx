@@ -180,6 +180,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
   const [zoom, setZoom] = useState<{min:number;max:number;step:number;value:number}>()
+  const touches=useRef(new Map<number,{x:number;y:number}>())
+  const pinch=useRef<{distance:number;zoom:number}|null>(null)
+  const controlQueue=useRef<Promise<void>>(Promise.resolve())
+  const zoomRevision=useRef(0),torchPending=useRef(false)
+  const [torchBusy,setTorchBusy]=useState(false)
   const [error, setErrorState] = useState('')
   const [announcedError, setAnnouncedError] = useState(false)
   function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
@@ -234,52 +239,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setOffLoading(false);setBusy(false)
     clearCamera()
   }
-  const registration=useInlineOperation({
-    label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
-    dirty:true,onCancel:discardScanner,
-    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
-    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
-  })
-  const initialVisible=useRef(registration.visible)
-  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const onPageHide=useEffectEvent(()=>pauseScanner())
-  const onPageShow=useEffectEvent(()=>{if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const startInitialCamera=useEffectEvent(()=>{
-    if(!initialCameraPending.current)return
-    initialCameraPending.current=false
-    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
-    void startCamera(undefined,true,true)
-  })
-  const startSession=useEffectEvent(()=>{sessionDiagnostic.current=beginDiagnostic('scanner','session',trace,{mode:smart?'smart':'barcode'})})
-  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia('cancelled',exitReason.current);sessionDiagnostic.current?.(exitReason.current==='actionSelected'?'success':'cancelled',exitReason.current==='actionSelected'?undefined:'aborted',{reason:exitReason.current});sessionDiagnostic.current=undefined})
-  useEffect(()=>{
-    document.addEventListener('visibilitychange',onVisibilityChange)
-    window.addEventListener('pagehide',onPageHide)
-    window.addEventListener('pageshow',onPageShow)
-    return ()=>{
-      document.removeEventListener('visibilitychange',onVisibilityChange)
-      window.removeEventListener('pagehide',onPageHide)
-      window.removeEventListener('pageshow',onPageShow)
-    }
-  },[])
-  useEffect(() => {
-    const element = dialog.current
-    startSession()
-    const operationRef = generation
-    shown.current=initialVisible.current
-    if (element && !element.open && initialVisible.current) element.showModal()
-    const frame=window.requestAnimationFrame(startInitialCamera)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      shown.current=false
-      operationRef.current++
-      offController.current?.abort(exitReason.current)
-      offController.current = null
-      releaseOnUnmount()
-      if (element?.open) element.close()
-    }
-  }, [])
-
   function cancelOff(reason:DiagnosticContext['reason']='userCancelled') {
     offController.current?.abort(reason)
     offController.current = null
@@ -695,11 +654,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     }catch{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')}
   }
 
-  const touches=useRef(new Map<number,{x:number;y:number}>())
-  const pinch=useRef<{distance:number;zoom:number}|null>(null)
-  const controlQueue=useRef<Promise<void>>(Promise.resolve())
-  const zoomRevision=useRef(0),torchPending=useRef(false)
-  const [torchBusy,setTorchBusy]=useState(false)
   function distance(){const [a,b]=[...touches.current.values()];return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
   function pointerDown(event:PointerEvent<HTMLDivElement>){
     if(!zoom||event.pointerType!=='touch'||(event.target as HTMLElement).closest('button'))return
@@ -745,6 +699,52 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     void startCamera(undefined,false)
   }
 
+  const registration=useInlineOperation({
+    label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
+    dirty:true,onCancel:discardScanner,
+    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
+    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
+  })
+  const initialVisible=useRef(registration.visible)
+  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onPageHide=useEffectEvent(()=>pauseScanner())
+  const onPageShow=useEffectEvent(()=>{if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const startInitialCamera=useEffectEvent(()=>{
+    if(!initialCameraPending.current)return
+    initialCameraPending.current=false
+    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
+    void startCamera(undefined,true,true)
+  })
+  const startSession=useEffectEvent(()=>{sessionDiagnostic.current=beginDiagnostic('scanner','session',trace,{mode:smart?'smart':'barcode'})})
+  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia('cancelled',exitReason.current);sessionDiagnostic.current?.(exitReason.current==='actionSelected'?'success':'cancelled',exitReason.current==='actionSelected'?undefined:'aborted',{reason:exitReason.current});sessionDiagnostic.current=undefined})
+  useEffect(()=>{
+    document.addEventListener('visibilitychange',onVisibilityChange)
+    window.addEventListener('pagehide',onPageHide)
+    window.addEventListener('pageshow',onPageShow)
+    return ()=>{
+      document.removeEventListener('visibilitychange',onVisibilityChange)
+      window.removeEventListener('pagehide',onPageHide)
+      window.removeEventListener('pageshow',onPageShow)
+    }
+  },[])
+  useEffect(() => {
+    const element = dialog.current
+    startSession()
+    const operationRef = generation
+    shown.current=initialVisible.current
+    if (element && !element.open && initialVisible.current) element.showModal()
+    const frame=window.requestAnimationFrame(startInitialCamera)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      shown.current=false
+      operationRef.current++
+      offController.current?.abort(exitReason.current)
+      offController.current = null
+      releaseOnUnmount()
+      if (element?.open) element.close()
+    }
+  }, [])
+
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label="Действия с товаром">
           <Button icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>Создать товар</Button>
           <Button icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>Купить</Button>
@@ -769,7 +769,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </div>
     <div className={styles.captureToolbar}>
       {camera==='active'&&recognizing&&<span role="status" className={styles.srStatus}>Поиск кода</span>}
-      {camera==='off'&&!document.hidden&&shown.current&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>Включить камеру</Button>}
+      {camera==='off'&&!document.hidden&&registration.visible&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>Включить камеру</Button>}
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
