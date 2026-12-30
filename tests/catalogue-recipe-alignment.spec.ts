@@ -114,45 +114,47 @@ test('catalogue list and product editor fit narrow screens at 200 percent text',
   }
 })
 
-test('ingredient heading keeps direct compact actions above nutrition at phone widths',async({page})=>{
+test('ingredient heading keeps icon and overflow menu in the header at phone widths',async({page})=>{
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const card=page.getByRole('listitem').filter({hasText:'Капуста краснокочанная сырая'})
   await expect(card).toBeVisible()
-  const labels=['Изменить','Копировать Капуста краснокочанная сырая','Удалить']
+  const trigger=card.getByRole('button',{name:'Действия ингредиента Капуста краснокочанная сырая',exact:true})
   const detail=card.getByText('КБЖУ и источники',{exact:true})
   await expect(detail).toBeVisible()
-  // The card heading now owns direct actions. They share one row near the
-  // identity, wrapping before (not beside or after) the nutrition disclosure.
   for(const fontSize of ['100%','200%']){
     const style=await page.addStyleTag({content:`html{font-size:${fontSize}}`})
     for(const width of [320,360,393,430]){
       await resize(page,width)
-      for(const label of labels){
-        const button=card.getByRole('button',{name:label,exact:true})
-        await expect(button).toBeVisible()
-        await expect(button).toBeEnabled()
-      }
+      await expect(trigger).toBeEnabled()
+      await expect(card.getByRole('button')).toHaveCount(1)
       const alignment=await card.evaluate(element=>{
         const summary=element.querySelector('summary')!.getBoundingClientRect()
-        const bounds=element.getBoundingClientRect()
-        const buttons=Array.from(element.querySelectorAll('button')).map(button=>{
-          const box=button.getBoundingClientRect()
-          return {center:box.top+box.height/2,bottom:box.bottom,right:box.right,left:box.left,height:box.height,width:box.width}
-        })
-        return {summaryTop:summary.top,left:bounds.left,right:bounds.right,scroll:element.scrollWidth,client:element.clientWidth,buttons}
+        const bounds=element.getBoundingClientRect(),title=element.querySelector('h4')!.getBoundingClientRect()
+        const icon=element.querySelector('[data-testid=ingredient-category-icon]')!.getBoundingClientRect()
+        const button=element.querySelector('button[aria-haspopup=menu]')!.getBoundingClientRect()
+        return {summaryTop:summary.top,left:bounds.left,right:bounds.right,scroll:element.scrollWidth,client:element.clientWidth,
+          titleTop:title.top,iconTop:icon.top,button:{top:button.top,bottom:button.bottom,right:button.right,left:button.left,height:button.height,width:button.width}}
       })
-      expect(alignment.buttons).toHaveLength(3)
       expect(alignment.scroll).toBeLessThanOrEqual(alignment.client+1)
-      for(const button of alignment.buttons){
-        expect(button.height).toBeGreaterThanOrEqual(48)
-        expect(button.width).toBeGreaterThanOrEqual(48)
-        expect(Math.abs(button.center-alignment.buttons[0]!.center)).toBeLessThanOrEqual(2)
-        expect(button.bottom).toBeLessThanOrEqual(alignment.summaryTop+1)
-        expect(button.left).toBeGreaterThanOrEqual(alignment.left)
-        expect(button.right).toBeLessThanOrEqual(alignment.right)
+      expect(alignment.button.height).toBeGreaterThanOrEqual(47.999)
+      expect(alignment.button.width).toBeGreaterThanOrEqual(47.999)
+      expect(Math.abs(alignment.button.top-alignment.titleTop)).toBeLessThanOrEqual(1)
+      expect(Math.abs(alignment.iconTop-alignment.titleTop)).toBeLessThanOrEqual(1)
+      expect(alignment.button.bottom).toBeLessThanOrEqual(alignment.summaryTop+1)
+      expect(alignment.button.left).toBeGreaterThanOrEqual(alignment.left)
+      expect(alignment.button.right).toBeLessThanOrEqual(alignment.right)
+      await trigger.click()
+      const menu=card.getByRole('menu')
+      await expect(menu.getByRole('menuitem')).toHaveText(['Изменить','Копировать','Удалить'])
+      for(const item of await menu.getByRole('menuitem').all()){
+        const bounds=(await item.boundingBox())!
+        expect(bounds.height).toBeGreaterThanOrEqual(47.999)
+        expect(bounds.x).toBeGreaterThanOrEqual(0)
+        expect(bounds.x+bounds.width).toBeLessThanOrEqual(width+1)
       }
-      for(let index=1;index<alignment.buttons.length;index++)expect(alignment.buttons[index]!.left-alignment.buttons[index-1]!.right).toBeGreaterThanOrEqual(4)
+      await page.keyboard.press('Escape')
+      await expect(menu).not.toBeVisible()
     }
     await style.evaluate(element=>{element.parentNode?.removeChild(element)})
   }

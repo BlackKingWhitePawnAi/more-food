@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { chooseIngredient } from './search-select-helper'
+import {ingredientAction,ingredientMenuTrigger} from './ingredient-menu-helper'
 import type { Ingredient, Product } from '../src/domain/catalogue/types'
 
 async function snapshot(page: Page): Promise<{ ingredients: Ingredient[]; products: Product[] }> {
@@ -32,7 +33,8 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   await page.getByRole('button', { name: /^Ингредиенты \(/ }).click()
   const search = page.getByRole('searchbox')
   await search.fill(originalName)
-  const trigger = page.getByRole('button', { name: 'Копировать ' + originalName, exact: true })
+  const originalCard=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:originalName,exact:true})})
+  const trigger = ingredientMenuTrigger(originalCard)
   await expect(trigger).toBeEnabled()
   const originalSnapshot = await snapshot(page)
   const original = originalSnapshot.ingredients.find(item => item.name === originalName)!
@@ -40,7 +42,7 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   expect(original.aliases.length).toBeGreaterThan(0)
   expect(original.preferredProductId).toBeTruthy()
   expect(originalSnapshot.products.find(item=>item.id===original.preferredProductId)?.ingredientId).toBe(original.id)
-  await trigger.click()
+  await ingredientAction(originalCard,'Копировать')
   await expect(page.getByRole('heading', { name: 'Копия ингредиента' })).toBeVisible()
   const name = page.getByLabel('Название', { exact: true })
   await expect(name).toBeFocused()
@@ -63,7 +65,7 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   await expect(trigger).toBeFocused()
   expect(await snapshot(page)).toEqual(originalSnapshot)
 
-  await trigger.click()
+  await ingredientAction(originalCard,'Копировать')
   await page.getByLabel('Базовая единица').selectOption('pcs')
   await page.getByLabel('Вес съедобной части штуки, г').fill('180')
   await page.getByLabel('Плотность, г/мл (необязательно)').fill('1.12')
@@ -85,7 +87,7 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
     defaultNutrition: { ...original.defaultNutrition, proteinG: 0 },
   })
   await search.fill(originalName)
-  await trigger.click()
+  await ingredientAction(originalCard,'Копировать')
   await expect(name).toHaveValue(originalName + ' (копия 2)')
   await page.getByRole('button', { name: 'Отмена', exact: true }).click()
   await expect(question).toHaveCount(0)
@@ -95,7 +97,7 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   await expect(page.getByText(copy.name, { exact: true })).toBeVisible()
   const card = page.getByRole('listitem').filter({ has: page.getByText(copy.name, { exact: true }) })
-  await card.getByRole('button', { name: 'Изменить', exact: true }).click()
+  await ingredientAction(card,'Изменить')
   await expect(page.getByLabel('Базовая единица')).toBeDisabled()
   await name.fill('Мой авокадо')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
@@ -105,16 +107,17 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   expect(final.ingredients.find(item => item.id === original.id)).toEqual(original)
 })
 
-test('three ingredient actions and the copy editor fit 320 px at 200% text', async ({ page }) => {
+test('ingredient action menu and the copy editor fit 320 px at 200% text', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('searchbox').fill('Авокадо сырой')
-  const trigger = page.getByRole('button', { name: 'Копировать Авокадо сырой', exact: true })
+  const trigger = page.getByRole('button', { name: 'Действия ингредиента Авокадо сырой', exact: true })
   await expect(trigger).toBeEnabled()
   await page.setViewportSize({ width: 320, height: 900 })
   await page.addStyleTag({ content: 'html{font-size:200%}' })
   const card = page.getByRole('listitem').filter({ has: trigger })
-  const actions = await card.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+  await trigger.click()
+  const actions = await card.getByRole('menuitem').evaluateAll(buttons => buttons.map(button => {
     const rect = button.getBoundingClientRect()
     return { width:rect.width, height:rect.height, left:rect.left, right:rect.right }
   }))
@@ -127,7 +130,7 @@ test('three ingredient actions and the copy editor fit 320 px at 200% text', asy
     expect(action.left).toBeGreaterThanOrEqual(0)
     expect(action.right).toBeLessThanOrEqual(320)
   }
-  await trigger.click()
+  await card.getByRole('menuitem',{name:'Копировать',exact:true}).click()
   await expect(page.getByRole('heading', { name: 'Копия ингредиента' })).toBeVisible()
   const metrics = await page.locator('main form').evaluate(form => ({
     scroll:form.scrollWidth, client:form.clientWidth,

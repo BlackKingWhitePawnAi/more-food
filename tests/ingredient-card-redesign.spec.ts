@@ -1,4 +1,5 @@
 import {expect,test,type Page} from '@playwright/test'
+import {ingredientAction,ingredientMenuTrigger} from './ingredient-menu-helper'
 import type {Ingredient} from '../src/domain/catalogue/types'
 
 async function catalogue(page:Page) {
@@ -21,7 +22,7 @@ async function snapshot(page:Page) {
 // Exercise the original system stack and an installed wide fallback explicitly.
 for(const wideFallback of [false,true]) {
 const profile=wideFallback?' (wide system fallback)':''
-test('ingredient card uses direct actions, borderless disclosure heading and responsive value-label metrics in both themes'+profile,async({page},info)=>{
+test('ingredient card uses compact action menu, borderless disclosure heading and responsive value-label metrics in both themes'+profile,async({page},info)=>{
   test.setTimeout(90000)
   await page.addInitScript(wide=>{
     localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
@@ -40,6 +41,7 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
     await expect(card.getByText('Фрукты и ягоды · г',{exact:true})).toBeVisible()
     await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
     const before=await snapshot(page)
+    const trigger=ingredientMenuTrigger(card)
     const summary=card.locator('summary')
     await summary.focus()
     await page.keyboard.press('Enter')
@@ -61,7 +63,8 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
         const summary=el.querySelector('summary')!,head=summary.getBoundingClientRect(),summaryStyle=getComputedStyle(summary)
         const metrics=el.querySelector('dl')!,columns=getComputedStyle(metrics).gridTemplateColumns.split(' ').length
         const bounds=el.getBoundingClientRect()
-        const buttons=Array.from(el.querySelectorAll('button')).map(b=>b.getBoundingClientRect())
+        const buttons=Array.from(el.querySelectorAll('button[aria-haspopup=menu]')).map(b=>b.getBoundingClientRect())
+        const icon=el.querySelector('[data-testid=ingredient-category-icon]')!.getBoundingClientRect(),title=el.querySelector('h4')!.getBoundingClientRect()
         const values=Array.from(metrics.querySelectorAll('dd')).map(value=>{
           const range=document.createRange();range.selectNodeContents(value)
           const rects=Array.from(range.getClientRects())
@@ -69,11 +72,14 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
         })
         const terms=Array.from(metrics.querySelectorAll('dt')).map(d=>{const range=document.createRange();range.selectNodeContents(d);return {top:d.getBoundingClientRect().top,lines:new Set(Array.from(range.getClientRects()).map(r=>Math.round(r.y+r.height/2))).size}})
         return {columns,headHeight:head.height,border:summaryStyle.borderBottomWidth,shadow:summaryStyle.boxShadow,
-          headBackground:summaryStyle.backgroundColor,overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth,
+          headBackground:summaryStyle.backgroundColor,detailBorder:getComputedStyle(el.querySelector('details')!).borderTopWidth,iconTop:icon.top-bounds.top,titleTop:title.top-bounds.top,menuTop:buttons[0]!.top-bounds.top,overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth,
           buttonsAbove:buttons.every(b=>b.width>=48&&b.height>=48&&b.bottom<=head.top+1&&b.x>=bounds.x&&b.right<=bounds.right+1),values,
           termsAfterValues:terms.every((term,index)=>term.top>=values[index]!.bottom),labelsSingleLine:terms.every(term=>term.lines===1),captionTops:terms.map(term=>term.top), linkHeight:el.querySelector('a')!.getBoundingClientRect().height}
       })
       expect(geometry.border).toBe('0px')
+      expect(geometry.detailBorder).toBe('0px')
+      expect(Math.abs(geometry.iconTop-geometry.titleTop)).toBeLessThanOrEqual(1)
+      expect(Math.abs(geometry.menuTop-geometry.titleTop)).toBeLessThanOrEqual(1)
       expect(geometry.shadow).toBe('none')
       expect(geometry.headBackground).toBe('rgba(0, 0, 0, 0)')
       expect(geometry.headHeight).toBeGreaterThanOrEqual(48)
@@ -92,6 +98,34 @@ test('ingredient card uses direct actions, borderless disclosure heading and res
         const captions=geometry.captionTops.slice(index,index+geometry.columns)
         expect(Math.max(...captions)-Math.min(...captions)).toBeLessThanOrEqual(1)
       }
+      // The icon and overflow trigger must keep the same relative top
+      // when the compact badge disappears or returns.
+      await summary.click()
+      await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
+      const collapsed=await card.evaluate(el=>{const top=el.getBoundingClientRect().top;return {icon:el.querySelector('[data-testid=ingredient-category-icon]')!.getBoundingClientRect().top-top,menu:el.querySelector('button[aria-haspopup=menu]')!.getBoundingClientRect().top-top}})
+      expect(Math.abs(collapsed.icon-geometry.iconTop)).toBeLessThanOrEqual(1)
+      expect(Math.abs(collapsed.menu-geometry.menuTop)).toBeLessThanOrEqual(1)
+      await trigger.click()
+      const menu=card.getByRole('menu')
+      await expect(menu).toBeVisible()
+      await expect(menu.getByRole('menuitem')).toHaveText(['Изменить','Копировать','Удалить'])
+      const menuGeometry=await menu.evaluate(el=>{
+        const box=el.getBoundingClientRect(),v=visualViewport
+        const left=v?.offsetLeft??0,top=v?.offsetTop??0,width=v?.width??innerWidth,height=v?.height??innerHeight
+        return {fits:box.left>=left&&box.right<=left+width+1&&box.top>=top&&box.bottom<=top+height+1,minHeight:Math.min(...Array.from(el.querySelectorAll('button')).map(b=>b.getBoundingClientRect().height))}
+      })
+      expect(menuGeometry.fits).toBe(true)
+      expect(menuGeometry.minHeight).toBeGreaterThanOrEqual(47.999)
+      await expect(menu.getByRole('menuitem',{name:'Изменить'})).toBeFocused()
+      await page.keyboard.press('ArrowDown')
+      await expect(menu.getByRole('menuitem',{name:'Копировать'})).toBeFocused()
+      await page.keyboard.press('End')
+      await expect(menu.getByRole('menuitem',{name:'Удалить'})).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(menu).not.toBeVisible()
+      await expect(trigger).toBeFocused()
+      await summary.click()
+      await expect(card.locator('details')).toHaveAttribute('open','')
       await card.scrollIntoViewIfNeeded()
       await summary.blur()
       if(width!==1280)await card.screenshot({path:info.outputPath(theme+'-'+width+'-'+scale+'.png')})
@@ -166,9 +200,8 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
     expect(geometry.doc).toBeLessThanOrEqual(1)
     await font.evaluate(el=>el.parentNode?.removeChild(el))
   }
-  for(const [name,title] of [['Изменить','Редактировать ингредиент'],['Копировать '+partial.name,'Копия ингредиента']] as const){
-    const trigger=card.getByRole('button',{name,exact:true})
-    await trigger.click()
+  for(const [name,title] of [['Изменить','Редактировать ингредиент'],['Копировать','Копия ингредиента']] as const){
+    const trigger=await ingredientAction(card,name)
     const dialog=page.getByRole('dialog',{name:title,exact:true})
     await expect(dialog).toBeVisible()
     await expect(dialog.getByLabel('ккал',{exact:true})).toHaveValue('0')
@@ -177,8 +210,7 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
     await expect(dialog).not.toBeVisible()
     await expect(trigger).toBeFocused()
   }
-  const remove=card.getByRole('button',{name:'Удалить',exact:true})
-  await remove.click()
+  const remove=await ingredientAction(card,'Удалить')
   const question=page.getByRole('dialog',{name:'Удаление записи'})
   await expect(question.getByRole('button',{name:'Отмена',exact:true})).toBeFocused()
   await question.getByRole('button',{name:'Отмена',exact:true}).click()
@@ -202,3 +234,39 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
   expect(await snapshot(page)).toEqual(before)
 })
 }
+
+
+test('ingredient overflow menu handles keyboard opening, Tab and light dismissal without writes',async({page,isMobile})=>{
+  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+  await page.goto('./')
+  const screen=await catalogue(page)
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  const first=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Абрикосы сырые',exact:true})})
+  const second=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Авокадо сырой',exact:true})})
+  const trigger=ingredientMenuTrigger(first),next=ingredientMenuTrigger(second),menu=first.getByRole('menu')
+  await expect(trigger).toBeVisible()
+  const before=await snapshot(page)
+  await trigger.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('menuitem',{name:'Удалить'})).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded','true')
+  await page.keyboard.press('Home')
+  await expect(menu.getByRole('menuitem',{name:'Изменить'})).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(menu).not.toBeVisible()
+  await expect(trigger).toHaveAttribute('aria-expanded','false')
+  await expect(first.locator('summary')).toBeFocused()
+  await trigger.click()
+  await expect(menu).toBeVisible()
+  await first.getByRole('heading',{name:'Абрикосы сырые',exact:true}).click()
+  await expect(menu).not.toBeVisible()
+  await trigger.click()
+  await expect(menu).toBeVisible()
+  await next.click()
+  await expect(menu).not.toBeVisible()
+  await expect(second.getByRole('menu').getByRole('menuitem',{name:'Изменить'})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(second.getByRole('menu')).not.toBeVisible()
+  await expect(next).toBeFocused()
+  expect(await snapshot(page)).toEqual(before)
+})

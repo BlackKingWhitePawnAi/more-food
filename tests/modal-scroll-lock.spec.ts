@@ -1,3 +1,4 @@
+import {ingredientAction,ingredientMenuTrigger} from './ingredient-menu-helper'
 import {expect,test,type Locator,type Page} from '@playwright/test'
 
 const background = (page:Page)=>page.evaluate(()=>({
@@ -123,11 +124,12 @@ test('scanner, settings and short delete dialog all suppress page scroll; cancel
   await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
   await expect(page.getByTestId('page-onboarding')).toBeVisible()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
-  const deleteTrigger=page.getByRole('button',{name:'Удалить',exact:true}).nth(7)
+  const deleteCard=page.getByRole('listitem').filter({has:page.getByRole('button',{name:/^Действия ингредиента /})}).nth(7)
+  const deleteTrigger=ingredientMenuTrigger(deleteCard)
   await deleteTrigger.scrollIntoViewIfNeeded()
   const before=await background(page)
   expect(before.y).toBeGreaterThan(0)
-  await deleteTrigger.click()
+  await ingredientAction(deleteCard,'Удалить')
   const confirm=page.getByRole('dialog',{name:'Удаление записи',exact:true})
   await expect(confirm).toBeVisible()
   expect((await inner(confirm)).max).toBeLessThanOrEqual(1)
