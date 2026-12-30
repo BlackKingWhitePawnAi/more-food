@@ -64,9 +64,20 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
 
   const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
-  // Forecast does not back any suspended mutation draft. Stop observing its
+  // Forecast does not back a suspended mutation draft. Stop observing its
   // seven source tables when shopping is hidden; reopen with fresh reads.
-  const forecast=useLiveQuery(async()=>{if(!sectionVisible)return undefined;try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry,sectionVisible]),a=useAction()
+  // useLiveQuery can retain a prior result while dependencies change, so an
+  // activation generation identifies the only safe actionable forecast.
+  const [forecastActivation,setForecastActivation]=useState({visible:sectionVisible,generation:0})
+  const generation=forecastActivation.visible===sectionVisible?forecastActivation.generation:forecastActivation.generation+1
+  if(forecastActivation.visible!==sectionVisible)setForecastActivation({visible:sectionVisible,generation})
+  const loadedForecast=useLiveQuery(async()=>{
+    if(!sectionVisible)return undefined
+    const key={generation,today,expectedExpiry}
+    try{return {...key,value:await planning.forecast(today,expectedExpiry),error:''}}
+    catch(e){return {...key,value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}
+  },[today,expectedExpiry,sectionVisible,generation])
+  const forecast=sectionVisible&&loadedForecast?.generation===generation&&loadedForecast.today===today&&loadedForecast.expectedExpiry===expectedExpiry?loadedForecast:undefined,a=useAction()
   const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
   const name=(id:string)=>productsById.get(id)?.name??id
   const adjustedLot=stock.find(l=>l.id===adjustId)

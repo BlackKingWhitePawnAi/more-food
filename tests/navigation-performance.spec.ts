@@ -1,9 +1,11 @@
 import {expect,test,type Page} from '@playwright/test'
 import type {MealPlanRecord} from '../src/infrastructure/planning/types'
+import {holdIngredientWrite} from './idb-write-lock'
 
 interface FrameSample {time:number;selected:string|null;visible:string[];pending:boolean;reads:Record<string,number>}
 interface PerfFixture {frames:FrameSample[];firstFrames:FrameSample[];inputs:{route:string;time:number;type:string}[];contentReady:{route:string;time:number}[];reads:Record<string,number>;longTasks:number[];pendingRecipeReads:()=>number;capture:()=>void}
 declare global {interface Window {navPerf?:PerfFixture}}
+test.use({timezoneId:'UTC'})
 
 async function seed(page:Page){
   const nutrient={known:100,knownItems:1,missingItems:0,status:'complete' as const,estimated:false}
@@ -109,4 +111,65 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
     if(sample.visible.length)expect(sample.selected).toBe('tour-nav-'+sample.visible[0])
   }
   await info.attach('hosted-navigation-fixture',{body:JSON.stringify(outcome,null,2),contentType:'application/json'})
+})
+
+test('returning shopping waits for a fresh forecast instead of exposing a stale purchase',async({page,isMobile})=>{
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.clock.setFixedTime(new Date('2026-03-15T12:00:00Z'))
+  await page.goto('./')
+  await expect(page.locator('[data-section="meal-plan"]')).toBeVisible()
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction(['ingredients','products','stockLots','mealPlans'],'readwrite')
+      const ingredientId='nav-forecast-i',productId='generic-ingredient:'+ingredientId
+      tx.objectStore('ingredients').add({id:ingredientId,name:'Тестовая крупа навигации',nameNormalized:'тестовая крупа навигации',aliases:[],source:'manual',baseUnit:'g'})
+      tx.objectStore('products').add({id:productId,ingredientId,name:'Тестовая крупа навигации · Без марки',source:'manual',updatedAt:'2026-03-15T12:00:00Z',purchaseMode:'loose',packageUnit:'g'})
+      tx.objectStore('stockLots').add({id:'nav-forecast-lot',productId,unit:'g',remainingQty:20000,initialQty:100000,purchasedOn:'2026-03-14',state:'active',expiresOn:'2026-03-20'})
+      const unknown={known:0,status:'unknown',knownItems:0,missingItems:1,estimated:false}
+      tx.objectStore('mealPlans').add({id:'nav-forecast-meal',recipeId:'nav-forecast-recipe',batchId:'nav-forecast-meal',date:'2026-03-15',status:'planned',cookServings:1,eatServings:0,snapshot:{title:'Тестовая потребность',servings:1,items:[{ingredientId,normalizedQty:100000,normalizedUnit:'g'}],perServing:{kcal:unknown,proteinG:unknown,fatG:unknown,carbsG:unknown}}})
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+  await page.reload()
+  await expect(page.locator('[data-section="meal-plan"]')).toBeVisible()
+  const nav=page.getByRole('navigation',{name:'Основная навигация'})
+  const shopping=page.locator('[data-section="shopping"]')
+  const oldBuy=shopping.getByRole('button',{name:'Купить Тестовая крупа навигации · 80 г'})
+  const newBuy=shopping.getByRole('button',{name:'Купить Тестовая крупа навигации · 10 г'})
+  await nav.getByRole('button',{name:'Закупки'}).click()
+  await shopping.getByRole('button',{name:'План закупок',exact:true}).click()
+  await expect(oldBuy).toBeVisible()
+  await nav.getByRole('button',{name:'Рацион'}).click()
+  await expect(shopping).toBeHidden()
+  // Mutate a factual lot while Shopping has no forecast subscription.
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('stockLots','readwrite'),store=tx.objectStore('stockLots'),get=store.get('nav-forecast-lot')
+      get.onsuccess=()=>store.put({...get.result,remainingQty:90000})
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+  // A real overlapping transaction, not a timing delay, blocks the new
+  // forecast's read snapshot until the test has observed the pending UI.
+  const release=await holdIngredientWrite(page)
+  try{
+    await nav.getByRole('button',{name:'Закупки'}).click()
+    await expect(shopping).toBeVisible()
+    await expect(shopping.getByText('Расчёт…',{exact:true})).toBeVisible()
+    await expect(oldBuy).toHaveCount(0)
+    await expect(newBuy).toHaveCount(0)
+    await expect(shopping.getByTestId('shopping-plan-metric').locator('strong')).toHaveText('—')
+    await nav.getByRole('button',{name:'Рацион'}).click()
+    await expect(shopping).toBeHidden()
+    await nav.getByRole('button',{name:'Закупки'}).click()
+    await expect(shopping.getByText('Расчёт…',{exact:true})).toBeVisible()
+    await expect(oldBuy).toHaveCount(0)
+  }finally{await release()}
+  await expect(newBuy).toBeVisible()
+  await expect(oldBuy).toHaveCount(0)
 })
