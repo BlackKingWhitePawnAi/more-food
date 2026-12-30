@@ -5,7 +5,9 @@ const DISTANCE = 72
 const MAX_DURATION = 650
 const EDGE = 18
 const DOMINANCE = 1.5
-const interactive = 'button, a, input, select, textarea, label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="combobox"], [role="listbox"], [role="option"], [role="slider"], [role="gridcell"], video, audio, [data-no-swipe]'
+const interactive = 'button, a, input, select, textarea, label, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="link"], [role="combobox"], [role="listbox"], [role="option"], [role="slider"], [role="gridcell"], video, audio, [data-no-swipe], [data-no-swipe-start]'
+// A passive scroll rail excludes only gestures starting inside it. Drafts
+// and in-flight editors retain the stronger, section-wide blocking marker.
 const editors = 'form:not([data-swipe-passive]), [data-no-swipe], [role="listbox"], [aria-busy="true"]'
 const focusedEditor = 'input, select, textarea, [contenteditable]:not([contenteditable="false"]), [role="combobox"]'
 
