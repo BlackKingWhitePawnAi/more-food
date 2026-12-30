@@ -157,6 +157,18 @@ describe('nearby cache and independent outage fallback',()=>{
   await expect(new VenueSearchCoordinator(abort).searchDetailed(bounds,{},controller.signal)).rejects.toMatchObject({name:'AbortError'})
   expect(abort).toHaveBeenCalledTimes(1)
  })
+ it('reuses stale nearby independent cache on a throttle without a remote rotation',async()=>{
+  const {VenueSearchCoordinator}=await import('./overpass')
+  const at=Date.parse(time),cache=new DexieVenueCache('nearby-stale-'+crypto.randomUUID())
+  try{
+   const seed=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:504})).mockResolvedValueOnce(ok())
+   await new VenueSearchCoordinator(seed,()=>at,cache).searchDetailed(bounds)
+   const search=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:429,headers:{'Retry-After':'60'}}))
+   const result=await new VenueSearchCoordinator(search,()=>at+86400001,cache).searchDetailed({...bounds,east:60.6075},{nearby:true})
+   expect(result).toMatchObject({provider:'dresel',nearby:true,fromCache:true,stale:true})
+   expect(search).toHaveBeenCalledTimes(1)
+  }finally{cache.close()}
+ })
  it('fresh overlapping nearby cache is clipped and labelled partial, expires and does not match another query/category',async()=>{
   const {VenueSearchCoordinator}=await import('./overpass')
   const at=Date.parse(time),cache=new DexieVenueCache('nearby-'+crypto.randomUUID()),fn=vi.fn<typeof fetch>(async()=>ok())

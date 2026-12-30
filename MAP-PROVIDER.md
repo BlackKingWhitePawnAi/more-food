@@ -52,7 +52,9 @@ address search or physical device verification.
   the request; no browser API fallback can guarantee atomic tabs without Web Locks.
 - Primary: existing Private.coffee POST. One independent **Dresel** attempt
   only after genuine network/timeout/502/503/504 outage without a usable primary
-  cache; never on 429, active request, cooldown, invalid/empty response or abort.
+  cache; never on 429, explicitly exhausted quota (exposed RateLimit-Remaining
+  or X-RateLimit-Remaining), active request, cooldown, invalid/empty response or
+  abort. Stale matching cache remains available without another request.
   Respect each provider's Retry-After and 15s minimum interval separately.
   No repeated fallback or regional endpoint cycling. Dresel is a distinct
   operator and data extract; [official FAQ](https://ovp.dresel.systems/faq.html)

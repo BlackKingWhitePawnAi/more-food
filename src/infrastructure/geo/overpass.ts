@@ -216,8 +216,13 @@ export class VenueSearchCoordinator{
   check()
   const region=dreselRegion(bounds),secondary=region==='asia'?this.asia:region==='europe'?this.europe:undefined
   const cached=async(allowStale=false)=>{
-   const first=await this.primary.freshCache(bounds,options,allowStale);check();if(first)return first
-   const second=await secondary?.freshCache(bounds,options,allowStale);check();return second
+   const first=await this.primary.freshCache(bounds,options,allowStale);check();if(first&&!first.stale&&!first.nearby)return first
+   const second=await secondary?.freshCache(bounds,options,allowStale);check()
+   if(!first)return second
+   if(!second)return first
+   // Prefer fresh over stale, exact area over overlapping area, then newest.
+   const rank=(result:VenueSearchResult)=>Number(result.stale)*2+Number(Boolean(result.nearby))
+   return rank(second)<rank(first)||rank(second)===rank(first)&&Date.parse(second.fetchedAt)>Date.parse(first.fetchedAt)?second:first
   }
   const cacheHit=(result:VenueSearchResult)=>{const finish=beginDiagnostic('map','search');finish('success',undefined,{provider:result.provider,cache:'hit',outcome:result.stale||result.nearby?'partial':'complete'});return result}
   const prior=await cached();if(prior)return cacheHit(prior)
@@ -230,9 +235,9 @@ export class VenueSearchCoordinator{
    try{return await this.primary.searchDetailed(bounds,options,signal)}
    catch(error){
     check()
-    if(!secondary||!(error instanceof VenueSearchError)||!error.fallbackEligible)throw error
+    if(!secondary||!(error instanceof VenueSearchError)||!error.fallbackEligible){const stale=await cached(true);if(stale)return cacheHit(stale);throw error}
     // No third network attempt; the primary cooldown is already recorded.
-    try{return await secondary.searchDetailed(bounds,options,signal)}catch(fallbackError){check();throw fallbackError}
+    try{return await secondary.searchDetailed(bounds,options,signal)}catch(fallbackError){check();const stale=await cached(true);if(stale)return cacheHit(stale);throw fallbackError}
    }
   }
   try{
