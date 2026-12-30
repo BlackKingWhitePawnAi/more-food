@@ -512,6 +512,8 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   const contentTab=useDeferredValue(activeTab),contentScope=useDeferredValue(recipeScope)
   const scopePending=contentScope!==recipeScope,tabPending=contentTab!==activeTab
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
+  const dataCategories=useDeferredValue(categories),dataSmartFilters=useDeferredValue(smartFilters),dataSort=useDeferredValue(sort)
+  const filtersPending=dataCategories!==categories||dataSmartFilters!==smartFilters||dataSort!==sort
   const visible=useMemo(()=>{
     const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
     const searchTokens=normalizeSearch(query).split(' ').filter(Boolean)
@@ -522,15 +524,22 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       if(!searchTokens.every(token=>fields.some(field=>field.includes(token))))return false
     }
     const result=calculateNutrition(recipe)
-    return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},categories,smartFilters)
-  }),sort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}})
-  },[saved,ingredients,query,activeId,categories,smartFilters,sort])
+    return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},dataCategories,dataSmartFilters)
+  }),dataSort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}})
+  },[saved,ingredients,query,activeId,dataCategories,dataSmartFilters,dataSort])
   const openForm=useCallback((next:NonNullable<FormState>,trigger:HTMLButtonElement|null)=>{
     if(form){notify('Продолжите или отмените открытый черновик в списке операций.','info');return}
     formTrigger.current=trigger;setNotice('');setForm(next)
   },[form,notify])
   const blocked=!ingredients||!products||!saved||Boolean(form)
   const chooseLibrary=(tab:'mine'|'starter')=>{setLibraryTab(tab);if(recipeScope==='restaurant')setRecipeScope('all')}
+  const cards=useMemo(()=>!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:contentTab==='starter'?null:saved.length?
+      (visible.length?<div className={styles.cards}>{visible.map(recipe=>
+        <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
+          blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
+          remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
+      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
+      <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>,[ingredients,products,saved,contentTab,visible,form,shareTarget,openForm,repository])
   const library=useMemo(()=><>    <div className={styles.libraryBody} hidden={contentScope==='restaurant'}>
     {saved&&contentTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice('Рецепт «'+savedRecipe.title+'» сохранён.');requestAnimationFrame(()=>heading.current?.focus())}}/>}
     {saved&&contentTab==='mine'&&<div className={styles.searchBar}>
@@ -541,15 +550,10 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{recipeCategoryLabels[category]}</Chip>)}
       {([['light','До 500 ккал'],['protein','Белок ≥25 г'],['meatless','Без мяса'],['quick','До 30 мин']] as const).map(([key,label])=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{label}</Chip>)}
       {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>Сбросить ({categories.length+smartFilters.length})</Button>}
-      </div><p className={styles.count} aria-live="polite">Найдено: {visible.length}</p></section>}
-    {!ingredients||!products||!saved?<p role="status">Загрузка рецептов и каталога…</p>:contentTab==='starter'?null:saved.length?
-      (visible.length?<div className={styles.cards}>{visible.map(recipe=>
-        <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
-          remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
-      )}</div>:<div className={styles.empty}><h3>Нет совпадений</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>Сбросить поиск</Button></div>):
-      <div className={styles.empty}><h3>Храните свои рецепты</h3><p>Добавьте свой первый рецепт и выберите ингредиенты из каталога.</p></div>}
-    </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,repository,activeId,query,sort,categories,smartFilters,visible,shareTarget,onHighlightMap,notify])
+      </div><p className={styles.count} aria-live="polite">{filtersPending?'Обновляем список…':'Найдено: '+visible.length}</p></section>}
+    {filtersPending&&<p role="status">Обновляем список…</p>}
+    <div hidden={filtersPending} inert={filtersPending}>{cards}</div>
+    </div><Suspense fallback={<p role="status">Загрузка ресторанных блюд…</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify('Продолжите открытый черновик.','info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,activeId,query,sort,categories,smartFilters,visible,onHighlightMap,notify,filtersPending,cards])
   return <section className={styles.screen} aria-label="Ваши рецепты">
     <header className={styles.toolbar}><h2 ref={heading} tabIndex={-1}>Ваши рецепты</h2>
       <div className={styles.toolbarActions} data-testid="recipe-header-actions">

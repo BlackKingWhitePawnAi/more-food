@@ -7,6 +7,7 @@ import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../d
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
 import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
+import {useOperationVisibility} from '../../app/operations'
 import {useNotify} from '../../ui/notify'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
@@ -188,15 +189,16 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 }
 
 export function Analytics(){
+  const active=useOperationVisibility()
   const [report,setReport]=useState(false)
   const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
   useEffect(()=>{
     if(report){visited.current=true;return}
     if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
   },[report])
-  return <><div ref={charts} hidden={report}><AnalyticsCharts onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
+  return <><div ref={charts} hidden={report}><AnalyticsCharts active={active&&!report} onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
 }
-function AnalyticsCharts({onReport}:{onReport:()=>void}){
+function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
@@ -210,11 +212,16 @@ function AnalyticsCharts({onReport}:{onReport:()=>void}){
   const [failure,setFailure]=useState<{request:number;message:string}|null>(null),notify=useNotify()
   const requestedRange=period==='custom'?custom:getPreset(today,period)
   const range=requestedRange
-  const loaded=useLiveQuery(async()=>{const period={start:range.start,end:range.end,today,request}
+  const loaded=useLiveQuery(async()=>{if(!active)return undefined;const period={start:range.start,end:range.end,today,request}
     try{return {...period,meals:await planning.analyticsMeals(period.start,period.end),error:''}}
     catch{return {...period,meals:undefined,error:'Не удалось загрузить записи рациона.'}}
-  },[range.start,range.end,today,request])
-  const result=loaded?.request===request&&loaded.start===range.start&&loaded.end===range.end&&loaded.today===today?loaded:undefined
+  },[range.start,range.end,today,request,active])
+  // Keep the exact already-rendered period when hidden, while unsubscribing
+  // the expensive read. On a new selection only its matching generation is valid.
+  const [lastLoaded,setLastLoaded]=useState<typeof loaded>()
+  if(active&&loaded&&loaded!==lastLoaded)setLastLoaded(loaded)
+  const source=active?loaded:lastLoaded
+  const result=source?.request===request&&source.start===range.start&&source.end===range.end&&source.today===today?source:undefined
   const calculated=useMemo(()=>{
     if(!result?.meals)return undefined
     try{return {value:buildNutritionAnalytics(result.meals,range.start,range.end),error:''}}

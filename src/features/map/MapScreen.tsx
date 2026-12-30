@@ -182,20 +182,20 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  },[active,cityActive,cities.length,cityRetry])
  const cityMatches=useMemo(()=>searchCities(cities,cityQuery),[cities,cityQuery])
  const menuByVenue=useMemo(()=>new Map(saved.map(v=>[v.id,dishes.filter(d=>d.venueId===v.id&&!d.archivedAt)])),[saved,dishes])
- const match=(v:VenueDraft)=>[v.name,v.address,v.metadata?.brand,v.metadata?.nameRu,...(v.metadata?.altNames??[])].some(value=>normalizeMenuText(value??'').includes(normalizeMenuText(query)))
- const existingCandidate=(v:MapPoi)=>v.source==='osm'?saved.find(s=>s.source==='osm'&&s.sourceId===v.sourceId):saved.find(s=>sameTilePoint(s,v))
+ const match=useCallback((v:VenueDraft)=>[v.name,v.address,v.metadata?.brand,v.metadata?.nameRu,...(v.metadata?.altNames??[])].some(value=>normalizeMenuText(value??'').includes(normalizeMenuText(query))),[query])
+ const existingCandidate=useCallback((v:MapPoi)=>v.source==='osm'?saved.find(s=>s.source==='osm'&&s.sourceId===v.sourceId):saved.find(s=>sameTilePoint(s,v)),[saved])
  const externalAvailable=!archived&&!withMenu&&filter!=='favorite'
- const visibleSaved=saved.filter(v=>Boolean(v.archivedAt)===dataArchived&&(dataFilter==='all'||dataFilter==='favorite'&&v.favorite||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&(!dataWithMenu||Boolean(menuByVenue.get(v.id)?.length))&&match(v))
- const candidates=dataArchived||dataWithMenu||dataFilter==='favorite'?[]:results.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&(dataFilter==='all'||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query))
+ const visibleSaved=useMemo(()=>saved.filter(v=>Boolean(v.archivedAt)===dataArchived&&(dataFilter==='all'||dataFilter==='favorite'&&v.favorite||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&(!dataWithMenu||Boolean(menuByVenue.get(v.id)?.length))&&match(v)),[saved,dataArchived,dataFilter,dataWithMenu,menuByVenue,match])
+ const candidates=useMemo(()=>dataArchived||dataWithMenu||dataFilter==='favorite'?[]:results.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&(dataFilter==='all'||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query)),[dataArchived,dataWithMenu,dataFilter,results,existingCandidate,query])
  const showTilePlaces=externalAvailable&&(tileMode==='show'||tileMode==='auto'&&(searching||!searched||Boolean(error)||Boolean(searchInfo?.stale)))
- const matchingTilePois=showTilePlaces&&tiles&&!locating?visiblePois.rows.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&!candidates.some(other=>sameTilePoint(other,v))&&(dataFilter==='all'||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query)):[]
+ const matchingTilePois=useMemo(()=>showTilePlaces&&tiles&&!locating?visiblePois.rows.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&!candidates.some(other=>sameTilePoint(other,v))&&(dataFilter==='all'||dataFilter==='grocery'&&v.kind==='grocery'||dataFilter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query)):[],[showTilePlaces,tiles,locating,visiblePois,existingCandidate,candidates,dataFilter,query])
  const tileCandidates=matchingTilePois.slice(0,80)
  const allCandidates:MapPoi[]=[...candidates,...tileCandidates]
  const numericThreshold=(raw:string)=>raw.trim()?Number(raw.replace(',','.')):undefined
- const thresholds={maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}
+ const thresholds=useMemo(()=>({maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}),[maxKcal,minProtein,onlyMenu])
  const validThresholds=[thresholds.maxKcal,thresholds.minProteinG].every(v=>v===undefined||Number.isFinite(v)&&v>=0)
  const thresholdActive=Boolean(maxKcal.trim()||minProtein.trim()||onlyMenu)
- const countsByVenue=new Map([...menuByVenue].map(([id,menu])=>{const matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return [id,{match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}]}))
+ const countsByVenue=useMemo(()=>new Map([...menuByVenue].map(([id,menu])=>{const matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return [id,{match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}]})),[menuByVenue,validThresholds,thresholds])
  const counts=(id:string)=>countsByVenue.get(id)??{match:0,unknown:0,all:0}
  const markerCount=(id?:string)=>thresholdActive&&validThresholds?counts(id??''):undefined
  const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...allCandidates.map(v=>({id:poiKey(v),name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected===poiKey(v),hasMenu:false,count:markerCount()}))]
