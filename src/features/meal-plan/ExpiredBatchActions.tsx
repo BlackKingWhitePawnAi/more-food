@@ -22,7 +22,7 @@ export function ExpiredBatchActions({batch,meals,today}:{batch:CookedBatchRecord
       const id=crypto.randomUUID()
       if(kind==='eat'){
         if(!await ask({title:'Записать употребление просроченной еды?',message:'Срок хранения истёк. Не рекомендуем употреблять такую еду. Записать '+fmt(quantity)+' порц. только если вы уже их съели?',confirmLabel:'Записать употребление'}))return
-        await a.run(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:quantity,date:today,confirmedExpiredOn:expiry}),'Употребление записано.')
+        await a.run(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:quantity,date:today,confirmedExpiredOn:expiry}),'Употребление записано.',undefined,id)
       }else{
         if(!await ask({title:'Выкинуть просроченную партию?',message:'Будет списано '+fmt(batch.remainingServings)+' порц. без записи в дневнике питания.',confirmLabel:'Выкинуть'}))return
         await a.run(()=>planning.discardExpiredBatch({id,batchId:batch.id,servings:batch.remainingServings,confirmedExpiredOn:expiry}),'Партия списана.')

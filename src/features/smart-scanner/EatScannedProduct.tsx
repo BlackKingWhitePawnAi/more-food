@@ -50,7 +50,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
       void action.run(async () => {
         await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined },diagnosticTrace)
         onDone(product)
-      }, 'Употребление записано в дневник.')
+      }, 'Употребление записано в дневник.',undefined,id)
     }}>
       <strong>{product.name}</strong>
       <p className={styles.muted}>Запись появится в дневнике питания за выбранную дату. Остатки не изменятся.</p>

@@ -201,7 +201,7 @@ describe('local receipt purchase import', () => {
     expect((await db.stockLots.toArray())[0]?.remainingQty).toBe(firstLine.quantity)
     const text = await exportPlanningBackup(db,timestamp)
     const preview = inspectPlanningBackup(text)
-    expect(preview.sourceVersion).toBe(13)
+    expect(preview.sourceVersion).toBe(14)
     expect(preview.data.settings).toEqual([settings])
     expect(preview.data.recipes.find(r=>r.sourceKind!=='restaurant')?.recipeOrigin).toEqual(origin)
     expect(preview.data.mealPlans).toMatchObject([{id:'optional-adapted-cook',status:'cooked'}])

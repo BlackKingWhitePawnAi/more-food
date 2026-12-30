@@ -1,5 +1,5 @@
 export type NotificationTone = 'success' | 'info' | 'error'
-export type NoticeAction = {label:string;onSelect:()=>void|Promise<void>;incidentId?:string;dismissOnSelect?:boolean}
+export type NoticeAction = {label:string;onSelect:()=>void|false|Promise<void|false>;incidentId?:string;actionKey?:string;dismissOnSelect?:boolean}
 export type Notice = {id:number;message:string;tone:NotificationTone;action?:NoticeAction}
 export const NOTICE_DURATION=4500
 export const NOTICE_LIMIT=3
@@ -7,7 +7,7 @@ export const NOTICE_LIMIT=3
 /** Oldest first, append only; errors never evict a transient or another error.
  * Attach an action to an existing identical notice without announcing it again. */
 export function enqueueNotice(queue:readonly Notice[],notice:Notice):Notice[] {
-  const duplicate=queue.find(item=>item.message===notice.message&&item.tone===notice.tone)
+  const duplicate=queue.find(item=>item.message===notice.message&&item.tone===notice.tone&&item.action?.actionKey===notice.action?.actionKey)
   if(duplicate)return queue.map(item=>item===duplicate&&!item.action&&notice.action?{...item,action:notice.action}:item)
   return [...queue,notice]
 }

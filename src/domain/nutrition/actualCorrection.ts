@@ -1,5 +1,5 @@
 import type {Ingredient,Product,SourceKind,FieldSource} from '../catalogue/types'
-import {isLocalDate,type ForecastMeal} from '../forecast'
+import {isVoidedConsumption,isLocalDate,type ForecastMeal} from '../forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutritionTotals} from './index'
 
 export interface CorrectionContext {
@@ -82,9 +82,10 @@ export function effectiveActualNutrition(meal:CorrectableMeal):NutritionTotals{
   return result
 }
 export function canCorrectActualNutrition(meal:CorrectableMeal):boolean{
-  return Boolean(correctionContext(meal)&&NUTRIENT_KEYS.some(key=>missing(meal,key)&&!meal.actualNutritionCorrection?.entries.some(e=>e.nutrient===key)))
+  return Boolean(!isVoidedConsumption(meal)&&correctionContext(meal)&&NUTRIENT_KEYS.some(key=>missing(meal,key)&&!meal.actualNutritionCorrection?.entries.some(e=>e.nutrient===key)))
 }
 export function previewActualNutritionCorrection(meal:CorrectableMeal,product:Product|undefined,ingredient:Ingredient|undefined):CorrectionPreview|undefined{
+  if(isVoidedConsumption(meal))return
   const context=correctionContext(meal)
   if(!context||!product||!ingredient||product.id!==context.productId||product.ingredientId!==context.ingredientId||ingredient.id!==context.ingredientId||ingredient.baseUnit!==context.unit)return
   const before=effectiveActualNutrition(meal),after={...before},entries:CorrectionEvidence[]=[]

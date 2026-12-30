@@ -8,12 +8,12 @@ import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
-import {fmt} from '../planning/common'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
+import {isDebitPending} from './readyFoodPending'
+import {consumptionUndoAction,fmt} from '../planning/common'
 import styles from './ReadyFoodCarousel.module.css'
 
 type PositionedCelebration={id:number;x:number;y:number}
-type PendingDebit={batchId:string;expected:number}
-function isDebitPending(pending:PendingDebit|undefined,batches:readonly CookedBatchRecord[]){const current=pending&&batches.find(b=>b.id===pending.batchId);return Boolean(current&&pending&&Math.round(current.remainingServings*1000)>pending.expected)}
 type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions:number)=>void
 const portionRules=new Intl.PluralRules('ru-RU',{maximumFractionDigits:3})
 function portionsText(value:number){const form=portionRules.select(value);return fmt(value)+' '+(form==='one'?'порция':form==='many'?'порций':'порции')}
@@ -38,21 +38,28 @@ function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked}:{batch:
  </article>
 }
 export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;shareBlocked:boolean}){
- const notify=useNotify(),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<PendingDebit>(),pendingRef=useRef<PendingDebit|undefined>(undefined),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
+ const {notify,notifyError}=useReportNotify(),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<string>(),pendingRef=useRef<string|undefined>(undefined),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
  useEffect(()=>()=>clearTimeout(timer.current),[])
  // IndexedDB commits before live queries refresh. Hold the action lock through
  // that gap, preventing a second tap against the old displayed quantities.
- const busy=saving||isDebitPending(pending,batches)
+ const waiting=isDebitPending(pending,meals)
+ useEffect(()=>{
+  if(!pending||waiting)return
+  // Acknowledge only this committed meal (including a voided row). Clear the
+  // latch permanently; later unrelated batch credits cannot re-arm it.
+  queueMicrotask(()=>{if(pendingRef.current===pending){pendingRef.current=undefined;setPending(undefined)}})
+ },[pending,waiting])
+ const busy=saving||waiting
  const rows=batches.filter(b=>b.cookedDate<=today&&(!b.expiresOn||b.expiresOn>=today)).map(batch=>({batch,free:freeCookedServings(batch,meals)})).filter(row=>row.free>0).sort((a,b)=>(a.batch.expiresOn??'9999-12-31').localeCompare(b.batch.expiresOn??'9999-12-31')||a.batch.cookedDate.localeCompare(b.batch.cookedDate)||a.batch.id.localeCompare(b.batch.id))
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
-  if(lock.current||isDebitPending(pendingRef.current,batches))return false
+  if(lock.current||isDebitPending(pendingRef.current,meals))return false
   lock.current=true;setSaving(true)
   const rect=event.currentTarget.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2
   try{
-   await trackAppOperation(()=>planning.eatCookedBatchNow({id:crypto.randomUUID(),batchId:batch.id,servings:qty,date:today}))
-   const debit={batchId:batch.id,expected:Math.round(batch.remainingServings*1000)-Math.round(qty*1000)}
-   pendingRef.current=debit;setPending(debit)
-   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success')
+   const id=crypto.randomUUID()
+   await trackAppOperation(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:qty,date:today}))
+   pendingRef.current=id;setPending(id)
+   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify,notifyError))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error');return false}
