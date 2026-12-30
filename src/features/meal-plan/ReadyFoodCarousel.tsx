@@ -8,6 +8,7 @@ import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {consumptionUndoAction,fmt} from '../planning/common'
 import {isDebitPending} from './readyFoodPending'
 import {useLongPressSelection} from './useLongPressSelection'
@@ -42,7 +43,7 @@ function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked,selectio
  </article>
 }
 export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,onGroupShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;onGroupShare:ShareGroup;shareBlocked:boolean}){
- const notify=useNotify(),[selection,setSelection]=useState<Record<string,number>>({}),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<string[]>([]),pendingRef=useRef<string[]>([]),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
+ const {notify,notifyError}=useReportNotify(),[selection,setSelection]=useState<Record<string,number>>({}),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<string[]>([]),pendingRef=useRef<string[]>([]),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
  useEffect(()=>()=>clearTimeout(timer.current),[])
  // IndexedDB commits before live queries refresh. Hold the action lock through
  // that gap, preventing a second tap against the old displayed quantities.
@@ -71,7 +72,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    const saved=await trackAppOperation(()=>planning.eatCookedGroupNow({id,date:today,lots}))
    const debits=saved.map(meal=>meal.id)
    pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
-   notify('Съедено: '+fmt(lots.reduce((sum,l)=>sum+l.servings,0))+' порц.','success',consumptionUndoAction(saved[0]!.id,notify))
+   notify('Съедено: '+fmt(lots.reduce((sum,l)=>sum+l.servings,0))+' порц.','success',consumptionUndoAction(saved[0]!.id,notify,notifyError))
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error')}
   finally{lock.current=false;setSaving(false)}
  }
@@ -83,7 +84,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    const id=crypto.randomUUID()
    await trackAppOperation(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:qty,date:today}))
    const debits=[id];pendingRef.current=debits;setPending(debits)
-   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify))
+   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify,notifyError))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error');return false}

@@ -131,6 +131,8 @@ export class PlanningRepository {
     }))
   })}
   meals(){return this.mealsTable.orderBy('date').toArray()}
+  /** One read transaction: a durable intake acknowledgement must never be
+   * combined with a stale batch projection from an earlier transaction. */
   readyFoodState(){return this.db.transaction('r',[this.mealsTable,this.batchesTable],async()=>({meals:await this.meals(),batches:await this.batches()}))}
 
   cookingSeries(){return this.cookingSeriesTable.toArray()}

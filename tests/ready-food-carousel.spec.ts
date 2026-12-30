@@ -271,12 +271,53 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(actual).toHaveText(String(previous))
   await dismiss()
   await cards.first().getByRole('button',{name:'Съесть',exact:true}).click()
-  await expect(actual).toHaveText(String(previous+100))
+  // Click undo as soon as its notice appears, without first waiting for the
+  // shelf quantities. The durable void may already be in the first projection.
   await page.getByRole('button',{name:'Отменить',exact:true}).click()
+  await expect(actual).toHaveText(String(previous))
+  await expect(cards.first().getByTestId('ready-food-eat')).toBeEnabled()
+  const restoredShare=cards.first().getByRole('button',{name:'Поделиться готовой партией'})
+  await expect(restoredShare).toBeEnabled()
+  await restoredShare.click()
+  await expect(shareDialog).toBeVisible()
+  await shareDialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await expect(shareDialog).toHaveCount(0)
+  await cards.first().getByTestId('ready-food-eat').click()
+  await expect(actual).toHaveText(String(previous+100))
+  // Simulate a concurrent conflicting write to the newly debited batch using
+  // the synthetic fixture; the repository must reject an unprovable balance.
+  const current=await records(page)
+  const newest=current.meals.find(m=>m.immediateBatchConsumption&&!m.consumptionVoidedAt&&!corrected.meals.some(old=>old.id===m.id))!
+  expect(newest).toBeTruthy()
+  const debitBatch=current.batches.find(b=>b.id===newest.batchId)!
+  await page.evaluate(batch=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('more-food');request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{const db=request.result,tx=db.transaction('cookedBatches','readwrite')
+      tx.objectStore('cookedBatches').put({...batch,remainingServings:batch.remainingServings+.125})
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }),debitBatch)
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message))
+  const undo=page.getByRole('button',{name:'Отменить',exact:true})
+  await undo.click()
+  await expect(page.getByRole('alert').filter({hasText:'Нельзя безопасно восстановить остаток по сохранённой истории.'})).toBeVisible()
+  await expect(undo).toBeVisible()
+  await expect(undo).toBeEnabled()
+  expect(errors).toEqual([])
+  expect((await records(page)).meals.find(m=>m.id===newest.id)?.consumptionVoidedAt).toBeUndefined()
+  // Restore the valid synthetic fixture and retry the same originating action.
+  await page.evaluate(batch=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('more-food');request.onerror=()=>reject(request.error)
+    request.onsuccess=()=>{const db=request.result,tx=db.transaction('cookedBatches','readwrite')
+      tx.objectStore('cookedBatches').put(batch)
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }),debitBatch)
+  await undo.click()
   await expect(actual).toHaveText(String(previous))
   expect(await stockLedger(page)).toEqual(ledger)
   await page.reload()
   await expect(actual).toHaveText(String(previous))
-  expect((await records(page)).meals.filter(m=>m.consumptionVoidedAt)).toHaveLength(2)
+  expect((await records(page)).meals.filter(m=>m.consumptionVoidedAt)).toHaveLength(3)
 
 })

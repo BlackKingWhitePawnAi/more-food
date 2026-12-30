@@ -8,6 +8,14 @@ const endpoint='https://overpass.private.coffee/api/interpreter'
 const third='https://ovp.dresel.systems/api-as/interpreter'
 const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений'})
 const places=(page:Page)=>map(page).getByRole('region',{name:'Места на карте'})
+const reportAction=(page:Page)=>page.locator('[data-notification-host]').getByRole('button',{name:'Сообщить об ошибке',exact:true})
+const incidentCount=(page:Page)=>page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('more-food:diagnostics:incident:v1:')).length)
+async function assertNoMapIncident(page:Page){
+ // The report provider uses a zero-delay timer for generic notices.
+ await page.evaluate(()=>new Promise<void>(resolve=>setTimeout(resolve,0)))
+ await expect(reportAction(page)).toHaveCount(0)
+ expect(await incidentCount(page)).toBe(0)
+}
 function fixtureTile(){
  const v=(n:number)=>{const result=[];do{const b=n&127;n>>>=7;result.push(b|(n?128:0))}while(n);return Buffer.from(result)}
  const field=(tag:number,data:Buffer)=>Buffer.concat([v(tag*8+2),v(data.length),data])
@@ -49,6 +57,9 @@ test('automatic opening uses bounded provider then independent outage fallback t
  await expect(places(page).getByText('Не продуктовый')).toHaveCount(0)
  await expect(places(page)).toContainText('неполная выборка')
  await expect(map(page).getByRole('alert')).toContainText('Поиск заведений')
+ await expect(reportAction(page)).toHaveCount(1)
+ expect(await incidentCount(page)).toBe(1)
+ await page.locator('[data-notification-host] [data-notice-id]').filter({has:page.getByRole('button',{name:'Сообщить об ошибке',exact:true})}).getByRole('button',{name:'Закрыть уведомление'}).click()
  const count=tiles.length
  const search=map(page).getByRole('searchbox',{name:'Поиск мест'})
  await search.fill('Кафе с карты');await expect(places(page).getByRole('button',{name:'Магазин с карты',exact:true})).toHaveCount(0)
@@ -77,6 +88,7 @@ test('initial nearby search caches and restores results, third-source attributio
  await open(page)
  await expect(map(page).getByRole('button',{name:'Кафе независимого поиска',exact:true})).toBeVisible()
  await expect(map(page).getByText(/Dresel · Получено/)).toBeVisible()
+ await assertNoMapIncident(page)
  expect(calls).toEqual(['primary','dresel'])
  await map(page).getByRole('searchbox',{name:'Поиск мест'}).fill('Кафе')
  await map(page).getByRole('searchbox',{name:'Поиск мест'}).clear()
@@ -91,6 +103,29 @@ test('initial nearby search caches and restores results, third-source attributio
  await expect.poll(()=>calls).toEqual(['primary','dresel'])
  await page.context().setOffline(false)
 })
+test('stale recovered cache retains provider error diagnostics without report action',async({page})=>{
+ const start=new Date('2026-12-30T10:00:00Z'),calls:string[]=[]
+ let unavailable=false
+ await page.clock.setFixedTime(start)
+ await setup(page)
+ await page.route(endpoint+'*',route=>{
+  calls.push('primary')
+  if(unavailable)return route.fulfill({status:504,headers:{'access-control-allow-origin':'*'}})
+  return route.fulfill({json:{elements:[{type:'node',id:123458,lat:point.lat,lon:point.lng,tags:{name:'Сохранённое кафе',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+ })
+ await page.route(third+'*',route=>{calls.push('dresel');return route.abort()})
+ await open(page)
+ await expect(map(page).getByRole('button',{name:'Сохранённое кафе',exact:true})).toBeVisible()
+ await page.getByRole('button',{name:'Назад к разделу'}).click()
+ unavailable=true
+ await page.clock.setFixedTime(new Date(start.getTime()+24*3600_000+1000))
+ await open(page)
+ await expect(map(page).getByRole('button',{name:'Сохранённое кафе',exact:true})).toBeVisible()
+ await expect(map(page).getByText('Устаревшие результаты. Сервис поиска недоступен.',{exact:true})).toBeVisible()
+ expect(calls).toEqual(['primary','primary'])
+ await assertNoMapIncident(page)
+})
+
 test('automatic initial 429 never invokes independent endpoint, local map remains',async({page})=>{
  let primary=0,secondary=0
  await setup(page)
@@ -99,6 +134,7 @@ test('automatic initial 429 never invokes independent endpoint, local map remain
  await open(page)
  await expect(places(page).getByRole('button',{name:'Кафе с карты',exact:true})).toBeVisible()
  await expect(map(page).getByRole('alert')).toContainText('ограничил')
+ await assertNoMapIncident(page)
  expect(primary).toBe(1);expect(secondary).toBe(0)
 })
 
