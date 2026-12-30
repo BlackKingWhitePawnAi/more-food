@@ -36,12 +36,13 @@ export class NotificationRepository{
   return this.db.transaction('rw',this.db.notificationSettings,this.db.notifications,async()=>{
    const settings=await this.settings();if(!settings.enabled||!isCurrent())return []
    const system=settings.systemEnabled&&systemAvailable
+   const inserted:NotificationRecord[]=[]
    let first=await this.db.notifications.get(FIRST_BACKUP_ID)
-   if(!first){first=backupReminder(clock,true,system);await this.db.notifications.add(first);return [first]}
-   if(system&&(first.deliveryStatus==='not_requested'||(first.deliveryStatus==='failed'||first.deliveryStatus==='skipped')&&Date.parse(clock.now)-Date.parse(first.createdAt)>=30_000)){
+   if(!first){first=backupReminder(clock,true,system);await this.db.notifications.add(first);inserted.push(first)}
+   else if(system&&(first.deliveryStatus==='not_requested'||(first.deliveryStatus==='failed'||first.deliveryStatus==='skipped')&&Date.parse(clock.now)-Date.parse(first.createdAt)>=30_000)){
     const {readAt,...previous}=first
     const promoted={...previous,createdAt:clock.now,localDate:clock.localDate,deliveryStatus:'pending' as const,...(readAt?{readAt:clock.now}:{})}
-    await this.db.notifications.put(promoted);return [promoted]
+    await this.db.notifications.put(promoted);first=promoted;inserted.push(promoted)
    }
    // A stale claim may have reached the OS before a crash. Never replay
    // it; preserve ordinary reminders in-app until the first show is known.
@@ -50,15 +51,13 @@ export class NotificationRepository{
     first={...first,deliveryStatus:'uncertain'}
    }
    const schedule=settings.backupSchedule
-   if(!schedule||!backupDue(schedule,clock))return []
+   if(!schedule||!backupDue(schedule,clock))return inserted
    const row=backupReminder(clock,false,system&&first.deliveryStatus==='shown')
    if(!await this.db.notifications.get(row.id)){
-    await this.db.notifications.add(row)
-    await this.db.notificationSettings.put({...settings,backupSchedule:{...schedule,nextDate:nextBackupDate(clock.localDate,schedule.days)}})
-    return [row]
+    await this.db.notifications.add(row);inserted.push(row)
    }
    await this.db.notificationSettings.put({...settings,backupSchedule:{...schedule,nextDate:nextBackupDate(clock.localDate,schedule.days)}})
-   return []
+   return inserted
   })
  }
  history(){return this.db.notifications.orderBy('createdAt').reverse().toArray()}

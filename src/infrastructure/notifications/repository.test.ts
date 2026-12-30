@@ -177,3 +177,19 @@ it('uncertain first claim remains history-only after stale/crash or restore; sch
  await restorePlanningBackup(b,await exportPlanningBackup(c,now))
  expect((await b.notifications.get(first.id))?.deliveryStatus).toBe('uncertain')
 })
+
+it('a due scheduled in-app notice is not starved by repeated first backup failures',async()=>{
+ const a=db(),repo=new NotificationRepository(a,()=>now)
+ await repo.saveSettings({...defaultNotificationSettings(),systemEnabled:true})
+ await repo.saveBackupSchedule({enabled:true,days:1,time:'09:00'})
+ const first=(await repo.claimBackup(clock,true))[0]!
+ await repo.finish(first.id,'failed',first.createdAt)
+ const due=(await repo.settings()).backupSchedule!.nextDate!
+ const date={...clock,localDate:due,minute:540,now:due+'T09:00:00.000Z'}
+ const both=await repo.claimBackup(date,true)
+ expect(both).toMatchObject([{id:first.id,deliveryStatus:'pending'},{id:'backup_reminder:'+due,deliveryStatus:'not_requested'}])
+ await repo.finish(first.id,'failed',date.now)
+ const retry=await repo.claimBackup({...date,now:due+'T09:00:30.000Z'},true)
+ expect(retry).toHaveLength(1);expect(retry[0]?.id).toBe(first.id)
+ expect((await repo.history()).filter(r=>r.id==='backup_reminder:'+due)).toHaveLength(1)
+})
