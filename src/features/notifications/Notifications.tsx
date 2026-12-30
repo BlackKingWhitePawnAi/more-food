@@ -41,7 +41,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  const dates=[...new Set(history.map(row=>row.localDate))].sort().reverse()
  return <>
   <div className={styles.bell} ref={trigger}>
-   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread>99?'99+':unread}):t('notifications.title')} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
+   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread}):t('notifications.title')} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
    {unread>0&&<span className={styles.counter} aria-hidden="true">{unread>99?'99+':unread}</span>}
   </div>
   <dialog ref={dialog} className={styles.dialog} aria-label={t('notifications.center')} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>

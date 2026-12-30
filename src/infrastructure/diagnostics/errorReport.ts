@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+import type {BuiltInLocale} from '../../i18n/locale'
 import {z} from 'zod'
 import {diagnosticExportSchema} from './export-schema'
 import {INCIDENT_MAX_CHARS,journal,type ErrorCode,type IncidentRef} from './journal'
@@ -90,15 +92,17 @@ export function prepareErrorReport(ref?:IncidentRef,source:ReportSource=journal,
    journal:{...data,records,bounds:{...data.bounds,count:records.length,firstTimestamp:records[0]?.timestamp??null,lastTimestamp:records.at(-1)?.timestamp??null}}},generatedAt)
  }catch{return unavailable(generatedAt,ref)}
 }
-export function errorReportMessage(report:ErrorReport,note=''){
- const code=report.code??'ручное обращение'
- const subject='[More Food] Сообщение об ошибке — '+code
+/** Localized draft text only. The diagnostic TXT format and stable codes are
+ * unchanged; the caller must explicitly open their own email client. */
+export function errorReportMessage(report:ErrorReport,note='',locale:BuiltInLocale='ru'){
+ const t=createTranslator(locale),code=report.code??t('errorReport.manualCode')
+ const subject=t('errorReport.mailSubject',{code})
  // Only intentional user-entered note goes in the email, never in the TXT.
  // Single fixed recipient and URL-encoded subject/body prevent new headers.
  const supplied=Array.from(note.slice(0,800).trim(),char=>char.length===1&&/[\uD800-\uDFFF]/.test(char)?'�':char).join('')
- const body=['Здравствуйте!','','Хочу сообщить об ошибке в More Food.','','Что я делал(а):',supplied||'[Опишите действие]','','Что произошло:','[Опишите проблему]','','Что ожидалось:','[Опишите ожидаемый результат]','','Время инцидента (UTC): '+(report.incidentAt??'ручное обращение — '+report.generatedAt),'Версия приложения / SHA: '+(report.version??'неизвестно')+' / '+(report.sha??'неизвестно'),'Код ошибки: '+code,'',
-  report.filename?'Диагностический отчёт: '+report.filename:'Диагностический отчёт недоступен.',
-  ...(report.filename?['Пожалуйста, прикрепите скачанный файл к письму перед отправкой.']:[])].join('\r\n')
+ const body=[t('errorReport.mailHello'),'',t('errorReport.mailIntro'),'',t('errorReport.mailAction'),supplied||t('errorReport.mailActionHint'),'',t('errorReport.mailActual'),t('errorReport.mailActualHint'),'',t('errorReport.mailExpected'),t('errorReport.mailExpectedHint'),'',t('errorReport.mailIncident',{date:report.incidentAt??t('errorReport.mailManual',{date:report.generatedAt})}),t('errorReport.mailVersion',{version:report.version??t('errorReport.mailUnknown'),sha:report.sha??t('errorReport.mailUnknown')}),t('errorReport.mailCode',{code}),'',
+  report.filename?t('errorReport.mailFile',{filename:report.filename}):t('errorReport.mailNoFile'),
+  ...(report.filename?[t('errorReport.mailAttach')]:[])].join('\r\n')
  return {subject,body,mailto:'mailto:'+SUPPORT_EMAIL+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(body)}
 }
 export function downloadErrorReport(report:ErrorReport):()=>void{

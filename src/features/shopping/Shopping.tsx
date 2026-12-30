@@ -118,7 +118,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       </>}
     </Card>}
     <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={genericNeeds.length>0}>
-      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>{t('shopping.plan')}</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>{t('shopping.purchaseDays',{count:forecast?.value?purchaseDates.length:'—'})}</small>{genericNeeds.length>0&&<small>{t('shopping.ingredientsToBuy',{count:ingredientSuggestions.length})}</small>}</div>
+      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>{t('shopping.plan')}</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>{forecast?.value?t('shopping.purchaseDays',{count:purchaseDates.length}):t('shopping.purchaseDaysPending')}</small>{genericNeeds.length>0&&<small>{t('shopping.ingredientsToBuy',{count:ingredientSuggestions.length})}</small>}</div>
       <div className={styles.metric} data-testid="shopping-stock-metric"><span className={styles.metricLabel}>{t('shopping.stock')}</span><strong>{activeStock.length}</strong><small>{t('shopping.unexpiredLots')}</small></div>
     </div>
 
