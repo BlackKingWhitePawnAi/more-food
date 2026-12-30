@@ -191,7 +191,8 @@ test('actual draft keeps its civil date while future context is selected behind 
  expect(await data(page)).toEqual(before)
 })
 
-test('undo exact milk-volume fact restores stock and leaves reservation and audit history',async({page,isMobile})=>{
+for(const theme of ['light','dark'] as const)test('undo exact milk-volume fact restores stock and leaves reservation and audit history: '+theme,async({page,isMobile})=>{
+ await page.addInitScript(mode=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'})),theme)
  await setup(page,isMobile,true)
  await openPlannedEating(page)
  const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
@@ -207,7 +208,19 @@ test('undo exact milk-volume fact restores stock and leaves reservation and audi
  await dialog.getByRole('button',{name:'Записать в дневник'}).click()
  await expect(dialog).toHaveCount(0);await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
  await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
- await page.getByRole('button',{name:'Отменить запись',exact:true}).click()
+ const undo=page.getByRole('button',{name:'Отменить запись',exact:true})
+ for(const width of [430,320]){
+  await page.setViewportSize({width,height:760})
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await expect(undo).toBeVisible()
+  const geometry=await undo.evaluate(button=>{
+   const group=button.parentElement!,badge=group.firstElementChild!,header=group.parentElement!,card=header.parentElement!
+   const b=button.getBoundingClientRect(),s=badge.getBoundingClientRect(),c=card.getBoundingClientRect()
+   return {target:b.width>=48&&b.height>=48,sideBySide:s.right<=b.left+1&&Math.abs((s.top+s.bottom-b.top-b.bottom)/2)<=1,inside:b.right<=c.right+1&&s.left>=c.left-1,headerContainsBadge:badge.textContent==='Выпито'&&header.tagName==='DIV',noOverflow:document.documentElement.scrollWidth<=innerWidth+1}
+  })
+  expect(geometry).toEqual({target:true,sideBySide:true,inside:true,headerContainsBadge:true,noOverflow:true})
+ }
+ await undo.click()
  await page.getByRole('dialog',{name:'Отменить запись в дневнике?'}).getByRole('button',{name:'Подтвердить отмену'}).click()
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  const after=await data(page)
@@ -227,18 +240,77 @@ test('long press selects multiple ready cards, group QR and intake use exact por
  await expect(cards).toHaveCount(2)
  const original=await data(page)
  async function gesture(moving:boolean){
-  const title=first.getByRole('heading');await title.scrollIntoViewIfNeeded()
-  const box=(await title.boundingBox())!,x=box.x+Math.min(35,box.width/2),y=box.y+box.height/2
+  const title=first.getByRole('heading')
+  // Raw CDP touch coordinates do not have Playwright's actionability checks.
+  // Reveal the title clear of the fixed bars, then verify its hit target.
+  await title.evaluate(element=>element.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
+  await title.click({trial:true})
   if(isMobile){
+   // The first native drag and the reveal can leave the scroll-snap rail
+   // moving even after actionability's short bounding-box check succeeds.
+   // Start the next raw touch only after its actual hit geometry settles.
+   await title.evaluate(async element=>{
+    const geometry=()=>{
+     const rect=element.getBoundingClientRect()
+     const values=[rect.x,rect.y,rect.width,rect.height,window.scrollX,window.scrollY,window.visualViewport?.offsetLeft??0,window.visualViewport?.offsetTop??0]
+     for(let node:Element|null=element;node;node=node.parentElement)values.push(node.scrollLeft,node.scrollTop)
+     return JSON.stringify(values)
+    }
+    const start=performance.now()
+    let previous=geometry(),unchangedSince=start,frames=0
+    while(performance.now()-start<5000){
+     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+     const current=geometry(),now=performance.now()
+     if(current!==previous){previous=current;unchangedSince=now;frames=0}
+     else if(++frames>=4&&now-unchangedSince>=120)return
+    }
+    throw new Error('Ready-card touch geometry never settled')
+   })
+  }
+  const box=(await title.boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
+  expect(await title.evaluate((element,point)=>element.contains(document.elementFromPoint(point.x,point.y)),{x,y})).toBe(true)
+  const verifyHold=async()=>{
+   if(moving){await page.waitForTimeout(560);await expect(panel).toHaveCount(0);return}
+   // A delayed notification of an already completed scroll must not cancel a stationary hold.
+   await title.evaluate(element=>element.closest('[data-testid="ready-food-card"]')!.parentElement!.dispatchEvent(new Event('scroll')))
+   await expect(panel).toContainText('Выбрано: 1')
+  }
+  if(isMobile){
+   // Record actual browser events if the raw touch fails; no synthetic selection.
+   await title.evaluate(element=>{
+    const card=element.closest('[data-testid="ready-food-card"]')!
+    const trace:unknown[]=[]
+    let primaryDown=false
+    const state=()=>{const offsets:number[][]=[];for(let node:Element|null=card;node;node=node.parentElement)offsets.push([node.scrollLeft,node.scrollTop]);return {offsets,window:[window.scrollX,window.scrollY],selected:card.getAttribute('data-selected')}}
+    const controller=new AbortController()
+    const diagnostic=window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown;primaryDown:()=>boolean;stop:()=>void}}
+    diagnostic.readyHoldDiagnostic?.stop()
+    diagnostic.readyHoldDiagnostic={trace,snapshot:state,primaryDown:()=>primaryDown,stop:()=>controller.abort()}
+    const record=(event:Event)=>{
+     const pointer=event instanceof PointerEvent?{id:event.pointerId,primary:event.isPrimary,button:event.button,xy:[event.clientX,event.clientY],kind:event.pointerType}:null
+     if(event.type==='pointerdown'&&event instanceof PointerEvent&&event.isTrusted&&event.isPrimary&&event.pointerType==='touch'&&event.button===0&&event.target instanceof Node&&element.contains(event.target))primaryDown=true
+     const target=event.target instanceof Element?event.target.tagName:null
+     if(trace.length<100)trace.push({type:event.type,time:performance.now(),target,inCard:event.target instanceof Node&&card.contains(event.target),pointer,trusted:event.isTrusted,...state()})
+    }
+    for(const type of ['pointerdown','pointermove','pointerup','pointercancel','pointerleave','touchstart','touchmove','touchend','touchcancel','contextmenu','scroll','blur','click'])window.addEventListener(type,record,{capture:true,signal:controller.signal})
+   })
    const cdp=await page.context().newCDPSession(page)
-   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
-   if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
-   await page.waitForTimeout(560)
-   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+   try{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+    if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
+    await verifyHold()
+    expect(await page.evaluate(()=>(window as Window&{readyHoldDiagnostic?:{primaryDown:()=>boolean}}).readyHoldDiagnostic?.primaryDown())).toBe(true)
+   }catch(error){
+    const trace=await page.evaluate(()=>{const diagnostic=(window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown}}).readyHoldDiagnostic;return {events:diagnostic?.trace,end:diagnostic?.snapshot()}})
+    throw new Error('Actual touch event diagnostic: '+JSON.stringify(trace),{cause:error})
+   }finally{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+    await page.evaluate(()=>(window as Window&{readyHoldDiagnostic?:{stop:()=>void}}).readyHoldDiagnostic?.stop())
+   }
   }else{
    await page.mouse.move(x,y);await page.mouse.down()
    if(moving)await page.mouse.move(x+30,y,{steps:3})
-   await page.waitForTimeout(560);await page.mouse.up()
+   await verifyHold();await page.mouse.up()
   }
  }
  await gesture(true);await expect(panel).toHaveCount(0)

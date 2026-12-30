@@ -240,6 +240,8 @@ test('long product identity and compact actions fit ordinary phones and enlarged
     expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   }
+  // Scrolling is the ordinary way to reach a control above persistent notices.
+  await disclosure.evaluate(el=>el.scrollIntoView({block:'center'}))
   await disclosure.click()
   const edit=(await actions[1]!.boundingBox())!
   expect(edit.y).toBeLessThan((await disclosure.boundingBox())!.y)
