@@ -1,3 +1,4 @@
+import {verifiedResourceResponse} from '../diagnostics/resourceFetch'
 import manifest from './manifest.json'
 
 export type VisionProgress = {message:string;done?:number;total?:number}
@@ -21,9 +22,8 @@ export async function downloadModel(signal:AbortSignal,report:(p:VisionProgress)
   assertActive(signal)
   const visionModel=visionModels[mode]
   const url=new URL('food-vision/'+(mode==='products'?'products.onnx':'model.onnx'),base).href
-  const response=await fetch(url,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'})
-  if(response.status!==200||response.redirected||!response.body)throw Error('Модель недоступна. Для первой загрузки нужен интернет.')
-  const data=new Uint8Array(visionModel.bytes),reader=response.body.getReader()
+  const response=await verifiedResourceResponse('scanner','modelLoad','vision-model',()=>fetch(url,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'}),'Модель недоступна. Для первой загрузки нужен интернет.',{model:mode,backend:'wasm'})
+  const data=new Uint8Array(visionModel.bytes),reader=response.body!.getReader()
   let offset=0
   try{
     for(;;){

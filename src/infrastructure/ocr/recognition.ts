@@ -1,4 +1,4 @@
-import {diagnose,journal,type DiagnosticTrace} from '../diagnostics/journal'
+import {diagnose,journal,DiagnosticRejection,type DiagnosticTrace} from '../diagnostics/journal'
 import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
@@ -8,7 +8,7 @@ let taskInProgress = false
 
 /** Separate catalogue and recipe dialogs can coexist as suspended operations. */
 export async function runLabelRecognitionTask<T>(task: () => Promise<T>,options:{trace?:DiagnosticTrace;signal?:AbortSignal;engine?:OcrEngine}={}): Promise<T> {
-  if (taskInProgress) {journal.record('ocr','recognize','error',undefined,'unavailable',{trace:options.trace});throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
+  if (taskInProgress) {journal.record('ocr','recognize','rejected',undefined,'CONFLICT',{trace:options.trace});throw new DiagnosticRejection('CONFLICT','Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
   taskInProgress = true
   try { return await diagnose('ocr','recognize',async setContext=>{
     setContext({model:options.engine??'tesseract',backend:'wasm'})

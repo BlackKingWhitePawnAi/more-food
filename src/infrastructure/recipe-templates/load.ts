@@ -1,12 +1,12 @@
+import {verifiedResourceResponse} from '../diagnostics/resourceFetch'
 import {parseStarterCatalog,STARTER_DATA_BYTES,STARTER_DATA_FILE,STARTER_DATA_SHA256,type StarterCatalog} from '../../domain/recipe-templates'
 import {NORMALIZED_STARTER_FILE,NORMALIZED_STARTER_BYTES,NORMALIZED_STARTER_SHA256,parseNormalizedStarterCatalog,type NormalizedStarterCatalog} from '../../domain/recipe-templates/normalized'
 
 async function loadVerifiedJson(file:string,length:number,expected:string,signal:AbortSignal|undefined,reload:boolean):Promise<unknown>{
   const url=new URL(import.meta.env.BASE_URL+file,document.baseURI)
   if(url.origin!==location.origin)throw new Error('Подборка должна загружаться с адреса приложения.')
-  const response=await fetch(url,{signal,cache:reload?'reload':'default',credentials:'omit',redirect:'error'})
-  if(!response.ok||response.status!==200||response.redirected||!response.body)throw new Error('Готовые рецепты не загружены. Подключитесь к сети и повторите попытку.')
-  const reader=response.body.getReader(),bytes=new Uint8Array(length)
+  const response=await verifiedResourceResponse('recipes','loadStarter',file===NORMALIZED_STARTER_FILE?'starter-normalized':'starter-recipes',()=>fetch(url,{signal,cache:reload?'reload':'default',credentials:'omit',redirect:'error'}),'Готовые рецепты не загружены. Подключитесь к сети и повторите попытку.')
+  const reader=response.body!.getReader(),bytes=new Uint8Array(length)
   let size=0
   try{
     for(;;){

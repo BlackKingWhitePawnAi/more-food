@@ -113,7 +113,7 @@ export class OverpassProvider{
  constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache()){}
  async clearCache(){const finish=beginDiagnostic('map','clearCache');this.cacheGeneration++;await this.fallback.clear();try{await this.cache.clear();finish('success');return true}catch{finish('error','storage_unavailable');return false}}
  async search(bounds:GeoBounds,signal?:AbortSignal):Promise<VenueCandidate[]>{return (await this.searchDetailed(bounds,{},signal)).rows}
- async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async setContext=>{
+ async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async(setContext,trace)=>{
   const q=buildOverpassQuery(bounds,options),{category,query}=normalizedOptions(options)
   const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
   check()
@@ -127,9 +127,9 @@ export class OverpassProvider{
   const cachedResult=(stale:boolean):VenueSearchResult=>({...structuredClone(cached!.result),fromCache:true,stale})
   if(cached&&now-cached.at<maxAge){setContext({cache:'hit',outcome:'complete'});return cachedResult(false)}
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
-  if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.')
+  if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.',undefined,'invalid')
   const waiting=Math.max(this.last+15000,this.retryAt)
-  if(now<waiting){const prior=stale();setContext({cache:prior?'hit':'miss',outcome:prior?'partial':'blocked',retryAfterSeconds:Math.ceil((waiting-now)/1000)});if(prior)return prior;throw new VenueSearchError('Сервис карты ограничил число запросов. Повторите позже.',waiting)}
+  if(now<waiting){const prior=stale();setContext({cache:prior?'hit':'miss',outcome:prior?'partial':'blocked',retryAfterSeconds:Math.ceil((waiting-now)/1000)});if(prior)return prior;throw new VenueSearchError('Сервис карты ограничил число запросов. Повторите позже.',waiting,'invalid')}
   this.last=now;this.active=true
   const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,12000)
   signal?.addEventListener('abort',abort,{once:true})
@@ -155,7 +155,7 @@ export class OverpassProvider{
    check()
    return {...entry.result,stale:false,fromCache:false}
   }catch(e){
-   check();const prior=stale();setContext({method:'POST',endpoint:'poi-search',httpStatus,cache:prior?'hit':'miss',outcome:prior?'partial':'failed',network:controller.signal.aborted?'timeout':httpStatus===undefined?'error':'online',retryAfterSeconds:this.retryAt>this.now()?Math.ceil((this.retryAt-this.now())/1000):undefined});if(prior)return prior
+   check();const prior=stale();setContext({method:'POST',endpoint:'poi-search',httpStatus,cache:prior?'hit':'miss',outcome:prior?'partial':'failed',network:controller.signal.aborted?'timeout':httpStatus===undefined?'error':'online',retryAfterSeconds:this.retryAt>this.now()?Math.ceil((this.retryAt-this.now())/1000):undefined});if(prior){const finish=beginDiagnostic('map','search',trace);finish('error',controller.signal.aborted?'timeout':httpStatus===undefined?'network':'unavailable',{method:'POST',endpoint:'poi-search',httpStatus,cache:'hit',outcome:'partial',network:controller.signal.aborted?'timeout':httpStatus===undefined?'error':'online'});return prior}
    if(controller.signal.aborted)throw new VenueSearchError('Сервис карты не успел ответить. Повторите поиск позже.',undefined,'timeout')
    if(e instanceof VenueSearchError)throw e
    if(e instanceof SyntaxError)throw new VenueSearchError('Сервис карты вернул некорректный ответ.',undefined,'invalid')

@@ -136,7 +136,7 @@ export function createOffImageDownloader({
       const result=await download(draft,options,next=>{context={...context,...next}})
       if(result.status==='downloaded')finish('success',undefined,{...context,outcome:'complete'})
       else if(result.status==='cancelled')finish('cancelled','aborted',context)
-      else finish('error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'?'unavailable':'invalid',context)
+      else finish(result.status==='invalid_url'?'rejected':'error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'||result.status==='invalid_response'?'unavailable':'invalid',context)
       return result
     }catch(error){finish('error','unknown');throw error}
   }

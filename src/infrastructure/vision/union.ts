@@ -133,7 +133,7 @@ export async function createUnionVisionSession(
       status[mode]={state:'ready'}
       diagnostic?.('success',undefined,{model:mode,backend:'wasm',cache:'unknown',modelsReady:1,modelsFailed:0})
     }catch(error){
-      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1})
+      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1},undefined,undefined,error)
       client?.close()
       assertActive()
       status[mode]={state:'error',message:failure(error)}

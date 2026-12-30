@@ -1,4 +1,4 @@
-import {diagnose,DiagnosticFailure} from '../diagnostics/journal'
+import {diagnose,DiagnosticFailure,DiagnosticRejection} from '../diagnostics/journal'
 import { isRecipeCategory, type RecipeCategory } from '../../domain/recipes'
 import { linkIngredient } from './matching'
 import type { CatalogIndex, ImportedRecipeDraft, ImportedUnit, ExtractedItem } from './types'
@@ -34,7 +34,7 @@ function optionalPositive(value:unknown,max:number):number|null {
   return value
 }
 function checkInputSize(text:string) {
-  if(new TextEncoder().encode(text).length>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')
+  if(new TextEncoder().encode(text).length>MAX_AI_JSON_BYTES)throw new DiagnosticRejection('invalid','JSON больше 2 МиБ.')
 }
 export function parseAiRecipeJson(text:string):AiRecipe[] {
   checkInputSize(text)
@@ -124,7 +124,7 @@ export function publicRecipeJsonUrl(input:string):URL {
   return url
 }
 export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promise<AiRecipe[]> {return diagnose('recipes','import',async setContext=>{
-  const url=publicRecipeJsonUrl(input)
+  let url:URL;try{url=publicRecipeJsonUrl(input)}catch(error){throw new DiagnosticRejection('invalid',error instanceof Error?error.message:'Некорректная ссылка.')}
   const controller=new AbortController()
   const abort=()=>controller.abort()
   if(signal?.aborted)abort()
@@ -137,7 +137,7 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
     httpStatus=response.status;setContext({method:'GET',endpoint:'recipe-json',httpStatus,network:'online'})
     if(!response.ok||response.redirected||response.type==='opaque'||!response.body)throw new DiagnosticFailure('unavailable','Не удалось открыть публичный JSON.')
     const size=response.headers.get('content-length')
-    if(size&&Number(size)>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')
+    if(size&&Number(size)>MAX_AI_JSON_BYTES)throw new DiagnosticRejection('invalid','JSON больше 2 МиБ.')
     const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true})
     let bytes=0,text=''
     try{
@@ -145,14 +145,14 @@ export async function fetchAiRecipeJson(input:string,signal?:AbortSignal):Promis
         const {done,value}=await reader.read()
         if(done)break
         bytes+=value.byteLength
-        if(bytes>MAX_AI_JSON_BYTES)throw new Error('JSON больше 2 МиБ.')
+        if(bytes>MAX_AI_JSON_BYTES)throw new DiagnosticRejection('invalid','JSON больше 2 МиБ.')
         text+=decoder.decode(value,{stream:true})
       }
       text+=decoder.decode()
     }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
     if(signal?.aborted)throw new DOMException('Отменено','AbortError')
     if(timedOut)throw new DOMException('Время ожидания JSON истекло.','TimeoutError')
-    return parseAiRecipeJson(text)
+    try{return parseAiRecipeJson(text)}catch(error){throw new DiagnosticRejection('invalid',error instanceof Error?error.message:'Некорректный JSON.')}
   }catch(error){
     if(signal?.aborted)throw new DOMException('Отменено','AbortError')
     if(timedOut){setContext({method:'GET',endpoint:'recipe-json',httpStatus,network:'timeout'});throw new DOMException('Время ожидания JSON истекло.','TimeoutError')}
