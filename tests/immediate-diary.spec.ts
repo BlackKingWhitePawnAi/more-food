@@ -227,18 +227,29 @@ test('long press selects multiple ready cards, group QR and intake use exact por
  await expect(cards).toHaveCount(2)
  const original=await data(page)
  async function gesture(moving:boolean){
-  const title=first.getByRole('heading');await title.scrollIntoViewIfNeeded()
-  const box=(await title.boundingBox())!,x=box.x+Math.min(35,box.width/2),y=box.y+box.height/2
+  const title=first.getByRole('heading')
+  // Raw CDP touch coordinates do not have Playwright's actionability checks.
+  // Reveal the title clear of the fixed bars, then verify its hit target.
+  await title.evaluate(element=>element.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
+  await title.click({trial:true})
+  const box=(await title.boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
+  expect(await title.evaluate((element,point)=>element.contains(document.elementFromPoint(point.x,point.y)),{x,y})).toBe(true)
+  const verifyHold=async()=>{
+   if(moving){await page.waitForTimeout(560);await expect(panel).toHaveCount(0);return}
+   // A delayed notification of an already completed scroll must not cancel a stationary hold.
+   await title.evaluate(element=>element.closest('[data-testid="ready-food-card"]')!.parentElement!.dispatchEvent(new Event('scroll')))
+   await expect(panel).toContainText('Выбрано: 1')
+  }
   if(isMobile){
    const cdp=await page.context().newCDPSession(page)
    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
    if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
-   await page.waitForTimeout(560)
+   await verifyHold()
    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
   }else{
    await page.mouse.move(x,y);await page.mouse.down()
    if(moving)await page.mouse.move(x+30,y,{steps:3})
-   await page.waitForTimeout(560);await page.mouse.up()
+   await verifyHold();await page.mouse.up()
   }
  }
  await gesture(true);await expect(panel).toHaveCount(0)
