@@ -303,6 +303,11 @@ export class PlanningRepository {
         if(!lot||lot.state!=='active'||lot.productId!==d.productId||lot.unit!==d.unit||!debit||debit.kind!=='consume'||debit.referenceId!==id||debit.idempotencyKey!==key||debit.intent!==key||debit.lines.length!==1||!line||line.lotId!==lot.id||line.productId!==lot.productId||line.unit!==lot.unit||line.consumedQty!==d.quantity||line.beforeQty-line.afterQty!==d.quantity||!validQty(d.quantity))return fail()
         const history=ops.filter(o=>o.lines.some(l=>l.lotId===lot.id))
         if(history.some(o=>o.kind==='adjust'||o.kind==='discard'||o.kind==='reversal'&&(!o.id.startsWith('undo-eat:')||o.referenceId===key)))return fail()
+        for(const prior of history.filter(o=>o.kind==='reversal')){
+          const target=ops.find(o=>o.id===prior.referenceId),m=target?.referenceId?await this.mealsTable.get(target.referenceId):undefined
+          const restored=prior.lines[0],original=target?.lines[0]
+          if(!target||!isDirectStockConsumption(target)||!m?.directProduct||!m.consumptionVoidedAt||prior.id!=='undo-eat:'+m.id||prior.idempotencyKey!==prior.id||prior.intent!==prior.id||prior.occurredAt!==m.consumptionVoidedAt||target.lines.length!==1||prior.lines.length!==1||!restored||!original||restored.lotId!==original.lotId||restored.afterQty-restored.beforeQty!==original.consumedQty||restored.consumedQty!==0||history.filter(o=>o.kind==='reversal'&&o.referenceId===target.id).length!==1)return fail()
+        }
         const opening=history.filter(o=>o.kind==='purchase'||o.kind==='share_in')
         if(opening.length!==1||opening[0]!.lines.filter(l=>l.lotId===lot.id&&l.beforeQty===0&&l.afterQty===lot.initialQty).length!==1)return fail()
         const lines=history.flatMap(o=>o.lines.filter(l=>l.lotId===lot.id))
