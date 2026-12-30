@@ -35,7 +35,8 @@ test('backup reminder first in-app, persisted schedule, manual export and no dup
  if(isMobile){
   await page.setViewportSize({width:320,height:760})
   await page.addStyleTag({content:'html{font-size:200%}'})
-  expect(await section.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  const layout=await section.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,overflowing:Array.from(el.querySelectorAll('label, input, button, p, small, section')).filter(child=>child.scrollWidth>child.clientWidth+1).map(child=>({tag:child.tagName,type:child.getAttribute('type'),scrollWidth:child.scrollWidth,clientWidth:child.clientWidth}))}))
+  expect(layout.scrollWidth,JSON.stringify(layout.overflowing)).toBeLessThanOrEqual(layout.clientWidth+1)
  }
  await dialog.getByRole('button',{name:'Закрыть настройки'}).click()
  await page.clock.setFixedTime(new Date('2026-12-29T04:30:00Z'));await page.reload()
