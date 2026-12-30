@@ -390,7 +390,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           <Button variant="text" disabled={busy||unresolvedSource} onClick={addItem}>{t('receipt.manualItem')}</Button>
           {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>{t('receipt.cancelOcr')}</Button>}
         </div>
-        {ocr&&progress&&<div className={receiptStyles.progress}><div className={receiptStyles.progressLabel}><span role="status">{renderMessage(t,progress.labelMessage??progress.label)}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div><progress aria-label={t('receipt.progress')} max={1} value={progress.fraction}/></div>
+        {ocr&&progress&&<div className={receiptStyles.progress}><div className={receiptStyles.progressLabel}><span role="status">{renderMessage(t,progress.labelMessage??progress.label)}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div><progress aria-label={t('receipt.progress')} max={1} value={progress.fraction}/></div>}
         {sourceError&&<p role="alert" className={styles.error}>{renderMessage(t,sourceError)}</p>}
         {staleText&&<p>{t('receipt.staleText')}{' '}<Button variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreText')}</Button>.</p>}
         {sourceError&&!staleText&&!staleJson&&<Button variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.keepSource')}</Button>}

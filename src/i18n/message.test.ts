@@ -6,8 +6,9 @@ it('keeps the same typed message and original parameter across language changes'
  expect(renderMessage(createTranslator('en'),descriptor)).toBe('Current language: User provided')
  expect(renderMessage(createTranslator('ru'),descriptor)).toBe('Текущий язык: User provided')
  expect(renderMessage(createTranslator('en'),'Original text')).toBe('Original text')
- if(false){
+ const compileOnly=()=>{
   // @ts-expect-error required parameter
   message('language.resolved')
  }
+ expect(compileOnly).toBeTypeOf('function')
 })

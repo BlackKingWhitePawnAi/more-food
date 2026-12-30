@@ -63,7 +63,7 @@ describe('bundled message contracts',()=>{
   expect(en('settings.version',{version:'0.8.0'})).toBe('Version 0.8.0')
   expect(ru('settings.version',{version:'0.8.0'})).toBe('Версия 0.8.0')
   expect(en('language.resolved',{language:'<original>'})).toBe('Current language: <original>')
-  if(false){
+  const compileOnly=()=>{
    // @ts-expect-error required version parameter
    en('settings.version')
    // @ts-expect-error unknown source key
@@ -71,6 +71,7 @@ describe('bundled message contracts',()=>{
    // @ts-expect-error plural count must be numeric
    en('diagnostics.lastCount',{count:'2'})
   }
+  expect(compileOnly).toBeTypeOf('function')
  })
  it('Intl formatting never shifts an ISO civil date or mutates original numbers',()=>{
   expect(formatCivilDate('en','2026-12-30',{year:'numeric',month:'long',day:'numeric'})).toBe('December 30, 2026')

@@ -9,7 +9,7 @@ import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/s
 import {ShareReceivePanel} from '../sharing/ShareReceivePanel'
 import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type ComponentProps } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Ingredient, Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
@@ -189,6 +189,11 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const [unknownCode, setUnknownCode] = useState(false)
   const [torch, setTorch] = useState<boolean>()
   const [zoom, setZoom] = useState<{min:number;max:number;step:number;value:number}>()
+  const touches=useRef(new Map<number,{x:number;y:number}>())
+  const pinch=useRef<{distance:number;zoom:number}|null>(null)
+  const controlQueue=useRef<Promise<void>>(Promise.resolve())
+  const zoomRevision=useRef(0),torchPending=useRef(false)
+  const [torchBusy,setTorchBusy]=useState(false)
   const [errorMessage,setErrorState]=useState<MessageInput>('')
   const error=renderMessage(t,errorMessage)
   const [announcedError, setAnnouncedError] = useState(false)
@@ -198,7 +203,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const qrDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const qrErrorReported=useRef(false)
   function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
-  const cameraStart=useRef(0)
+
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   function pauseFrames(){
     stopFrames.current?.();stopFrames.current=null
@@ -244,52 +249,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     setOffLoading(false);setBusy(false)
     clearCamera()
   }
-  const registration=useInlineOperation({
-    label:smart?t('scanner.scanner'):t('scanner.productScanner'),status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
-    dirty:true,onCancel:discardScanner,
-    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
-    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
-  })
-  const initialVisible=useRef(registration.visible)
-  const onVisibilityChange=useEffectEvent(()=>{setPageHidden(document.hidden);if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const onPageHide=useEffectEvent(()=>{setPageHidden(true);pauseScanner()})
-  const onPageShow=useEffectEvent(()=>{setPageHidden(document.hidden);if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const startInitialCamera=useEffectEvent(()=>{
-    if(!initialCameraPending.current)return
-    initialCameraPending.current=false
-    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
-    void startCamera(undefined,true,true)
-  })
-  const startSession=useEffectEvent(()=>{sessionDiagnostic.current=beginDiagnostic('scanner','session',trace,{mode:smart?'smart':'barcode'})})
-  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia('cancelled',exitReason.current);sessionDiagnostic.current?.(exitReason.current==='actionSelected'?'success':'cancelled',exitReason.current==='actionSelected'?undefined:'aborted',{reason:exitReason.current});sessionDiagnostic.current=undefined})
-  useEffect(()=>{
-    document.addEventListener('visibilitychange',onVisibilityChange)
-    window.addEventListener('pagehide',onPageHide)
-    window.addEventListener('pageshow',onPageShow)
-    return ()=>{
-      document.removeEventListener('visibilitychange',onVisibilityChange)
-      window.removeEventListener('pagehide',onPageHide)
-      window.removeEventListener('pageshow',onPageShow)
-    }
-  },[])
-  useEffect(() => {
-    const element = dialog.current
-    startSession()
-    const operationRef = generation
-    shown.current=initialVisible.current
-    if (element && !element.open && initialVisible.current) element.showModal()
-    const frame=window.requestAnimationFrame(startInitialCamera)
-    return () => {
-      window.cancelAnimationFrame(frame)
-      shown.current=false
-      operationRef.current++
-      offController.current?.abort(exitReason.current)
-      offController.current = null
-      releaseOnUnmount()
-      if (element?.open) element.close()
-    }
-  }, [])
-
   function cancelOff(reason:DiagnosticContext['reason']='userCancelled') {
     offController.current?.abort(reason)
     offController.current = null
@@ -558,7 +517,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     const token = keepResult?generation.current:begin(preserveShare,false,requestedId?'modeChanged':'superseded')
     cameraOpening.current=token
     setError('')
-    cameraStart.current=performance.now();cameraDiagnostic.current=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
+    const cameraAttempt=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
+    cameraDiagnostic.current=cameraAttempt
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError(describeMessage('scanner.error.cameraSecure'))
@@ -656,7 +616,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current) return
       const actualSettings=track.getSettings?.()
       const stats:DiagnosticContext={width:actualSettings?.width,height:actualSettings?.height,fps:actualSettings?.frameRate,facingMode:actualSettings?.facingMode as DiagnosticContext['facingMode'],permission:'granted'}
-      journal.record('scanner','cameraInitialized','success',performance.now()-cameraStart.current,undefined,{trace:cameraDiagnostic.current?.trace??trace,context:stats})
+      journal.record('scanner','cameraInitialized','success',cameraAttempt.elapsed(),undefined,{trace:cameraAttempt.trace,context:stats})
       setCamera('active')
       if(capabilities.torch)setTorch(false)
       const limits=capabilities.zoom
@@ -705,11 +665,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     }catch{stopMedia('error');cancelOperation();reportAsyncError(describeMessage('scanner.error.frameFailed'))}
   }
 
-  const touches=useRef(new Map<number,{x:number;y:number}>())
-  const pinch=useRef<{distance:number;zoom:number}|null>(null)
-  const controlQueue=useRef<Promise<void>>(Promise.resolve())
-  const zoomRevision=useRef(0),torchPending=useRef(false)
-  const [torchBusy,setTorchBusy]=useState(false)
   function distance(){const [a,b]=[...touches.current.values()];return a&&b?Math.hypot(a.x-b.x,a.y-b.y):0}
   function pointerDown(event:PointerEvent<HTMLDivElement>){
     if(!zoom||event.pointerType!=='touch'||(event.target as HTMLElement).closest('button'))return
@@ -755,6 +710,67 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     void startCamera(undefined,false)
   }
 
+  function cancelFoodPhoto(){
+    foodVision.stop('userCancelled');pausedPreview.current=false
+    if(media.current)resumeFrames(generation.current)
+  }
+  function resumeScanner(){
+    shown.current=true
+    if(dialog.current&&!dialog.current.open)dialog.current.showModal()
+    if(!document.hidden)void startCamera(undefined,true,true)
+  }
+  // The inline-operation registry invokes resume after commit (also outside
+  // React event handlers). Point its stable callback at the latest committed
+  // scanner handler, including the current candidate and generation guards.
+  const resumeScannerRef=useRef<()=>void>(()=>{})
+  useLayoutEffect(()=>{resumeScannerRef.current=resumeScanner})
+  const resumeRegistered=useCallback(()=>resumeScannerRef.current(),[])
+  const registration=useInlineOperation({
+    label:smart?t('scanner.scanner'):t('scanner.productScanner'),status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
+    dirty:true,onCancel:discardScanner,
+    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
+    onResume:resumeRegistered,
+  })
+  const initialVisible=useRef(registration.visible)
+  const onVisibilityChange=useEffectEvent(()=>{setPageHidden(document.hidden);if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onPageHide=useEffectEvent(()=>{setPageHidden(true);pauseScanner()})
+  const onPageShow=useEffectEvent(()=>{setPageHidden(document.hidden);if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const startInitialCamera=useEffectEvent(()=>{
+    if(!initialCameraPending.current)return
+    initialCameraPending.current=false
+    if(!shown.current||document.hidden||!dialog.current?.open||hasPendingAppOperation()){clearCamera();return}
+    void startCamera(undefined,true,true)
+  })
+  const startSession=useEffectEvent(()=>{sessionDiagnostic.current=beginDiagnostic('scanner','session',trace,{mode:smart?'smart':'barcode'})})
+  const releaseOnUnmount=useEffectEvent(()=>{finishQr('cancelled');stopMedia('cancelled',exitReason.current);sessionDiagnostic.current?.(exitReason.current==='actionSelected'?'success':'cancelled',exitReason.current==='actionSelected'?undefined:'aborted',{reason:exitReason.current});sessionDiagnostic.current=undefined})
+  useEffect(()=>{
+    document.addEventListener('visibilitychange',onVisibilityChange)
+    window.addEventListener('pagehide',onPageHide)
+    window.addEventListener('pageshow',onPageShow)
+    return ()=>{
+      document.removeEventListener('visibilitychange',onVisibilityChange)
+      window.removeEventListener('pagehide',onPageHide)
+      window.removeEventListener('pageshow',onPageShow)
+    }
+  },[])
+  useEffect(() => {
+    const element = dialog.current
+    startSession()
+    const operationRef = generation
+    shown.current=initialVisible.current
+    if (element && !element.open && initialVisible.current) element.showModal()
+    const frame=window.requestAnimationFrame(startInitialCamera)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      shown.current=false
+      operationRef.current++
+      offController.current?.abort(exitReason.current)
+      offController.current = null
+      releaseOnUnmount()
+      if (element?.open) element.close()
+    }
+  }, [])
+
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label={t('scanner.productActions')}>
           <Button icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>{t('scanner.createProduct')}</Button>
           <Button icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>{t('scanner.buy')}</Button>
@@ -781,7 +797,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         </div>
       </div>
       {smart.onUnknownAction&&<InfoBadgePopover variant="question" label={t('scanner.privacyLabel')}>{t('scanner.smartPrivacy')}</InfoBadgePopover>}
-    </div>
+    </div>}
     <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-zoomable={Boolean(zoom)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} data-scanning={camera==='active'&&recognizing}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label={t('scanner.cameraImage')} />
       {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle">{recognizing&&<span className={styles.scanLine} data-testid="scanner-scan-line"/>}</div>}
@@ -791,7 +807,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </div>
     <div className={styles.captureToolbar}>
       {camera==='active'&&recognizing&&<span role="status" className={styles.srStatus}>{t('scanner.searchCode')}</span>}
-      {camera==='off'&&!document.hidden&&shown.current&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>{t('scanner.enableCamera')}</Button>}
+      {camera==='off'&&!pageHidden&&registration.visible&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>{t('scanner.enableCamera')}</Button>}
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
@@ -814,7 +830,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop('userCancelled');pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={cancelFoodPhoto} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading={t('scanner.otherMethods')}>
       <div className={styles.manual}>
       {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>{t('scanner.noBarcode')}</Button>}
