@@ -311,7 +311,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           <Button variant="text" disabled={busy||unresolvedSource} onClick={addItem}>Ввести позицию вручную</Button>
           {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>Отменить OCR</Button>}
         </div>
-        {ocr&&progress&&<div className={receiptStyles.progress}><div className={receiptStyles.progressLabel}><span role="status">{progress.label}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div><progress aria-label="Ход распознавания чека" max={1} value={progress.fraction}/></div>
+        {ocr&&progress&&<div className={receiptStyles.progress}><div className={receiptStyles.progressLabel}><span role="status">{progress.label}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div><progress aria-label="Ход распознавания чека" max={1} value={progress.fraction}/></div>}
         {sourceError&&<p role="alert" className={styles.error}>{sourceError}</p>}
         {staleText&&<p>Исходный текст изменён. Проверьте новые позиции или <Button variant="text" disabled={busy} onClick={restoreSource}>Вернуть прежний текст</Button>.</p>}
         {sourceError&&!staleText&&!staleJson&&<Button variant="text" disabled={busy} onClick={restoreSource}>Оставить прежний источник</Button>}
