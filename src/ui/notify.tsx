@@ -180,8 +180,8 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     if(!action||selecting.current)return
     selecting.current=true;setActionPending(true)
     try{
-      await action.onSelect()
-      if(action.dismissOnSelect)close()
+      const outcome=await action.onSelect()
+      if(outcome!==false&&action.dismissOnSelect)close()
     }finally{
       selecting.current=false;setActionPending(false)
     }

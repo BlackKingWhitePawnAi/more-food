@@ -87,9 +87,9 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const [draftRows,setDraftRows]=useState<Record<string,MealPlanRecord>>({})
   const [stopBusy,setStopBusy]=useState(false),stopLock=useRef(false)
 
-  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),calendarRows=useLiveQuery(()=>planning.calendarMeals(selected,selected),[selected,today]),batches=useLiveQuery(()=>planning.batches(),[],[]),stock=useLiveQuery(()=>planning.stock(),[],[]),a=useAction()
+  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),calendarRows=useLiveQuery(()=>planning.calendarMeals(selected,selected),[selected,today]),stock=useLiveQuery(()=>planning.stock(),[],[]),a=useAction()
   const settings=useLiveQuery(()=>planning.settings(),[])
-  const persistedMeals=useLiveQuery(()=>planning.meals(),[],[]),operations=useLiveQuery(()=>planning.operations(),[])
+  const {meals:persistedMeals,batches}=useLiveQuery(()=>planning.readyFoodState(),[],{meals:[],batches:[]}),operations=useLiveQuery(()=>planning.operations(),[])
   const series=useLiveQuery(()=>planning.cookingSeries(),[],[])
   // Open drafts keep their source when day navigation moves beyond its
   // projection window. Authoritative persisted rows override cached ones;

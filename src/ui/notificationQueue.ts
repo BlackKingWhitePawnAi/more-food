@@ -1,5 +1,5 @@
 export type NotificationTone = 'success' | 'info' | 'error'
-export type NoticeAction = {label:string;onSelect:()=>void|Promise<void>;incidentId?:string;actionKey?:string;dismissOnSelect?:boolean}
+export type NoticeAction = {label:string;onSelect:()=>void|false|Promise<void|false>;incidentId?:string;actionKey?:string;dismissOnSelect?:boolean}
 export type Notice = {id:number;message:string;tone:NotificationTone;action?:NoticeAction}
 export const NOTICE_DURATION=4500
 export const NOTICE_LIMIT=3
