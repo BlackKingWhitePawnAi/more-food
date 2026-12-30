@@ -11,8 +11,8 @@ const entry=(id:string,date:string,kcal:number|null,eatServings=1,cookServings=0
 const records=[entry('known','2026-12-28',200,1,2),entry('zero','2026-12-29',0),entry('partial1','2026-12-30',300),entry('partial2','2026-12-30',null),entry('cook-only','2026-12-29',400,0,3),entry('future','2026-12-31',500),entry('planned','2026-12-30',500,1,0,'planned')]
 const root=(page:Page)=>page.getByRole('region',{name:'Итоги периода',exact:true})
 const image=(page:Page)=>root(page).getByTestId('period-report-preview')
-async function open(page:Page,fixture=true){
- await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
+async function open(page:Page,fixture=true,time=new Date('2026-12-30T10:00:00Z')){
+ await page.clock.setFixedTime(time)
  await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))
  await page.goto('./')
  await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()
@@ -160,4 +160,23 @@ test('preview controls and text are accessible at 200% and mobile/desktop, both 
  await root(page).getByRole('button',{name:'Назад к графикам'}).click()
  await expect(page.getByRole('region',{name:'Графики рациона'})).toBeVisible()
  await expect(page.getByTestId('open-period-report')).toBeFocused()
+})
+
+test.describe('civil period navigation',()=>{
+ test.use({timezoneId:'Pacific/Kiritimati'})
+ test('uses device date across UTC boundary, leap February and calendar year',async({page})=>{
+  await open(page,false,new Date('2024-02-29T10:30:00Z')) // March 1, UTC+14
+  expect(await svg(page)).toContain('1 марта 2024')
+  expect(await svg(page)).toContain('0 из 5')
+  await root(page).getByRole('button',{name:'Месяц',exact:true}).click()
+  expect(await svg(page)).toContain('0 из 1')
+  const previous=root(page).getByRole('button',{name:'Предыдущий период'}),next=root(page).getByRole('button',{name:'Следующий период'})
+  await previous.click();expect(await svg(page)).toContain('29 февраля 2024');expect(await svg(page)).toContain('0 из 29')
+  await previous.click();expect(await svg(page)).toContain('31 января 2024');expect(await svg(page)).toContain('0 из 31')
+  await previous.click();expect(await svg(page)).toContain('31 декабря 2023')
+  await next.click();await next.click();await next.click();await expect(next).toBeDisabled()
+  await page.clock.setFixedTime(new Date('2024-03-01T10:30:00Z')) // March 2 locally, no manual navigation
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+  await expect.poll(()=>svg(page)).toContain('0 из 2')
+ })
 })
