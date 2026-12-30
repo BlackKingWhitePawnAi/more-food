@@ -61,7 +61,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     },actual?'Употребление записано.':'Употребление товара добавлено.')
   }}>
     <p className={styles.muted}>{actual?'Выбранное количество спишется из запасов при записи в дневник.':<>Выберите имеющуюся партию и количество. Запас спишется только после подтверждения{current?' «'+consumptionPast(current.lot.unit)+'»':''}.</>}</p>
-    {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
+    {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" disabled={busy||actual&&selected>today} onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
     <FloatingLabel caption={<><RequiredText>Дата</RequiredText></>}><input name="date" required type="date" max={actual?today:undefined} disabled={busy} value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={busy}/>}
     <SearchSelect id={lotControlId} label="Партия товара" required value={lotId} options={choices} disabled={busy}

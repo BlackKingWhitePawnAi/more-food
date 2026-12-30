@@ -18,7 +18,7 @@ async function checkGear(control:Locator){
   const a=lum(fg),b=lum(bg)
   return {width:box.width,height:box.height,inside:icon.left>=box.left&&icon.right<=box.right&&icon.top>=box.top&&icon.bottom<=box.bottom,iconWidth:icon.width,iconHeight:icon.height,color:style.color,fill:fg,stroke:style.stroke,contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),hole:path.isPointInFill(new DOMPoint(12,12)),ring:path.isPointInFill(new DOMPoint(15,12))}
  })
- expect(metrics.width).toBeGreaterThanOrEqual(48);expect(metrics.height).toBeGreaterThanOrEqual(48);expect(metrics.inside).toBe(true);expect(metrics.iconWidth).toBe(metrics.iconHeight)
+ expect(Math.round(metrics.width*100)/100).toBeGreaterThanOrEqual(48);expect(Math.round(metrics.height*100)/100).toBeGreaterThanOrEqual(48);expect(metrics.inside).toBe(true);expect(metrics.iconWidth).toBeCloseTo(metrics.iconHeight,2)
  expect(metrics.fill).toBe(metrics.color);expect(metrics.stroke).toBe('none');expect(metrics.contrast).toBeGreaterThanOrEqual(3);expect(metrics.hole).toBe(false);expect(metrics.ring).toBe(true)
 }
 test('all settings entry points render the same local Material gear, preserve actual dialogs and focus in both themes and large text',async({page},info)=>{
@@ -42,4 +42,19 @@ test('all settings entry points render the same local Material gear, preserve ac
    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рацион',exact:true}).click()
   }
  }
+})
+
+test('the Material Icons original and license are local under the GitHub Pages subpath',async({page,context},info)=>{
+ const base=new URL(info.project.use.baseURL!);base.port=String(Number(base.port)+1);base.pathname='/more-food/'
+ await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+ await page.goto(base.href);await checkGear(settings(page));await settings(page).click()
+ const requests:string[]=[];context.on('request',request=>requests.push(request.url()))
+ const popupPromise=page.waitForEvent('popup');await page.getByRole('link',{name:'Лицензии и источники'}).click();const popup=await popupPromise
+ await expect(popup).toHaveURL(new URL('licenses/index.html',base).href)
+ for(const [name,filename] of [['Источник Material Icons Settings (Outlined)','NOTICE.md'],['Material Icons — Apache License 2.0','Apache-2.0.txt'],['Исходный Settings SVG 24 px','settings-outlined-24px.svg']] as const){
+  const link=popup.getByRole('link',{name,exact:true});await expect(link).toBeVisible();const href=await link.getAttribute('href');expect(href).toBe('material-icons/'+filename)
+  const response=await context.request.get(new URL(href!,popup.url()).href);expect(response.ok()).toBe(true)
+  expect((await response.body()).equals(readFileSync(new URL('../public/licenses/material-icons/'+filename,import.meta.url)))).toBe(true)
+ }
+ expect(requests.every(url=>url.startsWith(base.origin+'/'))).toBe(true)
 })

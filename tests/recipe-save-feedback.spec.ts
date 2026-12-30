@@ -1,10 +1,11 @@
+import {openNewRecipe} from './recipe-header-helper'
 import { chooseIngredient, ingredientTrigger, openIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openForm(page: Page) {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', {name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
 }
 async function countRecipes(page: Page) {
   return page.evaluate(() => new Promise<number>((resolve,reject)=>{

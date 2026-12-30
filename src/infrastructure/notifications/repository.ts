@@ -4,14 +4,61 @@ import type {MoreFoodDatabase} from '../catalogue/repository'
 import {catalogue} from '../catalogue/repository'
 import {forecastProduct} from '../planning/repository'
 import {projectCookingOccurrences} from '../../domain/recurrence'
-import {defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,NOTIFICATION_TYPES,notificationKey,windowFor,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
+import {defaultBackupSchedule,validateBackupSchedule,backupDue,backupAfterExport,backupReminder,FIRST_BACKUP_ID,nextBackupDate,localNotificationClock,type BackupSchedule,defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,NOTIFICATION_TYPES,notificationKey,windowFor,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
 import {notificationSnapshot} from '../../domain/notifications/snapshot'
 import type {ForecastProduct} from '../../domain/forecast'
 
 export class NotificationRepository{
  constructor(readonly db:MoreFoodDatabase,private readonly now=()=>new Date().toISOString()){}
  async settings(){return (await this.db.notificationSettings.get('notifications'))??defaultNotificationSettings()}
- async saveSettings(settings:NotificationSettings){return diagnoseMutation('settings','saveNotifications',async()=>{await this.db.notificationSettings.put(validateNotificationSettings(settings))})}
+ async saveSettings(settings:NotificationSettings){return diagnoseMutation('settings','saveNotifications',async()=>{await this.db.transaction('rw',this.db.notificationSettings,async()=>{const current=await this.settings();await this.db.notificationSettings.put(validateNotificationSettings({...settings,...(current.backupSchedule?{backupSchedule:current.backupSchedule}:{})}))})})}
+ /** Serialize backup settings independently of the regular notification editor. */
+ async saveBackupSchedule(input:Pick<BackupSchedule,'enabled'|'days'|'time'>){
+  return diagnoseMutation('settings','saveNotifications',()=>this.db.transaction('rw',this.db.notificationSettings,async()=>{
+   const settings=await this.settings(),old=settings.backupSchedule??defaultBackupSchedule(),clock=localNotificationClock(new Date(this.now()),true)
+   const nextDate=input.enabled?(old.enabled&&old.days===input.days?old.nextDate:nextBackupDate(clock.localDate,input.days)):null
+   await this.db.notificationSettings.put({...settings,backupSchedule:validateBackupSchedule({...old,...input,nextDate})})
+  }))
+ }
+ async markBackupExported(at=this.now()){
+  return this.db.transaction('rw',this.db.notificationSettings,async()=>{
+   const settings=await this.settings(),old=settings.backupSchedule??defaultBackupSchedule()
+   if(old.lastExportAt&&old.lastExportAt>at)return
+   await this.db.notificationSettings.put({...settings,backupSchedule:backupAfterExport(old,at)})
+  })
+ }
+ /** First backup notice is a single durable history row. A previously in-app
+  * only notice can be promoted once when system delivery becomes available.
+  * Pending claims are never retried after a crash. */
+ async claimBackup(clock:NotificationClock,systemAvailable:boolean,isCurrent:()=>boolean=()=>true):Promise<NotificationRecord[]>{
+  if(!clock.active||!isCurrent())return []
+  return this.db.transaction('rw',this.db.notificationSettings,this.db.notifications,async()=>{
+   const settings=await this.settings();if(!settings.enabled||!isCurrent())return []
+   const system=settings.systemEnabled&&systemAvailable
+   let first=await this.db.notifications.get(FIRST_BACKUP_ID)
+   if(!first){first=backupReminder(clock,true,system);await this.db.notifications.add(first);return [first]}
+   if(first.deliveryStatus==='not_requested'&&system){
+    const {readAt,...previous}=first;void readAt
+    const promoted={...previous,createdAt:clock.now,localDate:clock.localDate,deliveryStatus:'pending' as const}
+    await this.db.notifications.put(promoted);return [promoted]
+   }
+   // A stale pending claim cannot indefinitely block ordinary reminders.
+   if(first.deliveryStatus==='pending'){
+    if(Date.parse(clock.now)-Date.parse(first.createdAt)>300_000)await this.db.notifications.update(first.id,{deliveryStatus:'skipped'})
+    return []
+   }
+   const schedule=settings.backupSchedule
+   if(!schedule||!backupDue(schedule,clock))return []
+   const row=backupReminder(clock,false,system)
+   if(!await this.db.notifications.get(row.id)){
+    await this.db.notifications.add(row)
+    await this.db.notificationSettings.put({...settings,backupSchedule:{...schedule,nextDate:nextBackupDate(clock.localDate,schedule.days)}})
+    return [row]
+   }
+   await this.db.notificationSettings.put({...settings,backupSchedule:{...schedule,nextDate:nextBackupDate(clock.localDate,schedule.days)}})
+   return []
+  })
+ }
  history(){return this.db.notifications.orderBy('createdAt').reverse().toArray()}
  async read(id:string){return diagnoseMutation('settings','readNotification',async(_setContext,trace)=>{await diagnoseTransaction(trace,()=>this.db.transaction('rw',this.db.notifications,async()=>{
   const row=await this.db.notifications.get(id);if(row&&!row.readAt){const now=this.now();await this.db.notifications.update(id,{readAt:now<row.createdAt?row.createdAt:now})}

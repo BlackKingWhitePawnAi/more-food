@@ -1,5 +1,5 @@
 import visionManifest from '../vision/manifest.json'
-import packageInfo from '../../../package.json'
+import {APP_VERSION} from '../../app/appVersion'
 
 /** Logging accepts only these static action names. Never pass a payload or a user string. */
 export const diagnosticActions = {
@@ -119,7 +119,7 @@ const STATS_KEY='more-food:diagnostics:stats:v2:'
 const CLEAR_KEY='more-food:diagnostics:clear-generation:v2'
 const MAX_RECORD_CHARS = 2000
 const FUTURE_GRACE_MS = 5*60*1000
-const version=packageInfo.version
+const version=APP_VERSION
 const shaPattern=/^[0-9a-f]{40}$/
 const buildSha=typeof __MF_BUILD_SHA__!=='undefined'&&shaPattern.test(__MF_BUILD_SHA__)?__MF_BUILD_SHA__:undefined
 declare const __MF_BUILD_SHA__:string
@@ -176,11 +176,11 @@ let appRoute:Route|undefined
 let databaseSchemaVersion:number|null=null
 export function setDiagnosticDatabaseVersion(value:number){if(Number.isFinite(value)&&value>0&&value<10000)databaseSchemaVersion=value}
 let pwaState:DiagnosticContext['state']='checking'
-type WorkerBuild={version:string;gitCommitSha:string|null}
+type WorkerBuild={version:string;gitCommitSha:string|null;appVersion:string|null}
 let activeWorker:WorkerBuild|null=null,availableWorker:WorkerBuild|null=null
 export function setDiagnosticWorker(which:'active'|'available',raw:unknown){
  const value=raw as Partial<WorkerBuild>|null
- const checked=value&&typeof value.version==='string'&&/^[0-9a-f]{24}$/.test(value.version)?{version:value.version,gitCommitSha:typeof value.gitCommitSha==='string'&&shaPattern.test(value.gitCommitSha)?value.gitCommitSha:null}:null
+ const checked=value&&typeof value.version==='string'&&/^[0-9a-f]{24}$/.test(value.version)?{version:value.version,appVersion:typeof value.appVersion==='string'&&/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/.test(value.appVersion)?value.appVersion:null,gitCommitSha:typeof value.gitCommitSha==='string'&&shaPattern.test(value.gitCommitSha)?value.gitCommitSha:null}:null
  if(which==='active')activeWorker=checked;else availableWorker=checked
 }
 export function setDiagnosticRoute(route:Route){if(routes.includes(route)&&route!==appRoute){appRoute=route;journal.record('navigation','route','success')}}
@@ -195,7 +195,7 @@ function runtimeMetadata(){
  return {os,browser:browser?.name??'unknown',browserMajor:browser?.major?Number(browser.major):null,
    mobile:/Android|iPhone|iPad|Mobile/.test(ua),standalone:safely(()=>typeof window!=='undefined'&&Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches||(n as Navigator&{standalone?:boolean}|undefined)?.standalone),false),
    online:safely(()=>n?.onLine??null,null),cameraApi:safely(()=>typeof n?.mediaDevices?.getUserMedia==='function',false),wasm:typeof WebAssembly==='object',
-   webgpu:safely(()=>Boolean(n&&'gpu' in n),false),longTasksSupported:longTasksSupported(),serviceWorker:{state:pwaState,controlled:safely(()=>Boolean(n?.serviceWorker?.controller),false),activeBuildSha:activeWorker?.gitCommitSha??null,activeVersion:activeWorker?.version??null,availableBuildSha:availableWorker?.gitCommitSha??null,availableVersion:availableWorker?.version??null}}
+   webgpu:safely(()=>Boolean(n&&'gpu' in n),false),longTasksSupported:longTasksSupported(),serviceWorker:{state:pwaState,controlled:safely(()=>Boolean(n?.serviceWorker?.controller),false),activeBuildSha:activeWorker?.gitCommitSha??null,activeVersion:activeWorker?.version??null,activeAppVersion:activeWorker?.appVersion??null,availableBuildSha:availableWorker?.gitCommitSha??null,availableVersion:availableWorker?.version??null,availableAppVersion:availableWorker?.appVersion??null}}
 }
 export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'?window.localStorage:undefined,now=Date.now}:{
   storage?:()=>Store|undefined;now?:()=>number

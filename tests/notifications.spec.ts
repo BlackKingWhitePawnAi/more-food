@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 test.use({timezoneId:'Asia/Yekaterinburg'})
@@ -25,18 +26,20 @@ async function seed(page:Page,withAll=true){
  }),{day,withAll})
  await page.reload();await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
 }
-async function history(page:Page){return page.evaluate(()=>new Promise<Record<string,unknown>[]>((resolve,reject)=>{
+async function allHistory(page:Page){return page.evaluate(()=>new Promise<Record<string,unknown>[]>((resolve,reject)=>{
  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
   const db=open.result,tx=db.transaction('notifications','readonly'),all=tx.objectStore('notifications').getAll()
   tx.oncomplete=()=>{db.close();resolve(all.result)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))}
+async function history(page:Page){return (await allHistory(page)).filter(row=>row.type!=='backup_reminder')}
 async function center(page:Page){await page.getByRole('button',{name:/^Уведомления(?:, непрочитанных: \d+)?$/}).click();return page.getByRole('dialog',{name:'Центр уведомлений'})}
 async function settings(page:Page){await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click();return page.getByRole('region',{name:'Настройки уведомлений'})}
 
 test('active app creates three today reminders, read-all persists, open dated stock and diary with 320/200 geometry',async({page,isMobile})=>{
  await seed(page)
  await expect.poll(async()=> (await history(page)).length).toBe(3)
+ expect((await allHistory(page)).filter(row=>row.type==='backup_reminder')).toHaveLength(1)
  const rows=await history(page);expect(rows.find(row=>row.type==='shopping_needed')?.deliveryStatus).toBe('skipped');expect(rows.find(row=>row.type==='expiring_today')?.deliveryStatus).toBe('skipped');expect(rows.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('not_requested')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  const list=await center(page)
@@ -179,8 +182,8 @@ test('notification invitation keeps the exact background position when a scrolle
  await expect(permissionCue(page)).toBeVisible()
  await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
- await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
- const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
+ await expect(page.getByRole('list',{name:'Ингредиенты',exact:true})).toBeVisible()
+ const trigger=catalogueCreateTrigger(page)
  await trigger.scrollIntoViewIfNeeded()
  await trigger.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-60))
  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0)
@@ -188,7 +191,7 @@ test('notification invitation keeps the exact background position when a scrolle
  const before=await background()
  const slotHeight=await permissionSlot(page).evaluate(el=>el.getBoundingClientRect().height)
  expect(slotHeight).toBeGreaterThan(0)
- await trigger.click()
+ await openCatalogueCreate(page,'product')
  const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(dialog).toBeVisible()
  await expect(permissionSlot(page)).toHaveAttribute('data-inactive','true')
@@ -226,12 +229,12 @@ test('notification invitation waits while a scrolled dismissed guide owns its la
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
  await expect(page.getByTestId('page-onboarding')).toBeVisible()
- const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
+ const trigger=catalogueCreateTrigger(page)
  await trigger.scrollIntoViewIfNeeded()
  await trigger.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-60))
  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0)
  const before=await page.evaluate(()=>window.scrollY)
- await trigger.click()
+ await openCatalogueCreate(page,'product')
  const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(dialog).toBeVisible()
  await expect(page.getByTestId('dismissed-tour-space')).toBeVisible()
@@ -306,6 +309,9 @@ test('explicit permission + mocked SW presentation stores attempt and safe local
  const panel=await settings(page)
  await panel.getByRole('button',{name:'Разрешить системные уведомления'}).click()
  await expect(panel.getByText('Системные включены')).toBeVisible()
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.type==='backup_reminder')?.deliveryStatus).toBe('shown')
+ const first=await page.evaluate(()=> (window as unknown as {testNotifications:{presentations:{title:string;options:NotificationOptions}[]}}).testNotifications.presentations)
+ expect(first[0]?.options).toMatchObject({tag:'more-food:backup_reminder:first',data:{type:'backup_reminder',id:'backup_reminder:first'}})
  // Save a goal from the existing data table before the evening window.
  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
   const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,tx=db.transaction('settings','readwrite')

@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useId,useRef,useState} from 'react'
@@ -10,7 +11,7 @@ import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
 import {ChoiceGroup} from '../../ui/ChoiceGroup'
 import {normalizeQuantity} from '../../domain/quantities'
-import {Button,Chip} from '../../ui/components'
+import {Button} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
@@ -107,7 +108,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
       })
     }}>
-      {allowKindChange&&<div className={styles.actions} role="group" aria-label="Источник запаса"><Chip disabled={a.busy} selected={kind==='purchase'} onClick={()=>changeKind('purchase')}>Покупка</Chip><Chip disabled={a.busy} selected={kind==='home'} onClick={()=>changeKind('home')}>Запас дома</Chip></div>}
+      {allowKindChange&&<SegmentedControl label="Источник запаса" disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:'Покупка'},{value:'home',label:'Запас дома'}]}/>}
       <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
       {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
       {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:'Упаковки по '+packageAmount+' '+unitLabel(ingredient!.baseUnit)}]} onChange={value=>void changeAmountMode(value==='package'?'package':'base')}/>}

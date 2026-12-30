@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect,test,type Page } from '@playwright/test'
 import { chooseIngredient } from './search-select-helper'
 import { discardChangedDraft } from './question-helper'
@@ -25,13 +27,13 @@ test('recipe ingredient row opens the canonical editor, refreshes fallback and p
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(page,'ingredient')
   const first=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
   await first.getByLabel('Название',{exact:true}).fill('Тестовая крупа для карточки')
   await first.getByLabel('ккал',{exact:true}).fill('200')
   await first.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(first).toHaveCount(0)
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Тестовая крупа для карточки')
   await page.getByLabel('Название',{exact:true}).fill('Упаковка для карточки')
   await page.getByLabel('Размер упаковки').fill('500')
@@ -39,7 +41,7 @@ test('recipe ingredient row opens the canonical editor, refreshes fallback and p
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Упаковка для карточки',{exact:true})).toBeVisible()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await recipe.getByLabel('Название рецепта').fill('Блюдо для правки состава')
   await chooseIngredient(recipe,'Ингредиент 1','Тестовая крупа для карточки')

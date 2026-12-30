@@ -28,7 +28,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await r1.saveSettings({...defaultNotificationSettings(),systemEnabled:true})
  await r1.claim(clock,true)
  const backup=await exportPlanningBackup(a,now),preview=inspectPlanningBackup(backup)
- expect(preview.sourceVersion).toBe(12);expect(preview.data.notifications[0]?.deliveryStatus).toBe('pending')
+ expect(preview.sourceVersion).toBe(13);expect(preview.data.notifications[0]?.deliveryStatus).toBe('pending')
  await r2.claim({...clock,localDate:'2026-12-27'},false);await r2.readAll()
  await restorePlanningBackup(b,backup)
  expect(await r2.history()).toHaveLength(2)
@@ -96,4 +96,41 @@ it('training weekday deficit compares the corresponding daily target and backup 
  expect((await new PlanningRepository(b).settings()).nutritionGoals).toEqual((await planning.settings()).nutritionGoals)
  const corrupt=JSON.parse(text);corrupt.tables.settings[0].nutritionGoals.profile.training.weekdays=[1,1]
  expect(()=>inspectPlanningBackup(JSON.stringify(corrupt))).toThrow()
+})
+
+it('backup reminder claims first once across tabs, promotes after permission and schedules without auto export',async()=>{
+ const a=db(),b=db(a.name);let time=now
+ const r1=new NotificationRepository(a,()=>time),r2=new NotificationRepository(b,()=>time)
+ const [one,two]=await Promise.all([r1.claimBackup(clock,false),r2.claimBackup(clock,false)])
+ expect([...one,...two]).toHaveLength(1)
+ expect((await r1.history())[0]).toMatchObject({id:'backup_reminder:first',deliveryStatus:'not_requested'})
+ await r1.saveSettings({...defaultNotificationSettings(),systemEnabled:true})
+ const [three,four]=await Promise.all([r1.claimBackup(clock,true),r2.claimBackup(clock,true)])
+ expect([...three,...four]).toHaveLength(1)
+ await r1.finish('backup_reminder:first','shown')
+ await r1.saveBackupSchedule({enabled:true,days:7,time:'09:00'})
+ const schedule=(await r1.settings()).backupSchedule!
+ expect(schedule.nextDate).not.toBeNull()
+ const due=schedule.nextDate!
+ expect(await r1.claimBackup({...clock,localDate:due,minute:539},false)).toEqual([])
+ const next={...clock,localDate:due,minute:540,now:due+'T09:00:00.000Z'}
+ const claimed=await Promise.all([r1.claimBackup(next,false),r2.claimBackup(next,false)])
+ expect(claimed.flat()).toHaveLength(1)
+ expect((await r1.settings()).backupSchedule?.lastExportAt).toBeUndefined()
+ time=next.now;await r1.markBackupExported(time)
+ expect((await r1.settings()).backupSchedule?.lastExportAt).toBe(time)
+ await r1.saveBackupSchedule({enabled:false,days:7,time:'09:00'})
+ expect((await r1.settings()).backupSchedule?.nextDate).toBeNull()
+ expect(await r1.claimBackup({...next,localDate:'2027-02-01'},true)).toEqual([])
+ const copied=await exportPlanningBackup(a,time)
+ const preview=inspectPlanningBackup(copied)
+ expect(preview.sourceVersion).toBe(13)
+ expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(time)
+ const malformed=JSON.parse(copied);malformed.tables.notificationSettings[0].backupSchedule.days=0
+ expect(()=>inspectPlanningBackup(JSON.stringify(malformed))).toThrow()
+ const old=JSON.parse(copied);old.schemaVersion=12
+ expect(()=>inspectPlanningBackup(JSON.stringify(old))).toThrow()
+ const target=db();await restorePlanningBackup(target,copied)
+ expect((await new NotificationRepository(target).settings()).backupSchedule?.lastExportAt).toBe(time)
+ expect((await new NotificationRepository(target).history()).filter(row=>row.id==='backup_reminder:first')).toHaveLength(1)
 })

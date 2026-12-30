@@ -59,7 +59,7 @@ function appWindow(client) {
     (url.pathname === new URL(scope).pathname || url.pathname === new URL(indexURL).pathname);
 }
 self.addEventListener('message', event => {
-  if(event.data?.type==='MORE_FOOD_DIAGNOSTIC_BUILD_V2'&&event.ports.length===1){event.ports[0].postMessage({version:BUILD.version,gitCommitSha:BUILD.gitCommitSha});return;}
+  if(event.data?.type==='MORE_FOOD_DIAGNOSTIC_BUILD_V2'&&event.ports.length===1){event.ports[0].postMessage({version:BUILD.version,appVersion:BUILD.appVersion,gitCommitSha:BUILD.gitCommitSha});return;}
   if (event.data?.type !== 'MORE_FOOD_ACTIVATE_SINGLE_CLIENT_V1' || event.ports.length !== 1) return;
   const reply = result => event.ports[0].postMessage(result);
   event.waitUntil((async () => {
@@ -141,9 +141,9 @@ self.addEventListener('fetch', event => {
 self.addEventListener('notificationclick', event=>{
   event.notification.close()
   const route=event.notification.data
-  if(!route||!['shopping_needed','expiring_today','calorie_deficit'].includes(route.type)||
+  if(!route||!['shopping_needed','expiring_today','calorie_deficit','backup_reminder'].includes(route.type)||
      typeof route.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(route.date)||route.date.startsWith('0000-')||
-     route.id!==route.type+':'+route.date)return
+     (route.id!==route.type+':'+route.date&&!(route.type==='backup_reminder'&&route.id==='backup_reminder:first')))return
   const date=new Date(route.date+'T00:00:00Z')
   if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==route.date)return
   event.waitUntil((async()=>{
