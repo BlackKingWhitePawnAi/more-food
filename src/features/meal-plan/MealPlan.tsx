@@ -79,7 +79,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const [moveId,setMoveId]=useState(''),[moveDate,setMoveDate]=useState(today),[copyId,setCopyId]=useState(''),[copyDate,setCopyDate]=useState(today),[expiryDrafts,setExpiryDrafts]=useState<Record<string,string>>({})
   const [composer,setComposer]=useState<'cook'|'eat'|'planEat'|null>(null),composerTrigger=useRef<HTMLButtonElement|null>(null),editTrigger=useRef<HTMLButtonElement|null>(null)
   const ask=useQuestion()
-  const [eatSource,setEatSource]=useState<EatingSource>('batch')
+  const [eatSource,setEatSource]=useState<EatingSource>('batch'),[eatingDate,setEatingDate]=useState(today)
   const notify=useNotify()
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const [receipt,setReceipt]=useState<{productId:string;quantity:number}>(),receiptTrigger=useRef<HTMLButtonElement|null>(null)
@@ -125,11 +125,12 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const activeEntries=entries.filter(m=>m.status!=='skipped'),skippedEntries=entries.filter(m=>m.status==='skipped')
   const {other:otherEntries,groups:consumptionGroups}=groupDayConsumption(activeEntries,selected)
   const copySource=meals.find(m=>m.id===copyId),moveSource=meals.find(m=>m.id===moveId)
-  function openBatchShare(batch:CookedBatchRecord,trigger:HTMLButtonElement){
-    const lots=batches.filter(row=>row.recipeId===batch.recipeId&&freeCookedServings(row,persistedMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
+  function openBatchShare(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions=1){
+    const candidates=batches.some(row=>row.id===batch.id)?batches:[...batches,batch]
+    const lots=candidates.filter(row=>row.id===batch.id||row.recipeId===batch.recipeId&&freeCookedServings(row,persistedMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
       .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.cookedDate.localeCompare(b.cookedDate)||a.id.localeCompare(b.id))
-      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:Math.floor(freeCookedServings(row,persistedMeals)),expiresOn:row.expiresOn}))
-    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id})
+      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:portions})
   }
   function chooseDate(day:string){
     if(!isLocalDate(day))return
@@ -138,7 +139,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   }
   function openComposer(kind:'cook'|'eat'|'planEat',trigger:HTMLButtonElement){
     if(composer){notify('Продолжите открытый черновик через незавершённые операции.','info');return}
-    composerTrigger.current=trigger;setComposer(kind)
+    composerTrigger.current=trigger;if(kind!=='cook')setEatingDate(selected);setComposer(kind)
   }
   function openReceipt(productId:string,quantity:number,trigger:HTMLButtonElement){
     if(receipt){notify('Продолжите черновик запаса через незавершённые операции.','info');return}
@@ -180,7 +181,12 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   return <section className={styles.screen} aria-label="Календарь рациона" aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
     <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={nutritionTargetsForDate(settings?.nutritionGoals,selected)} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>
     {overdue.length>0&&<Badge tone="info" icon="error">Прошло без подтверждения: {fmt(overdue.length)}</Badge>}
-    <div className={styles.composerActions}><Button icon="add" variant={composer==='cook'?'tonal':'primary'} data-testid="tour-plan-cook" aria-label="Запланировать приготовление" aria-expanded={composer==='cook'} onClick={event=>openComposer('cook',event.currentTarget)}>Готовить</Button><Button icon="recipes" variant="secondary" data-testid="tour-plan-eat" aria-label="Добавить употребление" aria-expanded={composer==='eat'} disabled={selected>today} onClick={event=>openComposer('eat',event.currentTarget)}>Съесть</Button><Button icon="meal-plan" variant="text" aria-label="Запланировать съесть" aria-expanded={composer==='planEat'} onClick={event=>openComposer('planEat',event.currentTarget)}>План еды</Button></div>
+    <div className={styles.composerActions} data-testid="meal-composer-actions">
+      <Button icon="add" variant={composer==='cook'?'tonal':'primary'} data-testid="tour-plan-cook" aria-label="Запланировать приготовление" aria-expanded={composer==='cook'} onClick={event=>openComposer('cook',event.currentTarget)}>Готовить</Button>
+      <Button icon={selected>today?'meal-plan':'recipes'} variant="secondary" data-testid="tour-plan-eat"
+        aria-label={selected>today?'Запланировать съесть':'Добавить употребление'} aria-expanded={composer==='eat'||composer==='planEat'}
+        onClick={event=>openComposer(selected>today?'planEat':'eat',event.currentTarget)}>{selected>today?'Запланировать':'Съесть'}</Button>
+    </div>
     <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
 
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
@@ -191,7 +197,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       </li>)}</ul>
     </ExpansionItem></Card>}
     {composer==='cook'&&<PlannedCookingDialog initialDate={selected} returnFocusRef={composerTrigger} onCancel={()=>setComposer(null)} onSaved={(rows,firstSeriesDate)=>{setComposer(null);const day=firstSeriesDate??rows[0]?.date;if(day)setSelected(day)}}/>}
-    {(composer==='eat'||composer==='planEat')&&<PlannedEatingDialog actual={composer==='eat'} initialDate={selected} source={eatSource} onSource={setEatSource} returnFocusRef={composerTrigger} onCancel={()=>setComposer(null)} onSaved={day=>{setComposer(null);setSelected(day)}}/>}
+    {(composer==='eat'||composer==='planEat')&&<PlannedEatingDialog key={composer} actual={composer==='eat'} initialDate={eatingDate} selectedDate={selected} onSwitchPlan={()=>setComposer('planEat')} source={eatSource} onSource={setEatSource} returnFocusRef={composerTrigger} onCancel={()=>setComposer(null)} onSaved={day=>{setComposer(null);setSelected(day)}}/>}
 
     {a.error&&<p className={styles.error}>{a.error}</p>}
     {expiryIds.length>0&&expiryOperation.visible&&expiryOperation.managed&&<div className={styles.actions}><small>Срок хранения изменён</small><Button variant="text" onClick={expiryOperation.minimize} disabled={a.busy}>Свернуть срок хранения</Button></div>}

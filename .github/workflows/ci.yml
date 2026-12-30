@@ -19,10 +19,26 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: npm
+      - name: Verify SemVer release increment
+        env:
+          EVENT: ${{ github.event_name }}
+          PREVIOUS_MAIN: ${{ github.event.before }}
+          MORE_FOOD_APPROVED_MAJOR_VERSION: ${{ vars.MORE_FOOD_APPROVED_MAJOR_VERSION }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            base=refs/remotes/origin/main
+          else
+            base="$PREVIOUS_MAIN"
+          fi
+          test -n "$base"
+          node scripts/check-release-version.mjs --base "$base"
+          node --test scripts/check-release-version.test.mjs
       - run: npm ci --ignore-scripts
       - run: npm audit --audit-level=high
       - run: npm run lint

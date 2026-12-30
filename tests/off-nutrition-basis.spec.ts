@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft} from './question-helper'
 import {presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
@@ -39,7 +40,7 @@ async function openScanner(page:Page,body:unknown){
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
-  await screen.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(screen,'ingredient')
   await screen.getByLabel('Название',{exact:true}).fill('Шоколадное печенье (тест)')
   await screen.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(screen.getByText('Шоколадное печенье (тест)',{exact:true})).toBeVisible()

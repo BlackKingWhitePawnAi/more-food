@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import { expect,test } from '@playwright/test'
 import { chooseIngredient,chooseRecipe,openRecipe,recipeTrigger } from './search-select-helper'
 
@@ -10,7 +11,7 @@ test('planner finds recipes by title and ingredient, commits explicitly, freezes
   const title='Сытная утренняя каша с очень длинным названием'
   await go('Рецепты')
   const addRecipe=async(name:string,ingredient:string,category?:string)=>{
-    await page.getByRole('button',{name:'Добавить рецепт'}).click()
+    await openNewRecipe(page)
     const editor=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
     await editor.getByLabel('Название рецепта').fill(name)
     await editor.getByLabel('Порции').fill('2')

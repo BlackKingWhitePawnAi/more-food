@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -18,7 +19,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая для импорта')
   await page.getByLabel('Бренд', { exact: true }).fill('Учебный')

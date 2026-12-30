@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {expect,test} from '@playwright/test'
 
 test('explicit minimize draws a noninteractive surface toward the measured FAB and resumes the unchanged draft',async({page,isMobile})=>{
@@ -22,7 +23,7 @@ test('explicit minimize draws a noninteractive surface toward the measured FAB a
   await page.goto('./')
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+  await openNewRecipe(page)
   const dialog=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await dialog.getByLabel('Название рецепта').fill('Черновик для проверки анимации')
   const before=await dialog.boundingBox()
@@ -49,7 +50,7 @@ test('reduced motion skips the animation without changing draft or destination f
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+  await openNewRecipe(page)
   const dialog=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await dialog.getByLabel('Название рецепта').fill('Сохранённый черновик')
   await dialog.getByRole('button',{name:'Свернуть',exact:true}).click()

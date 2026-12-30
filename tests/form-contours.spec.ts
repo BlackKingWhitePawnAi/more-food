@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
@@ -30,7 +31,7 @@ for(const width of [320,390]){
     await page.setViewportSize({width,height:800})
     await page.goto('./')
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-    await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+    await openCatalogueCreate(page,'product')
     const dialog=page.getByRole('dialog',{name:'Новый товар'})
     const ingredient=ingredientTrigger(dialog,'Ингредиент')
     const name=dialog.getByRole('textbox',{name:'Название',exact:true})

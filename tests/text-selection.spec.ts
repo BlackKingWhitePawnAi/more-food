@@ -1,3 +1,4 @@
+import {openNewRecipe,newRecipeTrigger} from './recipe-header-helper'
 import {expect,test,type Locator} from '@playwright/test'
 const selection=(el:Locator)=>el.evaluate(e=>({standard:getComputedStyle(e).userSelect,webkit:getComputedStyle(e).getPropertyValue('-webkit-user-select')}))
 
@@ -6,7 +7,7 @@ test('UI taps are not text selection, while form input and copyable recipe conte
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  const heading=page.locator('main > header h1'),add=page.getByRole('button',{name:'Добавить рецепт',exact:true})
+  const heading=page.locator('main > header h1'),add=newRecipeTrigger(page)
   for(const chrome of [heading,add,nav.getByRole('button',{name:'Рецепты',exact:true}),page.getByRole('button',{name:'Карта',exact:true})]){
     await expect(chrome).toBeVisible()
     expect(await selection(chrome)).toEqual({standard:'none',webkit:'none'})
@@ -19,7 +20,7 @@ test('UI taps are not text selection, while form input and copyable recipe conte
     await page.mouse.up()
   }else await heading.tap()
   expect(await page.evaluate(()=>window.getSelection()?.toString()??'')).toBe('')
-  await add.click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
   const field=recipe.getByLabel('Название рецепта',{exact:true})
   expect(await selection(field)).toEqual({standard:'text',webkit:'text'})

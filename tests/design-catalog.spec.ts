@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {ingredientAction} from './ingredient-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import {expect,test} from '@playwright/test'
@@ -30,7 +32,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await catalogue.getByRole('button',{name:/Товары \(/}).click()
   await expect(catalogue.getByRole('button',{name:/Товары \(/})).toHaveAttribute('aria-pressed','true')
   await catalogue.getByRole('searchbox').clear()
-  await catalogue.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(catalogue,'ingredient')
   await catalogue.getByLabel('Название',{exact:true}).fill('Тест удаления')
   await catalogue.getByRole('button',{name:'Сохранить',exact:true}).click()
   await catalogue.getByRole('searchbox').fill('Тест удаления')
@@ -41,7 +43,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await expect(catalogue.getByRole('searchbox')).toBeFocused()
   while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Дизайн тест')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('100')
@@ -50,12 +52,11 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await expect(recipe.getByText('Ингредиенты: 1')).toBeVisible()
   await expect(recipe.getByText('Порции: 1')).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Рецепт «Дизайн тест» сохранён.')
-  await page.getByRole('combobox',{name:'Поиск рецептов',exact:true}).click()
-  const search=page.getByRole('combobox',{name:'Поиск рецептов',exact:true})
+  const search=page.getByRole('searchbox',{name:'Поиск рецептов',exact:true})
   await search.fill('не существует')
-  await expect(page.getByText('Ничего не найдено',{exact:true})).toBeVisible()
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(0)
-  await search.press('Escape')
+  await expect(page.getByText('Нет совпадений',{exact:true})).toBeVisible()
+  await expect(recipe).toHaveCount(0)
+  await search.clear()
   await expect(recipe).toBeVisible()
   await recipe.getByRole('button',{name:'Удалить рецепт'}).click()
   const dialog=page.getByRole('dialog',{name:'Удаление рецепта'})

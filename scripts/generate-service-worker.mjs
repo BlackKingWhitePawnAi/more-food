@@ -7,6 +7,8 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 const here = dirname(fileURLToPath(import.meta.url))
 const dist = resolve(here, '../dist')
+const {version:appVersion}=JSON.parse(await readFile(resolve(here,'../package.json'),'utf8'))
+if(!/^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/.test(appVersion))throw new Error('Invalid app release version')
 async function files(dir, prefix='') {
   const entries = await readdir(dir,{withFileTypes:true})
   const found=[]
@@ -26,7 +28,7 @@ const lazy=paths.filter(p=>p.startsWith('food-vision/')||(p.startsWith('ocr/')&&
 const core=paths.filter(p=>!lazy.includes(p))
 if(!core.includes('index.html')||!core.includes('manifest.webmanifest')||!core.some(p=>p.startsWith('assets/')&&p.endsWith('.js')))throw new Error('PWA distribution shell missing')
 const template=await readFile(join(here,'service-worker.template.js'),'utf8')
-const digest=createHash('sha256').update(template)
+const digest=createHash('sha256').update(template).update(appVersion)
 const hashes={},optionalHashes={}
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
 for(const p of paths){
@@ -37,6 +39,6 @@ for(const p of paths){
 const version=digest.digest('hex').slice(0,24)
 let gitCommitSha=''
 try{const head=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();if((!process.env.GITHUB_SHA||process.env.GITHUB_SHA===head)&&!execFileSync('git',['status','--porcelain','--untracked-files=no'],{encoding:'utf8'}).trim())gitCommitSha=head}catch{/* unknown source */}
-const config={version,gitCommitSha:/^[0-9a-f]{40}$/.test(gitCommitSha)?gitCommitSha:null,core:hashes,lazy:optionalHashes}
+const config={version,appVersion,gitCommitSha:/^[0-9a-f]{40}$/.test(gitCommitSha)?gitCommitSha:null,core:hashes,lazy:optionalHashes}
 await writeFile(join(dist,'sw.js'), 'const BUILD = '+JSON.stringify(config)+';\n'+template)
-console.log('PWA shell:', core.length, 'resources; optional:', lazy.length, 'build:', version)
+console.log('PWA shell:', core.length, 'resources; optional:', lazy.length, 'app version:', appVersion, 'build:', version)

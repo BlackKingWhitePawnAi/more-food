@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page,type BrowserContext} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -9,7 +10,7 @@ const stepAnchors:Record<TourPage,string[]>={
  'meal-plan':['tour-calendar-title','day-ration-dashboard','tour-plan-cook','tour-plan-eat','tour-scanner','tour-notifications','tour-settings'],
  shopping:['tour-page-heading','tour-shopping-plan','tour-shopping-buy'],
  recipes:['tour-page-heading','tour-recipes-library','tour-recipes-new'],
- products:['tour-page-heading','tour-products-ingredient','tour-products-product'],
+ products:['tour-page-heading','tour-products-tabs','tour-products-add'],
  analytics:['tour-page-heading','tour-analytics-period','tour-analytics-summary'],
  map:['tour-map','tour-map-city','tour-map-search']
 }
@@ -251,7 +252,7 @@ test('legacy opt-out remains quiet in old populated profile; settings replay wor
  await page.goto('./');await ready(page);await expect(coach(page)).toHaveCount(0)
  await go(page,'products');await expect(coach(page)).toHaveCount(0)
  const catalogue=page.getByRole('region',{name:'Каталог продуктов'})
- await catalogue.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ await openCatalogueCreate(catalogue,'product')
  const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(product).toBeVisible()
  await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая')

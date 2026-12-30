@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -6,7 +8,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -15,7 +17,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await expect(page.getByText('Гречка тестовая', { exact: true })).toBeVisible()
 
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Тестовый рецепт')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
@@ -68,12 +70,12 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название', { exact: true }).fill('Неизвестный тестовый ингредиент')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Неизвестный тестовый ингредиент', { exact: true })).toBeVisible()
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Без выдуманных КБЖУ')
   await chooseIngredient(page,'Ингредиент 1','Неизвестный тестовый ингредиент','Неизвестный тестовый ингредиент')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('ml')
@@ -118,13 +120,13 @@ test('saved recipe sort keeps unknown calories last in either direction',async({
  await page.goto('./')
  const nav=page.getByRole('navigation',{name:'Основная навигация'})
  await nav.getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Неизвестный сортировочный ингредиент')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Неизвестный сортировочный ингредиент',{exact:true})).toBeVisible()
  await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
  for(const [name,ingredient,amount] of [['Я Маленький','Гречневая крупа сухая','50'],['Б Большой','Гречневая крупа сухая','150'],['А Неизвестный','Неизвестный сортировочный ингредиент','10']]){
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill(name!)
   await chooseIngredient(page,'Ингредиент 1',ingredient!)
   await page.getByLabel('Количество 1').fill(amount!)
