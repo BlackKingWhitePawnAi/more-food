@@ -85,6 +85,13 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     let pending=0
     const observed=new Set<Element>()
     const resize=new ResizeObserver(schedule)
+    let reserved:HTMLDialogElement|null=null
+    function clearReservation(){
+      if(!reserved)return
+      reserved.removeAttribute('data-notice-reserved')
+      for(const key of ['--notice-dialog-top','--notice-dialog-bottom','--notice-dialog-height'])reserved.style.removeProperty(key)
+      reserved=null
+    }
     function update(){
       pending=0
       const vv=window.visualViewport
@@ -107,18 +114,32 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       node.style.setProperty('--notice-viewport-height',height+'px')
       node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-bottom)+'px')
       node.style.setProperty('--notice-available-height',Math.max(0,bottom-top)+'px')
+      // A modal must have its own unoccluded scrollport above the fixed
+      // notification band. Transparent hit testing alone cannot protect QR
+      // pixels or the notification's own interactive controls.
+      const modal=target.parentElement instanceof HTMLDialogElement?target.parentElement:null
+      if(reserved!==modal)clearReservation()
+      if(modal&&isModal(modal)){
+        const edge=node.getBoundingClientRect().top
+        reserved=modal
+        modal.style.setProperty('--notice-dialog-top',top+'px')
+        modal.style.setProperty('--notice-dialog-bottom',Math.max(0,window.innerHeight-edge)+'px')
+        modal.style.setProperty('--notice-dialog-height',Math.max(0,edge-top)+'px')
+        if(!modal.hasAttribute('data-notice-reserved'))modal.setAttribute('data-notice-reserved','')
+      }else clearReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
     changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open']})
     resize.observe(document.documentElement)
+    resize.observe(node)
     window.addEventListener('resize',schedule)
     window.visualViewport?.addEventListener('resize',schedule)
     window.visualViewport?.addEventListener('scroll',schedule)
     update()
     return ()=>{
       if(pending)cancelAnimationFrame(pending)
-      changes.disconnect();resize.disconnect()
+      changes.disconnect();resize.disconnect();clearReservation()
       window.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)
