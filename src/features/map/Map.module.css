@@ -82,3 +82,5 @@
 .searchHeading>button{min-inline-size:var(--target)}
 [data-map-compact] .sheet[data-motion][data-expanded]{max-height:none;flex:0 0 auto}
 [data-map-compact] .sheet[data-motion][data-expanded]:has(.searchForm input:focus){max-height:none}
+
+.side[hidden]{display:none}

@@ -6,7 +6,9 @@ export type SegmentOption<T extends string> = {value:T;label:ReactNode;icon?:Ico
 
 /** A single-choice view switch. The controlled value is authoritative;
  * the indicator is one non-interactive measured surface, never the selection state.
- * Buttons retain their pressed state for assistive technology and native activation. */
+ * Buttons retain their pressed state for assistive technology and native activation.
+ * Consumers must commit reversible requested value urgently; defer expensive content
+ * separately. Guarded form transitions still own confirmation and may decline selection. */
 export function SegmentedControl<T extends string>({label,value,options,onChange,disabled=false,testId}:{
  label:string;value:T|undefined;options:readonly SegmentOption<T>[];onChange:(value:T)=>void;disabled?:boolean;testId?:string
 }){
@@ -42,13 +44,13 @@ export function SegmentedControl<T extends string>({label,value,options,onChange
   const forward=event.key==='ArrowDown'||event.key===(rtl?'ArrowLeft':'ArrowRight')
   const next=event.key==='Home'?enabled[0]:event.key==='End'?enabled.at(-1):enabled[(current+(forward?1:-1)+enabled.length)%enabled.length]
   if(next===undefined)return
-  root.current?.querySelectorAll('button')[next]?.focus()
+  root.current?.querySelectorAll('button')[next]?.focus({preventScroll:true})
   if(options[next]!.value!==value)onChange(options[next]!.value)
  }
  return <div ref={root} className={styles.root} data-testid={testId} data-segmented-control="" role="group" aria-label={label}>
   <span ref={indicator} className={styles.indicator} data-segment-indicator="" aria-hidden="true"/>
   {options.map((option,index)=><button key={option.value} type="button" className={styles.option} data-testid={option.testId}
    aria-pressed={option.value===value} disabled={disabled||option.disabled} onKeyDown={event=>navigate(event,index)}
-   onClick={()=>onChange(option.value)}>{option.icon&&<Icon name={option.icon} size={20}/>}<span>{option.label}</span></button>)}
+   onClick={event=>{event.currentTarget.focus({preventScroll:true});if(option.value!==value)onChange(option.value)}}>{option.icon&&<Icon name={option.icon} size={20}/>}<span>{option.label}</span></button>)}
  </div>
 }
