@@ -113,8 +113,7 @@ export class OverpassProvider{
  private retryAt=-Infinity
  private active=false
  private cacheGeneration=0
- private fallback=new MemoryCache()
- constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache(),private readonly endpoint=primaryEndpoint,private readonly provider:PoiProviderName='privateCoffee',private readonly sharedCooldown=false){}
+ constructor(private readonly request:typeof fetch=(...args)=>fetch(...args),private readonly now=()=>Date.now(),private readonly cache:VenueCache=new MemoryCache(),private readonly endpoint=primaryEndpoint,private readonly provider:PoiProviderName='privateCoffee',private readonly sharedCooldown=false,private readonly fallback=new MemoryCache()){}
  private get cooldownKey(){return 'more-food:poi-cooldown:v1:'+this.provider}
  private readSharedCooldown(){if(!this.sharedCooldown)return -Infinity;try{const raw=localStorage.getItem(this.cooldownKey),at=raw===null?NaN:Number(raw);return Number.isFinite(at)&&at>=0?at:-Infinity}catch{return -Infinity}}
  private writeSharedCooldown(at:number){if(!this.sharedCooldown)return;try{localStorage.setItem(this.cooldownKey,String(Math.max(at,this.readSharedCooldown())))}catch{/* private mode: instance cooldown remains */}}
@@ -206,9 +205,10 @@ export class VenueSearchCoordinator{
  private readonly europe:OverpassProvider
  private readonly asia:OverpassProvider
  constructor(request:typeof fetch=(...args)=>fetch(...args),now=()=>Date.now(),cache:VenueCache=new MemoryCache(),private readonly crossTab=false){
-  this.primary=new OverpassProvider(request,now,cache,primaryEndpoint,'privateCoffee',crossTab)
-  this.europe=new OverpassProvider(request,now,cache,dreselEndpoint('europe'),'dresel',crossTab)
-  this.asia=new OverpassProvider(request,now,cache,dreselEndpoint('asia'),'dresel',crossTab)
+  const fallback=new MemoryCache()
+  this.primary=new OverpassProvider(request,now,cache,primaryEndpoint,'privateCoffee',crossTab,fallback)
+  this.europe=new OverpassProvider(request,now,cache,dreselEndpoint('europe'),'dresel',crossTab,fallback)
+  this.asia=new OverpassProvider(request,now,cache,dreselEndpoint('asia'),'dresel',crossTab,fallback)
  }
  async clearCache(){const results=await Promise.all([this.primary.clearCache(),this.europe.clearCache(),this.asia.clearCache()]);return results.every(Boolean)}
  async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{

@@ -169,6 +169,18 @@ describe('nearby cache and independent outage fallback',()=>{
    expect(search).toHaveBeenCalledTimes(1)
   }finally{cache.close()}
  })
+ it('bounds memory cache across providers even when persistent storage fails',async()=>{
+  const {VenueSearchCoordinator}=await import('./overpass')
+  let now=Date.parse(time),index=0
+  const unavailable=async():Promise<never>=>{throw new Error('storage blocked')}
+  const cache:VenueCache={get:unavailable,put:unavailable,list:unavailable,clear:unavailable}
+  const search=vi.fn<typeof fetch>(async input=>String(input).includes('private.coffee')&&index%2===1?new Response('',{status:504}):new Response(JSON.stringify({elements:[]})))
+  const coordinator=new VenueSearchCoordinator(search,()=>now,cache)
+  for(index=0;index<9;index++){await coordinator.searchDetailed(bounds,{query:'Тест '+index});now+=16000}
+  const count=search.mock.calls.length
+  expect(await coordinator.searchDetailed(bounds,{query:'Тест 8'})).toMatchObject({fromCache:true});expect(search).toHaveBeenCalledTimes(count)
+  index=10;expect(await coordinator.searchDetailed(bounds,{query:'Тест 0'})).toMatchObject({fromCache:false});expect(search).toHaveBeenCalledTimes(count+1)
+ })
  it('fresh overlapping nearby cache is clipped and labelled partial, expires and does not match another query/category',async()=>{
   const {VenueSearchCoordinator}=await import('./overpass')
   const at=Date.parse(time),cache=new DexieVenueCache('nearby-'+crypto.randomUUID()),fn=vi.fn<typeof fetch>(async()=>ok())
