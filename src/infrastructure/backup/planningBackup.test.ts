@@ -763,13 +763,13 @@ describe('stopped series retains dependency evidence',()=>{
  })
 })
 
-describe('locale preference in the reserved V15 envelope',()=>{
+describe('locale preference in the reserved V16 envelope',()=>{
  it('round-trips only display preference and preserves the complete existing table payload',async()=>{
   const {db,backup}=await example()
   const manual={version:1 as const,mode:'manual' as const,locale:'ru'}
   const text=await exportPlanningBackup(db,now,manual)
   const preview=inspectPlanningBackup(text)
-  expect(preview.sourceVersion).toBe(15)
+  expect(preview.sourceVersion).toBe(16)
   expect(preview.localePreference).toEqual(manual)
   expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
   expect(JSON.parse(text).tables).toEqual(JSON.parse(backup).tables)
