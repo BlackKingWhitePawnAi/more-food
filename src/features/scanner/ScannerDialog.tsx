@@ -5,7 +5,7 @@ import {validateShareEnvelope,type ShareEnvelopeV1} from '../../domain/sharing/s
 import {ShareReceivePanel} from '../sharing/ShareReceivePanel'
 import {hasPendingAppOperation} from '../../app/updateGuard'
 import { RequiredText } from '../../ui/RequiredText'
-import { useEffect, useEffectEvent, useId, useRef, useState, type PointerEvent, type ComponentProps } from 'react'
+import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ComponentProps } from 'react'
 import { displayGTIN } from '../../domain/catalogue/validation'
 import type { Ingredient, Nutrition, Product, Provenance } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
@@ -699,11 +699,26 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     void startCamera(undefined,false)
   }
 
+  function cancelFoodPhoto(){
+    foodVision.stop('userCancelled');pausedPreview.current=false
+    if(media.current)resumeFrames(generation.current)
+  }
+  function resumeScanner(){
+    shown.current=true
+    if(dialog.current&&!dialog.current.open)dialog.current.showModal()
+    if(!document.hidden)void startCamera(undefined,true,true)
+  }
+  // The inline-operation registry invokes resume after commit (also outside
+  // React event handlers). Point its stable callback at the latest committed
+  // scanner handler, including the current candidate and generation guards.
+  const resumeScannerRef=useRef<()=>void>(()=>{})
+  useLayoutEffect(()=>{resumeScannerRef.current=resumeScanner})
+  const resumeRegistered=useCallback(()=>resumeScannerRef.current(),[])
   const registration=useInlineOperation({
     label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
     dirty:true,onCancel:discardScanner,
     onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
-    onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
+    onResume:resumeRegistered,
   })
   const initialVisible=useRef(registration.visible)
   const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
@@ -792,7 +807,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
-    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={()=>{foodVision.stop('userCancelled');pausedPreview.current=false;if(media.current)resumeFrames(generation.current);}} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
+    {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={cancelFoodPhoto} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
     {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading="Другие способы">
       <div className={styles.manual}>
       {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>Без штрихкода</Button>}
