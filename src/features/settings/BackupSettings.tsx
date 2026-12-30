@@ -1,5 +1,7 @@
 import type {MessageKey} from '../../i18n/types'
 import {useLocale} from '../../i18n/react'
+import {backupFailureMessage} from '../../i18n/backupFailure'
+import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {i18nPreviewEnabled} from '../../i18n/locale'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import { useId, useState, type ChangeEvent } from 'react'
@@ -46,14 +48,13 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
   const reminders=new NotificationRepository(db as MoreFoodDatabase)
   const settings=useLiveQuery(()=>reminders.settings(),[db])
   const schedule=settings?.backupSchedule??defaultBackupSchedule()
-  const getErrorMessage=(error:unknown)=>error instanceof Error?error.message:t('backup.unknownError')
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusyState] = useState(false)
   function setBusy(value: boolean) { setBusyState(value); onBusyChange?.(value) }
   const [notice, setBackupNoticeKey] = useState<''|'backup.downloadNotice'|'backup.restored'>('')
-  const [error, setError] = useState('')
-  const [fileError,setFileError]=useState('')
+  const [error, setError] = useState<MessageInput>('')
+  const [fileError,setFileError]=useState<MessageInput>('')
   const fileErrorId=useId()
   
   async function exportFile() {
@@ -63,11 +64,11 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     try {
       const exportedAt=new Date().toISOString()
       downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,exportedAt,true,i18nPreviewEnabled?preference:undefined)))
-      try{await trackAppOperation(()=>reminders.markBackupExported(exportedAt))}catch{notify(t('backup.schedule.exportDateFailed'),'error')}
+      try{await trackAppOperation(()=>reminders.markBackupExported(exportedAt))}catch{notify(describeMessage('backup.schedule.exportDateFailed'),'error')}
       setBackupNoticeKey('backup.downloadNotice')
-      notify(t('backup.downloadToast'))
+      notify(describeMessage('backup.downloadToast'))
     } catch (cause) {
-      const message = getErrorMessage(cause)
+      const message = backupFailureMessage(cause)
       setError(message); notify(message, 'error')
     } finally { setBusy(false) }
   }
@@ -84,7 +85,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     const finish=beginDiagnostic('settings','inspectBackup')
     setBusy(true)
     try {
-      if (file.size > MAX_BACKUP_BYTES) throw new BackupError(t('backup.tooLarge'))
+      if (file.size > MAX_BACKUP_BYTES) throw new BackupError(t('backup.tooLarge'),{kind:'tooLarge'})
       const text = await trackAppOperation(()=>file.text())
       const { sourceVersion, exportedAt, data } = inspectPlanningBackup(text)
       setPreview({
@@ -111,23 +112,23 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
       });finish('success')
     } catch (cause) {
       finish('error','invalid')
-      const message = t('backup.fileRejected',{error:getErrorMessage(cause)})
+      const message = backupFailureMessage(cause,'file')
       setFileError(message); notify(message, 'error')
     } finally { setBusy(false) }
   }
   
   async function restore() {
     if (!preview || !confirmed || busy) return
-    if(restoreBlocked||canRestore?.()===false){notify(t('backup.busyOperations'),"info");return}
+    if(restoreBlocked||canRestore?.()===false){notify(describeMessage('backup.busyOperations'),"info");return}
     setBusy(true)
     setError('')
     setBackupNoticeKey('')
     try {
       // The exact selected file is revalidated by restore before the IDB transaction.
       const restoredLocale=await trackAppOperation(()=>restorePlanningBackup(db, preview.text))
-      if(restoredLocale&&!changePreference(restoredLocale))notify(t('backup.localeUnsaved'),'info')
+      if(restoredLocale&&!changePreference(restoredLocale))notify(describeMessage('backup.localeUnsaved'),'info')
     } catch (cause) {
-      const message = t('backup.restoreFailed',{error:getErrorMessage(cause)})
+      const message = backupFailureMessage(cause,'restore')
       setError(message); notify(message, 'error')
       setBusy(false)
       return
@@ -135,7 +136,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setPreview(undefined)
     setConfirmed(false)
     setBackupNoticeKey('backup.restored')
-    notify(t('backup.restored'))
+    notify(describeMessage('backup.restored'))
     setBusy(false)
     onRestored?.()
   }
@@ -155,7 +156,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     <label className={styles.fileLabel}>
       {t('backup.choose')}
       <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
-      {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{fileError}</small>}
+      {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{renderMessage(t,fileError)}</small>}
     </label>
     {preview && <div className={styles.preview}>
       <Badge tone="success" icon="check">{t('backup.verified')}</Badge><strong>{t('backup.verifiedFile',{name:preview.name})}</strong>
@@ -177,7 +178,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     </div>}
     {busy && <p role="status">{t('backup.processing')}</p>}
     {notice && <p className={styles.notice} data-testid="backup-outcome">{t(notice)}</p>}
-    {error && <p className={styles.error} data-testid="backup-error">{error}</p>}
+    {error && <p className={styles.error} data-testid="backup-error">{renderMessage(t,error)}</p>}
     <small>{t('backup.privacy')}</small>
   </Card>
 }
@@ -186,13 +187,12 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
  const [enabled,setEnabled]=useState(schedule.enabled),[days,setDays]=useState(String(schedule.days)),[time,setTime]=useState(schedule.time),[saving,setSaving]=useState(false)
  const notify=useNotify()
  const {t,locale}=useLocale()
- const getErrorMessage=(error:unknown)=>error instanceof Error?error.message:t('backup.unknownError')
  const locked=disabled||saving
  async function save(){
   if(locked)return
   setSaving(true)
-  try{await trackAppOperation(()=>onSave({enabled,days:Number(days),time}));notify(t('backup.schedule.saved'))}
-  catch(e){notify(getErrorMessage(e),'error')}
+  try{await trackAppOperation(()=>onSave({enabled,days:Number(days),time}));notify(describeMessage('backup.schedule.saved'))}
+  catch(e){notify(backupFailureMessage(e),'error')}
   finally{setSaving(false)}
  }
  return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>

@@ -3,8 +3,12 @@ import {parseLocalePreference,type LocalePreference} from '../../i18n/locale'
 export const BACKUP_FORMAT = 'more-food.backup'
 export const MAX_BACKUP_BYTES = 100 * 1024 * 1024
 
+export type BackupFailureDetails =
+ | {kind:"object"|"string"|"nonemptyString"|"finite"|"array"|"iso"|"invalidBase64OrLarge"|"invalidBase64"|"invalidPhoto"|"calendarDate"|"quantityMilli"|"servings"|"unit"|"groupInvalid"|"groupMissing"|"undoInvalid";path:string}
+ | {kind:"unknownField"|"duplicateKey";path:string;value:string}
+ | {kind:"localePreference"|"tooLarge"|"invalidJson"|"notBackup"|"unsupportedVersion"|"unknown"}
 export class BackupError extends Error {
-  constructor(message: string) {
+  constructor(message: string,public readonly details?:BackupFailureDetails) {
     super(message)
     this.name = 'BackupError'
   }
@@ -18,31 +22,31 @@ export interface BackupCodec<T> {
 
 export function asObject(value: unknown, path: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new BackupError(path + ': ожидается объект.')
+    throw new BackupError(path + ': ожидается объект.',{kind:'object',path})
   }
   return value as Record<string, unknown>
 }
 
 export function exactKeys(row: Record<string, unknown>, allowed: readonly string[], path: string): void {
   for (const key of Object.keys(row)) {
-    if (!allowed.includes(key)) throw new BackupError(path + ': неизвестное поле ' + key + '.')
+    if (!allowed.includes(key)) throw new BackupError(path + ': неизвестное поле ' + key + '.',{kind:'unknownField',path,value:key})
   }
 }
 
 export function stringField(value: unknown, path: string, nonempty = false): string {
   if (typeof value !== 'string' || (nonempty && !value.trim())) {
-    throw new BackupError(path + ': ожидается ' + (nonempty ? 'непустая строка.' : 'строка.'))
+    throw new BackupError(path + ': ожидается ' + (nonempty ? 'непустая строка.' : 'строка.'),{kind:nonempty?'nonemptyString':'string',path})
   }
   return value
 }
 
 export function finiteNumber(value: unknown, path: string): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new BackupError(path + ': ожидается конечное число.')
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new BackupError(path + ': ожидается конечное число.',{kind:'finite',path})
   return value
 }
 
 export function rowsField(value: unknown, path: string): unknown[] {
-  if (!Array.isArray(value)) throw new BackupError(path + ': ожидается массив.')
+  if (!Array.isArray(value)) throw new BackupError(path + ': ожидается массив.',{kind:'array',path})
   return value
 }
 
@@ -59,7 +63,7 @@ export function requireUnique<T>(rows: readonly T[], keyOf: (row: T) => string |
   for (const row of rows) {
     const key = keyOf(row)
     if (key === undefined) continue
-    if (seen.has(key)) throw new BackupError(path + ': повторяющийся ключ ' + key + '.')
+    if (seen.has(key)) throw new BackupError(path + ': повторяющийся ключ ' + key + '.',{kind:'duplicateKey',path,value:key})
     seen.add(key)
   }
 }
@@ -68,7 +72,7 @@ export function isoTimestamp(value: unknown, path: string): string {
   const timestamp = stringField(value, path, true)
   const date = new Date(timestamp)
   if (!Number.isFinite(date.getTime()) || date.toISOString() !== timestamp) {
-    throw new BackupError(path + ': требуется каноническая дата ISO 8601.')
+    throw new BackupError(path + ': требуется каноническая дата ISO 8601.',{kind:'iso',path})
   }
   return timestamp
 }
@@ -76,7 +80,7 @@ export function isoTimestamp(value: unknown, path: string): string {
 export async function serializeBackup<T>(codec: BackupCodec<T>, data: T, exportedAt = new Date().toISOString(),localePreference?:LocalePreference): Promise<string> {
   isoTimestamp(exportedAt, 'exportedAt')
   const preference=localePreference===undefined?undefined:parseLocalePreference(localePreference)
-  if((codec.version===16)!==Boolean(preference)||localePreference!==undefined&&!preference)throw new BackupError('Некорректная настройка языка в резервной копии.')
+  if((codec.version===16)!==Boolean(preference)||localePreference!==undefined&&!preference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
   const tables = await codec.encode(data)
   const text = JSON.stringify(
     { format: BACKUP_FORMAT, schemaVersion: codec.version, exportedAt, tables,...(preference?{localePreference:preference}:{}) },
@@ -86,7 +90,7 @@ export async function serializeBackup<T>(codec: BackupCodec<T>, data: T, exporte
       return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
     },
   )
-  if (new Blob([text]).size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
+  if (new Blob([text]).size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.',{kind:'tooLarge'})
   // Validate original values (including non-finite numbers) before offering the JSON.
   codec.decode(tables)
   return text
@@ -101,31 +105,31 @@ export interface BackupEnvelope {
 
 export function readBackupEnvelope(text: string): BackupEnvelope {
   if (text.length > MAX_BACKUP_BYTES || new Blob([text]).size > MAX_BACKUP_BYTES) {
-    throw new BackupError('Резервная копия превышает 100 МБ.')
+    throw new BackupError('Резервная копия превышает 100 МБ.',{kind:'tooLarge'})
   }
   let raw: unknown
-  try { raw = JSON.parse(text) } catch { throw new BackupError('Файл не является корректным JSON.') }
+  try { raw = JSON.parse(text) } catch { throw new BackupError('Файл не является корректным JSON.',{kind:'invalidJson'}) }
   const envelope = asObject(raw, 'backup')
   exactKeys(envelope, ['format', 'schemaVersion', 'exportedAt', 'tables',...(envelope.schemaVersion===16?['localePreference']:[])], 'backup')
-  if (envelope.format !== BACKUP_FORMAT) throw new BackupError('Это не резервная копия More Food.')
+  if (envelope.format !== BACKUP_FORMAT) throw new BackupError('Это не резервная копия More Food.',{kind:'notBackup'})
   const schemaVersion = envelope.schemaVersion
   if (typeof schemaVersion !== 'number' || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
-    throw new BackupError('Версия резервной копии не поддерживается.')
+    throw new BackupError('Версия резервной копии не поддерживается.',{kind:'unsupportedVersion'})
   }
   const localePreference=schemaVersion===16?parseLocalePreference(envelope.localePreference):undefined
-  if(schemaVersion===16&&!localePreference)throw new BackupError('Некорректная настройка языка в резервной копии.')
+  if(schemaVersion===16&&!localePreference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
   return { schemaVersion, exportedAt: isoTimestamp(envelope.exportedAt, 'exportedAt'), tables: envelope.tables,...(localePreference?{localePreference}:{}) }
 }
 
 export function deserializeBackup<T>(codec: BackupCodec<T>, text: string): T {
   const envelope = readBackupEnvelope(text)
-  if (envelope.schemaVersion !== codec.version) throw new BackupError('Версия резервной копии не поддерживается.')
+  if (envelope.schemaVersion !== codec.version) throw new BackupError('Версия резервной копии не поддерживается.',{kind:'unsupportedVersion'})
   return codec.decode(envelope.tables)
 }
 
 /** The file limits are checked before reading, even for an invalid binary file. */
 export async function readBackupFile<T>(codec: BackupCodec<T>, file: Blob): Promise<T> {
-  if (file.size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
+  if (file.size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.',{kind:'tooLarge'})
   return deserializeBackup(codec, await file.text())
 }
 
@@ -143,12 +147,12 @@ export function base64ToBlob(value: unknown, type: string, maxBytes: number, pat
   const base64 = stringField(value, path, true)
   if (base64.length > 4 * Math.ceil(maxBytes / 3) || base64.length % 4 !== 0 ||
       !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
-    throw new BackupError(path + ': некорректные данные base64 или слишком большое фото.')
+    throw new BackupError(path + ': некорректные данные base64 или слишком большое фото.',{kind:'invalidBase64OrLarge',path})
   }
   let binary: string
-  try { binary = atob(base64) } catch { throw new BackupError(path + ': некорректные данные base64.') }
+  try { binary = atob(base64) } catch { throw new BackupError(path + ': некорректные данные base64.',{kind:'invalidBase64',path}) }
   if (!binary.length || binary.length > maxBytes || btoa(binary) !== base64) {
-    throw new BackupError(path + ': недопустимый размер или некорректная кодировка фото.')
+    throw new BackupError(path + ': недопустимый размер или некорректная кодировка фото.',{kind:'invalidPhoto',path})
   }
   const bytes = Uint8Array.from(binary, char => char.charCodeAt(0))
   return new Blob([bytes], { type })

@@ -48,14 +48,14 @@ const PLANNING_TABLES_V4 = [...PLANNING_TABLES_V3, 'receiptImports', 'receiptAli
 
 function localDate(value: unknown, path: string): string {
   const date = stringField(value, path, true)
-  if (!isLocalDate(date)) throw new BackupError(path + ': некорректная календарная дата.')
+  if (!isLocalDate(date)) throw new BackupError(path + ': некорректная календарная дата.',{kind:'calendarDate',path})
   return date
 }
 
 function milli(value: unknown, path: string, allowZero = false): number {
   const number = finiteNumber(value, path)
   if (!Number.isSafeInteger(number) || number < 0 || (!allowZero && number === 0)) {
-    throw new BackupError(path + ': некорректное количество в тысячных долях.')
+    throw new BackupError(path + ': некорректное количество в тысячных долях.',{kind:'quantityMilli',path})
   }
   return number
 }
@@ -64,13 +64,13 @@ function servings(value: unknown, path: string, allowZero = false): number {
   const number = finiteNumber(value, path)
   if (!Number.isSafeInteger(Math.round(number * 1000)) || Math.round(number * 1000) / 1000 !== number ||
       number < 0 || (!allowZero && number === 0)) {
-    throw new BackupError(path + ': некорректное число порций.')
+    throw new BackupError(path + ': некорректное число порций.',{kind:'servings',path})
   }
   return number
 }
 
 function unit(value: unknown, path: string): 'g' | 'ml' | 'pcs' {
-  if (value !== 'g' && value !== 'ml' && value !== 'pcs') throw new BackupError(path + ': неизвестная единица.')
+  if (value !== 'g' && value !== 'ml' && value !== 'pcs') throw new BackupError(path + ': неизвестная единица.',{kind:'unit',path})
   return value
 }
 
@@ -151,8 +151,8 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   exactKeys(row, ['id', 'date', 'slot', 'recipeId', 'cookServings', 'eatServings', 'snapshot', 'status', 'batchId', 'actualDate', 'directProduct', 'fromOutsideStock',...(includesSeries?['recurrence']:[]),...(includesCorrection?['actualNutritionCorrection']:[]),...(includesImmediate?['immediateBatchConsumption']:[]),...(includesExpiryHistory?['expiredAtConsumption']:[]),...(includesScannedConsumption?['scannedConsumption']:[]),...(includesActualTime?['actualTime']:[]),...(includesUndo?['consumptionVoidedAt']:[]),...(includesGroup?['consumptionGroup']:[])], path)
   const id = stringField(row.id, path + '.id', true)
   const group=row.consumptionGroup
-  if(group!==undefined&&(!isConsumptionGroup(group)||row.immediateBatchConsumption!==true||row.fromOutsideStock!==undefined||row.directProduct!==undefined||row.scannedConsumption!==undefined))throw new BackupError(path+': неверная группа употребления.')
-  if(includesGroup&&id.startsWith('group-eat:')&&group===undefined)throw new BackupError(path+': отсутствует группа употребления.')
+  if(group!==undefined&&(!isConsumptionGroup(group)||row.immediateBatchConsumption!==true||row.fromOutsideStock!==undefined||row.directProduct!==undefined||row.scannedConsumption!==undefined))throw new BackupError(path+': неверная группа употребления.',{kind:'groupInvalid',path})
+  if(includesGroup&&id.startsWith('group-eat:')&&group===undefined)throw new BackupError(path+': отсутствует группа употребления.',{kind:'groupMissing',path})
   const cookServings = servings(row.cookServings, path + '.cookServings', true)
   const eatServings = servings(row.eatServings, path + '.eatServings', cookServings > 0)
   const status = row.status
@@ -161,7 +161,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   if ((status === 'cooked') !== (actualDate !== undefined)) throw new BackupError(path + ': дата выполнения не соответствует статусу.')
   const actualTime=readActualTime(row.actualTime,status,eatServings,path)
   const consumptionVoidedAt=row.consumptionVoidedAt===undefined?undefined:isoTimestamp(row.consumptionVoidedAt,path+'.consumptionVoidedAt')
-  if(consumptionVoidedAt!==undefined&&(status!=='cooked'||eatServings<=0))throw new BackupError(path+': некорректная отмена употребления.')
+  if(consumptionVoidedAt!==undefined&&(status!=='cooked'||eatServings<=0))throw new BackupError(path+': некорректная отмена употребления.',{kind:'undoInvalid',path})
   const voided=consumptionVoidedAt===undefined?{}:{consumptionVoidedAt}
   if(row.immediateBatchConsumption!==undefined&&(row.immediateBatchConsumption!==true||status!=='cooked'||cookServings!==0||actualDate!==row.date||row.fromOutsideStock!==undefined||row.directProduct!==undefined||row.recurrence!==undefined))throw new BackupError(path+': неверная запись быстрого употребления готовой порции.')
   const expiredAtConsumption=row.expiredAtConsumption===undefined?undefined:localDate(row.expiredAtConsumption,path+'.expiredAtConsumption')
@@ -807,7 +807,7 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else if(schemaVersion===13){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true,false),...readNotificationBackup({notifications,notificationSettings},true)}}}
  else if(schemaVersion===14){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}}
  else if(schemaVersion===15||schemaVersion===16)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables),...(localePreference?{localePreference}:{})}
- else throw new BackupError('Версия резервной копии не поддерживается.')
+ else throw new BackupError('Версия резервной копии не поддерживается.',{kind:'unsupportedVersion'})
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }
 export async function restorePlanningBackup(db:Dexie,text:string):Promise<LocalePreference|undefined>{return diagnose('settings','restoreBackup',async(_setContext,trace)=>{
