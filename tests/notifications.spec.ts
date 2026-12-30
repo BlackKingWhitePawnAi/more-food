@@ -26,18 +26,20 @@ async function seed(page:Page,withAll=true){
  }),{day,withAll})
  await page.reload();await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
 }
-async function history(page:Page){return page.evaluate(()=>new Promise<Record<string,unknown>[]>((resolve,reject)=>{
+async function allHistory(page:Page){return page.evaluate(()=>new Promise<Record<string,unknown>[]>((resolve,reject)=>{
  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
   const db=open.result,tx=db.transaction('notifications','readonly'),all=tx.objectStore('notifications').getAll()
   tx.oncomplete=()=>{db.close();resolve(all.result)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))}
+async function history(page:Page){return (await allHistory(page)).filter(row=>row.type!=='backup_reminder')}
 async function center(page:Page){await page.getByRole('button',{name:/^Уведомления(?:, непрочитанных: \d+)?$/}).click();return page.getByRole('dialog',{name:'Центр уведомлений'})}
 async function settings(page:Page){await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click();return page.getByRole('region',{name:'Настройки уведомлений'})}
 
 test('active app creates three today reminders, read-all persists, open dated stock and diary with 320/200 geometry',async({page,isMobile})=>{
  await seed(page)
  await expect.poll(async()=> (await history(page)).length).toBe(3)
+ expect((await allHistory(page)).filter(row=>row.type==='backup_reminder')).toHaveLength(1)
  const rows=await history(page);expect(rows.find(row=>row.type==='shopping_needed')?.deliveryStatus).toBe('skipped');expect(rows.find(row=>row.type==='expiring_today')?.deliveryStatus).toBe('skipped');expect(rows.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('not_requested')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  const list=await center(page)
@@ -307,6 +309,9 @@ test('explicit permission + mocked SW presentation stores attempt and safe local
  const panel=await settings(page)
  await panel.getByRole('button',{name:'Разрешить системные уведомления'}).click()
  await expect(panel.getByText('Системные включены')).toBeVisible()
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.type==='backup_reminder')?.deliveryStatus).toBe('shown')
+ const first=await page.evaluate(()=> (window as unknown as {testNotifications:{presentations:{title:string;options:NotificationOptions}[]}}).testNotifications.presentations)
+ expect(first[0]?.options).toMatchObject({tag:'more-food:backup_reminder:first',data:{type:'backup_reminder',id:'backup_reminder:first'}})
  // Save a goal from the existing data table before the evening window.
  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
   const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{const db=open.result,tx=db.transaction('settings','readwrite')
@@ -376,4 +381,48 @@ test.describe('notification scope and scanner guards',()=>{
   await expect(page.getByRole('dialog',{name:'Сканер',exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Закрыть сканер'}).click()
  })
+})
+
+test('failed first backup system presentation blocks ordinary system messages until a later confirmed backup',async({page,context})=>{
+ await context.grantPermissions(['notifications'])
+ await page.addInitScript(()=>{
+  const state={attempts:[] as string[],presented:[] as string[]}
+  Object.defineProperty(window,'backupOrderState',{value:state})
+  Object.defineProperty(Notification,'permission',{configurable:true,get:()=>localStorage.getItem('backup-order-permission')==='granted'?'granted':'default'})
+  Object.defineProperty(Notification,'requestPermission',{configurable:true,value:async()=>{localStorage.setItem('backup-order-permission','granted');return 'granted'}})
+  Object.defineProperty(ServiceWorkerRegistration.prototype,'showNotification',{configurable:true,value:async(_title:string,options:NotificationOptions)=>{
+   const id=String(options.data?.id)
+   state.attempts.push(id)
+   if(id==='backup_reminder:first'&&state.attempts.length===1)throw new Error('Test presentation denied')
+   state.presented.push(id)
+  }})
+ })
+ const state=()=>page.evaluate(()=> (window as unknown as {backupOrderState:{attempts:string[];presented:string[]}}).backupOrderState)
+ await page.clock.setFixedTime(when)
+ await page.goto('./');await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+ const panel=await settings(page)
+ await panel.getByRole('button',{name:'Разрешить системные уведомления'}).click()
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.id==='backup_reminder:first')?.deliveryStatus).toBe('failed')
+ // While first backup failed, an independently triggered ordinary reminder
+ // must still be recorded in the app, but never shown by the system.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('settings','readwrite')
+   tx.objectStore('settings').put({id:'planning',shoppingWeekdays:[1],horizonDays:7,nutritionGoals:{mode:'manual',targets:{kcal:2000,proteinG:100,fatG:80,carbsG:220}}})
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ // Native IDB fixture writes do not publish Dexie's observable change.
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect.poll(async()=> (await history(page)).find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('not_requested')
+ expect(await state()).toEqual({attempts:['backup_reminder:first'],presented:[]})
+ await page.clock.setFixedTime(new Date(when.getTime()+31_000))
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.id==='backup_reminder:first')?.deliveryStatus).toBe('shown')
+ expect(await state()).toEqual({attempts:['backup_reminder:first','backup_reminder:first'],presented:['backup_reminder:first']})
+ expect((await allHistory(page)).filter(row=>row.id==='backup_reminder:first')).toHaveLength(1)
+ await page.clock.setFixedTime(new Date(when.getTime()+86_400_000))
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect.poll(async()=> (await history(page)).find(row=>row.id==='calorie_deficit:2026-12-29')?.deliveryStatus).toBe('shown')
+ expect((await state()).presented).toEqual(['backup_reminder:first','calorie_deficit:2026-12-29'])
 })

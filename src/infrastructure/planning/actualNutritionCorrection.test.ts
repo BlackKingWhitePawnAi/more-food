@@ -59,7 +59,7 @@ it('v8 strict backup preserves correction audit independent of mutable catalogue
   const corrected=(await db.mealPlans.get('eat'))!
   await db.products.update('p',{nutrition:undefined});await db.ingredients.update('i',{defaultNutrition:undefined})
   const text=await exportPlanningBackup(db,now),raw=JSON.parse(text)
-  expect(raw.schemaVersion).toBe(12);expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
+  expect(raw.schemaVersion).toBe(13);expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
   await db.mealPlans.clear();await restorePlanningBackup(db,text);expect(await db.mealPlans.get('eat')).toEqual(corrected)
   for(const mutate of [
     (v:typeof raw)=>{v.schemaVersion=7;delete v.tables.notifications;delete v.tables.notificationSettings},
@@ -123,7 +123,7 @@ it('offers all compatible direct facts for an edited SKU; only explicit atomic c
   expect(await repo.applyProductNutritionCorrections('p',offered)).toBe(0)
   expect(await repo.meals()).toEqual(after);expect(await repo.previewProductNutritionCorrections('p')).toEqual([])
   const text=await exportPlanningBackup(db,now),raw=JSON.parse(text)
-  expect(raw.schemaVersion).toBe(12);expect(inspectPlanningBackup(text).data.mealPlans).toEqual(after)
+  expect(raw.schemaVersion).toBe(13);expect(inspectPlanningBackup(text).data.mealPlans).toEqual(after)
   await db.mealPlans.clear();await restorePlanningBackup(db,text);expect(await repo.meals()).toEqual(after)
 })
 

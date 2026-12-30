@@ -1,0 +1,16 @@
+.screen,.card{display:grid;gap:var(--space-3);min-width:0}
+.heading{display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.heading h2{font-size:var(--type-title-compact-size);line-height:var(--leading-input);min-width:0;overflow-wrap:anywhere}
+.navigation{display:grid;grid-template-columns:var(--target) minmax(0,1fr) var(--target);align-items:center;gap:var(--space-1);text-align:center;min-width:0}
+.navigation>div{display:grid;gap:var(--space-1);overflow-wrap:anywhere}
+.navigation small,.figure figcaption{color:var(--on-surface-variant);font-size:var(--type-description-compact-size)}
+.options{display:flex;gap:var(--space-2);flex-wrap:wrap;min-width:0}
+.options label{display:flex;align-items:center;gap:var(--space-2);min-height:var(--target);min-width:0;overflow-wrap:anywhere;cursor:pointer}
+.options input{flex:none;accent-color:var(--primary)}
+.figure{display:grid;justify-items:center;gap:var(--space-2);min-width:0;margin:0}
+.preview{display:block;width:min(100%,var(--size-compact-panel));height:auto;max-width:100%;border-radius:var(--radius-card);border:var(--stroke-hairline) solid var(--outline-variant)}
+.buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-field-min)),1fr));gap:var(--space-2);min-width:0}
+.description{display:grid;gap:var(--space-2);min-width:0;overflow-wrap:anywhere}
+.description dl,.dayList{display:grid;gap:var(--space-2);margin:0;padding:0;list-style:none}
+.description dd{margin:0}
+.description dl>div,.dayList>li{display:grid;gap:var(--space-1);padding-block:var(--space-1);border-bottom:var(--stroke-hairline) solid var(--outline-variant)}
