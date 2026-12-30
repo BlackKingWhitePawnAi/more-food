@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react'
+import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type MouseEvent} from 'react'
 import {Icon,type IconName} from '../app/Icon'
 import {Button,IconButton} from './components'
 import styles from './ActionMenu.module.css'
@@ -11,10 +11,10 @@ export type MenuAction={label:string;icon:IconName;danger?:boolean;disabled?:boo
 export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:string;actions:readonly MenuAction[];disabled?:boolean;textTrigger?:{icon:IconName;testId?:string}}){
  const id=useId(),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLDivElement>(null)
  const [open,setOpen]=useState(false)
- const last=useRef(false)
+ const last=useRef(false),positionMenu=useRef<()=>void>(()=>{})
  const trigger=()=>root.current?.querySelector<HTMLButtonElement>('button')??null
  const items=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')??[])
- useEffect(()=>{
+ useLayoutEffect(()=>{
   const node=panel.current
   if(!node)return
   function position(){
@@ -37,7 +37,13 @@ export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:str
    node.style.left=Math.max(left+gap,Math.min(root.current?.hasAttribute('data-text-trigger')?rect.left:rect.right-box.width,left+width-box.width-gap))+'px'
    const desired=useBelow?rect.bottom+gap:rect.top-gap-box.height
    node.style.top=Math.max(top+gap,Math.min(desired,top+height-box.height-gap))+'px'
+   node.setAttribute('data-positioned','')
   }
+  positionMenu.current=position
+  // Clear the previous viewport position before every native opening,
+  // including an external showPopover call. Never paint stale geometry.
+  const beforeToggle=()=>node.removeAttribute('data-positioned')
+  node.addEventListener('beforetoggle',beforeToggle)
   // There may be hundreds of ingredient cards. Only the open menu
   // listens to viewport/scroll changes; closed rows have one native listener.
   const viewport=window.visualViewport
@@ -52,27 +58,43 @@ export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:str
    setOpen(visible)
    if(!visible){stop();return}
    position()
+   if(!node.matches(':popover-open'))return
    window.addEventListener('resize',position)
    window.addEventListener('scroll',position,true)
    viewport?.addEventListener('resize',position)
    viewport?.addEventListener('scroll',position)
    const options=Array.from(node.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))
-   options[last.current?options.length-1:0]?.focus()
+   const focusLast=last.current
+   options[focusLast?options.length-1:0]?.focus({preventScroll:true})
+   node.scrollTop=focusLast?node.scrollHeight:0
    last.current=false
   }
   node.addEventListener('toggle',toggle)
-  return ()=>{node.removeEventListener('toggle',toggle);stop()}
+  return ()=>{node.removeEventListener('beforetoggle',beforeToggle);node.removeEventListener('toggle',toggle);positionMenu.current=()=>{};stop()}
  },[])
  useEffect(()=>{if(disabled&&panel.current?.matches(':popover-open'))panel.current.hidePopover()},[disabled])
  function close(restore:boolean){
   if(panel.current?.matches(':popover-open'))panel.current.hidePopover()
-  if(restore)trigger()?.focus()
+  setOpen(false)
+  if(restore)trigger()?.focus({preventScroll:true})
+ }
+ // showPopover is synchronous; toggle is an asynchronous/coalesced event.
+ // Measure in the same activation turn so a reopened menu cannot flash or
+ // expose stale desktop coordinates after a viewport/font change.
+ function openMenu(){
+  const node=panel.current
+  if(!node||disabled||node.matches(':popover-open'))return
+  node.showPopover();positionMenu.current();setOpen(node.matches(':popover-open'))
+ }
+ function triggerClick(event:MouseEvent<HTMLButtonElement>){
+  event.preventDefault()
+  if(panel.current?.matches(':popover-open'))close(true);else openMenu()
  }
  function triggerKey(event:KeyboardEvent<HTMLButtonElement>){
   if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return
   event.preventDefault();last.current=event.key==='ArrowUp'
-  if(!panel.current?.matches(':popover-open'))panel.current?.showPopover()
-  else{const options=items();options[last.current?options.length-1:0]?.focus();last.current=false}
+  if(!panel.current?.matches(':popover-open'))openMenu()
+  else{const options=items();options[last.current?options.length-1:0]?.focus({preventScroll:true});last.current=false}
  }
  function menuKey(event:KeyboardEvent<HTMLDivElement>){
   if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close(true);return}
@@ -87,7 +109,7 @@ export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:str
   else return
   event.preventDefault();options[index]?.focus()
  }
- const triggerProps={disabled,popoverTarget:id,'aria-haspopup':'menu' as const,'aria-expanded':open,'aria-controls':id,onKeyDown:triggerKey}
+ const triggerProps={disabled,popoverTarget:id,'aria-haspopup':'menu' as const,'aria-expanded':open,'aria-controls':id,onKeyDown:triggerKey,onClick:triggerClick}
  return <div ref={root} className={styles.root} data-text-trigger={Boolean(textTrigger)||undefined}>
   {textTrigger?<Button icon={textTrigger.icon} trailingIcon="chevron-down" data-testid={textTrigger.testId} {...triggerProps}>{label}</Button>:<IconButton icon="more-vertical" label={label} {...triggerProps}/> }
   <div ref={panel} id={id} popover="auto" role="menu" aria-label={label} className={styles.panel} onKeyDown={menuKey} data-no-swipe>

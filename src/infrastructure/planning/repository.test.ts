@@ -60,7 +60,7 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(12)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(13)
     const target=new MoreFoodDatabase('stock-fact-restore-'+crypto.randomUUID())
     try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
   })
@@ -110,7 +110,7 @@ describe('planning persistence and transactions',()=>{
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
     expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(12)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(13)
     const legacy=JSON.parse(backup);legacy.schemaVersion=10
     expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
     legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
@@ -919,7 +919,7 @@ describe('time of actual intake',()=>{
    expect(await repo.operations()).toEqual([]);expect(await repo.stock()).toEqual([])
    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z'),parsed=inspectPlanningBackup(backup)
-   expect(parsed.sourceVersion).toBe(12)
+   expect(parsed.sourceVersion).toBe(13)
    expect(parsed.data.mealPlans).toEqual(await repo.meals())
    const legacy=JSON.parse(backup);legacy.schemaVersion=11
    expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow(/actualTime/)

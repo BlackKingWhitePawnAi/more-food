@@ -258,6 +258,10 @@ test('ingredient overflow menu handles keyboard opening, Tab and light dismissal
   await expect(first.locator('summary')).toBeFocused()
   await trigger.click()
   await expect(menu).toBeVisible()
+  await trigger.click()
+  await expect(menu).not.toBeVisible()
+  await trigger.click()
+  await expect(menu).toBeVisible()
   await first.getByRole('heading',{name:'Абрикосы сырые',exact:true}).click()
   await expect(menu).not.toBeVisible()
   await trigger.click()
@@ -269,4 +273,42 @@ test('ingredient overflow menu handles keyboard opening, Tab and light dismissal
   await expect(second.getByRole('menu')).not.toBeVisible()
   await expect(next).toBeFocused()
   expect(await snapshot(page)).toEqual(before)
+})
+
+test('action menu is correctly positioned in the opening event turn, including reopening after resize',async({page})=>{
+  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+  await page.setViewportSize({width:1280,height:900})
+  await page.goto('./')
+  const screen=await catalogue(page)
+  await screen.getByRole('searchbox').fill('Абрикосы сырые')
+  const card=screen.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Абрикосы сырые',exact:true})})
+  const trigger=ingredientMenuTrigger(card),menu=card.getByRole('menu')
+  await trigger.click()
+  await expect(menu.getByRole('menuitem',{name:'Изменить'})).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(menu).not.toBeVisible()
+  // The previous menu lived near the desktop right edge. A narrow
+  // viewport exposes stale left/top synchronously before the queued toggle.
+  for(const width of [320,393,1280,320]){
+    await page.setViewportSize({width,height:760})
+    await page.evaluate(()=>document.documentElement.style.fontSize='200%')
+    await trigger.scrollIntoViewIfNeeded()
+    const opening=await trigger.evaluate(el=>{
+      const button=el as HTMLButtonElement
+      button.click()
+      const panel=document.getElementById(button.getAttribute('aria-controls')!)!
+      const bounds=panel.getBoundingClientRect(),v=visualViewport
+      const left=v?.offsetLeft??0,top=v?.offsetTop??0,w=v?.width??innerWidth,h=v?.height??innerHeight
+      return {open:panel.matches(':popover-open'),visibility:getComputedStyle(panel).visibility,
+        fits:bounds.left>=left&&bounds.right<=left+w+1&&bounds.top>=top&&bounds.bottom<=top+h+1,
+        bounds:{left:bounds.left,right:bounds.right,top:bounds.top,bottom:bounds.bottom},viewport:{left,top,w,h}}
+    })
+    expect(opening.open).toBe(true)
+    expect(opening.visibility).toBe('visible')
+    expect(opening.fits,JSON.stringify({width,opening})).toBe(true)
+    await expect(menu.getByRole('menuitem',{name:'Изменить'})).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(menu).not.toBeVisible()
+    await expect(trigger).toBeFocused()
+  }
 })
