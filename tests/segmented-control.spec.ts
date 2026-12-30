@@ -86,6 +86,7 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
  await search.fill('гречка');await expect(page.getByRole('heading',{name:'Каша проверки'})).toBeVisible()
  await search.fill('нет такого');await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
  await search.clear();await expect(page.getByText('Найдено: 1',{exact:true})).toBeVisible()
+ const sort=page.getByRole('combobox',{name:'Сортировка моих рецептов'});await sort.focus();await sort.press('ArrowDown');await expect(sort).toHaveValue('title:asc');await sort.selectOption('source')
  const filters=page.getByRole('region',{name:'Умные фильтры'})
  await filters.getByRole('button',{name:'Обед',exact:true}).click()
  await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
@@ -115,11 +116,20 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
  expect(await ai.evaluate(el=>getComputedStyle(el,'::before').animationName)).toBe('none')
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>{document.documentElement.dataset.theme=theme},theme)
-  for(const [width,scale] of [[393,'100%'],[320,'200%']] as const){
+  for(const [width,scale] of [[360,'100%'],[393,'100%'],[430,'100%'],[320,'200%']] as const){
    await page.setViewportSize({width,height:820});await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
    await aligned(library);await aligned(group(page,'Область рецептов'))
    const metrics=await page.locator('[data-segmented-control]').evaluateAll(els=>els.flatMap(el=>Array.from(el.querySelectorAll('button')).filter(b=>b.getClientRects().length>0).map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,overflow:b.scrollWidth-b.clientWidth}))))
    expect(metrics.every(m=>m.width>=48&&m.height>=48&&m.overflow<=1)).toBe(true)
+   const rects=await page.getByTestId('recipe-header-actions').evaluate(root=>Array.from(root.querySelectorAll('button')).filter(b=>b.getClientRects().length).map(b=>{
+    const r=b.getBoundingClientRect(),paint=getComputedStyle(b,'::before'),inset=parseFloat(paint.left)
+    const label=b.querySelector(':scope > span > span')!,range=document.createRange();range.selectNodeContents(label)
+    const fragments=Array.from(range.getClientRects()).filter(rect=>rect.width>0)
+    return {label:label.textContent,lines:new Set(fragments.map(rect=>Math.round(rect.top))).size,row:r.y,inside:[...fragments,...Array.from(b.querySelectorAll('svg')).map(svg=>svg.getBoundingClientRect())].every(box=>box.left>=r.left+inset-1&&box.right<=r.right-inset+1&&box.top>=r.top+inset-1&&box.bottom<=r.bottom-inset+1)}
+   }))
+   expect(rects.every(r=>r.inside),JSON.stringify({width,scale,rects})).toBe(true)
+   expect(rects.find(r=>r.label==='Добавить')?.lines).toBe(1)
+   if(scale==='100%'&&width>=393)expect(new Set(rects.map(r=>r.row)).size).toBe(1)
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
    await page.screenshot({path:info.outputPath('recipes-'+theme+'-'+width+'.png')})
   }
