@@ -67,7 +67,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
  await expect(day).toContainText('Записей в дневнике: 1');await expect(day).toContainText('Напиток неизвестный');await expect(day).toContainText('450 мл');await expect(day).toContainText('Проверьте значения на 100 мл')
  expect(await readMeals(page)).toEqual(before)
  await eat('Напиток известный',true)
- await expect(page.getByTestId('day-kcal-actual')).toHaveText('180 + ?')
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('≥ 180')
  await expect(center).toHaveText('?')
  await expect(dashboard).toContainText('КБЖУ неполные')
  // With a saved goal, the unknown meal still cannot be counted as zero.
@@ -83,7 +83,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
  await settings.getByRole('button',{name:'Закрыть настройки'}).click()
  await expect(dashboard.getByTestId('day-kcal-target')).toHaveText(/^2\s?000$/)
  await expect(center).toHaveText(/^≤\s*1\s?820$/)
- await expect(dashboard.getByTestId('day-kcal-actual')).toHaveText('180 + ?')
+ await expect(dashboard.getByTestId('day-kcal-actual')).toHaveText('≥ 180')
  await expect(dashboard).toContainText('остаток по известным данным')
  expect(await readMeals(page)).toEqual(recorded)
  await go('Графики')

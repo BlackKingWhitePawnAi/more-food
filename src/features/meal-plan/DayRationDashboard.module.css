@@ -22,7 +22,7 @@
 .macros{display:grid;gap:var(--space-1-5);min-width:0}
 .macro{min-width:0;display:grid;gap:var(--space-optical-tight);font-size:var(--type-energy-macro-size);line-height:var(--leading-caption)}
 .macroLabel{display:flex;justify-content:space-between;align-items:center;gap:var(--space-1) var(--space-2);flex-wrap:wrap;min-width:0}
-.macroLabel strong{font-size:var(--type-energy-macro-size);text-align:end}
+.macroLabel strong{font-size:var(--type-energy-macro-size);text-align:end;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .track{height:var(--size-progress-dense);border-radius:var(--radius-full);background:var(--surface-container);overflow:hidden;min-width:0}
 .track>div{height:100%;background:var(--primary);border-radius:inherit}
 .macro[data-over] .track>div{background:var(--error)}

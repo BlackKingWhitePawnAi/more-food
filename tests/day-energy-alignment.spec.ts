@@ -50,7 +50,7 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  await page.goto('./');await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  await seed(page,[row('known',known),row('unknown',unknown)],2402.81)
  const actual=page.getByTestId(numbers[0]!),center=page.getByTestId(numbers[1]!),goal=page.getByTestId(numbers[2]!)
- await expect(actual).toHaveText(/≈ 731,94 \+ \?/)
+ await expect(actual).toHaveText(/≈ ≥ 731,94/)
  await expect(center).toHaveText(/≤ 1\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
  const widths=isMobile?[360,393,430]:[1280,393]
@@ -83,7 +83,7 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  const p=await contained(page)
  expect(Math.abs(p[0]!.firstY-p[2]!.firstY)).toBeLessThanOrEqual(1)
  expect(p[1]!.firstY).toBeLessThan(p[0]!.firstY)
- await expect(actual).toHaveText(/≈ 731,94 \+ \?/)
+ await expect(actual).toHaveText(/≈ ≥ 731,94/)
  await expect(center).toHaveText(/≤ 1\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
  await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath('energy-320-large.png'),style:'a[href="#main-content"]{visibility:hidden}'})
