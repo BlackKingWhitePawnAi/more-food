@@ -1,5 +1,7 @@
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {useLocale} from '../../i18n/react'
+import {formatCivilDate,formatNumber} from '../../i18n/translate'
+import type {BaseUnit} from '../../domain/quantities'
 import {message as describeMessage} from '../../i18n/message'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
@@ -16,7 +18,7 @@ import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
-import { amountInput, displayDate, quantityText, unitLabel,useCurrentLocalDate } from '../planning/common'
+import { amountInput,useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
 type RunAction=(action:()=>Promise<unknown>,message?:import('../../i18n/message').MessageInput,onFailure?:(message:string)=>boolean|void,undoId?:string)=>Promise<void>
@@ -25,7 +27,10 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
   actual:boolean;date:string;selected:string;busy:boolean;run:RunAction;fail:FailAction;
   onDate:(date:string)=>void;onSaved:(date:string)=>void
 }){
-  const {t}=useLocale()
+  const {t,locale}=useLocale()
+  const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
+  const unitLabel=(unit:BaseUnit)=>t(`recipe.unit.${unit}`)
+  const quantityText=(qty:number,unit:BaseUnit)=>`${formatNumber(locale,qty/1000,{maximumFractionDigits:3})} ${unitLabel(unit)}`
   const result=useLiveQuery(async()=>({date,options:isLocalDate(date)?await planning.directStock(date):[]}),[date])
   const options=result?.date===date?result.options.filter(option=>!actual||!option.lot.openedOn||option.lot.openedOn<=date):[]
   const today=useCurrentLocalDate(),actualTime=useActualTime(date,today),[id]=useState(()=>crypto.randomUUID())
@@ -54,8 +59,9 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     if(!current){fail(t('directMeal.lotRequired'),form,document.getElementById(lotControlId)??undefined);return}
     if(invalid){fail(invalid);return}
     let quantity:number
-    try{quantity=amountInput(amount);if(quantity<=0||quantity>current.availableQty)throw new Error(t('directMeal.quantityInvalid'))}
-    catch(problem){const message=problem instanceof Error?problem.message:t('directMeal.checkQuantity');fail(message,form,amountRef.current??undefined);return}
+    try{quantity=amountInput(amount)}
+    catch{fail(t('directMeal.amountFormat'),form,amountRef.current??undefined);return}
+    if(quantity<=0||quantity>current.availableQty){fail(t('directMeal.quantityInvalid'),form,amountRef.current??undefined);return}
     void run(async()=>{
       const input={id,lotId:current.lot.id,date,quantity,unit:current.lot.unit,slot:slot.trim()||undefined}
       if(actual)await planning.recordStockEating({...input,actualTime:actualTime.time||undefined});else await planning.scheduleDirectEating(input)
