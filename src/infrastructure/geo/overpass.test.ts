@@ -157,6 +157,21 @@ describe('nearby cache and independent outage fallback',()=>{
   await expect(new VenueSearchCoordinator(abort).searchDetailed(bounds,{},controller.signal)).rejects.toMatchObject({name:'AbortError'})
   expect(abort).toHaveBeenCalledTimes(1)
  })
+ it('honors Retry-After on an independent 502 outage and other non-success statuses',async()=>{
+  const {VenueSearchCoordinator}=await import('./overpass')
+  let now=Date.parse(time)
+  const search=vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('',{status:502,headers:{'Retry-After':'120'}})).mockResolvedValueOnce(ok())
+  const coordinator=new VenueSearchCoordinator(search,()=>now)
+  expect(await coordinator.searchDetailed(bounds)).toMatchObject({provider:'dresel'})
+  now+=16000
+  await expect(coordinator.searchDetailed({...bounds,east:60.608})).rejects.toMatchObject({retryAt:Date.parse(time)+120000})
+  expect(search).toHaveBeenCalledTimes(2)
+  const unexpected=vi.fn<typeof fetch>().mockResolvedValue(new Response('',{status:500,headers:{'Retry-After':'120'}}))
+  const other=new VenueSearchCoordinator(unexpected,()=>now)
+  await expect(other.searchDetailed(bounds)).rejects.toMatchObject({retryAt:now+120000})
+  await expect(other.searchDetailed({...bounds,east:60.608})).rejects.toMatchObject({retryAt:now+120000})
+  expect(unexpected).toHaveBeenCalledTimes(1)
+ })
  it('reuses stale nearby independent cache on a throttle without a remote rotation',async()=>{
   const {VenueSearchCoordinator}=await import('./overpass')
   const at=Date.parse(time),cache=new DexieVenueCache('nearby-stale-'+crypto.randomUUID())

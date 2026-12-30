@@ -171,12 +171,13 @@ export class OverpassProvider{
    const response=await this.request(this.endpoint,{method:'POST',body:new URLSearchParams({data:q}),signal:controller.signal,credentials:'omit',mode:'cors',redirect:'error',referrerPolicy:'strict-origin-when-cross-origin'})
    httpStatus=response.status;setContext({provider:this.provider,method:'POST',endpoint:'poi-search',httpStatus,network:'online',cache:'miss'})
    const throttled=response.status===429||!response.ok&&['RateLimit-Remaining','X-RateLimit-Remaining'].some(header=>response.headers.get(header)?.trim()==='0')
-   if(throttled||response.status===504||response.status===503){
-    this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(response.headers.get('Retry-After'),this.now()));this.writeSharedCooldown(this.retryAt)
+   const retryAfter=response.headers.get('Retry-After'),outage=[502,503,504].includes(response.status)
+   if(throttled||outage||!response.ok&&retryAfter){
+    this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(retryAfter,this.now()));this.writeSharedCooldown(this.retryAt)
     setContext({provider:this.provider,method:'POST',endpoint:'poi-search',httpStatus,cache:'miss',network:'online',retryAfterSeconds:Math.ceil((this.retryAt-this.now())/1000)})
-    throw new VenueSearchError(throttled?'Сервис поиска ограничил число запросов. Повторите позже.':'Поиск заведений временно недоступен.',this.retryAt,'unavailable',!throttled)
+    throw new VenueSearchError(throttled?'Сервис поиска ограничил число запросов. Повторите позже.':'Поиск заведений временно недоступен.',this.retryAt,'unavailable',outage&&!throttled)
    }
-   if(!response.ok||!response.body)throw new VenueSearchError('Поиск заведений недоступен.',undefined,'unavailable',response.status===502)
+   if(!response.ok||!response.body)throw new VenueSearchError('Поиск заведений недоступен.',undefined,'unavailable')
    const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',bytes=0
    try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2*1024*1024)throw new Error('Слишком большой ответ.');raw+=decoder.decode(part.value,{stream:true})}raw+=decoder.decode()}catch(e){void reader.cancel();throw e}finally{reader.releaseLock()}
    if(controller.signal.aborted)throw new DOMException('Отменено','AbortError')
