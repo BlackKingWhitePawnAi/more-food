@@ -412,6 +412,8 @@ test('failed first backup system presentation blocks ordinary system messages un
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
+ // Native IDB fixture writes do not publish Dexie's observable change.
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect.poll(async()=> (await history(page)).find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('not_requested')
  expect(await state()).toEqual({attempts:['backup_reminder:first'],presented:[]})
  await page.clock.setFixedTime(new Date(when.getTime()+31_000))
