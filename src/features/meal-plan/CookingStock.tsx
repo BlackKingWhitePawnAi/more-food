@@ -4,7 +4,8 @@ import { isGenericIngredientProduct } from '../../domain/catalogue/genericProduc
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { forecastProduct } from '../../infrastructure/planning/repository'
 import type { MealPlanRecord, StockLotRecord, StockOperationRecord } from '../../infrastructure/planning/types'
-import { Badge, IconButton } from '../../ui/components'
+import { Badge, ExpansionItem, IconButton } from '../../ui/components'
+import {Icon} from '../../app/Icon'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { fmt, quantityText, unitLabel } from '../planning/common'
@@ -56,15 +57,28 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  let rows:ReturnType<typeof genericCookingHistory>
  try{rows=genericCookingHistory(meal,op?.lines??[])}catch{return <small>Откройте историю запасов для просмотра списания.</small>}
  if(!rows.length)return null
- return <div className={styles.cookedGeneric} data-testid="cooked-ingredient-summary">
-  <div className={styles.cookedGenericRows}>
-   {rows.map(row=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
-    <span>{ingredients.find(i=>i.id===row.ingredientId)?.name??'Ингредиент'}</span>
-    <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
-   </small>)}
+ const shortage=rows.filter(row=>row.notTracked>0),covered=rows.filter(row=>row.notTracked===0)
+ const missingCount=new Set(shortage.map(row=>row.ingredientId)).size
+ const plural=new Intl.PluralRules('ru').select(missingCount)
+ const warning=missingCount>0
+ const label=warning?'Не хватило '+fmt(missingCount)+' '+(plural==='one'?'ингредиента':'ингредиентов'):'Списание ингредиентов'
+ const renderRow=(row:typeof rows[number])=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
+  <span>{ingredients.find(i=>i.id===row.ingredientId)?.name??'Ингредиент'}</span>
+  <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
+ </small>
+ // The historic journal is the source of truth, including a successful
+ // cooking with no stock movements; opening this disclosure performs no calculation
+ // against current stock and no writes.
+ return <ExpansionItem className={warning?styles.historyShortage:styles.historyCoverage} heading={<><Icon name={warning?'error':'products'} size={20}/><span>{label}</span></>} data-testid="cooked-ingredient-disclosure">
+  <div className={styles.cookedGeneric} data-testid="cooked-ingredient-summary">
+   <div className={styles.cookedGenericRows}>
+    {shortage.map(renderRow)}
+    {warning&&covered.length>0&&<span className={styles.cookedCoveredLabel}>Списано полностью</span>}
+    {covered.map(renderRow)}
+   </div>
+   <div className={styles.cookedGenericHelp}><InfoBadgePopover label="Списание ингредиентов" variant="question">Списано из запасов «Без марки» / нужно по рецепту. Если продуктов не было, недостающее количество не списано.</InfoBadgePopover></div>
   </div>
-  <div className={styles.cookedGenericHelp}><InfoBadgePopover label="Списание ингредиентов" variant="question">Списано из запасов «Без марки» / нужно по рецепту. Если продуктов не было, недостающее количество не списано.</InfoBadgePopover></div>
- </div>
+ </ExpansionItem>
 }
 
 export function CookingStockReceipts({meal,ingredients,products,stock,held,today,busy,onReceipt}:{

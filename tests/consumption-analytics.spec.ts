@@ -49,7 +49,8 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
   const card=page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name})
   await expect(card).toContainText('Выпить: 450 мл · товар из запасов')
   await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('listitem').filter({hasText:name}).getByRole('button',{name:'Выпито',exact:true}).click()
-  await expect(card).toContainText('Выпито: 450 мл · товар из запасов')
+  await expect(card.getByText('Выпито',{exact:true})).toBeVisible()
+  await expect(card.getByTestId('meal-card-metadata')).toContainText('450 мл · товар из запасов')
   await expect(card).not.toContainText('Выпить: 450 мл')
  }
  await eat('Напиток неизвестный',false)
