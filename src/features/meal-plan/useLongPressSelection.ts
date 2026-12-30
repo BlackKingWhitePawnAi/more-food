@@ -10,8 +10,10 @@ export function useLongPressSelection(toggle:()=>void,selectionMode:boolean,disa
  useEffect(()=>()=>{pending.current?.();pending.current=undefined},[])
  useEffect(()=>{if(disabled){pending.current?.();pending.current=undefined}},[disabled])
  function onPointerDown(event:PointerEvent<HTMLElement>){
-  cancel();suppress.current=false
-  if(disabled||!event.isPrimary||event.button!==0||interactive(event.target))return
+  cancel()
+  if(!event.isPrimary){suppress.current=true;return}
+  suppress.current=false
+  if(disabled||event.button!==0||interactive(event.target))return
   const {pointerId,clientX,clientY}=event
   const end=()=>cancel()
   const moved=()=>{suppress.current=true;cancel()}
