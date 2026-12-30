@@ -363,10 +363,19 @@
   --motion-marker-delay: 100ms;
   --motion-celebration: 800ms;
   --motion-scan: 2.4s;
+  --motion-scanner-capabilities:12s;
+  --scanner-capability-slot:calc(var(--type-title-compact-size) * var(--leading-heading));
+  --scanner-capability-receipt:#8b5100;
+  --scanner-capability-food:var(--primary);
+  --scanner-capability-barcode:#1768a5;
+  --scanner-capability-qr:#7842a0;
 }
 
 /* Dark Material 3 semantic roles. Keep More Food green and yellow; never invert media. */
 :root[data-theme="dark"] {
+  --scanner-capability-receipt:var(--secondary);
+  --scanner-capability-barcode:#8ecbff;
+  --scanner-capability-qr:#d1b4ff;
   --glass-surface-opacity:94%;
   --glass-popup-opacity:var(--glass-surface-opacity);
   --primary:#a1d9a4;

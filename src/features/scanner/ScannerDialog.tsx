@@ -21,6 +21,7 @@ import { Badge, Button as M3Button, Card, IconButton, ExpansionItem } from '../.
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {ImageCropDialog} from '../../ui/ImageCropDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -755,11 +756,24 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
+    if(event.key==='Escape'&&dialog.current?.querySelector('[popover]:popover-open[role="note"]'))return
     if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
-    {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
+    {smart&&<div className={styles.capabilityHeader} data-scanner-capabilities data-motion-active={registration.visible||!registration.managed}>
+      <div className={styles.capabilityVisual}>
+        <span className={styles.srStatus}>Сканируйте: чеки, еду, штрих-код и QR-код.</span>
+        <span aria-hidden="true" className={styles.capabilityTitle}>Сканируйте</span>
+        <div aria-hidden="true" className={styles.capabilityWindow} data-testid="scanner-capability-window">
+          <div className={styles.capabilityTrack} data-testid="scanner-capability-track">
+            {(['Чеки','Еду','Штрих-код','QR-код','Чеки'] as const).map((word,index)=>
+              <span key={index} className={styles.capabilityWord} data-capability={(['receipt','food','barcode','qr','receipt'] as const)[index]} data-repeat={index===4||undefined}>{word}</span>)}
+          </div>
+        </div>
+      </div>
+      {smart.onUnknownAction&&<InfoBadgePopover variant="question" label="Приватность сканера">В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</InfoBadgePopover>}
+    </div>
     <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-zoomable={Boolean(zoom)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} data-scanning={camera==='active'&&recognizing}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
       {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle">{recognizing&&<span className={styles.scanLine} data-testid="scanner-scan-line"/>}</div>}
