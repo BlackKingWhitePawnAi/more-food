@@ -1,3 +1,6 @@
+import {useLocale} from '../../i18n/react'
+import {createTranslator} from '../../i18n/translate'
+import {message,renderMessage,type MessageInput} from '../../i18n/message'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -16,11 +19,47 @@ import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
-import {amountInput,unitLabel,useAction,useCurrentLocalDate} from './common'
+import {amountInput,useAction,useCurrentLocalDate} from './common'
 import {onePurchaseUnit} from './receiptQuantity'
 import {estimatedPurchaseExpiry,purchaseQuantityAfterSelection,convertPurchaseAmountMode} from '../../domain/catalogue/productDefaults'
 import styles from './Planning.module.css'
 
+// Translate exact known legacy quantity and stock-repository diagnostics at the UI boundary.
+// Unknown diagnostics remain the original payload until their domain producers expose typed messages.
+const legacyT=createTranslator('ru')
+const legacyKeys=[
+  'stockReceipt.errorFutureHome',
+  'stockReceipt.errorFuturePurchase',
+  'stockReceipt.errorExpiryHome',
+  'stockReceipt.errorExpiryPurchase',
+  'stockReceipt.errorDate',
+  'stockReceipt.errorKeyHome',
+  'stockReceipt.errorKeyPurchase',
+  'stockReceipt.errorProductUnit',
+  'stockReceipt.errorAmountType',
+  'stockReceipt.errorAmountFinite',
+  'stockReceipt.errorAmountInvalid',
+  'stockReceipt.errorDenominator',
+  'stockReceipt.errorUnknownUnit',
+  'stockReceipt.errorUnknownBaseUnit',
+  'stockReceipt.errorUnknownQuantityUnit',
+  'stockReceipt.errorMissingPackage',
+  'stockReceipt.errorInvalidPackage',
+  'stockReceipt.errorMissingDensity',
+  'stockReceipt.errorMissingPieceWeight',
+  'stockReceipt.errorInvalidDensity',
+  'stockReceipt.errorInvalidPieceWeight',
+  'stockReceipt.errorOverflow',
+  'stockReceipt.errorTooSmall',
+  'stockReceipt.nonnegativeQuantity',
+  'scanEat.positiveQuantity'
+] as const
+const legacyMessages=new Map<string,typeof legacyKeys[number]>(legacyKeys.map(key=>[legacyT(key),key] as const))
+function describeStockError(error:unknown):MessageInput{
+  if(!(error instanceof Error))return message('notice.saveFailed')
+  const key=legacyMessages.get(error.message)
+  return key?message(key):error.message
+}
 export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
 interface Props {
@@ -31,7 +70,9 @@ interface Props {
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,title,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
-  const today=useCurrentLocalDate(),a=useAction(),notify=useNotify(),ask=useQuestion()
+  const {t}=useLocale()
+  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
+  const today=useCurrentLocalDate(),a=useAction(describeStockError),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}|undefined>(()=>initialSavedProduct?.id===initialProductId?{product:initialSavedProduct,ingredient:initialSavedIngredient}:undefined)
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
@@ -67,7 +108,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
     if(qty===undefined){setQuantityMode(next);setQuantityReset(false);return}
     const converted=convertPurchaseAmountMode(qty,quantityMode,next,product,ingredient)
     if(converted===null){
-      if(!await ask({title:'Изменить способ указания количества?',message:'Введённое количество нельзя точно перенести. Поле будет очищено.',confirmLabel:'Изменить и очистить',cancelLabel:'Оставить количество'}))return
+      if(!await ask({title:message('stockReceipt.changeAmountTitle'),message:message('stockReceipt.changeAmountMessage'),confirmLabel:message('stockReceipt.changeAndClear'),cancelLabel:message('stockReceipt.keepQuantity')}))return
       setQty('')
     }else setQty(converted)
     setQuantityMode(next);setQuantityReset(false)
@@ -78,52 +119,54 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
     if(kind===next)return
     setKind(next);setQuantityMode('base');setQuantityReset(false)
   }
-  const names={quantity:kind==='home'?'количество':'количество',purchased:kind==='home'?'дату добавления':'дату покупки',expires:'срок годности'}
-  return <EntityDialogShell title={title??(allowKindChange?'Добавить в запасы':kind==='purchase'?'Добавить покупку':'Запас дома')} closeLabel="Закрыть форму покупки" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+  const names={quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}
+  return <EntityDialogShell title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
       const invalid=validateRequiredFields(form,{names,focus:Boolean(product&&ingredient)})
-      if(!product||!ingredient){a.fail('Выберите товар.',form,document.getElementById(controlId)??undefined);return}
+      if(!product||!ingredient){a.fail(t('stockReceipt.chooseProduct'),form,document.getElementById(controlId)??undefined);return}
       if(invalid){a.fail(invalid);return}
       let quantity:number
       try{
         if(quantityMode==='package'){
-          if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new Error('Укажите целое положительное число упаковок.')
+          if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new Error(t('stockReceipt.wholePackages'))
           const result=normalizeQuantity({amount:quantityValue,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
           if(!result.ok)throw new Error(result.error.message)
           quantity=result.value.milli
         }else quantity=amountInput(quantityValue)
-        if(quantity<=0)throw new Error('Укажите положительное количество.')
+        if(quantity<=0)throw new Error(t('scanEat.positiveQuantity'))
       }
-      catch(error){a.fail(error instanceof Error?error.message:'Проверьте количество.',form,form.elements.namedItem('quantity') as HTMLElement);return}
+      catch(error){a.fail(error instanceof Error?renderMessage(t,describeStockError(error)):t('stockReceipt.checkQuantity'),form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiryValue||undefined}
         // The receipt transaction returns the actual committed lot ID.
         // Never report a failed save merely because a subsequent read fails.
         const lotId=kind==='purchase'?await planning.purchase(receipt,diagnosticTrace):await planning.addExistingStock(receipt,diagnosticTrace)
         onSaved(lotId)
-      },kind==='purchase'?'Покупка добавлена в запасы.':'Запас дома добавлен.',message=>{
-        const field=/срок/i.test(message)?'expires':/дат|будущ/i.test(message)?'purchased':/количество/i.test(message)?'quantity':undefined
+      },kind==='purchase'?message('scanEat.purchaseAdded'):message('stockReceipt.homeAdded'),message=>{
+        const field=[t('stockReceipt.errorExpiryHome'),t('stockReceipt.errorExpiryPurchase')].includes(message)||/срок/i.test(message)?'expires':
+          [t('stockReceipt.errorFutureHome'),t('stockReceipt.errorFuturePurchase'),t('stockReceipt.errorDate')].includes(message)||/дат|будущ/i.test(message)?'purchased':
+          message===t('scanEat.positiveQuantity')||/количество/i.test(message)?'quantity':undefined
         const target=field?form.elements.namedItem(field):undefined
         if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
       })
     }}>
-      {allowKindChange&&<SegmentedControl label="Источник запаса" disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:'Покупка'},{value:'home',label:'Запас дома'}]}/>}
-      <p className={styles.muted}>{kind==='home'?'Укажите сколько товара действительно есть дома.':'Запас изменится только после подтверждения покупки.'}</p>
-      {fixedProduct?<strong>{product?.name??'Товар недоступен'}</strong>:<SearchSelect id={controlId} label="Товар" required value={productId} options={options} disabled={a.busy} placeholder="Выберите товар" onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel="Создать товар"/>}
-      {packageAmount&&<ChoiceGroup label="Способ указания количества" name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:'Упаковки по '+packageAmount+' '+unitLabel(ingredient!.baseUnit)}]} onChange={value=>void changeAmountMode(value==='package'?'package':'base')}/>}
-      <div className={styles.grid}><FloatingLabel caption={<><RequiredText>{quantityMode==='package'?'Количество упаковок':kind==='home'?'Количество в запасе'+(ingredient?', '+unitLabel(ingredient.baseUnit):''):'Количество'+(ingredient?' ('+unitLabel(ingredient.baseUnit)+')':'')}</RequiredText></>}><input name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} aria-describedby={automaticQuantity||quantityReset?controlId+'-quantity-hint':undefined} onChange={e=>{setQty(e.target.value);setQuantityReset(false)}} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/>{(automaticQuantity||quantityReset)&&<small id={controlId+'-quantity-hint'} aria-hidden="true">{quantityReset?'Единица товара изменилась. ':''}{automaticQuantity?'Одна упаковка по товару; количество можно изменить.':'Введите количество заново.'}</small>}</FloatingLabel>
-        <FloatingLabel caption={<><RequiredText>{kind==='home'?'Дата добавления':'Дата покупки'}</RequiredText></>}><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></FloatingLabel>
-        <FloatingLabel caption={<>Годен до</>}><input name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry||expiryProductChanged?controlId+'-expiry-hint':undefined} onChange={e=>{setExpiry(e.target.value);setExpiryProductChanged(false)}}/>{(automaticExpiry||expiryProductChanged)&&<small id={controlId+'-expiry-hint'} aria-hidden="true">{automaticExpiry?'Расчёт по сроку хранения товара. Проверьте дату на упаковке.':'Выбран другой товар. Проверьте введённую дату на упаковке.'}</small>}</FloatingLabel></div>
+      {allowKindChange&&<SegmentedControl label={t('stockReceipt.source')} disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:t('stockReceipt.purchase')},{value:'home',label:t('stockReceipt.home')}]}/>}
+      <p className={styles.muted}>{kind==='home'?t('stockReceipt.homeInstruction'):t('stockReceipt.purchaseInstruction')}</p>
+      {fixedProduct?<strong>{product?.name??t('stockReceipt.unavailable')}</strong>:<SearchSelect id={controlId} label={t('stockReceipt.product')} required value={productId} options={options} disabled={a.busy} placeholder={t('stockReceipt.productPlaceholder')} onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel={t('receipt.createProduct')}/>}
+      {packageAmount&&<ChoiceGroup label={t('stockReceipt.amountMode')} name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:t('stockReceipt.packagesOf',{amount:Number(packageAmount),unit:unitLabel(ingredient!.baseUnit)})}]} onChange={value=>void changeAmountMode(value==='package'?'package':'base')}/>}
+      <div className={styles.grid}><FloatingLabel caption={<><RequiredText>{quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('receipt.quantity'))}</RequiredText></>}><input name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} aria-describedby={automaticQuantity||quantityReset?controlId+'-quantity-hint':undefined} onChange={e=>{setQty(e.target.value);setQuantityReset(false)}} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/>{(automaticQuantity||quantityReset)&&<small id={controlId+'-quantity-hint'} aria-hidden="true">{quantityReset?t('stockReceipt.unitChanged'):''}{automaticQuantity?t('stockReceipt.automaticQuantity'):t('stockReceipt.enterAgain')}</small>}</FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{kind==='home'?t('stockReceipt.addedDate'):t('receipt.purchasedOn')}</RequiredText></>}><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></FloatingLabel>
+        <FloatingLabel caption={t('expiry.goodUntil')}><input name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry||expiryProductChanged?controlId+'-expiry-hint':undefined} onChange={e=>{setExpiry(e.target.value);setExpiryProductChanged(false)}}/>{(automaticExpiry||expiryProductChanged)&&<small id={controlId+'-expiry-hint'} aria-hidden="true">{automaticExpiry?t('stockReceipt.automaticExpiry'):t('stockReceipt.expiryProductChanged')}</small>}</FloatingLabel></div>
       {a.error&&<p className={styles.error}>{a.error}</p>}
-      <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?'Подтвердить покупку':'Подтвердить запас дома'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
+      <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')}</Button><Button variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
     </form>
-  {create&&<ProductFormDialog diagnosticTrace={diagnosticTrace} portal title="Новый товар" returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
+  {create&&<ProductFormDialog diagnosticTrace={diagnosticTrace} portal title={t('catalogue.newProduct')} returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
     const saved=await catalogue.saveProduct(draft,photo,diagnosticTrace)
     let linked=ingredients.find(i=>i.id===saved.ingredientId)
     if(!linked)try{linked=(await catalogue.ingredients()).find(i=>i.id===saved.ingredientId)}catch{/* product already saved; live query can refresh the linked ingredient */}
     setCreated({product:saved,ingredient:linked});select(saved.id,{product:saved,ingredient:linked});setCreate(false)
-    notify('Товар сохранён.')
+    notify(message('catalogue.productSaved'))
   }}/>}</>}
   </EntityDialogShell>
 }

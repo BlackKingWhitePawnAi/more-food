@@ -1,4 +1,7 @@
-import {consumptionAction} from '../../planning/consumptionLabels'
+import {useLocale} from '../../../i18n/react'
+import {ingredientPresentation} from '../../../i18n/content/ingredients'
+import {visionCandidateName} from '../../../i18n/content/vision'
+import {message,renderMessage,type MessageInput} from '../../../i18n/message'
 import { FloatingLabel } from '../../../ui/FloatingLabel'
 import {useEffect,useId,useRef,useState} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
@@ -9,7 +12,7 @@ import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
 import {Badge,Button,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
-import type {FoodVisionController} from './useFoodVision'
+import {legacyVisionMessage,visionSourceKey,type FoodVisionController} from './useFoodVision'
 
 type Reference={id:string;name:string;kind:'product'|'ingredient'|'recipe'|'prepared';product?:Product;ingredient?:Ingredient;names:string[]}
 async function localReferences():Promise<Reference[]>{
@@ -18,18 +21,18 @@ async function localReferences():Promise<Reference[]>{
   ...batches.filter(b=>b.remainingServings>0).map(b=>({id:b.id,name:b.snapshot.title,kind:'prepared' as const,names:[b.snapshot.title]})),
   ...products.map(p=>({id:p.id,name:p.name,kind:'product' as const,names:[p.name],product:p})),
   ...storedRecipes.map(r=>({id:r.id,name:r.title,kind:'recipe' as const,names:[r.title]})),
-  ...ingredients.map(i=>({id:i.id,name:i.name,kind:'ingredient' as const,ingredient:i,names:[i.name,...i.aliases]})),
+  ...ingredients.map(i=>({id:i.id,name:i.name,kind:'ingredient' as const,ingredient:i,names:[...ingredientPresentation(i,'en').searchFields]})),
  ]
 }
-const sourceLabel={products:'Детектор продуктов',dishes:'Модель блюд'} as const
-const kindLabel={product:'Товар',ingredient:'Ингредиент',recipe:'Рецепт',prepared:'Готовая партия'} as const
+const kindLabel={product:'vision.kind.product',ingredient:'catalogue.ingredient',recipe:'vision.kind.recipe',prepared:'vision.kind.prepared'} as const
 
 export function FoodCandidateTrigger({vision,popupId,onClick}:{vision:FoodVisionController;popupId:string;onClick:()=>void}){
+ const {t}=useLocale()
  const count=vision.result?.candidates.length??0
  if(!count)return null
  return <Button variant="primary" className={styles.foodCandidatesTrigger} data-testid="food-candidates-trigger"
-  aria-label="Варианты распознавания еды" aria-expanded={vision.popupOpen} aria-controls={popupId} onClick={onClick}>
-   Еда · вариантов: {count}
+  aria-label={t('vision.candidates')} aria-expanded={vision.popupOpen} aria-controls={popupId} onClick={onClick}>
+   {t('vision.candidateCount',{count})}
  </Button>
 }
 
@@ -37,61 +40,68 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onPro
  vision:FoodVisionController;popupId:string;cameraActive:boolean;onCancelPhoto:()=>void
  onProduct:(product:Product)=>void;onIngredient:(ingredient:Ingredient,action:'buy'|'eat')=>void;onOpenPopup:()=>void;onClosePopup:()=>void
 }){
+ const {t}=useLocale()
+ const progress=vision.progress
+ const progressText=progress?renderMessage(t,progress.message):t('vision.recognizing')
  const failed=vision.status?Object.entries(vision.status).filter(([,value])=>value.state==='error'):[]
  const ready=vision.status?Object.values(vision.status).some(s=>s.state==='ready'):false
- return <section className={styles.visionCompact} role="region" aria-label="Распознавание еды">
+ return <section className={styles.visionCompact} role="region" aria-label={t('vision.recognizing')}>
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
-   <p>{vision.progress?.message??'Распознавание еды'}</p>
-   {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label="Прогресс распознавания"/>:<progress aria-label="Прогресс распознавания"/>}
-   {!cameraActive&&<Button variant="tonal" onClick={onCancelPhoto}>Отменить распознавание еды</Button>}
+   <p>{progress?.mode?t('vision.sourceProgress',{source:t(visionSourceKey[progress.mode]),progress:progressText}):progressText}</p>
+   {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label={t('vision.progress')}/>:<progress aria-label={t('vision.progress')}/>}
+   {!cameraActive&&<Button variant="tonal" onClick={onCancelPhoto}>{t('vision.cancel')}</Button>}
   </div>}
-  {ready&&!vision.busy&&<span className={styles.hint} role="status">Распознавание еды готово.</span>}
+  {ready&&!vision.busy&&<span className={styles.hint} role="status">{t('vision.ready')}</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
-   <strong>{failed.length===2?'Модели еды недоступны':'Не все модели доступны'}</strong>
-   {failed.map(([mode,value])=><p key={mode}>{sourceLabel[mode as keyof typeof sourceLabel]}: {value.message??'Нет ответа модели.'}</p>)}
+   <strong>{t(failed.length===2?'vision.noModels':'vision.someUnavailable')}</strong>
+   {failed.map(([mode,value])=><p key={mode}>{t('vision.statusDetail',{source:t(visionSourceKey[mode as keyof typeof visionSourceKey]),detail:renderMessage(t,value.message===undefined?message('vision.noResponse'):legacyVisionMessage(value.message))})}</p>)}
   </div>}
-  {vision.error&&<p role="alert" className={styles.error}>{vision.error}</p>}
-  {(failed.length>0||vision.error)&&<Button variant="tonal" disabled={vision.busy} onClick={vision.retry}>Повторить загрузку моделей</Button>}
-  {vision.completed&&!vision.result?.candidates.length&&!vision.busy&&<p role="status">Не удалось уверенно распознать еду. Попробуйте другой кадр или выберите вручную.</p>}
+  {vision.error&&<p role="alert" className={styles.error}>{renderMessage(t,vision.error)}</p>}
+  {(failed.length>0||vision.error)&&<Button variant="tonal" disabled={vision.busy} onClick={vision.retry}>{t('vision.retry')}</Button>}
+  {vision.completed&&!vision.result?.candidates.length&&!vision.busy&&<p role="status">{t('vision.notConfident')}</p>}
   {!cameraActive&&!vision.popupOpen&&<FoodCandidateTrigger vision={vision} popupId={popupId} onClick={onOpenPopup}/>}
   {vision.popupOpen&&<FoodCandidatesPopup id={popupId} vision={vision} onClose={onClosePopup} onProduct={onProduct} onIngredient={onIngredient}/>}
  </section>
 }
 
 function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:string;vision:FoodVisionController;onClose:()=>void;onProduct:(p:Product)=>void;onIngredient:(i:Ingredient,action:'buy'|'eat')=>void}){
+ const {t,locale}=useLocale()
  const title=useRef<HTMLHeadingElement>(null)
- const [refs,setRefs]=useState<Reference[]>([]),[search,setSearch]=useState(''),[selected,setSelected]=useState<Reference>(),[error,setError]=useState('')
+ const [refs,setRefs]=useState<Reference[]>([]),[search,setSearch]=useState(''),[selected,setSelected]=useState<Reference>(),[error,setError]=useState<MessageInput>('')
  const titleId=useId()
  // Snapshot is frozen by the parent while this region is open. Load only
  // local catalogue references, never query external services for classes.
  const candidates=vision.result?.candidates??[]
  useEffect(()=>{
   let active=true;title.current?.focus({preventScroll:true});title.current?.scrollIntoView({block:'nearest',behavior:'instant'})
-  void localReferences().then(list=>{if(active)setRefs(list)},()=>{if(active)setError('Каталог недоступен.')})
+  void localReferences().then(list=>{if(active)setRefs(list)},()=>{if(active)setError(message('catalogue.unavailable'))})
   return ()=>{active=false}
  },[])
  const query=normalizeSearch(search)
- const options=refs.filter(r=>query?r.names.some(n=>normalizeSearch(n).includes(query)):candidates.some(c=>r.names.some(n=>[normalizeSearch(c.id),normalizeSearch(c.label)].includes(normalizeSearch(n))))).slice(0,12)
+ const candidateNames=(c:typeof candidates[number])=>[c.id,c.label,visionCandidateName(c,'en')].map(normalizeSearch)
+ const related=search.trim()?candidates.filter(c=>candidateNames(c).includes(query)).flatMap(candidateNames):[]
+ const options=refs.filter(r=>query?r.names.some(n=>[query,...related].some(term=>normalizeSearch(n).includes(term))):candidates.some(c=>r.names.some(n=>candidateNames(c).includes(normalizeSearch(n))))).slice(0,12)
+ const referenceName=(r:Reference)=>r.ingredient?ingredientPresentation(r.ingredient,locale).name:r.name
  function choose(text:string){setSearch(text);setSelected(undefined)}
  return <section className={styles.foodPopup} id={id} aria-labelledby={titleId} data-testid="food-candidates-popup">
   <header className={styles.foodPopupHeader}>
-   <h3 id={titleId} ref={title} tabIndex={-1}>Варианты распознавания еды</h3>
-   <Button variant="text" onClick={onClose}>Закрыть варианты</Button>
+   <h3 id={titleId} ref={title} tabIndex={-1}>{t('vision.candidates')}</h3>
+   <Button variant="text" onClick={onClose}>{t('vision.closeCandidates')}</Button>
   </header>
-  <p className={styles.hint}>Это предположения моделей, не подтверждение состава или КБЖУ. Выберите подходящий вариант.</p>
+  <p className={styles.hint}>{t('vision.candidateHint')}</p>
   {candidates.map(c=><div className={styles.foodCandidate} key={c.id} data-testid="food-candidate" data-candidate-id={c.id}>
-   <Button variant="tonal" onClick={()=>choose(c.label)}>{c.label}</Button>
-   <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{sourceLabel[mode]}</Badge>)}</div>
+   <Button variant="tonal" onClick={()=>choose(visionCandidateName(c,locale))}>{visionCandidateName(c,locale)}</Button>
+   <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{t(visionSourceKey[mode])}</Badge>)}</div>
   </div>)}
-  {!candidates.length&&<p>Нет уверенных вариантов. Найдите еду в своём каталоге.</p>}
-  <FloatingLabel className={styles.file} caption={<>Поиск в своём каталоге</>}><input value={search} onChange={e=>choose(e.target.value)}/></FloatingLabel>
-  {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{kindLabel[r.kind]}: {r.name}</Button>)}
-  {Boolean(search.trim()&&!options.length)&&<p>В каталоге нет совпадений.</p>}
+  {!candidates.length&&<p>{t('vision.noConfidentCandidates')}</p>}
+  <FloatingLabel className={styles.file} caption={t('vision.searchOwnCatalogue')}><input value={search} onChange={e=>choose(e.target.value)}/></FloatingLabel>
+  {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{t('vision.reference',{kind:t(kindLabel[r.kind]),name:referenceName(r)})}</Button>)}
+  {Boolean(search.trim()&&!options.length)&&<p>{t('vision.noCatalogueMatches')}</p>}
   {selected&&<div>
-   <p>Выбрано: {selected.name}</p>
-   {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>Продолжить с выбранным товаром</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{consumptionAction(selected.ingredient.baseUnit)}</Button><Button variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>Купить</Button></div>:<p className={styles.hint}>Для блюда используйте обычный раздел питания. Эта оценка не создаёт запись.</p>}
+   <p>{t('vision.selected',{name:referenceName(selected)})}</p>
+   {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>{t('vision.continueProduct')}</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{t(selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat')}</Button><Button variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>{t('scanner.buy')}</Button></div>:<p className={styles.hint}>{t('vision.mealHint')}</p>}
   </div>}
-  {error&&<p role="alert" className={styles.error}>{error}</p>}
-  <ExpansionItem heading="Модели и лицензии"><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">Детектор продуктов</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">Модель блюд</a></p></ExpansionItem>
+  {error&&<p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
+  <ExpansionItem heading={t('vision.licences')}><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.products)}</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.dishes)}</a></p></ExpansionItem>
  </section>
 }
