@@ -125,11 +125,12 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const activeEntries=entries.filter(m=>m.status!=='skipped'),skippedEntries=entries.filter(m=>m.status==='skipped')
   const {other:otherEntries,groups:consumptionGroups}=groupDayConsumption(activeEntries,selected)
   const copySource=meals.find(m=>m.id===copyId),moveSource=meals.find(m=>m.id===moveId)
-  function openBatchShare(batch:CookedBatchRecord,trigger:HTMLButtonElement){
-    const lots=batches.filter(row=>row.recipeId===batch.recipeId&&freeCookedServings(row,persistedMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
+  function openBatchShare(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions=1){
+    const candidates=batches.some(row=>row.id===batch.id)?batches:[...batches,batch]
+    const lots=candidates.filter(row=>row.id===batch.id||row.recipeId===batch.recipeId&&freeCookedServings(row,persistedMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
       .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.cookedDate.localeCompare(b.cookedDate)||a.id.localeCompare(b.id))
-      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:Math.floor(freeCookedServings(row,persistedMeals)),expiresOn:row.expiresOn}))
-    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id})
+      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:portions})
   }
   function chooseDate(day:string){
     if(!isLocalDate(day))return

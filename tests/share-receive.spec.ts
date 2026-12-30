@@ -193,7 +193,7 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     expect(before.stockOperations).toHaveLength(0);expect(before.cookedBatches).toMatchObject([{remainingServings:6,snapshot:{recipeOrigin:{license:'CC BY-SA 4.0'}}}])
     await page.getByRole('button',{name:'Поделиться',exact:true}).click()
     const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
-    await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+    await dialog.getByRole('group',{name:/Партия от/}).getByRole('button',{name:'Больше порций'}).click();await dialog.getByRole('button',{name:'Показать QR'}).click()
     const images=await frames(dialog)
     expect((await tables(page)).cookedBatches).toEqual(before.cookedBatches)
     await cameraFrame(b,images[0]!,true);await b.getByRole('button',{name:'Открыть сканер'}).click()

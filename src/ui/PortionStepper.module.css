@@ -1,0 +1,5 @@
+.stepper{display:grid;grid-template-columns:var(--target) minmax(0,1fr) var(--target);align-items:center;gap:var(--space-1);text-align:center;min-inline-size:0}
+.stepper output{font-size:var(--type-description-size);font-weight:var(--weight-heading);font-variant-numeric:tabular-nums;min-inline-size:0;overflow-wrap:anywhere;color:var(--on-surface)}
+.stepper .control{color:var(--on-surface)}
+.stepper .control::before{background:var(--surface-container);border-color:var(--card-outline)}
+.stepper[aria-invalid=true] output{color:var(--error)}
