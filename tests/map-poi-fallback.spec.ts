@@ -38,7 +38,7 @@ async function open(page:Page){
  await expect(map(page)).toBeVisible()
 }
 test('automatic opening uses bounded provider then independent outage fallback then visible tiles; local save keeps honest provenance',async({page})=>{
- let calls:string[]=[]
+ const calls:string[]=[]
  const tiles=await setup(page)
  await page.route(endpoint+'*',route=>{calls.push('primary');return route.fulfill({status:504,headers:{'access-control-allow-origin':'*','Retry-After':'15'},body:'unavailable'})})
  await page.route(third+'*',route=>{calls.push('dresel');return route.fulfill({status:503,headers:{'access-control-allow-origin':'*','Retry-After':'15'},body:'unavailable'})})
@@ -84,6 +84,12 @@ test('initial nearby search caches and restores results, third-source attributio
  await open(page)
  await expect(map(page).getByRole('button',{name:'Кафе независимого поиска',exact:true})).toBeVisible()
  expect(calls).toEqual(['primary','dresel'])
+ await page.getByRole('button',{name:'Назад к разделу'}).click()
+ await page.context().setOffline(true)
+ await open(page)
+ await expect(map(page).getByRole('button',{name:'Кафе независимого поиска',exact:true})).toBeVisible()
+ await expect.poll(()=>calls).toEqual(['primary','dresel'])
+ await page.context().setOffline(false)
 })
 test('automatic initial 429 never invokes independent endpoint, local map remains',async({page})=>{
  let primary=0,secondary=0

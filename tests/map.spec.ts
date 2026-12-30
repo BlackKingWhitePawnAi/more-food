@@ -227,10 +227,9 @@ test('city search uses verified local data and bounded POI failure without restr
  const region=map(page),before=await records(page)
  await region.getByLabel('Найти город').fill('Екатеринбург')
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
- await region.getByRole('button',{name:'Искать здесь'}).click()
  await expect(region.getByRole('alert')).toContainText(/недоступен|недоступна|не удалось/i)
  expect(external.some(url=>url.startsWith('https://vector.openstreetmap.org/'))).toBe(true)
- expect(external.filter(url=>!url.startsWith('https://vector.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee'])
+ expect(external.filter(url=>!url.startsWith('https://vector.openstreetmap.org/')).map(url=>new URL(url).hostname)).toEqual(['overpass.private.coffee','ovp.dresel.systems'])
  expect(await records(page)).toEqual(before)
 })
 
@@ -319,14 +318,15 @@ test('zooming out does not send an earlier selected point as the current search 
  await region.getByLabel('Найти город').fill('Екатеринбург')
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await expect(region.getByRole('button',{name:'Искать здесь'})).toBeEnabled()
+ await expect.poll(()=>requests.length).toBe(1)
  const zoomOut=region.locator('.ol-zoom-out')
  for(let i=0;i<7;i++){await zoomOut.click();await page.waitForTimeout(350)}
  await region.getByRole('button',{name:'Искать здесь'}).click()
  await expect(region.getByRole('alert')).toHaveText('Выберите город или приблизьте карту к нужному району.')
- expect(requests).toEqual([])
+ expect(requests).toHaveLength(1)
 })
 
-test('map location, viewport and hidden tiles restore across navigation and reload without GPS or POI requests',async({page,isMobile})=>{
+test('map location, viewport and hidden tiles restore across navigation and reload without GPS or repeated POI requests',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.addInitScript(()=>{
   Object.defineProperty(window,'__mapRestoreGeoCalls',{value:0,writable:true})
@@ -334,6 +334,13 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  })
  const requests:string[]=[]
  page.on('request',r=>{if(r.url().startsWith('https://vector.openstreetmap.org/')||r.url().includes('/api/interpreter'))requests.push(r.url())})
+ const searchCenters:{lat:number;lng:number}[]=[]
+ await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
+  const query=new URLSearchParams(route.request().postData()??'').get('data')!
+  const b=query.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
+  searchCenters.push({lat:(Number(b[1])+Number(b[3]))/2,lng:(Number(b[2])+Number(b[4]))/2})
+  return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
+ })
  const open=()=>page.getByRole('button',{name:'Карта',exact:true}).click()
  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:map-location:v1')??'null'))
  await page.goto('./')
@@ -344,7 +351,11 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await expect(region.getByLabel('Выбранный город')).toHaveText('Yekaterinburg · RU')
  await expect.poll(stored).toMatchObject({version:1,view:{zoom:15},point:{lat:expect.any(Number),lng:expect.any(Number)},city:'Yekaterinburg · RU',tiles:false})
+ await expect(region.getByRole('status').filter({hasText:'В этом районе ничего не найдено.'})).toBeVisible()
  const point=(await stored()).point
+ expect(searchCenters).toHaveLength(1)
+ expect(searchCenters[0].lat).toBeCloseTo(point.lat,1)
+ expect(searchCenters[0].lng).toBeCloseTo(point.lng,1)
  await region.locator('.ol-zoom-in').click()
  await expect.poll(async()=> (await stored()).view.zoom).toBeCloseTo(16,1)
  const saved=await stored()
@@ -363,16 +374,8 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  await expect.poll(async()=> (await stored()).view.zoom).toBeCloseTo(saved.view.zoom,1)
  expect(requests).toEqual([])
  expect(await page.evaluate(()=>Reflect.get(window,'__mapRestoreGeoCalls'))).toBe(0)
- await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
-  const query=new URLSearchParams(route.request().postData()??'').get('data')!
-  const b=query.match(/\((-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+),(-?\d+\.\d+)\)/)!
-  expect((Number(b[1])+Number(b[3]))/2).toBeCloseTo(saved.view.point.lat,1)
-  expect((Number(b[2])+Number(b[4]))/2).toBeCloseTo(saved.view.point.lng,1)
-  return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
- })
- await region.getByRole('button',{name:'Искать здесь'}).click()
  await expect(region.getByRole('status').filter({hasText:'В этом районе ничего не найдено.'})).toBeVisible()
- expect(requests).toHaveLength(1)
+ expect(searchCenters).toHaveLength(1);expect(requests).toEqual([])
  await region.getByRole('button',{name:'Сбросить местоположение'}).click()
  const question=page.getByRole('dialog',{name:'Сбросить местоположение?'})
  await question.getByRole('button',{name:'Отмена',exact:true}).click()
@@ -588,9 +591,11 @@ test('map area uses city, map point and zoom without raw coordinate fields',asyn
 
 test('navigator fills the viewport, keeps search ready, collapses the sheet and anchors place details',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'))
  let calls=0
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
   calls++
+  if(calls===1)return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
   return route.fulfill({json:{elements:[{type:'node',id:987654,lat:56.835,lon:60.603,tags:{name:'Метка тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
  })
  await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
@@ -598,7 +603,7 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'}),sheet=region.getByTestId('map-bottom-sheet'),search=region.getByLabel('Поиск мест')
  await expect(search).toBeInViewport()
  await expect(canvas).toBeVisible()
- expect(calls).toBe(0)
+ await expect.poll(()=>calls).toBe(1)
  const full=await canvas.boundingBox(),panel=await sheet.boundingBox()
  expect(full!.width).toBeGreaterThan((await page.evaluate(()=>innerWidth))*.95)
  expect(full!.height).toBeGreaterThan(220)
@@ -632,12 +637,13 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(sheet).not.toHaveAttribute('data-motion',/./)
  await expect(search).toBeInViewport()
 
- await search.fill('Метка тест');expect(calls).toBe(0)
+ await search.fill('Метка тест');expect(calls).toBe(1)
  await expect(search).toBeFocused();await expect(sheet).toHaveAttribute('data-expanded','true')
  await expect(sheet).not.toHaveAttribute('data-motion',/./)
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
  await region.getByRole('button',{name:'Искать по названию'}).click()
  const marker=region.getByRole('button',{name:'Метка Метка тест',exact:true})
- await expect(marker).toBeVisible();expect(calls).toBe(1)
+ await expect(marker).toBeVisible();expect(calls).toBe(2)
  await marker.click()
  const detail=region.getByRole('region',{name:'Карточка заведения'})
  await expect(detail).toBeInViewport()
@@ -776,11 +782,12 @@ test('sheet follows the pointer before release and settles, cancels and exposes 
  await expect(search).toBeInViewport();await expect(help).toBeInViewport()
  await help.click();await expect(note).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
- expect(requests).toBe(0);expect(await records(page)).toEqual(before);expect((await mapPreference(page)).point).toEqual(location.point)
+ expect(requests).toBe(1);expect(await records(page)).toEqual(before);expect((await mapPreference(page)).point).toEqual(location.point)
 })
 
 test('map search stays usable when the keyboard reduces only visualViewport',async({page})=>{
  await page.setViewportSize({width:390,height:844})
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:00Z'))
  let calls=0
  await page.route('https://overpass.private.coffee/api/interpreter*',route=>{
   calls++
@@ -803,9 +810,10 @@ test('map search stays usable when the keyboard reduces only visualViewport',asy
  expect(await page.evaluate(()=>innerHeight)).toBe(layoutHeight)
  await expect(search).toBeFocused()
  await search.fill('Тест')
- expect(calls).toBe(0)
+ expect(calls).toBe(1)
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
  await search.press('Enter')
- await expect.poll(()=>calls).toBe(1)
+ await expect.poll(()=>calls).toBe(2)
  await search.blur()
  await page.evaluate(()=>{
   const viewport=window.visualViewport!
@@ -822,8 +830,9 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
  let calls=0,release:()=>void=()=>{}
  await page.route('https://overpass.private.coffee/api/interpreter*',async route=>{
   const call=++calls
+  if(call===2)return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
   await new Promise<void>(resolve=>{release=resolve})
-  if(call===1)return route.fulfill({json:{elements:[{type:'node',id:987621,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+  if(call===2)return route.fulfill({json:{elements:[{type:'node',id:987621,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
   return route.fulfill({status:503,body:'Service unavailable',headers:{'access-control-allow-origin':'*'}})
  })
  await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:16},point:{lat:56.835,lng:60.603},tiles:false}))})
@@ -852,10 +861,11 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
  const before=await records(page),location=await mapPreference(page),expanded=(await sheet.boundingBox())!.height
  const compact=await collapse()
  expect(compact).toBeLessThanOrEqual(128);expect(compact).toBeLessThan(expanded-100)
- expect(calls).toBe(0)
+ expect(calls).toBe(1)
  await sheet.screenshot({path:info.outputPath('map-search-collapsed-390.png')})
- await focusSearch();await input.fill('Кафе');await expect(input).toBeFocused();expect(calls).toBe(0)
- await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(1)
+ await focusSearch();await input.fill('Кафе');await expect(input).toBeFocused();expect(calls).toBe(1)
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
+ await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(2)
  expect(await collapse()).toBeCloseTo(compact,0)
  await expect(region.getByRole('button',{name:'Отменить поиск'})).not.toBeVisible()
  release()
@@ -865,10 +875,10 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
  await expect(region.getByRole('heading',{name:'Результаты поиска'})).not.toBeVisible()
  await focusSearch();await expect(input).toHaveValue('Кафе')
  await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
- await input.fill('Другое место');expect(calls).toBe(1)
+ await input.fill('Другое место');expect(calls).toBe(2)
  // Advance wall clock through the provider's existing 15-second limiter.
- await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
- await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(2)
+ await page.clock.setFixedTime(new Date('2026-12-29T12:00:32Z'))
+ await region.getByRole('button',{name:'Искать по названию'}).click();await expect.poll(()=>calls).toBe(3)
  expect(await collapse()).toBeCloseTo(compact,0)
  release()
  const error=details.locator('[role=alert]')
@@ -879,7 +889,7 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
  await input.focus();await expect(input).toBeFocused();await expect(input).toHaveValue('Другое место')
  await expect(handle).toHaveAttribute('aria-expanded','true');await expect(error).toBeVisible()
  await expect(region.getByRole('heading',{name:'Результаты поиска'})).toBeVisible()
- expect(calls).toBe(2)
+ expect(calls).toBe(3)
  await page.emulateMedia({reducedMotion:'reduce'})
  await expect(sheet).not.toHaveAttribute('data-motion',/./);await collapse()
  await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})

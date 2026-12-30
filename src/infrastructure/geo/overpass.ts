@@ -218,13 +218,14 @@ export class VenueSearchCoordinator{
    const first=await this.primary.freshCache(bounds,options,allowStale);check();if(first)return first
    const second=await secondary?.freshCache(bounds,options,allowStale);check();return second
   }
-  const prior=await cached();if(prior)return prior
-  if(this.crossTab&&typeof navigator!=='undefined'&&navigator.onLine===false){const stale=await cached(true);if(stale)return stale;throw new VenueSearchError('Без сети доступны сохранённые места и уже загруженная карта.')}
+  const cacheHit=(result:VenueSearchResult)=>{const finish=beginDiagnostic('map','search');finish('success',undefined,{provider:result.provider,cache:'hit',outcome:result.stale||result.nearby?'partial':'complete'});return result}
+  const prior=await cached();if(prior)return cacheHit(prior)
+  if(this.crossTab&&typeof navigator!=='undefined'&&navigator.onLine===false){const stale=await cached(true);if(stale)return cacheHit(stale);throw new VenueSearchError('Без сети доступны сохранённые места и уже загруженная карта.')}
   if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.')
   this.active=true
   const execute=async()=>{
    check()
-   const hit=await cached();if(hit)return hit
+   const hit=await cached();if(hit)return cacheHit(hit)
    try{return await this.primary.searchDetailed(bounds,options,signal)}
    catch(error){
     check()
@@ -237,7 +238,7 @@ export class VenueSearchCoordinator{
    if(this.crossTab&&typeof navigator!=='undefined'&&navigator.locks){
     return await navigator.locks.request('more-food-poi-search',{ifAvailable:true},async lock=>{
      check()
-     if(!lock){const hit=await cached();if(hit)return hit;throw new VenueSearchError('Поиск уже выполняется в другом окне.')}
+     if(!lock){const hit=await cached();if(hit)return cacheHit(hit);throw new VenueSearchError('Поиск уже выполняется в другом окне.')}
      return execute()
     })
    }

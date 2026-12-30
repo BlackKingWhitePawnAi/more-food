@@ -269,7 +269,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   try{const category=automatic?'all':filter;const {rows,...info}=await venueProvider.searchDetailed(area,{category,query:nameQuery.trim(),nearby:automatic},c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearchInfo({...info,query:nameQuery.trim(),category});setResultsCenter({point:center,zoom:view.zoom});setSearched(true);setSelected(id=>id.startsWith('osm:')&&!rows.some(v=>'osm:'+v.sourceId===id)?'':id)}}catch(e){if(!c.signal.aborted&&visible.current)setError((e instanceof Error?e.message:'Поиск недоступен.')+(e instanceof VenueSearchError&&e.retryAt&&Number.isFinite(e.retryAt)?' Повторить после '+new Date(e.retryAt).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit'})+'.':''))}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
  }
  // At most one automatic bounded nearby search per explicit map opening.
- // World view is silent; a later explicit city/point selection may qualify.
+ // World view is silent; a later explicit city selection may qualify.
  const searchOnOpen=useEffectEvent(()=>{void search('',true)})
  useEffect(()=>{
   if(!active||autoDone.current||!externalAvailable||cacheBusy||searching||locating||request||!bounds||!canSearch(bounds)||view.zoom<10||!autoCity.current&&!openedWithArea.current)return
