@@ -131,6 +131,8 @@ export class PlanningRepository {
     }))
   })}
   meals(){return this.mealsTable.orderBy('date').toArray()}
+  readyFoodState(){return this.db.transaction('r',[this.mealsTable,this.batchesTable],async()=>({meals:await this.meals(),batches:await this.batches()}))}
+
   cookingSeries(){return this.cookingSeriesTable.toArray()}
   /** Calendar reads retain persisted history and project only its requested
    * civil-date window; no background materialization or writes. */

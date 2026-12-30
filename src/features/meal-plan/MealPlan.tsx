@@ -10,7 +10,7 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
 import { useRef,useState, type MouseEvent } from 'react'
-import {useInlineOperation} from '../../app/operations'
+import {useInlineOperation,useOperationVisibility} from '../../app/operations'
 import {useNotify} from '../../ui/notify'
 import type {Ingredient} from '../../domain/catalogue/types'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
@@ -74,6 +74,7 @@ function EventSource({source,selected}:{source:MealPlanRecord|undefined;selected
 function totalsText(t: NutritionTotals){return ([['kcal','ккал'],['proteinG','Б'],['fatG','Ж'],['carbsG','У']] as const).map(([k,label])=>`${label}: ${t[k].status==='unknown'?'—':fmt(t[k].known)+(t[k].status==='partial'?' + ?':'')+(t[k].estimated?' ≈':'')}`).join(' · ')}
 function totals(meals:MealPlanRecord[]){const result=calculateConsumption(meals.map(m=>({perServing:m.snapshot.perServing,consumedServings:isVoidedConsumption(m)||m.status==='planned'&&m.cookServings>0?0:m.eatServings})));return result.ok?totalsText(result.value):'Неполный расчёт'}
 export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSettings}:{selectedDate?:string;onSelectedDateChange?:(day:string)=>void;onOpenNutritionSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}={}){
+  const sectionVisible=useOperationVisibility()
   const today=useCurrentLocalDate(),[localSelected,setLocalSelected]=useState(today)
   const selected=selectedDate??localSelected,setSelected=onSelectedDateChange??setLocalSelected
   const [moveId,setMoveId]=useState(''),[moveDate,setMoveDate]=useState(today),[copyId,setCopyId]=useState(''),[copyDate,setCopyDate]=useState(today),[expiryDrafts,setExpiryDrafts]=useState<Record<string,string>>({})
@@ -87,9 +88,9 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
   const [draftRows,setDraftRows]=useState<Record<string,MealPlanRecord>>({})
   const [stopBusy,setStopBusy]=useState(false),stopLock=useRef(false)
 
-  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),calendarRows=useLiveQuery(()=>planning.calendarMeals(selected,selected),[selected,today]),batches=useLiveQuery(()=>planning.batches(),[],[]),stock=useLiveQuery(()=>planning.stock(),[],[]),a=useAction()
+  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),calendarRows=useLiveQuery(()=>planning.calendarMeals(selected,selected),[selected,today]),stock=useLiveQuery(()=>planning.stock(),[],[]),a=useAction()
   const settings=useLiveQuery(()=>planning.settings(),[])
-  const persistedMeals=useLiveQuery(()=>planning.meals(),[],[]),operations=useLiveQuery(()=>planning.operations(),[])
+  const {meals:persistedMeals,batches}=useLiveQuery(()=>planning.readyFoodState(),[],{meals:[],batches:[]}),operations=useLiveQuery(()=>planning.operations(),[])
   const series=useLiveQuery(()=>planning.cookingSeries(),[],[])
   // Open drafts keep their source when day navigation moves beyond its
   // projection window. Authoritative persisted rows override cached ones;
@@ -196,7 +197,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
         aria-label={selected>today?'Запланировать съесть':'Добавить употребление'} aria-expanded={composer==='eat'||composer==='planEat'}
         onClick={event=>openComposer(selected>today?'planEat':'eat',event.currentTarget)}>{selected>today?'Запланировать':'Съесть'}</Button>
     </div>
-    <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} onGroupShare={openGroupShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
+    <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={sectionVisible&&selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} onGroupShare={openGroupShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
 
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
     {series.length>0&&<Card className={styles.card} aria-label="Серии приготовлений"><ExpansionItem heading={<>Еженедельные повторения · активных: {series.filter(rule=>!rule.disabledFrom).length}</>}>

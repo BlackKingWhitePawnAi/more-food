@@ -6,16 +6,15 @@ import {trackAppOperation} from '../../app/updateGuard'
 import {Button,IconButton} from '../../ui/components'
 import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
-import {addDays,isVoidedConsumption} from '../../domain/forecast'
+import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
 import {consumptionUndoAction,fmt} from '../planning/common'
+import {isDebitPending} from './readyFoodPending'
 import {useLongPressSelection} from './useLongPressSelection'
 import {MAX_CONSUMPTION_GROUP} from '../../domain/forecast/consumptionGroup'
 import styles from './ReadyFoodCarousel.module.css'
 
 type PositionedCelebration={id:number;x:number;y:number}
-type PendingDebit={batchId:string;expected:number;mealId:string}
-function isDebitPending(pending:PendingDebit,batches:readonly CookedBatchRecord[],meals:readonly MealPlanRecord[]){const current=batches.find(b=>b.id===pending.batchId),fact=meals.find(m=>m.id===pending.mealId);return Boolean(current&&(!fact||!isVoidedConsumption(fact))&&Math.round(current.remainingServings*1000)>pending.expected)}
 type ShareGroup=(selection:readonly {batchId:string;portions:number}[],trigger:HTMLButtonElement)=>void
 type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions:number)=>void
 const portionRules=new Intl.PluralRules('ru-RU',{maximumFractionDigits:3})
@@ -43,12 +42,13 @@ function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked,selectio
  </article>
 }
 export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,onGroupShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;onGroupShare:ShareGroup;shareBlocked:boolean}){
- const notify=useNotify(),[selection,setSelection]=useState<Record<string,number>>({}),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<PendingDebit[]>([]),pendingRef=useRef<PendingDebit[]>([]),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
+ const notify=useNotify(),[selection,setSelection]=useState<Record<string,number>>({}),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<string[]>([]),pendingRef=useRef<string[]>([]),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
  useEffect(()=>()=>clearTimeout(timer.current),[])
  // IndexedDB commits before live queries refresh. Hold the action lock through
  // that gap, preventing a second tap against the old displayed quantities.
- const busy=saving||pending.some(row=>isDebitPending(row,batches,meals))
- useEffect(()=>{if(pending.length&&!pending.some(row=>isDebitPending(row,batches,meals)))queueMicrotask(()=>{if(pendingRef.current===pending){pendingRef.current=[];setPending([])}})},[pending,batches,meals])
+ const waiting=pending.some(id=>isDebitPending(id,meals))
+ useEffect(()=>{if(pending.length&&!waiting)queueMicrotask(()=>{if(pendingRef.current===pending){pendingRef.current=[];setPending([])}})},[pending,waiting])
+ const busy=saving||waiting
  const rows=batches.filter(b=>b.cookedDate<=today&&(!b.expiresOn||b.expiresOn>=today)).map(batch=>({batch,free:freeCookedServings(batch,meals)})).filter(row=>row.free>0).sort((a,b)=>(a.batch.expiresOn??'9999-12-31').localeCompare(b.batch.expiresOn??'9999-12-31')||a.batch.cookedDate.localeCompare(b.batch.cookedDate)||a.batch.id.localeCompare(b.batch.id))
  if(!active&&Object.keys(selection).length)setSelection({})
  const selectedIds=Object.keys(selection),mode=selectedIds.length>0
@@ -64,26 +64,25 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
   })
  }
  async function eatGroup(){
-  if(!valid||lock.current||pendingRef.current.some(row=>isDebitPending(row,batches,meals)))return
+  if(!valid||lock.current||pendingRef.current.some(id=>isDebitPending(id,meals)))return
   lock.current=true;setSaving(true)
   try{
    const id=crypto.randomUUID(),lots=chosen
    const saved=await trackAppOperation(()=>planning.eatCookedGroupNow({id,date:today,lots}))
-   const debits=lots.map((lot,index)=>({mealId:saved[index]!.id,batchId:lot.batchId,expected:Math.round(batches.find(b=>b.id===lot.batchId)!.remainingServings*1000)-Math.round(lot.servings*1000)}))
+   const debits=saved.map(meal=>meal.id)
    pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
    notify('Съедено: '+fmt(lots.reduce((sum,l)=>sum+l.servings,0))+' порц.','success',consumptionUndoAction(saved[0]!.id,notify))
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error')}
   finally{lock.current=false;setSaving(false)}
  }
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
-  if(lock.current||pendingRef.current.some(row=>isDebitPending(row,batches,meals)))return false
+  if(lock.current||pendingRef.current.some(id=>isDebitPending(id,meals)))return false
   lock.current=true;setSaving(true)
   const rect=event.currentTarget.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2
   try{
    const id=crypto.randomUUID()
    await trackAppOperation(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:qty,date:today}))
-   const debit={mealId:id,batchId:batch.id,expected:Math.round(batch.remainingServings*1000)-Math.round(qty*1000)}
-   const debits=[debit];pendingRef.current=debits;setPending(debits)
+   const debits=[id];pendingRef.current=debits;setPending(debits)
    onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
