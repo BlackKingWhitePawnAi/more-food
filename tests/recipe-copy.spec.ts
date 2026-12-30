@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -15,7 +16,7 @@ test('recipe copy is an independent prefilled editable draft, protected and save
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.goto('./')
  const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
- await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+ await go('Продукты');await openCatalogueCreate(page,'product')
  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
  await page.getByLabel('Название',{exact:true}).fill('Упаковка для копии')
  await page.getByLabel('Размер упаковки').fill('800')

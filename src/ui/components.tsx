@@ -4,11 +4,11 @@ import { cloneElement, useId, type ButtonHTMLAttributes, type HTMLAttributes, ty
 import { Icon, type IconName } from '../app/Icon'
 import styles from './components.module.css'
 
-export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'text' | 'danger'
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: IconName }
-export function Button({ variant='primary', icon, type='button', children, className='', ...props }: ButtonProps) {
+export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'outlined' | 'text' | 'danger'
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; icon?: IconName; trailingIcon?: IconName }
+export function Button({ variant='primary', icon, trailingIcon, type='button', children, className='', ...props }: ButtonProps) {
   return <button type={type} className={`${styles.button} ${styles[variant]} ${className}`} {...props}>
-    <span className={styles.buttonContents}>{icon && <Icon name={icon} size={20} />}<span className={styles.buttonLabel}>{children}</span></span>
+    <span className={styles.buttonContents}>{icon && <Icon name={icon} size={20} />}<span className={styles.buttonLabel}>{children}</span>{trailingIcon && <Icon name={trailingIcon} size={20} />}</span>
   </button>
 }
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & {

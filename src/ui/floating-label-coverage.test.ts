@@ -23,7 +23,8 @@ it('keeps every user-editable native text-like control in the outlined label sys
           // SearchSelect implements the same shared grid with an anchored popup;
           // the date pill has an overlaid native date-picker trigger; the dense
           // notification row is an already-notched native time control.
-          const specialized=name==='ui/SearchSelect.tsx'||(name==='features/planning/DateNavigation.tsx'&&type==='date')||(name==='features/notifications/Notifications.tsx'&&type==='time')
+          // SearchField is a standalone filter surface with a persistent description, not a form.
+          const specialized=(name==='ui/SearchField.tsx'&&type==='search')||name==='ui/SearchSelect.tsx'||(name==='features/planning/DateNavigation.tsx'&&type==='date')||(name==='features/notifications/Notifications.tsx'&&type==='time')
           let outlined=false
           for(let parent:ts.Node|undefined=node.parent;parent;parent=parent.parent){
             if(ts.isJsxElement(parent)&&['FloatingLabel','Field'].includes(parent.openingElement.tagName.getText(source)))outlined=true

@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {productMenuAction,productMenuTrigger} from './product-menu-helper'
 import {chooseIngredient} from './search-select-helper'
@@ -19,7 +20,7 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить товар'}).click()
+ await openCatalogueCreate(page,'product')
  const form=page.getByRole('dialog',{name:'Новый товар'})
  const name='Бананы'
  await chooseIngredient(form,'Ингредиент',name)

@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test } from '@playwright/test'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
@@ -9,7 +10,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   const dismissAll=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
   const notice=async(message:string)=>{await expect(page.locator('[data-notification-host]').getByText(message,{exact:true})).toBeVisible();await dismissAll()}
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название',{exact:true}).fill('Ингредиент без товара')
   await page.getByLabel('ккал',{exact:true}).fill('120')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
@@ -53,7 +54,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   await expect(need).toContainText('не значит, что всё нужно покупать')
   await expect(page.getByText('Закупок в периоде нет.',{exact:false})).not.toBeVisible()
   await expect(page.getByText('Запас пуст.',{exact:false})).toBeVisible()
-  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await go('Продукты');await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Ингредиент без товара')
   await page.getByLabel('Название',{exact:true}).fill('Новый конкретный товар')
   await page.getByLabel('Размер упаковки').fill('500')

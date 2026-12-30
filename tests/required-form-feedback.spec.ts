@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {stockLedger} from './stock-ledger-helper'
 import {expect,test} from '@playwright/test'
@@ -15,7 +16,7 @@ test('required planner and stock fields identify errors without writing until co
   }),table)
   const error=async(message:RegExp)=>{await expect(page.getByRole('alert')).toHaveCount(1);await expect(page.getByRole('alert')).toContainText(message)}
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая','гречка')
   await page.getByLabel('Название',{exact:true}).fill('Тестовая крупа')
   await page.getByLabel('Размер упаковки').fill('500')

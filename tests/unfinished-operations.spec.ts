@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -6,7 +7,7 @@ test('nested product draft survives switching sections, resumes in order, then s
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая')
   await product.getByLabel('Название',{exact:true}).fill('Товар из черновика')
@@ -40,7 +41,7 @@ test('nested product draft survives switching sections, resumes in order, then s
   await product.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(product).toHaveCount(0)
   await expect(fab).toHaveCount(0)
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   await product.getByLabel('Название',{exact:true}).fill('Отменённый черновик')
   await product.getByRole('button',{name:'Свернуть',exact:true}).click()
   await fab.click()
@@ -55,7 +56,7 @@ test('minimized draft blocks destructive backup restore but permits export and o
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(page,'ingredient')
   const form=page.getByRole('dialog',{name:'Новый ингредиент'})
   await form.getByLabel('Название',{exact:true}).fill('Незавершённая запись')
   await form.getByRole('button',{name:'Свернуть',exact:true}).click()
@@ -82,7 +83,7 @@ test('persistent validation notification never covers the FAB or its dismiss act
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(page,'ingredient')
   const form=page.getByRole('dialog',{name:'Новый ингредиент'})
   await form.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(form.getByRole('alert')).toBeVisible()

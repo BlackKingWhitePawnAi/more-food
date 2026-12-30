@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -43,7 +44,7 @@ test.describe('OCR retained while minimized',()=>{
     await requested
     await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
     await expect(shell).not.toBeVisible()
-    await expect(screen.getByRole('button',{name:'Добавить товар',exact:true})).toBeDisabled()
+    await expect(catalogueCreateTrigger(screen)).toBeDisabled()
     await expect(screen.getByRole('button',{name:'Распознать фото этикетки',exact:true})).toBeDisabled()
     await fab(page).click()
     await expect(panel(page).getByText('Выполняется',{exact:true})).toBeVisible()
@@ -165,7 +166,7 @@ test('scanner releases camera while minimized or hidden and resumes when visible
   await expect(scanner).toHaveCount(0)
 
   // A nested capture is the same root operation as the product form.
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await product.getByLabel('Название',{exact:true}).fill('Сохранённый черновик')
   await product.getByRole('button',{name:'Сканировать штрихкод',exact:true}).click()

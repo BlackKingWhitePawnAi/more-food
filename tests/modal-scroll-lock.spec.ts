@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {ingredientAction,ingredientMenuTrigger} from './ingredient-menu-helper'
 import {expect,test,type Locator,type Page} from '@playwright/test'
 
@@ -43,17 +44,17 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   await page.setViewportSize(isMobile?{width:320,height:720}:{width:1000,height:650})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
+  await expect(page.getByRole('list',{name:'Ингредиенты',exact:true})).toBeVisible()
   await expect(page.getByTestId('page-onboarding')).toBeVisible()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   // Opening the create form from an already-scrolled long catalogue proves
   // background position and desktop scrollbar width are retained.
-  const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
+  const trigger=catalogueCreateTrigger(page)
   await trigger.scrollIntoViewIfNeeded()
   await trigger.evaluate(el=>window.scrollTo(0,window.scrollY+el.getBoundingClientRect().top-60))
   await expect.poll(async()=>(await background(page)).y).toBeGreaterThan(0)
   const before=await background(page)
-  await trigger.click()
+  await openCatalogueCreate(page,'product')
   const parent=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await expect(parent).toBeVisible()
   await expect(page.getByTestId('page-onboarding')).toHaveCount(0)
@@ -121,7 +122,7 @@ test('scanner, settings and short delete dialog all suppress page scroll; cancel
   await page.setViewportSize(isMobile?{width:320,height:720}:{width:1000,height:650})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await expect(page.getByRole('heading',{name:'Ингредиенты',exact:true})).toBeVisible()
+  await expect(page.getByRole('list',{name:'Ингредиенты',exact:true})).toBeVisible()
   await expect(page.getByTestId('page-onboarding')).toBeVisible()
   if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
   const deleteCard=page.getByRole('listitem').filter({has:page.getByRole('button',{name:/^Действия ингредиента /})}).nth(7)

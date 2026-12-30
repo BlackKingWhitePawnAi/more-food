@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction,productMenuTrigger} from './product-menu-helper'
 import {expect,test,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -210,7 +211,7 @@ test('long product identity and compact actions fit ordinary phones and enlarged
   await page.setViewportSize({width:393,height:820})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   const form=page.getByRole('dialog',{name:'Новый товар'})
   const brand='Большая семейная фабрика'
   const name='Гречневая крупа отборная цельнозерновая для быстрого приготовления'

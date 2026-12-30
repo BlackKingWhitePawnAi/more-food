@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -15,11 +16,11 @@ async function safe(page:Page){const cancel=question(page).getByRole('button',{n
 
 test('pristine dialog closes directly; filled product X, Escape and Cancel are guarded with retained values and no writes',async({page,isMobile})=>{
  await page.goto('./');await nav(page,'Продукты').click()
- const create=page.getByRole('button',{name:'Добавить товар',exact:true}),product=page.getByRole('dialog',{name:'Новый товар',exact:true})
+ const create=catalogueCreateTrigger(page),product=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await expect(create).toBeEnabled();const before=await counts(page)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await create.click();await product.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(product).toHaveCount(0);await expect(question(page)).toHaveCount(0)
- await create.click();await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая');await product.getByLabel('Название',{exact:true}).fill('Сохранённый черновик');await product.getByLabel('Размер упаковки').fill('250')
+ await openCatalogueCreate(page,'product');await product.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(product).toHaveCount(0);await expect(question(page)).toHaveCount(0)
+ await openCatalogueCreate(page,'product');await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая');await product.getByLabel('Название',{exact:true}).fill('Сохранённый черновик');await product.getByLabel('Размер упаковки').fill('250')
  const close=product.getByRole('button',{name:'Закрыть карточку товара'});await close.click()
  const q=question(page);await expect(q).toBeVisible();expect(await q.evaluate(el=>el.matches(':modal')&&el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
  expect(await page.locator('dialog:modal').count()).toBe(2);await safe(page)
@@ -44,7 +45,7 @@ test('nested recipe draft and FAB question decline retain exact parent and child
 test('purchase and inline OCR Cancel ask before cleaning, rejecting retains source and parent',async({page})=>{
  await page.goto('./');await nav(page,'Закупки').click();const add=page.getByRole('button',{name:'Добавить покупку'});await expect(add).toBeEnabled();const before=await counts(page)
  await add.click();const purchase=page.getByRole('dialog',{name:'Добавить покупку'});const amount=purchase.getByLabel(/^Количество/);await amount.fill('125');await purchase.getByRole('button',{name:'Закрыть форму покупки'}).click();await safe(page);await question(page).getByRole('button',{name:'Продолжить редактирование'}).click();await expect(amount).toHaveValue('125');await purchase.getByRole('button',{name:'Отмена',exact:true}).click();await confirm(page);await expect(purchase).toHaveCount(0)
- await nav(page,'Продукты').click();await page.getByRole('button',{name:'Добавить товар',exact:true}).click();const product=page.getByRole('dialog',{name:'Новый товар',exact:true});await product.getByLabel('Название',{exact:true}).fill('Родительская карточка');await product.getByRole('button',{name:'Распознать фото этикетки'}).click()
+ await nav(page,'Продукты').click();await openCatalogueCreate(page,'product');const product=page.getByRole('dialog',{name:'Новый товар',exact:true});await product.getByLabel('Название',{exact:true}).fill('Родительская карточка');await product.getByRole('button',{name:'Распознать фото этикетки'}).click()
  const ocr=product.getByRole('region',{name:'Распознавание этикетки'}),raw=ocr.getByLabel('Текст лицевой стороны');await raw.fill('Ручной текст этикетки');await product.getByRole('button',{name:'Закрыть распознавание'}).click();await safe(page);await question(page).getByRole('button',{name:'Продолжить редактирование'}).click();await expect(raw).toHaveValue('Ручной текст этикетки')
  await ocr.getByRole('button',{name:'Отмена',exact:true}).click();await safe(page);await confirm(page);await expect(ocr).toHaveCount(0);await expect(product.getByLabel('Название',{exact:true})).toHaveValue('Родительская карточка');await product.getByRole('button',{name:'Отмена',exact:true}).click();await confirm(page);await expect(product).toHaveCount(0);expect(await counts(page)).toEqual(before)
 })

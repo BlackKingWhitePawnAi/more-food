@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger,openIngredient} from './search-select-helper'
@@ -8,7 +9,7 @@ test('recipe product search can select any local product and fills its linked in
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
   async function product(ingredient:string,name:string,barcode?:string){
-    await page.getByRole('button',{name:'Добавить товар'}).click()
+    await openCatalogueCreate(page,'product')
     await chooseIngredient(page,'Ингредиент',ingredient)
     await page.getByLabel('Название',{exact:true}).fill(name)
     await page.getByLabel('Размер упаковки').fill('500')

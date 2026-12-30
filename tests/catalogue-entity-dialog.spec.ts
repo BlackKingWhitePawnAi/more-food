@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,ingredientTrigger} from './search-select-helper'
@@ -18,8 +19,8 @@ test('nested ingredient creation keeps product draft, selects committed ingredie
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
-  const top=screen.getByRole('button',{name:'Добавить товар',exact:true})
-  await top.click()
+  const top=catalogueCreateTrigger(screen)
+  await openCatalogueCreate(screen,'product')
   const product=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await expect(product).toBeVisible()
   expect(await product.evaluate(el=>el.matches(':modal'))).toBe(true)

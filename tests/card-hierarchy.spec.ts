@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
@@ -75,7 +76,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await outlined(needs)
   expect((await visualSurface(needs.getByRole('listitem').first())).shadow).toBe('none')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await raised(product)
   await outlined(product.getByRole('group',{name:'КБЖУ (неизвестное оставьте пустым)'}))

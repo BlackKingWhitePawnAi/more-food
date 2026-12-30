@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, openIngredient } from './search-select-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -23,7 +24,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill(longProduct)
   await page.getByLabel('Бренд',{exact:true}).fill('Марка с длинным названием')
@@ -91,7 +92,7 @@ test('catalogue list and product editor fit narrow screens at 200 percent text',
   await cabbage.getByText('КБЖУ и источники',{exact:true}).click()
   await page.addStyleTag({content:'html{font-size:200%}'})
   for(const width of [320,360])await resize(page,width)
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await expect(page.getByRole('heading',{name:'Новый товар'})).toBeVisible()
   for(const width of [320,360]){
     await resize(page,width)

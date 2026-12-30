@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseIngredient } from './search-select-helper'
 import {ingredientAction,ingredientMenuTrigger} from './ingredient-menu-helper'
@@ -22,7 +23,7 @@ test('ingredient copy edits a distinct draft, cancels without writes, and preser
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   const originalName = 'Авокадо сырой'
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page, 'Ингредиент', originalName)
   await page.getByLabel('Название', { exact: true }).fill('Авокадо товар для проверки связи')
   await page.getByLabel('Размер упаковки').fill('200')

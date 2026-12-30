@@ -1,8 +1,5 @@
 .screen { display:grid; gap:var(--space-3); min-width:0; }
 .screen :is(h3,p) { margin:0; }
-.catalogIntro { display:flex; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; gap:var(--space-2); }
-.catalogIntro > div:first-child { flex:1 1 var(--size-map-photo-min); min-width:0; }
-.catalogIntro h2 { font-size:var(--type-section-title-size); margin-bottom:var(--space-1); }
 .note { max-width:var(--size-reading-measure); font-size:var(--type-description-size); color:var(--on-surface-variant); line-height:var(--leading-description); }
 .form { border:var(--stroke-hairline) solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface); box-shadow:var(--shadow-1); padding:var(--space-4); display:grid; gap:var(--space-3); min-width:0; }
 .form label { display:grid; gap:var(--space-1); min-width:0; font-size:var(--type-label-size); color:var(--on-surface-variant); font-weight:var(--type-label-weight); }
@@ -11,8 +8,6 @@
 .form fieldset { display:grid; gap:var(--space-2); border:var(--stroke-hairline) solid var(--outline-variant); background:var(--surface); border-radius:var(--radius-card); min-width:0; padding:var(--space-3); margin:0; }
 .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(var(--layout-catalog-field-min),100%),1fr)); gap:var(--space-3); }
 .actions { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:center; }
-.segmented { display:flex; gap:var(--space-1); padding:var(--space-1); border:0; border-radius:var(--radius-control); background:var(--surface-container); width:fit-content; max-width:100%; }
-.segmented > button { flex:1 1 auto; min-width:0; padding-inline:var(--space-3); }
 .list { display:grid; gap:var(--space-2); list-style:none; margin:0; padding:0; }
 .list > li { display:flex; flex-wrap:wrap; gap:var(--space-2); align-items:flex-start; justify-content:space-between; border:var(--stroke-hairline) solid var(--outline-variant); border-radius:var(--radius-card); background:var(--surface); box-shadow:var(--shadow-1); padding:var(--space-3); min-width:0; overflow-wrap:anywhere; }
 .rowIdentity { display:flex; flex:1 1 var(--size-map-photo-min); align-items:flex-start; min-width:0; gap:var(--space-3); }
@@ -30,7 +25,7 @@
 .deleteDialog { max-width:min(var(--size-compact-dialog),calc(100vw - var(--size-control-content))); padding:var(--space-6); border:var(--stroke-hairline) solid var(--outline-variant); border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); background:var(--surface); color:var(--on-surface); }
 .deleteDialog > :not(:last-child) { margin-bottom:var(--space-3); }
 .deleteDialog::backdrop { background:var(--scrim); }
-@media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.segmented{width:100%}.segmented > button{font-size:var(--type-button-compact-size);padding-inline:var(--space-optical-narrow)}}
+@media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}}
 
 /* Align controls on their input baselines even when labels take two lines. */
 .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-catalog-option-min)),1fr)); align-items:end; min-inline-size:0; }
@@ -43,8 +38,6 @@
 .form .check input { margin-block-start:var(--space-checkbox-align); flex:none; }
 .actions,.rowActions,.badges { align-items:center; min-inline-size:0; }
 .actions > button,.rowActions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
-.segmented { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; min-inline-size:0; }
-.segmented > button { min-inline-size:0; min-block-size:var(--target); max-inline-size:100%; overflow-wrap:break-word; word-break:normal; white-space:normal; }
 .list { container-type:inline-size; container-name:catalogue-list; min-inline-size:0; }
 .list > li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; overflow-wrap:break-word; word-break:normal; }
 .rowIdentity { min-inline-size:0; }
@@ -63,17 +56,6 @@
   .form { padding:var(--space-3); }
   .grid { grid-template-columns:minmax(0,1fr); }
   .rowIdentity { gap:var(--space-2); }
-  .segmented > button { font-size:var(--type-button-size); }
-}
-.catalogIntro { display:grid; gap:var(--space-1); }
-.catalogIntro > div:first-child { min-inline-size:0; }
-.introHeading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); }
-.introHeading h2 { margin:0; }
-.toolbarActions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-inline-size:0; }
-.toolbarActions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
-@media(max-width:480px){
-  .toolbarActions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-option-min)),1fr)); align-items:stretch; }
-  .toolbarActions > button { padding-inline:var(--space-2); min-inline-size:0; }
 }
 
 /* Top-level catalogue cards/editors are raised, inner field groups are flat. */
@@ -82,7 +64,7 @@
 :where(dialog) .form { border:0; background:transparent; box-shadow:none; }
 
 /* Keep intrinsic text and select sizes from widening the catalogue at large text. */
-.rowText,.form,.form fieldset,.form label,.catalogIntro {
+.rowText,.form,.form fieldset,.form label {
   grid-template-columns:minmax(0,1fr);
 }
 .rowText > *,.form > *,.form fieldset > *,.form label > * {
@@ -92,7 +74,6 @@
   overflow-wrap:anywhere;
 }
 .form legend { max-inline-size:100%; }
-.segmented { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-small-option-min)),1fr)); }
 
 .form[hidden] { display:none; }
 .sourceNotice,.conflict { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); background:var(--surface-container); overflow-wrap:anywhere; }
@@ -315,3 +296,30 @@
   .productHeading h4 { grid-column:1/-1; grid-row:2; }
 }
 .metricEstimate { font-size:var(--type-description-compact-size); font-weight:var(--type-description-weight); }
+
+/* A single compact catalogue header, no duplicate section heading or spacer. */
+.catalogIntro{container-type:inline-size;container-name:catalogue-header;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-inline-size:0}
+.introHeading{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-inline-size:0}
+.introHeading h2{font-size:var(--type-section-title-size);margin:0;min-inline-size:0}
+.segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;min-inline-size:0;background:var(--surface-container);border-radius:var(--radius-card)}
+.segmented > button{min-inline-size:0;padding-inline:var(--space-2);color:var(--on-surface-variant);font-size:var(--type-button-size)}
+.segmented > button[aria-pressed=true]{color:var(--on-primary-container)}
+.catalogIntro .segmented > button[aria-pressed]::before{border-color:transparent}
+.toolbarActions{display:flex;flex-wrap:wrap;gap:0;align-items:stretch;min-inline-size:0}
+.toolbarActions > *{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}
+.toolbarActions button[aria-haspopup=menu],.toolbarActions > button{padding-inline:var(--space-2);min-inline-size:0;max-inline-size:100%;min-block-size:var(--target);overflow-wrap:anywhere;white-space:normal;font-size:var(--type-button-compact-size)}
+.toolbarActions button[aria-haspopup=menu] > span,.toolbarActions > button > span{gap:var(--space-1)}
+/* Shared Button paints with 4px inset on each side. Expand its hit box
+   to the header edge so the painted actions align with the search/list. */
+.toolbarActions{margin-inline:calc(-1 * var(--space-1))}
+/* At <=340px the shell reduces its inline padding to --space-3,
+   exactly the section animation's travel. A negative toolbar margin
+   would escape that padding on the first frame and widen the page. */
+@media(max-width:340px){.toolbarActions{margin-inline:0}}
+@container catalogue-header (min-width:21rem){
+ .toolbarActions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.17fr) minmax(0,.94fr)}
+ .toolbarActions button[aria-haspopup=menu],.toolbarActions > button{padding-inline:var(--space-1-5)}
+ .toolbarActions button[aria-haspopup=menu] > span,.toolbarActions > button > span{gap:var(--space-half)}
+ .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
+}
+@container catalogue-header (max-width:11rem){.segmented{grid-template-columns:minmax(0,1fr)}}
