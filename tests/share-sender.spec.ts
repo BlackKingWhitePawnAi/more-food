@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { readFileSync } from 'node:fs'
 import { expect,test,type Page,type Locator } from '@playwright/test'
@@ -69,7 +70,7 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await go('Продукты');await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('QR тест товар')
   await page.getByLabel('Размер упаковки').fill('150')
@@ -113,7 +114,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   if(isMobile)await page.setViewportSize({width:360,height:760})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await go('Продукты');await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('QR крупа')
   await page.getByLabel('Размер упаковки').fill('150')
@@ -192,7 +193,7 @@ test('partial measured stock has compact share action, collapse and no debit bef
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click()
+  await go('Продукты');await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Часть упаковки')
   await page.getByLabel('Размер упаковки').fill('150')

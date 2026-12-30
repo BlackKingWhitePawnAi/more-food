@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -27,7 +28,7 @@ async function dismiss(page:Page){
 test('purchased ready product can be scheduled directly, expired lots excluded, exact quantity consumed on confirmation',async({page,isMobile})=>{
   await page.goto('./')
   await go(page,'Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await chooseIngredient(product,'Ингредиент','Йогурт натуральный из цельного молока')
   await product.getByLabel('Название',{exact:true}).fill('Готовый йогурт тест')

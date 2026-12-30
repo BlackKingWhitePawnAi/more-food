@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft} from './question-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -31,8 +32,8 @@ async function records(page:Page){
 async function openProduct(page:Page){
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  const trigger=page.getByRole('button',{name:'Добавить товар',exact:true})
-  await trigger.click()
+  const trigger=catalogueCreateTrigger(page)
+  await openCatalogueCreate(page,'product')
   const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
   await expect(dialog).toBeVisible()
   await expect(dialog).toHaveJSProperty('open',true)

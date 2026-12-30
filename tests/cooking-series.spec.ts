@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -18,7 +19,7 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
  await go('Продукты')
- await page.getByRole('button',{name:'Добавить товар'}).click()
+ await openCatalogueCreate(page,'product')
  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
  await page.getByLabel('Название',{exact:true}).fill('Крупа еженедельная')
  await page.getByLabel('Размер упаковки').fill('100')

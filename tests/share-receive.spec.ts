@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect,test,type Locator,type Page,type BrowserContext } from '@playwright/test'
 import { chooseIngredient,chooseRecipe } from './search-select-helper'
@@ -70,7 +71,7 @@ async function cameraFrame(page:Page,image:Buffer,install:boolean){
 }
 async function createStock(page:Page){
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  await go('Продукты');await page.getByRole('button',{name:'Добавить товар'}).click();await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
+  await go('Продукты');await openCatalogueCreate(page,'product');await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('QR запас');await page.getByLabel('Размер упаковки').fill('150');await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('QR запас',{exact:true})).toBeVisible()
   await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR запас')

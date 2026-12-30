@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { expect, test, type Locator } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
@@ -92,9 +93,9 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await inspect('recipe-form',page.getByRole('dialog',{name:'Новый рецепт'}))
   await page.getByRole('button',{name:'Отмена',exact:true}).click()
   await go('Продукты')
-  await expect(page.getByRole('button',{name:'Добавить товар'})).toBeEnabled()
+  await expect(catalogueCreateTrigger(page)).toBeEnabled()
   await inspect('catalogue',page.locator('main'))
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая','гречка')
   await page.getByLabel('Название',{exact:true}).fill('Продукт проверки формы кнопок')
   await page.getByLabel('Размер упаковки').fill('800')

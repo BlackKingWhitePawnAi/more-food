@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -6,7 +7,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -68,7 +69,7 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название', { exact: true }).fill('Неизвестный тестовый ингредиент')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Неизвестный тестовый ингредиент', { exact: true })).toBeVisible()
@@ -118,7 +119,7 @@ test('saved recipe sort keeps unknown calories last in either direction',async({
  await page.goto('./')
  const nav=page.getByRole('navigation',{name:'Основная навигация'})
  await nav.getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Неизвестный сортировочный ингредиент')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Неизвестный сортировочный ингредиент',{exact:true})).toBeVisible()

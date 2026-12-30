@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -16,7 +17,7 @@ const fields=(form:Locator)=>({basis:form.getByLabel('На',{exact:true}),kcal:f
 
 test('ingredient nutrition suggestions are editable reference-only, zero and clear preserved, product card labels estimates',async({page,isMobile})=>{
  await setup(page);await nav(page,'Продукты').click();if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click();const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
+ await openCatalogueCreate(page,'product');const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
  await chooseIngredient(form,'Ингредиент','Ингредиент А КБЖУ');await expect(f.kcal).toHaveValue('100');await expect(f.protein).toHaveValue('10');await expect(f.fat).toHaveValue('0');await expect(f.carbs).toHaveValue('');await expect(f.kcal).toHaveAccessibleDescription(/По ингредиенту/)
  await f.protein.fill('0');await f.fat.fill('');await chooseIngredient(form,'Ингредиент','Ингредиент Б КБЖУ');await expect(f.kcal).toHaveValue('200');await expect(f.protein).toHaveValue('0');await expect(f.fat).toHaveValue('');await expect(f.carbs).toHaveValue('30');await expect(f.protein).toHaveAccessibleDescription(/Введено вручную/)
  await chooseIngredient(form,'Ингредиент','Ингредиент В КБЖУ');await expect(f.basis).toHaveValue('per100g');await expect(f.kcal).toHaveValue('');await expect(f.protein).toHaveValue('0');await expect(f.carbs).toHaveValue('')
@@ -40,7 +41,7 @@ test('liquid ingredient basis and untouched estimates remain reference-only in a
 test('new liquid without reference defaults to 100ml and explicit later 100g remains with conversion hint',async({page,isMobile})=>{
  await setup(page);await nav(page,'Продукты').click()
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ await openCatalogueCreate(page,'product')
  const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
  await chooseIngredient(form,'Ингредиент','Жидкость без КБЖУ')
  await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('')

@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -20,7 +21,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   const go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
   const dismiss=async()=>{const button=page.getByRole('button',{name:'Закрыть уведомление'});while(await button.count())await button.first().click()}
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await chooseIngredient(product,'Ингредиент','Йогурт натуральный из цельного молока')
   await product.getByLabel('Название',{exact:true}).fill('Йогурт для пропуска')

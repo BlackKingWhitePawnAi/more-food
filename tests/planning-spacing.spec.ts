@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
@@ -47,7 +48,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await page.clock.setFixedTime(new Date('2026-03-15T12:00:00Z'))
   await page.goto('./')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Продукт для проверки интервалов')
   await page.getByLabel('Размер упаковки').fill('800')

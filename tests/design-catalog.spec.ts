@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {ingredientAction} from './ingredient-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import {expect,test} from '@playwright/test'
@@ -30,7 +31,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await catalogue.getByRole('button',{name:/Товары \(/}).click()
   await expect(catalogue.getByRole('button',{name:/Товары \(/})).toHaveAttribute('aria-pressed','true')
   await catalogue.getByRole('searchbox').clear()
-  await catalogue.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(catalogue,'ingredient')
   await catalogue.getByLabel('Название',{exact:true}).fill('Тест удаления')
   await catalogue.getByRole('button',{name:'Сохранить',exact:true}).click()
   await catalogue.getByRole('searchbox').fill('Тест удаления')

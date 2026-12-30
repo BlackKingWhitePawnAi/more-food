@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 
 interface MockState {
@@ -344,7 +345,7 @@ test('all camera entrypoints keep the measured guide and scan line but draw no c
    expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
  }
  await check(product,'catalogue')
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ await openCatalogueCreate(page,'product')
  const draft=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await draft.getByRole('button',{name:'Сканировать штрихкод',exact:true}).click()
  await check(page.getByRole('dialog',{name:'Сканировать товар',exact:true}),'product-editor')

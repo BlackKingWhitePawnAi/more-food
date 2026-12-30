@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -42,7 +43,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   const ring=dashboard.getByRole('progressbar',{name:'Калории',exact:true}),protein=dashboard.getByRole('progressbar',{name:'Белки',exact:true})
   await expect(ring).toHaveAttribute('aria-valuenow','0')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Запас для готовой еды')
   await page.getByLabel('Размер упаковки').fill('1000')

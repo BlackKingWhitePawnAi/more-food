@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 const go=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
@@ -38,7 +39,7 @@ test('semantic typography, palette and responsive design visual matrix',async({p
     await page.screenshot({path:info.outputPath(`${baseline?'before':'after'}-${theme}-${width}-${scale}-${section}.png`)})
    }
    await go(page,'Продукты')
-   await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+   await openCatalogueCreate(page,'product')
    const dialog=page.getByRole('dialog',{name:'Новый товар'})
    await expect(dialog).toBeVisible()
    await dialog.screenshot({path:info.outputPath(`${baseline?'before':'after'}-${theme}-${width}-${scale}-product-dialog.png`)})
