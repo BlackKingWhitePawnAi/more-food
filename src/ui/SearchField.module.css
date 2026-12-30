@@ -16,3 +16,9 @@
 .clear:hover,.clear:active{color:var(--on-surface);background:var(--surface)}
 .clear:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
 @media(forced-colors:active){.search{border:var(--stroke-hairline) solid CanvasText}.search:focus-within,.clear:focus-visible{outline-color:Highlight}}
+
+/* Outlined searches retain their single native field contour and a sibling clear action. */
+.outlinedRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1);align-items:end;min-inline-size:0}
+.outlinedRow .clear{margin:0}
+.nativeSearch{appearance:none}
+.nativeSearch::-webkit-search-cancel-button{appearance:none;display:none}
