@@ -1,3 +1,4 @@
+import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
 import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
@@ -46,7 +47,7 @@ const screens = {
   analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
+export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><ErrorReportProvider><AppShell /></ErrorReportProvider></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
   const operations=useOperationStore()

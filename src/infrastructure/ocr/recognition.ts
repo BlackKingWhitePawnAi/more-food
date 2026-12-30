@@ -27,11 +27,11 @@ export function recognizeLabelImages(
   options?: { onImage?: (image: RecognizedImage) => void; regions?: boolean[]; engine?:OcrEngine },
 ): Promise<string[]> {
   if (images.length < 1 || images.length > MAX_LABEL_FRAMES || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
-    return Promise.reject(new Error('Выберите от одного до шести изображений размером до 10 МБ.'))
+    return Promise.reject(new DiagnosticRejection('invalid','Выберите от одного до шести изображений размером до 10 МБ.'))
   }
   if(options?.engine==='paddle')return import('./paddleRecognition').then(({recognizePaddleImages})=>recognizePaddleImages(images,onProgress,signal,options.onImage))
   const chosen=validateOcrLanguages(languages??[defaultOcrLanguage()])
-  if(!chosen)return Promise.reject(new Error('Выберите один или два разных языка распознавания.'))
+  if(!chosen)return Promise.reject(new DiagnosticRejection('invalid','Выберите один или два разных языка распознавания.'))
   if (signal?.aborted) return Promise.reject(new DOMException('Распознавание отменено.', 'AbortError'))
   const assets = new URL(import.meta.env.BASE_URL + 'ocr/', document.baseURI)
   const worker = new Worker(new URL('./recognition.worker.ts', import.meta.url), { type: 'module' })

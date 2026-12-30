@@ -421,7 +421,9 @@ export function createDiagnosticJournal({storage=()=>typeof window!=='undefined'
   return {
     mode:getMode,
     subscribeIncidents(listener:(ref:IncidentRef)=>void){incidentListeners.add(listener);return ()=>{incidentListeners.delete(listener)}},
+    currentIncidents(){try{syncGeneration(incidentStorage());return [...incidents.values()].filter(entry=>Date.parse(entry.incident.at)>now()-INCIDENT_TTL_MS).map(entry=>({...entry.incident}))}catch{return []}},
     incidentForError(error:unknown){try{syncGeneration(incidentStorage());const object=errorObject(error),ref=object?errorIncidents.get(object):undefined;return ref&&incidents.has(ref.id)&&Date.parse(ref.at)>now()-INCIDENT_TTL_MS?ref:undefined}catch{return undefined}},
+    recentIncidents(){try{return incidentIndex().map(row=>({...row.incident}))}catch{return []}},
     latestIncident(){try{const entry=incidentIndex()[0];return entry?{...entry.incident}:undefined}catch{return undefined}},
     incident(id:string):unknown{try{if(!isId(id))return;const entry=incidentIndex().find(row=>row.incident.id===id);if(entry){const {_generation,...snapshot}=entry;void _generation;return JSON.parse(JSON.stringify(snapshot)) as unknown}}catch{/* report unavailable */}},
     slice(windowEnd=now()){return exportData(1,windowEnd,true)},
