@@ -42,7 +42,7 @@ async function geometry(page:Page){
   const rect=(el:Element)=>{const r=el.getBoundingClientRect();return{left:r.left,right:r.right,width:r.width}}
   const ms=getComputedStyle(main),hs=getComputedStyle(header)
   const headerExpected=rect(main).width-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight)-parseFloat(hs.marginLeft)-parseFloat(hs.marginRight)
-  return {client:root.clientWidth,inner:innerWidth,scroll:root.scrollWidth,bodyScroll:document.body.scrollWidth,body:rect(document.body),shell:rect(shell),main:rect(main),sheet:rect(sheet),header:rect(header),headerExpected,nav:rect(sidebar),
+  return {client:root.clientWidth,inner:innerWidth,scroll:root.scrollWidth,bodyScroll:document.body.scrollWidth,root:rect(root),body:rect(document.body),shell:rect(shell),main:rect(main),sheet:rect(sheet),header:rect(header),headerExpected,nav:rect(sidebar),
    rootX:scrollX,rootY:scrollY,visual:visualViewport?.width??innerWidth,scale:visualViewport?.scale??1,verticalScrollable:root.scrollHeight>root.clientHeight,locked:getComputedStyle(root).overflowY==='hidden',
    rootOverflow:getComputedStyle(root).overflowX,bodyOverflow:getComputedStyle(document.body).overflowX,mainOverflow:ms.overflowX}
  })
@@ -57,9 +57,15 @@ async function assertWidth(page:Page,mobile:boolean){
   if(m.scroll>m.client+1||m.bodyScroll>m.body.width+1)failures.push(`root/client/body scroll: ${m.scroll}/${m.client}/${m.bodyScroll}`)
   if(Math.abs(m.inner-viewport)>1||Math.abs(m.visual-m.client)>1||Math.abs(m.scale-1)>=.01||mobile&&Math.abs(m.client-viewport)>1)failures.push(`viewport/inner/visual/client/scale: ${viewport}/${m.inner}/${m.visual}/${m.client}/${m.scale}`)
   if(m.rootX!==0)failures.push(`horizontal page offset: ${m.rootX}`)
+  // Desktop's intentionally stable classic scrollbar gutter can reduce
+  // the root layout rect even when clientWidth still reports the entire
+  // viewport (e.g. headless hidden scrollbars). Compare all surfaces to
+  // the actual available root rect there, but never accept a mobile gap.
+  const available=mobile?viewport:m.root.width
+  if(mobile&&Math.abs(m.root.width-viewport)>1)failures.push(`mobile root width: ${m.root.width}/${viewport}`)
   for(const key of ['body','shell','main','sheet','nav'] as const){
    const r=m[key]
-   if(Math.abs(r.left)>1||Math.abs(r.width-m.client)>1||Math.abs(r.right-m.client)>1)failures.push(`${key}: ${r.left}/${r.right}/${r.width}`)
+   if(Math.abs(r.left)>1||Math.abs(r.width-available)>1||Math.abs(r.right-available)>1)failures.push(`${key}: ${r.left}/${r.right}/${r.width} expected ${available}`)
   }
   if(Math.abs(m.header.width-m.headerExpected)>1||m.header.left<-1||m.header.right>m.main.right+1)failures.push(`header width: ${m.header.width} vs ${m.headerExpected}`)
   return failures
@@ -174,4 +180,27 @@ test('near-expiry ready-food carousel cannot widen the page, header or bottom ba
  await settings.getByRole('button',{name:'Закрыть настройки'}).click()
  await expect(settings).toBeHidden()
  await assertWidth(page,isMobile)
+})
+
+
+test('narrow desktop classic scrollbar gutter stays stable without escaped carousel overflow',async({page,isMobile})=>{
+ test.skip(isMobile,'classic desktop scrollbar contract')
+ await page.setViewportSize({width:393,height:800})
+ await open(page)
+ await seed(page,3)
+ // Exercise an intentionally wide classic scrollbar without changing the
+ // application's scrollbar-gutter rule or hiding horizontal overflow.
+ await page.addStyleTag({content:':root::-webkit-scrollbar{width:36px}'})
+ const before=await assertWidth(page,false)
+ expect(before.verticalScrollable).toBe(true)
+ expect(before.root.width).toBeLessThan(before.inner)
+ await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
+ const settings=page.getByRole('dialog',{name:'Настройки'})
+ await expect(settings).toBeVisible()
+ const locked=await geometry(page)
+ expect(locked.locked).toBe(true)
+ expect(locked.main).toEqual(before.main);expect(locked.nav).toEqual(before.nav)
+ await settings.getByRole('button',{name:'Закрыть настройки'}).click()
+ await expect(settings).toBeHidden()
+ await assertWidth(page,false)
 })
