@@ -571,7 +571,7 @@ export class PlanningRepository {
     return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
       const prior=(await this.mealsTable.toArray()).filter(m=>m.consumptionGroup?.id===input.id)
       if(prior.length){
-        if(!validGroupMembers(input.id,prior)||prior.length!==lots.length||prior.some(m=>{const l=lots[m.consumptionGroup!.index];return m.date!==date||m.batchId!==l?.batchId||m.eatServings!==l.servings||m.expiredAtConsumption!==l.confirmedExpiredOn}))throw new DiagnosticRejection('CONFLICT','Группа уже записана с другими данными.')
+        if(!validGroupMembers(input.id,prior)||prior.length!==lots.length||prior.some(m=>{const l=lots[m.consumptionGroup!.index];return !l||m.date!==date||m.batchId!==l.batchId||m.eatServings!==l.servings||m.expiredAtConsumption!==l.confirmedExpiredOn}))throw new DiagnosticRejection('CONFLICT','Группа уже записана с другими данными.')
         return prior.sort((a,b)=>a.consumptionGroup!.index-b.consumptionGroup!.index)
       }
       const rows:MealPlanRecord[]=[]

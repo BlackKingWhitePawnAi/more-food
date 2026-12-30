@@ -30,7 +30,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await r1.claimBackup(clock,true);await r1.finish('backup_reminder:first','shown')
  await r1.claim(clock,true)
  const backup=await exportPlanningBackup(a,now),preview=inspectPlanningBackup(backup)
- expect(preview.sourceVersion).toBe(14);expect(preview.data.notifications.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('pending')
+ expect(preview.sourceVersion).toBe(15);expect(preview.data.notifications.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('pending')
  await r2.claim({...clock,localDate:'2026-12-27'},false);await r2.readAll()
  await restorePlanningBackup(b,backup)
  expect(await r2.history()).toHaveLength(3)
@@ -126,7 +126,7 @@ it('backup reminder claims first once across tabs, promotes after permission and
  expect(await r1.claimBackup({...next,localDate:'2027-02-01'},true)).toEqual([])
  const copied=await exportPlanningBackup(a,time)
  const preview=inspectPlanningBackup(copied)
- expect(preview.sourceVersion).toBe(14)
+ expect(preview.sourceVersion).toBe(15)
  expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(time)
  const malformed=JSON.parse(copied);malformed.tables.notificationSettings[0].backupSchedule.days=0
  expect(()=>inspectPlanningBackup(JSON.stringify(malformed))).toThrow()

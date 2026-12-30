@@ -12,6 +12,43 @@ const makeRecipe=(id='r',productId:string|undefined='p',qty=500):ResolvedRecipe=
 beforeEach(async()=>{db=new MoreFoodDatabase('planning-test-'+crypto.randomUUID());cat=new CatalogueRepository(db);repo=new PlanningRepository(db,()=>`${MON}T12:00:00Z`,()=>SUN);await cat.saveIngredient({id:'i',name:'Курица',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:120,proteinG:20,fatG:4,carbsG:1}});await cat.saveProduct({id:'p',ingredientId:'i',name:'Курица 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'});await cat.setPreferredProduct('i','p');await new RecipeRepository(db).save({id:'r',title:'Курица',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:500,inputUnit:'g'}]})})
 afterEach(async()=>{await db.delete()})
 describe('planning persistence and transactions',()=>{
+  it('group ready intake and undo are all-or-nothing and preserve independent facts',async()=>{
+    repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
+    await repo.purchase({key:'group-stock',productId:'p',quantity:q(2000),unit:'g',purchasedOn:MON})
+    for(const id of ['group-a','group-b']){
+      await repo.scheduleCooking({id,recipe:makeRecipe(),date:MON,cookServings:2,eatServings:0})
+      await repo.markCooked(id,MON)
+    }
+    await repo.scheduleEating({id:'group-reserve',batchId:'group-b',date:TUE,servings:1})
+    const before=await repo.batches(),stock=await repo.stock(),ops=await repo.operations(),initialMeals=await repo.meals()
+    const lots=[{batchId:'group-a',servings:1.25},{batchId:'group-b',servings:1}]
+    await expect(repo.eatCookedGroupNow({id:'group-one',date:MON,lots:[lots[0]!,{...lots[1]!,servings:1.5}]})).rejects.toThrow(/не хватает/)
+    expect(await repo.meals()).toEqual(initialMeals);expect(await repo.batches()).toEqual(before)
+    const input={id:'group-one',date:MON,lots}
+    const [created,retry]=await Promise.all([repo.eatCookedGroupNow(input),repo.eatCookedGroupNow(input)])
+    expect(created).toEqual(retry);expect(created).toHaveLength(2)
+    expect((await repo.batches()).map(b=>b.remainingServings)).toEqual([.75,1])
+    await expect(repo.eatCookedGroupNow({...input,lots:lots.slice(0,1)})).rejects.toThrow(/другими/)
+    await repo.eatCookedBatchNow({id:'independent-portion',batchId:'group-a',servings:.25,date:MON})
+    const {exportPlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
+    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    const broken=JSON.parse(backup);broken.tables.mealPlans.find((m:{id:string})=>m.id===created[0]!.id).consumptionGroup.count=3
+    expect(()=>inspectPlanningBackup(JSON.stringify(broken))).toThrow(/группа/)
+    const updates=(_changes:unknown,key:unknown)=>{if(key==='group-b')throw new Error('second batch write failure')}
+    db.cookedBatches.hook('updating',updates)
+    const undoBefore=await repo.batches(),undoMeals=await repo.meals()
+    try{await expect(repo.voidConsumption(created[0]!.id)).rejects.toThrow(/second batch write failure/)}finally{db.cookedBatches.hook('updating').unsubscribe(updates)}
+    expect(await repo.batches()).toEqual(undoBefore);expect(await repo.meals()).toEqual(undoMeals)
+    await Promise.all([repo.voidConsumption(created[0]!.id),repo.voidConsumption(created[1]!.id)])
+    expect((await repo.batches()).map(b=>b.remainingServings)).toEqual([1.75,2])
+    expect(await repo.stock()).toEqual(stock);expect(await repo.operations()).toEqual(ops)
+    const actual=(await repo.meals()).filter(m=>m.consumptionGroup)
+    expect(actual.every(m=>m.consumptionVoidedAt)).toBe(true)
+    expect(buildNutritionAnalytics(await repo.meals(),MON,MON).summary.actual.events).toBe(1)
+    expect(inspectPlanningBackup(await exportPlanningBackup(db,MON+'T12:00:00.000Z')).data.mealPlans.filter(m=>m.consumptionGroup).every(m=>m.consumptionVoidedAt)).toBe(true)
+    expect(await repo.eatCookedGroupNow(input)).toEqual(actual)
+  })
   it('undoes exact direct consumption once and preserves subsequent independent debits and backup',async()=>{
     repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     await repo.purchase({key:'undo-stock',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
@@ -106,7 +143,7 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(14)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
     const target=new MoreFoodDatabase('stock-fact-restore-'+crypto.randomUUID())
     try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
   })
@@ -156,7 +193,7 @@ describe('planning persistence and transactions',()=>{
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
     expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(14)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
     const legacy=JSON.parse(backup);legacy.schemaVersion=10
     expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
     legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
@@ -965,7 +1002,7 @@ describe('time of actual intake',()=>{
    expect(await repo.operations()).toEqual([]);expect(await repo.stock()).toEqual([])
    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z'),parsed=inspectPlanningBackup(backup)
-   expect(parsed.sourceVersion).toBe(14)
+   expect(parsed.sourceVersion).toBe(15)
    expect(parsed.data.mealPlans).toEqual(await repo.meals())
    const legacy=JSON.parse(backup);legacy.schemaVersion=11
    expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow(/actualTime/)

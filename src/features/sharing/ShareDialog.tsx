@@ -23,14 +23,14 @@ export interface ShareLotOption {
 }
 export type ShareTarget =
   | { kind: 'recipe'; recipeId: string; title: string }
-  | { kind: 'cooked_batch'; title: string; lots: ShareLotOption[]; selectedId: string; initialPortions?:number }
+  | { kind: 'cooked_batch'; title: string; lots: ShareLotOption[]; selectedId: string; initialPortions?:number; initialGroupPortions?:Readonly<Record<string,number>> }
   | { kind: 'product_stock'; title: string; productId: string; lots: ShareLotOption[]; selectedId: string; unitLabel: string; baseQty: number; baseUnit: 'g'|'ml'|'pcs' }
 export const sharing = new ShareRepository(catalogue.db)
 type Preview = { record: OutgoingTransferRecord; frames: string[] }
 const positiveWhole = (raw: string) => /^\d+$/.test(raw.trim()) && Number.isSafeInteger(Number(raw)) && Number(raw) >= 0
 export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {target: ShareTarget;onDone:()=>void;returnFocusRef:{readonly current:HTMLElement|null};repository?:ShareRepository}) {
   const [measured,setMeasured]=useState(()=>target.kind==='product_stock'&&!(target.lots.find(lot=>lot.id===target.selectedId)?.max??0))
-  const [initialQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,lot.id===target.selectedId&&(target.kind==='cooked_batch'||(measured?(lot.maxQuantity??0)>0:lot.max>=1))?(target.kind==='cooked_batch'?String(target.initialPortions??1):measured?'':'1'):'0'])))
+  const [initialQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,target.kind==='cooked_batch'&&target.initialGroupPortions?String(target.initialGroupPortions[lot.id]??0):lot.id===target.selectedId&&(target.kind==='cooked_batch'||(measured?(lot.maxQuantity??0)>0:lot.max>=1))?(target.kind==='cooked_batch'?String(target.initialPortions??1):measured?'':'1'):'0'])))
   const [quantities,setQuantities]=useState(initialQuantities)
   const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(false)
   const locked=useRef(false),notify=useNotify(),autoId=useRef(crypto.randomUUID())

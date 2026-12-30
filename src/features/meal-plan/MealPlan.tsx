@@ -132,6 +132,15 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row.expiresOn}))
     shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:portions})
   }
+  function openGroupShare(selection:readonly {batchId:string;portions:number}[],trigger:HTMLButtonElement){
+    const lots=selection.map(({batchId})=>{
+      const row=batches.find(batch=>batch.id===batchId)
+      return {id:batchId,label:row?row.snapshot.title+' · '+displayDate(row.cookedDate):'Партия недоступна',max:row&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row?.expiresOn}
+    })
+    if(!lots.length)return
+    shareTrigger.current=trigger
+    setShareTarget({kind:'cooked_batch',title:'Выбранные готовые блюда',lots,selectedId:lots[0]!.id,initialGroupPortions:Object.fromEntries(selection.map(row=>[row.batchId,row.portions]))})
+  }
   function chooseDate(day:string){
     if(!isLocalDate(day))return
     setSelected(day)
@@ -176,7 +185,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       if(row&&expiry&&!expiry.validity.valid){a.fail('Срок хранения не может быть раньше приготовления.',row,expiry);return}
       void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined,m.cookServings>0),m.cookServings?(m.snapshot.items.some(i=>!i.productId)?'Приготовление подтверждено.':'Приготовление подтверждено; сырьё списано.'):m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.',undefined,m.cookServings===0?m.id:undefined)
     }}>{m.cookServings?'Приготовлено':consumptionPast(mealConsumptionUnit(m))}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
-{m.eatServings>0&&m.status==='cooked'&&!isVoidedConsumption(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить запись в дневнике?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidConsumption(m.id),'Употребление отменено.')}}>Отменить запись</Button></div>}
+{m.eatServings>0&&m.status==='cooked'&&!isVoidedConsumption(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:m.consumptionGroup?'Отменить всю группу употребления?':'Отменить запись в дневнике?',message:m.consumptionGroup?'Все записи этой группы останутся в истории, а порции будут возвращены вместе.':'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidConsumption(m.id),'Употребление отменено.')}}>{m.consumptionGroup?'Отменить группу':'Отменить запись'}</Button></div>}
 </li>
   return <section className={styles.screen} aria-label="Календарь рациона" aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
     <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={nutritionTargetsForDate(settings?.nutritionGoals,selected)} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>
@@ -187,7 +196,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
         aria-label={selected>today?'Запланировать съесть':'Добавить употребление'} aria-expanded={composer==='eat'||composer==='planEat'}
         onClick={event=>openComposer(selected>today?'planEat':'eat',event.currentTarget)}>{selected>today?'Запланировать':'Съесть'}</Button>
     </div>
-    <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
+    <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} onGroupShare={openGroupShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
 
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
     {series.length>0&&<Card className={styles.card} aria-label="Серии приготовлений"><ExpansionItem heading={<>Еженедельные повторения · активных: {series.filter(rule=>!rule.disabledFrom).length}</>}>
