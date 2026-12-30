@@ -1,3 +1,6 @@
+import {useLocale} from '../../i18n/react'
+import {formatCivilDate} from '../../i18n/translate'
+import {localizedNotificationText} from '../../i18n/notificationText'
 import {useEffect,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {notifications} from '../../infrastructure/notifications/repository'
@@ -9,12 +12,12 @@ import {useNotify} from '../../ui/notify'
 import {trackAppOperation} from '../../app/updateGuard'
 import styles from './Notifications.module.css'
 
-const labels:Record<NotificationType,string>={shopping_needed:'Покупки',expiring_today:'Сроки годности',calorie_deficit:'Калории'}
 const icons:Record<NotificationType,IconName>={shopping_needed:'shopping',expiring_today:'products',calorie_deficit:'analytics'}
-const formatDate=(date:string)=>date.split('-').reverse().join('.')
-const formatTime=(timestamp:string)=>new Date(timestamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})
 
 export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNavigate:(route:NotificationRoute)=>void}){
+ const {locale,t}=useLocale()
+ const formatDate=(date:string)=>formatCivilDate(locale,date,{day:'2-digit',month:'2-digit',year:'numeric'})
+ const formatTime=(timestamp:string)=>new Date(timestamp).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})
  const history=useLiveQuery(()=>notifications.history(),[],[])
  const unread=history.filter(row=>!row.readAt).length
  const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLDivElement>(null)
@@ -23,7 +26,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  function close(){dialog.current?.close()}
  async function readAll(){
   if(lock.current)return;lock.current=true;setBusy(true)
-  try{await trackAppOperation(()=>notifications.readAll())}catch{notify('Не удалось отметить уведомления.','error')}
+  try{await trackAppOperation(()=>notifications.readAll())}catch{notify(t('notifications.readError'),'error')}
   finally{lock.current=false;setBusy(false)}
  }
  async function open(row:typeof history[number]){
@@ -31,24 +34,24 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
   try{
    await trackAppOperation(()=>notifications.read(row.id))
    close();onNavigate(notificationRoute(row))
-  }catch{notify('Не удалось открыть уведомление.','error')}
+  }catch{notify(t('notifications.openError'),'error')}
   finally{lock.current=false;setBusy(false)}
  }
  const dates=[...new Set(history.map(row=>row.localDate))].sort().reverse()
  return <>
   <div className={styles.bell} ref={trigger}>
-   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?'Уведомления, непрочитанных: '+(unread>99?'99+':unread):'Уведомления'} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
+   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread>99?'99+':unread}):t('notifications.title')} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
    {unread>0&&<span className={styles.counter} aria-hidden="true">{unread>99?'99+':unread}</span>}
   </div>
-  <dialog ref={dialog} className={styles.dialog} aria-label="Центр уведомлений" onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>
-   <header className={styles.header}><h2>Уведомления</h2><IconButton icon="close" label="Закрыть уведомления" disabled={busy} onClick={close}/></header>
-   <Button variant="tonal" icon="check" disabled={!unread||busy} onClick={()=>void readAll()}>Прочитать все</Button>
-   {!history.length?<p className={styles.empty}>Уведомлений пока нет</p>:dates.map(date=><section key={date} className={styles.group} aria-label={formatDate(date)}>
+  <dialog ref={dialog} className={styles.dialog} aria-label={t('notifications.center')} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>
+   <header className={styles.header}><h2>{t('notifications.title')}</h2><IconButton icon="close" label={t('notifications.close')} disabled={busy} onClick={close}/></header>
+   <Button variant="tonal" icon="check" disabled={!unread||busy} onClick={()=>void readAll()}>{t('notifications.readAll')}</Button>
+   {!history.length?<p className={styles.empty}>{t('notifications.empty')}</p>:dates.map(date=><section key={date} className={styles.group} aria-label={formatDate(date)}>
     <h3>{formatDate(date)}</h3>
     <ul className={styles.list}>{history.filter(row=>row.localDate===date).map(row=><li key={row.id}>
      <button type="button" className={styles.row} data-unread={!row.readAt||undefined} disabled={busy} onClick={()=>void open(row)}>
-      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{row.title}</strong><span>{row.body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?'Показ запрошен':row.deliveryStatus==='failed'?'Не удалось показать':'В приложении'}</small></span>
-      {!row.readAt&&<span className={styles.dot} aria-label="Непрочитано"/>}
+      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{localizedNotificationText(row.payload,locale).title}</strong><span>{localizedNotificationText(row.payload,locale).body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?t('notifications.shown'):row.deliveryStatus==='failed'?t('notifications.failed'):t('notifications.inApp')}</small></span>
+      {!row.readAt&&<span className={styles.dot} aria-label={t('notifications.unread')}/>}
      </button>
     </li>)}</ul>
    </section>)}
@@ -70,6 +73,7 @@ function markPermissionCue():boolean{
 /** Inline first-launch invitation, never an unsolicited native prompt. The
  * platform needs an explicit user activation to request its permission. */
 export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
+ const {t}=useLocale()
  const settings=useLiveQuery(()=>notifications.settings(),[])
  const [offered,setOffered]=useState(false),[dismissed,setDismissed]=useState(false)
  const checked=useRef(false),requesting=useRef(false)
@@ -113,25 +117,26 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
    if(result==='granted'){
     const current=await notifications.settings()
     await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:true}))
-    notify('Системные уведомления включены.')
-   }else notify('Системные уведомления недоступны. История остаётся в приложении.','info')
-  }catch{notify('Не удалось изменить системные уведомления.','error')}
+    notify(t('notifications.systemEnabled'))
+   }else notify(t('notifications.systemUnavailable'),'info')
+  }catch{notify(t('notifications.systemError'),'error')}
   finally{requesting.current=false}
  }
  // Once inserted, preserve the exact layout slot whenever it is unsafe to
  // remove. Visibility/inert disable the cue without shifting a scrolled page.
  if(!offered)return null
  const inactive=blocked||dismissed||!eligible
- return <Card variant="outlined" className={styles.permissionCue} aria-label="Разрешение уведомлений" inert={inactive} aria-hidden={inactive||undefined} data-testid="notification-permission-slot" data-inactive={inactive||undefined}>
+ return <Card variant="outlined" className={styles.permissionCue} aria-label={t('notifications.permission')} inert={inactive} aria-hidden={inactive||undefined} data-testid="notification-permission-slot" data-inactive={inactive||undefined}>
   <div className={styles.permissionCopy}>
    <span className={styles.permissionIcon}><Icon name="bell" size={24}/></span>
-   <div><h2>Включить уведомления?</h2><p>Напоминания о покупках, сроках годности и целях питания.</p></div>
+   <div><h2>{t('notifications.enableQuestion')}</h2><p>{t('notifications.permissionHint')}</p></div>
   </div>
-  <div className={styles.permissionActions}><Button variant="text" onClick={()=>setDismissed(true)}>Позже</Button><Button onClick={()=>void enable()}>Разрешить</Button></div>
+  <div className={styles.permissionActions}><Button variant="text" onClick={()=>setDismissed(true)}>{t('notifications.later')}</Button><Button onClick={()=>void enable()}>{t('notifications.allow')}</Button></div>
  </Card>
 }
 
 function SettingsEditor({settings}:{settings:NotificationSettings}){
+ const {locale,t}=useLocale()
  const [draft,setDraft]=useState(settings),[busy,setBusy]=useState(false)
  const permission=systemPermission()
  const notify=useNotify()
@@ -140,8 +145,8 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   try{
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings(validateNotificationSettings({...draft,systemEnabled:current.systemEnabled})))
-   notify('Настройки уведомлений сохранены.')
-  }catch(e){notify(e instanceof Error?e.message:'Не удалось сохранить настройки.','error')}
+   notify(t('notifications.settingsSaved'))
+  }catch(e){notify(e instanceof Error?e.message:t('notifications.settingsError'),'error')}
   finally{setBusy(false)}
  }
  async function enableSystem(){
@@ -152,24 +157,25 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
    const result=settings.systemEnabled?'disabled':await requestSystemPermission()
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:result==='granted'}))
-   if(result!=='granted'&&result!=='disabled')notify('Системные уведомления недоступны. История остаётся в приложении.','info')
-  }catch{notify('Не удалось изменить системные уведомления.','error')}
+   if(result!=='granted'&&result!=='disabled')notify(t('notifications.systemUnavailable'),'info')
+  }catch{notify(t('notifications.systemError'),'error')}
   finally{setBusy(false)}
  }
- return <Card variant="outlined" className={styles.settings} aria-label="Настройки уведомлений">
-  <h3>Уведомления</h3>
-  <label className={styles.check}><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>Напоминания</label>
+ return <Card variant="outlined" className={styles.settings} aria-label={t('notifications.settings')}>
+  <h3>{t('notifications.title')}</h3>
+  <label className={styles.check}><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>{t('notifications.reminders')}</label>
   {NOTIFICATION_TYPES.map(type=><div className={styles.rule} key={type}>
-   <label className={styles.check}><input type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{labels[type]}</label>
-   <label className={styles.timeField}><span aria-hidden="true" className={styles.timeLabel}>Время</span><input type="time" aria-label={'Время: '+labels[type].toLowerCase()} required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
+   <label className={styles.check}><input type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{t(`notifications.label.${type}`)}</label>
+   <label className={styles.timeField}><span aria-hidden="true" className={styles.timeLabel}>{t('notifications.time')}</span><input type="time" aria-label={t('notifications.timeFor',{name:t(`notifications.label.${type}`).toLocaleLowerCase(locale)})} required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
   </div>)}
-  <Button variant="tonal" disabled={busy} onClick={()=>void save()}>Сохранить напоминания</Button>
-  <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?'Системные включены':'Только в приложении'}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?'Отключить системные':'Разрешить системные уведомления'}</Button></div>
-  <p className={styles.hint}>В закрытом приложении доставка не гарантируется.</p>
+  <Button variant="tonal" disabled={busy} onClick={()=>void save()}>{t('notifications.saveReminders')}</Button>
+  <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?t('notifications.systemOn'):t('notifications.onlyInApp')}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?t('notifications.disableSystem'):t('notifications.allowSystem')}</Button></div>
+  <p className={styles.hint}>{t('notifications.closedHint')}</p>
  </Card>
 }
 export function NotificationSettingsPanel(){
+ const {t}=useLocale()
  const settings=useLiveQuery(()=>notifications.settings(),[])
- if(!settings)return <p role="status">Загрузка настроек уведомлений…</p>
+ if(!settings)return <p role="status">{t('notifications.loading')}</p>
  return <SettingsEditor key={JSON.stringify([settings.enabled,settings.perType])} settings={settings}/>
 }
