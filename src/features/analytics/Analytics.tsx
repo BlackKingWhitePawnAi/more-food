@@ -6,7 +6,7 @@ import { FloatingLabel } from '../../ui/FloatingLabel'
 import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
-import {useMemo,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {nutritionGoalAnalytics,type NutritionGoalAnalytics} from '../../domain/analytics/goals'
@@ -188,7 +188,12 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 
 export function Analytics(){
   const [report,setReport]=useState(false)
-  return report?<PeriodReport onBack={()=>setReport(false)}/>:<AnalyticsCharts onReport={()=>setReport(true)}/>
+  const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
+  useEffect(()=>{
+    if(report){visited.current=true;return}
+    if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
+  },[report])
+  return <><div ref={charts} hidden={report}><AnalyticsCharts onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
 }
 function AnalyticsCharts({onReport}:{onReport:()=>void}){
   const today=useCurrentLocalDate()
@@ -227,7 +232,7 @@ function AnalyticsCharts({onReport}:{onReport:()=>void}){
     setCustom({...draft});setPeriodError('');setDay('')
   }
   return <section className={styles.screen} aria-label="Графики рациона">
-    <Button icon="share" variant="tonal" onClick={onReport}>Итоги периода</Button>
+    <Button icon="share" variant="tonal" data-testid="open-period-report" onClick={onReport}>Итоги периода</Button>
     <Card className={styles.card}>
       <HelpHeading title="Период">Факт из сохранённого дневника, план из текущих настроек КБЖУ. Норма не меняет историю употребления.</HelpHeading>
       <SegmentedControl testId="tour-analytics-period" label="Период графиков" value={period} onChange={choosePeriod} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'},{value:'90',label:'90 дней'},{value:'custom',label:'Свой период'}]}/>

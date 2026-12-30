@@ -59,9 +59,10 @@ function scaleFor(max:number){
 }
 function weekly(report:PeriodSummary,y:number){
  const x=left+52,plotW=right-x,slot=plotW/7,top=y+54,base=y+176,plotH=base-top
- const max=scaleFor(Math.max(0,...report.days.flatMap(day=>day.kcal&&day.kcal.status!=='unknown'?[day.kcal.known]:[])))
+ const numeric=report.days.flatMap(day=>day.kcal&&day.kcal.status!=='unknown'?[day.kcal.known]:[])
+ const max=scaleFor(Math.max(0,...numeric))
  return panel(y,264)+text(left,y+28,'Калории по дням',t.heading,c.ink,w.heading)+text(right,y+28,'ккал',t.label,c.muted,w.regular,'end')+
- [0,.5,1].map(n=>line(x,base-plotH*n,right,base-plotH*n)+text(x-5,base-plotH*n+4,reportNumber(max*n),t.chart,c.muted,w.regular,'end',48)).join('')+
+ (numeric.length?[0,.5,1].map(n=>line(x,base-plotH*n,right,base-plotH*n)+text(x-5,base-plotH*n+4,reportNumber(max*n),t.chart,c.muted,w.regular,'end',48)).join(''):text((x+right)/2,top+plotH/2,'Нет числовых данных',t.body,c.muted,w.regular,'middle'))+
  report.days.map(day=>{
   const cx=x+slot*(day.weekday-.5),barW=slot*.55,known=day.kcal&&day.kcal.status!=='unknown'?day.kcal:null
   let bar:string

@@ -1,5 +1,6 @@
 import {expect,test,type Page} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
 import type {MealPlanRecord} from '../src/infrastructure/planning/types'
 import type {NutrientTotal} from '../src/domain/nutrition'
 const total=(known:number|null,estimated=false):NutrientTotal=>known===null?{known:0,knownItems:0,missingItems:1,status:'unknown',estimated:false}:{known,knownItems:1,missingItems:0,status:'complete',estimated}
@@ -19,6 +20,7 @@ async function open(page:Page,fixture=true){
   const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
   req.onsuccess=()=>{const db=req.result,tx=db.transaction('mealPlans','readwrite');for(const row of rows)tx.objectStore('mealPlans').add(row);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}}
  }),records)
+ if(fixture){await page.reload();await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()}
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Графики',exact:true}).click()
  await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
  await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
@@ -81,15 +83,22 @@ test('week and month preview are historical/private, navigation and actual PNG d
  const file=await download.path();expect(file).not.toBeNull()
  const bytes=await readFile(file!)
  await validatePng(bytes,page)
+ await download.saveAs(info.outputPath('week.png'))
  await info.attach('week.png',{body:bytes,contentType:'image/png'})
+ await root(page).getByRole('button',{name:'Месяц',exact:true}).click()
+ await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ const fullMonthPending=page.waitForEvent('download');await root(page).getByRole('button',{name:'Сохранить изображение'}).click()
+ const fullMonth=await fullMonthPending;await fullMonth.saveAs(info.outputPath('month.png'))
+ await validatePng(await readFile((await fullMonth.path())!),page)
  await root(page).getByRole('checkbox',{name:'КБЖУ'}).uncheck()
  await root(page).getByRole('checkbox',{name:'Действия'}).uncheck()
- expect(await svg(page)).not.toContain('Калории по дням');expect(await svg(page)).not.toContain('Действия за период')
+ expect(await svg(page)).not.toContain('В среднем за день');expect(await svg(page)).not.toContain('Действия за период')
  await root(page).getByRole('button',{name:'Месяц',exact:true}).click()
  await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
  const monthPromise=page.waitForEvent('download');await root(page).getByRole('button',{name:'Сохранить изображение'}).click()
  const month=await monthPromise;expect(month.suggestedFilename()).toBe('more-food-month-2026-12.png')
  const monthBytes=await readFile((await month.path())!);expect(monthBytes.readUInt32BE(16)).toBe(1080);expect(monthBytes.readUInt32BE(20)).toBe(1920)
+ await month.saveAs(info.outputPath('month-private.png'))
  await info.attach('month-private.png',{body:monthBytes,contentType:'image/png'})
  expect(requests).toEqual([])
  expect(await actualData(page)).toEqual(before)
@@ -98,11 +107,12 @@ test('native PNG file share, cancellation, retry and unsupported download; no mu
  await open(page)
  const before=await actualData(page)
  await page.evaluate(()=>{
-  const state={mode:'cancel',calls:0,active:false,file:null as null|{name:string;type:string;size:number}}
+  const state={mode:'cancel',calls:0,active:false,digest:'',file:null as null|{name:string;type:string;size:number}}
   Object.assign(window,{reportShare:state})
   Object.defineProperty(navigator,'canShare',{configurable:true,value:(data:ShareData)=>state.mode!=='unsupported'&&data.files?.length===1})
   Object.defineProperty(navigator,'share',{configurable:true,value:async(data:ShareData)=>{
    state.calls++;state.active=navigator.userActivation.isActive;const f=data.files![0]!;state.file={name:f.name,type:f.type,size:f.size}
+   state.digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())),n=>n.toString(16).padStart(2,'0')).join('')
    if(state.mode==='cancel')throw new DOMException('Cancel','AbortError')
    if(state.mode==='error')throw new DOMException('Denied','NotAllowedError')
   }})
@@ -113,13 +123,14 @@ test('native PNG file share, cancellation, retry and unsupported download; no mu
  expect(await page.evaluate(()=>Reflect.get(window,'reportShare'))).toMatchObject({calls:1,active:true,file:{name:'more-food-week-2026-12-28.png',type:'image/png'}})
  await expect(page.getByText('Не удалось поделиться изображением.',{exact:false})).toHaveCount(0)
  await page.evaluate(()=>Reflect.get(window,'reportShare').mode='error')
- await share.click();await expect(page.getByText('Не удалось поделиться изображением.',{exact:false})).toBeVisible()
+ await share.click();await expect(page.getByRole('alert').filter({hasText:'Не удалось поделиться изображением.'})).toBeAttached()
  await page.evaluate(()=>Reflect.get(window,'reportShare').mode='success')
  await share.click();await expect(share).toBeEnabled()
  expect(await page.evaluate(()=>Reflect.get(window,'reportShare').calls)).toBe(3)
  await page.evaluate(()=>Reflect.get(window,'reportShare').mode='unsupported')
  const pending=page.waitForEvent('download');await share.click();const result=await pending
  expect(result.suggestedFilename()).toBe('more-food-week-2026-12-28.png')
+ expect(createHash('sha256').update(await readFile((await result.path())!)).digest('hex')).toBe(await page.evaluate(()=>Reflect.get(window,'reportShare').digest))
  expect(await actualData(page)).toEqual(before)
 })
 test('preview controls and text are accessible at 200% and mobile/desktop, both themes',async({page,isMobile},info)=>{
@@ -143,9 +154,10 @@ test('preview controls and text are accessible at 200% and mobile/desktop, both 
   await root(page).getByText('Итоги текстом',{exact:true}).click()
   await expect(root(page).getByText('Нет данных · дней: 0').first()).toBeVisible()
   await root(page).getByText('Итоги текстом',{exact:true}).click()
-  await info.attach(theme+'.png',{body:await page.screenshot(),contentType:'image/png'})
+  await info.attach(theme+'.png',{body:await page.screenshot({path:info.outputPath(theme+'.png')}),contentType:'image/png'})
   await root(page).getByRole('button',{name:'Неделя',exact:true}).click()
  }
  await root(page).getByRole('button',{name:'Назад к графикам'}).click()
  await expect(page.getByRole('region',{name:'Графики рациона'})).toBeVisible()
+ await expect(page.getByTestId('open-period-report')).toBeFocused()
 })
