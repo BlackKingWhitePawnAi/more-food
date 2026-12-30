@@ -1,4 +1,5 @@
 import {expect,test,type Locator,type Page} from '@playwright/test'
+import {catalogueCreateTrigger} from './catalogue-header-helper'
 import type {Ingredient,Nutrition,Product} from '../src/domain/catalogue/types'
 
 const full:Nutrition={basis:'per100g',kcal:100,proteinG:0,fatG:2,carbsG:20}
@@ -42,21 +43,28 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
   await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('./')
-  const openCatalogue=()=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  const screen=page.getByRole('region',{name:'Каталог продуктов'})
+  const openCatalogue=async()=>{
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+    await expect(page.getByTestId('catalogue-header')).toBeVisible()
+    await expect(catalogueCreateTrigger(screen)).toBeEnabled()
+    await expect(screen.getByRole('list',{name:'Ингредиенты',exact:true})).toBeVisible()
+  }
   await openCatalogue()
-  await expect(page.getByRole('button',{name:'Добавить товар'})).toBeEnabled()
   await seed(page)
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
     await page.reload();await openCatalogue()
     await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
-    if(kind==='product')await page.getByRole('button',{name:/^Товары \(/}).click()
-    await page.getByRole('searchbox').fill('Проверка КБЖУ')
+    if(kind==='product')await screen.getByRole('button',{name:/^Товары \(/}).click()
+    const list=screen.getByRole('list',{name:kind==='product'?'Товары':'Ингредиенты',exact:true})
+    await expect(list).toBeVisible()
+    await screen.getByRole('searchbox',{name:'Поиск в каталоге'}).fill('Проверка КБЖУ')
     for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
       await page.setViewportSize({width,height:900})
       await page.evaluate(scale=>{document.documentElement.style.fontSize=scale},scale)
       for(const row of rows){
-        const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:row.name,exact:true})})
+        const card=list.getByRole('listitem').filter({has:page.getByRole('heading',{name:row.name,exact:true})})
         const status=card.getByText(row.label,{exact:true}),summary=card.locator('summary'),details=card.locator('details')
         await expect(status).toBeVisible()
         await summary.scrollIntoViewIfNeeded();await summary.focus()
