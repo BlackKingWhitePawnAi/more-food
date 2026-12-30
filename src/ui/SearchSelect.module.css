@@ -22,3 +22,9 @@
 .option[aria-selected=true][data-active=true] { background:var(--primary-container); }
 .group { padding:var(--space-2) var(--space-2) var(--space-1); color:var(--on-surface-variant); font-weight:var(--weight-action); font-size:var(--type-description-compact-size); overflow-wrap:anywhere; }
 @media (hover:hover) { .option:hover { background:var(--surface-container); } .option[aria-selected=true]:hover { background:var(--primary-container); } }
+
+/* The draft clear replaces the chevron, never the separate create action. */
+.field[data-query-clear] .input{padding-inline-end:var(--target)}
+.field .queryClear{grid-area:2/1;align-self:center;justify-self:end;margin:0}
+.freeTextRow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1);align-items:end;min-inline-size:0}
+.freeTextRow .freeTextClear{margin:0}

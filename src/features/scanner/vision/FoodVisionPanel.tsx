@@ -1,5 +1,5 @@
 import {consumptionAction} from '../../planning/consumptionLabels'
-import { FloatingLabel } from '../../../ui/FloatingLabel'
+import {SearchField} from '../../../ui/SearchField'
 import {useEffect,useId,useRef,useState} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
 import {recipes} from '../../../infrastructure/recipes/repository'
@@ -84,7 +84,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
    <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{sourceLabel[mode]}</Badge>)}</div>
   </div>)}
   {!candidates.length&&<p>Нет уверенных вариантов. Найдите еду в своём каталоге.</p>}
-  <FloatingLabel className={styles.file} caption={<>Поиск в своём каталоге</>}><input value={search} onChange={e=>choose(e.target.value)}/></FloatingLabel>
+  <SearchField label="Поиск в своём каталоге" hint="Название ингредиента, товара или рецепта" value={search} onChange={choose}/>
   {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{kindLabel[r.kind]}: {r.name}</Button>)}
   {Boolean(search.trim()&&!options.length)&&<p>В каталоге нет совпадений.</p>}
   {selected&&<div>
