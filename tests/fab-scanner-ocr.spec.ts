@@ -41,6 +41,7 @@ test.describe('OCR retained while minimized',()=>{
     const picker=page.waitForEvent('filechooser')
     await ocr.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
     await (await picker).setFiles({name:'synthetic-fab-ocr.png',mimeType:'image/png',buffer:bytes})
+    await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
     await ocr.getByRole('button',{name:'Распознать текст',exact:true}).click()
     await requested
     await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
@@ -94,6 +95,7 @@ test.describe('OCR retained while minimized',()=>{
     const picker=page.waitForEvent('filechooser')
     await ocr.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
     await (await picker).setFiles({name:'synthetic-cancel.png',mimeType:'image/png',buffer:bytes})
+    await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
     const source=await ocr.getByRole('img',{name:'Фото: Лицевая сторона'}).getAttribute('src')
     expect(source).toMatch(/^blob:/)
     const baseline=await counts(page)

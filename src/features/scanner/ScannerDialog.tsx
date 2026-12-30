@@ -136,7 +136,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       pausedPreview.current=false;foodVision.stop();resumeFrames(generation.current)
     }
     const token=generation.current
-    requestAnimationFrame(()=>{if(token!==generation.current||!dialog.current?.open)return
+    requestAnimationFrame(()=>{if(cropOpen.current||token!==generation.current||!dialog.current?.open)return
       const focus=target?.isConnected?target:dialog.current.querySelector<HTMLElement>('[data-testid="food-candidates-trigger"],[data-testid="food-photo-trigger"]')
       focus?.focus({preventScroll:true});focus?.scrollIntoView({block:'nearest',behavior:'instant'})
     })
@@ -237,7 +237,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const registration=useInlineOperation({
     label:smart?'Сканер':'Сканер товара',status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
     dirty:true,onCancel:discardScanner,
-    onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
+    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
   })
   const initialVisible=useRef(registration.visible)
@@ -679,16 +679,16 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       decoder.current=local
       stopFrames.current=scanLiveFrames({
         video:element,guide:()=>reticle.current,fit:'cover',decoder:local,
-        isCurrent:()=>token===generation.current&&accepted.current!==token&&shown.current&&!document.hidden&&media.current!==null,
+        isCurrent:()=>!cropOpen.current&&token===generation.current&&accepted.current!==token&&shown.current&&!document.hidden&&media.current!==null,
         onDetection:detection=>{void handleDetection(detection,token)},
         ...(smart?{
-          wantsClearFrame:()=>token===generation.current&&shown.current&&!document.hidden&&!hasPartial.current&&shareJob.current===null&&!hasPendingAppOperation()&&foodVision.wantsFrame(),
+          wantsClearFrame:()=>!cropOpen.current&&token===generation.current&&shown.current&&!document.hidden&&!hasPartial.current&&shareJob.current===null&&!hasPendingAppOperation()&&foodVision.wantsFrame(),
           onClearFrame:(pixels:ImageData)=>{
-            if(token!==generation.current||accepted.current===token||!shown.current||document.hidden||hasPartial.current||shareJob.current!==null||hasPendingAppOperation())return
+            if(cropOpen.current||token!==generation.current||accepted.current===token||!shown.current||document.hidden||hasPartial.current||shareJob.current!==null||hasPendingAppOperation())return
             setUnknownCode(false)
             foodVision.offerFrame(pixels)
           },
-          onCodeEvidence:()=>{if(token===generation.current)dismissFoodForCode()},
+          onCodeEvidence:()=>{if(!cropOpen.current&&token===generation.current)dismissFoodForCode()},
         }:{}),
         onError:()=>{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
       })
@@ -756,7 +756,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
     if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
-  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
+  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
     {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
@@ -773,7 +773,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
-        if(file){cropOpen.current=true;pauseFrames();setCropFile(file)}
+        if(file){cropOpen.current=true;pauseFrames();foodVision.pauseForCrop();foodPopupFocus.current=null;setCropFile(file)}
       }}/><Button className={styles.uploadPhoto} icon="upload" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}>Загрузить фото</Button></>}
     </div>
     {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
@@ -876,7 +876,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
-    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;setCropFile(undefined);requestAnimationFrame(()=>{if(shown.current&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
+    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;setCropFile(undefined);requestAnimationFrame(()=>{if(shown.current&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
   </dialog>
 }
 

@@ -23,10 +23,13 @@ async function photoFixture(page:Page) {
   return Buffer.from(png,'base64')
 }
 
-async function selectPhoto(page:Page, frame:Locator, name:string, buffer:Buffer) {
+async function selectPhoto(page:Page, frame:Locator, name:string, buffer:Buffer, cropPhoto=false) {
   const choosing=page.waitForEvent('filechooser')
   await frame.getByRole('button',{name:'Выбрать файл',exact:true}).click()
   await (await choosing).setFiles({name,mimeType:'image/png',buffer})
+  const crop=page.getByRole('dialog',{name:'Обрезать фото'})
+  if(cropPhoto){await crop.getByRole('slider',{name:'Слева обрезка, %'}).fill('10');await crop.getByRole('button',{name:'Повернуть результат 90°'}).click()}
+  await crop.getByRole('button',{name:cropPhoto?'Распознать':'Без обрезки',exact:true}).click()
   await expect(frame.getByRole('img')).toBeVisible()
 }
 
@@ -57,7 +60,8 @@ test('three frames show conflicting suggestions and preserve manual work through
   const third=dialog.getByRole('group',{name:'Фото 3',exact:true})
   await selectPhoto(page,front,'front.png',photo)
   await selectPhoto(page,back,'back.png',photo)
-  await selectPhoto(page,third,'ingredients.png',photo)
+  await selectPhoto(page,third,'ingredients.png',photo,true)
+  await expect(third.getByRole('img')).toHaveAttribute('style','transform: rotate(90deg);')
 
   const frontText=dialog.getByRole('textbox',{name:'Текст лицевой стороны',exact:true})
   await frontText.fill('Наименование: Первый вариант\nМасса нетто: 500 г\nБренд: Тестовый бренд')

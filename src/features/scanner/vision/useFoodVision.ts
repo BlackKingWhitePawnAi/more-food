@@ -10,6 +10,7 @@ const intervalMs=3000
 /** Code scanner owns the camera, full-frame code gate, and generation. This
  * hook only receives checked frame snapshots. Never queues or opens hardware. */
 export function useFoodVision(parent:DiagnosticTrace){
+ const pausedRef=useRef(false)
  const current=useRef<Run|null>(null),enabledRef=useRef(true),popupRef=useRef(false)
  const sessionRef=useRef<UnionVisionSession|undefined>(undefined),busyRef=useRef(false),blockedRef=useRef(false)
  const nextFrameAt=useRef(0),photoRef=useRef<ImageData|undefined>(undefined)
@@ -37,11 +38,15 @@ export function useFoodVision(parent:DiagnosticTrace){
  function cancel(){
   enabledRef.current=false;setEnabled(false);stop('userCancelled')
  }
+ function pauseForCrop(){
+  pausedRef.current=true;dispose();popupRef.current=false;setPopupOpen(false);setBusy(false);setProgress(undefined)
+ }
+ function resumeAfterCrop(){pausedRef.current=false;nextFrameAt.current=0}
  function resume(){
   enabledRef.current=true;setEnabled(true);nextFrameAt.current=0
  }
  function wantsFrame(){
-  const ready=enabledRef.current&&!popupRef.current&&!document.hidden&&!busyRef.current&&!blockedRef.current&&performance.now()>=nextFrameAt.current
+  const ready=!pausedRef.current&&enabledRef.current&&!popupRef.current&&!document.hidden&&!busyRef.current&&!blockedRef.current&&performance.now()>=nextFrameAt.current
   if(!ready&&current.current)current.current.tickSkipped();return ready
  }
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
@@ -60,6 +65,7 @@ export function useFoodVision(parent:DiagnosticTrace){
   finally{canvas.width=canvas.height=0}
  }
  function openPopup(){
+  if(pausedRef.current)return
   popupRef.current=true;setPopupOpen(true)
   // A clicked snapshot is frozen. Stop the bounded background request now,
   // rather than let it change while the person is choosing a candidate.
@@ -68,6 +74,7 @@ export function useFoodVision(parent:DiagnosticTrace){
  function closePopup(){popupRef.current=false;setPopupOpen(false);nextFrameAt.current=performance.now()+intervalMs}
 
  async function perform(raw:ImageData|undefined,explicitPhoto:boolean){
+  if(pausedRef.current)return
   const run=current.current??startRun()
   if(busyRef.current||blockedRef.current||!isCurrent(run))return
   busyRef.current=true;setBusy(true);setError('');setProgress({message:'Подготовка распознавания еды'})
@@ -113,7 +120,7 @@ export function useFoodVision(parent:DiagnosticTrace){
   stop();photoRef.current=raw;void perform(raw,true)
  }
  async function retry(){
-  if(busyRef.current)return
+  if(pausedRef.current||busyRef.current)return
   const photo=photoRef.current,run=current.current,session=sessionRef.current
   if(!run||!session||!isCurrent(run)){
    stop();if(photo){photoRef.current=photo;void perform(photo,true)}else resume()
@@ -135,6 +142,6 @@ export function useFoodVision(parent:DiagnosticTrace){
   }catch(e){if(isCurrent(run)){run.finish('error',errorCode(e),{reason:'modelError',...run.counts()});blockedRef.current=true;setError(e instanceof Error?e.message:'Не удалось загрузить модели.')}}
   finally{if(isCurrent(run)){busyRef.current=false;setBusy(false);setProgress(undefined);nextFrameAt.current=performance.now()+intervalMs}}
  }
- return {enabled,busy,progress,status,result,error,completed,popupOpen,stop,codeEvidence,cancel,resume,wantsFrame,offerFrame,runPhoto,retry,openPopup,closePopup}
+ return {enabled,busy,progress,status,result,error,completed,popupOpen,pauseForCrop,resumeAfterCrop,stop,codeEvidence,cancel,resume,wantsFrame,offerFrame,runPhoto,retry,openPopup,closePopup}
 }
 export type FoodVisionController=ReturnType<typeof useFoodVision>
