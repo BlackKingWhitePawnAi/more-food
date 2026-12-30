@@ -511,14 +511,15 @@ function errorEvidence(error:unknown):ErrorEvidence{
 type SpanTrace=DiagnosticTrace&{parentSpanId?:string}
 export function beginDiagnostic<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,parent?:DiagnosticTrace,initial?:DiagnosticContext){
   const start=globalThis.performance?.now()??Date.now(), trace:SpanTrace={traceId:parent?.traceId??id(),spanId:id(),parentSpanId:parent?.spanId}
+  const elapsed=()=>Math.max(0,(globalThis.performance?.now()??Date.now())-start)
   let closed=false
   journal.record(category,action,'started',undefined,undefined,{trace,spanEvent:true,context:initial})
   function finish(status:Exclude<Status,'started'>,code?:ErrorCode,context?:DiagnosticContext,type?:ErrorType,evidence?:ErrorEvidence,causeRef?:unknown){
     if(closed)return
     closed=true
-    try{journal.record(category,action,status,Math.max(0,(globalThis.performance?.now()??Date.now())-start),code,{trace,spanEvent:true,context,errorType:type,errorEvidence:evidence,causeRef})}catch{/* Never impede work. */}
+    try{journal.record(category,action,status,elapsed(),code,{trace,spanEvent:true,context,errorType:type,errorEvidence:evidence,causeRef})}catch{/* Never impede work. */}
   }
-  return Object.assign(finish,{trace})
+  return Object.assign(finish,{trace,elapsed})
 }
 export async function diagnose<C extends DiagnosticCategory,T>(category:C,action:DiagnosticAction<C>,run:(setContext:(context:DiagnosticContext)=>void,trace:DiagnosticTrace)=>PromiseLike<T>|T,parent?:DiagnosticTrace,abortIsError=false):Promise<T>{
   const finish=beginDiagnostic(category,action,parent)
