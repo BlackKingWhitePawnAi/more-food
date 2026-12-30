@@ -7,9 +7,9 @@ import styles from './ImageCropDialog.module.css'
 
 const distance=(a:CropPoint,b:CropPoint)=>Math.hypot(a.x-b.x,a.y-b.y)
 const edges=[['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу']] as const
-type Props={file:File;onSelect:(file:File)=>void;onCancel:()=>void}
+type Props={file:File;onSelect:(file:File)=>void;onCancel:()=>void;onTransformSelect?:(file:File,transform:PictureTransform)=>void}
 
-export function ImageCropDialog({file,onSelect,onCancel}:Props){
+export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props){
  const [rect,setRectValue]=useState(fullCrop),rectRef=useRef(rect)
  const [rotation,setRotation]=useState<PictureTransform['rotate']>(0)
  const [preview,setPreview]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
@@ -69,6 +69,7 @@ export function ImageCropDialog({file,onSelect,onCancel}:Props){
  function cancel(){live.current=false;onCancel()}
  async function apply(){
   if(processing.current||!live.current)return
+  if(onTransformSelect){onTransformSelect(file,cropTransform(rectRef.current,rotation));return}
   processing.current=true;setBusy(true);setError('')
   try{
    const frame=await prepareLabelFrame(file,cropTransform(rectRef.current,rotation),sourceUrl.current)
