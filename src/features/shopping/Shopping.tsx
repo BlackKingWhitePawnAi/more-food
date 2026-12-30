@@ -1,5 +1,7 @@
 import {planningFailureField} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
+import {message,renderMessage} from '../../i18n/message'
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {forecastNeedBadge,forecastNeedDetails} from './forecastCopy'
@@ -9,7 +11,10 @@ import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {useOperationVisibility} from '../../app/operations'
+import {trackAppOperation} from '../../app/updateGuard'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -35,7 +40,38 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   return false
 }
+type ShoppingPreference={shoppingWeekdays:readonly Weekday[];horizonDays:number}
+function ShoppingPreferences({initial,close,blocked,pendingRef,onCommitted,weekdays}:{initial:ShoppingPreference;close:()=>void;blocked:boolean;pendingRef:{current:boolean};onCommitted:(value:ShoppingPreference)=>void;weekdays:readonly {id:Weekday;label:string}[]}){
+ const {t}=useLocale()
+ const [requested,setRequested]=useState(initial),[pending,setPending]=useState(false)
+ const committed=useRef(initial),latest=useRef(0),tail=useRef<Promise<unknown>>(Promise.resolve()),mounted=useRef(true)
+ const {notify,notifyError,claimError}=useReportNotify()
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
+ function choose(next:ShoppingPreference){
+  const id=++latest.current
+  setRequested(next);setPending(true);pendingRef.current=true
+  // Serialize persisted writes: a stale in-flight transaction cannot overwrite
+  // the newer requested preference. Skip superseded work not yet started.
+  tail.current=tail.current.then(async()=>{
+   if(id!==latest.current)return
+   try{
+    await trackAppOperation(()=>planning.saveSettings(next.shoppingWeekdays,next.horizonDays))
+    committed.current=next
+    if(id===latest.current){pendingRef.current=false;onCommitted(next);notify(message('shopping.settingsUpdated'));if(mounted.current)setPending(false)}
+   }catch(error){
+    if(id===latest.current){pendingRef.current=false;onCommitted(committed.current);if(mounted.current){setRequested(committed.current);setPending(false)}notifyError(message('shopping.settingsSaveError'),error)}else claimError(error)
+   }
+  })
+ }
+ return <div className={styles.screen}>
+  <fieldset><legend>{t('shopping.whenToBuy')}</legend><div className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" disabled={blocked} checked={requested.shoppingWeekdays.includes(d.id)} onChange={e=>choose({...requested,shoppingWeekdays:e.target.checked?[...requested.shoppingWeekdays,d.id]:requested.shoppingWeekdays.filter(w=>w!==d.id)})}/>{d.label}</label>)}</div></fieldset>
+  <FloatingLabel caption={<>{t('shopping.shoppingPeriod')}</>}><select disabled={blocked} value={requested.horizonDays} onChange={e=>choose({...requested,horizonDays:Number(e.target.value)})}><option value={7}>{t('shopping.day7')}</option><option value={14}>{t('shopping.day14')}</option><option value={31}>{t('shopping.day31')}</option></select></FloatingLabel>
+  {pending&&<p role="status">{t('shopping.settingsSaving')}</p>}
+  <Button onClick={close} disabled={blocked||pending}>{t('settings.done')}</Button>
+ </div>
+}
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
+  const sectionVisible=useOperationVisibility()
   const {locale,t}=useLocale()
   const legacyT=createTranslator('ru')
   const purchaseNames={product:legacyT('shopping.productField'),quantity:legacyT('shopping.quantityField'),purchased:legacyT('shopping.purchasedField'),expires:legacyT('shopping.expiryField'),remaining:legacyT('shopping.remainingField')}
@@ -52,9 +88,14 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const [purchaseOpen,setPurchaseOpen]=useState<{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean}>(),[settingsOpen,setSettingsOpen]=useState(false)
   const [receiptImportOpen,setReceiptImportOpen]=useState(false)
   const purchaseTrigger=useRef<HTMLButtonElement|null>(null),adjustTrigger=useRef<HTMLButtonElement|null>(null),settingsTrigger=useRef<HTMLButtonElement|null>(null)
+  const settingsPending=useRef(false)
   const notify=useNotify(),ask=useQuestion(),quickLock=useRef(false),[quickBusy,setQuickBusy]=useState(false)
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const [confirmedShopping,setConfirmedShopping]=useState<{value:ShoppingPreference;before:typeof settings}>()
+  // A newly opened dialog can use the confirmed commit even before LiveQuery
+  // publishes it; discard the bridge as soon as the actual record updates.
+  if(confirmedShopping&&confirmedShopping.before!==settings)setConfirmedShopping(undefined)
   const notice=useLiveQuery(async()=>notificationFilter?await notifications.db.notifications.get(notificationFilter.id):undefined,[notificationFilter?.id])
   const expiringBatches=useLiveQuery(()=>planning.batches(),[],[])
   const expiryFilter=notificationFilter?.type==='expiring_today'?notificationFilter.date:undefined
@@ -71,8 +112,22 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
 
   const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
-  const forecast=useLiveQuery(async()=>{try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:t('shopping.forecastError')}}},[today,expectedExpiry]),a=useAction()
-  const name=(id:string)=>products.find(p=>p.id===id)?.name??id
+  // Forecast does not back a suspended mutation draft. Stop observing its
+  // seven source tables when shopping is hidden; reopen with fresh reads.
+  // useLiveQuery can retain a prior result while dependencies change, so an
+  // activation generation identifies the only safe actionable forecast.
+  const [forecastActivation,setForecastActivation]=useState({visible:sectionVisible,generation:0})
+  const generation=forecastActivation.visible===sectionVisible?forecastActivation.generation:forecastActivation.generation+1
+  if(forecastActivation.visible!==sectionVisible)setForecastActivation({visible:sectionVisible,generation})
+  const loadedForecast=useLiveQuery(async()=>{
+    if(!sectionVisible)return undefined
+    const key={generation,today,expectedExpiry}
+    try{return {...key,value:await planning.forecast(today,expectedExpiry),error:''}}
+    catch(e){return {...key,value:undefined,error:planningFailureMessage(e)??(e instanceof Error?e.message:message('shopping.forecastError'))}}
+  },[today,expectedExpiry,sectionVisible,generation])
+  const forecast=sectionVisible&&loadedForecast?.generation===generation&&loadedForecast.today===today&&loadedForecast.expectedExpiry===expectedExpiry?loadedForecast:undefined,a=useAction()
+  const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
+  const name=(id:string)=>productsById.get(id)?.name??id
   const adjustedLot=stock.find(l=>l.id===adjustId)
   function beginReceipt(draft:{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean},trigger:HTMLButtonElement){
     if(purchaseOpen){notify(t('shopping.receiptDraft'),'info');return}
@@ -93,17 +148,27 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
   const overdue=meals.filter(m=>m.status==='planned'&&m.date<today)
   const genericNeeds=forecast?.value?.ingredientNetDemand??[]
+  // Date entry must not unmount a native editor while its new forecast is
+  // pending. Retain only the ingredient identities from this activation/day;
+  // never reuse its previous quantities, warnings or purchase actions.
+  const [expiryEditor,setExpiryEditor]=useState<{generation:number;today:string;ids:string[]}>({generation:-1,today:'',ids:[]})
+  const freshExpiryIds=forecast?.value?[...new Set(genericNeeds.map(row=>row.ingredientId))]:undefined
+  if(freshExpiryIds&&(expiryEditor.generation!==generation||expiryEditor.today!==today||freshExpiryIds.length!==expiryEditor.ids.length||freshExpiryIds.some((id,index)=>id!==expiryEditor.ids[index]))){
+    setExpiryEditor({generation,today,ids:freshExpiryIds})
+  }
+  const expiryEditorIds=sectionVisible?(freshExpiryIds??(expiryEditor.generation===generation&&expiryEditor.today===today?expiryEditor.ids:[])):[]
   const ingredientSuggestions=forecast?.value?.ingredientPurchaseSuggestions??[]
   const leftoverSuggestions=forecast?.value?.leftoverSuggestions??[]
-  const ingredientName=(id:string)=>{const item=ingredients.find(i=>i.id===id);return item?ingredientPresentation(item,locale).name:id}
-  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>meals.find(m=>m.id===id)?.snapshot.title).filter(Boolean))].join(', ')
+  const ingredientName=(id:string)=>{const item=ingredientsById.get(id);return item?ingredientPresentation(item,locale).name:id}
+  const mealsById=useMemo(()=>new Map(meals.map(m=>[m.id,m])),[meals])
+  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>mealsById.get(id)?.snapshot.title).filter(Boolean))].join(', ')
   const remainingWarnings=forecast?.value?.warnings.filter(w=>w.code!=='select-product')??[]
   const purchaseDates=[...new Set(forecast?.value?.purchases.map(p=>p.date)??[])]
   const homeLots=new Set(ops.filter(isExistingStockReceipt).map(o=>o.id))
   const activeStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!l.expiresOn||l.expiresOn>=today))
-  const {held}=directReservations(stock,meals),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
+  const {held}=useMemo(()=>directReservations(stock,meals),[stock,meals]),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
   const sharedLots=new Set(ops.filter(row=>row.kind==='share_in').flatMap(row=>row.lines.map(line=>line.lotId)))
-  function shareUnit(id:string){const product=products.find(row=>row.id===id),ingredient=ingredients.find(row=>row.id===product?.ingredientId);if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
+  function shareUnit(id:string){const product=productsById.get(id),ingredient=product?ingredientsById.get(product.ingredientId):undefined;if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
   function openStockShare(id:string,selectedId:string,trigger:HTMLButtonElement){
     const unit=shareUnit(id);if(!unit)return
     const lots=activeStock.filter(row=>row.productId===id&&row.purchasedOn<=today&&(!row.openedOn||row.openedOn<=today)&&freeQty(row)>0)
@@ -119,8 +184,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
         {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{t('shopping.readyBatch',{count:batch.remainingServings})}</small></div>)}
       </>}
     </Card>}
-    <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={genericNeeds.length>0}>
-      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>{t('shopping.plan')}</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>{forecast?.value?t('shopping.purchaseDays',{count:purchaseDates.length}):t('shopping.purchaseDaysPending')}</small>{genericNeeds.length>0&&<small>{t('shopping.ingredientsToBuy',{count:ingredientSuggestions.length})}</small>}</div>
+    <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={expiryEditorIds.length>0}>
+      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>{t('shopping.plan')}</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>{forecast?.value?t('shopping.purchaseDays',{count:purchaseDates.length}):t('shopping.purchaseDaysPending')}</small>{expiryEditorIds.length>0&&<small>{forecast?.value?t('shopping.ingredientsToBuy',{count:ingredientSuggestions.length}):t('shopping.ingredientsToBuyPending')}</small>}</div>
       <div className={styles.metric} data-testid="shopping-stock-metric"><span className={styles.metricLabel}>{t('shopping.stock')}</span><strong>{activeStock.length}</strong><small>{t('shopping.unexpiredLots')}</small></div>
     </div>
 
@@ -133,14 +198,14 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       <p className={styles.muted}>{t('shopping.planHint')}</p>
       {settings&&<small className={styles.muted}>{t('shopping.periodSummary',{count:settings.horizonDays,days:settings.shoppingWeekdays.length?weekdays.filter(d=>settings.shoppingWeekdays.includes(d.id)).map(d=>d.label).join(', '):t('shopping.noDays')})}</small>}
       {overdue.length>0&&<p role="status" className={styles.warning}>{t('shopping.overdue',{count:overdue.length})}</p>}
-      {forecast?.error&&<p role="alert" className={styles.error}>{forecast.error}</p>}
-      {genericNeeds.length>0&&<section className={styles.panel} aria-label={t('shopping.ingredientsWithoutProduct')}>
+      {forecast?.error&&<p role="alert" className={styles.error}>{renderMessage(t,forecast.error)}</p>}
+      {expiryEditorIds.length>0&&<section className={styles.panel} aria-label={t('shopping.ingredientsWithoutProduct')}>
         <div className={styles.headerRow}><h3>{t('shopping.recipeNeeds')}</h3><InfoBadgePopover label={t('shopping.withoutProduct')}>{t('shopping.genericHint')}</InfoBadgePopover></div>
         <ExpansionItem heading={<>{t('shopping.clarifyExpiry')}</>}><p className={styles.muted}>{t('shopping.clarifyExpiryHint')}</p>
-          {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><FloatingLabel key={id} caption={<>{ingredientName(id)}</>}><input aria-label={t('shopping.expectedExpiry',{name:ingredientName(id)})} type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
+          {expiryEditorIds.map(id=><FloatingLabel key={id} caption={<>{ingredientName(id)}</>}><input aria-label={t('shopping.expectedExpiry',{name:ingredientName(id)})} type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
           </FloatingLabel>)}
         </ExpansionItem>
-        {ingredientSuggestions.length>0?<section className={styles.groupList} aria-label={t('shopping.howMuchIngredients')}><h4>{t('shopping.howMuch')}</h4>
+        {genericNeeds.length>0&&<>{ingredientSuggestions.length>0?<section className={styles.groupList} aria-label={t('shopping.howMuchIngredients')}><h4>{t('shopping.howMuch')}</h4>
           <ul className={styles.list}>{ingredientSuggestions.map(row=><li key={JSON.stringify([row.buyOn,row.ingredientId,row.unit,row.neededBy])}>
             <div className={styles.headerRow}><strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><Badge tone="info">{row.evidence==='conditional'?(row.dates.length>1?t('shopping.goodUntil',{date:displayDate(row.neededBy)}):t('shopping.unknownExpiry')):row.evidence==='insufficient-date'?t('shopping.freshPurchase'):row.evidence==='catalogue'?(row.dates.length>1?t('shopping.catalogueShelfTogether'):t('shopping.catalogueShelf')):row.dates.length>1?t('shopping.buyTogether'):t('shopping.knownExpiry')}</Badge></div>
             <small>{t(row.dates.length>1?'shopping.cookingDays':'shopping.needDate',{dates:row.dates.map(displayDate).join(', '),meals:mealNames(row.mealIds)})}</small>
@@ -164,7 +229,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
               {row.additionalShort>0&&<IconButton icon="shopping" label={t('shopping.buy',{name:ingredientName(row.ingredientId),quantity:quantityText(row.additionalShort,row.unit)})} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
             </div>
           </li>
-        })}</ul></ExpansionItem>
+        })}</ul></ExpansionItem></>}
       </section>}
       {leftoverSuggestions.length>0&&<section className={styles.panel} aria-label={t('shopping.leftoverOptions')}><h3>{t('shopping.useReady')}</h3><p className={styles.muted}>{t('shopping.useReadyHint')}</p><ul className={styles.list}>{leftoverSuggestions.map(row=><li key={row.mealId}><strong>{mealNames([row.mealId])} · {t('shopping.servingShort',{count:row.servings})}</strong><small>{t('shopping.readyExpiry',{date:displayDate(row.date),expiry:displayDate(row.expiresOn)})}</small></li>)}</ul></section>}
       {!forecast?<p>{t('shopping.calculating')}</p>:forecast.value&&<>{forecast.value.purchases.length===0?<p className={styles.emptyState}>{genericNeeds.length>0?t('shopping.noneSelectedNeed'):t('shopping.nonePurchases')}</p>:<div className={styles.groupList}>{purchaseDates.map(date=><section key={date} className={styles.day}><div className={styles.headerRow}><h3>{displayDate(date)}</h3><Badge tone="neutral" icon="shopping">{t('shopping.itemCount',{count:forecast.value!.purchases.filter(p=>p.date===date).length})}</Badge></div><ul className={styles.list}>{forecast.value!.purchases.filter(p=>p.date===date).map(p=><li key={`${p.date}:${p.productId}`}><strong className={styles.itemTitle}>{name(p.productId)}</strong><small>{p.packCount!==undefined?t('shopping.packPurchaseDetail',{count:p.packCount,purchase:quantityText(p.purchaseQty,p.unit),needed:quantityText(p.neededQty,p.unit),date:displayDate(p.neededBy)}):t('shopping.purchaseDetail',{purchase:quantityText(p.purchaseQty,p.unit),needed:quantityText(p.neededQty,p.unit),date:displayDate(p.neededBy)})}</small><Button variant="tonal" icon="add" aria-label={t('shopping.fillPurchase')} onClick={event=>beginReceipt({kind:'purchase',productId:p.productId,quantity:p.purchaseQty},event.currentTarget)}>{t('shopping.recordPurchase')}</Button></li>)}</ul></section>)}</div>}
@@ -172,10 +237,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       <Button variant="text" icon="chevron" onClick={()=>setShowResiduals(!showResiduals)} aria-expanded={showResiduals}>{showResiduals?t('shopping.hideForecast'):t('shopping.showForecast')}</Button>{showResiduals&&<div className={styles.dayGrid}>{forecast.value.days.map(d=><div key={d.date} className={styles.panel}><strong>{displayDate(d.date)}</strong>{Object.entries(d.remaining).filter(([id,q])=>q>0||d.coverage.some(c=>c.productId===id)).map(([id,q])=>{const p=products.find(x=>x.id===id),unit=ingredients.find(i=>i.id===p?.ingredientId)?.baseUnit;return unit?<span key={id}>{d.expired[id]?t('shopping.residualExpired',{name:name(id),remaining:quantityText(q,unit),expired:quantityText(d.expired[id]!,unit)}):t('shopping.residual',{name:name(id),remaining:quantityText(q,unit)})}</span>:null})}</div>)}</div>}</>}
       </SectionExpansionItem>
     </Card>
-    {settingsOpen&&<EntityDialogShell title={t('shopping.shoppingDays')} closeLabel={t('shopping.closeDays')} returnFocusRef={settingsTrigger} dirtyOnClose={false} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=><div className={styles.screen} aria-busy={a.busy}>
-      {settings&&<><fieldset><legend>{t('shopping.whenToBuy')}</legend><div className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" disabled={a.busy} checked={settings.shoppingWeekdays.includes(d.id)} onChange={e=>{const days:Weekday[]=e.target.checked?[...settings.shoppingWeekdays,d.id]:settings.shoppingWeekdays.filter(w=>w!==d.id);void a.run(()=>planning.saveSettings(days,settings.horizonDays),t('shopping.daysUpdated'))}}/>{d.label}</label>)}</div></fieldset><FloatingLabel caption={<>{t('shopping.shoppingPeriod')}</>}><select disabled={a.busy} value={settings.horizonDays} onChange={e=>void a.run(()=>planning.saveSettings(settings.shoppingWeekdays,Number(e.target.value)),t('shopping.periodUpdated'))}><option value={7}>{t('shopping.day7')}</option><option value={14}>{t('shopping.day14')}</option><option value={31}>{t('shopping.day31')}</option></select></FloatingLabel></>}
-      <Button onClick={close} disabled={a.busy}>{t('settings.done')}</Button>
-    </div>}</EntityDialogShell>}
+    {settingsOpen&&<EntityDialogShell title={t('shopping.shoppingDays')} closeLabel={t('shopping.closeDays')} returnFocusRef={settingsTrigger} dirtyOnClose={false} beforeClose={()=>{if(settingsPending.current){notify(message('shopping.settingsWait'),'info');return false}return true}} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=>settings?<ShoppingPreferences initial={confirmedShopping?.value??settings} close={close} blocked={a.busy} pendingRef={settingsPending} weekdays={weekdays} onCommitted={value=>setConfirmedShopping({value,before:settings})}/>:<p role="status">{t('shopping.settingsLoading')}</p>}</EntityDialogShell>}
     {receiptImportOpen&&<ReceiptImportDialog onClose={()=>setReceiptImportOpen(false)}/>}
     {purchaseOpen&&<StockReceiptDialog title={t('shopping.addPurchase')} allowKindChange={purchaseOpen.allowKindChange} initialKind={purchaseOpen.kind} initialProductId={purchaseOpen.productId} initialQuantity={purchaseOpen.quantity} returnFocusRef={purchaseTrigger} onCancel={()=>setPurchaseOpen(undefined)} onSaved={()=>setPurchaseOpen(undefined)}/>}
     {a.error&&<p className={styles.error}>{a.error}</p>}

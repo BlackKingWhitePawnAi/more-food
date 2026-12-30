@@ -3,7 +3,7 @@ import type {MealPlanRecord,PlanningSettingsRecord} from '../src/infrastructure/
 import type {NutrientTotal,NutritionTotals} from '../src/domain/nutrition'
 import type {NutritionGoals} from '../src/domain/nutrition/targets'
 
-const long='2026-12-27',today='2026-12-28',rest='2026-12-29',over='2026-12-30',zero='2026-12-31',complete='2027-01-01',empty='2027-01-02'
+const long='2026-09-30',estimate='2027-01-03',today='2026-12-28',rest='2026-12-29',over='2026-12-30',zero='2026-12-31',complete='2027-01-01',empty='2027-01-02'
 const known=(known:number,estimated=false):NutrientTotal=>({known,status:'complete',knownItems:1,missingItems:0,estimated})
 const unknown:NutrientTotal={known:0,status:'unknown',knownItems:0,missingItems:1,estimated:false}
 const unknowns:NutritionTotals={kcal:unknown,proteinG:unknown,fatG:unknown,carbsG:unknown}
@@ -16,6 +16,7 @@ const rows=[
  row('Неизвестное дополнение к избытку',over,unknowns),
  row('Известный ноль',zero,{kcal:known(0),proteinG:known(0),fatG:known(0),carbsG:known(0)}),
  row('Полный факт',complete,{kcal:known(2500),proteinG:known(120),fatG:known(80),carbsG:known(300)}),
+ row('Полная оценка',estimate,{kcal:known(1340.32,true),proteinG:known(25,true),fatG:known(30,true),carbsG:known(100,true)}),
  row('Длинные числа',long,{kcal:known(98765432101234.56,true),proteinG:known(98765432101234.56),fatG:known(98765432101234.56),carbsG:known(98765432101234.56)})
 ]
 const goal:NutritionGoals={mode:'auto',algorithm:'mifflin-st-jeor-v1',targets:{kcal:2447.5,proteinG:122.375,fatG:2447.5*.3/9,carbsG:2447.5*.5/4},profile:{sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true,training:{weekdays:[1],activity:'high'}}}
@@ -130,4 +131,70 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await dash.screenshot({path:info.outputPath('summary-dark-long-320-200.png'),style:'a[href="#main-content"]{visibility:hidden}'})
  await date.fill(empty);await expect(actual).toHaveText('0')
  expect(await records(page)).toEqual(before)
+})
+
+test('real day switching keeps summary, ring, macros, calendar and actions anchored in both themes',async({page,isMobile})=>{
+ test.setTimeout(180000)
+ await page.clock.setFixedTime(new Date('2027-01-04T12:00:00Z'))
+ await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+ await page.goto('./')
+ const dash=page.getByTestId('day-ration-dashboard'),actual=dash.getByTestId('day-kcal-actual'),date=page.getByLabel('Выбранная дата')
+ await expect(actual).toHaveText('0')
+ await seed(page,goal,true)
+ const initial=await records(page)
+ const action=page.getByTestId('meal-composer-actions'),help=dash.getByRole('button',{name:'КБЖУ — пояснение'})
+ const boxes=()=>page.evaluate(()=>{
+  const ids=['day-ration-dashboard','day-energy','day-energy-ring','day-kcal-actual','day-kcal-center','day-kcal-target','day-macro-proteinG','day-macro-fatG','day-macro-carbsG','meal-composer-actions']
+  const elements=ids.map(id=>document.querySelector('[data-testid="'+id+'"]')!).concat(document.querySelector('[aria-label="Выбор дня"]')!)
+  return elements.map(el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]})
+ })
+ const cases=[
+  [empty,/^0$/],[today,/^≈ ≥ 731,94$/],[rest,/^—$/],[over,/^≥ 3\s000,01$/],
+  [zero,/^0$/],[complete,/^2\s500$/],[estimate,/^≈ 1\s340,32$/],[long,/^≈ 98\s765\s432\s101\s234,56$/],['2027-09-30',/^0$/]
+ ] as const
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
+  await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+  for(const width of isMobile?[320,393,430]:[1280,360])for(const scale of [100,200]){
+   await page.setViewportSize({width,height:844})
+   await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
+   await date.fill(empty);await date.blur();await expect(actual).toHaveText('0')
+   const reference=await boxes()
+   for(const [day,expected] of cases){
+    await date.fill(day);await date.blur();await expect(date).toHaveValue(day);await expect(actual).toHaveText(expected)
+    await expect(dash.getByRole('progressbar',{name:'Калории',exact:true})).toHaveAttribute('aria-valuetext',/ккал/)
+    const current=await boxes()
+    for(let i=0;i<current.length;i++)for(let j=0;j<4;j++)expect(Math.abs(current[i]![j]!-reference[i]![j]!),theme+' '+width+' '+scale+' '+day+' box '+i+' coordinate '+j).toBeLessThanOrEqual(1)
+    // Assert actual visible text, not just the box of its containing card.
+    const overflow=await dash.evaluate(el=>{
+     const card=el.getBoundingClientRect(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+     const errors:string[]=[];let node:Node|null
+     while((node=walker.nextNode())){
+      const parent=node.parentElement;if(!parent||!node.textContent?.trim()||parent.closest('[popover],[role="status"],svg'))continue
+      const range=document.createRange();range.selectNodeContents(node)
+      for(const r of range.getClientRects())if(r.width>0&&(r.left<card.left-1||r.right>card.right+1||r.top<card.top-1||r.bottom>card.bottom+1))errors.push(node.textContent)
+     }
+     return errors
+    })
+    expect(overflow).toEqual([])
+    expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy()
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy()
+    await expect(help).toBeVisible();await expect(action).toBeVisible()
+   }
+   await date.fill(today);await date.blur();await expect(actual).toHaveText('≈ ≥ 731,94')
+   const beforeHelp=await boxes()
+   await help.focus();await help.press('Enter')
+   const note=dash.getByRole('note',{name:'КБЖУ — пояснение'})
+   await expect(help).toHaveAttribute('aria-expanded','true')
+   await expect(note).toBeVisible();await expect(note).toContainText('остаток по оценочным данным')
+   expect(await boxes()).toEqual(beforeHelp)
+   await page.keyboard.press('Escape');await expect(help).toHaveAttribute('aria-expanded','false')
+   await expect(note).not.toBeVisible()
+  }
+ }
+ const track=dash.getByTestId('day-macro-proteinG').locator('[aria-hidden="true"] > div')
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).not.toBe('0s')
+ await page.emulateMedia({reducedMotion:'reduce'})
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s')
+ expect(await records(page)).toEqual(initial)
 })

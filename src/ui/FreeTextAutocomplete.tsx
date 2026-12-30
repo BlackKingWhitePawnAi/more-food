@@ -1,4 +1,6 @@
 import {useEffect,useId,useLayoutEffect,useRef,useState,type KeyboardEvent,type ReactNode} from 'react'
+import {useLocale} from '../i18n/react'
+import {SearchClearButton} from './SearchField'
 import {FloatingLabel} from './FloatingLabel'
 import {keepActiveVisible,useAnchoredListbox} from './useAnchoredListbox'
 import styles from './SearchSelect.module.css'
@@ -9,6 +11,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
   label:string;name:string;value:string;onChange:(value:string)=>void;options:readonly string[]
   describedBy?:string;hint?:ReactNode;disabled?:boolean
 }){
+  const {t}=useLocale()
   const id=useId(),listId=id+'-options'
   const root=useRef<HTMLDivElement>(null),input=useRef<HTMLInputElement>(null)
   const menu=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null)
@@ -59,7 +62,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
   return <div ref={root} className={styles.root} data-no-swipe={expanded||undefined} onBlur={event=>{
     if(!(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget)))close()
   }}>
-    <FloatingLabel caption={label}>
+    <div className={styles.freeTextRow}><FloatingLabel caption={label}>
       <input ref={input} name={name} aria-label={label} role="combobox" aria-autocomplete="list"
         aria-expanded={expanded} aria-controls={expanded?listId:undefined} aria-activedescendant={activeId}
         aria-describedby={describedBy} autoComplete="off" value={value} disabled={disabled}
@@ -68,6 +71,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
         onChange={event=>{onChange(event.target.value);show()}} onKeyDown={keyDown}/>
       {hint}
     </FloatingLabel>
+    {value&&!disabled&&<SearchClearButton label={t('common.clearField',{label})} className={styles.freeTextClear} onClear={()=>{input.current?.focus({preventScroll:true});onChange('');show()}}/>}</div>
     {expanded&&<div ref={menu} popover="manual" className={styles.popup} data-has-options>
       <div ref={list} id={listId} role="listbox" aria-label={label} className={styles.list}
         onMouseDown={event=>{if(event.target instanceof Element&&event.target.closest('[role=option]'))event.preventDefault()}}>

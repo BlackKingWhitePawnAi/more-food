@@ -3,10 +3,11 @@ import {LanguageSettings} from '../features/settings/LanguageSettings'
 import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
 import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import { afterNavigationFrame, navigationReducer, initialNavigation, type NavigationSelection } from './navigationFrame'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
-import { defaultSection, getSection, sections } from './navigation'
+import { getSection, sections } from './navigation'
 import { blocksAppUpdate, hasBusyAppOperation } from './updateGuard'
 import { adjacentSection, installSectionSwipe } from './sectionSwipe'
 import { Icon } from './Icon'
@@ -40,14 +41,10 @@ import {localToday} from '../infrastructure/planning/repository'
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
   .then(module => ({ default:module.SmartScannerFlow })))
 
-const MapScreen=lazy(()=>import('../features/map/MapScreen'))
-const screens = {
-  'meal-plan': MealPlan,
-  shopping: Shopping,
-  recipes: Recipes,
-  products: Products,
-  analytics: Analytics,
-} satisfies Record<SectionId, () => React.JSX.Element>
+const MapScreen=memo(lazy(()=>import('../features/map/MapScreen')))
+const NotificationBell=memo(NotificationCenter)
+const DayScreen=memo(MealPlan),StockScreen=memo(Shopping),RecipeScreen=memo(Recipes),ProductScreen=memo(Products),ChartScreen=memo(Analytics)
+
 
 export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><ErrorReportProvider><AppShell /></ErrorReportProvider></OperationProvider></QuestionProvider></NotifyProvider> }
 
@@ -59,13 +56,21 @@ function AppShell() {
   const [backupBusy,setBackupBusy] = useState(false)
   const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
   const [updateBlocked,setUpdateBlocked] = useState(false)
-  const [{id:activeSection,motion},setNavigation] = useState<{id:SectionId;motion:'forward'|'backward'|'none'}>({id:defaultSection,motion:'none'})
+  const [{selection:navigation,revealedIntent,visited},dispatchNavigation]=useReducer(navigationReducer,initialNavigation)
+  const {id:activeSection,motion,intent}=navigation
+  const latestNavigation=useRef(navigation)
+  const sectionPending=revealedIntent!==intent
   const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0),restoreScroll=useRef<number|null>(null)
+  const mountedSections=mapOpen||sectionPending||visited.includes(activeSection)?visited:[...visited,activeSection]
+  // Retain only panels that actually committed. A discarded concurrent
+  // render must not leave a hidden heavy screen in the visited set.
+  const retainPanel=useCallback((node:HTMLDivElement|null)=>{
+    if(node?.dataset.section)dispatchNavigation({type:'retain',id:node.dataset.section as SectionId})
+  },[])
   const tourPage:TourPage=mapOpen?'map':activeSection
   const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
   const tourInstance=useRef(0)
   const [tourSpace,setTourSpace]=useState<{page:TourPage;height:number}|null>(null)
-  const [visited,setVisited]=useState<SectionId[]>([defaultSection])
   const [selectedDate,setSelectedDate]=useState(()=>localToday())
   const [scannerSection,setScannerSection]=useState<OperationLocation>()
   const scannerTrigger=useRef<HTMLButtonElement>(null)
@@ -103,7 +108,7 @@ function AppShell() {
     return ()=>window.removeEventListener("beforeunload",prevent)
   },[unfinished])
   const mapHintCleanup=useRef<(()=>void)|null>(null)
-  function highlightMap(){
+  const highlightMap=useCallback(()=>{
     const button=mainRef.current?.querySelector<HTMLButtonElement>('button[data-testid="tour-map"]')
     if(!button||button.disabled)return
     mapHintCleanup.current?.()
@@ -117,7 +122,7 @@ function AppShell() {
       {duration:650,iterations:2,easing:'ease-in-out'})
     const timer=window.setTimeout(()=>{button.removeAttribute('data-map-highlight');mapHintCleanup.current=null},2400)
     mapHintCleanup.current=()=>{window.clearTimeout(timer);animation?.cancel();button.removeAttribute('data-map-highlight');mapHintCleanup.current=null}
-  }
+  },[])
   useEffect(()=>()=>mapHintCleanup.current?.(),[activeSection,mapOpen])
   useLayoutEffect(()=>{if(!mapOpen&&restoreScroll.current!==null){const y=restoreScroll.current;restoreScroll.current=null;window.scrollTo(0,y)}},[mapOpen])
   const closeMap=useCallback(()=>{
@@ -129,16 +134,35 @@ function AppShell() {
     if(hasBusyAppOperation()){notify(t('shell.waitOperation'),'info');return}
     setTour(null);setTourSpace(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
   },[mapOpen,pwa.updating,notify,operations,activeSection,t])
-  const navigate=useCallback((next:SectionId,swiped=false)=>{
-    if(next===activeSection&&!mapOpen||pwa.updating)return
+  const navigate=useCallback((next:SectionId,swiped=false,immediate=false)=>{
+    if(pwa.updating)return
+    const current=latestNavigation.current
+    if(next===current.id&&!mapOpen){
+      if(immediate)dispatchNavigation({type:'reveal',intent:current.intent})
+      return
+    }
     if(hasBusyAppOperation()){notify(t('shell.waitBeforeNavigation'),'info');return}
-    if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
-    else operations.suspendSection(activeSection)
+    if(mapOpen){if(next===current.id){closeMap();if(immediate)dispatchNavigation({type:'reveal',intent:current.intent});return}operations.suspendSection('map');setMapOpen(false)}
+    else operations.suspendSection(current.id)
     setTour(null);setTourSpace(null)
-    const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
-    setVisited(old=>old.includes(next)?old:[...old,next]);setNavigation({id:next,motion:forward?'forward':'backward'});window.scrollTo(0,0)
+    const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===current.id)
+    const selection:NavigationSelection={id:next,motion:forward?'forward':'backward',intent:current.intent+1}
+    latestNavigation.current=selection
+    dispatchNavigation({type:'select',selection,immediate})
+    window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations,t])
+  },[mapOpen,closeMap,pwa.updating,notify,operations,t])
+  const navigateShopping=useCallback(()=>navigate('shopping'),[navigate])
+  // Publish the tab/heading and hide the old panel in the urgent commit.
+  // Wait for a paint opportunity before mounting/revealing the heavy tree.
+  // A newer intent cancels even a previously scheduled transition.
+  useEffect(()=>{
+    if(!sectionPending||mapOpen)return
+    return afterNavigationFrame(callback=>requestAnimationFrame(callback),frame=>cancelAnimationFrame(frame),()=>{
+      if(latestNavigation.current.intent!==navigation.intent)return
+      startTransition(()=>dispatchNavigation({type:'reveal',intent:navigation.intent}))
+    })
+  },[navigation,sectionPending,mapOpen])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const settingsTrigger=useRef<HTMLElement|null>(null)
   function tourBlocked(){
@@ -208,15 +232,16 @@ function AppShell() {
     const frame=requestAnimationFrame(dismissTour)
     return()=>cancelAnimationFrame(frame)
   },[tour,scannerSection,pwa.updating,unfinished,backupBusy,dismissTour])
-  const openSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
+  const openSettings=useCallback((event:React.MouseEvent<HTMLButtonElement>)=>{
     if(hasBusyAppOperation()){notify(t('shell.waitCurrent'),'info');return}
     settingsTrigger.current=event.currentTarget
     settingsDialog.current?.showModal()
-  }
-  const openNutritionSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
+  },[notify,t])
+  const openNutritionSettings=useCallback((event:React.MouseEvent<HTMLButtonElement>)=>{
     openSettings(event)
     if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[data-testid="nutrition-settings-panel"]')?.scrollIntoView({block:'nearest'}))
-  }
+  },[openSettings])
+  const clearNotificationFilter=useCallback(()=>setNotificationFilter(undefined),[])
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
   const [database, setDatabase] = useState<{ ready: boolean; error?: string; failed?:boolean }>({ ready: false })
@@ -233,10 +258,10 @@ function AppShell() {
   // Schedule only on entering a section (including the initial landing after
   // data initialization), not after every operation or render.
   useEffect(()=>{
-    if(!database.ready)return
+    if(!database.ready||sectionPending&&!mapOpen)return
     const frame=requestAnimationFrame(()=>autoTour())
     return ()=>cancelAnimationFrame(frame)
-  },[database.ready,tourPage])
+  },[database.ready,tourPage,sectionPending,mapOpen])
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify(t('shell.openNotificationAfter'),'info');return}
@@ -264,27 +289,27 @@ function AppShell() {
     navigator.serviceWorker?.addEventListener('message',receive)
     return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
   },[database.ready])
-  function openNotification(route:NotificationRoute){
+  const openNotification=useCallback((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify(t('shell.finishCurrent'),'info');return}
     if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
     else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
-  }
+  },[database.ready,pwa.updating,notify,navigate,t])
   useEffect(()=>{
     const main=mainRef.current
     if(!main||!database.ready||pwa.updating||mapOpen)return
     return installSectionSwipe(main,direction=>{
-      const next=adjacentSection(activeSection,direction)
+      const next=adjacentSection(latestNavigation.current.id,direction)
       if(next)navigate(next,true)
     })
-  },[activeSection,database.ready,navigate,pwa.updating,mapOpen])
+  },[database.ready,navigate,pwa.updating,mapOpen])
   useEffect(()=>setDiagnosticRoute(mapOpen?'map':activeSection),[mapOpen,activeSection])
   const sectionLabel=t(mapOpen?'nav.map':getSection(activeSection).labelKey)
   function resume(sectionId:OperationLocation,id:string){
     if(hasBusyAppOperation()||pwa.updating){notify(t('shell.waitCurrent'),"info");return}
     // Commit the active section before opening native top layers; do not queue
     // a stale resume behind a second navigation event.
-    flushSync(()=>sectionId==='map'?openMap():navigate(sectionId))
+    flushSync(()=>sectionId==='map'?openMap():navigate(sectionId,false,true))
     operations.resume(id)
   }
   return (
@@ -315,7 +340,7 @@ function AppShell() {
             <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{sectionLabel}</h1>
           </div>
           <div className={styles.headerActions}>
-            <NotificationCenter disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
+            <NotificationBell disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
             <IconButton icon="scanner" label={t('shell.scanner')} variant="tonal" data-testid="tour-scanner"
               disabled={!database.ready || Boolean(scannerSection)}
               onClick={event => {
@@ -345,8 +370,18 @@ function AppShell() {
           }}>{t(pwa.updating?'pwa.updating':'pwa.updateNow')}</Button>
           <p aria-live="polite">{pwa.updating?t('pwa.checkingWindows'):updateBlocked?t('pwa.blocked'):pwa.updateError?(pwa.updateError.kind==='peers'?t('pwa.errorPeers',{count:pwa.updateError.count}):t(pwa.updateError.kind==='unavailable'?'pwa.errorUnavailable':pwa.updateError.kind==='timeout'?'pwa.errorTimeout':pwa.updateError.kind==='unsupported'?'pwa.errorUnsupported':'pwa.errorLaunch')):''}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.failed ? 'alert' : 'status'}>{database.failed?(database.error??t('shell.loadFailed')):t('shell.loadingData')}</p>}
-        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        {database.ready ? <>
+          {sectionPending&&!mapOpen&&<p role="status" data-testid="section-pending">{t('shell.openingSection')}</p>}
+          {mountedSections.map(id=>{
+            const visible=!mapOpen&&!sectionPending&&id===activeSection
+            return <div ref={retainPanel} key={id} className={styles.screenTransition} hidden={!visible} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||!visible} data-section={id} data-section-motion={visible?motion:undefined}>
+              <OperationScope section={id} active={visible}>
+                {id==='meal-plan'?<DayScreen key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<StockScreen key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={clearNotificationFilter}/>:id==='recipes'?<RecipeScreen key={revision} onHighlightMap={highlightMap}/>:id==='products'?<ProductScreen key={revision}/>:<ChartScreen key={revision}/>}
+              </OperationScope>
+            </div>
+          })}
+        </> : <p role={database.failed ? 'alert' : 'status'}>{database.failed?(database.error??t('shell.loadFailed')):t('shell.loadingData')}</p>}
+        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}><MapScreen key={revision} active={mapOpen} onShopping={navigateShopping}/></Suspense></OperationScope></div>}
         </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>

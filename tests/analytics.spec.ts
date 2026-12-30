@@ -125,7 +125,7 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await expect(table.getByRole('row',{name:/06\.03/})).toContainText('Нет записей')
   await daily.getByText('Данные: Калории по дням',{exact:true}).click()
   const heatmap=view.getByRole('region',{name:'Калории из дневника, ккал',exact:true})
-  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'02.03.2026'})
+  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'2 марта'})
   const details=view.getByRole('region',{name:'Подробности выбранного дня'})
   await expect(details).toContainText('Блюдо с перенесённым фактом')
   await expect(details).toContainText('По плану: 01.03 · факт: 02.03')
@@ -135,21 +135,21 @@ test('frozen analytics distinguishes partial, unknown, zero and empty; actual da
   await expect(details).toContainText('На эту дату нет событий.')
   await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
   await expect(view.getByRole('region',{name:'КБЖУ по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('5')
-  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'11.03.2026'})
+  await heatmap.getByRole('combobox',{name:'Дата',exact:true}).selectOption({label:'11 марта'})
   await expect(details).toContainText('Старый план готовки')
   await expect(details.getByText('Приготовление без употребления',{exact:true})).toBeVisible()
   await expect(details).toContainText('План: Норма не задана')
   await chooseCustom(page,'2025-03-02','2026-03-02')
   const annual=view.getByRole('region',{name:'Калории по дням',exact:true}).getByRole('combobox',{name:'Дата / период',exact:true})
   await expect(annual.locator('option')).toHaveCount(366)
-  await expect(annual.getByRole('option',{name:'02.03.2025',exact:true})).toHaveCount(1)
-  await expect(annual.getByRole('option',{name:'02.03.2026',exact:true})).toHaveCount(1)
-  await annual.selectOption({label:'02.03.2026'})
+  await expect(annual.getByRole('option',{name:'2 марта 2025',exact:true})).toHaveCount(1)
+  await expect(annual.getByRole('option',{name:'2 марта 2026',exact:true})).toHaveCount(1)
+  await annual.selectOption({label:'2 марта 2026'})
   await expect(annual).toHaveValue('365')
   await root(page).getByRole('button',{name:'Месяц',exact:true}).click()
   // Returning to the month focuses the latest recorded actual, not a future empty day.
   await expect(daily.getByRole('combobox',{name:'Дата / период',exact:true})).toHaveValue('4')
-  await expect(daily.getByRole('region',{name:'Записи с неизвестными значениями'}).getByRole('button',{name:/05\.03.*Факт.*записей: 1/})).toBeVisible()
+  await expect(daily.getByRole('region',{name:'Записи с неизвестными значениями'}).getByRole('button',{name:/5 марта.*Факт.*записей: 1/})).toBeVisible()
 
   const metric=view.getByRole('group',{name:'Линии КБЖУ'})
   await expect(metric.getByRole('checkbox')).toHaveCount(4)
@@ -271,6 +271,7 @@ test('real chart tooltip formats floating-point values in Russian without changi
  const box=await plot.boundingBox();if(!box)throw new Error('Graph missing')
  await page.mouse.move(box.x+box.width/2,box.y+box.height/2)
  await expect(plot.locator('svg').getByText('313,85',{exact:true})).toBeVisible()
+ await expect(plot.locator('svg').getByText('15 марта 2026',{exact:true})).toBeVisible()
  await expect(plot.locator('svg').getByText('313.84999999999997',{exact:true})).toHaveCount(0)
  expect(await data(page)).toEqual(before)
 })
@@ -332,7 +333,7 @@ test('analytics help, stable heatmap, compact scrollable tables and weekday orde
   await page.mouse.move(box!.x+box!.width/2,box!.y+box!.height/2);await page.mouse.wheel(0,5000)
   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeGreaterThan(0)
   expect(await page.evaluate(()=>scrollY)).toBe(y)
-  await expect(scroll.getByRole('row',{name:/31\.03\.2026/})).toBeInViewport()
+  await expect(scroll.getByRole('row',{name:/31\.03\.26/})).toBeInViewport()
   const sticky=await scroll.getByRole('columnheader',{name:'Дата',exact:true}).boundingBox()
   expect(Math.abs(sticky!.y-box!.y)).toBeLessThanOrEqual(2)
   await noOverflow(page);expect(await data(page)).toEqual(before)
@@ -358,7 +359,7 @@ test('analytics plan is saved daily nutrition goals, not cooking or intended mea
  const daily=root(page).getByRole('region',{name:'Калории по дням',exact:true})
  await daily.getByText('Данные: Калории по дням',{exact:true}).click()
  await expect.poll(async()=>digits(await daily.getByRole('row',{name:/03\.03/}).innerText())).toContain('2000')
- await daily.getByRole('combobox',{name:'Дата / период'}).selectOption({label:'03.03'})
+ await daily.getByRole('combobox',{name:'Дата / период'}).selectOption({label:'3 марта'})
  await expect(root(page).getByRole('region',{name:'Подробности выбранного дня'})).toContainText(/План: 2\s?000 ккал/)
  const completion=root(page).getByRole('region',{name:'Выполнение плана'})
  await expect(completion).toContainText('Сопоставимых дней: 2')
@@ -418,4 +419,81 @@ test('period and date table columns never split or overflow the page at large te
    }
   }
  }
+})
+
+test('civil chart labels and compact table cells preserve New Year keys and frozen values',async({page},info)=>{
+ test.setTimeout(120000)
+ await open(page)
+ const december=snapshot('Декабрьский итог',2402.81,10,20,30,true)
+ december.perServing.kcal=total(2402.81,true)
+ await seed(page,[
+  recipe('new-year-precision','2026-12-29','cooked',december),
+  recipe('new-year-partial','2026-12-29','cooked',snapshot('Частичная запись',null,5,null,8)),
+  recipe('new-year-unknown','2026-12-30','cooked',snapshot('Неизвестно',null,null,null,null)),
+  recipe('new-year-zero','2027-01-01','cooked',snapshot('Известный ноль',0,0,0,0)),
+ ])
+ const before=await data(page)
+ await page.emulateMedia({reducedMotion:'reduce'})
+ for(const theme of ['light','dark']){
+  await page.evaluate(mode=>{localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'}))},theme)
+  await page.setViewportSize({width:430,height:850})
+  await page.reload();await go(page,'Графики')
+  await chooseCustom(page,'2026-12-29','2027-01-02')
+  const view=root(page),titles=['Калории по дням','КБЖУ по дням','Калории из дневника, ккал']
+  const daily=view.getByRole('region',{name:titles[0],exact:true}),multi=view.getByRole('region',{name:titles[1],exact:true}),heat=view.getByRole('region',{name:titles[2],exact:true})
+  await expect(view.getByText('29 декабря 2026 — 2 января 2027',{exact:true})).toBeVisible()
+  for(const trend of [daily,multi]){
+   const axis=trend.locator('[data-local-chart] svg')
+   await expect(axis).toBeVisible()
+   await expect(axis.getByText('29 декабря',{exact:true})).toBeVisible()
+   await expect(axis.getByText('2 января',{exact:true})).toBeVisible()
+   await expect(axis.getByText(/29\.12\.2026|2026-12-29/)).toHaveCount(0)
+  }
+  const heatPlot=heat.locator('[data-local-chart] svg')
+  await expect(heatPlot).toBeVisible()
+  await heatPlot.getByText('29*',{exact:true}).hover()
+  await expect(heatPlot.getByText('29 декабря 2026',{exact:true})).toBeVisible()
+  await heatPlot.getByText('1',{exact:true}).click()
+  await expect(daily.getByRole('combobox')).toHaveValue('3')
+  await expect(multi.getByRole('combobox')).toHaveValue('3')
+  const actual=daily.locator('dl').getByText('Факт, ккал',{exact:true}).locator('..').locator('dd')
+  await expect(actual).toHaveText('0')
+  await multi.getByRole('combobox').selectOption({label:'29 декабря 2026'})
+  await expect(heat.getByRole('combobox')).toHaveValue('0')
+  await expect(daily.getByRole('combobox')).toHaveValue('0')
+  await expect(actual).toHaveText(/^≈\s2\s402,81 · часть$/)
+  await expect(view.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Декабрьский итог')
+  for(const [width,large] of [[430,false],[390,false],[360,true],[320,true]] as const){
+   await page.setViewportSize({width,height:850})
+   if(large)await page.evaluate(()=>document.documentElement.style.fontSize='200%')
+   for(const title of titles){
+    const chart=view.getByRole('region',{name:title,exact:true})
+    await chart.getByText('Данные: '+title,{exact:true}).click()
+    const region=chart.getByRole('region',{name:'Таблица: '+title,exact:true}),table=region.getByRole('table')
+    const dec=table.locator('th[data-date="2026-12-29"]'),jan=table.locator('th[data-date="2027-01-01"]')
+    await expect(dec).toHaveText('29.12.26');await expect(dec).toHaveAttribute('title','29 декабря 2026')
+    await expect(jan).toHaveText('01.01.27');await expect(jan).toHaveAttribute('title','1 января 2027')
+    const rows=table.locator('tbody tr')
+    const valueCell=(index:number)=>rows.nth(index).locator('td').nth(title===titles[0]?1:0)
+    await expect(valueCell(0)).toHaveText(/^≈\s2\s402,81 · часть$/)
+    await expect(valueCell(1)).toHaveText('Неизвестно')
+    await expect(valueCell(2)).toHaveText('Нет записей')
+    await expect(valueCell(3)).toHaveText('0')
+    const layout=await region.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflow:getComputedStyle(el).overflowX,
+     cells:[...el.querySelectorAll('tbody th,tbody td')].map(cell=>{const range=document.createRange();range.selectNodeContents(cell);return {nowrap:getComputedStyle(cell).whiteSpace,lines:[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0).length}})}))
+    expect(layout.overflow).toBe('auto');expect(layout.height).toBeLessThanOrEqual(360)
+    for(const cell of layout.cells){expect(cell.nowrap).toBe('nowrap');expect(cell.lines).toBe(1)}
+    if(width===320&&title===titles[1]){
+     expect(layout.scrollWidth).toBeGreaterThan(layout.width)
+     await region.evaluate(el=>el.scrollLeft=el.scrollWidth)
+     expect(await region.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0)
+    }
+    await noOverflow(page)
+    if(width===320&&title===titles[0])await region.screenshot({path:info.outputPath('new-year-'+theme+'.png')})
+    await chart.getByText('Данные: '+title,{exact:true}).click()
+   }
+  }
+  await page.evaluate(()=>document.documentElement.style.fontSize='')
+ }
+ expect(await data(page)).toEqual(before)
 })

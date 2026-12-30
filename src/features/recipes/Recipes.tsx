@@ -16,7 +16,7 @@ import { RequiredText } from '../../ui/RequiredText'
 import { focusField } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useOperationReport } from '../../app/operations'
-import { lazy,Suspense,useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy,Suspense,useCallback,useDeferredValue,useEffect,useMemo, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import {canRetainRecipeUnit,onePackageBaseAmount} from '../../domain/catalogue/productDefaults'
@@ -518,24 +518,51 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId))setSelectedId('')
   if(awaitingSelection&&saved?.some(recipe=>recipe.id===awaitingSelection)){setSelectedId(awaitingSelection);setAwaitingSelection(undefined)}
   const activeTab=libraryTab??(saved?.length?'mine':'starter')
+  const contentTab=useDeferredValue(activeTab),contentScope=useDeferredValue(recipeScope)
+  const scopePending=contentScope!==recipeScope,tabPending=contentTab!==activeTab
   const activeId=saved?.some(recipe=>recipe.id===selectedId)?selectedId:''
-  const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
-  const searchTokens=normalizeSearch(query).split(' ').filter(Boolean)
-  const visible=sortedRecipes((saved??[]).filter(recipe=>{
+  const dataCategories=useDeferredValue(categories),dataSmartFilters=useDeferredValue(smartFilters),dataSort=useDeferredValue(sort)
+  const filtersPending=dataCategories!==categories||dataSmartFilters!==smartFilters||dataSort!==sort
+  const visible=useMemo(()=>{
+    const byIngredient=new Map(ingredients?.map(ingredient=>[ingredient.id,ingredient]))
+    const searchTokens=normalizeSearch(query).split(' ').filter(Boolean)
+    return sortedRecipes((saved??[]).filter(recipe=>{
     if(activeId&&recipe.id!==activeId)return false
     if(!activeId&&searchTokens.length){
       const fields=[recipe.title,...recipe.items.flatMap(item=>{const ingredient=byIngredient.get(item.ingredientId);return ingredient?ingredientPresentation(ingredient,locale).searchFields:[]}),...(recipe.category?[recipeCategoryLabels[recipe.category],t(`recipe.category.${recipe.category}`)]:[])].map(normalizeSearch)
       if(!searchTokens.every(token=>fields.some(field=>field.includes(token))))return false
     }
     const result=calculateNutrition(recipe)
-    return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},categories,smartFilters)
-  }),sort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}},locale)
-  function openForm(next:NonNullable<FormState>,trigger:HTMLButtonElement|null){
+    return matchesSmartRecipe({category:recipe.category,...(result.ok?{kcal:result.value.perServing.kcal,proteinG:result.value.perServing.proteinG}:{})},dataCategories,dataSmartFilters)
+  }),dataSort,recipe=>{const n=calculateNutrition(recipe);return {title:recipe.title,perServing:n.ok?n.value.perServing:undefined}},locale)
+  },[saved,ingredients,query,activeId,dataCategories,dataSmartFilters,dataSort,locale,t])
+  const openForm=useCallback((next:NonNullable<FormState>,trigger:HTMLButtonElement|null)=>{
     if(form){notify(t('recipe.draftInfo'),'info');return}
     formTrigger.current=trigger;setNotice('');setForm(next)
-  }
+  },[form,notify,t])
   const blocked=!ingredients||!products||!saved||Boolean(form)
   const chooseLibrary=(tab:'mine'|'starter')=>{setLibraryTab(tab);if(recipeScope==='restaurant')setRecipeScope('all')}
+  const cards=useMemo(()=>!ingredients||!products||!saved?<p role="status">{t('recipe.loading')}</p>:contentTab==='starter'?null:saved.length?
+      (visible.length?<div className={styles.cards}>{visible.map(recipe=>
+        <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
+          blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
+          remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
+      )}</div>:<div className={styles.empty}><h3>{t('recipe.empty')}</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>{t('recipe.resetSearch')}</Button></div>):
+      <div className={styles.empty}><h3>{t('recipe.intro')}</h3><p>{t('recipe.introText')}</p></div>,[ingredients,products,saved,contentTab,visible,form,shareTarget,openForm,repository,t])
+  const library=useMemo(()=><>    <div className={styles.libraryBody} hidden={contentScope==='restaurant'}>
+    {saved&&contentTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice(savedRecipe.title);requestAnimationFrame(()=>heading.current?.focus())}}/>}
+    {saved&&contentTab==='mine'&&<div className={styles.searchBar}>
+      <SearchField label={t('recipe.search')} hint={t('recipe.searchHint')} value={activeId?saved.find(recipe=>recipe.id===activeId)?.title??'':query} onChange={text=>{setAwaitingSelection(undefined);setSelectedId('');setQuery(text)}}/>
+      <RecipeSortControl compact label={t('recipe.sort')} value={sort} onChange={setSort}/>
+    </div>}
+    {saved&&contentTab==='mine'&&<section className={styles.smartFilters} aria-label={t('recipe.smart')}><div className={styles.filterRail} data-no-swipe-start>
+      {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{t(`recipe.category.${category}`)}</Chip>)}
+      {(['light','protein','meatless','quick'] as const).map(key=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{t(`starter.filter.${key}`)}</Chip>)}
+      {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>{t('recipe.resetCount',{count:categories.length+smartFilters.length})}</Button>}
+      </div><p className={styles.count} aria-live="polite">{filtersPending?t('common.updatingList'):t('recipe.count',{count:visible.length})}</p></section>}
+    {filtersPending&&<p role="status">{t('common.updatingList')}</p>}
+    <div hidden={filtersPending} inert={filtersPending}>{cards}</div>
+    </div><Suspense fallback={<p role="status">{t('recipe.loadingRestaurant')}</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify(t('recipe.continueDraft'),'info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,activeId,query,sort,categories,smartFilters,visible,onHighlightMap,notify,filtersPending,cards,t])
   return <section className={styles.screen} aria-label={t('recipe.title')}>
     <header className={styles.toolbar}><h2 ref={heading} tabIndex={-1}>{t('recipe.title')}</h2>
       <div className={styles.toolbarActions} data-testid="recipe-header-actions">
@@ -552,25 +579,8 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {form&&<p className={styles.hint}>{t('recipe.draftHint')}</p>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {notice && <p className={styles.savedNotice}>{t('recipe.saved',{name:notice})}</p>}
-    <div className={styles.libraryBody} hidden={recipeScope==='restaurant'}>
-    {saved&&activeTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice(savedRecipe.title);requestAnimationFrame(()=>heading.current?.focus())}}/>}
-    {saved&&activeTab==='mine'&&<div className={styles.searchBar}>
-      <SearchField label={t('recipe.search')} hint={t('recipe.searchHint')} value={activeId?saved.find(recipe=>recipe.id===activeId)?.title??'':query} onChange={text=>{setAwaitingSelection(undefined);setSelectedId('');setQuery(text)}}/>
-      <RecipeSortControl compact label={t('recipe.sort')} value={sort} onChange={setSort}/>
-    </div>}
-    {saved&&activeTab==='mine'&&<section className={styles.smartFilters} aria-label={t('recipe.smart')}><div className={styles.filterRail} data-no-swipe-start>
-      {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{t(`recipe.category.${category}`)}</Chip>)}
-      {(['light','protein','meatless','quick'] as const).map(key=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{t(`starter.filter.${key}`)}</Chip>)}
-      {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>{t('recipe.resetCount',{count:categories.length+smartFilters.length})}</Button>}
-      </div><p className={styles.count} aria-live="polite">{t('recipe.count',{count:visible.length})}</p></section>}
-    {!ingredients||!products||!saved?<p role="status">{t('recipe.loading')}</p>:activeTab==='starter'?null:saved.length?
-      (visible.length?<div className={styles.cards}>{visible.map(recipe=>
-        <RecipeCard key={recipe.id} recipe={recipe} ingredients={ingredients} products={products}
-          blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:recipe.title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
-          remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
-      )}</div>:<div className={styles.empty}><h3>{t('recipe.empty')}</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>{t('recipe.resetSearch')}</Button></div>):
-      <div className={styles.empty}><h3>{t('recipe.intro')}</h3><p>{t('recipe.introText')}</p></div>}
-    </div><Suspense fallback={<p role="status">{t('recipe.loadingRestaurant')}</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={recipeScope!=='home'} onHomeClone={draft=>{if(form){notify(t('recipe.continueDraft'),'info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense>
+    {(scopePending||tabPending)&&<p role="status">{t('common.openingSection')}</p>}
+    <div className={styles.libraryContent} hidden={scopePending||tabPending} inert={scopePending||tabPending} aria-busy={scopePending||tabPending}>{library}</div>
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} repository={new ShareRepository(catalogueRepository.db)} onDone={()=>setShareTarget(undefined)}/>}
     {form?.kind==='ai'&&ingredients&&products&&<AiRecipeImport returnFocusRef={formTrigger} onCancel={()=>setForm(null)} renderReview={(recipe,complete,cancel,trigger)=>
       <RecipeFormDialog initialImport={aiRecipeImportDraft(recipe,{ingredients,products})} initialCategory={recipe.category??undefined} returnFocusRef={{current:trigger}}

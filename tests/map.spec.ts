@@ -225,7 +225,8 @@ test('city search uses verified local data and bounded POI failure without restr
  await page.route('https://overpass-api.de/api/interpreter*',route=>route.abort())
  await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
  const region=map(page),before=await records(page)
- await region.getByLabel('Найти город').fill('Екатеринбург')
+ const citySearch=region.getByLabel('Найти город');await citySearch.fill('Екатеринбург')
+ await region.getByRole('button',{name:'Очистить поиск города',exact:true}).click();await expect(citySearch).toHaveValue('');await expect(citySearch).toBeFocused();await citySearch.fill('Екатеринбург')
  await region.getByRole('group',{name:'Города'}).getByRole('button',{name:'Yekaterinburg · RU',exact:true}).click()
  await expect(region.getByRole('alert')).toContainText(/недоступен|недоступна|не удалось/i)
  expect(external.some(url=>url.startsWith('https://vector.openstreetmap.org/'))).toBe(true)
@@ -638,6 +639,12 @@ test('navigator fills the viewport, keeps search ready, collapses the sheet and 
  await expect(search).toBeInViewport()
 
  await search.fill('Метка тест');expect(calls).toBe(1)
+ const clearSearch=region.getByRole('button',{name:'Очистить поиск мест',exact:true})
+ const clearSize=await clearSearch.boundingBox();expect(clearSize!.width).toBeGreaterThanOrEqual(48);expect(clearSize!.height).toBeGreaterThanOrEqual(48)
+ expect(await search.evaluate(el=>getComputedStyle(el).outlineStyle)).toBe('solid')
+ expect(await search.evaluate(el=>getComputedStyle(el).appearance)).toBe('none')
+ await clearSearch.click();await expect(search).toHaveValue('');await expect(search).toBeFocused();expect(calls).toBe(1)
+ await search.fill('Метка тест');expect(calls).toBe(1)
  await expect(search).toBeFocused();await expect(sheet).toHaveAttribute('data-expanded','true')
  await expect(sheet).not.toHaveAttribute('data-motion',/./)
  await page.clock.setFixedTime(new Date('2026-12-29T12:00:16Z'))
@@ -1002,4 +1009,28 @@ test('vector map requests only the visible official MVT basemap after navigation
  await page.waitForTimeout(300);expect(requests).toHaveLength(count)
  await page.getByRole('button',{name:'Назад к разделу'}).click()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+})
+
+test('failed tile-disable persistence never re-enables external tile intent on a later pan or reload',async({page})=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
+  if(!localStorage.getItem('more-food:map-location:v1'))localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:15},point:{lat:56.835,lng:60.603},tiles:true}))
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'})
+ await expect(canvas).toBeVisible()
+ await page.evaluate(()=>{
+  const original=Storage.prototype.setItem
+  Storage.prototype.setItem=function(key,value){
+   if(key==='more-food:map-location:v1'&&JSON.parse(value).tiles===false){Storage.prototype.setItem=original;throw new DOMException('synthetic storage failure','QuotaExceededError')}
+   return original.call(this,key,value)
+  }
+ })
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
+ await expect(page.getByText('Не удалось сохранить настройки подложки.').first()).toBeVisible()
+ await canvas.focus();await canvas.press('ArrowRight')
+ await expect.poll(async()=>(await mapPreference(page)).tiles).toBe(false)
+ await page.reload();await page.getByRole('button',{name:'Карта',exact:true}).click()
+ await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
 })

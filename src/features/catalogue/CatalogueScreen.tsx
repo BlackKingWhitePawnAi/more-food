@@ -14,7 +14,7 @@ import { clearFieldError, focusField, markFieldError, refreshFieldError, validat
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
@@ -688,6 +688,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const products = useLiveQuery(() => repository.products(), [repository])
   const [query, setQuery] = useState('')
   const [view, setView] = useState<'ingredient' | 'product'>('ingredient')
+  const contentView=useDeferredValue(view)
+  const viewPending=contentView!==view
   const [form, setForm] = useState<FormState>(null)
   const [historyOffer,setHistoryOffer]=useState<{repository:PlanningRepository;productId:string;title:string;rows:ProductNutritionCorrectionRow[]}|null>(null)
   const [scannerOpen, setScannerOpen] = useState(false)
@@ -696,6 +698,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [error, setError] = useState<MessageInput>('')
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
+  const [favoriteChoices,setFavoriteChoices]=useState<Record<string,{value:string|undefined;settled:boolean}>>({})
+  const favoriteGeneration=useRef(new Map<string,number>()),favoriteQueues=useRef(new Map<string,Promise<void>>()),favoriteConfirmed=useRef(new Map<string,string|undefined>())
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
   const [removeError,setRemoveError]=useState<MessageInput>('')
@@ -704,7 +708,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
-  const {notify,notifyError}=useReportNotify()
+  const {notify,notifyError,claimError}=useReportNotify()
   useEffect(()=>{
     const dialog=confirm.current
     if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -729,13 +733,85 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : message('catalogue.openError')) })
     return () => { stopped = true }
   }, [repository])
-  const act = async (action: () => Promise<unknown>, success?:MessageInput) => {
-    setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const errorMessage=e instanceof Error?e.message:message('catalogue.changeError');setError(errorMessage);notifyError(errorMessage,e) }
-    finally {setActionCount(count=>count-1)}
-  }
-  const visibleIngredients = searchIngredients(ingredients ?? [], query, ingredient=>ingredientPresentation(ingredient,locale),locale)
-  const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
+  // A preferred product is a reversible visual choice, not a purchase. Keep
+  // per-ingredient requested selection separate from confirmed Dexie data.
+  const settledFavorites=Object.keys(favoriteChoices).filter(id=>favoriteChoices[id]?.settled&&ingredients?.some(i=>i.id===id&&i.preferredProductId===favoriteChoices[id]?.value))
+  if(settledFavorites.length)setFavoriteChoices(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>!settledFavorites.includes(id))))
+  const chooseFavorite=useCallback((ingredientId:string,value:string|undefined,known:string|undefined,hasPending:boolean)=>{
+    if(!hasPending)favoriteConfirmed.current.set(ingredientId,known)
+    const version=(favoriteGeneration.current.get(ingredientId)??0)+1
+    favoriteGeneration.current.set(ingredientId,version)
+    setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:false}}))
+    const previous=favoriteQueues.current.get(ingredientId)??Promise.resolve()
+    const work=previous.then(async()=>{
+      if(favoriteGeneration.current.get(ingredientId)!==version)return
+      setActionCount(count=>count+1)
+      try{
+        await trackAppOperation(()=>repository.setPreferredProduct(ingredientId,value))
+        favoriteConfirmed.current.set(ingredientId,value)
+        if(favoriteGeneration.current.get(ingredientId)===version){
+          setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:true}}))
+          notify(value?message('catalogue.preferredSet'):message('catalogue.preferredRemoved'))
+        }
+      }catch(cause){
+        if(favoriteGeneration.current.get(ingredientId)===version){
+          const confirmed=favoriteConfirmed.current.get(ingredientId)
+          setFavoriteChoices(old=>({...old,[ingredientId]:{value:confirmed,settled:true}}))
+          notifyError(cause instanceof Error?cause.message:message('catalogue.preferenceError'),cause)
+        }else claimError(cause)
+      }finally{setActionCount(count=>count-1)}
+    })
+    favoriteQueues.current.set(ingredientId,work)
+  },[repository,notify,notifyError,claimError])
+  const visibleIngredients = useMemo(()=>searchIngredients(ingredients ?? [], query, ingredient=>ingredientPresentation(ingredient,locale),locale),[ingredients,query,locale])
+  const visibleProducts = useMemo(()=>searchProducts(products ?? [], ingredients ?? [], query),[products,ingredients,query])
+  // Keep the previous list's identity during the urgent selection render. React
+  // builds the next card tree at deferred priority; the old list is hidden/inert.
+  const list=useMemo(()=>!ready || !ingredients || !products ? <p role="status">{error ? t('catalogue.unavailable') : t('catalogue.loading')}</p> :
+      <>
+        {contentView === 'ingredient' ? <>
+        {!visibleIngredients.length && <p>{t('catalogue.noMatches')}</p>}
+        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+          {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
+          {icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
+          {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
+        ]}/>}/>)}</ul>
+        </> : <>
+        {!visibleProducts.length && <p>{t('catalogue.firstProduct')}</p>}
+        <ul className={styles.list} aria-label={t('catalogue.products')}>{visibleProducts.map(item => {
+          const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
+          const favoriteChoice=favoriteChoices[item.ingredientId]
+          const preferred = (favoriteChoice?favoriteChoice.value:ingredient?.preferredProductId) === item.id
+          const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
+          return <li className={styles.productCard} key={item.id}>
+            <div className={styles.productHeading}>
+              <ProductThumbnail photoId={item.photoId} repository={repository}/>
+              <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
+              <div className={styles.productHeadingActions}>
+                <IconButton icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
+                  className={styles.productFavorite} variant={preferred?'tonal':'text'}
+                  disabled={Boolean(form)||labelOpen||scannerOpen}
+                  onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
+                <ActionMenu label={t('catalogue.productActions',{name:item.name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                  {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
+                  {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
+                ]}/>
+              </div>
+            </div>
+            <div className={styles.productMeta}>
+              {ingredient&&<div className={styles.badges}><Badge tone="success">{t('catalogue.linkedIngredient',{name:ingredientPresentation(ingredient,locale).name})}</Badge></div>}
+              <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabel(t,item.packageUnit) : t('catalogue.loose')}</p>
+              {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
+              <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
+              <div className={styles.badges}>
+                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>
+                {(displayNutrition.inherited.length>0||displayNutrition.alternate)&&<Badge tone="info">{t('catalogue.nutritionEstimate')}</Badge>}
+              </div>
+            </div>
+            <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
+          </li>
+        })}</ul></>}
+      </>,[ready,ingredients,products,error,contentView,visibleIngredients,visibleProducts,form,labelOpen,scannerOpen,repository,chooseFavorite,favoriteChoices,t,locale])
   return <section className={styles.screen} aria-label={t('catalogue.screen')} aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
       <div className={styles.introHeading}><h2>{t('catalogue.title')}</h2><InfoBadgePopover variant="question" label={t('catalogue.ingredientsProducts')}>{t('catalogue.intro')}</InfoBadgePopover></div>
@@ -786,49 +862,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       {removeError&&<p className={styles.error}>{renderMessage(t,removeError)}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
     </dialog>}
-    {!ready || !ingredients || !products ? <p role="status">{error ? t('catalogue.unavailable') : t('catalogue.loading')}</p> :
-      <>
-        {view === 'ingredient' ? <>
-        {!visibleIngredients.length && <p>{t('catalogue.noMatches')}</p>}
-        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-          {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
-          {icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
-          {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
-        ]}/>}/>)}</ul>
-        </> : <>
-        {!visibleProducts.length && <p>{t('catalogue.firstProduct')}</p>}
-        <ul className={styles.list} aria-label={t('catalogue.products')}>{visibleProducts.map(item => {
-          const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
-          const preferred = ingredient?.preferredProductId === item.id
-          const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
-          return <li className={styles.productCard} key={item.id}>
-            <div className={styles.productHeading}>
-              <ProductThumbnail photoId={item.photoId} repository={repository}/>
-              <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
-              <div className={styles.productHeadingActions}>
-                <IconButton icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
-                  className={styles.productFavorite} variant={preferred?'tonal':'text'}
-                  disabled={Boolean(form)||labelOpen||scannerOpen||actionCount>0}
-                  onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?message('catalogue.preferredRemoved'):message('catalogue.preferredSet')) }}/>
-                <ActionMenu label={t('catalogue.productActions',{name:item.name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-                  {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
-                  {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
-                ]}/>
-              </div>
-            </div>
-            <div className={styles.productMeta}>
-              {ingredient&&<div className={styles.badges}><Badge tone="success">{t('catalogue.linkedIngredient',{name:ingredientPresentation(ingredient,locale).name})}</Badge></div>}
-              <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabel(t,item.packageUnit) : t('catalogue.loose')}</p>
-              {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
-              <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
-              <div className={styles.badges}>
-                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>
-                {(displayNutrition.inherited.length>0||displayNutrition.alternate)&&<Badge tone="info">{t('catalogue.nutritionEstimate')}</Badge>}
-              </div>
-            </div>
-            <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
-          </li>
-        })}</ul></>}
-      </>}
+    {viewPending&&<p role="status">{t('common.openingSection')}</p>}
+    <div className={styles.listContent} hidden={viewPending} inert={viewPending} aria-busy={viewPending}>{list}</div>
   </section>
 }

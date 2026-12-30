@@ -51,8 +51,9 @@ describe('nutrition chart accessible representations',()=>{
   })
   it('includes local date labels and explicit unknown days in the calendar table',()=>{
     const text=renderToStaticMarkup(createElement(HeatmapChart,{title:"Дни",days:[{date:'2026-12-27',value:null,empty:true},{date:'2026-12-28',value:0}]}))
-    expect(text).toContain('27.12.2026')
-    expect(text).toContain('28.12.2026')
+    expect(text).toContain('27.12.26')
+    expect(text).toContain('title="27 декабря 2026" data-date="2026-12-27"')
+    expect(text).toContain('28.12.26')
     expect(text).toContain('<td>Нет записей</td>')
     expect(text).toContain('<td>0</td>')
   })

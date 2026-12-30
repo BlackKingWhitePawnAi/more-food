@@ -2,7 +2,7 @@ import {useLocale} from '../../../i18n/react'
 import {ingredientPresentation} from '../../../i18n/content/ingredients'
 import {visionCandidateName} from '../../../i18n/content/vision'
 import {message,renderMessage,type MessageInput} from '../../../i18n/message'
-import { FloatingLabel } from '../../../ui/FloatingLabel'
+import {SearchField} from '../../../ui/SearchField'
 import {useEffect,useId,useRef,useState} from 'react'
 import {catalogue} from '../../../infrastructure/catalogue/repository'
 import {recipes} from '../../../infrastructure/recipes/repository'
@@ -94,7 +94,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
    <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{t(visionSourceKey[mode])}</Badge>)}</div>
   </div>)}
   {!candidates.length&&<p>{t('vision.noConfidentCandidates')}</p>}
-  <FloatingLabel className={styles.file} caption={t('vision.searchOwnCatalogue')}><input value={search} onChange={e=>choose(e.target.value)}/></FloatingLabel>
+  <SearchField label={t('vision.searchOwnCatalogue')} hint={t('vision.searchOwnCatalogueHint')} value={search} onChange={choose}/>
   {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{t('vision.reference',{kind:t(kindLabel[r.kind]),name:referenceName(r)})}</Button>)}
   {Boolean(search.trim()&&!options.length)&&<p>{t('vision.noCatalogueMatches')}</p>}
   {selected&&<div>

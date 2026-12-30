@@ -1,6 +1,7 @@
 import {useLocale} from '../i18n/react'
 import { RequiredMark } from './RequiredText'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {SearchClearButton} from './SearchField'
 import { Icon } from '../app/Icon'
 import { IconButton } from './components'
 import { normalizeSearch } from '../domain/catalogue/validation'
@@ -123,7 +124,7 @@ export function SearchSelect({
     if(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget))return
     close()
   }}>
-    <div className={styles.field} data-mf-floating="" data-create={Boolean(onCreate)||undefined}>
+    <div className={styles.field} data-mf-floating="" data-create={Boolean(onCreate)||undefined} data-query-clear={Boolean(expanded&&query)||undefined}>
       <label id={labelId} htmlFor={triggerId} className={styles.label} data-mf-floating-caption="">{visibleLabel?<><span aria-hidden="true">{visibleLabel}</span><span className="mf-required-sr">{label}</span></>:label}{required&&!disabled&&<RequiredMark/>}</label>
       <input ref={input} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
@@ -133,7 +134,7 @@ export function SearchSelect({
         value={expanded?(popup?.query??selectedLabel):selectedLabel}
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
-      <span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>
+      {expanded&&query?<SearchClearButton label={t('select.clearSearch',{label})} className={styles.queryClear} onClear={()=>{input.current?.focus({preventScroll:true});setPopup({query:'',active:-1})}}/>:<span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>}
       {onCreate&&<IconButton className={styles.create} icon="add" variant="tonal" label={createLabel??t('select.create')}
         disabled={disabled||createDisabled} onClick={event=>{
           close()

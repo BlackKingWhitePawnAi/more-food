@@ -6,6 +6,7 @@ import {progressForDay,type DayNutrientProgress} from '../../domain/nutrition/da
 import type {NutritionTotals} from '../../domain/nutrition'
 import type {NutritionTargets} from '../../domain/nutrition/targets'
 import {Card,Button} from '../../ui/components'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {DateNavigation} from '../planning/DateNavigation'
 import styles from './DayRationDashboard.module.css'
 
@@ -37,31 +38,34 @@ function progressAttributes(locale:BuiltInLocale,t:Translate,data:DayNutrientPro
   return data.target!==null&&data.target>0?{role:'progressbar','aria-label':label,'aria-valuemin':0,'aria-valuemax':100,
     'aria-valuenow':data.ratio===null?undefined:data.ratio*100,'aria-valuetext':text}:{role:'group',"aria-label":t('ration.groupLabel',{label,text})}
 }
-function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;settingsReady:boolean;onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}){
+// Each amount gets the same marker and numeral tracks. Use real group-break
+// opportunities only between localized digit groups; never hide or truncate.
+const breakable=(value:string)=>value.replace(/[\u00a0\u202f]/g,' ')
+function EnergyNumber({testId,text}:{testId:string;text:string}){
+  const prefix=text.match(/^(?:[≈≥≤] )+/)?.[0]??''
+  return <strong className={styles.number} data-testid={testId}>
+    <span className={styles.marker}>{prefix}</span><span className={styles.digits}><span>{breakable(text.slice(prefix.length))}</span></span>
+  </strong>
+}
+function Energy({data,settingsReady,onOpenSettings,readState}:{data:DayNutrientProgress;settingsReady:boolean;readState:'ready'|'loading'|'error';onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}){
   const {locale,t}=useLocale()
-  const center=data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(locale,Math.abs(data.difference)),label:data.difference<0?t('ration.overTitle'):t('ration.remaining')}:
+  const center=readState!=='ready'?{number:'—',label:readState==='loading'?t('ration.loadingShort'):t('ration.errorShort')}:data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(locale,Math.abs(data.difference)),label:data.difference<0?t('ration.overTitle'):t('ration.remaining')}:
     data.knownDifference!==null?{number:(data.knownDifference<0?'≥ ':'≤ ')+fmt(locale,data.knownDifference<0?Math.floor(-data.knownDifference*100)/100:Math.ceil(data.knownDifference*100)/100),label:data.knownDifference<0?t('ration.overTitle'):t('ration.remaining')}:
     {number:data.incomplete?'?':actualText(locale,data),label:t('starter.kcal')}
-  const centerDescription=data.difference===null&&data.knownDifference===null?undefined:t('ration.centerDescription',{label:center.label,value:center.number.replace(/^≤ /,t('ration.atMost')+' ').replace(/^≥ /,t('ration.atLeast')+' ').replace(/^≈ /,t('ration.about')+' ')})+(data.incomplete&&data.estimated?' '+t('ration.estimatedQualifier'):'')
+  const centerDescription=readState!=='ready'||data.difference===null&&data.knownDifference===null?undefined:t('ration.centerDescription',{label:center.label,value:center.number.replace(/^≤ /,t('ration.atMost')+' ').replace(/^≥ /,t('ration.atLeast')+' ').replace(/^≈ /,t('ration.about')+' ')})+(data.incomplete&&data.estimated?' '+t('ration.estimatedQualifier'):'')
   const actual=actualText(locale,data),target=data.target!==null&&data.target>0?fmt(locale,data.target):'—'
-  // Extremely long localized numerals need more room than the three-column card;
-  // never shorten or clip the bounds/uncertainty markers to keep the alignment.
-  const longest=Math.max(actual.length,center.number.length,target.length)
-  const wide=longest>16||center.number.length>11
   const showGoalAction=settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings
-  return <div className={styles.energy} data-wide={wide||undefined} data-extreme={longest>20||undefined} data-goal-action={Boolean(showGoalAction)||undefined}>
-    <div className={styles.side} data-side="actual"><span className={styles.caption}>{t('ration.eaten')}</span><strong data-testid="day-kcal-actual">{actual}</strong><small>{t('starter.kcal')}</small></div>
-    <div className={styles.energyCenter} data-long={center.number.length>16||undefined} data-over={data.over||undefined} {...progressAttributes(locale,t,data,t('starter.calories'),t('starter.kcal'),centerDescription)}>
+  return <div className={styles.energy} data-testid="day-energy">
+    <div className={styles.side} data-side="actual"><span className={styles.caption}>{t('ration.eaten')}</span><EnergyNumber testId="day-kcal-actual" text={actual}/><small>{t('starter.kcal')}</small></div>
+    <div className={styles.energyCenter} data-testid="day-energy-ring" data-over={data.over||undefined} {...progressAttributes(locale,t,data,t('starter.calories'),t('starter.kcal'),centerDescription)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
         <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="var(--stroke-ring)"/>
         {data.ratio!==null&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="var(--stroke-ring)" strokeLinecap="round" pathLength="100"
           className={styles.ringProgress} strokeOpacity={data.ratio>0?1:0} strokeDasharray={String(data.ratio*100)+' 100'} transform="rotate(-90 50 50)"/>}
       </svg>
-      <div className={styles.centerContent}><strong data-testid="day-kcal-center">{center.number}</strong><small>{center.label}</small></div>
+      <div className={styles.centerContent}><span className={styles.caption}>{center.label===t('starter.kcal')?t('starter.calories'):center.label}</span><EnergyNumber testId="day-kcal-center" text={center.number}/><small>{t('starter.kcal')}</small></div>
     </div>
-    <div className={styles.side} data-side="target"><span className={styles.caption}>{t('ration.goal')}</span><strong data-testid="day-kcal-target">{target}</strong>
-      {showGoalAction?<div className={styles.targetFooter}><small>{t('starter.kcal')}</small><Button variant="text" className={styles.goalLink} onClick={showGoalAction}>{t('ration.setGoal')}</Button></div>:<small>{t('starter.kcal')}</small>}
-    </div>
+    <div className={styles.side} data-side="target">{showGoalAction?<Button variant="text" className={styles.goalLink} onClick={showGoalAction}>{t('ration.setGoal')}</Button>:<span className={styles.caption}>{t('ration.goal')}</span>}<EnergyNumber testId="day-kcal-target" text={target}/><small>{t('starter.kcal')}</small></div>
   </div>
 }
 
@@ -71,22 +75,26 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
 }){
   const {locale,t}=useLocale()
   const data=progressForDay(totals,targets)
+  const incomplete=Object.values(data).some(item=>item.incomplete)
+  const estimated=Object.values(data).some(item=>item.estimated)
+  const notice=loading?t('ration.loading'):!totals?t('ration.failed'):
+    incomplete?t('ration.incompleteTitle')+(Object.values(data).some(item=>item.incomplete&&item.actual!==null)?' · '+t('ration.knownLegend'):'')+
+      (data.kcal.knownDifference!==null?' · '+(data.kcal.knownDifference<0?(data.kcal.estimated?t('ration.surplusEstimated'):t('ration.surplusKnown')):(data.kcal.estimated?t('ration.remainingEstimated'):t('ration.remainingKnown'))):''):
+    estimated?t('ration.estimatedNutrition'):t('ration.dayNutrition')
   // The status announces passive reads; aria-busy marks blocking operations
   // in the app guard, so do not mark day/date lookups as active edits.
   return <Card className={styles.dashboard} aria-label={t('ration.dailyProgress')} data-testid="day-ration-dashboard">
-    <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings}/>
-    <div className={styles.macros} aria-label={t('ration.macroProgress')}>
+    <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings} readState={loading?'loading':totals?'ready':'error'}/>
+    <div className={styles.macroPanel}><div className={styles.macros} aria-label={t('ration.macroProgress')}>
       {(['proteinG','fatG','carbsG'] as const).map(key=>{
         const item=data[key],label=t(`norm.metric.${key}`)
-        return <div key={key} className={styles.macro} data-over={item.over||undefined} {...progressAttributes(locale,t,item,label,t('starter.grams'))}>
-          <div className={styles.macroLabel}><span>{label}</span><strong>{actualText(locale,item)}{item.target!==null?' / '+fmt(locale,item.target):''}{' '}{t('starter.grams')}{' '}{item.over&&<small>{t('ration.overShort')}</small>}</strong></div>
+        return <div key={key} data-testid={"day-macro-"+key} className={styles.macro} data-over={item.over||undefined} {...progressAttributes(locale,t,item,label,t('starter.grams'))}>
+          <div className={styles.macroLabel}><span>{label}</span><strong className={styles.macroAmount}><span>{breakable(actualText(locale,item))}{item.target!==null?' / '+breakable(fmt(locale,item.target)):''}{' '}{t('starter.grams')}{' '}{item.over&&<small aria-hidden="true">↑</small>}</span></strong></div>
           <div className={styles.track} aria-hidden="true"><div style={{width:(item.ratio??0)*100+'%'}}/></div>
         </div>
       })}
-    </div>
-    {loading?<small role="status" className={styles.notice}>{t('ration.loading')}</small>:
-      !totals?<small className={styles.notice}>{t('ration.failed')}</small>:
-      Object.values(data).some(item=>item.incomplete)&&<small className={styles.notice}>{t('ration.incompleteTitle')}{Object.values(data).some(item=>item.incomplete&&item.actual!==null)?' · '+t('ration.knownLegend'):''}{data.kcal.knownDifference!==null?' · '+(data.kcal.knownDifference<0?(data.kcal.estimated?t('ration.surplusEstimated'):t('ration.surplusKnown')):(data.kcal.estimated?t('ration.remainingEstimated'):t('ration.remainingKnown'))):''}</small>}
-    <DateNavigation selected={selected} today={today} onChange={onChange}/>
+    </div><InfoBadgePopover variant="question" label={t('ration.nutritionLabel')}>{t('ration.legendNotice',{notice})}</InfoBadgePopover></div>
+    <span role="status" className={styles.srOnly}>{loading||!totals?notice:''}</span>
+    <DateNavigation selected={selected} today={today} onChange={onChange} stable/>
   </Card>
 }
