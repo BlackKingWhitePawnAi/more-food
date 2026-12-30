@@ -101,3 +101,29 @@ test('automatic initial 429 never invokes independent endpoint, local map remain
  await expect(map(page).getByRole('alert')).toContainText('ограничил')
  expect(primary).toBe(1);expect(secondary).toBe(0)
 })
+
+test('simultaneous map openings share the active lookup and avoid concurrent remote requests',async({page,context})=>{
+ let calls=0,secondary=0,release=()=>{}
+ await setup(page)
+ const second=await context.newPage()
+ try{
+  await setup(second)
+  await page.route(endpoint+'*',async route=>{
+   calls++;await new Promise<void>(resolve=>{release=resolve})
+   return route.fulfill({json:{elements:[{type:'node',id:123457,lat:point.lat,lon:point.lng,tags:{name:'Общий поиск',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
+  })
+  await second.route(endpoint+'*',route=>{calls++;return route.fulfill({json:{elements:[]}})})
+  for(const tab of [page,second])await tab.route(third+'*',route=>{secondary++;return route.abort()})
+  await open(page);await expect.poll(()=>calls).toBe(1)
+  await open(second)
+  await expect(places(second).getByRole('button',{name:'Кафе с карты',exact:true})).toBeVisible()
+  await expect(map(second).getByRole('alert')).toContainText(/другом окне|ограничил/)
+  expect(calls).toBe(1);expect(secondary).toBe(0)
+  release()
+  await expect(map(page).getByRole('button',{name:'Общий поиск',exact:true})).toBeVisible()
+  await second.getByRole('button',{name:'Назад к разделу'}).click()
+  await open(second)
+  await expect(map(second).getByRole('button',{name:'Общий поиск',exact:true})).toBeVisible()
+  expect(calls).toBe(1);expect(secondary).toBe(0)
+ }finally{release();await second.close()}
+})
