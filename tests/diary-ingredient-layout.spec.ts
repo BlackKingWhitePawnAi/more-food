@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 
@@ -21,7 +22,7 @@ test('cooked diary ingredient rows align names and coverage with one explanation
  await page.goto('./')
  const nav=page.getByRole('navigation',{name:'Основная навигация'})
  await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  const dialog=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
  await dialog.getByLabel('Название рецепта').fill('Проверка строк ингредиентов')
  await dialog.getByLabel('Порции').fill('1')

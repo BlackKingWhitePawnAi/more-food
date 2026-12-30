@@ -6,35 +6,35 @@ import {scanProductBarcode} from './barcode-camera-helper'
 
 test.beforeEach(async({page})=>{await page.route('https://vector.openstreetmap.org/**',route=>route.fulfill({contentType:'application/vnd.mapbox-vector-tile',headers:{'access-control-allow-origin':'*'},body:Buffer.alloc(0)}))})
 
-async function paintedGutters(first:Locator){
-  return first.evaluate(button=>{
-    const parent=button.parentElement!
-    const group=getComputedStyle(parent)
-    const boxes=Array.from(parent.querySelectorAll(':scope > button')).map(el=>{
-      const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before')
-      return {left:r.left+parseFloat(s.left),right:r.right-parseFloat(s.right),top:r.top+parseFloat(s.top),bottom:r.bottom-parseFloat(s.bottom),width:r.width,height:r.height,insets:[s.left,s.right,s.top,s.bottom]}
-    })
-    const gapX=boxes[1]!.left-boxes[0]!.right
-    const gapY=boxes[2]!.top-boxes[0]!.bottom
-    return {boxes,gapX,gapY,rowGap:group.rowGap,columnGap:group.columnGap,wrapped:boxes[2]!.top>boxes[0]!.top}
-  })
-}
-
-test('recipe toolbar and scope buttons have equal visible gutters in wrapped rows',async({page},info)=>{
+test('recipe action groups and segmented scope have consistent compact geometry',async({page},info)=>{
   await page.setViewportSize({width:393,height:820})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
-  const toolbar=page.getByRole('button',{name:'Импорт с ИИ',exact:true})
-  const scope=page.getByRole('button',{name:'Все',exact:true})
-  for(const first of [toolbar,scope]){
-    await expect(first).toBeVisible()
-    const data=await paintedGutters(first)
-    expect(data.wrapped).toBe(true)
-    expect(data.rowGap).toBe(data.columnGap)
-    expect(data.gapX).toBeCloseTo(12,0)
-    expect(data.rowGap).toBe('4px')
-    expect(Math.abs(data.gapX-data.gapY)).toBeLessThan(1)
-    expect(data.boxes.every(box=>box.height>=48&&box.width>=48)).toBe(true)
+  const toolbar=page.getByTestId('recipe-header-actions')
+  const scope=page.getByRole('group',{name:'Область рецептов'})
+  const buttons=toolbar.getByRole('button')
+  await expect(buttons).toHaveCount(3)
+  await expect(scope.locator('[data-segment-indicator]')).toHaveCount(1)
+  for(const width of [393,320]){
+    await page.setViewportSize({width,height:820})
+    await page.evaluate(scale=>document.documentElement.style.fontSize=scale,width===320?'200%':'100%')
+    const geometry=await toolbar.evaluate(root=>{
+      const boxes=Array.from(root.querySelectorAll('button')).filter(el=>el.getClientRects().length).map(el=>{
+        const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before')
+        return {left:r.left+parseFloat(s.left),right:r.right-parseFloat(s.right),top:r.top+parseFloat(s.top),bottom:r.bottom-parseFloat(s.bottom),width:r.width,height:r.height,insets:[s.left,s.right,s.top,s.bottom]}
+      })
+      const css=getComputedStyle(root)
+      return {boxes,rowGap:css.rowGap,columnGap:css.columnGap}
+    })
+    expect(geometry.boxes).toHaveLength(3)
+    expect(geometry.rowGap).toBe(geometry.columnGap)
+    expect(geometry.boxes.every(box=>box.height>=48&&box.width>=48&&new Set(box.insets).size===1)).toBe(true)
+    for(let i=1;i<geometry.boxes.length;i++){
+      const prev=geometry.boxes[i-1]!,current=geometry.boxes[i]!
+      if(Math.abs(current.top-prev.top)<1)expect(current.left-prev.right).toBeCloseTo(12,0)
+      else expect(current.top-prev.bottom).toBeCloseTo(12,0)
+    }
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   }
   await page.getByRole('button',{name:/Мои рецепты/}).click()
   const smart=page.getByRole('region',{name:'Умные фильтры'})
@@ -42,14 +42,6 @@ test('recipe toolbar and scope buttons have equal visible gutters in wrapped row
   await expect(smart.getByText(/Категории — любая выбранная/)).toHaveCount(0)
   expect(await smart.getByRole('button',{name:'Завтрак',exact:true}).evaluate(el=>{const css=getComputedStyle(el.parentElement!);return [css.rowGap,css.columnGap]})).toEqual(['4px','4px'])
   await page.screenshot({path:info.outputPath('recipe-button-gutters.png')})
-  await page.setViewportSize({width:320,height:800})
-  await page.addStyleTag({content:'html{font-size:200%}'})
-  for(const first of [toolbar,scope]){
-    const data=await paintedGutters(first)
-    expect(data.rowGap).toBe(data.columnGap)
-    expect(data.boxes.every(box=>box.height>=48&&box.width>=48&&new Set(box.insets).size===1)).toBe(true)
-  }
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
 })
 
 test('restaurant empty hint highlights actual map control and waits for explicit navigation',async({page})=>{

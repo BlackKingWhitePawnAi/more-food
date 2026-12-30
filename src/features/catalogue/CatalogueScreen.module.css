@@ -301,10 +301,6 @@
 .catalogIntro{container-type:inline-size;container-name:catalogue-header;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);min-inline-size:0}
 .introHeading{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);min-inline-size:0}
 .introHeading h2{font-size:var(--type-section-title-size);margin:0;min-inline-size:0}
-.segmented{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;min-inline-size:0;background:var(--surface-container);border-radius:var(--radius-card)}
-.segmented > button{min-inline-size:0;padding-inline:var(--space-2);color:var(--on-surface-variant);font-size:var(--type-button-size)}
-.segmented > button[aria-pressed=true]{color:var(--on-primary-container)}
-.catalogIntro .segmented > button[aria-pressed]::before{border-color:transparent}
 .toolbarActions{display:flex;flex-wrap:wrap;gap:0;align-items:stretch;min-inline-size:0}
 .toolbarActions > *{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}
 .toolbarActions button[aria-haspopup=menu],.toolbarActions > button{padding-inline:var(--space-2);min-inline-size:0;max-inline-size:100%;min-block-size:var(--target);overflow-wrap:anywhere;white-space:normal;font-size:var(--type-button-compact-size)}
@@ -322,4 +318,3 @@
  .toolbarActions button[aria-haspopup=menu] > span,.toolbarActions > button > span{gap:var(--space-half)}
  .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
 }
-@container catalogue-header (max-width:11rem){.segmented{grid-template-columns:minmax(0,1fr)}}

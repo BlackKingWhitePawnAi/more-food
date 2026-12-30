@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {test,expect,type Locator,type Page} from '@playwright/test'
@@ -53,7 +54,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(page.getByText('Гречка для примера',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
  await capture('products')
  await go(page,'Рецепты')
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
  await recipe.getByLabel('Название рецепта').fill('Гречка с овощами')
  await recipe.getByLabel('Порции').fill('2')

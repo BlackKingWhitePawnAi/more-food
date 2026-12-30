@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {ActionMenu} from '../../ui/ActionMenu'
@@ -22,7 +23,7 @@ import {ProductHistoryCorrectionDialog} from '../planning/ProductHistoryCorrecti
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
-import { Badge, Button, IconButton, Chip, ExpansionItem } from '../../ui/components'
+import { Badge, Button, IconButton, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
@@ -489,9 +490,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <h4>КБЖУ · база не подтверждена</h4>
         <p>Open Food Facts вернул числа без надёжной базы. Сверьте их с этикеткой и выберите, на 100 г или 100 мл они указаны. Пока вы не подтвердите перенос, эти числа не попадут в КБЖУ товара.</p>
         <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{unconfirmedNutrition[key]===null?'Неизвестно':unconfirmedNutrition[key].toLocaleString('ru-RU')}</dd></div>)}</dl>
-        <div className={styles.actions} role="group" aria-label="Подтверждённая база OFF">
-          <Chip selected={offBasis==='per100g'} onClick={()=>setOffBasis('per100g')}>На 100 г</Chip>
-          <Chip selected={offBasis==='per100ml'} onClick={()=>setOffBasis('per100ml')}>На 100 мл</Chip>
+        <div className={styles.actions}><SegmentedControl label="Подтверждённая база OFF" value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'}]}/>
         </div>
         {needsBasisReplacement?<p>Текущие КБЖУ используют другую базу ({values.basis==='per100g'?'100 г':'100 мл'}). Смешивать их нельзя. Можно оставить текущие значения или явно заменить весь набор; неизвестные числа останутся пустыми.</p>:
           <p>Уже заполненные значения останутся без изменения; перенесём только известные числа в пустые поля.</p>}
@@ -725,10 +724,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     <div className={styles.catalogIntro} data-testid="catalogue-header">
       <div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div>
       <SearchField label="Поиск в каталоге" hint="По названию, синониму, бренду или GTIN" value={query} onChange={setQuery} inputRef={catalogueSearch}/>
-      <div className={styles.segmented} role="group" aria-label="Вид каталога" data-testid="tour-products-tabs">
-        <Chip selected={view==='ingredient'} onClick={()=>setView('ingredient')}>Ингредиенты ({ingredients?visibleIngredients.length:'—'})</Chip>
-        <Chip selected={view==='product'} onClick={()=>setView('product')}>Товары ({products?visibleProducts.length:'—'})</Chip>
-      </div>
+      <SegmentedControl label="Вид каталога" testId="tour-products-tabs" value={view} onChange={setView} options={[{value:'ingredient',label:'Ингредиенты ('+(ingredients?visibleIngredients.length:'—')+')'},{value:'product',label:'Товары ('+(products?visibleProducts.length:'—')+')'}]}/>
       <div className={styles.toolbarActions} data-testid="catalogue-actions">
         <ActionMenu label="Добавить" textTrigger={{icon:'add',testId:'tour-products-add'}} disabled={!ready||!ingredients||!products||Boolean(form)||labelOpen||scannerOpen} actions={[
           {icon:'brand',label:'Добавить ингредиент',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},

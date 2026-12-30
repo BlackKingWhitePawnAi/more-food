@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -49,7 +50,7 @@ test.describe('OCR retained while minimized',()=>{
     await fab(page).click()
     await expect(panel(page).getByText('Выполняется',{exact:true})).toBeVisible()
     await navigate(page,'Рецепты')
-    await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+    await openNewRecipe(page)
     const unrelated=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
     await expect(unrelated).toBeVisible()
     release()

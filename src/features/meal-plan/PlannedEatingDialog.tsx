@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useId,useRef,useState} from 'react'
@@ -8,7 +9,7 @@ import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planni
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
-import {Button,Chip} from '../../ui/components'
+import {Button} from '../../ui/components'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {useNotify} from '../../ui/notify'
 import {displayDate,fmt,useAction,useCurrentLocalDate} from '../planning/common'
@@ -42,9 +43,7 @@ export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFo
  const options=availableBatches(meals,batches,date,actual),current=options.find(b=>b.value===batchId)
  function choose(id:string){const field=document.getElementById(controlId);if(field&&formRef.current)clearFieldError(formRef.current,field);setBatchId(id)}
  return <EntityDialogShell title={actual?"Добавить употребление":"Запланировать употребление"} closeLabel="Закрыть форму употребления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
- {close=><><div className={styles.screen}><div className={styles.actions} role="group" aria-label="Источник употребления">
-   <Chip selected={source==='batch'} onClick={()=>{if(!a.busy)onSource('batch')}}>Готовое блюдо</Chip><Chip selected={source==='stock'} onClick={()=>{if(!a.busy)onSource('stock')}}>Товар из запасов</Chip><Chip selected={source==='restaurant'} onClick={()=>{if(!a.busy)onSource('restaurant')}}>Рестораны</Chip>
- </div>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+ {close=><><div className={styles.screen}><SegmentedControl label="Источник употребления" disabled={a.busy} value={source} onChange={onSource} options={[{value:'batch',label:'Готовое блюдо'},{value:'stock',label:'Товар из запасов'},{value:'restaurant',label:'Рестораны'}]}/>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
    e.preventDefault();if(a.busy)return;const form=e.currentTarget
    if(!current){validateRequiredFields(form,{names,focus:false});a.fail('Выберите доступную партию.',form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return

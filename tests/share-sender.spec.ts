@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { readFileSync } from 'node:fs'
@@ -119,7 +120,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await page.getByLabel('Название',{exact:true}).fill('QR крупа')
   await page.getByLabel('Размер упаковки').fill('150')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
-  await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await go('Рецепты');await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('QR каша')
   await page.getByLabel('Порции').fill('1')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')

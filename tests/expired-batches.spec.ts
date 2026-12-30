@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -40,7 +41,7 @@ test('expired batch records only confirmed fact and discards remainder without m
   await chooseIngredient(page,'Товар','Запас для готовой еды')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click();await dismiss()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Готовое блюдо для теста')
   await page.getByLabel('Порции').fill('1')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')

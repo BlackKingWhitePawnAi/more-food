@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -13,7 +14,7 @@ test('core local data operations work after disconnecting an already loaded app'
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Офлайн ингредиент', { exact: true })).toBeVisible()
   await nav.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Офлайн рецепт')
   await chooseIngredient(page,'Ингредиент 1','Офлайн ингредиент','Офлайн ингредиент')
   await page.getByLabel('Количество 1').fill('100')
