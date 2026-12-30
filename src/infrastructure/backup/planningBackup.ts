@@ -1,3 +1,4 @@
+import type {LocalePreference} from '../../i18n/locale'
 import {diagnoseTransaction} from '../diagnostics/mutation'
 import {isActualTime} from '../../domain/nutrition/dayparts'
 import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
@@ -764,10 +765,12 @@ export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
  async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
  decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}
 }
-export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>diagnose('settings','exportBackup',()=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt))
-export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData}
+/** V14 reserves the independent envelope locale metadata. Rebase on predecessor V13 table codec before release; current base is V12. */
+const localePlanningBackupCodec:BackupCodec<NotificationPlanningBackupData>={...planningBackupCodec,version:14}
+export const exportPlanningBackup=(db:Dexie,exportedAt?:string,localePreference?:LocalePreference)=>diagnose('settings','exportBackup',()=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,localePreference===undefined?planningBackupCodec:localePlanningBackupCodec,exportedAt,localePreference))
+export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData;localePreference?:LocalePreference}
 export function inspectPlanningBackup(text:string):PlanningBackupPreview{
- const {schemaVersion,exportedAt,tables}=readBackupEnvelope(text)
+ const {schemaVersion,exportedAt,tables,localePreference}=readBackupEnvelope(text)
  let data:ShareBackupData
  if(schemaVersion===1||schemaVersion===2){
   const base:RecipeBackupData=schemaVersion===1?{...catalogueBackupCodec.decode(tables),recipes:[],recipeItems:[]}:recipeBackupCodec.decode(tables)
@@ -778,13 +781,13 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else if(schemaVersion===9){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
  else if(schemaVersion===10){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
  else if(schemaVersion===11){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
- else if(schemaVersion===12)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
+ else if(schemaVersion===12||schemaVersion===14)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables),...(localePreference?{localePreference}:{})}
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }
-export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{return diagnose('settings','restoreBackup',async(_setContext,trace)=>{
+export async function restorePlanningBackup(db:Dexie,text:string):Promise<LocalePreference|undefined>{return diagnose('settings','restoreBackup',async(_setContext,trace)=>{
  assertDatabaseTables(db,ALL_BACKUP_TABLES)
- const data=inspectPlanningBackup(text).data,tables=ALL_BACKUP_TABLES.map(name=>db.table(name))
+ const {data,localePreference}=inspectPlanningBackup(text),tables=ALL_BACKUP_TABLES.map(name=>db.table(name))
  await diagnoseTransaction(trace,()=>db.transaction('rw',tables,async()=>{
   const local=await db.table<NotificationRecord,string>('notifications').toArray()
   data.notifications=mergeRestoredNotifications(local,data.notifications)
@@ -792,4 +795,5 @@ export async function restorePlanningBackup(db:Dexie,text:string):Promise<void>{
   for(const table of tables)await table.clear()
   for(const name of ALL_BACKUP_TABLES)await db.table(name).bulkAdd(data[name])
  }))
+ return localePreference
 })}

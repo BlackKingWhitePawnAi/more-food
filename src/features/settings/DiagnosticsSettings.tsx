@@ -1,3 +1,4 @@
+import {useLocale} from '../../i18n/react'
 import {useState} from 'react'
 import {Card,Button} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
@@ -7,7 +8,7 @@ import {beginDiagnostic,journal,type DiagnosticMode,type WindowHours} from '../.
 import styles from './BackupSettings.module.css'
 
 export function DiagnosticsSettings(){
- const notify=useNotify(),ask=useQuestion()
+ const notify=useNotify(),ask=useQuestion(),{t}=useLocale()
  const [mode,setMode]=useState(journal.mode),[hours,setHours]=useState<WindowHours>(24)
  const [lastCount,setLastCount]=useState<number>()
  function download(){
@@ -19,23 +20,23 @@ export function DiagnosticsSettings(){
    anchor=document.createElement('a');anchor.href=href
    anchor.download='more-food-diagnostics-'+data.exportedAt.replaceAll(':','-').replace(/\.\d{3}Z$/,'Z')+'.json'
    document.body.append(anchor);anchor.click()
-   finish('success');notify('Журнал скачан. Проверьте загрузки браузера.')
-  }catch{finish('error','unavailable');notify('Не удалось скачать журнал.','error')}
+   finish('success');notify(t('diagnostics.downloaded'))
+  }catch{finish('error','unavailable');notify(t('diagnostics.downloadFailed'),'error')}
   finally{anchor?.remove();if(href){const url=href;setTimeout(()=>URL.revokeObjectURL(url),60_000)}}
  }
  async function clear(){
-  if(!await ask({title:'Очистить диагностический журнал?',message:'Действия и ошибки из журнала будут удалены. Рецепты и другие данные приложения не изменятся.',confirmLabel:'Очистить',cancelLabel:'Отмена'}))return
+  if(!await ask({title:t('diagnostics.clearQuestion'),message:t('diagnostics.clearMessage'),confirmLabel:t('common.clear'),cancelLabel:t('common.cancel')}))return
   setLastCount(undefined)
-  if(journal.clear())notify('Журнал очищен.')
-  else notify('Не удалось полностью очистить журнал.','error')
+  if(journal.clear())notify(t('diagnostics.cleared'))
+  else notify(t('diagnostics.clearFailed'),'error')
  }
  return <Card variant="outlined" className={styles.section} aria-labelledby="diagnostics-heading">
-  <div className={styles.header}><h3 id="diagnostics-heading">Диагностический журнал</h3></div>
-  <FloatingLabel caption="Уровень диагностики"><select value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">Основной</option><option value="debug">Подробный</option><option value="performance">Производительность (до закрытия)</option></select></FloatingLabel>
-  <FloatingLabel caption="Период выгрузки"><select value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">1 час</option><option value="24">24 часа</option><option value="168">7 суток</option></select></FloatingLabel>
-  <Button icon="download" onClick={download}>Скачать журнал</Button>
-  <Button variant="text" onClick={()=>void clear()}>Очистить журнал</Button>
-  {lastCount!==undefined&&<small role="status">В последней выгрузке: {lastCount} событий.</small>}
-  <small>Файл остаётся на устройстве. Это не резервная копия.</small>
+  <div className={styles.header}><h3 id="diagnostics-heading">{t('diagnostics.title')}</h3></div>
+  <FloatingLabel caption={t('diagnostics.level')}><select value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">{t('diagnostics.basic')}</option><option value="debug">{t('diagnostics.debug')}</option><option value="performance">{t('diagnostics.performance')}</option></select></FloatingLabel>
+  <FloatingLabel caption={t('diagnostics.period')}><select value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">{t('diagnostics.hour')}</option><option value="24">{t('diagnostics.day')}</option><option value="168">{t('diagnostics.week')}</option></select></FloatingLabel>
+  <Button icon="download" onClick={download}>{t('diagnostics.download')}</Button>
+  <Button variant="text" onClick={()=>void clear()}>{t('diagnostics.clear')}</Button>
+  {lastCount!==undefined&&<small role="status">{t('diagnostics.lastCount',{count:lastCount})}</small>}
+  <small>{t('diagnostics.local')}</small>
  </Card>
 }

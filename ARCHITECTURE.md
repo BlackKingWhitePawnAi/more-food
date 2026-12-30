@@ -41,3 +41,7 @@ worker в своём scope открывают тот же выбранный д�
 [навыки репозитория](AGENTS.md).
 
 Проверка дизайна обязательна: используйте семантические токены и PR-чеклист из design.md; `npm run lint` запрещает визуальные хардкоды в CSS и JSX/JS.
+
+### Staged i18n (#178, not released)
+
+See [i18n inventory and ADR](docs/i18n-inventory.md). Canonical English and manually curated Russian messages share typed semantic keys and Intl plural/formatting. LocaleProvider changes context without remounting visited screens or draft editors; display-only locale preference stored separately from IndexedDB domain records and future language caches. Backup V14 envelope metadata is reserved after the previous V13 reminder schema; final integration must preserve all previous codecs. Translation worker/model is a separate unimplemented research stage, not runtime dependency. Release gate remains off until entire screen, content, accessibility, legal and notification audit is complete.

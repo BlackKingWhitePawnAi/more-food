@@ -6,15 +6,15 @@ interface InstallPrompt extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 export type PwaState = 'checking' | 'ready' | 'unsupported' | 'unavailable' | 'waiting'
-const manualUpdate = 'Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.'
+export type PwaUpdateError={kind:'unavailable'|'timeout'|'unsupported'|'launch'}|{kind:'peers';count:number}
 
 // Wait for both the worker's acknowledgement and the exact requested controller.
 // The service worker script URL stays identical between releases.
-function activateWaitingWorker(waiting: ServiceWorker): Promise<string | undefined> {
+function activateWaitingWorker(waiting: ServiceWorker): Promise<PwaUpdateError | undefined> {
   return new Promise(resolve => {
     const channel = new MessageChannel()
     let accepted = false, changed = false, finished = false
-    function finish(message?: string) {
+    function finish(message?:PwaUpdateError) {
       if (finished) return
       finished = true
       clearTimeout(timer)
@@ -27,19 +27,19 @@ function activateWaitingWorker(waiting: ServiceWorker): Promise<string | undefin
       changed = navigator.serviceWorker.controller === waiting
       maybeDone()
     }
-    const timer = window.setTimeout(() => finish('Не удалось подтвердить обновление. ' + manualUpdate), 12000)
+    const timer = window.setTimeout(() => finish({kind:'timeout'}), 12000)
     navigator.serviceWorker.addEventListener('controllerchange', controllerChanged)
     channel.port1.onmessage = event => {
       const data = event.data
       if (data?.status === 'blocked' && Number.isSafeInteger(data.count) && data.count > 1) {
-        finish('Открыто окон и вкладок More Food: ' + data.count + '. Сохраните изменения в остальных окнах и закройте их, затем повторите обновление.')
+        finish({kind:'peers',count:data.count})
       } else if (data?.status === 'accepted') {
         accepted = true
         controllerChanged()
-      } else finish('Эта версия не поддерживает безопасное обновление из окна. ' + manualUpdate)
+      } else finish({kind:'unsupported'})
     }
     try { waiting.postMessage({type:'MORE_FOOD_ACTIVATE_SINGLE_CLIENT_V1'}, [channel.port2]) }
-    catch { finish('Не удалось запустить обновление. ' + manualUpdate) }
+    catch { finish({kind:'launch'}) }
   })
 }
 
@@ -47,7 +47,7 @@ export function usePwa() {
   const registrationRef = useRef<ServiceWorkerRegistration | undefined>(undefined)
   const updatingRef = useRef(false)
   const [updating, setUpdating] = useState(false)
-  const [updateMessage, setUpdateMessage] = useState('')
+  const [updateError,setUpdateError]=useState<PwaUpdateError>()
   const [state, setState] = useState<PwaState>('checking')
   const [online, setOnline] = useState(() => navigator.onLine)
   const [invite, setInvite] = useState<InstallPrompt>()
@@ -151,12 +151,12 @@ export function usePwa() {
     if (!waiting || registration.scope !== expectedScope ||
         navigator.serviceWorker.controller !== registration.active || waiting.state !== 'installed') {
       finish('error','unavailable')
-      setUpdateMessage('Обновление пока недоступно. ' + manualUpdate)
+      setUpdateError({kind:'unavailable'})
       return
     }
     updatingRef.current = true
     setUpdating(true)
-    setUpdateMessage('')
+    setUpdateError(undefined)
     const message = await activateWaitingWorker(waiting)
     if (message === undefined) {
       // Only this explicitly consenting, still locked window reloads.
@@ -167,7 +167,7 @@ export function usePwa() {
     finish('error','unavailable')
     updatingRef.current = false
     setUpdating(false)
-    setUpdateMessage(message)
+    setUpdateError(message)
   }
-  return {state,online,installed,canInstall:!installed&&!!invite,install,update,updating,updateMessage}
+  return {state,online,installed,canInstall:!installed&&!!invite,install,update,updating,updateError}
 }

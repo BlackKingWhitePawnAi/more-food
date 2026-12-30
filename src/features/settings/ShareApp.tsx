@@ -1,3 +1,4 @@
+import {useLocale} from '../../i18n/react'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import {useRef,useState} from 'react'
 import {Button,Field} from '../../ui/components'
@@ -8,7 +9,7 @@ import {useNotify} from '../../ui/notify'
 export const PUBLIC_APP_URL='https://blackkingwhitepawnai.github.io/more-food/'
 
 export function ShareApp(){
- const notify=useNotify()
+ const notify=useNotify(),{t}=useLocale()
  const pending=useRef(false)
  const [busy,setBusy]=useState(false)
  const [manual,setManual]=useState(false)
@@ -27,17 +28,17 @@ export function ShareApp(){
    }
    try{
     await navigator.clipboard.writeText(PUBLIC_APP_URL)
-    finish('success');notify('Ссылка на приложение скопирована.')
+    finish('success');notify(t('share.copied'))
    }catch{
     finish('error','unavailable');setManual(true)
-    notify('Не удалось скопировать ссылку. Скопируйте её вручную.','info')
+    notify(t('share.manual'),'info')
    }
   }finally{
    pending.current=false;setBusy(false)
   }
  }
  return <>
-  <Button variant="tonal" icon="share" disabled={busy} onClick={()=>void share()}>Поделиться приложением</Button>
-  {manual&&<Field label="Ссылка на приложение"><input type="url" readOnly value={PUBLIC_APP_URL} onFocus={event=>event.currentTarget.select()}/></Field>}
+  <Button variant="tonal" icon="share" disabled={busy} onClick={()=>void share()}>{t('share.app')}</Button>
+  {manual&&<Field label={t('share.link')}><input type="url" readOnly value={PUBLIC_APP_URL} onFocus={event=>event.currentTarget.select()}/></Field>}
  </>
 }

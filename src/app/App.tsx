@@ -1,3 +1,5 @@
+import {useLocale} from '../i18n/react'
+import {LanguageSettings} from '../features/settings/LanguageSettings'
 import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
@@ -49,6 +51,7 @@ const screens = {
 export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
+  const {t}=useLocale()
   const operations=useOperationStore()
   const pwa = usePwa()
   const notify = useNotify()
@@ -122,26 +125,26 @@ function AppShell() {
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
-    if(hasBusyAppOperation()){notify('Дождитесь завершения операции.','info');return}
+    if(hasBusyAppOperation()){notify(t('shell.waitOperation'),'info');return}
     setTour(null);setTourSpace(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
-  },[mapOpen,pwa.updating,notify,operations,activeSection])
+  },[mapOpen,pwa.updating,notify,operations,activeSection,t])
   const navigate=useCallback((next:SectionId,swiped=false)=>{
     if(next===activeSection&&!mapOpen||pwa.updating)return
-    if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
+    if(hasBusyAppOperation()){notify(t('shell.waitBeforeNavigation'),'info');return}
     if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(activeSection)
     setTour(null);setTourSpace(null)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===activeSection)
     setVisited(old=>old.includes(next)?old:[...old,next]);setNavigation({id:next,motion:forward?'forward':'backward'});window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations])
+  },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations,t])
   const settingsDialog = useRef<HTMLDialogElement>(null)
   const settingsTrigger=useRef<HTMLElement|null>(null)
   function tourBlocked(){
     return pwa.updating||backupBusy||scannerOpening.current||Boolean(scannerSection)||operations.hasUnfinished()||hasBusyAppOperation()||Boolean(document.querySelector('dialog[open]'))
   }
   function startTour(trigger:HTMLElement|null){
-    if(tourBlocked()){notify('Сначала завершите открытые операции.','info');return}
+    if(tourBlocked()){notify(t('shell.finishOpen'),'info');return}
     try{restartPageTour(window.localStorage,tourPage)}catch{/* explicit replay remains available */}
     setTourSpace(null);setTour({page:tourPage,returnFocus:trigger,auto:false,instance:++tourInstance.current})
   }
@@ -205,24 +208,24 @@ function AppShell() {
     return()=>cancelAnimationFrame(frame)
   },[tour,scannerSection,pwa.updating,unfinished,backupBusy,dismissTour])
   const openSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
-    if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции.','info');return}
+    if(hasBusyAppOperation()){notify(t('shell.waitCurrent'),'info');return}
     settingsTrigger.current=event.currentTarget
     settingsDialog.current?.showModal()
   }
   const openNutritionSettings=(event:React.MouseEvent<HTMLButtonElement>)=>{
     openSettings(event)
-    if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[aria-label="Нормы КБЖУ"]')?.scrollIntoView({block:'nearest'}))
+    if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[data-testid="nutrition-settings-panel"]')?.scrollIntoView({block:'nearest'}))
   }
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
-  const [database, setDatabase] = useState<{ ready: boolean; error?: string }>({ ready: false })
+  const [database, setDatabase] = useState<{ ready: boolean; error?: string; failed?:boolean }>({ ready: false })
   useEffect(() => {
     let stopped = false
     void catalogue.initialize().then(async () => {
       const eligible=await freshTourEligible(catalogue.db)
       if(!stopped){try{initializePageTour(window.localStorage,eligible)}catch{/* storage disabled */}setDatabase({ready:true})}
     }).catch((error: unknown) => {
-      if (!stopped) setDatabase({ ready: false, error: error instanceof Error ? error.message : 'Не удалось загрузить данные.' })
+      if (!stopped) setDatabase({ ready: false, failed:true, error: error instanceof Error ? error.message : undefined })
     })
     return () => { stopped = true }
   }, [])
@@ -235,7 +238,7 @@ function AppShell() {
   },[database.ready,tourPage])
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
-    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify(t('shell.openNotificationAfter'),'info');return}
     if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
     void notifications.read(route.id).catch(()=>{})
@@ -260,7 +263,7 @@ function AppShell() {
     return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
   },[database.ready])
   function openNotification(route:NotificationRoute){
-    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify(t('shell.finishCurrent'),'info');return}
     if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
   }
@@ -273,9 +276,9 @@ function AppShell() {
     })
   },[activeSection,database.ready,navigate,pwa.updating,mapOpen])
   useEffect(()=>setDiagnosticRoute(mapOpen?'map':activeSection),[mapOpen,activeSection])
-  const section = mapOpen?{label:"Карта",subtitle:"Сохранённые места и поиск заведений"}:getSection(activeSection)
+  const sectionLabel=t(mapOpen?'nav.map':getSection(activeSection).labelKey)
   function resume(sectionId:OperationLocation,id:string){
-    if(hasBusyAppOperation()||pwa.updating){notify("Дождитесь завершения текущей операции.","info");return}
+    if(hasBusyAppOperation()||pwa.updating){notify(t('shell.waitCurrent'),"info");return}
     // Commit the active section before opening native top layers; do not queue
     // a stale resume behind a second navigation event.
     flushSync(()=>sectionId==='map'?openMap():navigate(sectionId))
@@ -283,34 +286,34 @@ function AppShell() {
   }
   return (
     <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
-      <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
+      <a className={styles.skipLink} href="#main-content">{t('shell.skip')}</a>
       <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
-          <div><strong>More Food</strong><small>Питание без лишнего</small></div>
+          <div><strong>More Food</strong><small>{t('shell.tagline')}</small></div>
         </div>
-        <nav className={styles.navigation} aria-label="Основная навигация">
-          {sections.map(({ id, label }) => (
+        <nav className={styles.navigation} aria-label={t('nav.main')}>
+          {sections.map(({ id, labelKey }) => (
             <button type="button" className={styles.navItem} key={id}
               data-testid={'tour-nav-'+id} aria-current={!mapOpen&&activeSection === id ? 'page' : undefined}
               onClick={() => navigate(id)}>
-              <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{label}</span>
+              <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{t(labelKey)}</span>
             </button>
           ))}
         </nav>
         <button type="button" className={styles.desktopSettings} data-testid="tour-settings" onClick={openSettings}>
-          <span className={styles.navIcon}><Icon name="settings" size={22} /></span><span className={styles.navLabel}>Настройки</span>
+          <span className={styles.navIcon}><Icon name="settings" size={22} /></span><span className={styles.navLabel}>{t('nav.settings')}</span>
         </button>
       </aside>
 
       <main ref={mainRef} className={styles.main} id="main-content" tabIndex={-1}>
         <header className={styles.header} inert={pwa.updating}>
           <div className={styles.headerCopy} data-testid="tour-page-heading">
-            <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
+            <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{sectionLabel}</h1>
           </div>
           <div className={styles.headerActions}>
             <NotificationCenter disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
-            <IconButton icon="scanner" label="Открыть сканер" variant="tonal" data-testid="tour-scanner"
+            <IconButton icon="scanner" label={t('shell.scanner')} variant="tonal" data-testid="tour-scanner"
               disabled={!database.ready || Boolean(scannerSection)}
               onClick={event => {
                 if (hasBusyAppOperation()) return
@@ -318,63 +321,64 @@ function AppShell() {
                 scannerTrigger.current=event.currentTarget
                 setScannerSection(mapOpen?'map':activeSection)
               }} />
-            <IconButton data-testid={mapOpen?undefined:"tour-map"} icon={mapOpen?'back':'map'} label={mapOpen?'Назад к разделу':'Карта'} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
-            <IconButton icon="settings" label="Настройки" variant="tonal" data-testid="tour-settings" className={styles.mobileSettings}
+            <IconButton data-testid={mapOpen?undefined:"tour-map"} icon={mapOpen?'back':'map'} label={t(mapOpen?'nav.back':'nav.map')} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
+            <IconButton icon="settings" label={t('nav.settings')} variant="tonal" data-testid="tour-settings" className={styles.mobileSettings}
               onClick={openSettings} />
           </div>
         </header>
         <div className={styles.contentSheet} data-testid="main-content-sheet">
         <div className={pwa.online&&pwa.state==='ready'?styles.overviewReady:styles.overview}>
-          <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? (pwa.online?'Офлайн-доступ готов':'Без сети') : pwa.state==='checking'?'Подготовка офлайн-доступа…':pwa.state==='unsupported'?'Запуск без сети недоступен в этом режиме':'Не удалось подготовить запуск без сети'}</Badge>
+          <Badge icon={pwa.online?'cloud-done':'offline'} tone={pwa.state==='ready'||pwa.state==='waiting'?'success':'neutral'} data-testid="pwa-status" aria-live="polite">{pwa.state==='ready'||pwa.state==='waiting' ? t(pwa.online?'pwa.ready':'pwa.offline') : t(pwa.state==='checking'?'pwa.preparing':pwa.state==='unsupported'?'pwa.unsupported':'pwa.failed')}</Badge>
         </div>
         {tour?.page===tourPage
-          ? <Onboarding key={tour.instance} pageTitle={section.label} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>{setTour(null);setTourSpace(null)}} onSkipAll={skipAllTours}/>
+          ? <Onboarding key={tour.instance} pageTitle={sectionLabel} steps={pageTourSteps[tour.page]} auto={tour.auto} returnFocus={tour.returnFocus} onClose={()=>{setTour(null);setTourSpace(null)}} onSkipAll={skipAllTours}/>
           : tourSpace?.page===tourPage&&<div style={{height:tourSpace.height,flexShrink:0}} aria-hidden="true" data-testid="dismissed-tour-space"/>}
         {database.ready&&<NotificationPermissionCue blocked={Boolean(tour)||tourSpace?.page===tourPage||Boolean(scannerSection)||pwa.updating||unfinished||backupBusy}/>}
-        {(pwa.state==='waiting'||pwa.updating||pwa.updateMessage) && <section className={styles.update} aria-label="Обновление приложения">
-          <p>Доступно обновление. Сохраните незавершённые формы. Приложение обновится только после вашего подтверждения.</p>
+        {(pwa.state==='waiting'||pwa.updating||pwa.updateError) && <section className={styles.update} aria-label={t('pwa.update')}>
+          <p>{t('pwa.updateMessage')}</p>
           <Button icon="download" disabled={pwa.updating} onClick={()=>{
             if(!database.ready||!mainRef.current||(operations.hasUnfinished()||blocksAppUpdate(mainRef.current))){setUpdateBlocked(true);return}
             setUpdateBlocked(false);void pwa.update()
-          }}>{pwa.updating?'Обновление…':'Обновить сейчас'}</Button>
-          <p aria-live="polite">{pwa.updating?'Проверяем открытые окна и применяем обновление…':updateBlocked?'Сначала сохраните или отмените открытые формы и дождитесь завершения операций.':pwa.updateMessage}</p>
+          }}>{t(pwa.updating?'pwa.updating':'pwa.updateNow')}</Button>
+          <p aria-live="polite">{pwa.updating?t('pwa.checkingWindows'):updateBlocked?t('pwa.blocked'):pwa.updateError?(pwa.updateError.kind==='peers'?t('pwa.errorPeers',{count:pwa.updateError.count}):t(pwa.updateError.kind==='unavailable'?'pwa.errorUnavailable':pwa.updateError.kind==='timeout'?'pwa.errorTimeout':pwa.updateError.kind==='unsupported'?'pwa.errorUnsupported':'pwa.errorLaunch')):''}</p>
         </section>}
-        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
-        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        {database.ready ? visited.map(id=>{const Screen=screens[id];return <div key={id} className={styles.screenTransition} hidden={mapOpen||id!==activeSection} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||mapOpen||id!==activeSection} data-section-motion={id===activeSection?motion:undefined}><OperationScope section={id} active={!mapOpen&&id===activeSection}>{id==='meal-plan'?<MealPlan key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<Shopping key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={()=>setNotificationFilter(undefined)}/>:id==='recipes'?<Recipes key={revision} onHighlightMap={highlightMap}/>:<Screen key={revision}/>}</OperationScope></div>}) : <p role={database.failed ? 'alert' : 'status'}>{database.failed?(database.error??t('shell.loadFailed')):t('shell.loadingData')}</p>}
+        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
         </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
       {scannerSection && <OperationScope section={scannerSection} active={scannerSection===(mapOpen?'map':activeSection)}>
-        <Suspense fallback={<p role="status">Открываем сканер…</p>}>
+        <Suspense fallback={<p role="status">{t('shell.openingScanner')}</p>}>
           <SmartScannerFlow trigger={scannerTrigger} onClose={() => {scannerOpening.current=false;setScannerSection(undefined)}} />
         </Suspense>
       </OperationScope>}
 
       <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
-          <h2 id="settings-title">Настройки</h2>
+          <h2 id="settings-title">{t('nav.settings')}</h2>
           <form method="dialog">
-            <IconButton type="submit" icon="close" label="Закрыть настройки" disabled={backupBusy} />
+            <IconButton type="submit" icon="close" label={t('settings.close')} disabled={backupBusy} />
           </form>
         </header>
-        <Card variant="outlined" className={styles.settingsCard} aria-label="Установка и офлайн-доступ">
-          <div className={styles.settingsHeading}><h3>Установка приложения</h3><Badge tone={pwa.installed ? "success" : "info"}>{pwa.installed ? "Установлено" : "В браузере"}</Badge></div>
+        <Card variant="outlined" className={styles.settingsCard} aria-label={t('settings.installOffline')}>
+          <div className={styles.settingsHeading}><h3>{t('settings.installTitle')}</h3><Badge tone={pwa.installed ? "success" : "info"}>{t(pwa.installed?'settings.installed':'settings.inBrowser')}</Badge></div>
           {!pwa.installed && <>
-            {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>Установить More Food</Button>}
-            <ExpansionItem heading={<>Как установить на телефон</>}><p>Android: меню Chrome → «Установить приложение». iPhone: Safari → Поделиться → На экран «Домой».</p></ExpansionItem>
+            {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>{t('settings.install')}</Button>}
+            <ExpansionItem heading={<>{t('settings.installPhone')}</>}><p>{t('settings.installInstructions')}</p></ExpansionItem>
           </>}
-          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{pwa.state==="ready"||pwa.state==="waiting" ? "Офлайн-доступ готов" : pwa.state==="unsupported" ? "Запуск без сети недоступен" : pwa.state==="checking" ? "Подготовка офлайн-доступа" : "Офлайн-доступ не готов"}</Badge><ExpansionItem heading={<>Что работает без сети</>}><p>Каталог, рецепты, рацион, закупки, графики и резервные копии. При первом сканировании штрихкода или распознавании этикетки, а также после обновления может понадобиться интернет.</p></ExpansionItem>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{t(pwa.state==='ready'||pwa.state==='waiting'?'pwa.ready':pwa.state==='unsupported'?'settings.offlineUnsupported':pwa.state==='checking'?'settings.offlinePreparing':'settings.offlineNotReady')}</Badge><ExpansionItem heading={<>{t('settings.offlineWorks')}</>}><p>{t('settings.offlineDescription')}</p></ExpansionItem>
         </Card>
+        <LanguageSettings/>
         <ThemeSettings/>
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         <DiagnosticsSettings/>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
-        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p data-testid="app-version" className={styles.footer}>Версия {APP_VERSION}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+        <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
-        }}>Повторить обзор</Button><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>
-        <form method="dialog"><Button type="submit" disabled={backupBusy}>Готово</Button></form>
+        }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
+        <form method="dialog"><Button type="submit" disabled={backupBusy}>{t('settings.done')}</Button></form>
       </dialog>
     </div>
   )

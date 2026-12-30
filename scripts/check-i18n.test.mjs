@@ -1,0 +1,14 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {scanSource} from './check-i18n.mjs'
+test('tracks new user strings but not typed keys, identifiers, brand or test IDs',()=>{
+ const result=scanSource('x.tsx',`export const title='technical.id'; type Key='служебный литерал'; const x=<><p>New visible text</p><button data-testid="test" aria-label="Open" title="Подсказка">More Food</button></>; notify('English alert'); const message='Ошибка';`)
+ assert.deepEqual(result.map(x=>x.value),['New visible text','Open','Подсказка','English alert','Ошибка'])
+ assert.equal(new Set(result.map(x=>x.fingerprint)).size,5)
+})
+test('fingerprints survive line/whitespace changes and detect actual translated string changes',()=>{
+ const a=scanSource('x.tsx','const x=<p>Проверка</p>')[0]
+ const b=scanSource('x.tsx','\n\nconst x=<p>  Проверка  </p>')[0]
+ const c=scanSource('x.tsx','const x=<p>Другая проверка</p>')[0]
+ assert.equal(a.fingerprint,b.fingerprint);assert.notEqual(a.fingerprint,c.fingerprint)
+})

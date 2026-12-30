@@ -50,7 +50,7 @@ export function NutritionNormsSettings(){
   const goals=data?.goals,today=useCurrentLocalDate()
   const current=nutritionTargetsForDate(goals,today)
   const disabled=!data||Boolean(data.error)
-  return <Card variant="outlined" className={styles.card} aria-label="Нормы КБЖУ">
+  return <Card variant="outlined" className={styles.card} aria-label="Нормы КБЖУ" data-testid="nutrition-settings-panel">
     <h3>Нормы КБЖУ</h3>
     {data?.error?<p className={styles.error}>{data.error}</p>:!data?<p className={styles.muted}>Загрузка норм…</p>:goals?<>
       <Badge tone="neutral">{goals.mode==='auto'?'Расчётная норма':'Задано вручную'}</Badge>

@@ -1,3 +1,4 @@
+import {parseLocalePreference,type LocalePreference} from '../../i18n/locale'
 /** Versioned, dependency-free JSON boundary. Add explicit migrations when a schema evolves. */
 export const BACKUP_FORMAT = 'more-food.backup'
 export const MAX_BACKUP_BYTES = 100 * 1024 * 1024
@@ -72,11 +73,13 @@ export function isoTimestamp(value: unknown, path: string): string {
   return timestamp
 }
 
-export async function serializeBackup<T>(codec: BackupCodec<T>, data: T, exportedAt = new Date().toISOString()): Promise<string> {
+export async function serializeBackup<T>(codec: BackupCodec<T>, data: T, exportedAt = new Date().toISOString(),localePreference?:LocalePreference): Promise<string> {
   isoTimestamp(exportedAt, 'exportedAt')
+  const preference=localePreference===undefined?undefined:parseLocalePreference(localePreference)
+  if((codec.version===14)!==Boolean(preference)||localePreference!==undefined&&!preference)throw new BackupError('Некорректная настройка языка в резервной копии.')
   const tables = await codec.encode(data)
   const text = JSON.stringify(
-    { format: BACKUP_FORMAT, schemaVersion: codec.version, exportedAt, tables },
+    { format: BACKUP_FORMAT, schemaVersion: codec.version, exportedAt, tables,...(preference?{localePreference:preference}:{}) },
     (_key: string, value: unknown) => {
       // Deterministic objects make exports reproducible independent of IDB insertion/property order.
       if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
@@ -93,6 +96,7 @@ export interface BackupEnvelope {
   schemaVersion: number
   exportedAt: string
   tables: unknown
+  localePreference?:LocalePreference
 }
 
 export function readBackupEnvelope(text: string): BackupEnvelope {
@@ -102,13 +106,15 @@ export function readBackupEnvelope(text: string): BackupEnvelope {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new BackupError('Файл не является корректным JSON.') }
   const envelope = asObject(raw, 'backup')
-  exactKeys(envelope, ['format', 'schemaVersion', 'exportedAt', 'tables'], 'backup')
+  exactKeys(envelope, ['format', 'schemaVersion', 'exportedAt', 'tables',...(envelope.schemaVersion===14?['localePreference']:[])], 'backup')
   if (envelope.format !== BACKUP_FORMAT) throw new BackupError('Это не резервная копия More Food.')
   const schemaVersion = envelope.schemaVersion
   if (typeof schemaVersion !== 'number' || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
     throw new BackupError('Версия резервной копии не поддерживается.')
   }
-  return { schemaVersion, exportedAt: isoTimestamp(envelope.exportedAt, 'exportedAt'), tables: envelope.tables }
+  const localePreference=schemaVersion===14?parseLocalePreference(envelope.localePreference):undefined
+  if(schemaVersion===14&&!localePreference)throw new BackupError('Некорректная настройка языка в резервной копии.')
+  return { schemaVersion, exportedAt: isoTimestamp(envelope.exportedAt, 'exportedAt'), tables: envelope.tables,...(localePreference?{localePreference}:{}) }
 }
 
 export function deserializeBackup<T>(codec: BackupCodec<T>, text: string): T {

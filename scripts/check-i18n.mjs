@@ -1,0 +1,104 @@
+/** Inventory of *candidate* user-facing literals. Existing migration debt is
+ * fingerprinted; adding new literals is blocked. Technical/provenance false
+ * positives are triaged explicitly, never claimed as translated content. */
+import {readdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {join,relative,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
+import ts from 'typescript'
+const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)))
+const baselinePath=join(ROOT,'docs','i18n-baseline.json')
+const cyrillic=/\p{Script=Cyrillic}/u
+const letters=/\p{L}/u
+const visibleAttributes=new Set(['aria-label','aria-description','aria-valuetext','title','placeholder','alt','label','hint','caption'])
+const visibleObjectProperties=new Set(['label','title','caption','placeholder','description','tooltip','message','hint','ariaLabel','heading'])
+const visibleCallNames=new Set(['notify','setNotice','setMessage','setError','setFileError','setHint','setWarning','setStatusText'])
+const technicalExact=new Set(['More Food'])
+function paths(dir){
+ return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?paths(join(dir,entry.name)):/\.(tsx?|jsx?)$/.test(entry.name)&&!/\.(test|spec)\./.test(entry.name)?[join(dir,entry.name)]:[])
+}
+export function scanSource(name,text){
+ const source=ts.createSourceFile(name,text,ts.ScriptTarget.Latest,true,name.endsWith('tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS)
+ const found=[]
+ function add(node,kind,value){
+  const normalized=value.replace(/\s+/g,' ').trim()
+  if(!letters.test(normalized)||technicalExact.has(normalized))return
+  const line=source.getLineAndCharacterOfPosition(node.getStart(source)).line+1
+  found.push({kind,value:normalized,line,fingerprint:createHash('sha256').update(kind+'\0'+normalized).digest('hex').slice(0,24)})
+ }
+ function inspect(node){
+  if(ts.isJsxText(node)){add(node,'jsx',node.getText(source))}
+  else if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)||ts.isTemplateHead(node)||ts.isTemplateMiddle(node)||ts.isTemplateTail(node)){
+   const parent=node.parent
+   if(ts.isImportDeclaration(parent)||ts.isExportDeclaration(parent)||ts.isLiteralTypeNode(parent)||ts.isPropertyAssignment(parent)&&parent.name===node)return
+   let context=parent
+   // Follow interpolation/conditional branches within a JSX expression or
+   // user-facing call, but never arbitrary function bodies or object trees.
+   while(ts.isConditionalExpression(context)||ts.isBinaryExpression(context)||ts.isParenthesizedExpression(context)||ts.isTemplateExpression(context)||ts.isTemplateSpan(context))context=context.parent
+   const attr=ts.isJsxAttribute(context)?context.name.getText(source):ts.isJsxExpression(context)&&ts.isJsxAttribute(context.parent)?context.parent.name.getText(source):undefined
+   const call=ts.isCallExpression(context)?context.expression.getText(source):undefined
+   const object=ts.isPropertyAssignment(context)&&!ts.isComputedPropertyName(context.name)?context.name.getText(source).replace(/^['"]|['"]$/g,''):undefined
+   if(attr&&visibleAttributes.has(attr))add(node,'attribute:'+attr,node.text)
+   else if(ts.isJsxExpression(context)&&!ts.isJsxAttribute(context.parent))add(node,'jsx-expression',node.text)
+   else if(call&&visibleCallNames.has(call))add(node,'message:'+call,node.text)
+   else if(object&&visibleObjectProperties.has(object))add(node,'property:'+object,node.text)
+   else if(cyrillic.test(node.text))add(node,'cyrillic',node.text)
+  }
+  ts.forEachChild(node,inspect)
+ }
+ inspect(source)
+ return found
+}
+function scanAll(){
+ const files={}
+ for(const file of paths(join(ROOT,'src')).sort()){
+  const name=relative(ROOT,file).replaceAll('\\','/')
+  // These are dictionary/provenance source files, not UI hardcodes.
+  if(name==='src/i18n/en.ts'||name==='src/i18n/ru.ts'||name.startsWith('src/i18n/messages/')||name.startsWith('src/i18n/content/'))continue
+  const candidates=scanSource(name,readFileSync(file,'utf8'))
+  if(candidates.length){
+   const counts={}
+   for(const c of candidates)counts[c.fingerprint]=(counts[c.fingerprint]??0)+1
+   files[name]={counts,total:candidates.length}
+  }
+ }
+ return {version:1,files}
+}
+function run(){
+ const actual=scanAll(),total=Object.values(actual.files).reduce((n,f)=>n+f.total,0)
+ if(process.argv.includes('--record-debt')){
+  writeFileSync(baselinePath,JSON.stringify(actual,null,2)+'\n')
+  console.log('Recorded unresolved literal candidates:',total);return
+ }
+ const baseline=JSON.parse(readFileSync(baselinePath,'utf8')),added=[]
+ if(baseline.version!==1)throw new Error('Unsupported i18n inventory format')
+ for(const [name,file] of Object.entries(actual.files)){
+  const old=baseline.files[name]?.counts??{}
+  for(const [hash,count] of Object.entries(file.counts))if(count>(old[hash]??0))added.push(name+': '+hash+' ('+count+' > '+(old[hash]??0)+')')
+ }
+ if(added.length)throw new Error('New untriaged i18n literal candidates:\n'+added.join('\n'))
+ // Once a baseline is published it may only shrink; re-recording debt on
+ // a PR cannot silently admit new fingerprints already rejected by main.
+ if(process.env.CI||process.argv.includes('--against')){
+  const ref=process.argv.includes('--against')?process.argv[process.argv.indexOf('--against')+1]:'origin/main'
+  if(!ref||!/^[A-Za-z0-9][A-Za-z0-9._\/-]*$/.test(ref))throw new Error('Invalid i18n baseline ref')
+  let published
+  try{published=JSON.parse(execFileSync('git',['show',ref+':docs/i18n-baseline.json'],{cwd:ROOT,encoding:'utf8',stdio:['ignore','pipe','ignore']}))}
+  catch{/* Initial staged introduction: no published baseline yet. */}
+  if(published){
+   const growth=[]
+   for(const [name,file] of Object.entries(baseline.files)){
+    const old=published.files[name]?.counts??{}
+    for(const [hash,count] of Object.entries(file.counts))if(count>(old[hash]??0))growth.push(name+': '+hash)
+   }
+   if(growth.length)throw new Error('i18n baseline must not grow relative to '+ref+':\n'+growth.join('\n'))
+  }
+ }
+ const releaseReady=/export const I18N_RELEASE_READY\s*=\s*true\b/.test(readFileSync(join(ROOT,'src/i18n/locale.ts'),'utf8'))
+ if((releaseReady||process.argv.includes('--release'))&&total>0)throw new Error('i18n release blocked: '+total+' unresolved literal candidates')
+ console.log('i18n inventory:',total,'candidate occurrences in',Object.keys(actual.files).length,'files; no new hardcodes.',releaseReady?'Release enabled.':'Preview only, release gate closed.')
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ try{run()}catch(error){console.error(error.message);process.exitCode=1}
+}

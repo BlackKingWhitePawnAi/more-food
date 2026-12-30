@@ -1,3 +1,5 @@
+import {useLocale} from '../../i18n/react'
+import {i18nPreviewEnabled} from '../../i18n/locale'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import { useId, useState, type ChangeEvent } from 'react'
 import type Dexie from 'dexie'
@@ -37,6 +39,7 @@ function getErrorMessage(error: unknown): string {
 
 export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,canRestore }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void; restoreBlocked?:boolean; canRestore?:()=>boolean }) {
   const notify = useNotify()
+  const {preference,changePreference,t,locale}=useLocale()
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusyState] = useState(false)
@@ -51,7 +54,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setNotice('')
     setError('')
     try {
-      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db)))
+      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,undefined,i18nPreviewEnabled?preference:undefined)))
       setNotice('Резервная копия сформирована. Проверьте файл в загрузках браузера.')
       notify('Резервная копия сформирована. Проверьте загрузки.')
     } catch (cause) {
@@ -112,7 +115,8 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setNotice('')
     try {
       // The exact selected file is revalidated by restore before the IDB transaction.
-      await trackAppOperation(()=>restorePlanningBackup(db, preview.text))
+      const restoredLocale=await trackAppOperation(()=>restorePlanningBackup(db, preview.text))
+      if(restoredLocale&&!changePreference(restoredLocale))notify(t('backup.localeUnsaved'),'info')
     } catch (cause) {
       const message = 'Восстановление не выполнено: ' + getErrorMessage(cause) + ' Предыдущие данные сохранены.'
       setError(message); notify(message, 'error')
@@ -145,7 +149,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     </label>
     {preview && <div className={styles.preview}>
       <Badge tone="success" icon="check">Файл проверен</Badge><strong>Проверенный файл: {preview.name}</strong>
-      <p>Дата копии: {new Date(preview.exportedAt).toLocaleString('ru-RU')}</p>
+      <p>Дата копии: {new Date(preview.exportedAt).toLocaleString(locale)}</p>
       <dl className={styles.counts}>
         {preview.counts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
       </dl>

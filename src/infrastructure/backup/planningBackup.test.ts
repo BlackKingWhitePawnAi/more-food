@@ -762,3 +762,33 @@ describe('stopped series retains dependency evidence',()=>{
    expect(await exportPlanningBackup(target,now)).toBe(backup)
  })
 })
+
+describe('locale preference in the reserved V14 envelope',()=>{
+ it('round-trips only display preference and preserves the complete existing table payload',async()=>{
+  const {db,backup}=await example()
+  const manual={version:1 as const,mode:'manual' as const,locale:'ru'}
+  const text=await exportPlanningBackup(db,now,manual)
+  const preview=inspectPlanningBackup(text)
+  expect(preview.sourceVersion).toBe(14)
+  expect(preview.localePreference).toEqual(manual)
+  expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
+  expect(JSON.parse(text).tables).toEqual(JSON.parse(backup).tables)
+  expect(await restorePlanningBackup(db,text)).toEqual(manual)
+  expect(await exportPlanningBackup(db,now)).toEqual(backup)
+  expect(await restorePlanningBackup(db,backup)).toBeUndefined()
+ })
+ it('rejects malformed, smuggled or missing metadata before touching any table',async()=>{
+  const {db,backup}=await example()
+  const text=await exportPlanningBackup(db,now,{version:1,mode:'system'})
+  for(const invalid of [null,{version:2,mode:'system'},{version:1,mode:'system',locale:'ru'},{version:1,mode:'manual',locale:'../private'},{version:1,mode:'manual',locale:'en',cache:{private:'text'}}]){
+   const row=JSON.parse(text);row.localePreference=invalid
+   await expect(restorePlanningBackup(db,JSON.stringify(row))).rejects.toThrow(/настройка языка/)
+   expect(await exportPlanningBackup(db,now)).toEqual(backup)
+  }
+  const missing=JSON.parse(text);delete missing.localePreference
+  await expect(restorePlanningBackup(db,JSON.stringify(missing))).rejects.toThrow(/настройка языка/)
+  const old=JSON.parse(backup);old.localePreference={version:1,mode:'system'}
+  await expect(restorePlanningBackup(db,JSON.stringify(old))).rejects.toThrow(/неизвестное поле/)
+  expect(await exportPlanningBackup(db,now)).toEqual(backup)
+ })
+})
