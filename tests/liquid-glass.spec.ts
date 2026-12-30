@@ -70,10 +70,12 @@ for(const theme of ['light','dark'] as const)test('floating surfaces share glass
  await field.press('Escape')
  await expect(options).toHaveCount(0)
  await expect(dialog).toBeVisible()
- const cancel=dialog.getByRole('button',{name:'Отмена',exact:true})
- const cancelContrast=await worstContrast(cancel,dialog)
- expect(cancelContrast.ratio).toBeGreaterThanOrEqual(4.5)
- if(supported)expect(cancelContrast.alpha).toBeLessThan(1)
+ // The dialog title is painted directly on glass. Its Cancel button has
+ // its own opaque secondary paint and must not be compared to the panel.
+ const heading=dialog.getByRole('heading',{name:'Новый товар',exact:true})
+ const headingContrast=await worstContrast(heading,dialog)
+ expect(headingContrast.ratio).toBeGreaterThanOrEqual(4.5)
+ if(supported)expect(headingContrast.alpha).toBeLessThan(1)
  await dialog.getByLabel('Название',{exact:true}).fill('Синтетический черновик')
  await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
  const question=page.getByRole('dialog',{name:'Закрыть без сохранения?',exact:true})
