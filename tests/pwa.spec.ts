@@ -175,6 +175,9 @@ test('uncached local scanner recovers in the same tab online, then decodes offli
 })
 
 test('explicit PWA update blocks drafts and all peers, then reloads once into verified v2 offline',async({page,context})=>{
+  // Multiple native dialogs, two clients and overlapping IDB writes now
+  // include a real ready-food write; keep every assertion's normal timeout.
+  test.setTimeout(120000)
   const dist=resolve('dist')
   const worker=await readFile(resolve(dist,'sw.js'),'utf8')
   const html=await readFile(resolve(dist,'index.html'),'utf8')
@@ -211,6 +214,8 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     // before counting update-related navigations, then resume catalog flow.
     await seedReadyBatchForUpdate(page)
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+    await page.getByRole('button',{name:/^Товары \(/}).click()
+    await expect(page.getByText('Saved before explicit update',{exact:true})).toBeVisible()
     let reloads=0
     page.on('framenavigated',frame=>{if(frame===page.mainFrame())reloads++})
     const second=await context.newPage();await second.goto(base);await ready(second)
@@ -251,9 +256,10 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     // Save/cancel the second tab ourselves; the app never reloads it.
     await second.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(second)
     await second.close()
+    const favorite=page.getByRole('button',{name:'Любимый ☆'})
+    await expect(favorite).toBeVisible()
     const releaseWrite=await holdIngredientWrite(page)
     try{
-      const favorite=page.getByRole('button',{name:'Любимый ☆'})
       await favorite.click()
       await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','true')
       const recipesNav=page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true})
