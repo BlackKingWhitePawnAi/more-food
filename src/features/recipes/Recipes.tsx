@@ -1,3 +1,4 @@
+import {formatNumber} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -48,7 +49,6 @@ import { EntityDialogShell } from '../../ui/EntityDialogShell'
 const units: Record<InputUnit, string> = {
   g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
 }
-const nutrientLabels = { kcal: 'Ккал', proteinG: 'Белки, г', fatG: 'Жиры, г', carbsG: 'Углеводы, г' } as const
 const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
 function formatQuantity(quantity: Quantity): string {
   return `${numberFormat.format(quantity.milli / 1000)} ${units[quantity.unit]}`
@@ -76,15 +76,16 @@ function positiveNumber(text: string): number {
 }
 
 function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: string }) {
+  const {locale,t}=useLocale()
   return <section className={styles.nutritionBlock} aria-label={title}>
     <h4>{title}</h4>
     <dl className={styles.nutritionGrid}>
       {NUTRIENT_KEYS.map(key => {
         const value = totals[key]
-        return <div key={key}><dt>{nutrientLabels[key]}</dt><dd>
-          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>Оценка: </span><span aria-hidden="true">≈</span></>}
-          {value.status === 'unknown' ? 'Неизвестно' : numberFormat.format(value.known)}
-          {value.status === 'partial' && <small>Неполные данные</small>}
+        return <div key={key}><dt>{t(`recipe.nutrition.${key}`)}</dt><dd>
+          {value.estimated && value.status !== 'unknown' && <><span className={styles.visuallyHidden}>{t('recipe.nutrition.estimated')}</span><span aria-hidden="true">≈</span></>}
+          {value.status === 'unknown' ? t('recipe.nutrition.unknown') : formatNumber(locale,value.known,{maximumFractionDigits:3})}
+          {value.status === 'partial' && <small>{t('recipe.nutrition.partial')}</small>}
         </dd></div>
       })}
     </dl>
@@ -92,11 +93,12 @@ function NutritionBlock({ totals, title }: { totals: NutritionTotals; title: str
 }
 
 function NutritionSummary({ nutrition }: { nutrition: NutritionResult }) {
+  const {t}=useLocale()
   return <div className={styles.nutrition}>
-    <NutritionBlock totals={nutrition.whole} title="КБЖУ всего блюда" />
-    <NutritionBlock totals={nutrition.perServing} title="КБЖУ на порцию" />
-    {nutrition.per100gCooked && <NutritionBlock totals={nutrition.per100gCooked} title="КБЖУ на 100 г готового блюда" />}
-    {nutrition.warnings.length > 0 && <p className={styles.hint}>Для части ингредиентов не хватает данных для расчёта КБЖУ. Неизвестные значения не считаются нулём.</p>}
+    <NutritionBlock totals={nutrition.whole} title={t('recipe.nutrition.whole')} />
+    <NutritionBlock totals={nutrition.perServing} title={t('recipe.nutrition.serving')} />
+    {nutrition.per100gCooked && <NutritionBlock totals={nutrition.per100gCooked} title={t('recipe.nutrition.per100')} />}
+    {nutrition.warnings.length > 0 && <p className={styles.hint}>{t('recipe.nutrition.warning')}</p>}
   </div>
 }
 
@@ -104,13 +106,13 @@ function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId
   gtin?: string; offDraft?:OffDraft; startWithLabel?:boolean; initialIngredientId: string; ingredients: Ingredient[]; repository: CatalogueRepository;
   onSelect: (product: Product, ingredient?: Ingredient) => void; onClose: () => void; returnFocusRef?:{readonly current:HTMLElement|null}
 }) {
-  const notify=useNotify()
-  return <ProductFormDialog portal title="Добавить товар в рецепт" returnFocusRef={returnFocusRef}
+  const notify=useNotify(),{t}=useLocale()
+  return <ProductFormDialog portal title={t('recipe.dialog.scanAdd')} returnFocusRef={returnFocusRef}
     initialGtin={gtin} initialOffDraft={offDraft} startWithLabel={startWithLabel} initialIngredientId={initialIngredientId} ingredients={ingredients} repository={repository}
     lookupLocal={code=>repository.findByBarcode(code)} save={async(draft,photo)=>{
       const ingredient=(await repository.ingredients()).find(item=>item.id===draft.ingredientId)
       const product=await repository.saveProduct(draft,photo)
-      onSelect(product,ingredient);notify('Товар сохранён.')
+      onSelect(product,ingredient);notify(t('recipe.dialog.productSaved'))
     }} cancel={onClose}/>
 }
 
@@ -255,12 +257,12 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
 }
 
 function RecipeOriginCredit({origin}:{origin:RecipeOrigin}){
-  const reference=origin.originNutrition
-  return <aside className={styles.originCredit} aria-label="Источник рецепта">
-    <strong>Источник рецепта</strong>
-    <span>{origin.attribution} · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">{origin.license}</a> · <a href={origin.sourceUrl} target="_blank" rel="noopener noreferrer">Оригинал</a></span>
-    <small>Адаптированная копия: состав и количества проверены или изменены пользователем.</small>
-    <small>Справочное КБЖУ источника на исходную порцию (оценка): {NUTRIENT_KEYS.map(key=>nutrientLabels[key]+': '+(reference[key]===null?'—':numberFormat.format(reference[key]))).join(' · ')}. Не используется вместо расчёта по ингредиентам.</small>
+  const reference=origin.originNutrition,{locale,t}=useLocale()
+  return <aside className={styles.originCredit} aria-label={t('recipe.credit.source')}>
+    <strong>{t('recipe.credit.source')}</strong>
+    <span>{origin.attribution} · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">{origin.license}</a> · <a href={origin.sourceUrl} target="_blank" rel="noopener noreferrer">{t('recipe.credit.original')}</a></span>
+    <small>{t('recipe.credit.adapted')}</small>
+    <small>{t('recipe.credit.reference',{values:NUTRIENT_KEYS.map(key=>t(`recipe.nutrition.${key}`)+': '+(reference[key]===null?'—':formatNumber(locale,reference[key],{maximumFractionDigits:3}))).join(' · ')})}</small>
   </aside>
 }
 interface RecipeFormProps {
@@ -386,11 +388,11 @@ export function RecipeFormDialog({initial,copyFrom,imported,startWithImport=fals
   const [transferred,setTransferred]=useState<RecipeDraft|undefined>(imported)
   const ingredients=useLiveQuery(()=>catalogueRepository.ingredients(),[catalogueRepository])
   const products=useLiveQuery(()=>catalogueRepository.products(),[catalogueRepository])
-  const notify=useNotify()
-  const title=importOpen?(initialOrigin?'Проверка готового рецепта':initialImport?'Проверка рецепта':'Импорт рецепта из текста'):initial?'Редактировать рецепт':'Новый рецепт'
+  const notify=useNotify(),{t}=useLocale()
+  const title=importOpen?t(initialOrigin?'recipe.dialog.reviewStarter':initialImport?'recipe.dialog.review':'recipe.dialog.import'):t(initial?'recipe.card.edit':'recipe.dialog.new')
   return <EntityDialogShell title={title} onCancel={onCancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
-    dirtyOnClose={initialImport||transferred||copyFrom?true:undefined} closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'} focusSelector={(startWithImport||initialImport)&&!importOpen?'header h2':undefined}>
-    {close=>!ingredients||!products?<p role="status">Загрузка каталога…</p>:importOpen?
+    dirtyOnClose={initialImport||transferred||copyFrom?true:undefined} closeLabel={t(importOpen?'recipe.dialog.closeImport':'recipe.dialog.close')} focusSelector={(startWithImport||initialImport)&&!importOpen?'header h2':undefined}>
+    {close=>!ingredients||!products?<p role="status">{t('recipe.dialog.loading')}</p>:importOpen?
       <RecipeImport hideTitle initialDraft={initialImport} initialSource={initialOrigin?'starter':undefined} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
         onCancel={close} onAccept={recipe=>{
           // Imported line IDs are local to parsing. The explicit recipe draft
@@ -403,7 +405,7 @@ export function RecipeFormDialog({initial,copyFrom,imported,startWithImport=fals
         }}/>:
       <RecipeForm initial={initial} copyFrom={copyFrom} imported={transferred} ingredients={ingredients} products={products}
         repository={repository} catalogueRepository={catalogueRepository} onFinish={close}
-        onSaved={recipe=>{notify('Рецепт «'+recipe.title+'» сохранён.');onSaved(recipe)}}/>}
+        onSaved={recipe=>{notify(t('recipe.saved',{name:recipe.title}));onSaved(recipe)}}/>}
   </EntityDialogShell>
 }
 
@@ -422,7 +424,8 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   const [confirm, setConfirm] = useState(false)
   const confirmation = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement|null>(null)
-  const notify = useNotify()
+  const notify = useNotify(),{locale,t}=useLocale()
+  const localizedQty=(quantity:Quantity)=>t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:quantity.unit==='g'?t('starter.grams'):quantity.unit==='ml'?t('shopping.ml'):quantity.unit==='pcs'?t('shopping.pcs'):quantity.unit})
   useEffect(() => {
     const dialog=confirmation.current
     if(confirm&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -438,40 +441,41 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   async function deleteRecipe() {
     setBusy(true)
     setError('')
-    try { await trackAppOperation(remove);confirmation.current?.close();onDeleted();notify('Рецепт удалён.') }
+    try { await trackAppOperation(remove);confirmation.current?.close();onDeleted();notify(t('recipe.card.deleted')) }
     catch (e) { const message=errorMessage(e);setError(message);notify(message,'error');setBusy(false) }
   }
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>
     <div className={styles.cardHeader}><div className={styles.recipeEmblem}><Icon name={recipe.category ? recipeCategoryIcons[recipe.category] : "recipes"} size={24} /></div><div className={styles.cardTitle}><h3>{recipe.title}</h3><div className={styles.badges}>
-      {recipe.category&&<Badge>{recipeCategoryLabels[recipe.category]}</Badge>}
-      <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
-      <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
-    </div></div><IconButton className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
+      {recipe.category&&<Badge>{t(`recipe.category.${recipe.category}`)}</Badge>}
+      <Badge>{t('recipe.card.servings',{count:recipe.servings})}</Badge><Badge>{t('recipe.card.ingredients',{count:recipe.items.length})}</Badge>
+      <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{t(complete?'recipe.card.complete':'recipe.card.partial')}</Badge>
+    </div></div><IconButton className={styles.recipeShare} icon="share" label={t('recipe.card.share')} variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
     <ul className={styles.itemList}>
       {recipe.items.map(item => {
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
         const product = products.find(({ id }) => id === item.productId)
-        const content=<><span className={styles.itemText}><strong>{ingredient?.name ?? 'Ингредиент не найден'}</strong>
+        const ingredientName=ingredient?ingredientPresentation(ingredient,locale).name:t('recipe.card.missingIngredient')
+        const content=<><span className={styles.itemText}><strong>{ingredientName}</strong>
           {product && <small>{product.name}{product.brand ? ` · ${product.brand}` : ''}</small>}
-          {item.packageBasis && <small>Зафиксированная фасовка: {formatQuantity(item.packageBasis.quantity)}</small>}
-        </span><span className={styles.itemQuantity}>{formatQuantity(item.normalizedQty)}</span></>
+          {item.packageBasis && <small>{t('recipe.card.packageBasis',{quantity:localizedQty(item.packageBasis.quantity)})}</small>}
+        </span><span className={styles.itemQuantity}>{localizedQty(item.normalizedQty)}</span></>
         return <li key={item.id}>
-          {ingredient?<button type="button" className={styles.itemEdit} disabled={blocked} aria-label={`Редактировать ингредиент: ${ingredient.name}, ${formatQuantity(item.normalizedQty)}${product?`, товар ${product.name}`:''}`}
+          {ingredient?<button type="button" className={styles.itemEdit} disabled={blocked} aria-label={product?t('recipe.card.editIngredientProduct',{name:ingredientName,quantity:localizedQty(item.normalizedQty),product:product.name}):t('recipe.card.editIngredient',{name:ingredientName,quantity:localizedQty(item.normalizedQty)})}
             onClick={event=>editIngredient(ingredient,event.currentTarget)}>{content}</button>:content}
         </li>
       })}
     </ul>
-    {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
+    {recipe.instructions && <ExpansionItem heading={t('recipe.card.instructions')}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
-    {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
-      <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
+    <div className={styles.actions}><IconButton icon="edit" label={t('recipe.card.edit')} disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>{t('recipe.card.copy')}</Button><IconButton icon="delete" label={t('recipe.card.delete')} disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label={t('recipe.card.deleteTitle')} aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
+      <div className={styles.confirm}><h3>{t('recipe.card.deleteQuestion')}</h3><p>{t('recipe.card.deleteMessage',{name:recipe.title})}</p>
       {error && <p className={styles.error}>{error}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>Да, удалить рецепт</Button>
-      <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>Отмена</Button></div></div></dialog>}
+      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>{t('recipe.card.deleteConfirm')}</Button>
+      <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>{t('common.cancel')}</Button></div></div></dialog>}
   </article>
 }
 
