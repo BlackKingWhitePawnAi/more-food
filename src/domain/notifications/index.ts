@@ -24,7 +24,7 @@ export interface NotificationSettings{
 export const defaultNotificationSettings=():NotificationSettings=>({id:'notifications',enabled:true,systemEnabled:false,perType:{
  shopping_needed:{enabled:true,time:'09:00'},expiring_today:{enabled:true,time:'13:00'},calorie_deficit:{enabled:true,time:'19:00'},
 }})
-export type DeliveryStatus='not_requested'|'pending'|'shown'|'failed'|'skipped'
+export type DeliveryStatus='not_requested'|'pending'|'shown'|'failed'|'skipped'|'uncertain'
 export type ShoppingNeed={kind:'product'|'ingredient';id:string;name:string;quantity:number;unit:BaseUnit}
 export type ExpiringNeed={kind:'stock'|'batch';id:string;name:string;quantity:number;unit:BaseUnit|'portion'}
 export type Payload=

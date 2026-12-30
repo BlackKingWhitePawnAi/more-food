@@ -382,3 +382,45 @@ test.describe('notification scope and scanner guards',()=>{
   await page.getByRole('button',{name:'Закрыть сканер'}).click()
  })
 })
+
+test('failed first backup system presentation blocks ordinary system messages until a later confirmed backup',async({page,context})=>{
+ await context.grantPermissions(['notifications'])
+ await page.addInitScript(()=>{
+  const state={attempts:[] as string[],presented:[] as string[]}
+  Object.defineProperty(window,'backupOrderState',{value:state})
+  Object.defineProperty(Notification,'permission',{configurable:true,get:()=>localStorage.getItem('backup-order-permission')==='granted'?'granted':'default'})
+  Object.defineProperty(Notification,'requestPermission',{configurable:true,value:async()=>{localStorage.setItem('backup-order-permission','granted');return 'granted'}})
+  Object.defineProperty(ServiceWorkerRegistration.prototype,'showNotification',{configurable:true,value:async(_title:string,options:NotificationOptions)=>{
+   const id=String(options.data?.id)
+   state.attempts.push(id)
+   if(id==='backup_reminder:first'&&state.attempts.length===1)throw new Error('Test presentation denied')
+   state.presented.push(id)
+  }})
+ })
+ const state=()=>page.evaluate(()=> (window as unknown as {backupOrderState:{attempts:string[];presented:string[]}}).backupOrderState)
+ await page.clock.setFixedTime(when)
+ await page.goto('./');await expect(page.getByTestId('pwa-status')).toHaveText('Офлайн-доступ готов',{timeout:30000})
+ const panel=await settings(page)
+ await panel.getByRole('button',{name:'Разрешить системные уведомления'}).click()
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.id==='backup_reminder:first')?.deliveryStatus).toBe('failed')
+ // While first backup failed, an independently triggered ordinary reminder
+ // must still be recorded in the app, but never shown by the system.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('settings','readwrite')
+   tx.objectStore('settings').put({id:'planning',shoppingWeekdays:[1],horizonDays:7,nutritionGoals:{mode:'manual',targets:{kcal:2000,proteinG:100,fatG:80,carbsG:220}}})
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await expect.poll(async()=> (await history(page)).find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('not_requested')
+ expect(await state()).toEqual({attempts:['backup_reminder:first'],presented:[]})
+ await page.clock.setFixedTime(new Date(when.getTime()+31_000))
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect.poll(async()=> (await allHistory(page)).find(row=>row.id==='backup_reminder:first')?.deliveryStatus).toBe('shown')
+ expect(await state()).toEqual({attempts:['backup_reminder:first','backup_reminder:first'],presented:['backup_reminder:first']})
+ expect((await allHistory(page)).filter(row=>row.id==='backup_reminder:first')).toHaveLength(1)
+ await page.clock.setFixedTime(new Date(when.getTime()+86_400_000))
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
+ await expect.poll(async()=> (await history(page)).find(row=>row.id==='calorie_deficit:2026-12-29')?.deliveryStatus).toBe('shown')
+ expect((await state()).presented).toEqual(['backup_reminder:first','calorie_deficit:2026-12-29'])
+})
