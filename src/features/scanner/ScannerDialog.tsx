@@ -802,7 +802,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     {camera!=='off'&&(cameraChoices.length>1||zoom)&&<ExpansionItem heading={t('scanner.cameraSettings')}>
       <div className={styles.cameraSwitcher}>
        {cameraChoices.length>0&&<div role="group" aria-label={t('scanner.cameraLens')} className={styles.cameraChoices}>
-        {cameraChoiceLabels(cameraChoices).map((label,index)=>{
+        {cameraChoiceLabels(cameraChoices,t).map((label,index)=>{
           const choice=cameraChoices[index]!,selected=camera==='active'&&choice.deviceId===activeCameraId
           return <Button key={choice.deviceId} className={styles.cameraChoice} variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
             aria-pressed={selected} aria-disabled={camera==='requesting'||undefined} onClick={()=>{if(camera==='active'&&choice.deviceId!==activeCameraId)void startCamera(choice.deviceId)}}>{label}</Button>

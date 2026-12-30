@@ -1,4 +1,4 @@
-import {message as describeMessage,type MessageInput} from '../../i18n/message'
+import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {journal} from '../../infrastructure/diagnostics/journal'
 import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -20,15 +20,15 @@ export function consumptionUndoAction(id:string,notify:(message:MessageInput,ton
   catch(error){notifyError(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed'),error);return false as const}
  }}
 }
-export function useAction() {
+export function useAction(describeError?:(error:unknown)=>MessageInput) {
   const {t}=useLocale()
-  const [busy,setBusy]=useState(false),[error,setError]=useState('')
+  const [busy,setBusy]=useState(false),[errorDescription,setError]=useState<MessageInput>('')
   const {notify,notifyError}=useReportNotify(),lock=useRef(false)
   const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string)=>boolean|void,undoId?:string)=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){const text=e instanceof Error?e.message:t('notice.saveFailed');let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(text);notifyError(text,e)}
+    catch(e){let description:MessageInput=e instanceof Error?e.message:describeMessage('notice.saveFailed');try{description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{
@@ -44,7 +44,7 @@ export function useAction() {
   const refresh=(scope:HTMLElement,target:EventTarget,names:Record<string,string>={})=>{
     if(target instanceof HTMLElement)queueMicrotask(()=>{if(scope.contains(target))refreshFieldError(scope,target,names)})
   }
-  return {busy,error,run,fail,validate,refresh}
+  return {busy,error:renderMessage(t,errorDescription),run,fail,validate,refresh}
 }
 
 

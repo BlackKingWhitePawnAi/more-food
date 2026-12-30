@@ -1,4 +1,7 @@
+import {message,renderMessage,type MessageInput} from '../i18n/message'
+import {ocrMessage} from '../i18n/ocrMessage'
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
+import {useLocale} from '../i18n/react'
 import {EntityDialogShell} from './EntityDialogShell'
 import {Button} from './components'
 import {prepareLabelFrame,prepareLabelPreview,type PictureTransform} from '../infrastructure/ocr/image-preparation'
@@ -6,13 +9,15 @@ import {cropEdge,cropFromCorners,cropTransform,fullCrop,moveCrop,scaleCrop,type 
 import styles from './ImageCropDialog.module.css'
 
 const distance=(a:CropPoint,b:CropPoint)=>Math.hypot(a.x-b.x,a.y-b.y)
-const edges=[['left','Слева'],['right','Справа'],['top','Сверху'],['bottom','Снизу']] as const
+const edges=['left','right','top','bottom'] as const
 type Props={file:File;onSelect:(file:File)=>void;onCancel:()=>void;onTransformSelect?:(file:File,transform:PictureTransform)=>void}
 
 export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props){
+ const {t}=useLocale()
+ const labels={left:t('crop.left'),right:t('crop.right'),top:t('crop.top'),bottom:t('crop.bottom')}
  const [rect,setRectValue]=useState(fullCrop),rectRef=useRef(rect)
  const [rotation,setRotation]=useState<PictureTransform['rotate']>(0)
- const [preview,setPreview]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false)
+ const [preview,setPreview]=useState(''),[error,setError]=useState<MessageInput>(''),[busy,setBusy]=useState(false)
  const sourceUrl=useRef(''),live=useRef(false),processing=useRef(false)
  const pointers=useRef(new Map<number,CropPoint>())
  const gesture=useRef<{start:CropPoint;original:CropRect;move:boolean;pinchDistance?:number}|undefined>(undefined)
@@ -26,7 +31,7 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
    if(controller.signal.aborted){if(result.url!==url)URL.revokeObjectURL(result.url);return}
    ownedPreview=result.url!==url?result.url:''
    setPreview(result.url)
-  },reason=>{if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'Не удалось открыть фото.')})
+  },reason=>{if(!controller.signal.aborted)setError(reason instanceof Error?ocrMessage(reason.message):message('crop.openFailed'))})
   return ()=>{live.current=false;controller.abort();URL.revokeObjectURL(url);if(ownedPreview)URL.revokeObjectURL(ownedPreview);sourceUrl.current=''}
  },[file])
  function point(event:PointerEvent<HTMLDivElement>):CropPoint{
@@ -76,23 +81,23 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
    if(!live.current)return
    const cropped=new File([frame.blob],file.name.replace(/\.[^.]+$/u,'')+(frame.blob.type==='image/jpeg'?'.jpg':'.png'),{type:frame.blob.type})
    onSelect(cropped)
-  }catch(reason){if(live.current)setError(reason instanceof Error?reason.message:'Не удалось обрезать фото.')}
+  }catch(reason){if(live.current)setError(reason instanceof Error?ocrMessage(reason.message):message('crop.failed'))}
   finally{processing.current=false;if(live.current)setBusy(false)}
  }
  const selected=cropTransform(rect,rotation).crop
- return <EntityDialogShell title="Обрезать фото" onCancel={cancel} dirtyOnClose={false} operation={{enabled:false}}>
+ return <EntityDialogShell title={t('crop.title')} onCancel={cancel} dirtyOnClose={false} operation={{enabled:false}}>
   <div className={styles.body} aria-busy={busy}>
    {preview?<div className={styles.preview}><div className={styles.area} data-testid="image-crop-area" onPointerDown={down} onPointerMove={move} onPointerUp={e=>up(e)} onPointerCancel={e=>up(e,true)} onLostPointerCapture={e=>up(e,true)}>
-     <img src={preview} alt="Фото для обрезки" draggable={false}/>
+     <img src={preview} alt={t('crop.alt')} draggable={false}/>
      <div className={styles.rectangle} aria-hidden="true" style={{insetInlineStart:rect.x*100+'%',insetBlockStart:rect.y*100+'%',inlineSize:rect.width*100+'%',blockSize:rect.height*100+'%'}}/>
-   </div></div>:!error?<p role="status">Подготовка фото…</p>:null}
-   {preview&&<><p className={styles.hint}>Выделите область перетаскиванием. Можно переместить рамку или изменить её двумя пальцами.</p>
-   <div className={styles.edges}>{edges.map(([key,label])=><label key={key}>{label} <input type="range" aria-label={label+' обрезка, %'} min={0} max={90} step={1} value={Math.round(selected[key]*100)} disabled={busy} onChange={e=>setRect(cropEdge(rectRef.current,key,Number(e.target.value)/100))}/></label>)}</div>
-   <div className={styles.actions}><Button variant="text" disabled={busy} onClick={()=>setRotation(previous=>((previous+90)%360) as PictureTransform['rotate'])}>Повернуть результат 90°</Button><Button variant="text" disabled={busy} onClick={()=>{setRect(fullCrop());setRotation(0)}}>Сбросить</Button></div>
-   {rotation!==0&&<p role="status" className={styles.hint}>Поворот результата: {rotation}°</p>}</>}
-   {error&&<p role="alert" className={styles.error}>{error}</p>}
-   {busy&&<progress aria-label="Подготовка обрезанного фото"/>}
-   <div className={styles.actions}><Button disabled={!preview||busy} onClick={()=>void apply()} >{onTransformSelect?'Применить':'Распознать'}</Button><Button variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>Без обрезки</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
+   </div></div>:!error?<p role="status">{t('crop.preparing')}</p>:null}
+   {preview&&<><p className={styles.hint}>{t('crop.hint')}</p>
+   <div className={styles.edges}>{edges.map(key=><label key={key}>{labels[key]} <input type="range" aria-label={t('crop.edgeAria',{edge:labels[key]})} min={0} max={90} step={1} value={Math.round(selected[key]*100)} disabled={busy} onChange={e=>setRect(cropEdge(rectRef.current,key,Number(e.target.value)/100))}/></label>)}</div>
+   <div className={styles.actions}><Button variant="text" disabled={busy} onClick={()=>setRotation(previous=>((previous+90)%360) as PictureTransform['rotate'])}>{t('crop.rotate')}</Button><Button variant="text" disabled={busy} onClick={()=>{setRect(fullCrop());setRotation(0)}}>{t('crop.reset')}</Button></div>
+   {rotation!==0&&<p role="status" className={styles.hint}>{t('crop.rotation',{rotation})}</p>}</>}
+   {error&&<p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
+   {busy&&<progress aria-label={t('crop.progress')}/>}
+   <div className={styles.actions}><Button disabled={!preview||busy} onClick={()=>void apply()} >{onTransformSelect?t('crop.apply'):t('crop.recognize')}</Button><Button variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>{t('crop.skip')}</Button><Button variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
   </div>
  </EntityDialogShell>
 }

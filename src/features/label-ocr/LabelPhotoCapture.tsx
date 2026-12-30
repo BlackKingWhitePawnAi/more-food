@@ -1,3 +1,6 @@
+import {message,renderMessage,type MessageInput} from '../../i18n/message'
+import {ocrMessage} from '../../i18n/ocrMessage'
+import {useLocale} from '../../i18n/react'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { useOperationVisibility } from '../../app/operations'
@@ -8,7 +11,7 @@ import {
   labelFrameGeometry, mapLabelSourcePointToFrame, maxLabelCropFraction, prepareLabelPreview,
   type LabelFrameGeometry, type LabelPoint, type LabelPreview, type PictureTransform,
 } from '../../infrastructure/ocr/image-preparation'
-import { qualityAdvice, sampleLabelQuality, type LabelQuality } from '../../infrastructure/ocr/image-quality'
+import { sampleLabelQuality, type LabelQuality } from '../../infrastructure/ocr/image-quality'
 import {
   labelCameraConstraints, labelTorchAvailable, requestLabelContinuousFocus, setLabelTorch, takeLabelPhoto,
 } from '../../infrastructure/ocr/label-camera'
@@ -35,7 +38,6 @@ interface CaptureProps {
   highlight?: readonly LabelPoint[]
 }
 
-const cropNames = { left: 'Слева', right: 'Справа', top: 'Сверху', bottom: 'Снизу' } as const
 const cropEdges = ['top', 'right', 'bottom', 'left'] as const
 const cameraPreferenceKey = 'more-food.label-camera'
 
@@ -56,19 +58,22 @@ function saveCameraPreference(deviceId: string): void {
 }
 
 function PhotoWarnings({ quality }: { quality?: LabelQuality }) {
+  const {t}=useLocale()
+  const advice={dark:t('ocr.quality.dark'),overexposed:t('ocr.quality.overexposed'),glare:t('ocr.quality.glare'),blur:t('ocr.quality.blur'),'small-detail':t('ocr.quality.detail')}
   if (!quality?.warnings.length) return null
-  return <ul className={styles.warnings} aria-label="Подсказки по качеству фото">
-    {quality.warnings.map(warning => <li key={warning}>{qualityAdvice[warning]}</li>)}
+  return <ul className={styles.warnings} aria-label={t('ocr.quality.hints')}>
+    {quality.warnings.map(warning => <li key={warning}>{advice[warning]}</li>)}
   </ul>
 }
 
 function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: File): void }) {
+  const {t}=useLocale()
   const video = useRef<HTMLVideoElement>(null)
   const stream = useRef<MediaStream | undefined>(undefined)
   const generation = useRef(0)
   const capturePending = useRef(false)
   const [ready, setReady] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<MessageInput>('')
   const [choices, setChoices] = useState<CameraChoice[]>([])
   const [active, setActive] = useState('')
   const [capture, setCapture] = useState(false)
@@ -103,7 +108,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
     const current = () => generation.current === token
     const devices = navigator.mediaDevices
     if (!devices?.getUserMedia) {
-      setError('Камера недоступна. Снимите фото через системную камеру или выберите файл.')
+      setError(message('ocr.camera.unavailable'))
       return
     }
 
@@ -120,7 +125,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
         stop()
         setReady(false)
         setCapture(false)
-        setError('Камера отключена. Откройте её заново или выберите файл.')
+        setError(message('ocr.camera.disconnected'))
       }, { once: true })
       return candidate
     }
@@ -143,7 +148,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       let cameras = await listCameras(devices)
       if (!current()) return
       let track = selected.getVideoTracks()[0]
-      if (!track) throw new Error('Камера не передаёт изображение.')
+      if (!track) throw new Error(t('ocr.camera.noImage'))
       const currentId = track.getSettings?.().deviceId ?? ''
       const preferred = requestedId && !fallback ? undefined : preferredRearCamera(cameras, currentId, track.label)
       if (preferred) {
@@ -157,7 +162,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
         }
         if (!selected || !current()) return
         track = selected.getVideoTracks()[0]
-        if (!track) throw new Error('Камера не передаёт изображение.')
+        if (!track) throw new Error(t('ocr.camera.noImage'))
         cameras = await listCameras(devices)
         if (!current()) return
       }
@@ -166,7 +171,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       await requestLabelContinuousFocus(track)
       if (!current()) return
       const element = video.current
-      if (!element || track.readyState !== 'live') throw new Error('Камера не передаёт изображение.')
+      if (!element || track.readyState !== 'live') throw new Error(t('ocr.camera.noImage'))
       element.srcObject = selected
       await element.play()
       if (!current()) return
@@ -176,15 +181,15 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       setActive(deviceId)
       setTorchAvailable(labelTorchAvailable(track))
       setReady(true)
-      if (fallback) setError('Выбранная камера недоступна. Открыта доступная камера.')
+      if (fallback) setError(message('ocr.camera.fallback'))
     } catch (reason) {
       if (!current()) return
       stop()
       setReady(false)
       const denied = reason instanceof DOMException && (reason.name === 'NotAllowedError' || reason.name === 'SecurityError')
       setError(denied
-        ? 'Нет разрешения на камеру. Разрешите доступ в настройках браузера или выберите фото.'
-        : 'Не удалось открыть камеру. Снимите фото через системную камеру или выберите файл.')
+        ? message('ocr.camera.denied')
+        : message('ocr.camera.failed'))
     }
   }
   const startInitial = useEffectEvent(() => { void start(readCameraPreference()) })
@@ -244,7 +249,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       stop()
       onPhoto(file)
     } catch (reason) {
-      if (current()) setError(reason instanceof Error ? reason.message : 'Не удалось снять фото. Повторите попытку.')
+      if (current()) setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.camera.captureFailed'))
     } finally {
       if (current()) {
         capturePending.current = false
@@ -260,32 +265,32 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       await setLabelTorch(track, !torch)
       if (track === stream.current?.getVideoTracks()[0]) setTorch(!torch)
     } catch {
-      if (track === stream.current?.getVideoTracks()[0]) setError('Фонарь недоступен. Добавьте освещение.')
+      if (track === stream.current?.getVideoTracks()[0]) setError(message('ocr.camera.torchFailed'))
     }
   }
 
   const aspectRatio = resolution ? resolution.width / resolution.height : 4 / 3
   const videoStyle = { aspectRatio, maxWidth: 'min(100%, ' + 45 * aspectRatio + 'vh, ' + 23 * aspectRatio + 'rem)' }
   return <div className={styles.group}>
-    <video ref={video} className={styles.video} style={videoStyle} aria-label="Камера этикетки" muted playsInline />
-    {!ready && !error && <p role="status">Камера открывается…</p>}
-    {error && <p role="status">{error}</p>}
-    {resolution && <p>Кадр камеры {resolution.width} × {resolution.height} пикселей</p>}
-    {choices.length > 1 && <FloatingLabel caption={<>Камера</>}><select value={active} disabled={!ready || capture} onChange={event => {
+    <video ref={video} className={styles.video} style={videoStyle} aria-label={t('ocr.camera.labelAria')} muted playsInline />
+    {!ready && !error && <p role="status">{t('ocr.camera.opening')}</p>}
+    {error && <p role="status">{renderMessage(t,error)}</p>}
+    {resolution && <p>{t('ocr.camera.resolution',resolution)}</p>}
+    {choices.length > 1 && <FloatingLabel caption={<>{t('ocr.camera.label')}</>}><select value={active} disabled={!ready || capture} onChange={event => {
         const requested = event.currentTarget.value
         if (requested && requested !== active) void start(requested, true)
       }}>
-        {!choices.some(choice => choice.deviceId === active) && <option value="">Текущая камера</option>}
-        {cameraChoiceLabels(choices).map((label, index) => <option key={choices[index]!.deviceId} value={choices[index]!.deviceId}>{label}</option>)}
+        {!choices.some(choice => choice.deviceId === active) && <option value="">{t('ocr.camera.current')}</option>}
+        {cameraChoiceLabels(choices,t).map((label, index) => <option key={choices[index]!.deviceId} value={choices[index]!.deviceId}>{label}</option>)}
       </select>
     </FloatingLabel>}
     <PhotoWarnings quality={quality} />
     <div className={styles.actions}>
       {error && !ready
-        ? <Button type="button" icon="repeat" variant="tonal" onClick={() => { void start() }}>Повторить попытку</Button>
-        : <Button type="button" icon="camera" disabled={!ready || capture} onClick={() => { void takePhoto() }}>Сделать снимок</Button>}
-      {torchAvailable && <Button type="button" aria-pressed={torch} variant="tonal" disabled={capture} onClick={() => { void toggleTorch() }}>{torch ? 'Выключить фонарь' : 'Включить фонарь'}</Button>}
-      <Button type="button" variant="text" onClick={() => { stop(); onClose() }}>Закрыть камеру</Button>
+        ? <Button type="button" icon="repeat" variant="tonal" onClick={() => { void start() }}>{t('ocr.camera.retry')}</Button>
+        : <Button type="button" icon="camera" disabled={!ready || capture} onClick={() => { void takePhoto() }}>{t('ocr.camera.capture')}</Button>}
+      {torchAvailable && <Button type="button" aria-pressed={torch} variant="tonal" disabled={capture} onClick={() => { void toggleTorch() }}>{torch ? t('ocr.camera.torchOff') : t('ocr.camera.torchOn')}</Button>}
+      <Button type="button" variant="text" onClick={() => { stop(); onClose() }}>{t('ocr.camera.close')}</Button>
     </div>
   </div>
 }
@@ -312,9 +317,11 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
   onRemove(): void
   highlight?: readonly LabelPoint[]
 }) {
+  const {t}=useLocale()
+  const cropNames={left:t('crop.left'),right:t('crop.right'),top:t('crop.top'),bottom:t('crop.bottom')}
   const [preview, setPreview] = useState<LabelPreview>()
   const [size, setSize] = useState<ImageSize>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<MessageInput>('')
   const [quality, setQuality] = useState<LabelQuality>()
   const [zoom, setZoom] = useState(1)
   const image = useRef<HTMLImageElement>(null)
@@ -334,7 +341,7 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
         setError('')
       },
       reason => {
-        if (!abort.signal.aborted) setError(reason instanceof Error ? reason.message : 'Не удалось прочитать фото.')
+        if (!abort.signal.aborted) setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.photo.readFailed'))
       },
     )
     return () => {
@@ -366,45 +373,45 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
     })
     : []
   return <div className={styles.group}>
-    {preview && <div className={styles.previewScroll} tabIndex={zoom > 1 ? 0 : undefined} aria-label={zoom > 1 ? 'Прокрутка увеличенного фото' : undefined}>
+    {preview && <div className={styles.previewScroll} tabIndex={zoom > 1 ? 0 : undefined} aria-label={zoom > 1 ? t('ocr.photo.zoomScroll') : undefined}>
       <div className={styles.preview} style={{ aspectRatio: ratio, width: zoom * 100 + '%', maxWidth: 22 * zoom * ratio + 'rem' }}>
         <div className={geometry ? styles.previewPosition : styles.previewInitial} style={geometry && previewStyle(geometry)}>
-          <img ref={image} src={preview.url} alt={'Фото: ' + label} loading="lazy" decoding="async" style={{ transform: 'rotate(' + transform.rotate + 'deg)' }}
+          <img ref={image} src={preview.url} alt={t('ocr.photo.alt',{label})} loading="lazy" decoding="async" style={{ transform: 'rotate(' + transform.rotate + 'deg)' }}
             onLoad={event => {
               const { naturalWidth, naturalHeight } = event.currentTarget
               const { width, height } = preview.sourceSize ?? { width: naturalWidth, height: naturalHeight }
               try {
                 labelFrameGeometry(width, height, transform)
                 setSize({ width, height, file }); setError('')
-              } catch (reason) { setError(reason instanceof Error ? reason.message : 'Не удалось прочитать фото.') }
+              } catch (reason) { setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.photo.readFailed')) }
             }}
-            onError={() => setError('Не удалось прочитать фото. Выберите другой файл.')} />
+            onError={() => setError(message('ocr.photo.readRetry'))} />
         </div>
         {highlights.length > 0 && <div aria-hidden="true" className={styles.highlight} style={{ clipPath: 'polygon(' + highlights.join(',') + ')' }} />}
       </div>
     </div>}
-    {error && <p role="status">{error}</p>}
+    {error && <p role="status">{renderMessage(t,error)}</p>}
     {preview && <PhotoWarnings quality={quality} />}
     <div className={styles.actions}>
       <Button type="button" icon="repeat" variant="tonal" disabled={disabled || !preview} onClick={() => onTransform({
         ...transform, rotate: ((transform.rotate + 90) % 360) as PictureTransform['rotate'],
-      })}>Повернуть 90°</Button>
-      <Button type="button" icon="delete" variant="text" disabled={disabled} onClick={onRemove}>Убрать кадр</Button>
+      })}>{t('ocr.photo.rotate')}</Button>
+      <Button type="button" icon="delete" variant="text" disabled={disabled} onClick={onRemove}>{t('ocr.photo.remove')}</Button>
     </div>
-    {preview && <ExpansionItem heading={<>Кадрирование и приближение</>}>
+    {preview && <ExpansionItem heading={<>{t('ocr.photo.cropZoom')}</>}>
       <div className={styles.crop}>
         {cropEdges.map((edge, index) => {
           const sourceEdge = cropEdges[(index + 4 - transform.rotate / 90) % 4]!
           const oppositeEdge = cropEdges[(index + 6 - transform.rotate / 90) % 4]!
           const limit = Math.round((maxLabelCropFraction - transform.crop[oppositeEdge]) * 100)
-          return <label key={edge}>{cropNames[edge]}: {Math.round(transform.crop[sourceEdge] * 100)}%
+          return <label key={edge}>{t('ocr.photo.cropPercent',{edge:cropNames[edge],percent:Math.round(transform.crop[sourceEdge]*100)})}
             <input type="range" min="0" max={limit} step="1" value={Math.round(transform.crop[sourceEdge] * 100)} disabled={disabled}
               onChange={event => onTransform({
                 ...transform, crop: { ...transform.crop, [sourceEdge]: Number(event.currentTarget.value) / 100 },
               })} />
           </label>
         })}
-        <label>Приближение: {zoom}×
+        <label>{t('ocr.photo.zoom',{zoom})}
           <input type="range" min="1" max="3" step=".5" value={zoom} disabled={disabled} onChange={event => setZoom(Number(event.currentTarget.value))} />
         </label>
       </div>
@@ -416,6 +423,7 @@ export function LabelPhotoCapture({
   picture, label, disabled = false, onSelect, onTransform, onRemove,
   cameraOpen, onCameraOpenChange, highlight,
 }: CaptureProps) {
+  const {t}=useLocale()
   const [cropFile,setCropFile]=useState<File>()
   const visible=useOperationVisibility()
   function choose(file: File, transform?: PictureTransform) {
@@ -427,7 +435,7 @@ export function LabelPhotoCapture({
     {visible&&cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>setCropFile(undefined)} onSelect={file=>{setCropFile(undefined);choose(file)}} onTransformSelect={(file,transform)=>{setCropFile(undefined);choose(file,transform)}}/>}
     {cameraOpen && !disabled
       ? <LiveLabelCamera onClose={() => onCameraOpenChange(false)} onPhoto={choose} />
-      : <Button type="button" icon="camera" variant="tonal" disabled={disabled} onClick={() => onCameraOpenChange(true)}>Открыть камеру</Button>}
+      : <Button type="button" icon="camera" variant="tonal" disabled={disabled} onClick={() => onCameraOpenChange(true)}>{t('ocr.camera.open')}</Button>}
     {picture && <FramePreview key={picture.url} picture={picture} label={label} disabled={disabled} onTransform={onTransform} onRemove={onRemove} highlight={highlight} />}
   </div>
 }
