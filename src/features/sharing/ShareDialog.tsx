@@ -16,6 +16,7 @@ import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { useNotify } from '../../ui/notify'
 import { amountInput } from '../planning/common'
 import { useLocale } from '../../i18n/react'
+import {shareFailureMessage} from '../../i18n/shareFailure'
 import { message, renderMessage, type MessageInput } from '../../i18n/message'
 import { formatCivilDate, formatNumber } from '../../i18n/translate'
 import {shareLotLabel,shareTargetTitle,shareUnitLabel,type ShareLotPresentation} from './sharePresentation'
@@ -82,7 +83,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       const record=await trackAppOperation(()=>repository.prepare(selection,id))
       const frames=await encodeTransfer(record.envelope,validateShareEnvelope)
       setPreview({record,frames});setFrame(0);setShown(true)
-    }catch(cause){setError(cause instanceof Error?cause.message:message('qr.generateFailed'))}
+    }catch(cause){setError(shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.generateFailed')))}
     finally{locked.current=false;setBusy(false)}
   }
   // Share is an explicit action opening this dialog. A recipe copy has no
@@ -96,7 +97,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
     if(!preview||!ready||!valid||locked.current||target.kind==='recipe')return
     locked.current=true;setBusy(true);setError('')
     try{await trackAppOperation(()=>repository.commitOutgoing(preview.record.id));notify(message('qr.debited'),'success');onDone()}
-    catch(cause){const description=cause instanceof Error?cause.message:message('qr.debitFailed');setError(description);notify(description,'error')}
+    catch(cause){const description=shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.debitFailed'));setError(description);notify(description,'error')}
     finally{locked.current=false;setBusy(false)}
   }
   function submit(event:FormEvent){event.preventDefault();if(valid&&!busy)void generate(choose())}

@@ -4,16 +4,16 @@ import {isHomeRecipe,isHomeRecipeItem,type RecipeItemRecord,type RecipeRecord} f
 import type { PlanSnapshot, StockLotRecord, JournalLine } from '../planning/types'
 import { directReservations } from '../../domain/forecast'
 import { localToday } from '../planning/repository'
-import { ShareError } from '../../domain/sharing/codec'
+import { ShareError,type ShareFailureCode } from '../../domain/sharing/codec'
 import { validateShareEnvelope, type ShareEnvelopeV1, type SharedSnapshot } from '../../domain/sharing/schema'
 import { canonicalJson, cookedEnvelope, recipeEnvelope, stockEnvelope, freeCookedServings } from './snapshots'
 import { matchShareCatalog, ShareMatchConflict, type CatalogueMatch, type ShareMatchChoices } from './matching'
 import type { OutgoingSelection, OutgoingTransferRecord, IncomingTransferRecord } from './records'
 
-const fail = (message: string): never => { throw new ShareError(message) }
+const fail = (message: string,reason?:ShareFailureCode): never => { throw new ShareError(message,reason?{reason}:undefined) }
 const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b)
 function localId(map: Map<string, string>, reference: string): string {
-  return map.get(reference) ?? fail('Ссылка QR не разрешена.')
+  return map.get(reference) ?? fail('Ссылка QR не разрешена.','unresolvedReference')
 }
 function localSnapshot(snapshot: SharedSnapshot, match: CatalogueMatch): PlanSnapshot {
   const { items, title, servings, perServing, category,recipeOrigin } = snapshot
@@ -37,25 +37,25 @@ export class ShareRepository {
     const identity = { transferId, createdAt }
     if (selection.kind === 'recipe') {
       const recipe = await this.db.recipes.get(selection.recipeId)
-      if (!recipe) return fail('Рецепт не найден.')
-      if(!isHomeRecipe(recipe))return fail('Ресторанные блюда пока нельзя передавать через QR.')
+      if (!recipe) return fail('Рецепт не найден.','recipeMissing')
+      if(!isHomeRecipe(recipe))return fail('Ресторанные блюда пока нельзя передавать через QR.','restaurantUnsupported')
       const rows = await this.db.recipeItems.where('recipeId').equals(recipe.id).sortBy('order')
-      if(!rows.every(isHomeRecipeItem))return fail('Неподдерживаемый ресторанный состав.')
+      if(!rows.every(isHomeRecipeItem))return fail('Неподдерживаемый ресторанный состав.','restaurantComposition')
       return recipeEnvelope(identity, { ...recipe, items: rows }, c)
     }
     const meals=await this.db.mealPlans.toArray()
     if (selection.kind === 'cooked_batch') {
       const selected = await Promise.all(selection.lots.map(async row => {
         const batch = await this.db.cookedBatches.get(row.batchId)
-        if (!batch) return fail('Готовая партия не найдена.')
+        if (!batch) return fail('Готовая партия не найдена.','batchMissing')
         return { batch:{...batch,remainingServings:freeCookedServings(batch,meals)}, portions: row.portions }
       }))
       return cookedEnvelope(identity, selected, c, this.today())
     }
     const selected = await Promise.all(selection.lots.map(async row => {
       const lot = await this.db.stockLots.get(row.lotId)
-      if (!lot) return fail('Товарная партия не найдена.')
-      if((row.units===undefined)===(row.quantity===undefined))return fail('Укажите точно один вид количества.')
+      if (!lot) return fail('Товарная партия не найдена.','stockMissing')
+      if((row.units===undefined)===(row.quantity===undefined))return fail('Укажите точно один вид количества.','quantityKind')
       return row.units===undefined?{lot,quantity:row.quantity}:{lot,units:row.units}
     }))
     const {held}=directReservations(selected.map(row=>row.lot),meals)
@@ -66,7 +66,7 @@ export class ShareRepository {
     return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const prior = await this.db.shareTransfers.get(id)
       if (prior) {
-        if (prior.direction !== 'outgoing' || !same(prior.selection, intent)) return fail('Идентификатор передачи уже использован.')
+        if (prior.direction !== 'outgoing' || !same(prior.selection, intent)) return fail('Идентификатор передачи уже использован.','transferIdUsed')
         return prior
       }
       const createdAt = this.clock()
@@ -80,10 +80,10 @@ export class ShareRepository {
   async commitOutgoing(id: string): Promise<OutgoingTransferRecord> {return diagnoseMutation('sharing','commitOutgoing',async(_setContext,trace)=>{
     return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const record = await this.db.shareTransfers.get(id)
-      if (!record || record.direction !== 'outgoing') return fail('Передача не найдена.')
+      if (!record || record.direction !== 'outgoing') return fail('Передача не найдена.','transferMissing')
       if (record.status === 'committed') return record
       const current = await this.build(record.selection, id, record.envelope.createdAt)
-      if (!same(record.envelope, current)) return fail('Данные выбранных партий изменились. Сформируйте новый QR.')
+      if (!same(record.envelope, current)) return fail('Данные выбранных партий изменились. Сформируйте новый QR.','lotsChanged')
       const committedAt = this.clock()
       if (record.selection.kind === 'product_stock' && current.kind === 'product_stock') {
         const lines: JournalLine[] = []
@@ -101,7 +101,7 @@ export class ShareRepository {
           const remainingServings = (Math.round(batch.remainingServings * 1000) - row.portions * 1000) / 1000
           await this.db.cookedBatches.update(batch.id, { remainingServings })
         }
-      } else return fail('Вид передачи не совпадает.')
+      } else return fail('Вид передачи не совпадает.','kindMismatch')
       const next: OutgoingTransferRecord = { ...record, status: 'committed', committedAt }
       await this.db.shareTransfers.put(next)
       return next
@@ -122,8 +122,8 @@ export class ShareRepository {
     return diagnoseTransaction(trace,()=>this.db.transaction('rw', this.tables, async () => {
       const id = envelope.transferId, prior = await this.db.shareTransfers.get(id)
       if (prior) {
-        if (prior.direction === 'outgoing') return fail('Нельзя импортировать собственный QR.')
-        if (!same(prior.envelope, envelope)) return fail('Идентификатор QR уже использован с другими данными.')
+        if (prior.direction === 'outgoing') return fail('Нельзя импортировать собственный QR.','selfImport')
+        if (!same(prior.envelope, envelope)) return fail('Идентификатор QR уже использован с другими данными.','usedOtherData')
         return { record: prior, alreadyImported: true }
       }
       const committedAt = this.clock()
@@ -148,7 +148,7 @@ export class ShareRepository {
         const product = (await this.db.products.get(productId))!, ingredient = (await this.db.ingredients.get(product.ingredientId))!
         const lines: JournalLine[] = []
         for (const row of envelope.payload.lots) {
-          if (row.purchasedOn > this.today() || (row.openedOn && row.openedOn > this.today())) return fail('Дата партии ещё не наступила.')
+          if (row.purchasedOn > this.today() || (row.openedOn && row.openedOn > this.today())) return fail('Дата партии ещё не наступила.','lotFuture')
           const lot: StockLotRecord = { id: this.uuid(), productId, unit: ingredient.baseUnit, initialQty: row.quantity, remainingQty: row.quantity,
             purchasedOn: row.purchasedOn, ...(row.expiresOn === undefined ? {} : { expiresOn: row.expiresOn }),
             ...(row.openedOn === undefined ? {} : { openedOn: row.openedOn }), state: 'active' }
@@ -159,9 +159,9 @@ export class ShareRepository {
         await this.db.stockOperations.add({ id: key, kind: 'share_in', occurredAt: committedAt, referenceId: id, idempotencyKey: key, lines, intent: key })
       } else {
         for (const row of envelope.payload.lots) {
-          if (row.cookedDate > this.today()) return fail('Дата приготовления ещё не наступила.')
+          if (row.cookedDate > this.today()) return fail('Дата приготовления ещё не наступила.','cookingFuture')
           const batchId = this.uuid()
-          if(await this.db.recipes.get(batchId)||await this.db.mealPlans.get(batchId))return fail('Конфликт локального идентификатора партии.')
+          if(await this.db.recipes.get(batchId)||await this.db.mealPlans.get(batchId))return fail('Конфликт локального идентификатора партии.','lotIdConflict')
           await this.db.cookedBatches.add({ id: batchId, recipeId: batchId, sharedFrom: id, snapshot: localSnapshot(row.snapshot, match),
             producedServings: row.portions, remainingServings: row.portions, cookedDate: row.cookedDate, ...(row.expiresOn === undefined ? {} : { expiresOn: row.expiresOn }) })
           resultIds.push(batchId)

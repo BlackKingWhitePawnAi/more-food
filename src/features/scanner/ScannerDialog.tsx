@@ -1,5 +1,6 @@
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
+import {shareFailureMessage} from '../../i18n/shareFailure'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {formatNumber} from '../../i18n/translate'
 import {beginDiagnostic,errorCode,journal,createDiagnosticTrace,type DiagnosticTrace,type DiagnosticContext} from '../../infrastructure/diagnostics/journal'
@@ -367,7 +368,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       holdResult();setShareEnvelope(result.envelope)
     }catch(cause){
       if(token!==generation.current)return
-      setError(cause instanceof Error?describeMessage('scanner.error.shareFailure',{error:cause.message}):describeMessage('scanner.error.malformedQR'))
+      setError(shareFailureMessage(cause,'scan')??(cause instanceof Error?describeMessage('scanner.error.shareFailure',{error:cause.message}):describeMessage('scanner.error.malformedQR')))
       if(!hasPartial.current){finishQr('error');accepted.current=token;holdResult()}
       else if(!qrErrorReported.current){qrErrorReported.current=true;journal.record('scanner','qr','error',undefined,'invalid')}
     }finally{if(shareJob.current===token)shareJob.current=null}

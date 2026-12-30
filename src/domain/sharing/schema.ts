@@ -34,7 +34,7 @@ export type ShareEnvelopeV1 = { schemaVersion: 1; transferId: string; createdAt:
   | { kind: 'product_stock'; payload: ShareCatalog & { productRef: string; lots: SharedProductLot[] } }
 )
 type Row = Record<string, unknown>
-const invalid = (field: string): never => { throw new ShareError('Некорректные данные QR: ' + field) }
+const invalid = (field: string): never => { throw new ShareError('Некорректные данные QR: ' + field,{reason:'invalidField',field}) }
 function object(value: unknown, keys: readonly string[], field: string): Row {
   if (typeof value !== 'object' || value === null || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) invalid(field)
   const row = value as Row
@@ -256,6 +256,6 @@ export function validateShareEnvelope(input: unknown): ShareEnvelopeV1 {
     return structuredClone(input) as ShareEnvelopeV1
   } catch (error) {
     if (error instanceof ShareError) throw error
-    throw new ShareError('Некорректные данные QR MoreFood.')
+    throw new ShareError('Некорректные данные QR MoreFood.',{reason:'invalidEnvelope'})
   }
 }

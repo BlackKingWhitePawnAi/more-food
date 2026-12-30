@@ -58,7 +58,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
       const { ref, ...fields } = dto
       void ref
       id = uuid()
-      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.')
+      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.',{reason:'localIdConflict'})
       newIngredients.push(validateIngredient({ ...fields, id } as IngredientDraft))
     }
     ingredientIds.set(dto.ref, id)
@@ -67,7 +67,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
     const all = [...products, ...newProducts]
     const ingredientId = ingredientIds.get(dto.ingredientRef)
     const ingredient = [...ingredients, ...newIngredients].find(row => row.id === ingredientId)
-    if (!ingredient) throw new ShareError('Ингредиент QR не найден.')
+    if (!ingredient) throw new ShareError('Ингредиент QR не найден.',{reason:'qrIngredientMissing'})
     const selected=choices.products?.[dto.ref]
     const candidates = all.filter(row => productIdentity(dto, productDTO(row, dto.ref, dto.ingredientRef)))
     // For no-GTIN cards with different confirmed packaging, a new SKU is
@@ -89,7 +89,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
       const { ref, ingredientRef, gtin14, ...fields } = dto
       void ref; void ingredientRef
       id = uuid()
-      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.')
+      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.',{reason:'localIdConflict'})
       newProducts.push(validateProduct({ ...fields, id, ingredientId: ingredient.id, ...(gtin14 === undefined || barcodeConflict ? {} : { gtin: gtin14 }) } as ProductDraft, ingredient, timestamp))
     }
     productIds.set(dto.ref, id)
