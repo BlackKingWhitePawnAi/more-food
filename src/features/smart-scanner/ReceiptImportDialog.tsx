@@ -20,6 +20,7 @@ import { SearchSelect } from '../../ui/SearchSelect'
 import { Button, ExpansionItem, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
+import {ImageCropDialog} from '../../ui/ImageCropDialog'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
@@ -51,6 +52,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   const [text,setText]=useState(''),[parsedText,setParsedText]=useState(''),[json,setJson]=useState(''),[parsedJson,setParsedJson]=useState('')
   const [unknownSale,setUnknownSale]=useState(false),[summaryChecked,setSummaryChecked]=useState(false)
   const [ocr,setOcr]=useState(false)
+  const [cropQueue,setCropQueue]=useState<{files:File[];index:number;selected:File[]}>()
   const [progress,setProgress]=useState<RecognitionProgress>()
   const [overlap,setOverlap]=useState(false)
   const [saved,setSaved]=useState(false)
@@ -249,7 +251,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
             const files=Array.from(event.currentTarget.files??[])
             event.currentTarget.value=''
             if(files.length>6){notify('Загрузите до шести снимков.','error');return}
-            void recognize(files)
+            if(files.length){fileGeneration.current++;setCropQueue({files,index:0,selected:[]})}
           }} />
           <Button variant="text" disabled={ocr||action.busy} onClick={addItem}>Ввести позицию вручную</Button>
           {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>Отменить OCR</Button>}
@@ -312,6 +314,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       {!supported&&!fiscal&&<p>Этот вид расчёта не создаёт приход товаров. Проверьте исходный чек.</p>}
       {action.error&&<p className={styles.error}>{action.error}</p>}
       <Button variant="text" disabled={action.busy} onClick={close}>Вернуться к сканеру</Button>
+      {cropQueue&&<ImageCropDialog key={cropQueue.index} file={cropQueue.files[cropQueue.index]!} onCancel={()=>setCropQueue(undefined)} onSelect={file=>{const selected=[...cropQueue.selected,file],index=cropQueue.index+1;if(index<cropQueue.files.length)setCropQueue({...cropQueue,index,selected});else{const generation=fileGeneration.current;setCropQueue(undefined);requestAnimationFrame(()=>{if(generation===fileGeneration.current)void recognize(selected)})}}}/>}
       {createItem&&<ProductFormDialog portal title="Новый товар" ingredients={ingredients}
         initialName={rows[createItem.id]?.name??createItem.rawName} lookupLocal={gtin=>catalogue.findByBarcode(gtin)}
         cancel={()=>setCreateItem(undefined)} save={async(draft,photo)=>{

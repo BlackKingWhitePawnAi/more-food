@@ -58,6 +58,7 @@ test('receipt OCR worker reports progress, cancellation cannot insert a late res
  const choosing=page.waitForEvent('filechooser'),workerEvent=page.waitForEvent('worker')
  await dialog.getByRole('button',{name:'Распознать фото чека'}).click()
  await (await choosing).setFiles({name:'synthetic.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+ await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
  const worker=await workerEvent,closed=worker.waitForEvent('close')
  const progress=dialog.getByRole('progressbar',{name:'Ход распознавания чека'})
  await expect(progress).toBeVisible()
@@ -71,7 +72,7 @@ test('receipt OCR worker reports progress, cancellation cannot insert a late res
 
 
 test('dark electronic receipt is passed to local OCR with normalized light background',async({page})=>{
- await page.route('**/assets/recognition.worker-*.js',route=>route.fulfill({contentType:'text/javascript',headers:{'cache-control':'no-store'},body:`self.onmessage=async({data})=>{const img=await createImageBitmap(data.images[0]);const c=new OffscreenCanvas(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);self.fixturePixel=Array.from(ctx.getImageData(0,0,1,1).data);img.close();self.postMessage({kind:'progress',status:'recognizing text',progress:.5,imageIndex:0,imageCount:data.images.length})}`}))
+ await page.route('**/assets/recognition.worker-*.js',route=>route.fulfill({contentType:'text/javascript',headers:{'cache-control':'no-store'},body:`self.onmessage=async({data})=>{const img=await createImageBitmap(data.images[0]);const c=new OffscreenCanvas(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);self.fixturePixel=Array.from(ctx.getImageData(0,0,1,1).data);self.fixtureWidth=img.width;img.close();self.postMessage({kind:'progress',status:'recognizing text',progress:.5,imageIndex:0,imageCount:data.images.length})}`}))
  const dialog=await openReceipt(page)
  const png=await page.evaluate(()=>{
   const canvas=document.createElement('canvas');canvas.width=800;canvas.height=1000
@@ -83,10 +84,15 @@ test('dark electronic receipt is passed to local OCR with normalized light backg
  const choosing=page.waitForEvent('filechooser'),workerEvent=page.waitForEvent('worker')
  await dialog.getByRole('button',{name:'Распознать фото чека'}).click()
  await (await choosing).setFiles({name:'synthetic-dark.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+ const crop=page.getByRole('dialog',{name:'Обрезать фото'})
+ await expect(crop.getByRole('img',{name:'Фото для обрезки'})).toBeVisible()
+ await crop.getByRole('slider',{name:'Слева обрезка, %'}).fill('10')
+ await crop.getByRole('button',{name:'Распознать',exact:true}).click()
  const worker=await workerEvent
  await expect(dialog.getByRole('progressbar',{name:'Ход распознавания чека'})).toHaveAttribute('value','0.5')
  const pixel=await worker.evaluate(()=>Reflect.get(self,'fixturePixel') as number[])
  expect(pixel[0]).toBeGreaterThan(200)
+ expect(await worker.evaluate(()=>Reflect.get(self,'fixtureWidth') as number)).toBe(720)
  const closed=worker.waitForEvent('close')
  await dialog.getByRole('button',{name:'Отменить OCR'}).click()
  await closed

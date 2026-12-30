@@ -21,6 +21,7 @@ import { Badge, Button as M3Button, Card, IconButton, ExpansionItem } from '../.
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
+import {ImageCropDialog} from '../../ui/ImageCropDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
   return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
@@ -112,6 +113,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const [cropFile,setCropFile]=useState<File>()
+  const cropOpen=useRef(false)
   const [ownTrace]=useState(createDiagnosticTrace),trace=diagnosticTrace??ownTrace
   const sessionDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const exitReason=useRef<DiagnosticContext['reason']>('componentUnmount')
@@ -374,7 +377,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
-    if(token!==generation.current||accepted.current===token)return
+    if(cropOpen.current||token!==generation.current||accepted.current===token)return
     if(found.length||unsupported)dismissFoodForCode()
     if(hasPartial.current){
       for(const result of found)if(result.kind==='share')await acceptShare(result.text,token)
@@ -668,7 +671,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function resumeFrames(token:number){
     const element=video.current
-    if(!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
+    if(cropOpen.current||!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
     pauseFrames();foodVision.resume();setRecognizing(true)
     cameraDiagnostic.current??=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
     try{
@@ -752,7 +755,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
-    if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
+    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
@@ -770,7 +773,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
-        if(file)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))
+        if(file){cropOpen.current=true;pauseFrames();setCropFile(file)}
       }}/><Button className={styles.uploadPhoto} icon="upload" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}>Загрузить фото</Button></>}
     </div>
     {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
@@ -873,6 +876,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
+    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;setCropFile(undefined);requestAnimationFrame(()=>{if(shown.current&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
   </dialog>
 }
 
