@@ -359,3 +359,9 @@
   .productHeadingActions { grid-column:2; grid-row:1; }
   .productHeading h4 { grid-column:1/-1; grid-row:2; }
 }
+/* Unit captions rather than repeated suffixes allow the referenced compact
+   four-column layout when four small values fit at ordinary text size. */
+@container catalogue-metrics (min-width:20rem) and (max-width:24rem) {
+  .productMetrics dd { font-size:var(--type-metric-size); }
+  .productMetrics dt { font-size:var(--type-caption-size); }
+}

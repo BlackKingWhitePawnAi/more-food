@@ -14,7 +14,9 @@ async function snapshot(page:Page){
   }
  }))
 }
-test('product card preserves distinct ingredient chip, nutrition estimate, sources, menu and preferred state in both themes',async({page,isMobile},info)=>{
+test('product card preserves distinct ingredient chip, nutrition estimate, sources, menu and preferred state in both themes',async({page},info)=>{
+ test.setTimeout(90000)
+ await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
  await page.getByRole('button',{name:'Добавить товар'}).click()
@@ -31,22 +33,34 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
  await expect(card.getByText('500 г',{exact:true})).toBeVisible()
  const before=await snapshot(page),menu=productMenuTrigger(card),favorite=card.getByRole('button',{name:'Любимый ☆'})
  const disclosure=card.getByText('КБЖУ и источники',{exact:true})
- await disclosure.click()
- await expect(card.getByText('Оценка КБЖУ по ингредиенту',{exact:true})).toBeVisible()
- await expect(card.getByRole('link',{name:/Справочные данные USDA/})).toBeVisible()
- await expect(card.getByRole('definition').filter({hasText:'≈'})).toHaveCount(4)
- for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
-  await page.setViewportSize({width,height:850})
-  await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
-  await expect(menu).toBeVisible()
-  expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
-  for(const button of [menu,favorite]){const r=(await button.boundingBox())!;expect(r.width).toBeGreaterThanOrEqual(48);expect(r.height).toBeGreaterThanOrEqual(48)}
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+  await page.getByRole('button',{name:/^Товары \(/}).click()
+  await disclosure.click()
+  await expect(card.getByText('Оценка КБЖУ по ингредиенту',{exact:true})).toBeVisible()
+  await expect(card.getByRole('link',{name:/Справочные данные USDA/})).toBeVisible()
+  await expect(card.getByRole('definition').filter({hasText:'≈'})).toHaveCount(4)
+  for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
+   await page.setViewportSize({width,height:850})
+   await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
+   await expect(menu).toBeVisible()
+   expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+   const geometry=await card.evaluate(el=>{
+    const summary=el.querySelector('summary')!,metrics=el.querySelector('dl')!
+    return {columns:getComputedStyle(metrics).gridTemplateColumns.split(' ').length,summaryBorder:getComputedStyle(summary).borderBottomWidth,bodyBorder:getComputedStyle(el.querySelector('details')!).borderTopWidth}
+   })
+   expect(geometry.columns).toBe(scale==='100%'&&width>=393?4:2)
+   expect(geometry.summaryBorder).toBe('0px');expect(geometry.bodyBorder).toBe('0px')
+   for(const button of [menu,favorite]){const r=(await button.boundingBox())!;expect(r.width).toBeGreaterThanOrEqual(48);expect(r.height).toBeGreaterThanOrEqual(48)}
+  }
+  await page.evaluate(()=>document.documentElement.style.fontSize='')
+  await page.setViewportSize({width:393,height:850})
+  await card.screenshot({path:info.outputPath('product-card-'+theme+'.png')})
  }
- await page.evaluate(()=>document.documentElement.style.fontSize='')
- await page.setViewportSize({width:393,height:850})
- await page.emulateMedia({colorScheme:isMobile?'dark':'light'})
- await card.screenshot({path:info.outputPath('product-card.png')})
  await menu.focus();await page.keyboard.press('ArrowDown')
  await expect(card.getByRole('menuitem',{name:'Изменить'})).toBeFocused()
  await page.keyboard.press('Escape')
