@@ -10,6 +10,11 @@ function Harness(){
   const bottom=useRef<HTMLDialogElement>(null)
   const nonmodal=useRef<HTMLDialogElement>(null)
   return <>
+    <Button onClick={()=>{notify('A','error');notify('B','info');notify('C','success')}}>Три уведомления</Button>
+    <Button onClick={()=>notify('D','error')}>Ещё уведомление</Button>
+    <Button onClick={()=>{notify('A','error');notify('D','error');notify('D','error')}}>Повторить</Button>
+    <Button onClick={()=>notify('Длинное сообщение '.repeat(24),'error')}>Длинное уведомление</Button>
+    <Button onClick={()=>notify('Сбой','error',{label:'Сообщить',onSelect:()=>notify('Отчёт открыт','info')})}>Ошибка с действием</Button>
     <Button onClick={()=>notify('Успех','success')}>Показать успех</Button>
     <Button onClick={()=>bottom.current?.showModal()}>Открыть нижний</Button>
     <Button onClick={()=>nonmodal.current?.show()}>Открыть немодальный</Button>

@@ -156,6 +156,15 @@
   --mobile-nav-clearance: var(--mobile-nav-base-clearance);
   /* Depth separates major regions; nested cards use a quiet outline. */
   --shadow-1: 0 1px 3px rgb(24 43 27 / 9%), 0 3px 10px rgb(24 43 27 / 6%);
+  /* Transient glass: dense tint preserves contrast even on arbitrary content.
+     The solid semantic surface is the fallback without backdrop-filter. */
+  --glass-surface-opacity: 96%;
+  --glass-edge-opacity: 24%;
+  --glass-hover-opacity: 12%;
+  --glass-pressed-opacity: 18%;
+  --glass-blur: 16px;
+  --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 18%),var(--shadow-2);
+  --notice-viewport-share: .45;
   --shadow-2: 0 3px 10px rgb(24 43 27 / 14%), 0 12px 28px rgb(24 43 27 / 15%);
   --card-elevation: var(--shadow-1);
   --card-outline: var(--outline-variant);
