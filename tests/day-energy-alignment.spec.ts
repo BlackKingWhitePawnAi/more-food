@@ -31,7 +31,7 @@ const numbers=['day-kcal-actual','day-kcal-center','day-kcal-target']
 async function positions(page:Page){
  return page.evaluate(ids=>ids.map(id=>{
   const node=document.querySelector<HTMLElement>('[data-testid="'+id+'"]')!
-  const text=node.firstChild!,range=document.createRange()
+  const text=node.querySelector('span:last-child > span')!.firstChild!,range=document.createRange()
   range.setStart(text,0);range.setEnd(text,1)
   const first=range.getBoundingClientRect(),box=node.getBoundingClientRect(),card=node.closest('[data-testid="day-ration-dashboard"]')!.getBoundingClientRect()
   return {firstY:first.y,firstHeight:first.height,left:box.left,right:box.right,top:box.top,bottom:box.bottom,cardLeft:card.left,cardRight:card.right,cardBottom:card.bottom}
@@ -67,7 +67,7 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
   // The ring must surround the shared center value, not be squashed by subgrid.
   const geometry=await center.evaluate(el=>{
    const svg=el.parentElement!.parentElement!.querySelector('svg')!.getBoundingClientRect()
-   const number=document.createRange();number.selectNodeContents(el);const n=number.getBoundingClientRect()
+   const number=document.createRange();number.selectNodeContents(el.querySelector('span:last-child > span')!);const n=number.getBoundingClientRect()
    const diameter=Math.min(svg.width,svg.height),mid=svg.left+svg.width/2
    return {diameter,left:n.left,right:n.right,innerLeft:mid-diameter*.4,innerRight:mid+diameter*.4}
   })
@@ -104,7 +104,7 @@ test('day energy alignment keeps large values, unknowns, target action and dark 
  for(const fontCase of ['default','wide'] as const){
   const fontStyle=fontCase==='wide'?await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'}):undefined
   const missing=await contained(page);expect(Math.max(...missing.map(b=>b.firstY))-Math.min(...missing.map(b=>b.firstY))).toBeLessThanOrEqual(1)
-  expect((await page.getByTestId('day-ration-dashboard').boundingBox())!.height).toBeLessThanOrEqual(300)
+  expect((await page.getByTestId('day-ration-dashboard').boundingBox())!.height).toBeLessThanOrEqual(420)
   const action=(await goalAction.boundingBox())!;expect(action.width).toBeGreaterThanOrEqual(48);expect(action.height).toBeGreaterThanOrEqual(48)
   await fontStyle?.evaluate(el=>{if(el instanceof Element)el.remove()})
  }

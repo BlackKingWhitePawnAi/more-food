@@ -318,3 +318,5 @@
  .toolbarActions button[aria-haspopup=menu] > span,.toolbarActions > button > span{gap:var(--space-half)}
  .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
 }
+
+.listContent:not([hidden]) { display:grid; gap:var(--space-3); min-width:0; }

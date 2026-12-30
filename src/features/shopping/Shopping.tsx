@@ -5,8 +5,10 @@ import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {useOperationVisibility} from '../../app/operations'
+import {trackAppOperation} from '../../app/updateGuard'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -34,6 +36,35 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
   return false
 }
 const warningText:Record<PlanningWarning['code'],string>={'select-product':'Выберите товар для ингредиента.','unknown-product':'Товар не найден.','invalid-quantity':'Неполное или неверное количество.','incompatible-unit':'Единицы измерения не совпадают.','ingredient-mismatch':'Товар не соответствует ингредиенту.','unknown-shelf-life':'Срок хранения неизвестен — проверьте свежесть при ранней покупке.','expired-stock':'Срок годности истёк. Этот запас не учитывается.','buy-earlier':'До следующего дня покупок продуктов не хватит.','expiry-shortage':'Продукт не доживёт до нужной даты. Купите его ближе к готовке.','shortage':'Не хватает продуктов.','missing-package':'Укажите размер упаковки или сколько товара покупаете за раз.'}
+type ShoppingPreference={shoppingWeekdays:readonly Weekday[];horizonDays:number}
+function ShoppingPreferences({initial,close,blocked,pendingRef,onCommitted}:{initial:ShoppingPreference;close:()=>void;blocked:boolean;pendingRef:{current:boolean};onCommitted:(value:ShoppingPreference)=>void}){
+ const [requested,setRequested]=useState(initial),[pending,setPending]=useState(false)
+ const committed=useRef(initial),latest=useRef(0),tail=useRef<Promise<unknown>>(Promise.resolve()),mounted=useRef(true)
+ const {notify,notifyError,claimError}=useReportNotify()
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
+ function choose(next:ShoppingPreference){
+  const id=++latest.current
+  setRequested(next);setPending(true);pendingRef.current=true
+  // Serialize persisted writes: a stale in-flight transaction cannot overwrite
+  // the newer requested preference. Skip superseded work not yet started.
+  tail.current=tail.current.then(async()=>{
+   if(id!==latest.current)return
+   try{
+    await trackAppOperation(()=>planning.saveSettings(next.shoppingWeekdays,next.horizonDays))
+    committed.current=next
+    if(id===latest.current){pendingRef.current=false;onCommitted(next);notify('Настройки закупок обновлены.');if(mounted.current)setPending(false)}
+   }catch(error){
+    if(id===latest.current){pendingRef.current=false;onCommitted(committed.current);if(mounted.current){setRequested(committed.current);setPending(false)}notifyError('Не удалось сохранить настройки закупок.',error)}else claimError(error)
+   }
+  })
+ }
+ return <div className={styles.screen}>
+  <fieldset><legend>Когда удобно покупать</legend><div className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" disabled={blocked} checked={requested.shoppingWeekdays.includes(d.id)} onChange={e=>choose({...requested,shoppingWeekdays:e.target.checked?[...requested.shoppingWeekdays,d.id]:requested.shoppingWeekdays.filter(w=>w!==d.id)})}/>{d.label}</label>)}</div></fieldset>
+  <FloatingLabel caption={<>Период закупок</>}><select disabled={blocked} value={requested.horizonDays} onChange={e=>choose({...requested,horizonDays:Number(e.target.value)})}><option value={7}>7 дней</option><option value={14}>14 дней</option><option value={31}>31 день</option></select></FloatingLabel>
+  {pending&&<p role="status">Сохраняем настройки…</p>}
+  <Button onClick={close} disabled={blocked||pending}>Готово</Button>
+ </div>
+}
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
   const sectionVisible=useOperationVisibility()
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
@@ -44,10 +75,15 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const [expectedExpiry,setExpectedExpiry]=useState<Record<string,string>>({})
   const [purchaseOpen,setPurchaseOpen]=useState<{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean}>(),[settingsOpen,setSettingsOpen]=useState(false)
   const [receiptImportOpen,setReceiptImportOpen]=useState(false)
+  const settingsPending=useRef(false)
   const purchaseTrigger=useRef<HTMLButtonElement|null>(null),adjustTrigger=useRef<HTMLButtonElement|null>(null),settingsTrigger=useRef<HTMLButtonElement|null>(null)
   const notify=useNotify(),ask=useQuestion(),quickLock=useRef(false),[quickBusy,setQuickBusy]=useState(false)
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const [confirmedShopping,setConfirmedShopping]=useState<{value:ShoppingPreference;before:typeof settings}>()
+  // A newly opened dialog can use the confirmed commit even before LiveQuery
+  // publishes it; discard the bridge as soon as the actual record updates.
+  if(confirmedShopping&&confirmedShopping.before!==settings)setConfirmedShopping(undefined)
   const notice=useLiveQuery(async()=>notificationFilter?await notifications.db.notifications.get(notificationFilter.id):undefined,[notificationFilter?.id])
   const expiringBatches=useLiveQuery(()=>planning.batches(),[],[])
   const expiryFilter=notificationFilter?.type==='expiring_today'?notificationFilter.date:undefined
@@ -189,10 +225,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       <Button variant="text" icon="chevron" onClick={()=>setShowResiduals(!showResiduals)} aria-expanded={showResiduals}>{showResiduals?'Скрыть':'Показать'} прогноз остатков по дням</Button>{showResiduals&&<div className={styles.dayGrid}>{forecast.value.days.map(d=><div key={d.date} className={styles.panel}><strong>{displayDate(d.date)}</strong>{Object.entries(d.remaining).filter(([id,q])=>q>0||d.coverage.some(c=>c.productId===id)).map(([id,q])=>{const p=products.find(x=>x.id===id),unit=ingredients.find(i=>i.id===p?.ingredientId)?.baseUnit;return unit?<span key={id}>{name(id)}: {quantityText(q,unit)}{d.expired[id]?` (просрочено ${quantityText(d.expired[id]!,unit)})`:''}</span>:null})}</div>)}</div>}</>}
       </SectionExpansionItem>
     </Card>
-    {settingsOpen&&<EntityDialogShell title="Дни покупок" closeLabel="Закрыть дни покупок" returnFocusRef={settingsTrigger} dirtyOnClose={false} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=><div className={styles.screen} aria-busy={a.busy}>
-      {settings&&<><fieldset><legend>Когда удобно покупать</legend><div className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" disabled={a.busy} checked={settings.shoppingWeekdays.includes(d.id)} onChange={e=>{const days:Weekday[]=e.target.checked?[...settings.shoppingWeekdays,d.id]:settings.shoppingWeekdays.filter(w=>w!==d.id);void a.run(()=>planning.saveSettings(days,settings.horizonDays),'Дни покупок обновлены.')}}/>{d.label}</label>)}</div></fieldset><FloatingLabel caption={<>Период закупок</>}><select disabled={a.busy} value={settings.horizonDays} onChange={e=>void a.run(()=>planning.saveSettings(settings.shoppingWeekdays,Number(e.target.value)),'Период закупок обновлён.')}><option value={7}>7 дней</option><option value={14}>14 дней</option><option value={31}>31 день</option></select></FloatingLabel></>}
-      <Button onClick={close} disabled={a.busy}>Готово</Button>
-    </div>}</EntityDialogShell>}
+    {settingsOpen&&<EntityDialogShell title="Дни покупок" closeLabel="Закрыть дни покупок" returnFocusRef={settingsTrigger} dirtyOnClose={false} beforeClose={()=>{if(settingsPending.current){notify('Дождитесь сохранения настроек.','info');return false}return true}} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=>settings?<ShoppingPreferences initial={confirmedShopping?.value??settings} close={close} blocked={a.busy} pendingRef={settingsPending} onCommitted={value=>setConfirmedShopping({value,before:settings})}/>:<p role="status">Загрузка настроек…</p>}</EntityDialogShell>}
     {receiptImportOpen&&<ReceiptImportDialog onClose={()=>setReceiptImportOpen(false)}/>}
     {purchaseOpen&&<StockReceiptDialog title="Добавить покупку" allowKindChange={purchaseOpen.allowKindChange} initialKind={purchaseOpen.kind} initialProductId={purchaseOpen.productId} initialQuantity={purchaseOpen.quantity} returnFocusRef={purchaseTrigger} onCancel={()=>setPurchaseOpen(undefined)} onSaved={()=>setPurchaseOpen(undefined)}/>}
     {a.error&&<p className={styles.error}>{a.error}</p>}
