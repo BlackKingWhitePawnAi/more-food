@@ -101,7 +101,7 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
      expect((m.minus.top+m.minus.bottom)/2).toBeCloseTo((m.eat.top+m.eat.bottom)/2,0)
     }else expect(m.plus.right<=m.eat.left+1||m.plus.bottom<=m.eat.top+1).toBe(true)
    }
-   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
    if(width<=393){
     const viewport=await rail.boundingBox()
     expect(metrics[1]!.card.left).toBeLessThan(viewport!.x+viewport!.width)
