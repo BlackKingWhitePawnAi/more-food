@@ -1,3 +1,4 @@
+import {mapColors,mapFonts,mapGeometry} from '../../design/render-tokens'
 import type {FeatureLike} from 'ol/Feature'
 import MVT from 'ol/format/MVT'
 import VectorTileLayer from 'ol/layer/VectorTile'
@@ -25,9 +26,9 @@ export const OSM_ATTRIBUTION='© <a href="https://www.openstreetmap.org/copyrigh
 
 const fill=(color:string,zIndex:number,stroke?:string)=>new Style({fill:new Fill({color}),...(stroke?{stroke:new Stroke({color:stroke,width:.5})}:{}),zIndex})
 const line=(color:string,width:number,zIndex:number,lineDash?:number[])=>new Style({stroke:new Stroke({color,width,lineDash,lineCap:'round',lineJoin:'round'}),zIndex})
-const ocean=fill('#c8e1eb',0),water=fill('#b9dbe9',3),green=fill('#dcebcf',1),land=fill('#eae8dd',1),site=fill('#ebe5d7',2),building=fill('#d9d3c7',5,'#c9c4b8')
-const river=line('#aacee1',1.4,4),pier=line('#a8b4b5',1.2,4),rail=line('#9a9b99',1.2,8,[4,3]),regionalBoundary=line('#b3a6a2',1,7,[4,4]),ferry=line('#96b7c8',1,5,[5,4])
-const minorRoad=[line('#d6d0c2',2.8,9),line('#fffdf5',1.7,10)],road=[line('#d7c9a8',4.1,11),line('#fff8df',2.9,12)],mainRoad=[line('#d4b773',5.2,13),line('#f9e7b7',3.8,14)],path=line('#b3afa2',.8,8,[2,3])
+const ocean=fill(mapColors.ocean,0),water=fill(mapColors.water,3),green=fill(mapColors.green,1),land=fill(mapColors.land,1),site=fill(mapColors.site,2),building=fill(mapColors.building,5,mapColors.buildingStroke)
+const river=line(mapColors.river,1.4,4),pier=line(mapColors.pier,1.2,4),rail=line(mapColors.rail,1.2,8,[4,3]),regionalBoundary=line(mapColors.regionalBoundary,1,7,[4,4]),ferry=line(mapColors.ferry,1,5,[5,4])
+const minorRoad=[line(mapColors.minorRoad,2.8,9),line(mapColors.minorRoadCenter,1.7,10)],road=[line(mapColors.road,4.1,11),line(mapColors.roadCenter,2.9,12)],mainRoad=[line(mapColors.mainRoad,5.2,13),line(mapColors.mainRoadCenter,3.8,14)],path=line(mapColors.path,.8,8,[2,3])
 const greenKinds=new Set(['forest','grass','meadow','park','garden','village_green','recreation_ground','wood','scrub','heath','grassland','orchard','vineyard','allotments','nature_reserve','cemetery','golf_course','pitch'])
 const majorKinds=new Set(['motorway','trunk','primary','motorway_link','trunk_link','primary_link'])
 const roadKinds=new Set(['secondary','tertiary','secondary_link','tertiary_link'])
@@ -39,9 +40,9 @@ function label(value:string,kind:'place'|'street'|'water'|'region'|'address'):St
  const old=labelCache.get(key);if(old)return old
  if(labelCache.size>=600)labelCache.delete(labelCache.keys().next().value!)
  const style=new Style({zIndex:kind==='street'?20:kind==='address'?19:25,text:new Text({
-  text:name,font:kind==='place'?'600 13px system-ui, sans-serif':kind==='region'?'600 12px system-ui, sans-serif':'11px system-ui, sans-serif',
+  text:name,font:kind==='place'?mapFonts.place:kind==='region'?mapFonts.region:mapFonts.other,
   placement:kind==='street'?'line':'point',overflow:kind!=='street',
-  fill:new Fill({color:kind==='water'?'#37677c':kind==='region'?'#70675f':'#39453c'}),stroke:new Stroke({color:'#fffdf5',width:3})
+  fill:new Fill({color:kind==='water'?mapColors.waterText:kind==='region'?mapColors.regionText:mapColors.label}),stroke:new Stroke({color:mapColors.labelOutline,width:mapGeometry.labelOutlineWidth})
  })})
  labelCache.set(key,style);return style
 }

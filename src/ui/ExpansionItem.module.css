@@ -14,11 +14,11 @@
   border-radius: var(--radius-control);
   background: var(--surface-container-low);
   color: var(--on-surface);
-  font-weight: 600;
+  font-weight: var(--weight-label);
   list-style: none;
   cursor: pointer;
   overflow-wrap: anywhere;
-  transition: background-color 160ms ease;
+  transition: background-color var(--motion-appear) ease;
 }
 .item > .heading::-webkit-details-marker { display: none; }
 .item > .heading::marker { content: ''; }
@@ -29,14 +29,14 @@
 .chevron {
   display: grid;
   place-items: center;
-  inline-size: 24px;
-  block-size: 24px;
+  inline-size: var(--size-icon-large);
+  block-size: var(--size-icon-large);
   color: var(--primary);
   transform: rotate(90deg);
-  transition: transform 180ms ease;
+  transition: transform var(--motion-navigation) ease;
 }
 .item[open] > .heading .chevron { transform: rotate(-90deg); }
-.item[open] > :not(summary) { animation: expansion-appear 160ms ease both; }
+.item[open] > :not(summary) { animation: expansion-appear var(--motion-appear) ease both; }
 @keyframes expansion-appear { from { opacity: .75; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .item > .heading, .chevron { transition: none; }

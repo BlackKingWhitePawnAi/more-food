@@ -37,5 +37,7 @@ worker в своём scope открывают тот же выбранный д�
 фильтр «Закупок». Проверки при активном приложении не гарантируют
 доставку в закрытом PWA. См. [ADR](docs/adr/local-notifications.md).
 
-См. [README](README.md), [дизайн](DESIGN.md), [ADR](docs/adr/) и
+См. [README](README.md), [дизайн](design.md), [ADR](docs/adr/) и
 [навыки репозитория](AGENTS.md).
+
+Проверка дизайна обязательна: используйте семантические токены и PR-чеклист из design.md; `npm run lint` запрещает визуальные хардкоды в CSS и JSX/JS.

@@ -1,92 +1,92 @@
-.shell { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:224px minmax(0,1fr); background:var(--primary-container); }
-.skipLink { position:fixed; z-index:70; left:1rem; top:0; transform:translateY(-100%); max-width:calc(100vw - 2rem); background:var(--surface); color:var(--on-surface); padding:12px 16px; border-radius:var(--radius-card); }
+.shell { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:var(--layout-sidebar-width) minmax(0,1fr); background:var(--primary-container); }
+.skipLink { position:fixed; z-index:70; left:1rem; top:0; transform:translateY(-100%); max-width:calc(100vw - var(--size-viewport-relative-gutter)); background:var(--surface); color:var(--on-surface); padding:var(--space-3) var(--space-4); border-radius:var(--radius-card); }
 .skipLink:focus { top:1rem; transform:none; }
-.sidebar { position:sticky; inset-block-start:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:var(--space-6) var(--space-3); background:var(--surface-container); border-right:1px solid var(--outline-variant); }
-.brand { display:flex; gap:12px; align-items:center; padding:0 8px; margin-bottom:var(--space-6); }
-.brandIcon { display:grid; place-items:center; width:48px; height:48px; flex:0 0 48px; border-radius:var(--radius-card); color:var(--on-secondary); background:var(--secondary); }
-.brand strong { display:block; font-size:1.15rem; letter-spacing:-.035em; }
-.brand small { display:block; font-size:.75rem; color:var(--on-surface-variant); line-height:1.5; }
-.navigation { display:grid; gap:8px; }
-.navItem, .desktopSettings { display:flex; align-items:center; gap:12px; color:var(--on-surface-variant); padding:8px 10px; background:transparent; border:0; font-size:.9rem; font-weight:600; border-radius:var(--radius-control); text-align:left; min-height:48px; min-width:0; }
+.sidebar { position:sticky; inset-block-start:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:var(--space-6) var(--space-3); background:var(--surface-container); border-right:var(--stroke-hairline) solid var(--outline-variant); }
+.brand { display:flex; gap:var(--space-3); align-items:center; padding:0 var(--space-2); margin-bottom:var(--space-6); }
+.brandIcon { display:grid; place-items:center; width:var(--target); height:var(--target); flex:0 0 var(--target); border-radius:var(--radius-card); color:var(--on-secondary); background:var(--secondary); }
+.brand strong { display:block; font-size:var(--type-title-compact-size); letter-spacing:var(--tracking-display); }
+.brand small { display:block; font-size:var(--type-caption-size); color:var(--on-surface-variant); line-height:var(--leading-description); }
+.navigation { display:grid; gap:var(--space-2); }
+.navItem, .desktopSettings { display:flex; align-items:center; gap:var(--space-3); color:var(--on-surface-variant); padding:var(--space-2) var(--space-2-5); background:transparent; border:0; font-size:var(--type-nav-size); font-weight:var(--weight-label); border-radius:var(--radius-control); text-align:left; min-height:var(--target); min-width:0; }
 .navItem:hover, .desktopSettings:hover { background:var(--surface); }
-.navIcon { display:grid; place-items:center; flex:0 0 40px; height:32px; border-radius:var(--radius-control); transition:background-color .15s ease; }
+.navIcon { display:grid; place-items:center; flex:0 0 var(--size-control-paint); height:var(--size-control-content); border-radius:var(--radius-control); transition:background-color var(--motion-quick) ease; }
 .navLabel { min-width:0; overflow-wrap:anywhere; }
-.navItem[aria-current="page"] { color:var(--on-primary-container); background:var(--primary-container); font-weight:700; }
+.navItem[aria-current="page"] { color:var(--on-primary-container); background:var(--primary-container); font-weight:var(--weight-heading); }
 .navItem[aria-current="page"] .navIcon { background:var(--primary); color:var(--on-primary); }
 .desktopSettings { margin-top:auto; }
-.main { --main-inline-start:clamp(16px,3vw,40px); --main-inline-end:var(--main-inline-start); --main-bottom:var(--space-6); --main-gap:var(--space-4); min-width:0; width:100%; max-width:1360px; padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
-.contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding:var(--space-4) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); border-radius:var(--space-6) var(--space-6) 0 0; background:var(--surface-container-low); box-shadow:0 -2px 10px rgb(24 43 27 / 8%); }
-.header { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:var(--space-6); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
+.contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding:var(--space-4) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; background:var(--surface-container-low); box-shadow:var(--shadow-sheet); }
+.header { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); }
 .header>div { min-width:0; }
 .headerActions { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; flex-shrink:0; }
 .header { color:var(--on-primary-container); }
 /* Separate the header controls from the green backing without changing the
    app-wide button palette. Keep the normal high-contrast green focus ring. */
 .headerActions > button::before,.headerActions > div > button[data-testid="tour-notifications"]::before { background:var(--surface); }
-.header h1 { overflow-wrap:anywhere; text-wrap:balance; font-size:clamp(1.75rem,4vw,2.4rem); font-weight:750; line-height:1.13; letter-spacing:-.035em; }
+.header h1 { overflow-wrap:anywhere; text-wrap:balance; font-size:var(--type-h1-size); font-weight:var(--weight-display); line-height:var(--leading-display); letter-spacing:var(--tracking-display); }
 .mobileSettings { display:none!important; }
-.overviewReady { position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
-.overview { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
-.update { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:8px; min-width:0; overflow-wrap:anywhere; padding:12px 16px; color:var(--on-secondary-container); background:var(--secondary-container); border-radius:var(--radius-card); font-size:.875rem; line-height:1.5; }
-.emptyCard { background:var(--surface); border:1px solid transparent; box-shadow:var(--shadow-1); border-radius:var(--radius-card); padding:clamp(2rem,6vw,5rem) 1.5rem; min-height:min(400px,52vh); display:grid; place-items:center; align-content:center; text-align:center; gap:16px; }
-.emptyCard h2 { font-size:clamp(1.25rem,3vw,1.75rem); line-height:1.3; letter-spacing:-.03em; }
-.emptyIcon { width:76px; height:76px; border-radius:var(--radius-control); background:var(--primary-container); color:var(--primary); display:grid; place-items:center; }
-.emptyCard p { color:var(--on-surface-variant); line-height:1.65; max-width:460px; }
-.detail { font-size:.85rem; }
-.footer { margin-top:auto; color:var(--on-surface-variant); font-size:.8rem; line-height:1.5; }
-.dialog { border:1px solid transparent; border-radius:var(--radius-dialog); background:var(--surface); color:var(--on-surface); padding:24px; max-width:480px; max-height:calc(100dvh - 32px); width:calc(100% - 32px); box-shadow:var(--shadow-2); overflow:auto; }
+.overviewReady { position:absolute;width:var(--size-sr-only);height:var(--size-sr-only);padding:0;margin:calc(-1 * var(--space-rule));overflow:hidden;clip-path:inset(50%);white-space:nowrap; }
+.overview { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); min-width:0; }
+.update { display:grid; grid-template-columns:minmax(0,1fr); justify-items:start; gap:var(--space-2); min-width:0; overflow-wrap:anywhere; padding:var(--space-3) var(--space-4); color:var(--on-secondary-container); background:var(--secondary-container); border-radius:var(--radius-card); font-size:var(--type-description-size); line-height:var(--leading-description); }
+.emptyCard { background:var(--surface); border:var(--stroke-hairline) solid transparent; box-shadow:var(--shadow-1); border-radius:var(--radius-card); padding:var(--space-hero-padding-block) var(--space-hero-padding-inline); min-height:min(var(--size-empty-state-height),52vh); display:grid; place-items:center; align-content:center; text-align:center; gap:var(--space-4); }
+.emptyCard h2 { font-size:var(--type-hero-title-size); line-height:var(--leading-heading); letter-spacing:var(--tracking-hero); }
+.emptyIcon { width:var(--size-hero-icon); height:var(--size-hero-icon); border-radius:var(--radius-control); background:var(--primary-container); color:var(--primary); display:grid; place-items:center; }
+.emptyCard p { color:var(--on-surface-variant); line-height:var(--leading-hero); max-width:var(--size-aux-dialog); }
+.detail { font-size:var(--type-description-size); }
+.footer { margin-top:auto; color:var(--on-surface-variant); font-size:var(--type-description-compact-size); line-height:var(--leading-description); }
+.dialog { border:var(--stroke-hairline) solid transparent; border-radius:var(--radius-dialog); background:var(--surface); color:var(--on-surface); padding:var(--space-6); max-width:var(--size-medium-panel); max-height:calc(100dvh - var(--size-control-content)); width:calc(100% - var(--size-control-content)); box-shadow:var(--shadow-2); overflow:auto; }
 .dialog::backdrop { background:var(--scrim); }
-.dialogHeader { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:8px; }
-.dialog p { color:var(--on-surface-variant); line-height:1.6; margin-bottom:16px; }
-.dialog section h3 { margin-bottom:8px; }
+.dialogHeader { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); margin-bottom:var(--space-2); }
+.dialog p { color:var(--on-surface-variant); line-height:var(--leading-reading); margin-bottom:var(--space-4); }
+.dialog section h3 { margin-bottom:var(--space-2); }
 @media (min-width:600px) and (max-width:839px) {
-  .shell { grid-template-columns:104px minmax(0,1fr); }
-  .sidebar { padding:16px 8px; align-items:center; }
-  .brand { padding:0; margin-bottom:24px; }
+  .shell { grid-template-columns:var(--layout-rail-width) minmax(0,1fr); }
+  .sidebar { padding:var(--space-4) var(--space-2); align-items:center; }
+  .brand { padding:0; margin-bottom:var(--space-6); }
   .brand>div:last-child { display:none; }
   .navigation { width:100%; }
-  .navItem, .desktopSettings { flex-direction:column; justify-content:center; align-items:center; gap:4px; text-align:center; padding:6px 2px; font-size:.72rem; border-radius:var(--radius-control); width:100%; min-height:64px; }
-  .navIcon { flex:0 0 32px; width:62px; }
-  .main { --main-inline-start:16px; --main-bottom:24px; --main-gap:16px; padding-block-start:24px; }
+  .navItem, .desktopSettings { flex-direction:column; justify-content:center; align-items:center; gap:var(--space-1); text-align:center; padding:var(--space-1-5) var(--space-half); font-size:var(--type-nav-rail-size); border-radius:var(--radius-control); width:100%; min-height:var(--size-nav-row); }
+  .navIcon { flex:0 0 var(--size-control-content); width:var(--size-nav-icon-block); }
+  .main { --main-inline-start:var(--space-4); --main-bottom:var(--space-6); --main-gap:var(--space-4); padding-block-start:var(--space-6); }
 }
 @media (max-width:599px) {
   .shell { display:block; }
-  .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:6px max(2px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(2px,env(safe-area-inset-left)); border:0; border-top:1px solid var(--outline-variant); box-shadow:0 -2px 12px rgb(24 43 27 / 5%); }
-  .navigation { grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:1px; }
-  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:4px; padding:4px 0; min-height:64px; min-inline-size:48px; font-size:clamp(.67rem,2.8vw,.78rem); line-height:1.2; text-align:center; border-radius:var(--radius-control); }
-  .navIcon { flex:0 0 32px; width:100%; max-width:64px; min-width:0; }
+  .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:var(--space-1-5) max(var(--space-half),env(safe-area-inset-right)) max(var(--space-1-5),env(safe-area-inset-bottom)) max(var(--space-half),env(safe-area-inset-left)); border:0; border-top:var(--stroke-hairline) solid var(--outline-variant); box-shadow:var(--shadow-mobile-nav); }
+  .navigation { grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:var(--space-rule); }
+  .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:var(--space-1); padding:var(--space-1) 0; min-height:var(--size-nav-row); min-inline-size:var(--target); font-size:var(--type-nav-mobile-size); line-height:var(--leading-tight); text-align:center; border-radius:var(--radius-control); }
+  .navIcon { flex:0 0 var(--size-control-content); width:100%; max-width:var(--size-nav-row); min-width:0; }
   .navLabel { width:auto; white-space:nowrap; overflow-wrap:normal; text-wrap:nowrap; }
   .navItem[aria-current="page"] { background:transparent; }
   .brand,.desktopSettings { display:none; }
   .mobileSettings { display:inline-flex!important; align-items:center; justify-content:center; }
-  .main { --main-inline-start:max(16px,env(safe-area-inset-left)); --main-inline-end:max(16px,env(safe-area-inset-right)); --main-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom)); --main-gap:var(--space-3); min-height:100dvh; padding-block-start:max(16px,env(safe-area-inset-top)); }
+  .main { --main-inline-start:max(var(--space-4),env(safe-area-inset-left)); --main-inline-end:max(var(--space-4),env(safe-area-inset-right)); --main-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom)); --main-gap:var(--space-3); min-height:100dvh; padding-block-start:max(var(--space-4),env(safe-area-inset-top)); }
   .contentSheet { padding-block-start:var(--space-4); }
-  .emptyCard { min-height:320px; }
-  .dialog { padding:16px; }
+  .emptyCard { min-height:var(--size-compact-panel); }
+  .dialog { padding:var(--space-4); }
 }
 /* Compact title and icon group on ordinary phones. At larger text or a
    narrow viewport give the heading and actions separate rows, no clipping. */
 @media(max-width:599px) {
-  .header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; container:page-header / inline-size; align-items:center; }
-  .headerActions { gap:4px; justify-content:flex-end; }
-  .header h1 { font-size:1.4rem; line-height:1.12; }
+  .header { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:var(--space-2); container:page-header / inline-size; align-items:center; }
+  .headerActions { gap:var(--space-1); justify-content:flex-end; }
+  .header h1 { font-size:var(--type-page-title-mobile-size); line-height:var(--leading-display-mobile); }
   @container page-header (max-width:18rem) {
     .header>.headerCopy { grid-column:1/-1;grid-row:1; }
     .header .headerActions { grid-column:1/-1;grid-row:2;justify-self:end; }
   }
-  .main { padding-top:max(10px,env(safe-area-inset-top));--main-gap:var(--space-2); }
+  .main { padding-top:max(var(--space-2-5),env(safe-area-inset-top));--main-gap:var(--space-2); }
 }
 @media(max-width:389px) {
-  .header { gap:4px; }
+  .header { gap:var(--space-1); }
   .headerActions { gap:0; }
-  .header h1 { font-size:1.125rem; }
+  .header h1 { font-size:var(--type-page-title-narrow-size); }
 }
 @media(max-width:340px) {
-  .main { --main-inline-start:max(12px,env(safe-area-inset-left)); --main-inline-end:max(12px,env(safe-area-inset-right)); }
-  .header { margin-left:calc(max(4px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-left))); margin-right:calc(max(4px,env(safe-area-inset-right)) - max(12px,env(safe-area-inset-right))); }
+  .main { --main-inline-start:max(var(--space-3),env(safe-area-inset-left)); --main-inline-end:max(var(--space-3),env(safe-area-inset-right)); }
+  .header { margin-left:calc(max(var(--space-1),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-left))); margin-right:calc(max(var(--space-1),env(safe-area-inset-right)) - max(var(--space-3),env(safe-area-inset-right))); }
   /* Reserve enough inline room for wide Cyrillic system fonts even when a
      desktop scrollbar occupies 15px. Keep all four 48px controls intact. */
-  .header h1 { font-size:1.0625rem; }
+  .header h1 { font-size:var(--type-page-title-min-size); }
 }
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
    text and insufficient inline space, keep readable labels in a 3+2 grid. */
@@ -109,21 +109,21 @@
   .navItem:active,.desktopSettings:active { background:var(--primary-container); }
 }
 @media (min-width:600px) and (max-height:420px) {
-  .sidebar { padding-block:8px; }
-  .brand { margin-bottom:8px; }
-  .navigation { gap:4px; }
-  .navItem,.desktopSettings { min-height:48px; }
-  .desktopSettings { margin-top:8px; }
+  .sidebar { padding-block:var(--space-2); }
+  .brand { margin-bottom:var(--space-2); }
+  .navigation { gap:var(--space-1); }
+  .navItem,.desktopSettings { min-height:var(--target); }
+  .desktopSettings { margin-top:var(--space-2); }
 }
 
-.settingsCard{display:grid;gap:8px;margin-block:12px}.settingsHeading>*{min-width:0;overflow-wrap:anywhere}.settingsHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.dialog .settingsCard h3,.dialog .settingsCard p{margin:0}.dialog .settingsCard p{font-size:.875rem;line-height:1.5}
+.settingsCard{display:grid;gap:var(--space-2);margin-block:var(--space-3)}.settingsHeading>*{min-width:0;overflow-wrap:anywhere}.settingsHeading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2)}.dialog .settingsCard h3,.dialog .settingsCard p{margin:0}.dialog .settingsCard p{font-size:var(--type-description-size);line-height:var(--leading-description)}
 
-.settingsCard details p{padding-top:6px}
+.settingsCard details p{padding-top:var(--space-1-5)}
 
 /* Keep travel inside main's inline padding; no clipping of cards or focus rings. */
 .screenTransition { min-width:0; }
-.screenTransition[data-section-motion="forward"] { animation: sectionForward 180ms ease-out; }
-.screenTransition[data-section-motion="backward"] { animation: sectionBackward 180ms ease-out; }
+.screenTransition[data-section-motion="forward"] { animation: sectionForward var(--motion-navigation) ease-out; }
+.screenTransition[data-section-motion="backward"] { animation: sectionBackward var(--motion-navigation) ease-out; }
 @keyframes sectionForward { from { transform:translateX(12px); opacity:.55; } to { transform:none; opacity:1; } }
 @keyframes sectionBackward { from { transform:translateX(-12px); opacity:.55; } to { transform:none; opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .screenTransition[data-section-motion] { animation:none; } }
@@ -134,7 +134,7 @@
 .screenTransition[hidden]{display:none}
 
 /* A user-requested map hint decorates the existing header action, never a second button. */
-.headerActions button[data-map-highlight] { box-shadow:0 0 0 4px var(--primary-container), 0 0 0 7px var(--secondary); }
+.headerActions button[data-map-highlight] { box-shadow:var(--shadow-map-highlight); }
 
 /* The map is a dedicated navigator view, independent of the normal page scroll. */
 .shell[data-map-open=true]{display:block}
@@ -142,11 +142,11 @@
    Recreating a display:none query container after a resize can leave the
    previous column layout cached until a subsequent style/layout change. */
 .shell[data-map-open=true] .sidebar{position:fixed;inset:auto 0 0;height:auto;visibility:hidden;pointer-events:none;overflow:hidden}
-.shell[data-map-open=true] .main{max-width:none;min-height:100dvh;height:100dvh;padding:max(6px,env(safe-area-inset-top)) 0 0;gap:0}
-.shell[data-map-open=true] .header{padding:0 max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));margin:0;flex-shrink:0}
+.shell[data-map-open=true] .main{max-width:none;min-height:100dvh;height:100dvh;padding:max(var(--space-1-5),env(safe-area-inset-top)) 0 0;gap:0}
+.shell[data-map-open=true] .header{padding:0 max(var(--space-2),env(safe-area-inset-right)) 0 max(var(--space-2),env(safe-area-inset-left));margin:0;flex-shrink:0}
 .shell[data-map-open=true] .mobileSettings{display:inline-flex!important}
 .shell[data-map-open=true] .contentSheet{margin:0;padding:0;border-radius:0;gap:0;min-height:0;box-shadow:none}
-.shell[data-map-open=true] .contentSheet>.overview,.shell[data-map-open=true] .contentSheet>.update{padding:8px}
+.shell[data-map-open=true] .contentSheet>.overview,.shell[data-map-open=true] .contentSheet>.update{padding:var(--space-2)}
 .mapScreenTransition{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
 .mapScreenTransition[hidden]{display:none}
 .shell[data-map-open=true] .main{height:var(--map-viewport-height,100dvh);min-height:var(--map-viewport-height,100dvh)}
@@ -154,4 +154,4 @@
 /* An inline first-run coach is nonmodal. In the compact navigator it must
    leave enough map and sheet to scroll to rather than compressing them to
    nothing, even during a tour or its reserved dialog-return slot. */
-.shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(200px,calc(var(--map-viewport-height,100dvh) - 80px))}
+.shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(var(--size-content-min),calc(var(--map-viewport-height,100dvh) - var(--size-panel-min)))}

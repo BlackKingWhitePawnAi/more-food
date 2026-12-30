@@ -1,3 +1,5 @@
+import {chartColors} from '../../design/render-tokens'
+export {chartColors} from '../../design/render-tokens'
 import {journal} from '../../infrastructure/diagnostics/journal'
 export type ThemeMode='light'|'dark'|'schedule'
 export type ResolvedTheme='light'|'dark'
@@ -25,11 +27,6 @@ export function resolveTheme(p:ThemePreference,now:Date):ResolvedTheme{
 }
 export function applyTheme(theme:ResolvedTheme){
  document.documentElement.dataset.theme=theme
- document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#162019':'#fffdf5')
+ document.querySelector('meta[name="theme-color"]')?.setAttribute('content',chartColors[theme].surface)
 }
 export function millisecondsToNextMinute(now:Date){return Math.max(1,60000-now.getSeconds()*1000-now.getMilliseconds())}
-
-export const chartColors={
- light:{primary:'#2d7a40',secondary:'#633c00',outline:'#73836b',ink:'#182b1b',gold:'#ffd747',surface:'#fffdf5',empty:'#f3f5e9',container:'#d8f5c2',unknown:'#fff3b5',border:'#d5ddce',rgb:'45,122,64'},
- dark:{primary:'#a1d9a4',secondary:'#fff0a3',outline:'#94a38e',ink:'#e7f0e2',gold:'#ffd747',surface:'#162019',empty:'#222e25',container:'#284d2d',unknown:'#594600',border:'#465448',rgb:'161,217,164'}
-}as const
