@@ -3626,20 +3626,6 @@
       },
       "total": 199
     },
-    "src/features/shopping/forecastCopy.ts": {
-      "counts": {
-        "9944ea3a32fa14a9e288442a": 1,
-        "3037c81e2e8755dee238c0ac": 1,
-        "b49f4a4bfbe36e71c178f749": 1,
-        "c604d6dfab39b53a75c846a3": 1,
-        "2a0c70db0243b5e7fd7448a5": 1,
-        "7cddfe7eca29e6786edf39d4": 1,
-        "58f06c7dd9d5a3dc685cc24d": 1,
-        "24b13b0f26c6366e039c71db": 1,
-        "671e4db75567af3c3ef08aa1": 1
-      },
-      "total": 9
-    },
     "src/features/smart-scanner/ConsumptionAmountFields.tsx": {
       "counts": {
         "cd44ff1b2e8d7696d1501acc": 1,
