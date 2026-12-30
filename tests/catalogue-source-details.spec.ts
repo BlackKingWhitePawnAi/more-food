@@ -55,7 +55,7 @@ test('compact grouped product provenance shows each confirmed field and historic
   const card=page.getByRole('listitem').filter({hasText:'Товар со смешанными источниками'})
   await card.getByText('КБЖУ и источники',{exact:true}).click()
   await expect(card.getByText('Оценка КБЖУ по ингредиенту',{exact:true})).toHaveCount(0)
-  await expect(card.getByText('КБЖУ заполнено',{exact:true})).toBeVisible()
+  await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
   await expect(card.getByRole('definition').filter({hasText:'≈'})).toHaveCount(0)
   const sources=card.locator('dl[aria-label="Источники полей"]')
   await expect(sources.locator('dt')).toHaveText(['Open Food Facts','Этикетка','Вручную'])

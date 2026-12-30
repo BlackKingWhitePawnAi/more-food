@@ -581,20 +581,16 @@ function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:
     <div className={styles.ingredientDetailBody}>
       {nutrition&&<NutritionMetrics nutrition={nutrition} inherited={inherited}/>}
       {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
-      <div className={styles.badges}>{inherited.length>0||alternate?<Badge tone="info">Оценка КБЖУ по ингредиенту</Badge>:<NutritionCompletenessBadge nutrition={nutrition}/>}</div>
       {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
       <ProductOrigins product={product}/>
     </div>
   </ExpansionItem>
 }
-function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
+/** The header owns completeness in both disclosure states. A product estimate
+ * is a separate provenance warning, not another completeness status. */
+function NutritionBadge({nutrition,estimated=false}:{nutrition?:Nutrition;estimated?:boolean}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
-  return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
-}
-
-function NutritionCompletenessBadge({nutrition}:{nutrition?:Nutrition}) {
-  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
-  return <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
+  return <Badge tone={count===4&&!estimated?'success':'info'}>{count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
 }
 
 const ingredientMetricLabels = {kcal:'ккал',proteinG:'белки',fatG:'жиры',carbsG:'углеводы'} as const
@@ -640,7 +636,6 @@ function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherite
 }
 
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
-  const [expanded,setExpanded]=useState(false)
   const nutrition=ingredient.defaultNutrition
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
@@ -648,16 +643,13 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.rowText}>
         <h4>{ingredient.name}</h4>
         <p>{ingredient.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
-        {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
+        <div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>
       </div>
     </div>
     <div className={styles.ingredientActions}>{actions}</div>
-    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>} onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
-        {expanded&&<div className={styles.badges}>
-          <NutritionCompletenessBadge nutrition={nutrition}/>
-        </div>}
         <IngredientSource ingredient={ingredient}/>
         {ingredient.aliases.length>0&&<p>Синонимы: {ingredient.aliases.join(', ')}</p>}
       </div>
@@ -806,6 +798,10 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'На развес / поштучно'}</p>
               {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
               <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
+              <div className={styles.badges}>
+                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>
+                {(displayNutrition.inherited.length>0||displayNutrition.alternate)&&<Badge tone="info">Оценка КБЖУ по ингредиенту</Badge>}
+              </div>
             </div>
             <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
           </li>
