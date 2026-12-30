@@ -69,8 +69,6 @@ button:disabled { opacity: .6; }
 .form :is(input,select,textarea) { min-height:var(--target); font-size:var(--type-input-size); }
 .primary,.secondary,.danger,.textDanger { min-height:var(--target); border-radius:var(--radius-control); }
 .error { color:var(--error); }
-.searchBar { display:flex; gap:var(--space-2); align-items:center; flex-wrap:wrap; }
-.searchBar > :first-child { flex:1 1 var(--size-map-photo-min); min-width:0; }
 .productDialog { border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); }
 .confirm h3 { font-size:var(--type-dialog-title-size); }
 @media(max-width:900px){.cards{grid-template-columns:1fr}}
@@ -117,8 +115,6 @@ button:disabled { opacity: .6; }
 .nutritionGrid dd { font-variant-numeric:tabular-nums; }
 .actions { align-items:center; min-inline-size:0; }
 .actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
-.searchBar { align-items:end; min-inline-size:0; }
-.searchBar > :last-child { align-self:center; }
 @media(max-width:430px){
   .form,.card { padding:var(--space-3); }
   .rowGrid,.metaGrid { grid-template-columns:minmax(0,1fr); }
@@ -132,7 +128,6 @@ button:disabled { opacity: .6; }
   .toolbarActions { width:100%; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-option-min)),1fr)); align-items:stretch; }
   .toolbarActions > button { padding-inline:var(--space-2); min-inline-size:0; }
 }
-.searchBar > :last-child { align-self:end; margin-block-end:var(--space-2); }
 
 /* Major cards/editors remain raised; editable ingredient rows are outlined. */
 .form,.card,.empty { border:0; box-shadow:var(--card-elevation); }
@@ -143,7 +138,6 @@ button:disabled { opacity: .6; }
 .categoryField legend { font-size:var(--type-label-size); font-weight:var(--weight-action); color:var(--on-surface-variant); max-inline-size:100%; overflow-wrap:anywhere; }
 .categoryChoices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-option-min)),1fr)); gap:var(--space-1); min-inline-size:0; }
 .categoryChoices > button { min-inline-size:0; min-block-size:var(--target); padding-inline:var(--space-2); overflow-wrap:anywhere; text-align:center; white-space:normal; }
-.searchBar > :first-child { width:auto; align-self:stretch; }
 
 /* The selected ingredient label has an inline required marker; parent grid
    labels must not split it onto its own row. Keep long card titles shrinkable. */
@@ -175,12 +169,6 @@ button:disabled { opacity: .6; }
 .libraryBody{display:grid;gap:var(--space-2);min-width:0}
 .libraryBody[hidden]{display:none}
 .smartFilters{gap:var(--space-1)}
-.searchBar{gap:var(--space-1)}
-.searchBar>:last-child{margin-block-end:0;justify-self:start}
-@media(max-width:480px){
- .searchBar{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}
- .searchBar>:last-child{justify-self:start}
-}
 
 /* Sharing is a compact icon in the card heading. Badges span the remaining
    header width below, so a long title at 200% doesn't squeeze every badge. */
@@ -224,7 +212,8 @@ button:disabled { opacity: .6; }
  .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
  .toolbarActions button[aria-haspopup=menu]>span>span{white-space:nowrap;overflow-wrap:normal}
 }
-.searchBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center}
-.searchBar>:last-child{justify-self:end}
+
+/* The same compact paired controls as the ready-recipe library. */
+.searchBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center;min-inline-size:0}
 
 .libraryContent:not([hidden]) { display:grid; gap:var(--space-3); min-width:0; }

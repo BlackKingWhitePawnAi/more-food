@@ -1,7 +1,9 @@
 /* Native finite sort select remains the actual interactive control.
    The compact glyph replaces only the visual value, not keyboard semantics. */
-.compact{position:relative;display:grid;place-items:center;min-inline-size:var(--target);min-block-size:var(--target);border-radius:var(--radius-control);color:var(--on-surface);background:var(--surface-container);cursor:pointer}
+.compact{position:relative;display:grid;place-items:center;inline-size:var(--target);block-size:var(--target);border-radius:var(--radius-card);color:var(--on-surface);background:var(--surface-container);cursor:pointer}
 .compact[data-selected]{background:var(--primary-container);color:var(--on-primary-container)}
 .compact select{position:absolute;inset:0;inline-size:100%;block-size:100%;min-inline-size:0;min-block-size:var(--target);opacity:0;cursor:pointer}
-.compact:focus-within{outline:var(--stroke-focus) solid var(--primary);outline-offset:calc(-1 * var(--stroke-focus))}
+.compact:focus-within{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
 .compact svg{pointer-events:none}
+
+@media(forced-colors:active){.compact{outline:var(--stroke-hairline) solid CanvasText;outline-offset:calc(-1 * var(--stroke-hairline))}.compact:focus-within{outline:var(--stroke-focus) solid Highlight;outline-offset:calc(-1 * var(--stroke-focus))}}
