@@ -38,7 +38,7 @@
 }
 /* Layout follows available text width, never the current day's values. */
 @container (max-width:17rem){
-  .energy{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(var(--target),auto) auto auto}
+  .energy{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(max(var(--target),var(--layout-ration-action-row)),auto) auto auto}
   .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-normal));min-height:var(--size-energy-ring-normal);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
   .side{grid-row:2/span 3}
   .side[data-side=target]{grid-column:2}

@@ -42,14 +42,14 @@ function EnergyNumber({testId,text}:{testId:string;text:string}){
     <span className={styles.marker}>{prefix}</span><span className={styles.digits}><span>{breakable(text.slice(prefix.length))}</span></span>
   </strong>
 }
-function Energy({data,settingsReady,onOpenSettings}:{data:DayNutrientProgress;settingsReady:boolean;onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}){
-  const center=data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(Math.abs(data.difference)),label:data.difference<0?'Сверх цели':'Осталось'}:
+function Energy({data,settingsReady,onOpenSettings,readState}:{data:DayNutrientProgress;settingsReady:boolean;readState:'ready'|'loading'|'error';onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}){
+  const center=readState!=='ready'?{number:'—',label:readState==='loading'?'Загрузка…':'Ошибка'}:data.difference!==null?{number:(data.estimated?'≈ ':'')+fmt(Math.abs(data.difference)),label:data.difference<0?'Сверх цели':'Осталось'}:
     data.knownDifference!==null?{number:(data.knownDifference<0?'≥ ':'≤ ')+fmt(data.knownDifference<0?Math.floor(-data.knownDifference*100)/100:Math.ceil(data.knownDifference*100)/100),label:data.knownDifference<0?'Сверх цели':'Осталось'}:
     {number:data.incomplete?'?':actualText(data),label:'ккал'}
-  const centerDescription=center.label==='ккал'?undefined:center.label+': '+center.number.replace(/^≤ /,'не более ').replace(/^≥ /,'не менее ').replace(/^≈ /,'около ')+' ккал'+(data.incomplete&&data.estimated?' (по оценочным данным)':'')
+  const centerDescription=readState!=='ready'||center.label==='ккал'?undefined:center.label+': '+center.number.replace(/^≤ /,'не более ').replace(/^≥ /,'не менее ').replace(/^≈ /,'около ')+' ккал'+(data.incomplete&&data.estimated?' (по оценочным данным)':'')
   const actual=actualText(data),target=data.target!==null&&data.target>0?fmt(data.target):'—'
   const showGoalAction=settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings
-  return <div className={styles.energy} data-testid="day-energy">20||undefined} data-goal-action={Boolean(showGoalAction)||undefined}>
+  return <div className={styles.energy} data-testid="day-energy">
     <div className={styles.side} data-side="actual"><span className={styles.caption}>Съедено</span><EnergyNumber testId="day-kcal-actual" text={actual}/><small>ккал</small></div>
     <div className={styles.energyCenter} data-testid="day-energy-ring" data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал',centerDescription)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
@@ -77,7 +77,7 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
   // The status announces passive reads; aria-busy marks blocking operations
   // in the app guard, so do not mark day/date lookups as active edits.
   return <Card className={styles.dashboard} aria-label="Дневной прогресс КБЖУ" data-testid="day-ration-dashboard">
-    <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings}/>
+    <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings} readState={loading?'loading':totals?'ready':'error'}/>
     <div className={styles.macroPanel}><div className={styles.macros} aria-label="Прогресс БЖУ">
       {([['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']] as const).map(([key,label])=>{
         const item=data[key]
@@ -86,7 +86,7 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
           <div className={styles.track} aria-hidden="true"><div style={{width:(item.ratio??0)*100+'%'}}/></div>
         </div>
       })}
-    </div><InfoBadgePopover variant="question" label="КБЖУ">{notice}. ≈ — оценка; ≥ — не менее; ≤ — не более; — нет данных. 0 — известный ноль.</InfoBadgePopover></div>
+    </div><InfoBadgePopover variant="question" label="КБЖУ">{notice}. ≈ — оценка; ≥ — не менее; ≤ — не более; ↑ — сверх цели; — нет данных. 0 — известный ноль.</InfoBadgePopover></div>
     <span role="status" className={styles.srOnly}>{loading||!totals?notice:''}</span>
     <DateNavigation selected={selected} today={today} onChange={onChange} stable/>
   </Card>
