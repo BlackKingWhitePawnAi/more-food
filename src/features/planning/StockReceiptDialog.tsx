@@ -1,3 +1,4 @@
+import {planningFailureField} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
 import {message,renderMessage,type MessageInput} from '../../i18n/message'
@@ -143,10 +144,11 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         // Never report a failed save merely because a subsequent read fails.
         const lotId=kind==='purchase'?await planning.purchase(receipt,diagnosticTrace):await planning.addExistingStock(receipt,diagnosticTrace)
         onSaved(lotId)
-      },kind==='purchase'?message('scanEat.purchaseAdded'):message('stockReceipt.homeAdded'),message=>{
-        const field=[t('stockReceipt.errorExpiryHome'),t('stockReceipt.errorExpiryPurchase')].includes(message)||/срок/i.test(message)?'expires':
-          [t('stockReceipt.errorFutureHome'),t('stockReceipt.errorFuturePurchase'),t('stockReceipt.errorDate')].includes(message)||/дат|будущ/i.test(message)?'purchased':
-          message===t('scanEat.positiveQuantity')||/количество/i.test(message)?'quantity':undefined
+      },kind==='purchase'?message('scanEat.purchaseAdded'):message('stockReceipt.homeAdded'),(message,error,legacyText)=>{
+        const reason=planningFailureField(error),source=legacyText??message
+        const field=reason==='expiry'||[t('stockReceipt.errorExpiryHome'),t('stockReceipt.errorExpiryPurchase')].includes(message)||/срок/i.test(source)?'expires':
+          reason==='date'||[t('stockReceipt.errorFutureHome'),t('stockReceipt.errorFuturePurchase'),t('stockReceipt.errorDate')].includes(message)||/дат|будущ/i.test(source)?'purchased':
+          reason==='quantity'||message===t('scanEat.positiveQuantity')||/количество/i.test(source)?'quantity':undefined
         const target=field?form.elements.namedItem(field):undefined
         if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
       })

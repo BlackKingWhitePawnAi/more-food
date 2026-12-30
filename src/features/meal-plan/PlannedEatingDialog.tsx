@@ -1,3 +1,4 @@
+import {planningFailureField} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import type {Translate} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
@@ -55,8 +56,9 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
    if(!current){validateRequiredFields(form,{names,focus:false});a.fail(t('planEating.batchRequired'),form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return
    if(Math.round(Number(count)*1000)>current.available){a.fail(t('planEating.insufficient'),form,form.elements.namedItem('eatCount') as HTMLElement);return}
-   void a.run(async()=>{if(actual)await planning.eatCookedBatchNow({id,batchId,date,servings:Number(count),actualTime:actualTime.time||null});else await planning.scheduleEating({id,batchId,date,servings:Number(count),cookOnly:true});onSaved(date)},actual?describeMessage('directMeal.savedActual'):describeMessage('planEating.savedPlan'),message=>{
-     const name=/порци/i.test(message)?'eatCount':/дата/i.test(message)?'eatDate':undefined
+   void a.run(async()=>{if(actual)await planning.eatCookedBatchNow({id,batchId,date,servings:Number(count),actualTime:actualTime.time||null});else await planning.scheduleEating({id,batchId,date,servings:Number(count),cookOnly:true});onSaved(date)},actual?describeMessage('directMeal.savedActual'):describeMessage('planEating.savedPlan'),(message,error,legacyText)=>{
+     const reason=planningFailureField(error),source=legacyText??message
+     const name=reason==='servings'||/порци/i.test(source)?'eatCount':reason==='date'||/дата/i.test(source)?'eatDate':undefined
      const target=name?form.elements.namedItem(name):document.getElementById(controlId)
      if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
    },actual?id:undefined)

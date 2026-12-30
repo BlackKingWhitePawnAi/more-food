@@ -1,3 +1,4 @@
+import {planningFailureField} from '../../infrastructure/planning/failures'
 import {createTranslator} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
@@ -75,8 +76,9 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
       const rows=selectedReady&&ready.data?await readyStarterRecipes.schedule({template:selectedReady,normalized:ready.data.normalized},input):await planning.scheduleCooking({...input,recipe:recipe!})
       onSaved(rows)
     }
-  },repeat&&indefinite?describeMessage('planCooking.seriesSaved'):describeMessage('planCooking.saved'),message=>{
-    const field=/повторени|подходящих дат/i.test(message)?'repeatEnd':/порци/i.test(message)?'cookServings':/дат/i.test(message)?'date':undefined
+  },repeat&&indefinite?describeMessage('planCooking.seriesSaved'):describeMessage('planCooking.saved'),(message,error,legacyText)=>{
+    const reason=planningFailureField(error),source=legacyText??message
+    const field=reason==='repeat'||/повторени|подходящих дат/i.test(source)?'repeatEnd':reason==='servings'||/порци/i.test(source)?'cookServings':reason==='date'||/дат/i.test(source)?'date':undefined
     const target=field?form.elements.namedItem(field):undefined
     if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   })

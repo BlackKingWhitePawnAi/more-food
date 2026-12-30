@@ -1,3 +1,4 @@
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {message,type MessageInput} from '../../i18n/message'
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {journal,type IncidentRef} from '../../infrastructure/diagnostics/journal'
@@ -12,7 +13,7 @@ const Context=createContext<ReportControls|null>(null)
 export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
  const notify=useNotify(),report=useErrorReport()
- return {notify,notifyError:(message:MessageInput,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)}}
+ return {notify,notifyError:(message:MessageInput,error:unknown)=>{const action=report?.actionForError(error);notify(planningFailureMessage(error)??message,'error',action)}}
 }
 export function ErrorReportProvider({children}:{children:ReactNode}){
  const notify=useNotify()

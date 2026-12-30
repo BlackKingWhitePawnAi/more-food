@@ -12,6 +12,12 @@ const makeRecipe=(id='r',productId:string|undefined='p',qty=500):ResolvedRecipe=
 beforeEach(async()=>{db=new MoreFoodDatabase('planning-test-'+crypto.randomUUID());cat=new CatalogueRepository(db);repo=new PlanningRepository(db,()=>`${MON}T12:00:00Z`,()=>SUN);await cat.saveIngredient({id:'i',name:'Курица',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:120,proteinG:20,fatG:4,carbsG:1}});await cat.saveProduct({id:'p',ingredientId:'i',name:'Курица 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'});await cat.setPreferredProduct('i','p');await new RecipeRepository(db).save({id:'r',title:'Курица',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:500,inputUnit:'g'}]})})
 afterEach(async()=>{await db.delete()})
 describe('planning persistence and transactions',()=>{
+  it('returns stable structured purchase failure without changing stock or journal',async()=>{
+    const stock=await repo.stock(),operations=await repo.operations()
+    await expect(repo.purchase({key:'bad-expiry-code',productId:'p',quantity:q(1),unit:'g',purchasedOn:TUE,expiresOn:MON})).rejects.toMatchObject({code:'INVALID_DATE',reason:'receiptExpiryPurchase',message:'Срок годности раньше даты покупки.'})
+    expect(await repo.stock()).toEqual(stock)
+    expect(await repo.operations()).toEqual(operations)
+  })
   it('exposes stable reversal reason code without changing refusal or eligibility',async()=>{
     await repo.purchase({key:'reason',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
     const purchase=(await repo.operations()).find(op=>op.id==='purchase:reason')!

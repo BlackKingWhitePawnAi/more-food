@@ -1,4 +1,5 @@
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
 import {journal} from '../../infrastructure/diagnostics/journal'
 import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -17,18 +18,18 @@ export function amountInput(raw:string):number {const n=Number(raw.replace(',','
 export function consumptionUndoAction(id:string,notify:(message:MessageInput,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:MessageInput,error:unknown)=>void):NoticeAction{
  return {label:describeMessage('notice.undo'),actionKey:id,dismissOnSelect:true,onSelect:async()=>{
   try{await trackAppOperation(()=>planning.voidConsumption(id));notify(describeMessage('meal.consumptionCancelled'),'success')}
-  catch(error){notifyError(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed'),error);return false as const}
+  catch(error){notifyError(planningFailureMessage(error)??(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed')),error);return false as const}
  }}
 }
 export function useAction(describeError?:(error:unknown)=>MessageInput) {
   const {t}=useLocale()
   const [busy,setBusy]=useState(false),[errorDescription,setError]=useState<MessageInput>('')
   const {notify,notifyError}=useReportNotify(),lock=useRef(false)
-  const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string)=>boolean|void,undoId?:string)=>{
+  const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string,error?:unknown,legacyText?:string)=>boolean|void,undoId?:string)=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){let description:MessageInput=e instanceof Error?e.message:describeMessage('notice.saveFailed');try{description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
+    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e);let description:MessageInput=semantic??legacyText??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{
