@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest'
-import {initialProductState,mergeLabel,safeOffProductLink} from './productDraftMerge'
+import {initialProductState,mergeLabel,renderConflictValue,safeOffProductLink} from './productDraftMerge'
+import {createTranslator} from '../../i18n/translate'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
 import type {OffDraft} from '../../infrastructure/scanner/off'
 
@@ -52,4 +53,29 @@ describe('reviewed label merge',()=>{
 it('only links to verified numeric OFF product URLs from untrusted backup metadata',()=>{
   expect(safeOffProductLink('https://world.openfoodfacts.org/product/4006381333931')).toBe('https://world.openfoodfacts.org/product/4006381333931')
   for(const url of ['https://world.openfoodfacts.org/product/4006381333932','https://world.openfoodfacts.org/product/4006381333931?x=1','https://world.openfoodfacts.org/product/4006381333931#x','https://a@world.openfoodfacts.org/product/4006381333931','https://world.openfoodfacts.org:444/product/4006381333931','https://world.openfoodfacts.org/product/4006381333931/extra','https://example.com/product/4006381333931','javascript:alert(1)'])expect(safeOffProductLink(url)).toBeUndefined()
+})
+
+it('projects typed conflict snapshots in either language without translating source values',()=>{
+  const ru=createTranslator('ru'),en=createTranslator('en')
+  const initial=initialProductState(undefined,off)
+  const draft={...label,name:'неизвестно',nutrition:{basis:'per100ml' as const,kcal:null,proteinG:2,fatG:0,carbsG:null},nutritionPreparation:'dry' as const}
+  const result=mergeLabel(initial,draft,'packaged',true,true)
+  const name=result.conflicts.find(c=>c.field==='name')!
+  expect(renderConflictValue(en,name,'proposed')).toBe('неизвестно')
+  const nutrition=result.conflicts.find(c=>c.field==='basis')!
+  expect(nutrition.current).toBe('на 100 г; ккал: 300; Белки, г: неизвестно; Жиры, г: 0; Углеводы, г: неизвестно')
+  expect(nutrition.proposed).toBe('на 100 мл; ккал: неизвестно; Белки, г: 2; Жиры, г: 0; Углеводы, г: неизвестно · в сухом виде')
+  expect(renderConflictValue(ru,nutrition,'current')).toBe(nutrition.current)
+  expect(renderConflictValue(ru,nutrition,'proposed')).toBe(nutrition.proposed)
+  expect(renderConflictValue(en,nutrition,'proposed')).toBe('per 100 ml; kcal: unknown; Protein, g: 2; Fat, g: 0; Carbs, g: unknown · dry')
+  expect(renderConflictValue(en,nutrition,'current')).toBe('per 100 g; kcal: 300; Protein, g: unknown; Fat, g: 0; Carbs, g: unknown')
+  expect(nutrition.apply(result.state).values).toMatchObject({basis:'per100ml',kcal:'',proteinG:'2',fatG:'0'})
+  const prepared=mergeLabel(initial,{...draft,nutritionPreparation:'prepared'},'packaged',true,true).conflicts.find(c=>c.field==='basis')!
+  expect(prepared.proposed).toBe('на 100 мл; ккал: неизвестно; Белки, г: 2; Жиры, г: 0; Углеводы, г: неизвестно · в готовом виде')
+  expect(renderConflictValue(en,prepared,'proposed')).toBe('per 100 ml; kcal: unknown; Protein, g: 2; Fat, g: 0; Carbs, g: unknown · prepared')
+  const packageConflict=mergeLabel(initialProductState(undefined,undefined,undefined,'','ml'),label,'packaged',true,false).conflicts.find(c=>c.field==='package')!
+  expect(packageConflict.current).toBe('не задано мл')
+  expect(renderConflictValue(ru,packageConflict,'current')).toBe(packageConflict.current)
+  expect(renderConflictValue(en,packageConflict,'current')).toBe('not specified ml')
+  expect(renderConflictValue(en,packageConflict,'proposed')).toBe('750 g')
 })

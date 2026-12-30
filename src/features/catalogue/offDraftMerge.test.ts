@@ -1,7 +1,9 @@
 import {describe,expect,it} from 'vitest'
+import {createTranslator} from '../../i18n/translate'
+import {renderMessage} from '../../i18n/message'
 import type { Ingredient } from '../../domain/catalogue/types'
 import type { OffDraft } from '../../infrastructure/scanner/off'
-import { initialProductState,mergeOffDraft,type OffDraftMergeOptions,type ProductDraftState } from './productDraftMerge'
+import { initialProductState,mergeOffDraft,renderConflictValue,type OffDraftMergeOptions,type ProductDraftState } from './productDraftMerge'
 
 const gtin='04006381333931',raw='4006381333931'
 const off:OffDraft={
@@ -131,4 +133,40 @@ describe('explicit OFF merge into existing product form',()=>{
     expect(kcal.apply(changedBasis)).toBe(changedBasis)
     expect(name.apply(r.state).values.name).toBe('Товар OFF')
   })
+})
+
+it('projects OFF warnings and rejections from the same stable messages as exact legacy text',()=>{
+  const ru=createTranslator('ru'),en=createTranslator('en')
+  const invalid=mergeOffDraft(blank(),off,{...opts,requestedGtin:'96385074'})
+  const prior=mergeOffDraft(withValues({name:'original'},{name:'off'}),off,opts)
+  expect(invalid.ok).toBe(false);expect(prior.ok).toBe(false)
+  if(invalid.ok||prior.ok)throw new Error('Expected both merges to be rejected')
+  expect(invalid.reason).toBe('Штрихкод изменился или не совпадает с результатом Open Food Facts. Выполните поиск для текущего штрихкода.')
+  expect(prior.reason).toBe('В карточке остались данные Open Food Facts для другого штрихкода. Проверьте их перед новым поиском.')
+  expect(renderMessage(ru,invalid.reasonMessage)).toBe(invalid.reason)
+  expect(renderMessage(ru,prior.reasonMessage)).toBe(prior.reason)
+  expect(renderMessage(en,invalid.reasonMessage)).toBe('The barcode changed or does not match the Open Food Facts result. Search for the current barcode.')
+  expect(renderMessage(en,prior.reasonMessage)).toBe('The card still contains Open Food Facts data for another barcode. Check the data before searching again.')
+  const scenarios=[
+    [merge(blank(),off,{mode:'loose'}),'Размер упаковки Open Food Facts не перенесён: выбран товар на развес.','Open Food Facts package size was not imported: the product is sold loose.'],
+    [merge(blank(),{...off,packageQty:0}),'Размер упаковки Open Food Facts требует проверки по этикетке.','Check the Open Food Facts package size against the label.'],
+    [merge(blank(),{...off,packageUnit:'ml'},{ingredient:ingredient('g')}),'Единица упаковки Open Food Facts не соответствует выбранному ингредиенту. Укажите подходящую фасовку.','The Open Food Facts packaging unit does not match the selected ingredient. Specify compatible packaging.'],
+  ] as const
+  for(const [result,legacy,english] of scenarios){
+    expect(result.warnings).toEqual([legacy])
+    expect(result.warningMessages.map(w=>renderMessage(ru,w))).toEqual(result.warnings)
+    expect(result.warningMessages.map(w=>renderMessage(en,w))).toEqual([english])
+  }
+  const state=withValues({name:'Своё название',qty:'500,5',unit:'ml',basis:'per100ml',kcal:'1.0'},{name:'manual',package:'manual',basis:'manual',kcal:'manual'})
+  const result=merge(state,off,{unitChosen:true,basisChosen:true})
+  const name=result.conflicts.find(c=>c.field==='name')!
+  const pack=result.conflicts.find(c=>c.field==='package')!
+  const basis=result.conflicts.find(c=>c.field==='basis')!
+  expect(renderConflictValue(en,name,'proposed')).toBe(off.name)
+  expect(renderConflictValue(en,pack,'current')).toBe('500,5 ml')
+  expect(renderConflictValue(en,basis,'current')).toBe('per 100 ml; kcal: 1.0; Protein, g: unknown; Fat, g: unknown; Carbs, g: unknown')
+  expect(renderConflictValue(ru,basis,'proposed')).toBe(basis.proposed)
+  expect(basis.proposed).toBe('на 100 г; ккал: 300; Белки, г: 6.9; Жиры, г: 0; Углеводы, г: неизвестно')
+  expect(result.state.values).toMatchObject({name:state.values.name,qty:state.values.qty,unit:state.values.unit,basis:state.values.basis,kcal:state.values.kcal})
+  expect(result.provenance).toEqual(off.provenance)
 })

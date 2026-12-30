@@ -107,8 +107,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
     const unit=shareUnit(id);if(!unit)return
     const lots=activeStock.filter(row=>row.productId===id&&row.purchasedOn<=today&&(!row.openedOn||row.openedOn<=today)&&freeQty(row)>0)
       .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.purchasedOn.localeCompare(b.purchasedOn)||a.id.localeCompare(b.id))
-      .map(row=>({id:row.id,label:t('shopping.batchFrom',{date:displayDate(row.purchasedOn)}),max:unit.qty?Math.floor(freeQty(row)/unit.qty):0,maxQuantity:freeQty(row),expiresOn:row.expiresOn}))
-    shareTrigger.current=trigger;setShareTarget({kind:'product_stock',productId:id,title:unit.product.name,lots,selectedId,unitLabel:unit.product.purchaseMode==='packaged'?t('shopping.pack'):t('shopping.pcs'),baseQty:unit.qty,baseUnit:unit.ingredient.baseUnit})
+      .map(row=>({id:row.id,presentation:{kind:'purchased-date' as const,date:row.purchasedOn},max:unit.qty?Math.floor(freeQty(row)/unit.qty):0,maxQuantity:freeQty(row),expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'product_stock',productId:id,title:unit.product.name,lots,selectedId,purchaseMode:unit.product.purchaseMode,baseQty:unit.qty,baseUnit:unit.ingredient.baseUnit})
   }
   return <section className={styles.screen} aria-label={t('shopping.title')} aria-busy={a.busy}>
     {notificationFilter&&<Card className={styles.card} aria-label={t('shopping.filter')}>

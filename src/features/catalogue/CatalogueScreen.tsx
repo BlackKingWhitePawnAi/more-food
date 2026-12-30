@@ -1,7 +1,7 @@
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {useLocale} from '../../i18n/react'
 import type {Translate} from '../../i18n/types'
-import {message,renderMessage,type MessageInput} from '../../i18n/message'
+import {message,messageIdentity,renderMessage,type MessageInput} from '../../i18n/message'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
@@ -19,7 +19,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { BaseUnit, Ingredient, IngredientDraft, Nutrition, Photo, Product, ProductDraft, ProductField, Provenance } from '../../domain/catalogue/types'
 import { searchIngredients, searchProducts } from '../../domain/catalogue/search'
-import {ingredientNutritionSuggestions,productNutritionDisplay,nutritionBasisHint} from '../../domain/catalogue/nutritionDefaults'
+import {ingredientNutritionSuggestions,productNutritionDisplay,nutritionBasisHintCode} from '../../domain/catalogue/nutritionDefaults'
 import type {NutrientKey} from '../../domain/nutrition'
 import { CatalogueError, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN, toMilliQuantity } from '../../domain/catalogue/validation'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
@@ -40,7 +40,7 @@ import type { OffDraft } from '../../infrastructure/scanner/off'
 import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
 import { groupFieldSources } from './provenanceDisplay'
 import { ProductOffLookup } from './ProductOffLookup'
-import { initialProductState, mergeLabel, mergeOffDraft, applyUnconfirmedOffNutrition, safeOffProductLink, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
+import { initialProductState, mergeLabel, mergeOffDraft, renderConflictValue, applyUnconfirmedOffNutrition, safeOffProductLink, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
 const unitLabel=(t:Translate,unit:BaseUnit)=>t(`recipe.unit.${unit}`)
 const LabelOcrDialog = lazy(() => import('../label-ocr/LabelOcrDialog').then(module => ({ default:module.LabelOcrDialog })))
@@ -204,7 +204,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const scanTrigger=()=>formRef.current?.querySelector<HTMLButtonElement>('[data-scan-gtin]')??undefined
   function closeBarcode(){setBarcodeOpen(false);requestAnimationFrame(()=>scanTrigger()?.focus({preventScroll:true}))}
   const [offDraft,setOffDraft]=useState(initialOffDraft)
-  const [offWarnings,setOffWarnings]=useState<string[]>([])
+  const [offWarnings,setOffWarnings]=useState<MessageInput[]>([])
   const [localLabelOpen,setLocalLabelOpen]=useState(startWithLabel)
   const labelOpen=controlledLabelOpen??localLabelOpen
   const setLabelOpen=onLabelOpenChange??setLocalLabelOpen
@@ -298,14 +298,14 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     if(productNutrientKeys.some(key=>key===field)&&before.basis!==after.basis)return true
     return before[field]!==after[field]
   }
-  function acceptOffDraft(draft:OffDraft,requestedGtin:string):string|undefined {
+  function acceptOffDraft(draft:OffDraft,requestedGtin:string):MessageInput|undefined {
     // Keep one original OFF attribution in a draft. Never blend two
     // different product sources under a single provenance record.
-    if(offDraft)return t('catalogue.offAlready')
+    if(offDraft)return message('catalogue.offAlready')
     const result=mergeOffDraft(draftState,draft,{requestedGtin,mode,unitChosen,basisChosen,ingredient})
-    if(!result.ok)return result.reason
+    if(!result.ok)return result.reasonMessage
     setOffDraft({...draft,provenance:result.provenance,unconfirmedNutrition:result.unconfirmedNutrition})
-    setOffWarnings(result.warnings);setDraftState(result.state)
+    setOffWarnings(result.warningMessages);setDraftState(result.state)
     setConflicts(old=>[...old.filter(item=>!comparisonChanged(item.field,draftState.values,result.state.values)),...result.conflicts])
     if(result.state.sources.package==='off')setUnitChosen(true)
     if(result.state.sources.basis==='off')setBasisChosen(true)
@@ -316,7 +316,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const inheritedFields=new Set<ProductField>(productNutrientKeys.filter(key=>shownNutrition.inherited[key]!==undefined))
   if(inheritedFields.size&&!basisChosen&&!productNutrientKeys.some(key=>values[key].trim()))inheritedFields.add('basis')
   const hasNutrition=productNutrientKeys.some(key=>values[key].trim())
-  const basisHint=hasNutrition?nutritionBasisHint(shownNutrition.basis,ingredient):undefined
+  const basisHint=hasNutrition?nutritionBasisHintCode(shownNutrition.basis,ingredient):undefined
   const needsBasisReplacement=Boolean(offBasis&&hasNutrition&&values.basis!==offBasis)
   function applyOffNutrition(replace=false){
     if(!unconfirmedNutrition||!offBasis)return
@@ -426,7 +426,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           {offDraft.missing.length>0&&<Badge tone="neutral">{t('catalogue.offMissingCount',{count:offDraft.missing.length})}</Badge>}
           {offDraft.ambiguous.length>0&&<Badge tone="info">{t('catalogue.offAmbiguousCount',{count:offDraft.ambiguous.length})}</Badge>}
         </div>
-        {offWarnings.map(warning=><p className={styles.note} key={warning}>{warning}</p>)}
+        {offWarnings.map(warning=><p className={styles.note} key={messageIdentity(warning)}>{renderMessage(t,warning)}</p>)}
       </div>}
       {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>{t('catalogue.labelSource')}</Badge></div>}
       <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
@@ -440,7 +440,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         return <section key={source} aria-label={title} className={styles.sourceNotice}>
           <h4>{title}</h4><p>{t('catalogue.conflictHelp')}</p>
           {options.map(conflict=><div key={conflict.field} className={styles.conflict}>
-            <strong>{fieldLabel(t,conflict.field)}</strong><p>{t('catalogue.currentValue',{value:conflict.current})}</p><p>{t('catalogue.proposedValue',{source:source==='off'?'Open Food Facts':t('catalogue.label'),value:conflict.proposed})}</p>
+            <strong>{fieldLabel(t,conflict.field)}</strong><p>{t('catalogue.currentValue',{value:renderConflictValue(t,conflict,'current')})}</p><p>{t('catalogue.proposedValue',{source:source==='off'?'Open Food Facts':t('catalogue.label'),value:renderConflictValue(t,conflict,'proposed')})}</p>
             <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
           </div>)}
         </section>
@@ -515,7 +515,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
         {inheritedFields.size>0&&<p className={styles.note}>{t('catalogue.inheritedNutritionHelp')}</p>}
         <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select name="basis" aria-label={t('catalogue.basis')} aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option></select>{sourceHint('basis')}</FloatingLabel>
-        {basisHint&&<p className={styles.note}>{basisHint}</p>}
+        {basisHint&&<p className={styles.note}>{t(`catalogue.basisHint.${basisHint}`)}</p>}
         <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
       <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>

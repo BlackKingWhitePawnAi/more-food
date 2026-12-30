@@ -142,17 +142,17 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     const candidates=batches.some(row=>row.id===batch.id)?batches:[...batches,batch]
     const lots=candidates.filter(row=>row.id===batch.id||row.recipeId===batch.recipeId&&freeCookedServings(row,persistedMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
       .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.cookedDate.localeCompare(b.cookedDate)||a.id.localeCompare(b.id))
-      .map(row=>({id:row.id,label:t('meal.batchFrom',{date:displayDate(row.cookedDate)}),max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row.expiresOn}))
+      .map(row=>({id:row.id,presentation:{kind:'cooked-date' as const,date:row.cookedDate},max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row.expiresOn}))
     shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:portions})
   }
   function openGroupShare(selection:readonly {batchId:string;portions:number}[],trigger:HTMLButtonElement){
     const lots=selection.map(({batchId})=>{
       const row=batches.find(batch=>batch.id===batchId)
-      return {id:batchId,label:row?row.snapshot.title+' · '+formatCivilDate(locale,row.cookedDate,{weekday:'short',day:'numeric',month:'short'}):t('meal.batchUnavailable'),max:row&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row?.expiresOn}
+      return {id:batchId,presentation:row?{kind:'group-batch' as const,title:row.snapshot.title,date:row.cookedDate}:{kind:'unavailable' as const},max:row&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,persistedMeals)):0,expiresOn:row?.expiresOn}
     })
     if(!lots.length)return
     shareTrigger.current=trigger
-    setShareTarget({kind:'cooked_batch',title:t('meal.selectedReadyDishes'),lots,selectedId:lots[0]!.id,initialGroupPortions:Object.fromEntries(selection.map(row=>[row.batchId,row.portions]))})
+    setShareTarget({kind:'cooked_batch',title:'',titleMessage:describeMessage('meal.selectedReadyDishes'),lots,selectedId:lots[0]!.id,initialGroupPortions:Object.fromEntries(selection.map(row=>[row.batchId,row.portions]))})
   }
   function chooseDate(day:string){
     if(!isLocalDate(day))return

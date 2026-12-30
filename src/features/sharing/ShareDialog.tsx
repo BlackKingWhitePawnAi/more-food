@@ -18,16 +18,17 @@ import { amountInput } from '../planning/common'
 import { useLocale } from '../../i18n/react'
 import { message, renderMessage, type MessageInput } from '../../i18n/message'
 import { formatCivilDate, formatNumber } from '../../i18n/translate'
+import {shareLotLabel,shareTargetTitle,shareUnitLabel,type ShareLotPresentation} from './sharePresentation'
 import { QrCanvas } from './QrCanvas'
 import styles from './ShareDialog.module.css'
 
 export interface ShareLotOption {
-  id: string; label: string; max: number; maxQuantity?: number; expiresOn?: string
+  id: string; label?: string; presentation?:ShareLotPresentation; max: number; maxQuantity?: number; expiresOn?: string
 }
 export type ShareTarget =
   | { kind: 'recipe'; recipeId: string; title: string }
-  | { kind: 'cooked_batch'; title: string; lots: ShareLotOption[]; selectedId: string; initialPortions?:number; initialGroupPortions?:Readonly<Record<string,number>> }
-  | { kind: 'product_stock'; title: string; productId: string; lots: ShareLotOption[]; selectedId: string; unitLabel: string; baseQty: number; baseUnit: 'g'|'ml'|'pcs' }
+  | { kind: 'cooked_batch'; title: string; titleMessage?:import('../../i18n/message').MessageDescriptor; lots: ShareLotOption[]; selectedId: string; initialPortions?:number; initialGroupPortions?:Readonly<Record<string,number>> }
+  | { kind: 'product_stock'; title: string; productId: string; lots: ShareLotOption[]; selectedId: string; unitLabel?: string; purchaseMode?:'packaged'|'loose'; baseQty: number; baseUnit: 'g'|'ml'|'pcs' }
 export const sharing = new ShareRepository(catalogue.db)
 type Preview = { record: OutgoingTransferRecord; frames: string[] }
 const positiveWhole = (raw: string) => /^\d+$/.test(raw.trim()) && Number.isSafeInteger(Number(raw)) && Number(raw) >= 0
@@ -38,6 +39,8 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<MessageInput>(''),[shown,setShown]=useState(false)
   const locked=useRef(false),notify=useNotify(),autoId=useRef(crypto.randomUUID())
   const {locale,t}=useLocale()
+  const lotLabel=(lot:ShareLotOption)=>shareLotLabel(lot,locale)
+  const wholeUnit=target.kind==='product_stock'?shareUnitLabel(target,locale):''
   const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
   const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
   const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
@@ -100,7 +103,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   return <EntityDialogShell title={t('qr.shareTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
     {close=><div className={styles.body}>
       <div className={styles.titleRow}>
-        <strong>{target.title}</strong>
+        <strong>{shareTargetTitle(target,locale)}</strong>
         <InfoBadgePopover variant="question" label={t('qr.infoTitle')}>
           <p>{t('qr.privacy')}</p>
           {target.kind==='recipe'&&<p>{t('qr.copyHint')}</p>}
@@ -108,20 +111,20 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       </div>
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
         {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label><input type="checkbox" checked={measured} disabled={busy} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
-        <p>{measured&&target.kind==='product_stock'?t('qr.measuredHint',{unit:unitLabel(target.baseUnit)}):target.kind==='cooked_batch'?t('qr.wholeServingsHint'):t('qr.wholeQuantityHint',{unit:target.kind==='product_stock'?target.unitLabel:''})} {t('qr.noDebitUntilConfirm')}</p>
+        <p>{measured&&target.kind==='product_stock'?t('qr.measuredHint',{unit:unitLabel(target.baseUnit)}):target.kind==='cooked_batch'?t('qr.wholeServingsHint'):t('qr.wholeQuantityHint',{unit:wholeUnit})} {t('qr.noDebitUntilConfirm')}</p>
         {availabilityChanged&&<p role="status">{t('qr.availabilityChanged')}</p>}
         {waiting&&<p role="status">{t('qr.checkingServings')}</p>}
         {lots.map((lot,index)=>target.kind==='cooked_batch'?<div key={lot.id} className={styles.portionRow}>
-          <strong>{lot.label}</strong>
-          <PortionStepper label={lot.label} value={Number(quantities[lot.id]??'0')*1000} min={0} max={Math.max(0,lot.max)*1000} disabled={busy||waiting} valueTestId="share-portions" describedBy={hintId+'-'+index}
+          <strong>{lotLabel(lot)}</strong>
+          <PortionStepper label={lotLabel(lot)} value={Number(quantities[lot.id]??'0')*1000} min={0} max={Math.max(0,lot.max)*1000} disabled={busy||waiting} valueTestId="share-portions" describedBy={hintId+'-'+index}
             onChange={next=>{setQuantities(old=>({...old,[lot.id]:String(next/1000)}));setPreview(undefined);setReady(false);setError('')}}/>
           <small id={hintId+'-'+index}>{t('qr.availableWhole',{count:lot.max})} · {expiryText(lot.expiresOn)}</small>
           {Number(quantities[lot.id])>lot.max&&<p role="alert">{t('qr.overAvailable')}</p>}
         </div>:
-        <Field key={lot.id} label={lot.label} hint={(measured&&target.kind==='product_stock'?t('qr.availableAmount',{quantity:quantityText(lotMax(lot),target.baseUnit)}):t('qr.availableWhole',{count:lot.max}))+' · '+expiryText(lot.expiresOn)} error={!(parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot))?t('qr.validQuantity'):undefined}>
+        <Field key={lot.id} label={lotLabel(lot)} hint={(measured&&target.kind==='product_stock'?t('qr.availableAmount',{quantity:quantityText(lotMax(lot),target.baseUnit)}):t('qr.availableWhole',{count:lot.max}))+' · '+expiryText(lot.expiresOn)} error={!(parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot))?t('qr.validQuantity'):undefined}>
           <input inputMode={measured?'decimal':'numeric'} value={quantities[lot.id]??''} disabled={busy} onChange={event=>{setQuantities(old=>({...old,[lot.id]:event.target.value}));setPreview(undefined);setReady(false);setError('')}} />
         </Field>)}
-        {valid&&<p>{t('qr.transferred',{quantity:measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):target.kind==='cooked_batch'?fmt(total)+' '+t('qr.servingShort'):fmt(total)+' '+target.unitLabel+(Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')})}</p>}
+        {valid&&<p>{t('qr.transferred',{quantity:measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):target.kind==='cooked_batch'?fmt(total)+' '+t('qr.servingShort'):fmt(total)+' '+wholeUnit+(Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')})}</p>}
         {shown&&!preview&&<p role="status">{t('qr.changedQr')}</p>}
         <Button type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>{t('qr.show')}</Button>
       </form>}

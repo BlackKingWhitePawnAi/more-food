@@ -67,7 +67,7 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
   barcode:string
   lookupLocal:(gtin:string)=>Promise<Product|undefined>
   disabled?:boolean;active?:boolean
-  onApply:(draft:OffDraft,requestedGtin:string)=>string|undefined
+  onApply:(draft:OffDraft,requestedGtin:string)=>MessageInput|undefined
   onInvalidBarcode:()=>void
 }){
   const {t,locale}=useLocale()
@@ -164,7 +164,7 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
       <p>{t('off.saveHelp')}</p>
       <div className={styles.actions}><Button icon="check" disabled={disabled} onClick={()=>{
         const error=onApply(draft,result.requestedGtin)
-        if(error){const failure=legacyLookupMessage(error);setResult({kind:'message',message:failure});notifyVisible(failure,'error')}
+        if(error){const failure=typeof error==='string'?legacyLookupMessage(error):error;setResult({kind:'message',message:failure});notifyVisible(failure,'error')}
       }}>{t('off.transfer')}</Button><Button variant="secondary" onClick={()=>setResult(undefined)}>{t('off.skipTransfer')}</Button></div>
     </section>}
   </section>

@@ -2,6 +2,9 @@ import type { BaseUnit, Ingredient, Nutrition, Product, ProductField, FieldSourc
 import { canConvertUnit, displayGTIN, hasValidOffFieldProvenance, normalizeGTIN } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
+import { createTranslator } from '../../i18n/translate'
+import { message, renderMessage, type MessageDescriptor } from '../../i18n/message'
+import type { Translate } from '../../i18n/types'
 
 export const productNutrientKeys = ['kcal','proteinG','fatG','carbsG'] as const
 export type ProductNutrient = typeof productNutrientKeys[number]
@@ -13,12 +16,16 @@ export type ProductValues = Record<'name'|'brand'|'composition'|'qty'|'gtin'|'st
 }
 export interface ProductDraftState { values:ProductValues; sources:ProductFieldSources }
 
+// Compatibility text for legacy consumers, derived from the same catalogue
+// as the localized conflict presentation below.
+const legacyRu=createTranslator('ru')
 export const fieldLabels:Record<ProductField,string> = {
-  name:'Название',brand:'Бренд',package:'Фасовка',composition:'Состав',basis:'База КБЖУ',
-  kcal:'ккал',proteinG:'Белки, г',fatG:'Жиры, г',carbsG:'Углеводы, г',
+  name:legacyRu('catalogue.name'),brand:legacyRu('catalogue.brand'),package:legacyRu('catalogue.packageField'),
+  composition:legacyRu('catalogue.composition'),basis:legacyRu('catalogue.basisField'),
+  kcal:legacyRu('catalogue.metric.kcal'),proteinG:legacyRu('recipe.nutrition.proteinG'),fatG:legacyRu('recipe.nutrition.fatG'),carbsG:legacyRu('recipe.nutrition.carbsG'),
 }
 export const fieldSourceLabels:Record<ProductFieldSource,string> = {
-  off:'Open Food Facts',label:'Этикетка',manual:'Введено вручную',
+  off:'Open Food Facts',label:legacyRu('catalogue.label'),manual:legacyRu('catalogue.manualField'),
 }
 const text=(value:unknown)=>value===undefined||value===null?'':String(value)
 const reviewedSource = (label: LabelReviewDraft, field: ProductField): FieldSource =>
@@ -75,16 +82,40 @@ export interface LabelConflict {
   field:ProductField
   current:string
   proposed:string
+  /** Typed presentation snapshots; the previous strings remain Russian compatibility text. */
+  currentValue:ConflictValue
+  proposedValue:ConflictValue
   /** OFF choices are tied to the barcode of the completed lookup. */
   source?:'off'
   expectedGtin14?:string
   /** Entire coupled package/KBJU pair must switch together when basis differs. */
   apply:(state:ProductDraftState)=>ProductDraftState
 }
-const basisText=(basis:Nutrition['basis'])=>basis==='per100g'?'на 100 г':'на 100 мл'
-const unitText=(unit:BaseUnit)=>unit==='g'?'г':unit==='ml'?'мл':'шт.'
-const packageText=(qty:string,unit:BaseUnit)=>[qty,unitText(unit)].join(' ')
-const nutritionText=(values:ProductValues)=>[basisText(values.basis),...productNutrientKeys.map(key=>fieldLabels[key]+': '+(values[key]||'неизвестно'))].join('; ')
+type ConflictValue=string
+  |{kind:'package';qty:string;unit:BaseUnit}
+  |({kind:'nutrition';preparation?:LabelReviewDraft['nutritionPreparation']}&Pick<ProductValues,'basis'|ProductNutrient>)
+const packageValue=(qty:string,unit:BaseUnit):ConflictValue=>({kind:'package',qty,unit})
+const nutritionValue=(values:ProductValues,preparation?:LabelReviewDraft['nutritionPreparation']):ConflictValue=>({
+  kind:'nutrition',basis:values.basis,kcal:values.kcal,proteinG:values.proteinG,fatG:values.fatG,carbsG:values.carbsG,preparation,
+})
+function renderConflictSnapshot(t:Translate,value:ConflictValue):string{
+  if(typeof value==='string')return value
+  if(value.kind==='package')return t('catalogue.merge.packageValue',{
+    quantity:value.qty||t('catalogue.merge.notSpecified'),unit:t(`recipe.unit.${value.unit}`),
+  })
+  const params={
+    basis:value.basis==='per100g'?t('catalogue.merge.per100g'):t('catalogue.merge.per100ml'),
+    kcal:value.kcal||t('catalogue.merge.unknown'),proteinG:value.proteinG||t('catalogue.merge.unknown'),
+    fatG:value.fatG||t('catalogue.merge.unknown'),carbsG:value.carbsG||t('catalogue.merge.unknown'),
+  }
+  return t(value.preparation==='dry'?'catalogue.merge.nutritionDry':value.preparation==='prepared'?'catalogue.merge.nutritionPrepared':'catalogue.merge.nutrition',params)
+}
+export function renderConflictValue(t:Translate,conflict:LabelConflict,side:'current'|'proposed'):string{
+  return renderConflictSnapshot(t,side==='current'?conflict.currentValue:conflict.proposedValue)
+}
+function conflictValues(currentValue:ConflictValue,proposedValue:ConflictValue){
+  return {current:renderConflictSnapshot(legacyRu,currentValue),proposed:renderConflictSnapshot(legacyRu,proposedValue),currentValue,proposedValue}
+}
 const equals=(a:string,b:string)=>a.trim()===b.trim()
 export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:Product['purchaseMode'],unitChosen:boolean,basisChosen:boolean):{state:ProductDraftState;conflicts:LabelConflict[]} {
   let next={values:{...state.values},sources:{...state.sources}}
@@ -94,7 +125,7 @@ export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:P
     const current=next.values[field]
     const source=reviewedSource(label,field)
     if(!current.trim()){next.values[field]=proposed;next.sources[field]=source}
-    else if(!equals(current,proposed))conflicts.push({field,current,proposed,apply:old=>({
+    else if(!equals(current,proposed))conflicts.push({field,...conflictValues(current,proposed),apply:old=>({
       values:{...old.values,[field]:proposed},sources:{...old.sources,[field]:source},
     })})
   }
@@ -104,7 +135,7 @@ export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:P
     const apply=(old:ProductDraftState):ProductDraftState=>({values:{...old.values,qty:proposedQty,unit:proposedUnit},sources:{...old.sources,package:reviewedSource(label,'package')}})
     if(!next.values.qty.trim()&&(!unitChosen||next.values.unit===proposedUnit))next=apply(next)
     else if(!equals(next.values.qty,proposedQty)||next.values.unit!==proposedUnit)conflicts.push({
-      field:'package',current:packageText(next.values.qty||'не задано',next.values.unit),proposed:packageText(proposedQty,proposedUnit),apply,
+      field:'package',...conflictValues(packageValue(next.values.qty,next.values.unit),packageValue(proposedQty,proposedUnit)),apply,
     })
   }
   if(label.nutrition){
@@ -117,8 +148,7 @@ export function mergeLabel(state:ProductDraftState,label:LabelReviewDraft,mode:P
         for(const key of productNutrientKeys){if(nutrientValues[key])sources[key]=reviewedSource(label,key);else delete sources[key]}
         return {values:{...old.values,basis:nutrition.basis,...nutrientValues},sources}
       }
-      const state=label.nutritionPreparation==='dry'?' · в сухом виде':label.nutritionPreparation==='prepared'?' · в готовом виде':''
-      conflicts.push({field:'basis',current:nutritionText(next.values),proposed:nutritionText({...next.values,basis:nutrition.basis,...nutrientValues})+state,apply})
+      conflicts.push({field:'basis',...conflictValues(nutritionValue(next.values),nutritionValue({...next.values,basis:nutrition.basis,...nutrientValues},label.nutritionPreparation)),apply})
     }else{
       if(!hasCurrent){next.values.basis=nutrition.basis;next.sources.basis=reviewedSource(label,'basis')}
       for(const key of productNutrientKeys)scalar(key,nutrientValues[key])
@@ -141,8 +171,12 @@ export type OffDraftMergeResult={
   conflicts:LabelConflict[]
   provenance:OffDraft['provenance']
   warnings:string[]
+  warningMessages:MessageDescriptor[]
   unconfirmedNutrition?:OffDraft['unconfirmedNutrition']
-}|{ok:false;reason:string}
+}|{ok:false;reason:string;reasonMessage:MessageDescriptor}
+function rejected(reasonMessage:MessageDescriptor):OffDraftMergeResult{
+  return {ok:false,reason:renderMessage(legacyRu,reasonMessage),reasonMessage}
+}
 
 const sameNumber=(a:string,b:string):boolean=>{
   if(!a.trim()||!b.trim())return false
@@ -161,20 +195,20 @@ export function mergeOffDraft(state:ProductDraftState,off:OffDraft,options:OffDr
   const expected=gtinOf(options.requestedGtin)
   if(!expected||gtinOf(state.values.gtin)!==expected||off.gtin14!==expected||
      !hasValidOffFieldProvenance(off.provenance)||gtinOf(off.provenance.sourceId)!==expected){
-    return {ok:false,reason:'Штрихкод изменился или не совпадает с результатом Open Food Facts. Выполните поиск для текущего штрихкода.'}
+    return rejected(message('catalogue.merge.barcodeMismatch'))
   }
   // Existing OFF-sourced fields can share only one historical product link.
   // Never give values from a different prior GTIN the new lookup's origin.
   if(Object.values(state.sources).includes('off')&&(!options.priorOffProvenance||
       !hasValidOffFieldProvenance(options.priorOffProvenance)||
       gtinOf(options.priorOffProvenance.sourceId??'')!==expected)){
-    return {ok:false,reason:'В карточке остались данные Open Food Facts для другого штрихкода. Проверьте их перед новым поиском.'}
+    return rejected(message('catalogue.merge.priorBarcode'))
   }
 
   const next:ProductDraftState={values:{...state.values},sources:{...state.sources}}
-  const conflicts:LabelConflict[]=[],warnings:string[]=[]
-  function offer(field:ProductField,current:string,proposed:string,apply:(old:ProductDraftState)=>ProductDraftState){
-    conflicts.push({field,current,proposed,source:'off',expectedGtin14:expected,
+  const conflicts:LabelConflict[]=[],warningMessages:MessageDescriptor[]=[]
+  function offer(field:ProductField,current:ConflictValue,proposed:ConflictValue,apply:(old:ProductDraftState)=>ProductDraftState){
+    conflicts.push({field,...conflictValues(current,proposed),source:'off',expectedGtin14:expected,
       apply:old=>gtinOf(old.values.gtin)===expected?apply(old):old})
   }
   function scalar(field:'name'|'brand'|'composition'|ProductNutrient,proposed:string,requiredBasis?:Nutrition['basis']){
@@ -197,11 +231,11 @@ export function mergeOffDraft(state:ProductDraftState,off:OffDraft,options:OffDr
   if(off.packageQty!==undefined||off.packageUnit!==undefined){
     const unit=off.packageUnit,qty=off.packageQty
     if(options.mode==='loose'){
-      warnings.push('Размер упаковки Open Food Facts не перенесён: выбран товар на развес.')
+      warningMessages.push(message('catalogue.merge.loosePackage'))
     }else if(!Number.isSafeInteger(qty)||qty===undefined||qty<=0||(unit!=='g'&&unit!=='ml')){
-      warnings.push('Размер упаковки Open Food Facts требует проверки по этикетке.')
+      warningMessages.push(message('catalogue.merge.checkPackage'))
     }else if(options.ingredient&&!canConvertUnit(unit,options.ingredient.baseUnit,options.ingredient)){
-      warnings.push('Единица упаковки Open Food Facts не соответствует выбранному ингредиенту. Укажите подходящую фасовку.')
+      warningMessages.push(message('catalogue.merge.incompatiblePackage'))
     }else{
       const proposedQty=String(qty/1000)
       const apply=(old:ProductDraftState):ProductDraftState=>({
@@ -210,7 +244,7 @@ export function mergeOffDraft(state:ProductDraftState,off:OffDraft,options:OffDr
       if(!next.values.qty.trim()&&(!options.unitChosen||next.values.unit===unit)){
         next.values.qty=proposedQty;next.values.unit=unit;next.sources.package='off'
       }else if(!sameNumber(next.values.qty,proposedQty)||next.values.unit!==unit){
-        offer('package',packageText(next.values.qty||'не задано',next.values.unit),packageText(proposedQty,unit),apply)
+        offer('package',packageValue(next.values.qty,next.values.unit),packageValue(proposedQty,unit),apply)
       }
     }
   }
@@ -228,7 +262,7 @@ export function mergeOffDraft(state:ProductDraftState,off:OffDraft,options:OffDr
           for(const key of productNutrientKeys){if(nutrientValues[key])sources[key]='off';else delete sources[key]}
           return {values:{...old.values,basis:nutrition.basis,...nutrientValues},sources}
         }
-        offer('basis',nutritionText(next.values),nutritionText({...next.values,basis:nutrition.basis,...nutrientValues}),apply)
+        offer('basis',nutritionValue(next.values),nutritionValue({...next.values,basis:nutrition.basis,...nutrientValues}),apply)
       }else{
         if(!hasCurrent&&!options.basisChosen){next.values.basis=nutrition.basis;next.sources.basis='off'}
         // A pre-existing, equal explicitly chosen basis keeps its origin.
@@ -241,7 +275,7 @@ export function mergeOffDraft(state:ProductDraftState,off:OffDraft,options:OffDr
   const candidate=!nutrition&&off.unconfirmedNutrition?Object.fromEntries(
     productNutrientKeys.map(key=>[key,knownNumber(off.unconfirmedNutrition?.[key])?off.unconfirmedNutrition![key]:null]),
   ) as NonNullable<OffDraft['unconfirmedNutrition']>:undefined
-  return {ok:true,state:next,conflicts,provenance:{...off.provenance},warnings,
+  return {ok:true,state:next,conflicts,provenance:{...off.provenance},warnings:warningMessages.map(item=>renderMessage(legacyRu,item)),warningMessages,
     ...(candidate&&productNutrientKeys.some(key=>candidate[key]!==null)?{unconfirmedNutrition:candidate}:{})}
 }
 
