@@ -4,9 +4,9 @@ export const BACKUP_FORMAT = 'more-food.backup'
 export const MAX_BACKUP_BYTES = 100 * 1024 * 1024
 
 export type BackupFailureDetails =
- | {kind:"object"|"string"|"nonemptyString"|"finite"|"array"|"iso"|"invalidBase64OrLarge"|"invalidBase64"|"invalidPhoto"|"calendarDate"|"quantityMilli"|"servings"|"unit"|"groupInvalid"|"groupMissing"|"undoInvalid";path:string}
+ | {kind:"object"|"string"|"nonemptyString"|"finite"|"array"|"iso"|"invalidBase64OrLarge"|"invalidBase64"|"invalidPhoto"|"calendarDate"|"quantityMilli"|"servings"|"unit"|"groupInvalid"|"groupMissing"|"undoInvalid"|"unknownSource"|"offOriginMissing"|"nutritionBasis"|"negativeValue"|"nameNormalization"|"ingredientMissing"|"purchaseMode"|"gtinNormalization"|"dataNormalization"|"photoType"|"preferredProductRef"|"photoMissing"|"photoSizeType"|"quantity"|"positiveNumber"|"wholePackage"|"cookedWeight"|"recipeCategory"|"titleSpaces"|"recipeOrigin"|"recipeMissing"|"productIngredient"|"inputUnit"|"baseUnit"|"savedPackagingRef"|"savedAmount"|"itemOrder"|"recipeItemOrder"|"bool"|"invalidNumber"|"integer"|"shareMovement";path:string}
  | {kind:"unknownField"|"duplicateKey";path:string;value:string}
- | {kind:"localePreference"|"tooLarge"|"invalidJson"|"notBackup"|"unsupportedVersion"|"unknown"}
+ | {kind:"localePreference"|"tooLarge"|"invalidJson"|"notBackup"|"unsupportedVersion"|"unknown"|"schemaChanged"|"notificationSettingsId"|"notificationTypeData"|"notificationCalories"|"notificationQuantity"|"notificationItem"|"notificationEmpty"|"notificationTypeDate"|"notificationKey"|"notificationReadDate"|"notificationStatus"|"notificationText"|"shareQuantity"|"shareKind"|"shareUnit"|"shareProductQuantity"|"sharePortions"|"shareReference"|"shareReferenceIncomplete"|"shareSnapshot"|"shareId"|"shareStatusUnknown"|"shareStatusInvalid"|"shareDirection"|"shareResult"|"shareRecipeRepeated"|"shareJournal"|"shareLocalLink"|"shareLotRef"|"shareStockIn"|"shareStockOut"|"shareBatches"|"shareBatchMissing"|"shareOriginalSnapshot"|"shareOriginalRefs"|"shareTooManyPortions"|"shareReceivedBatch"|"shareHistoricalSnapshot"|"shareRecordMissing"}
 export class BackupError extends Error {
   constructor(message: string,public readonly details?:BackupFailureDetails) {
     super(message)

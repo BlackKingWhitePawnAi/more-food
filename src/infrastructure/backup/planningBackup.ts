@@ -205,7 +205,7 @@ function mealRow(input: unknown, index: number, data: RecipeBackupData,sharing=f
   }
   if(row.actualNutritionCorrection!==undefined)throw new BackupError(path+': уточнение относится только к уже съеденному или выпитому товару.')
   const recipeId=stringField(row.recipeId,path+'.recipeId',true)
-  if((!sharing||cookServings>0)&&!data.recipes.some(x=>x.id===recipeId))throw new BackupError(path+': рецепт не найден.')
+  if((!sharing||cookServings>0)&&!data.recipes.some(x=>x.id===recipeId))throw new BackupError(path+': рецепт не найден.',{kind:'recipeMissing',path})
   const batchId = stringField(row.batchId, path + '.batchId', true)
   if ((cookServings > 0 && (batchId !== id || eatServings > cookServings)) || (cookServings === 0 && batchId === id)) {
     throw new BackupError(path + ': некорректная связь с партией или число порций.')
@@ -322,7 +322,7 @@ function operationRow(input: unknown, index: number, lots: Map<string, StockLotR
     }
   } else if (kind==='share_in'||kind==='share_out') {
     const key=kind+':'+referenceId
-    if(!referenceId||row.id!==key||row.idempotencyKey!==key||row.intent!==key||lines.some(line=>kind==='share_in'?(line.beforeQty!==0||line.afterQty!==lots.get(line.lotId)?.initialQty):(line.beforeQty<=line.afterQty)))throw new BackupError(path+': неверное движение передачи.')
+    if(!referenceId||row.id!==key||row.idempotencyKey!==key||row.intent!==key||lines.some(line=>kind==='share_in'?(line.beforeQty!==0||line.afterQty!==lots.get(line.lotId)?.initialQty):(line.beforeQty<=line.afterQty)))throw new BackupError(path+': неверное движение передачи.',{kind:'shareMovement',path})
   } else if (kind !== 'reversal') {
     const line = lines[0]
     if (lines.length !== 1 || !line || line.lotId !== referenceId ||
@@ -577,7 +577,7 @@ function cookingSeriesRow(input:unknown,index:number,data:RecipeBackupData):Cook
   const path='cookingSeries['+index+']',row=asObject(input,path)
   exactKeys(row,['id','recipeId','recipeRevision','start','weekdays','cookServings','eatServings','snapshot','slot','createdAt','updatedAt','disabledFrom','retainedOccurrences'],path)
   const id=stringField(row.id,path+'.id',true),recipeId=stringField(row.recipeId,path+'.recipeId',true)
-  if(!data.recipes.some(recipe=>recipe.id===recipeId))throw new BackupError(path+': рецепт не найден.')
+  if(!data.recipes.some(recipe=>recipe.id===recipeId))throw new BackupError(path+': рецепт не найден.',{kind:'recipeMissing',path})
   const days=rowsField(row.weekdays,path+'.weekdays').map((day,i)=>milli(day,path+'.weekdays['+i+']') as Weekday)
   let retainedOccurrences:RetainedCookingOccurrence[]|undefined
   if(row.retainedOccurrences!==undefined)retainedOccurrences=rowsField(row.retainedOccurrences,path+'.retainedOccurrences').map((input,index)=>{

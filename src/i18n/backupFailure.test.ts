@@ -1,3 +1,6 @@
+import {readShareTransfers} from '../infrastructure/backup/shareBackup'
+import {readNotificationBackup} from '../infrastructure/backup/notificationBackup'
+import {NOTIFICATION_TYPES} from '../domain/notifications'
 import {describe,expect,it} from 'vitest'
 import {BackupError,exactKeys,readBackupEnvelope} from '../infrastructure/backup/format'
 import {backupFailureMessage} from './backupFailure'
@@ -14,5 +17,15 @@ describe('backup failure identity',()=>{
   expect(renderMessage(createTranslator('ru'),descriptor)).toContain('Данные приложения не изменены.')
   expect(()=>readBackupEnvelope('{not JSON')).toThrow(BackupError)
   expect(backupFailureMessage(new Error('raw original'),'raw')).toBe('raw original')
+ })
+ it('retains typed details through wrapped notification validation and QR backup validation',()=>{
+  const perType=Object.fromEntries(NOTIFICATION_TYPES.map(type=>[type,{enabled:true,time:'09:00'}]))
+  let reason:unknown
+  try{readNotificationBackup({notifications:[],notificationSettings:[{id:'notifications',enabled:'invalid',systemEnabled:true,perType}]})}catch(e){reason=e}
+  expect((reason as BackupError).details).toEqual({kind:'bool',path:'enabled'})
+  expect(renderMessage(createTranslator('en'),backupFailureMessage(reason))).toBe('enabled: expected a boolean.')
+  try{readShareTransfers([{id:'test',envelope:{},direction:'incoming'}])}catch(e){reason=e}
+  expect((reason as BackupError).details).toEqual({kind:'shareSnapshot'})
+  expect(renderMessage(createTranslator('ru'),backupFailureMessage(reason))).toBe('Передача QR: некорректный снимок.')
  })
 })

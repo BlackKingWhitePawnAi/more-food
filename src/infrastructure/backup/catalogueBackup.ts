@@ -36,7 +36,7 @@ function baseUnit(value: unknown, path: string): BaseUnit {
 function provenance(row: Record<string, unknown>, path: string): Provenance {
   const source = row.source
   if (source !== 'seed' && source !== 'manual' && source !== 'label' && source !== 'off') {
-    throw new BackupError(path + '.source: неизвестный источник.')
+    throw new BackupError(path + '.source: неизвестный источник.',{kind:'unknownSource',path:path+'.source'})
   }
   const out: Provenance = {
     source,
@@ -46,7 +46,7 @@ function provenance(row: Record<string, unknown>, path: string): Provenance {
     ...optionalString(row, 'license', path),
   }
   if (source === 'off' && !(out.sourceId && out.sourceUrl && out.retrievedAt && out.license)) {
-    throw new BackupError(path + ': отсутствует происхождение записи Open Food Facts.')
+    throw new BackupError(path + ': отсутствует происхождение записи Open Food Facts.',{kind:'offOriginMissing',path})
   }
   return out
 }
@@ -55,11 +55,11 @@ export function decodeNutrition(value: unknown, path: string): Nutrition {
   const row = asObject(value, path)
   exactKeys(row, ['basis', 'kcal', 'proteinG', 'fatG', 'carbsG'], path)
   const basis = row.basis
-  if (basis !== 'per100g' && basis !== 'per100ml') throw new BackupError(path + ': неизвестная база КБЖУ.')
+  if (basis !== 'per100g' && basis !== 'per100ml') throw new BackupError(path + ': неизвестная база КБЖУ.',{kind:'nutritionBasis',path})
   const read = (key: string) => {
     if (row[key] === null) return null
     const n = finiteNumber(row[key], path + '.' + key)
-    if (n < 0) throw new BackupError(path + '.' + key + ': отрицательное значение.')
+    if (n < 0) throw new BackupError(path + '.' + key + ': отрицательное значение.',{kind:'negativeValue',path:path+'.'+key})
     return n
   }
   return { basis, kcal: read('kcal'), proteinG: read('proteinG'), fatG: read('fatG'), carbsG: read('carbsG') }
@@ -87,7 +87,7 @@ function ingredientRow(input: unknown, index: number): Ingredient {
   }
   const validated = validateIngredient(draft)
   if (validated.name !== name || normalized !== normalizeSearch(name) || !sameAliases(aliases, validated.aliases)) {
-    throw new BackupError(path + ': некорректная нормализация имени или алиасов.')
+    throw new BackupError(path + ': некорректная нормализация имени или алиасов.',{kind:'nameNormalization',path})
   }
   return { ...validated, ...(row.preferredProductId === undefined ? {} : {
     preferredProductId: stringField(row.preferredProductId, path + '.preferredProductId', true),
@@ -108,11 +108,11 @@ function productRow(input: unknown, index: number, ingredients: Map<string, Ingr
     'purchaseStep', 'nutrition', 'composition', 'photoId', 'shelfLifeDays', 'updatedAt', 'fieldSources', ...provenanceFields], path)
   const id = stringField(row.ingredientId, path + '.ingredientId', true)
   const ingredient = ingredients.get(id)
-  if (!ingredient) throw new BackupError(path + ': ингредиент не найден.')
+  if (!ingredient) throw new BackupError(path + ': ингредиент не найден.',{kind:'ingredientMissing',path})
   const purchaseMode = row.purchaseMode
-  if (purchaseMode !== 'packaged' && purchaseMode !== 'loose') throw new BackupError(path + ': неизвестный режим покупки.')
+  if (purchaseMode !== 'packaged' && purchaseMode !== 'loose') throw new BackupError(path + ': неизвестный режим покупки.',{kind:'purchaseMode',path})
   const gtin = row.gtin14 === undefined ? undefined : stringField(row.gtin14, path + '.gtin14', true)
-  if (gtin !== undefined && normalizeGTIN(gtin) !== gtin) throw new BackupError(path + ': GTIN должен быть нормализован до 14 цифр.')
+  if (gtin !== undefined && normalizeGTIN(gtin) !== gtin) throw new BackupError(path + ': GTIN должен быть нормализован до 14 цифр.',{kind:'gtinNormalization',path})
   const name = stringField(row.name, path + '.name', true)
   const updatedAt = isoTimestamp(row.updatedAt, path + '.updatedAt')
   const origins = fieldSources(row.fieldSources, path + '.fieldSources')
@@ -129,7 +129,7 @@ function productRow(input: unknown, index: number, ingredients: Map<string, Ingr
     ...provenance(row, path),
   }
   const product = validateProduct(draft, ingredient, updatedAt)
-  if (product.name !== name || product.gtin14 !== gtin) throw new BackupError(path + ': неверная нормализация данных.')
+  if (product.name !== name || product.gtin14 !== gtin) throw new BackupError(path + ': неверная нормализация данных.',{kind:'dataNormalization',path})
   return product
 }
 
@@ -138,7 +138,7 @@ function photoRow(input: unknown, index: number): Photo {
   const row = asObject(input, path)
   exactKeys(row, ['id', 'mimeType', 'dataBase64', 'attribution', 'productSourceUrl', ...provenanceFields], path)
   const mimeType = stringField(row.mimeType, path + '.mimeType', true)
-  if (!ALLOWED_PHOTOS.includes(mimeType)) throw new BackupError(path + ': неподдерживаемый тип фото.')
+  if (!ALLOWED_PHOTOS.includes(mimeType)) throw new BackupError(path + ': неподдерживаемый тип фото.',{kind:'photoType',path})
   const photo: Photo = {
     id: stringField(row.id, path + '.id', true), mimeType,
     blob: base64ToBlob(row.dataBase64, mimeType, PHOTO_LIMIT, path + '.dataBase64'),
@@ -173,12 +173,12 @@ function decodeTables(input: unknown): CatalogueBackupData {
   const photoIds = new Set(photos.map(x => x.id))
   for (const ingredient of ingredients) {
     if (ingredient.preferredProductId && productIndex.get(ingredient.preferredProductId)?.ingredientId !== ingredient.id) {
-      throw new BackupError('Ингредиент ' + ingredient.id + ': неверная ссылка на предпочитаемый товар.')
+      throw new BackupError('Ингредиент ' + ingredient.id + ': неверная ссылка на предпочитаемый товар.',{kind:'preferredProductRef',path:ingredient.id})
     }
   }
   for (const product of products) {
     if (product.photoId && !photoIds.has(product.photoId)) {
-      throw new BackupError('Товар ' + product.id + ': фото не найдено.')
+      throw new BackupError('Товар ' + product.id + ': фото не найдено.',{kind:'photoMissing',path:product.id})
     }
   }
   return { ingredients, products, photos, catalogueMeta }
@@ -195,13 +195,13 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
     let encodedBytes = 0
     for (const photo of data.photos) {
       try { validatePhotoProvenance(photo) }
-      catch (error) { throw new BackupError(error instanceof Error ? error.message : 'Некорректный источник фото.') }
+      catch (error) { if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректный источник фото.') }
       const { blob, ...fields } = photo
       if (!(blob instanceof Blob) || blob.type !== fields.mimeType || blob.size <= 0 || blob.size > PHOTO_LIMIT) {
-        throw new BackupError('Недопустимый размер или тип фото ' + fields.id + '.')
+        throw new BackupError('Недопустимый размер или тип фото ' + fields.id + '.',{kind:'photoSizeType',path:fields.id})
       }
       encodedBytes += 4 * Math.ceil(blob.size / 3)
-      if (encodedBytes > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
+      if (encodedBytes > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.',{kind:'tooLarge'})
       photos.push({ ...fields, dataBase64: await blobToBase64(blob) })
     }
     // The format layer validates original optional fields without relying on JSON coercion.
@@ -211,7 +211,7 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
     try { return decodeTables(tables) }
     catch (error) {
       if (error instanceof BackupError) throw error
-      throw new BackupError(error instanceof Error ? error.message : 'Некорректные данные резервной копии.')
+      if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректные данные резервной копии.')
     }
   },
 }
@@ -219,7 +219,7 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
 function assertDatabaseSchema(db: CatalogueBackupDatabase): void {
   const names = db.tables.map(table => table.name).sort()
   if (names.join('|') !== [...TABLES].sort().join('|')) {
-    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.')
+    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.',{kind:'schemaChanged'})
   }
 }
 
