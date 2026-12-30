@@ -1,3 +1,4 @@
+import {releaseVersion} from './release-version-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
@@ -37,7 +38,7 @@ test('journal survives reload, exports only recent structured events, and makes 
  page.on('request',request=>{requests.push(request.url())})
  await context.setOffline(true)
  const result=await download(page)
- expect(result).toMatchObject({schemaVersion:2,windowHours:24,app:{appVersion:'0.1.0',storageSchemaVersion:expect.any(Number),gitCommitSha:expect.stringMatching(/^[0-9a-f]{40}$/)},bounds:{retentionHours:168}})
+ expect(result).toMatchObject({schemaVersion:2,windowHours:24,app:{appVersion:releaseVersion,storageSchemaVersion:expect.any(Number),gitCommitSha:expect.stringMatching(/^[0-9a-f]{40}$/)},bounds:{retentionHours:168}})
  expect(result.records.filter((row:{sourceSchemaVersion:number})=>row.sourceSchemaVersion===2).every((row:{gitCommitSha:string})=>row.gitCommitSha===result.app.gitCommitSha)).toBe(true)
  expect(result.records).toEqual(expect.arrayContaining([
   expect.objectContaining({category:'catalogue',action:'saveIngredient',status:'success',durationMs:expect.any(Number)}),
@@ -104,7 +105,7 @@ test('diagnostics settings choose a period, session performance mode and confirm
  const result=await download(page,true)
  expect(result.windowHours).toBe(168);expect(result.mode).toBe('performance')
  expect(result.records).toEqual(expect.arrayContaining([expect.objectContaining({action:'photo',sourceSchemaVersion:1})]))
- expect(result.runtime.serviceWorker).toMatchObject({controlled:true,activeBuildSha:result.app.gitCommitSha,activeVersion:expect.stringMatching(/^[0-9a-f]{24}$/)})
+ expect(result.runtime.serviceWorker).toMatchObject({controlled:true,activeBuildSha:result.app.gitCommitSha,activeVersion:expect.stringMatching(/^[0-9a-f]{24}$/),activeAppVersion:releaseVersion})
  await settings.getByRole('button',{name:'Очистить журнал'}).click()
  const question=page.getByRole('dialog',{name:'Очистить диагностический журнал?'})
  await question.getByRole('button',{name:'Отмена',exact:true}).click()
