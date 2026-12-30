@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 
@@ -40,7 +41,7 @@ test('recipe copy is an independent prefilled editable draft, protected and save
  // Integration: update the current package after the source recipe and its
  // plan were frozen. The copy must retain 800 g; a new row should suggest 900.
  await go('Продукты');await page.getByRole('button',{name:/^Товары \(/}).click()
- await page.getByRole('listitem').filter({hasText:'Упаковка для копии'}).getByRole('button',{name:'Изменить'}).click()
+ await productMenuAction(page.getByRole('listitem').filter({hasText:'Упаковка для копии'}),'Изменить')
  await page.getByLabel('Размер упаковки').fill('900')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByRole('listitem').filter({hasText:'Упаковка для копии'})).toContainText('900 г')

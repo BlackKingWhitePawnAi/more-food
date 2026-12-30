@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -54,7 +55,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   const edit=page.getByRole('dialog',{name:'Редактировать товар'})
   const offer=page.getByRole('dialog',{name:'Уточнить прошлые употребления?'})
   async function save(){
-    await product.getByRole('button',{name:'Изменить',exact:true}).click()
+    await productMenuAction(product,'Изменить')
     await edit.getByLabel('На',{exact:true}).selectOption('per100ml')
     await edit.getByRole('button',{name:'Сохранить',exact:true}).click()
     await expect(offer).toBeVisible()
@@ -83,7 +84,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await go('Графики')
   await expect(page.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Факт: 135 ккал')
   // Reopen and save the same product: no repeat invitation, no extra fact writes.
-  await go('Продукты');await page.getByRole('button',{name:/^Товары \(\d+\)$/}).click();await product.getByRole('button',{name:'Изменить',exact:true}).click()
+  await go('Продукты');await page.getByRole('button',{name:/^Товары \(\d+\)$/}).click();await productMenuAction(product,'Изменить')
   await edit.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(edit).toHaveCount(0);await expect(offer).toHaveCount(0)
   expect(await history(page)).toEqual(after)
 })

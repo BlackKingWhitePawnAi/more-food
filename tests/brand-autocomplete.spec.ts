@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {discardChangedDraft} from './question-helper'
@@ -93,7 +94,7 @@ test('brand autocomplete suggests committed names, keeps free input and edits on
   expect(after).toHaveLength(baseline.length+1)
   expect(after.find(item=>item.name==='Предложение тест')).toMatchObject({brand:'Новая марка 125',fieldSources:{brand:'manual'}})
   const row=screen.getByRole('listitem').filter({hasText:'Новая марка 125 · Предложение тест'})
-  await row.getByRole('button',{name:'Изменить',exact:true}).click()
+  await productMenuAction(row,'Изменить')
   const edit=page.getByRole('dialog',{name:'Редактировать товар',exact:true})
   const editBrand=edit.getByRole('combobox',{name:'Бренд',exact:true})
   await expect(editBrand).toHaveValue('Новая марка 125')

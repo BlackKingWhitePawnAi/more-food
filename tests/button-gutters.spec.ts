@@ -1,3 +1,4 @@
+import {productMenuAction,productMenuTrigger} from './product-menu-helper'
 import {expect,test,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {scanProductBarcode} from './barcode-camera-helper'
@@ -205,7 +206,7 @@ test('catalogue ingredient overflow trigger and actions keep compact targets abo
  expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })
 
-test('long product identity and direct actions fit ordinary phones and enlarged text',async({page})=>{
+test('long product identity and compact actions fit ordinary phones and enlarged text',async({page})=>{
   await page.setViewportSize({width:393,height:820})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
@@ -225,15 +226,14 @@ test('long product identity and direct actions fit ordinary phones and enlarged 
   const disclosure=row.getByText('КБЖУ и источники',{exact:true})
   await expect(title).toBeVisible()
   await expect(row.getByText('GTIN: 4006381333931',{exact:true})).toBeVisible()
-  const actions=[row.getByRole('button',{name:'Любимый ☆',exact:true}),row.getByRole('button',{name:'Изменить',exact:true}),row.getByRole('button',{name:'Удалить',exact:true})]
+  const actions=[row.getByRole('button',{name:'Любимый ☆',exact:true}),productMenuTrigger(row)]
   for(const width of [360,393])for(const scale of ['100%','200%']){
     await page.setViewportSize({width,height:820})
     await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale},scale)
     const bounds=(await row.boundingBox())!
     const heading=(await title.boundingBox())!
     const detail=(await disclosure.boundingBox())!
-    expect(heading.width).toBeGreaterThan(bounds.width*.6)
-    const identityBottom=await title.evaluate(el=>el.closest('li')!.firstElementChild!.getBoundingClientRect().bottom)
+    expect(heading.width).toBeGreaterThan(bounds.width*.25)
     for(const action of actions){
       await expect(action).toBeVisible()
       const rect=(await action.boundingBox())!
@@ -241,7 +241,7 @@ test('long product identity and direct actions fit ordinary phones and enlarged 
       expect(rect.height).toBeGreaterThanOrEqual(48)
       expect(rect.x).toBeGreaterThanOrEqual(bounds.x)
       expect(rect.x+rect.width).toBeLessThanOrEqual(bounds.x+bounds.width+1)
-      expect(rect.y).toBeGreaterThanOrEqual(identityBottom)
+      expect(rect.y).toBeGreaterThanOrEqual(bounds.y)
       expect(rect.y+rect.height).toBeLessThanOrEqual(detail.y+1)
     }
     expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
@@ -250,7 +250,7 @@ test('long product identity and direct actions fit ordinary phones and enlarged 
   await disclosure.click()
   const edit=(await actions[1]!.boundingBox())!
   expect(edit.y).toBeLessThan((await disclosure.boundingBox())!.y)
-  await actions[2]!.click()
+  await productMenuAction(row,'Удалить')
   const confirmation=page.getByRole('dialog',{name:'Удаление записи'})
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button',{name:'Отмена',exact:true}).click()

@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
 
@@ -36,7 +37,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
 
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('button', { name: /^Товары \(/ }).click()
-  await page.getByRole('listitem').filter({ hasText: 'Гречка тестовая' }).getByRole('button', { name: 'Изменить' }).click()
+  await productMenuAction(page.getByRole('listitem').filter({hasText:'Гречка тестовая'}),'Изменить')
   await page.getByLabel('Размер упаковки').fill('900')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()

@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import { scanProductBarcode,presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
@@ -127,7 +128,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
   expect(decoded.tables.stockLots).toEqual([])
   expect(decoded.tables.stockOperations).toEqual([])
   await settings.getByRole('button',{name:'Готово'}).click()
-  await card.getByRole('button',{name:'Изменить'}).click()
+  await productMenuAction(card,'Изменить')
   await screen.getByLabel('Название',{exact:true}).fill('Изменено после копии')
   await screen.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(screen.getByRole('listitem').filter({hasText:'Изменено после копии'})).toBeVisible()
@@ -219,7 +220,7 @@ test('changing an OFF GTIN requires explicit renewed confirmation and keeps hist
   expect(after.products?.[0]).toMatchObject({gtin14:'00036000291452',source:'off',sourceId:code,fieldSources:{name:'off',package:'off'}})
   expect(after.stockLots).toEqual(original.stockLots)
   expect(after.stockOperations).toEqual(original.stockOperations)
-  await card.getByRole('button',{name:'Изменить'}).click()
+  await productMenuAction(card,'Изменить')
   await expect(confirmation).toBeVisible()
   await expect(confirmation).not.toBeChecked()
   await scanProductBarcode(page,code,form)
