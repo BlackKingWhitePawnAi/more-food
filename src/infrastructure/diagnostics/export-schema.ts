@@ -2,14 +2,14 @@
  * imported by the application logger or added to its camera hot path. */
 import {z} from 'zod'
 import {diagnosticActions,diagnosticContextFields,diagnosticErrorMessages,type DiagnosticContext} from './journal'
-const id=z.string().uuid()
+const id=z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
 const sha=z.string().regex(/^[0-9a-f]{40}$/)
 const version=z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,4}$/)
 const stamp=z.iso.datetime()
 const count=z.number().int().nonnegative()
 const code=z.enum(['aborted','permission_denied','storage_unavailable','timeout','network','invalid','unavailable','unknown','INSUFFICIENT_STOCK','NOT_FOUND','INVALID_STATE','INVALID_DATE','INVALID_RECIPE','CONFLICT'])
 const errorType=z.enum(['AbortError','NotAllowedError','SecurityError','QuotaExceededError','DatabaseClosedError','InvalidStateError','TransactionInactiveError','ConstraintError','BulkError','TimeoutError','NetworkError','DataError','ValidationError','ZodError','CatalogueError','RecipeError','ShareError','BackupError','VenueSearchError','TypeError','RangeError','ReferenceError','BusinessRuleError','DiagnosticFailure','Error'])
-const frame=z.strictObject({module:z.enum(['planning','catalogue','recipes','diagnostics','scanner','vision','ocr','pwa','app','bundle']),line:count,column:count})
+const frame=z.strictObject({module:z.enum(['planning','catalogue','recipes','diagnostics','scanner','vision','ocr','pwa','app','bundle']),line:z.number().int().min(1).max(1000000),column:z.number().int().min(1).max(1000000)})
 const error=z.strictObject({code,type:errorType.optional(),message:z.string().max(64),stack:z.array(frame).max(6).optional(),cause:z.strictObject({code,type:errorType.optional()}).optional()})
 const context=z.strictObject({
  outcome:z.enum(['found','notFound','notAttempted','detected','noResult','partial','complete','failed','committed','rolledBack','alreadyDone','blocked']).optional(),
@@ -31,6 +31,8 @@ export const diagnosticRecordSchema=z.strictObject({
 }).refine(row=>(diagnosticActions[row.category] as readonly string[]).includes(row.action),'Unknown action for category')
  .refine(row=>row.sourceSchemaVersion===1?!row.eventId&&!row.sessionId&&!row.traceId&&!row.spanId&&!row.gitCommitSha&&!row.context&&!row.route:Boolean(row.eventId&&row.sessionId&&row.traceId&&row.spanId),'Invalid record identity')
  .refine(row=>Object.keys(row.context??{}).every(key=>(diagnosticContextFields[row.category+'.'+row.action]??[]).includes(key as keyof DiagnosticContext)),'Context not allowed for action')
+ .refine(row=>row.context?.httpStatus===undefined||Number.isInteger(row.context.httpStatus)&&row.context.httpStatus>=100&&row.context.httpStatus<=599,'Invalid HTTP status')
+ .refine(row=>row.context?.confidence===undefined||row.context.confidence<=1,'Invalid confidence')
  .refine(row=>!row.error||row.errorCode===row.error.code&&row.error.message===diagnosticErrorMessages[row.error.code],'Invalid error catalogue entry')
 const workerVersion=z.string().regex(/^[0-9a-f]{24}$/).nullable()
 export const diagnosticExportSchema=z.strictObject({

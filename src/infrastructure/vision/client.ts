@@ -1,12 +1,13 @@
+import type {DiagnosticTrace} from '../diagnostics/journal'
 import {verifiedResourceResponse} from '../diagnostics/resourceFetch'
 import {visionWorkerURL,type VisionProgress} from './model'
 import manifest from './manifest.json'
 /** One in-flight session; terminating the worker is cancellation, not just hiding a result. */
-export async function createVisionClient(signal:AbortSignal,report:(p:VisionProgress)=>void){
+export async function createVisionClient(signal:AbortSignal,report:(p:VisionProgress)=>void,trace?:DiagnosticTrace){
   const workerURL=visionWorkerURL()
   report({message:'Проверка среды распознавания'})
   const verified=async(reload=false):Promise<Uint8Array<ArrayBuffer>>=>{
-    const response=await verifiedResourceResponse('scanner','modelLoad','vision-worker',()=>fetch(workerURL,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'}),'Среда распознавания недоступна.',{backend:'wasm'})
+    const response=await verifiedResourceResponse('scanner','modelLoad','vision-worker',()=>fetch(workerURL,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'}),'Среда распознавания недоступна.',{backend:'wasm'},trace)
     const reader=response.body!.getReader(),bytes=new Uint8Array(manifest.worker.bytes);let offset=0
     try{for(;;){const {done,value}=await reader.read();if(done)break;if(offset+value.length>bytes.length)throw Error('Некорректный worker.');bytes.set(value,offset);offset+=value.length}}
     finally{await reader.cancel().catch(()=>{});reader.releaseLock()}

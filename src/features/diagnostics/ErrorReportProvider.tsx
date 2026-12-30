@@ -5,14 +5,14 @@ import {ErrorReportDialog} from './ErrorReportDialog'
 
 /** Same action contract as the common notification stack. The action stores
  * a safe incident ID/callback, never a journal payload or an Exception. */
-interface ReportAction {label:string;onSelect:()=>void;incidentId?:string}
+interface ReportAction {label:string;onSelect:()=>void;incidentId?:string;dismissOnSelect?:boolean}
 type ReportNotify=(message:string,tone?:NotificationTone,action?:ReportAction)=>void
 interface ReportControls {openManual:()=>void;openIncident:(ref:IncidentRef)=>void;actionForError:(error:unknown)=>ReportAction|undefined}
 const Context=createContext<ReportControls|null>(null)
 export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
  const notify:ReportNotify=useNotify(),report=useErrorReport()
- return {notify,notifyError:(message:string,error:unknown)=>{const action=report?.actionForError(error);notify(action?'Произошла техническая ошибка.':message,'error',action)}}
+ return {notify,notifyError:(message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)}}
 }
 export function ErrorReportProvider({children}:{children:ReactNode}){
  const notify:ReportNotify=useNotify()
@@ -20,7 +20,7 @@ export function ErrorReportProvider({children}:{children:ReactNode}){
  const seen=useRef(new Set<string>()),claimed=useRef(new Set<string>()),lastNotice=useRef(-Infinity)
  const openManual=useCallback(()=>setRequest(old=>old??{}),[])
  const openIncident=useCallback((incident:IncidentRef)=>setRequest(old=>old??{incident}),[])
- const action=useCallback((ref:IncidentRef):ReportAction=>({label:'Сообщить об ошибке',incidentId:ref.id,onSelect:()=>openIncident(ref)}),[openIncident])
+ const action=useCallback((ref:IncidentRef):ReportAction=>({label:'Сообщить об ошибке',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
  const actionForError=useCallback((error:unknown)=>{
   const ref=journal.incidentForError(error)
   if(!ref)return

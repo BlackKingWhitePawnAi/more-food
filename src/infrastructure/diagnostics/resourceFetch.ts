@@ -1,8 +1,8 @@
-import {diagnose,DiagnosticFailure,type DiagnosticContext,type DiagnosticCategory,type DiagnosticAction} from './journal'
+import {diagnose,DiagnosticFailure,type DiagnosticContext,type DiagnosticCategory,type DiagnosticAction,type DiagnosticTrace} from './journal'
 
 /** Only call for necessary app resources. The fetch URL/options stay inside
  * the caller's closure; no request/response content crosses into Logger v2. */
-export function verifiedResourceResponse<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,endpoint:NonNullable<DiagnosticContext['endpoint']>,request:()=>Promise<Response>,unavailableMessage:string,context:DiagnosticContext={}){
+export function verifiedResourceResponse<C extends DiagnosticCategory>(category:C,action:DiagnosticAction<C>,endpoint:NonNullable<DiagnosticContext['endpoint']>,request:()=>Promise<Response>,unavailableMessage:string,context:DiagnosticContext={},parent?:DiagnosticTrace){
  return diagnose(category,action,async setContext=>{
   const safe={...context,method:'GET' as const,endpoint}
   setContext(safe)
@@ -15,5 +15,5 @@ export function verifiedResourceResponse<C extends DiagnosticCategory>(category:
   setContext({...safe,httpStatus:response.status,network:'online'})
   if(!response.ok||response.status!==200||response.redirected||!response.body)throw new DiagnosticFailure('unavailable',unavailableMessage)
   return response
- })
+ },parent)
 }

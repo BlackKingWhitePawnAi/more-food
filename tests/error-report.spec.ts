@@ -1,7 +1,8 @@
 import {expect,test,type Page} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
-import {SUPPORT_EMAIL} from '../src/infrastructure/diagnostics/errorReport'
-import {INCIDENT_KEY} from '../src/infrastructure/diagnostics/journal'
+import {openCatalogueCreate} from './catalogue-header-helper'
+const SUPPORT_EMAIL='zyrmenbasyrbajruev@gmail.com'
+const INCIDENT_KEY='more-food:diagnostics:incident:v1:'
 
 const modal=(page:Page)=>page.getByRole('dialog',{name:'Сообщить об ошибке',exact:true})
 const settings=(page:Page)=>page.getByRole('dialog',{name:'Настройки',exact:true})
@@ -50,6 +51,7 @@ test('global technical notify opens exact private incident; offline TXT, explici
  await expect(action(page)).toBeVisible()
  await action(page).click()
  await expect(modal(page)).toBeVisible()
+ await expect(action(page)).toHaveCount(0)
  await expect(modal(page)).toContainText('Неожиданная ошибка')
  await expect(modal(page)).toContainText('2026-12-30T10:00:00')
  await modal(page).getByText('Посмотреть отчёт',{exact:true}).click()
@@ -179,4 +181,55 @@ test('storage failure, expected cancel, accessible report under zoom and both th
   }
   await info.attach(theme+'.png',{body:await page.screenshot({path:info.outputPath(theme+'.png')}),contentType:'image/png'})
  }
+})
+
+test('real unhandled promise rejection and required script load error have separate private incidents',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
+ await open(page)
+ await page.evaluate(()=>{void Promise.reject(new Error('PRIVATE_REJECTION'))})
+ await expect(action(page)).toBeVisible()
+ await action(page).click()
+ const first=await readReport(page)
+ expect(first.parsed.primaryError.action).toBe('unhandledRejection')
+ expect(first.text).not.toContain('PRIVATE_REJECTION')
+ await modal(page).getByRole('button',{name:'Отмена',exact:true}).click()
+ await expect(action(page)).toHaveCount(0)
+ await page.clock.setFixedTime(new Date('2026-12-30T10:00:10Z'))
+ await page.route('**/assets/PRIVATE_RESOURCE.js',route=>route.abort('failed'))
+ await page.evaluate(()=>{const script=document.createElement('script');script.src='/assets/PRIVATE_RESOURCE.js';document.head.append(script)})
+ await expect(action(page)).toBeVisible()
+ await action(page).click()
+ const second=await readReport(page)
+ expect(second.parsed.primaryError.action).toBe('resourceError')
+ expect(second.parsed.primaryError.eventId).not.toBe(first.parsed.primaryError.eventId)
+ expect(second.text).not.toContain('PRIVATE_RESOURCE')
+})
+
+test('real catalogue write failure attaches one technical action, while validation stays ordinary and draft survives',async({page})=>{
+ await open(page)
+ await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
+ await openCatalogueCreate(page,'ingredient')
+ const editor=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
+ await editor.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(action(page)).toHaveCount(0)
+ await page.locator('[data-notification-host]').getByRole('button',{name:'Закрыть уведомление'}).click()
+ await editor.getByLabel('Название',{exact:true}).fill('PRIVATE_INGREDIENT')
+ const before=await actualData(page)
+ await page.evaluate(()=>{
+  const original=IDBObjectStore.prototype.put
+  IDBObjectStore.prototype.put=function(...args:Parameters<IDBObjectStore['put']>){if(this.name==='ingredients')throw new DOMException('PRIVATE_QUOTA_FAILURE','QuotaExceededError');return original.apply(this,args)}
+  Reflect.set(window,'restoreDiagnosticPut',()=>{IDBObjectStore.prototype.put=original})
+ })
+ await editor.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(action(page)).toHaveCount(1)
+ await action(page).click()
+ await expect(modal(page)).toBeVisible()
+ await expect(action(page)).toHaveCount(0)
+ const {text,parsed}=await readReport(page)
+ expect(parsed.primaryError.errorCode).toBe('storage_unavailable')
+ expect(text).not.toMatch(/PRIVATE_INGREDIENT|PRIVATE_QUOTA_FAILURE/)
+ await modal(page).getByRole('button',{name:'Отмена',exact:true}).click()
+ await page.evaluate(()=>Reflect.get(window,'restoreDiagnosticPut')())
+ await expect(editor.getByLabel('Название',{exact:true})).toHaveValue('PRIVATE_INGREDIENT')
+ expect(await actualData(page)).toEqual(before)
 })

@@ -112,10 +112,11 @@ export function createOffImageDownloader({
       let bytes:Uint8Array<ArrayBuffer>
       try{bytes=await readBounded(response,controller.signal)}catch{
         if(signal?.aborted)return cancelled()
-        return controller.signal.aborted?unavailable():invalidResponse()
+        if(controller.signal.aborted){report({network:'timeout'});return unavailable()}
+        return invalidResponse()
       }
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted)return unavailable()
+      if(controller.signal.aborted){report({network:'timeout'});return unavailable()}
       if(!hasImageSignature(bytes,mime))return invalidResponse()
       return {status:'downloaded',photo:{blob:new Blob([bytes],{type:mime}),mimeType:mime,
         source:'off',sourceId,sourceUrl:imageUrl,productSourceUrl,retrievedAt:new Date(now()).toISOString(),
