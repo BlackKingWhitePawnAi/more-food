@@ -354,8 +354,8 @@ test('map location, viewport and hidden tiles restore across navigation and relo
  await expect(region.getByRole('status').filter({hasText:'В этом районе ничего не найдено.'})).toBeVisible()
  const point=(await stored()).point
  expect(searchCenters).toHaveLength(1)
- expect(searchCenters[0].lat).toBeCloseTo(point.lat,1)
- expect(searchCenters[0].lng).toBeCloseTo(point.lng,1)
+ expect(searchCenters[0]!.lat).toBeCloseTo(point.lat,1)
+ expect(searchCenters[0]!.lng).toBeCloseTo(point.lng,1)
  await region.locator('.ol-zoom-in').click()
  await expect.poll(async()=> (await stored()).view.zoom).toBeCloseTo(16,1)
  const saved=await stored()
@@ -830,7 +830,7 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
  let calls=0,release:()=>void=()=>{}
  await page.route('https://overpass.private.coffee/api/interpreter*',async route=>{
   const call=++calls
-  if(call===2)return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
+  if(call===1)return route.fulfill({json:{elements:[]},headers:{'access-control-allow-origin':'*'}})
   await new Promise<void>(resolve=>{release=resolve})
   if(call===2)return route.fulfill({json:{elements:[{type:'node',id:987621,lat:56.835,lon:60.603,tags:{name:'Кафе тест',amenity:'cafe'}}]},headers:{'access-control-allow-origin':'*'}})
   return route.fulfill({status:503,body:'Service unavailable',headers:{'access-control-allow-origin':'*'}})
@@ -847,7 +847,7 @@ test('collapsed map sheet ends at search and preserves pending results, errors a
   await expect(input).toBeInViewport();await expect(help).toBeInViewport()
   await expect(region.getByRole('button',{name:'Искать по названию'})).not.toBeVisible()
   await expect(region.getByRole('button',{name:'Искать здесь'})).not.toBeVisible()
-  await expect(region.getByText('Поиск передаёт название и область. Не вводите личные данные.',{exact:true})).not.toBeVisible()
+  await expect(region.getByText('При открытии карты с выбранным районом ищем поблизости. Не вводите личные данные.',{exact:true})).not.toBeVisible()
   const panel=(await sheet.boundingBox())!,field=(await input.boundingBox())!,question=(await help.boundingBox())!
   expect(panel.y+panel.height-Math.max(field.y+field.height,question.y+question.height)).toBeLessThanOrEqual(24)
   return panel.height

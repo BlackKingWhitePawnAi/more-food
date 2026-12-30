@@ -147,7 +147,7 @@ describe('nearby cache and independent outage fallback',()=>{
   // Cached independent result is reused without touching the failed endpoint.
   expect(await provider.searchDetailed(bounds)).toMatchObject({provider:'dresel',fromCache:true})
   await expect(provider.searchDetailed({...bounds,east:60.608})).rejects.toMatchObject({retryAt:now+120000});expect(request).toHaveBeenCalledTimes(2)
-  for(const response of [new Response('',{status:429,headers:{'Retry-After':'100'}}),new Response(JSON.stringify({elements:[]})),new Response('',{status:404})]){
+  for(const response of [new Response('',{status:429,headers:{'Retry-After':'100'}}),new Response('',{status:503,headers:{'X-RateLimit-Remaining':'0','Retry-After':'100'}}),new Response(JSON.stringify({elements:[]})),new Response('',{status:404})]){
    const fn=vi.fn<typeof fetch>(async()=>response),other=new VenueSearchCoordinator(fn)
    if(response.status===200)expect(await other.searchDetailed(bounds)).toMatchObject({rows:[],provider:'privateCoffee'})
    else await expect(other.searchDetailed(bounds)).rejects.toThrow()
