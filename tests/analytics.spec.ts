@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -213,7 +214,7 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   await composer.getByRole('button',{name:'Добавить приготовление'}).click()
   await expect(composer).toHaveCount(0)
   await dismiss()
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Аналитика живая/}).click()

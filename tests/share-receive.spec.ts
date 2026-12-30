@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
@@ -216,7 +217,7 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     expect((await tables(page)).stockOperations).toHaveLength(0)
     await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
     await go(b,'Рацион');await expect(b.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
-    await b.getByRole('button',{name:'Запланировать съесть'}).click()
+    await openPlannedEating(b)
     await b.getByRole('combobox',{name:'Партия',exact:true}).click()
     await b.getByRole('listbox',{name:'Партия'}).getByRole('option',{name:/QR адаптация карбонары/}).click()
     await b.getByRole('button',{name:'Запланировать употребление',exact:true}).click();await b.getByRole('button',{name:'Съедено',exact:true}).click()

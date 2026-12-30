@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
@@ -53,7 +54,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   const before=await snapshots(page)
   expect(before.stockLots).toHaveLength(1);expect(before.stockOperations).toHaveLength(1)
   await go(page,'Рацион')
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const source=page.getByRole('group',{name:'Источник употребления'})
   await expect(source.getByRole('button',{name:'Готовое блюдо'})).toHaveAttribute('aria-pressed','true')
   await source.getByRole('button',{name:'Товар из запасов'}).click()
@@ -111,7 +112,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await dismiss(page)
   if(isMobile)await page.addStyleTag({content:'html{font-size:100%}'})
   for(const quantity of ['150','200']){
-    await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+    await openPlannedEating(page)
     await lotTrigger.click()
     await page.getByRole('option',{name:/Готовый йогурт тест/}).click()
     await qty.fill(quantity)

@@ -81,8 +81,8 @@ form.actions>label{flex:1 1 min(var(--layout-form-field-min),100%);min-width:0}
 .cookedMark{color:var(--primary)}
 .skippedMark{color:var(--on-surface-variant)}
 .calendarLegend{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--space-1) var(--space-2-5);font-size:var(--type-caption-dense-size);color:var(--on-surface-variant)}
-.composerActions{justify-content:center}
-.composerActions>button{flex:1 1 max-content;white-space:normal;min-width:0;max-width:100%;padding-inline:var(--space-2-5) !important;overflow-wrap:anywhere}
+.composerActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.composerActions>button{white-space:normal;min-width:0;max-width:100%;padding-inline:var(--space-2-5) !important;overflow-wrap:anywhere}
 .composerActions>button>span{min-width:0;max-width:100%;overflow-wrap:anywhere}
 @media(max-width:599px){
   .actions>button{flex:1 1 max-content;min-width:min(var(--target),100%)}
