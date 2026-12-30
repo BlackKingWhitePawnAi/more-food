@@ -33,6 +33,8 @@ for(const theme of ['light','dark'] as const){
     await expect.poll(async()=>{const b=await measure();return b.every((row,i)=>i===0||b[i-1]!.y+b[i-1]!.h<=row.y+1)}).toBe(true)
     const first=await measure()
     expect(first.every(b=>b.blur.includes('blur('))).toBe(true)
+    await dialog.getByLabel('Название рецепта').click()
+    await expect.poll(async()=>cards.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).opacity==='1'))).toBe(true)
     await page.screenshot({path:info.outputPath(`notify-${theme}-430.png`)})
     // Simulate a browser without backdrop-filter by removing just its @supports
     // rules; the remaining production CSS must provide solid paired surfaces.

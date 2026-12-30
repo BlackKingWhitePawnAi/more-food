@@ -212,3 +212,23 @@ test('hover over message pauses only its own remaining timer without interceptin
   await page.clock.fastForward(1500)
   await expect(success).toHaveCount(0)
 })
+
+test('async overflow while a close button has focus keeps that same element focused',async({page})=>{
+  await page.setViewportSize({width:430,height:920})
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.getByRole('button',{name:'Три уведомления'}).click()
+  await expect(visibleCards(page)).toHaveCount(3)
+  const focused=visibleCards(page).filter({hasText:'A'}).getByRole('button',{name:'Закрыть уведомление'})
+  await focused.focus();await expect(focused).toBeFocused()
+  // A background operation completes; its producer doesn't take focus.
+  await page.getByRole('button',{name:'Ещё уведомление'}).evaluate(el=>(el as HTMLButtonElement).click())
+  await expect(focused).toBeFocused()
+  await expect(visibleCards(page)).toHaveCount(4)
+  await expect.poll(async()=>focused.evaluate(el=>{
+    const r=el.getBoundingClientRect(),clip=el.closest('[data-notice-stack]')!.getBoundingClientRect()
+    return r.top>=clip.top-1&&r.bottom<=clip.bottom+1
+  })).toBe(true)
+  await page.getByRole('button',{name:'Показать успех'}).focus()
+  await expect(visibleCards(page)).toHaveCount(3)
+  await expect(page.getByRole('button',{name:/Показать ещё уведомления/})).toBeVisible()
+})

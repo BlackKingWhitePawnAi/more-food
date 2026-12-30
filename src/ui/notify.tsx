@@ -138,9 +138,19 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
   const close=useCallback(()=>dismiss(notice.id),[dismiss,notice.id])
   useLayoutEffect(()=>{
     if(!expanded||!visible||!element.current||!scrollRoot.current)return
-    const observer=new IntersectionObserver(([entry])=>setIntersecting(Boolean(entry?.isIntersecting&&entry.intersectionRect.height>0)),{root:scrollRoot.current})
-    observer.observe(element.current)
-    return ()=>{observer.disconnect();setIntersecting(false)}
+    const card=element.current,root=scrollRoot.current
+    const measure=()=>{
+      const bounds=card.getBoundingClientRect(),clip=root.getBoundingClientRect()
+      // A sliver peeking outside the scrollport is not a readable notice,
+      // including very tall text where a 50% intersection is impossible.
+      const overlap=Math.min(bounds.bottom,clip.bottom)-Math.max(bounds.top,clip.top)
+      setIntersecting(overlap>0&&overlap>=Math.min(bounds.height,clip.height)/2)
+    }
+    const observer=new IntersectionObserver(measure,{root,threshold:[0,.25,.5,.75,1]})
+    const resize=new ResizeObserver(measure)
+    observer.observe(card);resize.observe(root);resize.observe(card)
+    root.addEventListener('scroll',measure,{passive:true})
+    return ()=>{observer.disconnect();resize.disconnect();root.removeEventListener('scroll',measure);setIntersecting(false)}
   },[expanded,visible,scrollRoot])
   useEffect(()=>{
     if(!visible||expanded&&!intersecting||hovered||focused||notice.tone==='error')return
