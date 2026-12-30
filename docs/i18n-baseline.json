@@ -1139,14 +1139,6 @@
       },
       "total": 2
     },
-    "src/features/catalogue/ingredientOptions.ts": {
-      "counts": {
-        "f12ffcbd84b3cc3f2a2dfb5a": 1,
-        "f2b44418d69c6dc3afbc25fd": 1,
-        "b190b7d03d4d998768819ac6": 1
-      },
-      "total": 3
-    },
     "src/features/catalogue/productDraftMerge.ts": {
       "counts": {
         "5931b194ee0d9737311dbfd9": 1,
@@ -1323,76 +1315,12 @@
       },
       "total": 153
     },
-    "src/features/label-ocr/LabelPhotoCapture.tsx": {
-      "counts": {
-        "7bfcdb55b051d95d4bd54b4b": 1,
-        "bbf677e5eae25d7050c26c6b": 1,
-        "3191f4eb5ddfd47dd9675ef1": 1,
-        "8b540de12e343e46bb5756c6": 1,
-        "f16df982276f1f7e0be60fb1": 1,
-        "5083ebbb4a05d09d5bdd393b": 1,
-        "3e7c10173adffbfea32ad24d": 1,
-        "8f08ed4d10315bb9aeb179c0": 3,
-        "6ee1a05bd082005f960313e1": 1,
-        "cf02d4142e7cd106bcc921f2": 1,
-        "c6c2a7a60aead9085af51fc8": 1,
-        "d8ee0c7a9708987c1f367c22": 1,
-        "173af19fbe4279816ab78c33": 1,
-        "ae401a54bfa7713e6fa28625": 1,
-        "6ab5c4a781c4d8cf2f093360": 1,
-        "925af4449a84526f862a48f0": 1,
-        "ea623db2c25ed7b9e0e9b578": 1,
-        "a1d5f27f647e7752d1f13398": 1,
-        "41cc2353e126289e15ca749f": 1,
-        "b24a61060e1e998144024f67": 1,
-        "ed9ca8b8f2c31a086d4beb60": 1,
-        "1a543fc6fb6f766540b2a208": 1,
-        "931a69bc7f8d6a452e103dd0": 1,
-        "dad68e2b16b1e45147e5d36d": 1,
-        "fb4b4e520709c488140b56f9": 2,
-        "e399ab41fbd487829fe9ab14": 1,
-        "af8b1ec8299aeaeb302a9fb4": 1,
-        "534a5ed7fb95de775f5b46d3": 1,
-        "dc056d6656d5a9794e199b74": 1,
-        "f8b2bc518c71b69a06f2adf8": 1,
-        "295adc08265e90e2582655f2": 1,
-        "2010c69e73a05402e50587fc": 1,
-        "6ca3a5883aac30edd8fbedec": 1
-      },
-      "total": 36
-    },
-    "src/features/label-ocr/OcrLanguagePicker.tsx": {
-      "counts": {
-        "96eabb33615ce0896da15154": 1,
-        "9ad1e26957bfbf101c2a112e": 1,
-        "a3dcc254e2cae402d83d7dc9": 1,
-        "18ad877d23c60f74adae08fb": 1,
-        "b178ddbb70367debe6a70089": 1,
-        "f007dc06d10539b39383a677": 1
-      },
-      "total": 6
-    },
     "src/features/label-ocr/labelReviewState.ts": {
       "counts": {
         "be344b16ad098938682379b5": 1,
         "d3e25b8094f80616b4a4c971": 1
       },
       "total": 2
-    },
-    "src/features/label-ocr/recognitionProgress.ts": {
-      "counts": {
-        "84ab822f9ca82d973938d020": 1,
-        "10154c8a702ea8ad506b7745": 1,
-        "dd26cc6e0f15543138bb1cd6": 1,
-        "1c2160bcfa5570ce68542e95": 1,
-        "29431de37e9efa072b597963": 1,
-        "7befdd26714b65fb7b1c3f49": 2,
-        "1cb7ea10c83013633b8f072a": 1,
-        "20cb21f5b02ad126adf40b0f": 1,
-        "32f6ee6dcb5750095d67f7c8": 1,
-        "5e01ad227e92846bd4acba09": 1
-      },
-      "total": 11
     },
     "src/features/label-ocr/reviewForm.ts": {
       "counts": {
@@ -1772,19 +1700,6 @@
       },
       "total": 23
     },
-    "src/features/meal-plan/BatchExpiryField.tsx": {
-      "counts": {
-        "97edd136c456c8b73e6eb809": 1,
-        "45e5006af6d0d4a9fbe5bf09": 3,
-        "8fb04b8321d9e4a2fc8bc390": 1,
-        "a01368055601615715e7cb23": 1,
-        "de053ae29aaa4075d446e0f1": 1,
-        "d2a2a77b7250cc0e2f5d1651": 1,
-        "e16b4b9830a10ae06afe0552": 1,
-        "e0ae453f48fcfd7f614217e0": 1
-      },
-      "total": 10
-    },
     "src/features/meal-plan/CookingStock.tsx": {
       "counts": {
         "2fb741712b6512825799b3b1": 1,
@@ -1894,27 +1809,6 @@
         "d523397a38467d5d25b40acf": 1
       },
       "total": 32
-    },
-    "src/features/meal-plan/ExpiredBatchActions.tsx": {
-      "counts": {
-        "ec13562d255c6b67b3819163": 1,
-        "23cff27d1fb3885a29d6b68c": 1,
-        "e9a1382d9bd49ccc38c4cedd": 1,
-        "4a2d22f1d8920d59cd954e20": 1,
-        "e058ed4bb4361763c620d840": 1,
-        "66637dd902affa81d349edb8": 1,
-        "b710f83ffd07548a83865590": 1,
-        "9de9d01df149df0e9bbab415": 1,
-        "a91c357dad41af703ef42122": 1,
-        "f2ba988428597b775386134e": 1,
-        "7b1897cd83e00d95e8bbb3fc": 1,
-        "fe955a39975b31c2f0d487bc": 1,
-        "d827a7608e4d2c8b73efdb74": 1,
-        "2f05a1f5cefcb0b427844993": 1,
-        "871558419d300e995ba0a5a9": 1,
-        "4376a5f38434ed9c4111cd8a": 1
-      },
-      "total": 16
     },
     "src/features/meal-plan/MealPlan.tsx": {
       "counts": {
@@ -2129,33 +2023,6 @@
         "187c82ce62e25db5e7151fff": 1
       },
       "total": 34
-    },
-    "src/features/meal-plan/ReadyFoodCarousel.tsx": {
-      "counts": {
-        "9249dc073435c6798d163edc": 1,
-        "985ec12539b1aaac7527f0e9": 1,
-        "4c6ddc61a2e6238e6699142e": 1,
-        "06cb6cb3356d4512a5abcd93": 1,
-        "d18c4c1eff42ea3dfa563ce4": 1,
-        "6ed6444adc01d85e480bb271": 1,
-        "4a56cb7d089d22a70ed11cc3": 1,
-        "74a55ade5966da9703fb8015": 1,
-        "6e337be324aaaded3f8b7a62": 1,
-        "d60b25e20c119683ed045a56": 1,
-        "9905918cd91212ad37a7c948": 1,
-        "6b296ea3a48009b435f5d7d8": 1,
-        "5330aed8585ce718bd1970ce": 1,
-        "caa8b5141fd9b9f40d4f4d54": 1,
-        "8da298c0d80f15fc58db1504": 1,
-        "c9d0e72ee8b0a153a8ed704f": 1,
-        "a01368055601615715e7cb23": 1,
-        "2f23f78a90781f24100a53f8": 1,
-        "45e5006af6d0d4a9fbe5bf09": 1,
-        "27ef39a87d2939c8d76bbe30": 1,
-        "dfed1f647cf67010167ec2d4": 1,
-        "e0d3260a8c5474543699574d": 1
-      },
-      "total": 22
     },
     "src/features/meal-plan/mealSummary.ts": {
       "counts": {
@@ -5343,18 +5210,6 @@
         "43b91b82bfedb278d7f04d61": 2
       },
       "total": 4
-    },
-    "src/infrastructure/scanner/camera.ts": {
-      "counts": {
-        "a711cddb573c76e9e38d6575": 1,
-        "8c6140ef15e60d13178bef8f": 1,
-        "29d703dab0a2e83d23ee95c5": 1,
-        "6b2c066baa5c79862f599cad": 1,
-        "15bd2c97ae2a107b4437c73f": 1,
-        "11c412cd3541952478f86871": 1,
-        "b9e9f2d39201e755f5b941bc": 1
-      },
-      "total": 7
     },
     "src/infrastructure/scanner/gtin.ts": {
       "counts": {
