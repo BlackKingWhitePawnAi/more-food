@@ -1,3 +1,4 @@
+import type {MessageKey} from '../../i18n/types'
 import {useLocale} from '../../i18n/react'
 import {i18nPreviewEnabled} from '../../i18n/locale'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
@@ -16,7 +17,7 @@ interface Preview {
   name: string
   sourceVersion: number
   exportedAt: string
-  counts: readonly { label: string; count: number }[]
+  counts: readonly { messageKey: Extract<MessageKey, `backup.count.${string}`>; count: number }[]
 }
 
 function downloadJson(text: string): void {
@@ -33,30 +34,28 @@ function downloadJson(text: string): void {
   }
 }
 
-function getErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Неизвестная ошибка резервного копирования.'
-}
 
 export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,canRestore }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void; restoreBlocked?:boolean; canRestore?:()=>boolean }) {
   const notify = useNotify()
   const {preference,changePreference,t,locale}=useLocale()
+  const getErrorMessage=(error:unknown)=>error instanceof Error?error.message:t('backup.unknownError')
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
   const [busy, setBusyState] = useState(false)
   function setBusy(value: boolean) { setBusyState(value); onBusyChange?.(value) }
-  const [notice, setNotice] = useState('')
+  const [notice, setBackupNoticeKey] = useState<''|'backup.downloadNotice'|'backup.restored'>('')
   const [error, setError] = useState('')
   const [fileError,setFileError]=useState('')
   const fileErrorId=useId()
   
   async function exportFile() {
     setBusy(true)
-    setNotice('')
+    setBackupNoticeKey('')
     setError('')
     try {
       downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,undefined,i18nPreviewEnabled?preference:undefined)))
-      setNotice('Резервная копия сформирована. Проверьте файл в загрузках браузера.')
-      notify('Резервная копия сформирована. Проверьте загрузки.')
+      setBackupNoticeKey('backup.downloadNotice')
+      notify(t('backup.downloadToast'))
     } catch (cause) {
       const message = getErrorMessage(cause)
       setError(message); notify(message, 'error')
@@ -68,65 +67,65 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     event.currentTarget.value = ''
     setPreview(undefined)
     setConfirmed(false)
-    setNotice('')
+    setBackupNoticeKey('')
     setError('')
     setFileError('')
     if (!file) return
     const finish=beginDiagnostic('settings','inspectBackup')
     setBusy(true)
     try {
-      if (file.size > MAX_BACKUP_BYTES) throw new BackupError('Резервная копия превышает 100 МБ.')
+      if (file.size > MAX_BACKUP_BYTES) throw new BackupError(t('backup.tooLarge'))
       const text = await trackAppOperation(()=>file.text())
       const { sourceVersion, exportedAt, data } = inspectPlanningBackup(text)
       setPreview({
         text, name: file.name, sourceVersion, exportedAt,
         counts: [
-          { label: 'Ингредиенты', count: data.ingredients.length },
-          { label: 'Товары', count: data.products.length },
-          { label: 'Фото', count: data.photos.length },
-          { label: 'Рецепты', count: data.recipes.length },
-          { label: 'Пункты рецептов', count: data.recipeItems.length },
-          {label:'Заведения',count:data.venues.length},
-          {label:'Импорты меню',count:data.menuImports.length},
-          { label: 'События рациона', count: data.mealPlans.length },
-          { label: 'Партии готовых блюд', count: data.cookedBatches.length },
-          { label: 'Партии продуктов', count: data.stockLots.length },
-          { label: 'Записи журнала', count: data.stockOperations.length },
-          { label: 'Импортированные позиции чеков', count: data.receiptImports.length },
-          { label: 'Соответствия товаров из чеков', count: data.receiptAliases.length },
-          {label:'Серии приготовлений',count:data.cookingSeries.length},
-          { label: 'Настройки закупок', count: data.settings.length },
-          { label: 'Передачи QR', count: data.shareTransfers.length },
-          {label:'Уведомления',count:data.notifications.length},
+          { messageKey: 'backup.count.ingredients', count: data.ingredients.length },
+          { messageKey: 'backup.count.products', count: data.products.length },
+          { messageKey: 'backup.count.photos', count: data.photos.length },
+          { messageKey: 'backup.count.recipes', count: data.recipes.length },
+          { messageKey: 'backup.count.recipeItems', count: data.recipeItems.length },
+          {messageKey:'backup.count.venues',count:data.venues.length},
+          {messageKey:'backup.count.menuImports',count:data.menuImports.length},
+          { messageKey: 'backup.count.mealPlans', count: data.mealPlans.length },
+          { messageKey: 'backup.count.cookedBatches', count: data.cookedBatches.length },
+          { messageKey: 'backup.count.stockLots', count: data.stockLots.length },
+          { messageKey: 'backup.count.stockOperations', count: data.stockOperations.length },
+          { messageKey: 'backup.count.receiptImports', count: data.receiptImports.length },
+          { messageKey: 'backup.count.receiptAliases', count: data.receiptAliases.length },
+          {messageKey:'backup.count.cookingSeries',count:data.cookingSeries.length},
+          { messageKey: 'backup.count.settings', count: data.settings.length },
+          { messageKey: 'backup.count.shareTransfers', count: data.shareTransfers.length },
+          {messageKey:'backup.count.notifications',count:data.notifications.length},
         ],
       });finish('success')
     } catch (cause) {
       finish('error','invalid')
-      const message = 'Файл не принят: ' + getErrorMessage(cause) + ' Данные приложения не изменены.'
+      const message = t('backup.fileRejected',{error:getErrorMessage(cause)})
       setFileError(message); notify(message, 'error')
     } finally { setBusy(false) }
   }
   
   async function restore() {
     if (!preview || !confirmed || busy) return
-    if(restoreBlocked||canRestore?.()===false){notify("Сначала завершите незавершённые операции.","info");return}
+    if(restoreBlocked||canRestore?.()===false){notify(t('backup.busyOperations'),"info");return}
     setBusy(true)
     setError('')
-    setNotice('')
+    setBackupNoticeKey('')
     try {
       // The exact selected file is revalidated by restore before the IDB transaction.
       const restoredLocale=await trackAppOperation(()=>restorePlanningBackup(db, preview.text))
       if(restoredLocale&&!changePreference(restoredLocale))notify(t('backup.localeUnsaved'),'info')
     } catch (cause) {
-      const message = 'Восстановление не выполнено: ' + getErrorMessage(cause) + ' Предыдущие данные сохранены.'
+      const message = t('backup.restoreFailed',{error:getErrorMessage(cause)})
       setError(message); notify(message, 'error')
       setBusy(false)
       return
     }
     setPreview(undefined)
     setConfirmed(false)
-    setNotice('Резервная копия восстановлена.')
-    notify('Резервная копия восстановлена.')
+    setBackupNoticeKey('backup.restored')
+    notify(t('backup.restored'))
     setBusy(false)
     onRestored?.()
   }
@@ -135,39 +134,39 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setPreview(undefined)
     setConfirmed(false)
     setError('')
-    setNotice('')
+    setBackupNoticeKey('')
   }
   
   return <Card variant="outlined" className={styles.section} aria-labelledby="backup-heading" aria-busy={busy}>
-    <div className={styles.header}><h3 id="backup-heading">Резервная копия</h3></div>
-    <p>Данные хранятся в этом браузере и могут исчезнуть при очистке данных сайта. Регулярно скачивайте резервную копию.</p>
-    <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию</Button>
+    <div className={styles.header}><h3 id="backup-heading">{t('backup.title')}</h3></div>
+    <p>{t('backup.storageHint')}</p>
+    <Button icon="download" disabled={busy} onClick={() => void exportFile()}>{t('backup.download')}</Button>
     <label className={styles.fileLabel}>
-      Выбрать резервную копию для восстановления
+      {t('backup.choose')}
       <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
       {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{fileError}</small>}
     </label>
     {preview && <div className={styles.preview}>
-      <Badge tone="success" icon="check">Файл проверен</Badge><strong>Проверенный файл: {preview.name}</strong>
-      <p>Дата копии: {new Date(preview.exportedAt).toLocaleString(locale)}</p>
+      <Badge tone="success" icon="check">{t('backup.verified')}</Badge><strong>{t('backup.verifiedFile',{name:preview.name})}</strong>
+      <p>{t('backup.date',{date:new Date(preview.exportedAt).toLocaleString(locale)})}</p>
       <dl className={styles.counts}>
-        {preview.counts.map(({ label, count }) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}
+        {preview.counts.map(({ messageKey, count }) => <div key={messageKey}><dt>{t(messageKey)}</dt><dd>{new Intl.NumberFormat(locale).format(count)}</dd></div>)}
       </dl>
-      {preview.sourceVersion < 7 && <p>В старой копии могут отсутствовать некоторые разделы. При восстановлении эти разделы останутся пустыми.</p>}
-      <p className={styles.warning}>Восстановление заменит текущие данные, включая фото. История уведомлений объединится, чтобы не отправить напоминания повторно. Системные уведомления потребуется включить снова. Сначала скачайте резервную копию.</p>
+      {preview.sourceVersion < 7 && <p>{t('backup.old')}</p>}
+      <p className={styles.warning}>{t('backup.warning')}</p>
       <label className={styles.confirm}>
         <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
-        <RequiredText>Подтверждаю замену всех данных</RequiredText>
+        <RequiredText>{t('backup.confirm')}</RequiredText>
       </label>
-      {restoreBlocked&&<p role="status">Сначала завершите или отмените незавершённые операции.</p>}
+      {restoreBlocked&&<p role="status">{t('backup.restoreBlocked')}</p>}
       <div className={styles.actions}>
-        <Button variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>Заменить данные</Button>
-        <Button variant="text" disabled={busy} onClick={cancelPreview}>Отмена</Button>
+        <Button variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>{t('backup.replace')}</Button>
+        <Button variant="text" disabled={busy} onClick={cancelPreview}>{t('common.cancel')}</Button>
       </div>
     </div>}
-    {busy && <p role="status">Обработка резервной копии…</p>}
-    {notice && <p className={styles.notice} data-testid="backup-outcome">{notice}</p>}
+    {busy && <p role="status">{t('backup.processing')}</p>}
+    {notice && <p className={styles.notice} data-testid="backup-outcome">{t(notice)}</p>}
     {error && <p className={styles.error} data-testid="backup-error">{error}</p>}
-    <small>Копия не отправляется в интернет. Файл содержит ваши рецепты, запасы и фото — храните его в надёжном месте.</small>
+    <small>{t('backup.privacy')}</small>
   </Card>
 }
