@@ -1,6 +1,8 @@
+import {useLocale} from '../../i18n/react'
+import {reportPresentation} from '../../i18n/reportPresentation'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
-import {buildPeriodSummary,countWord,dayStatusLabels,reportAverage,reportDateLabel,reportFilename,reportKcal,reportPeriodLabel,reportTitle,type ReportBlocks,type ReportKind,type PeriodSummary} from '../../domain/analytics/periodSummary'
+import {buildPeriodSummary,reportFilename,type ReportBlocks,type ReportKind,type PeriodSummary} from '../../domain/analytics/periodSummary'
 import {reportRender} from '../../design/render-tokens'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import {createReportSvg,downloadReport,reportPngFile,reportSvgUrl,shareReport} from '../../infrastructure/analytics/reportImage'
@@ -12,20 +14,21 @@ import {calendarSpan,shiftCalendarDate} from '../planning/calendar'
 import {useCurrentLocalDate} from '../planning/common'
 import styles from './PeriodReport.module.css'
 
-const labels=['Калории','Белки','Жиры','Углеводы']
 export function ReportDescription({report,blocks}:{report:PeriodSummary;blocks:ReportBlocks}){
- return <ExpansionItem heading="Итоги текстом" className={styles.description}>
-  <p>Дневник питания: {report.recordedDays} из {report.elapsedDays} дней с записями. Полные КБЖУ: {report.completeDays} {countWord(report.completeDays,['день','дня','дней'])}.</p>
-  {blocks.nutrition&&<><h3>В среднем за день</h3><p>По дням с полными данными показателя.</p>
-   <dl>{NUTRIENT_KEYS.map((key,i)=><div key={key}><dt>{labels[i]}</dt><dd>{reportAverage(report,key)} · дней: {report.averages[key].completeDays}</dd></div>)}</dl></>}
-  {(report.kind==='month'||blocks.nutrition)&&<ul className={styles.dayList}>{report.days.map(day=><li key={day.date}><span>{reportDateLabel(day.date)}</span>
-   <span>{report.kind==='week'?reportKcal(day):dayStatusLabels[day.status]}</span></li>)}</ul>}
-  {blocks.actions&&<p>Действия за период: приготовлений — {report.cookingCount}; записей об употреблении — {report.consumptionCount}.</p>}
+ const {locale,t}=useLocale(),p=reportPresentation(locale)
+ return <ExpansionItem heading={t('report.textSummary')} className={styles.description}>
+  <p>{t('report.coverageText',{recorded:report.recordedDays,elapsed:report.elapsedDays,days:p.days(report.completeDays)})}</p>
+  {blocks.nutrition&&<><h3>{t('report.average')}</h3><p>{t('report.averageText')}</p>
+   <dl>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{p.label(key)}</dt><dd>{t('report.averageDays',{value:p.average(report,key),count:report.averages[key].completeDays})}</dd></div>)}</dl></>}
+  {(report.kind==='month'||blocks.nutrition)&&<ul className={styles.dayList}>{report.days.map(day=><li key={day.date}><span>{p.dateLabel(day.date)}</span>
+   <span>{report.kind==='week'?p.kcal(day):p.status(day.status)}</span></li>)}</ul>}
+  {blocks.actions&&<p>{t('report.actionsText',{cooking:report.cookingCount,consumption:report.consumptionCount})}</p>}
  </ExpansionItem>
 }
 
 function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks:ReportBlocks;busy:boolean;setBusy:(value:boolean)=>void}){
- const src=useMemo(()=>reportSvgUrl(createReportSvg(report,blocks)),[report,blocks])
+ const {locale,t}=useLocale(),p=reportPresentation(locale)
+ const src=useMemo(()=>reportSvgUrl(createReportSvg(report,blocks,locale)),[report,blocks,locale])
  const image=useRef<HTMLImageElement>(null),lock=useRef(false),download=useRef<(()=>void)|null>(null)
  const [loaded,setLoaded]=useState(''),[failed,setFailed]=useState(''),[retry,setRetry]=useState(0)
  const notify=useNotify()
@@ -44,25 +47,26 @@ function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks
    download.current?.()
    download.current=downloadReport(file)
   }catch{
-   notify(share?'Не удалось поделиться изображением. Попробуйте снова или сохраните PNG.':'Не удалось сохранить изображение. Попробуйте снова.','error')
+   notify(share?t('report.shareFailed'):t('report.saveFailed'),'error')
   }finally{lock.current=false;setBusy(false)}
  }
  return <>
   <figure className={styles.figure}>
-   <img key={src+retry} ref={image} src={src} className={styles.preview} alt={reportTitle(report.kind)+'. '+reportPeriodLabel(report)+'. Дневник: '+report.recordedDays+' из '+report.elapsedDays+'; полные КБЖУ: '+report.completeDays+'. Подробности — «Итоги текстом».'}
-    width={reportRender.width} height={reportRender.height} data-testid="period-report-preview" onLoad={()=>{setLoaded(src);setFailed('')}} onError={()=>{setFailed(src);notify('Не удалось показать изображение.','error')}}/>
-   <figcaption>Предпросмотр PNG · {reportRender.width} × {reportRender.height}</figcaption>
+   <img key={src+retry} ref={image} src={src} className={styles.preview} alt={t('report.previewAlt',{title:p.title(report.kind),period:p.period(report),recorded:report.recordedDays,elapsed:report.elapsedDays,complete:report.completeDays})}
+    width={reportRender.width} height={reportRender.height} data-testid="period-report-preview" onLoad={()=>{setLoaded(src);setFailed('')}} onError={()=>{setFailed(src);notify(t('report.imageFailed'),'error')}}/>
+   <figcaption>{t('report.previewDimensions',{width:String(reportRender.width),height:String(reportRender.height)})}</figcaption>
   </figure>
-  {failed===src&&<><p role="alert">Не удалось показать изображение.</p><Button variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>Повторить предпросмотр</Button></>}
+  {failed===src&&<><p role="alert">{t('report.imageFailed')}</p><Button variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>{t('report.retryPreview')}</Button></>}
   <ReportDescription report={report} blocks={blocks}/>
   <div className={styles.buttons}>
-   <Button icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>Поделиться</Button>
-   <Button icon="download" variant="outlined" disabled={!ready||busy} onClick={()=>void output(false)}>Сохранить изображение</Button>
+   <Button icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('report.share')}</Button>
+   <Button icon="download" variant="outlined" disabled={!ready||busy} onClick={()=>void output(false)}>{t('report.saveImage')}</Button>
   </div>
  </>
 }
 
 export function PeriodReport({onBack}:{onBack:()=>void}){
+ const {locale,t}=useLocale(),p=reportPresentation(locale)
  const today=useCurrentLocalDate(),[kind,setKind]=useState<ReportKind>('week'),[anchor,setAnchor]=useState<string|null>(null)
  const [blocks,setBlocks]=useState<ReportBlocks>({nutrition:true,actions:true}),[busy,setBusy]=useState(false)
  const selected=anchor&&anchor<today?anchor:today
@@ -78,22 +82,22 @@ export function PeriodReport({onBack}:{onBack:()=>void}){
   const date=direction===1?next:previous
   setAnchor(calendarSpan(date,kind).start>=current.start?null:date)
  }
- return <section className={styles.screen} aria-label="Итоги периода">
+ return <section className={styles.screen} aria-label={t('report.periodTitle')}>
   <Card className={styles.card}>
-   <div className={styles.heading}><IconButton icon="back" label="Назад к графикам" autoFocus onClick={onBack} disabled={busy}/><h2>Итоги периода</h2></div>
-   <SegmentedControl label="Период итогов" value={kind} onChange={setKind} disabled={busy} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'}]}/>
+   <div className={styles.heading}><IconButton icon="back" label={t('report.backCharts')} autoFocus onClick={onBack} disabled={busy}/><h2>{t('report.periodTitle')}</h2></div>
+   <SegmentedControl label={t('report.choosePeriod')} value={kind} onChange={setKind} disabled={busy} options={[{value:'week',label:t('analytics.week')},{value:'month',label:t('analytics.month')}]}/>
    <div className={styles.navigation}>
-    <IconButton icon="back" label="Предыдущий период" disabled={busy||previous===selected} onClick={()=>navigate(-1)}/>
-    <div aria-live="polite"><strong>{reportPeriodLabel({start:span.start,through:today<span.end?today:span.end})}</strong>
-     {today<span.end&&<small>Период ещё продолжается</small>}</div>
-    <IconButton icon="chevron" label="Следующий период" disabled={busy||span.start>=current.start} onClick={()=>navigate(1)}/>
+    <IconButton icon="back" label={t('report.previousPeriod')} disabled={busy||previous===selected} onClick={()=>navigate(-1)}/>
+    <div aria-live="polite"><strong>{p.period({start:span.start,through:today<span.end?today:span.end})}</strong>
+     {today<span.end&&<small>{t('report.periodOngoing')}</small>}</div>
+    <IconButton icon="chevron" label={t('report.nextPeriod')} disabled={busy||span.start>=current.start} onClick={()=>navigate(1)}/>
    </div>
-   <div className={styles.options} role="group" aria-label="Блоки изображения">
-    <label><input type="checkbox" checked={blocks.nutrition} disabled={busy} onChange={event=>setBlocks(old=>({...old,nutrition:event.target.checked}))}/>КБЖУ</label>
-    <label><input type="checkbox" checked={blocks.actions} disabled={busy} onChange={event=>setBlocks(old=>({...old,actions:event.target.checked}))}/>Действия</label>
+   <div className={styles.options} role="group" aria-label={t('report.imageBlocks')}>
+    <label><input type="checkbox" checked={blocks.nutrition} disabled={busy} onChange={event=>setBlocks(old=>({...old,nutrition:event.target.checked}))}/>{t('report.nutritionBlock')}</label>
+    <label><input type="checkbox" checked={blocks.actions} disabled={busy} onChange={event=>setBlocks(old=>({...old,actions:event.target.checked}))}/>{t('report.actionsBlock')}</label>
    </div>
-   {!meals&&<p role="status">Готовим итоги…</p>}
-   {(meals?.error||calculated?.error)&&<p role="alert">Не удалось рассчитать итоги периода.</p>}
+   {!meals&&<p role="status">{t('report.loading')}</p>}
+   {(meals?.error||calculated?.error)&&<p role="alert">{t('report.calcFailed')}</p>}
    {report&&<ReportPreview report={report} blocks={blocks} busy={busy} setBusy={setBusy}/>}
   </Card>
  </section>
