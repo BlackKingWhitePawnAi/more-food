@@ -1,5 +1,5 @@
 /** Historical nutrition analytics only: no catalogue reads, targets or mutations. */
-import {addDays,isLocalDate,weekday,isActualConsumption,isVoidedRestaurantMeal,type ForecastMeal,type Weekday} from '../forecast'
+import {addDays,isLocalDate,weekday,isActualConsumption,isVoidedConsumption,type ForecastMeal,type Weekday} from '../forecast'
 import {calculateConsumption,NUTRIENT_KEYS,type NutrientKey,type NutritionTotals} from '../nutrition'
 import {effectiveActualNutrition,type ActualNutritionCorrection} from '../nutrition/actualCorrection'
 import {isRecipeCategory,recipeCategoryLabels,type RecipeCategory} from '../recipes'
@@ -131,7 +131,7 @@ const dayMap=(meals:readonly AnalyticsMeal[])=>{
  const map=new Map<string,BucketMeals>()
  const at=(date:string)=>{let row=map.get(date);if(!row){row=emptyMeals();map.set(date,row)}return row}
  for(const meal of meals){
-  if(!meal.eatServings||isVoidedRestaurantMeal(meal)||meal.cookServings>0&&meal.status!=='cooked')continue
+  if(!meal.eatServings||isVoidedConsumption(meal)||meal.cookServings>0&&meal.status!=='cooked')continue
   // Every recorded intent remains tied to the scheduled date, including a skip
   // and a confirmed meal eaten on a different date.
   if(!meal.fromOutsideStock&&!meal.immediateBatchConsumption)at(meal.date).planned.push(meal)

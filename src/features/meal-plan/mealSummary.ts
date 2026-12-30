@@ -1,4 +1,4 @@
-import {isActualConsumption,isVoidedRestaurantMeal} from '../../domain/forecast'
+import {isActualConsumption,isVoidedConsumption} from '../../domain/forecast'
 import {recipeCategoryLabels} from '../../domain/recipes'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
 import {consumptionAction,consumptionPast} from '../planning/consumptionLabels'
@@ -8,7 +8,7 @@ export const mealConsumptionUnit=(meal:MealPlanRecord)=>meal.scannedConsumption?
 
 function eatingSummary(meal:MealPlanRecord,omitStatus=false):string {
   const unit=mealConsumptionUnit(meal)
-  const label=isVoidedRestaurantMeal(meal)?'Отменено':isActualConsumption(meal)?consumptionPast(unit):consumptionAction(unit)
+  const label=isVoidedConsumption(meal)?'Отменено':isActualConsumption(meal)?consumptionPast(unit):consumptionAction(unit)
   const prefix=omitStatus?'':label+': '
   if(meal.scannedConsumption)return prefix+quantityText(meal.scannedConsumption.quantity,meal.scannedConsumption.unit)+' · вне запасов'
   if(meal.fromOutsideStock){

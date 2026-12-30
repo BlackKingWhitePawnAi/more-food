@@ -17,7 +17,7 @@ import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { directReservations, isLocalDate,isVoidedRestaurantMeal } from '../../domain/forecast'
+import { directReservations, isLocalDate,isVoidedConsumption } from '../../domain/forecast'
 import {matchesCookingOccurrence} from '../../domain/recurrence'
 import { calculateConsumption, type NutritionTotals } from '../../domain/nutrition'
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
@@ -44,10 +44,10 @@ function mealFieldError(form:HTMLFormElement,message:string,name:string){
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
   return false
 }
-const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedRestaurantMeal(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':consumptionPast(mealConsumptionUnit(m))):m.date<today?'Просрочено':'Запланировано'
+const labelStatus=(m:MealPlanRecord,today:string)=>isVoidedConsumption(m)?'Отменено':m.status==='skipped'?'Пропущено':m.status==='cooked'?(m.cookServings>0?'Приготовлено':consumptionPast(mealConsumptionUnit(m))):m.date<today?'Просрочено':'Запланировано'
 function MealStatus({meal,today}:{meal:MealPlanRecord;today:string}){
   const overdue=meal.status==='planned'&&meal.date<today
-  return <Badge tone={isVoidedRestaurantMeal(meal)?'neutral':meal.status==='cooked'?'success':overdue?'info':'neutral'} icon={isVoidedRestaurantMeal(meal)?'close':meal.status==='cooked'?'check':overdue?'error':meal.status==='skipped'?'close':'meal-plan'}>{labelStatus(meal,today)}</Badge>
+  return <Badge tone={isVoidedConsumption(meal)?'neutral':meal.status==='cooked'?'success':overdue?'info':'neutral'} icon={isVoidedConsumption(meal)?'close':meal.status==='cooked'?'check':overdue?'error':meal.status==='skipped'?'close':'meal-plan'}>{labelStatus(meal,today)}</Badge>
 }
 function MealCardHeader({meal,today}:{meal:MealPlanRecord;today:string}){
   const category=meal.snapshot.category
@@ -72,7 +72,7 @@ function EventSource({source,selected}:{source:MealPlanRecord|undefined;selected
   </div>
 }
 function totalsText(t: NutritionTotals){return ([['kcal','ккал'],['proteinG','Б'],['fatG','Ж'],['carbsG','У']] as const).map(([k,label])=>`${label}: ${t[k].status==='unknown'?'—':fmt(t[k].known)+(t[k].status==='partial'?' + ?':'')+(t[k].estimated?' ≈':'')}`).join(' · ')}
-function totals(meals:MealPlanRecord[]){const result=calculateConsumption(meals.map(m=>({perServing:m.snapshot.perServing,consumedServings:m.status==='planned'&&m.cookServings>0?0:m.eatServings})));return result.ok?totalsText(result.value):'Неполный расчёт'}
+function totals(meals:MealPlanRecord[]){const result=calculateConsumption(meals.map(m=>({perServing:m.snapshot.perServing,consumedServings:isVoidedConsumption(m)||m.status==='planned'&&m.cookServings>0?0:m.eatServings})));return result.ok?totalsText(result.value):'Неполный расчёт'}
 export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSettings}:{selectedDate?:string;onSelectedDateChange?:(day:string)=>void;onOpenNutritionSettings?:(event:MouseEvent<HTMLButtonElement>)=>void}={}){
   const today=useCurrentLocalDate(),[localSelected,setLocalSelected]=useState(today)
   const selected=selectedDate??localSelected,setSelected=onSelectedDateChange??setLocalSelected
@@ -176,7 +176,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       if(row&&expiry&&!expiry.validity.valid){a.fail('Срок хранения не может быть раньше приготовления.',row,expiry);return}
       void a.run(()=>planning.markCooked(m.id,today,m.cookServings?expiryDrafts[m.id]||undefined:undefined,m.cookServings>0),m.cookServings?(m.snapshot.items.some(i=>!i.productId)?'Приготовление подтверждено.':'Приготовление подтверждено; сырьё списано.'):m.directProduct?'Товар списан из запасов.':'Употребление подтверждено.')
     }}>{m.cookServings?'Приготовлено':consumptionPast(mealConsumptionUnit(m))}</Button><Button variant="text" className={styles.compactButton} icon="close" disabled={a.busy||suspendedExpiry(m.id)} onClick={()=>void a.run(()=>planning.skipMeal(m.id),'Событие пропущено.')}>Пропустить</Button><Button variant="text" className={styles.compactButton} icon="meal-plan" onClick={event=>openEdit('move',m,event.currentTarget)}>Перенести</Button><Button variant="text" className={styles.compactButton} icon="repeat" onClick={event=>openEdit('copy',m,event.currentTarget)}>Копировать</Button></div>}
-{m.restaurant&&m.status==='cooked'&&!isVoidedRestaurantMeal(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить запись в дневнике?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidRestaurantConsumption(m.id),'Употребление отменено.')}}>Отменить запись</Button></div>}
+{m.eatServings>0&&m.status==='cooked'&&!isVoidedConsumption(m)&&<div className={styles.actions}><Button variant="text" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить запись в дневнике?',message:'Запись останется в истории, КБЖУ не будут учтены.',confirmLabel:'Подтвердить отмену'}))void a.run(()=>planning.voidConsumption(m.id),'Употребление отменено.')}}>Отменить запись</Button></div>}
 </li>
   return <section className={styles.screen} aria-label="Календарь рациона" aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
     <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={nutritionTargetsForDate(settings?.nutritionGoals,selected)} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>

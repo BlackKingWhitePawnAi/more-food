@@ -10,7 +10,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {nutritionGoalAnalytics,type NutritionGoalAnalytics} from '../../domain/analytics/goals'
-import {isLocalDate,isVoidedRestaurantMeal} from '../../domain/forecast'
+import {isLocalDate,isVoidedConsumption} from '../../domain/forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutrientTotal} from '../../domain/nutrition'
 import {catalogue} from '../../infrastructure/catalogue/repository'
 import {popularProductsByCategory} from '../../domain/analytics/popularity'
@@ -131,9 +131,9 @@ function DayDetails({day,records,catalog,goals}:{goals:NutritionGoalAnalytics;da
       <small>План: {formatGoal(goals.days[day.date]!.target[key],key)}</small>
     </div>)}</div>
     {events.length===0?<p className={styles.muted}>На эту дату нет событий.</p>:<ul className={styles.events}>{events.map(event=><li key={event.id}>
-      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedRestaurantMeal(event)?'Отменено':event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'Запланировано'}</Badge></div>
+      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedConsumption(event)?'Отменено':event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'Запланировано'}</Badge></div>
       <small>{event.directProduct?'Товар из запасов · '+quantityText(event.directProduct.quantity,event.directProduct.unit):event.fromOutsideStock?'Товар вне запасов · '+(event.scannedConsumption?quantityText(event.scannedConsumption.quantity,event.scannedConsumption.unit):event.snapshot.items[0]?.normalizedQty!==undefined&&event.snapshot.items[0]?.normalizedUnit?quantityText(event.snapshot.items[0].normalizedQty,event.snapshot.items[0].normalizedUnit):'количество неизвестно'):event.eatServings>0&&(event.cookServings===0||event.status==='cooked')?number.format(event.eatServings)+' порц.':'Приготовление без употребления'}{event.slot?' · '+event.slot:''}</small>
-      {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>Не все КБЖУ были доступны при записи.</small><InfoBadgePopover variant="question" label={'КБЖУ: '+event.snapshot.title}>{event.scannedConsumption?'Товар записан напрямую, без карточки каталога. ':event.directProduct||event.fromOutsideStock?'Откройте раздел «Продукты» и проверьте карточку товара. ':''}Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</InfoBadgePopover></div>}
+      {!isVoidedConsumption(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>Не все КБЖУ были доступны при записи.</small><InfoBadgePopover variant="question" label={'КБЖУ: '+event.snapshot.title}>{event.scannedConsumption?'Товар записан напрямую, без карточки каталога. ':event.directProduct||event.fromOutsideStock?'Откройте раздел «Продукты» и проверьте карточку товара. ':''}Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</InfoBadgePopover></div>}
       {event.status==='cooked'&&(event.actualDate??event.date)===day.date&&<ActualNutritionCorrectionAction meal={event}/>}
       {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>По плану: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
     </li>)}</ul>}
