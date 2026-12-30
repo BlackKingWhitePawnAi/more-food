@@ -141,7 +141,7 @@ test('multipart actual sender recipe: photo fallback accepts out-of-order parts 
     const scanner=b.getByRole('dialog',{name:'Сканер',exact:true})
     await expect(scanner.getByText('Получено 1 из '+images.length,{exact:true})).toBeVisible({timeout:20000})
     const file=scanner.getByTestId('scanner-code-photo-input')
-    const add=(image:Buffer)=>file.setInputFiles({name:'share.png',mimeType:'image/png',buffer:image})
+    const add=async(image:Buffer)=>{await file.setInputFiles({name:'share.png',mimeType:'image/png',buffer:image});await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()}
     await add(images.at(-1)!);await expect(scanner.getByText('Получено 1 из '+images.length,{exact:true})).toBeVisible()
     const before=await tables(b);expect(before.recipes).toHaveLength(0);expect(before.shareTransfers).toHaveLength(0)
     for(let i=images.length-2;i>=0;i--){

@@ -1,4 +1,5 @@
 import {useLocale} from '../../i18n/react'
+import {message as describeMessage} from '../../i18n/message'
 import {useActualTime} from '../planning/ActualTimeField'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {ConsumptionAmountFields} from './ConsumptionAmountFields'
@@ -52,7 +53,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
       void action.run(async () => {
         await planning.recordProductEating({ id, productId:product.id, date, quantity:amount, unit:ingredient.baseUnit,actualTime:actualTime.time||undefined },diagnosticTrace)
         onDone(product)
-      }, t('scanEat.recorded'))
+      }, describeMessage('scanEat.recorded'),undefined,id)
     }}>
       <strong>{product.name}</strong>
       <p className={styles.muted}>{t('scanEat.diaryNoStock')}</p>

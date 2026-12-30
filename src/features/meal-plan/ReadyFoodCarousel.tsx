@@ -8,59 +8,91 @@ import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
-import {fmt} from '../planning/common'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
+import {consumptionUndoAction,fmt} from '../planning/common'
+import {isDebitPending} from './readyFoodPending'
+import {useLongPressSelection} from './useLongPressSelection'
+import {MAX_CONSUMPTION_GROUP} from '../../domain/forecast/consumptionGroup'
 import styles from './ReadyFoodCarousel.module.css'
 
 type PositionedCelebration={id:number;x:number;y:number}
-type PendingDebit={batchId:string;expected:number}
-function isDebitPending(pending:PendingDebit|undefined,batches:readonly CookedBatchRecord[]){const current=pending&&batches.find(b=>b.id===pending.batchId);return Boolean(current&&pending&&Math.round(current.remainingServings*1000)>pending.expected)}
+type ShareGroup=(selection:readonly {batchId:string;portions:number}[],trigger:HTMLButtonElement)=>void
 type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement,portions:number)=>void
 const portionRules=new Intl.PluralRules('ru-RU',{maximumFractionDigits:3})
 function portionsText(value:number){const form=portionRules.select(value);return fmt(value)+' '+(form==='one'?'порция':form==='many'?'порций':'порции')}
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'})
-function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked}:{batch:CookedBatchRecord;free:number;today:string;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
+function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked,selectionMode,selected,onToggle,onQuantity}:{batch:CookedBatchRecord;free:number;today:string;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;selectionMode:boolean;selected?:number;onToggle:(qty:number)=>void;onQuantity:(qty:number)=>void;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
  const notify=useNotify(),[chosen,setChosen]=useState(1)
- const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
+ const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=selected??Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
+ const gesture=useLongPressSelection(()=>onToggle(quantity),selectionMode,busy)
  const soon=Boolean(batch.expiresOn&&batch.expiresOn<=addDays(today,1))
- return <article className={styles.card} data-testid="ready-food-card" aria-label={batch.snapshot.title}>
+ return <article {...gesture} tabIndex={busy?-1:0} className={styles.card} data-testid="ready-food-card" data-selected={selected!==undefined} aria-label={batch.snapshot.title} aria-description={selected!==undefined?'Выбрано. Enter или пробел — снять выбор.':'Удерживайте или нажмите Enter для выбора.'}>
   <div className={styles.cardHeader}>
    <h3>{batch.snapshot.title}</h3>
-   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>{if(quantity%1000!==0){notify('Для QR выберите целое количество порций.','info');return}onShare(batch,event.currentTarget,quantity/1000)}}/>
+   {selectionMode?<IconButton className={styles.share} icon={selected!==undefined?"check":"add"} label={selected!==undefined?"Снять выбор "+batch.snapshot.title:"Выбрать "+batch.snapshot.title} aria-pressed={selected!==undefined} variant={selected!==undefined?"tonal":"text"} disabled={busy} onClick={()=>onToggle(quantity)}/>:<IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>{if(quantity%1000!==0){notify('Для QR выберите целое количество порций.','info');return}onShare(batch,event.currentTarget,quantity/1000)}}/>}
   </div>
   <span className={styles.available} role="img" aria-label={'Доступно порций: '+fmt(free)} data-testid="ready-food-available">{portionsText(free)}</span>
   {batch.expiresOn?<p className={styles.expiry+(soon?' '+styles.expirySoon:'')} data-testid="ready-food-expiry" data-expiry-soon={soon}>
    <Icon name="clock" size={20}/><span>До {shortDate.format(new Date(batch.expiresOn+'T00:00:00Z'))}{soon&&<span className={styles.srOnly}>. Срок истекает {batch.expiresOn===today?'сегодня':'завтра'}.</span>}</span>
   </p>:<p className={styles.expiry} data-testid="ready-food-unknown-expiry"><Icon name="clock" size={20}/><span>Срок не указан</span></p>}
-  <div className={styles.controls} data-testid="ready-food-controls">
-   <PortionStepper label={'Количество порций '+batch.snapshot.title} value={quantity} min={minimum} max={available} disabled={busy} onChange={next=>setChosen(next/1000)} valueTestId="ready-food-portions"/>
-   <Button className={styles.eatButton} data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
+  <div className={styles.controls} data-testid="ready-food-controls" data-selecting={selectionMode}>
+   <PortionStepper label={'Количество порций '+batch.snapshot.title} value={quantity} min={minimum} max={available} disabled={busy} onChange={next=>{if(selected!==undefined)onQuantity(next);else setChosen(next/1000)}} valueTestId="ready-food-portions"/>
+   {!selectionMode&&<Button className={styles.eatButton} data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>}
   </div>
+  {selected!==undefined&&selected>available&&<p role="alert">Остаток изменился. Уменьшите выбранное количество.</p>}
  </article>
 }
-export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;shareBlocked:boolean}){
- const notify=useNotify(),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<PendingDebit>(),pendingRef=useRef<PendingDebit|undefined>(undefined),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
+export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,onGroupShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;onGroupShare:ShareGroup;shareBlocked:boolean}){
+ const {notify,notifyError}=useReportNotify(),[selection,setSelection]=useState<Record<string,number>>({}),[saving,setSaving]=useState(false),lock=useRef(false),[pending,setPending]=useState<string[]>([]),pendingRef=useRef<string[]>([]),[celebration,setCelebration]=useState<PositionedCelebration>(),timer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined),sequence=useRef(0)
  useEffect(()=>()=>clearTimeout(timer.current),[])
  // IndexedDB commits before live queries refresh. Hold the action lock through
  // that gap, preventing a second tap against the old displayed quantities.
- const busy=saving||isDebitPending(pending,batches)
+ const waiting=pending.some(id=>isDebitPending(id,meals))
+ useEffect(()=>{if(pending.length&&!waiting)queueMicrotask(()=>{if(pendingRef.current===pending){pendingRef.current=[];setPending([])}})},[pending,waiting])
+ const busy=saving||waiting
  const rows=batches.filter(b=>b.cookedDate<=today&&(!b.expiresOn||b.expiresOn>=today)).map(batch=>({batch,free:freeCookedServings(batch,meals)})).filter(row=>row.free>0).sort((a,b)=>(a.batch.expiresOn??'9999-12-31').localeCompare(b.batch.expiresOn??'9999-12-31')||a.batch.cookedDate.localeCompare(b.batch.cookedDate)||a.batch.id.localeCompare(b.batch.id))
+ if(!active&&Object.keys(selection).length)setSelection({})
+ const selectedIds=Object.keys(selection),mode=selectedIds.length>0
+ const chosen=selectedIds.map(id=>({batchId:id,servings:selection[id]!/1000}))
+ const valid=mode&&chosen.every(lot=>{const row=rows.find(r=>r.batch.id===lot.batchId);return row&&lot.servings>0&&Math.round(lot.servings*1000)<=Math.round(row.free*1000)})
+ const qrValid=valid&&chosen.every(lot=>Number.isInteger(lot.servings))
+ function toggle(id:string,qty:number){
+  if(!Object.hasOwn(selection,id)&&Object.keys(selection).length>=MAX_CONSUMPTION_GROUP){notify("Выбрано максимальное число блюд.","info");return}
+  setSelection(old=>{
+   if(Object.hasOwn(old,id)){const next={...old};delete next[id];return next}
+   if(Object.keys(old).length>=MAX_CONSUMPTION_GROUP)return old
+   return {...old,[id]:qty}
+  })
+ }
+ async function eatGroup(){
+  if(!valid||lock.current||pendingRef.current.some(id=>isDebitPending(id,meals)))return
+  lock.current=true;setSaving(true)
+  try{
+   const id=crypto.randomUUID(),lots=chosen
+   const saved=await trackAppOperation(()=>planning.eatCookedGroupNow({id,date:today,lots}))
+   const debits=saved.map(meal=>meal.id)
+   pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
+   notify('Съедено: '+fmt(lots.reduce((sum,l)=>sum+l.servings,0))+' порц.','success',consumptionUndoAction(saved[0]!.id,notify,notifyError))
+  }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error')}
+  finally{lock.current=false;setSaving(false)}
+ }
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
-  if(lock.current||isDebitPending(pendingRef.current,batches))return false
+  if(lock.current||pendingRef.current.some(id=>isDebitPending(id,meals)))return false
   lock.current=true;setSaving(true)
   const rect=event.currentTarget.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2
   try{
-   await trackAppOperation(()=>planning.eatCookedBatchNow({id:crypto.randomUUID(),batchId:batch.id,servings:qty,date:today}))
-   const debit={batchId:batch.id,expected:Math.round(batch.remainingServings*1000)-Math.round(qty*1000)}
-   pendingRef.current=debit;setPending(debit)
-   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success')
+   const id=crypto.randomUUID()
+   await trackAppOperation(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:qty,date:today}))
+   const debits=[id];pendingRef.current=debits;setPending(debits)
+   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify,notifyError))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error');return false}
   finally{lock.current=false;setSaving(false)}
  }
- return <>{active&&rows.length>0&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe-start aria-busy={busy||undefined}>
-  <h2>Готовая еда</h2><div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
-  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked}/>)}
+ return <>{active&&(rows.length>0||mode)&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe-start aria-busy={busy||undefined}>
+  <h2>Готовая еда</h2>{mode&&<div className={styles.groupActions} role="group" aria-label="Выбранные блюда"><strong role="status">Выбрано: {selectedIds.length}</strong><IconButton icon="close" label="Снять выбор" disabled={busy} onClick={()=>setSelection({})}/><Button variant="tonal" icon="share" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}>Поделиться</Button><Button icon="check" disabled={!valid||busy||shareBlocked} onClick={()=>void eatGroup()}>Съесть</Button>{!valid?<p role="alert">Количество изменилось, или партия закончилась/просрочена. Проверьте выбор.</p>:!qrValid&&<p role="status">Для QR выберите целое количество порций.</p>}</div>}<div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
+  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked} selectionMode={mode} selected={selection[batch.id]} onToggle={qty=>toggle(batch.id,qty)} onQuantity={qty=>setSelection(old=>({...old,[batch.id]:qty}))}/>)}
   </div></section>}
   {celebration&&<div key={celebration.id} className={styles.celebration} data-testid="ready-food-celebration" aria-hidden="true" style={{left:celebration.x,top:celebration.y}}>{Array.from({length:8},(_,i)=><span key={i} style={{'--angle':i*45+'deg'} as CSSProperties}>{i%2?'🎊':'🎉'}</span>)}</div>}
  </>

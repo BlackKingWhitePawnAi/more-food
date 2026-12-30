@@ -1,4 +1,5 @@
 import {useLocale} from '../../i18n/react'
+import {message as describeMessage} from '../../i18n/message'
 import {formatNumber} from '../../i18n/translate'
 import {useActualTime} from '../planning/ActualTimeField'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
@@ -34,7 +35,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
   return <EntityDialogShell title={unit==='ml'?t('scanEat.drinkNow'):unit==='g'?t('scanEat.eatNow'):t('scanEat.consumeNow')} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
-    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},t('scanEat.recorded'))}
+    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},describeMessage('scanEat.recorded'),undefined,id)}
     catch(error){action.fail(error instanceof Error?error.message:t('scanEat.checkData'),event.currentTarget)}
   }}>
     {off&&<small>{t('scanEat.source')}{' '}<a href={off.provenance.sourceUrl} target="_blank" rel="noreferrer">Open Food Facts</a> · {off.provenance.license}.{' '}{t('scanEat.verifyPackage')}</small>}

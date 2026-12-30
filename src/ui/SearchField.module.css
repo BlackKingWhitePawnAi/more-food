@@ -1,12 +1,18 @@
 /* One quiet surface, one real native input, one focus contour. */
-.search{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-2);min-inline-size:0;min-block-size:var(--target);padding:var(--space-1) var(--space-3);border-radius:var(--radius-card);background:var(--surface-container);color:var(--on-surface-variant);cursor:text}
+.search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;min-inline-size:0;min-block-size:var(--target);border-radius:var(--radius-card);background:var(--surface-container);color:var(--on-surface-variant)}
 .search:focus-within{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
+.label{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-2);min-inline-size:0;min-block-size:var(--target);padding:var(--space-1) var(--space-3);cursor:text}
 .content{display:grid;min-inline-size:0;gap:0}
 .inputRow{display:grid;min-inline-size:0;align-items:stretch}
 .inputRow > *{grid-area:1/1;min-inline-size:0}
-.content input{min-block-size:var(--size-control-content);inline-size:100%;min-inline-size:0;border:0;padding:0;background:transparent;color:var(--on-surface);font-size:var(--type-input-size);line-height:var(--type-input-leading);border-radius:0}
-:root .content input:focus{outline:none;border-color:transparent}
+.content input{min-block-size:var(--size-control-content);inline-size:100%;min-inline-size:0;border:0;padding:0;background:transparent;color:var(--on-surface);font-size:var(--type-input-size);line-height:var(--type-input-leading);border-radius:0;appearance:none}
+/* Override the more specific shared form focus rule only inside this standalone live filter. */
+:root .search .content input[type=search]:focus{outline:none;box-shadow:none;border-color:transparent}
+.content input::-webkit-search-cancel-button{appearance:none;display:none}
 .placeholder{align-self:center;pointer-events:none;overflow-wrap:break-word;word-break:normal;font-size:var(--type-input-size);line-height:var(--type-input-leading);color:var(--on-surface-variant);padding-block:var(--space-1)}
 .content small{font-size:var(--type-description-compact-size);line-height:var(--leading-description);color:var(--on-surface-variant);overflow-wrap:anywhere;padding-block-end:var(--space-1)}
 .placeholder[data-has-value]{visibility:hidden}
-@media(forced-colors:active){.search{border:var(--stroke-hairline) solid CanvasText}.search:focus-within{outline-color:Highlight}}
+.clear{display:grid;place-items:center;inline-size:var(--target);block-size:var(--target);padding:0;margin-inline-end:var(--space-1);border:0;border-radius:var(--radius-control);background:transparent;color:var(--on-surface-variant)}
+.clear:hover,.clear:active{color:var(--on-surface);background:var(--surface)}
+.clear:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
+@media(forced-colors:active){.search{border:var(--stroke-hairline) solid CanvasText}.search:focus-within,.clear:focus-visible{outline-color:Highlight}}

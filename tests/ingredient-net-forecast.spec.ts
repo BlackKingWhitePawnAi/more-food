@@ -9,7 +9,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
  await page.goto('./')
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
- const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+ const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
  await go('Продукты')
  await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Фарш для прогноза')

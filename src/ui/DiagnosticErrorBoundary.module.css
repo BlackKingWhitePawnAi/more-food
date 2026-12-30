@@ -1,0 +1,2 @@
+.fallback{display:grid;gap:var(--space-3);min-width:0;max-width:var(--size-compact-dialog);margin:auto;padding:var(--space-4);color:var(--on-surface);overflow-wrap:anywhere}
+.fallback h1{font-size:var(--type-title-compact-size);line-height:var(--leading-input)}

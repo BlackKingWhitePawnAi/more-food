@@ -7,6 +7,7 @@ import {createTranslator,formatNumber} from './translate'
 export function localizedNotificationText(payload:Payload,locale:BuiltInLocale,compact=false){
   const t=createTranslator(locale)
   const title=t(`notifications.title.${payload.type}`)
+  if(payload.type==='backup_reminder')return {title,body:t('notifications.backupBody')}
   if(payload.type==='calorie_deficit'){
     const amount=(payload.estimated?'≈ ':'')+formatNumber(locale,payload.deficitKcal,{maximumFractionDigits:1,useGrouping:false})
     const ratio=formatNumber(locale,payload.deficitRatio*100,{maximumFractionDigits:1,useGrouping:false})

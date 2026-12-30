@@ -61,8 +61,10 @@ button:disabled { opacity: .6; }
 .card .nutritionGrid dt { font-size:var(--type-caption-micro-size); }
 .card .nutritionGrid dd { font-size:var(--type-description-size); line-height:var(--leading-heading); }
 .card .nutritionGrid small { font-size:var(--type-caption-micro-size); }
-.card .itemList { gap: var(--space-1-5); }
-.card .itemList li { font-size:var(--type-body-compact-size); }
+/* The clickable row already provides the full touch target; don't add a
+   second vertical gutter/padding outside it. Multiline text grows naturally. */
+.card .itemList { gap:0; }
+.card .itemList li { font-size:var(--type-body-compact-size); padding-block:0; min-block-size:var(--target); align-items:center; }
 .form .row { border-color:var(--outline-variant); background:var(--surface); border-radius:var(--radius-card); }
 .form :is(input,select,textarea) { min-height:var(--target); font-size:var(--type-input-size); }
 .primary,.secondary,.danger,.textDanger { min-height:var(--target); border-radius:var(--radius-control); }
@@ -193,8 +195,8 @@ button:disabled { opacity: .6; }
    aligned with the static fallback for unresolved historical references. */
 .itemList li .itemEdit{
   grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,1fr) fit-content(42%);
-  gap:var(--space-2);align-items:start;min-inline-size:0;min-block-size:var(--target);
-  padding:0;border:0;border-radius:var(--radius-small);background:transparent;color:inherit;
+  gap:var(--space-2);align-items:center;min-inline-size:0;min-block-size:var(--target);
+  padding-block:var(--space-1);padding-inline:0;border:0;border-radius:var(--radius-small);background:transparent;color:inherit;
   text-align:start;font:inherit;cursor:pointer;
 }
 .itemList li .itemEdit:not(:disabled):hover{background:var(--surface-container)}

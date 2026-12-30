@@ -52,7 +52,7 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
      const name=/порци/i.test(message)?'eatCount':/дата/i.test(message)?'eatDate':undefined
      const target=name?form.elements.namedItem(name):document.getElementById(controlId)
      if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
-   })
+   },actual?id:undefined)
  }}>
    <p className={styles.muted}>Сырьё не списывается повторно.</p>
    <SearchSelect id={controlId} label="Партия" required value={batchId} options={options} placeholder="Выберите партию" disabled={a.busy} onChange={choose}

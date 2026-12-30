@@ -54,6 +54,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   const picker=page.waitForEvent('filechooser')
   await dialog.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
   await (await picker).setFiles({name:'synthetic-label.png',mimeType:'image/png',buffer:Buffer.from(encoded,'base64')})
+  await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
   await dialog.getByRole('button',{name:'Распознать текст'}).click()
   await expect(dialog.getByRole('textbox',{name:'Нетто',exact:true})).toHaveValue('500',{timeout:120000})
   await expect(dialog.getByLabel('Энергия, ккал')).toHaveValue('350')
@@ -132,6 +133,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
     expect(await chooser.element().getAttribute('capture')).toBe(button==='Снять фото'?'environment':null)
     expect(await chooser.element().getAttribute('accept')).toBe('image/jpeg,image/png,image/webp')
     await chooser.setFiles(photo)
+    if(!Array.isArray(photo))await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
   }
   await expect(front.getByText('Фото не выбрано',{exact:true})).toBeVisible()
   await expect(back.getByText('Фото не выбрано',{exact:true})).toBeVisible()
@@ -230,6 +232,7 @@ test.describe('recognition progress fixture',()=>{
       const chooserEvent=page.waitForEvent('filechooser')
       await dialog.getByRole('group',{name:side}).getByRole('button',{name:'Выбрать файл'}).click()
       await (await chooserEvent).setFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+      await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
     }
     const workerEvent=page.waitForEvent('worker')
     await dialog.getByRole('button',{name:'Распознать текст',exact:true}).click()

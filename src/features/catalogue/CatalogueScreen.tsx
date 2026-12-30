@@ -1,3 +1,4 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {useLocale} from '../../i18n/react'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -103,7 +104,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
   const saving=useRef(false)
   const [busy, setBusy] = useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();event.stopPropagation()
     if (saving.current) return
@@ -133,7 +134,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
       await trackAppOperation(()=>save(draft))
-    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notify(message,'error') }
+    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notifyError(message,e) }
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
@@ -218,7 +219,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const saving=useRef(false)
   const formRef=useRef<HTMLFormElement>(null)
   const [busy,setBusy]=useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const ingredient=ingredients.find(item=>item.id===ingredientId)
   // A preselected ingredient may arrive after the dialog mounts. Derive the
   // package unit only while neither an actual quantity nor unit was chosen.
@@ -398,7 +399,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
       await trackAppOperation(()=>save(draft,photo))
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notifyError(message,e)}
     finally{saving.current=false;setBusy(false)}
   }
   return <>
@@ -583,20 +584,17 @@ function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:
     <div className={styles.ingredientDetailBody}>
       {nutrition&&<NutritionMetrics nutrition={nutrition} inherited={inherited}/>}
       {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
-      <div className={styles.badges}>{inherited.length>0||alternate?<Badge tone="info">Оценка КБЖУ по ингредиенту</Badge>:<NutritionCompletenessBadge nutrition={nutrition}/>}</div>
       {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
       <ProductOrigins product={product}/>
     </div>
   </ExpansionItem>
 }
-function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
+/** The header owns completeness in both disclosure states. A product estimate
+ * is a separate provenance warning, not another completeness status. */
+function NutritionBadge({nutrition,estimated=false}:{nutrition?:Nutrition;estimated?:boolean}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
-  return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
-}
-
-function NutritionCompletenessBadge({nutrition}:{nutrition?:Nutrition}) {
-  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
-  return <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
+  const {t}=useLocale()
+  return <Badge tone={count===4&&!estimated?'success':'info'}>{count?t('catalogue.nutritionCount',{count}):t('catalogue.nutritionUnknown')}</Badge>
 }
 
 const ingredientMetricLabels = {kcal:'ккал',proteinG:'белки',fatG:'жиры',carbsG:'углеводы'} as const
@@ -642,7 +640,6 @@ function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherite
 }
 
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
-  const [expanded,setExpanded]=useState(false)
   const {locale}=useLocale()
   const display=ingredientPresentation(ingredient,locale)
   const nutrition=ingredient.defaultNutrition
@@ -652,16 +649,13 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.rowText}>
         <h4>{display.name}</h4>
         <p>{display.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
-        {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
+        <div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>
       </div>
     </div>
     <div className={styles.ingredientActions}>{actions}</div>
-    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>} onToggle={event=>setExpanded(event.currentTarget.open)}>
+    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
-        {expanded&&<div className={styles.badges}>
-          <NutritionCompletenessBadge nutrition={nutrition}/>
-        </div>}
         <IngredientSource ingredient={ingredient}/>
         {ingredient.aliases.length>0&&<p>Синонимы: {ingredient.aliases.join(', ')}</p>}
       </div>
@@ -672,7 +666,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
 type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean; offerHistory?:boolean } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
-  const {locale}=useLocale()
+  const {locale,t}=useLocale()
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
   const products = useLiveQuery(() => repository.products(), [repository])
   const [query, setQuery] = useState('')
@@ -693,7 +687,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   useEffect(()=>{
     const dialog=confirm.current
     if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -709,7 +703,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     try{
       await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
       confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notifyError(message,e)}
     finally{setRemoveBusy(false)}
   }
   useEffect(() => {
@@ -720,7 +714,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
     setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
+    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notifyError(message,e) }
     finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query, ingredient=>ingredientPresentation(ingredient,locale),locale)
@@ -810,6 +804,10 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'На развес / поштучно'}</p>
               {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
               <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
+              <div className={styles.badges}>
+                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>
+                {(displayNutrition.inherited.length>0||displayNutrition.alternate)&&<Badge tone="info">{t('catalogue.nutritionEstimate')}</Badge>}
+              </div>
             </div>
             <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
           </li>

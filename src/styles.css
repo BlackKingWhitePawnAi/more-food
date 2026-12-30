@@ -34,7 +34,7 @@ h1, h2, h3, h4, h5, h6, p { margin:0; overflow-wrap:anywhere; }
 :where(h5){font-size:var(--type-h5-size)}
 :where(h6){font-size:var(--type-h6-size)}
 :where(small){font-size:var(--type-caption-relative-size)}
-:where(a){font-size:var(--type-link-size);font-weight:var(--type-link-weight);line-height:var(--type-link-leading);letter-spacing:var(--type-link-tracking);color:var(--primary);text-underline-offset:var(--type-link-underline-offset)}
+:where(a){font-size:var(--type-link-size);font-weight:var(--type-link-weight);line-height:var(--type-link-leading);letter-spacing:var(--type-link-tracking);color:var(--primary-text);text-underline-offset:var(--type-link-underline-offset)}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: var(--motion-reduced) !important; transition-duration: var(--motion-reduced) !important; scroll-behavior: auto !important; }
 }
@@ -159,4 +159,41 @@ dialog:modal { overscroll-behavior:contain; }
 :where(input, textarea, select, [contenteditable]:not([contenteditable="false"]), pre, code, [data-selectable-text], [data-selectable-text] *) {
   -webkit-user-select:text;
   user-select:text;
+}
+
+/* Floating surfaces use a shared glass material. Native dialogs blur their
+   backdrop, not the dialog itself: fixed Notify descendants retain viewport
+   positioning even when a modal scrolls or the keyboard is visible. */
+:root [popover] { --floating-glass-base:var(--surface-container); }
+:root :is(dialog[open],[popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
+  --primary-text:var(--glass-primary-text);
+  background:var(--floating-glass-base,var(--surface));
+  box-shadow:var(--shadow-glass);
+}
+:root [data-glass-exempt]{--primary-text:var(--primary)}
+/* A non-modal popover does not need the modal scrim. Light dismiss and native
+   top-layer semantics remain on the popover itself. */
+:root [popover]::backdrop { background:transparent; }
+@supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root :is([popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
+    background:color-mix(in srgb,var(--floating-glass-base,var(--surface)) var(--floating-glass-opacity,var(--glass-popup-opacity)),transparent);
+    -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+    backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
+  }
+  :root dialog:modal:not([data-glass-exempt]){
+    background:color-mix(in srgb,var(--floating-glass-base,var(--surface)) var(--glass-popup-opacity),transparent);
+  }
+  :root dialog:modal:not([data-glass-exempt])::backdrop{
+    -webkit-backdrop-filter:blur(var(--glass-modal-blur));
+    backdrop-filter:blur(var(--glass-modal-blur));
+  }
+}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  :root :is(dialog[open],[popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
+    background:var(--floating-glass-base,var(--surface));
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
+  :root dialog:modal:not([data-glass-exempt])::backdrop{
+    -webkit-backdrop-filter:none;backdrop-filter:none;
+  }
 }

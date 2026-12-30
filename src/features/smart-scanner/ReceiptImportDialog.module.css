@@ -1,0 +1,7 @@
+.check[class]{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:var(--space-2);min-block-size:var(--target);cursor:pointer;text-align:start}
+.check input[type=checkbox]{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense);max-inline-size:100%;margin:0;accent-color:var(--primary);justify-self:start}
+.rowActions{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-1);align-items:center}
+.rowActions>button{color:var(--error);justify-self:end}
+.progress{display:grid;gap:var(--space-1);min-inline-size:0;color:var(--on-surface)}
+.progressLabel{display:flex;justify-content:space-between;align-items:center;gap:var(--space-2);flex-wrap:wrap}
+.progress progress{inline-size:100%;max-inline-size:100%;accent-color:var(--primary)}

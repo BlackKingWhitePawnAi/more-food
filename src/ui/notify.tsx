@@ -98,7 +98,9 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
           // Desktop rail is full-height, not a bottom obstruction.
-          if(box.width&&box.height&&box.top>top+height/2&&box.top<bottom&&getComputedStyle(item).visibility!=='hidden')bottom=box.top
+          const style=getComputedStyle(item)
+          const bottomControl=item.matches('[data-operation-fab-trigger]')||style.position==='fixed'
+          if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
       node.style.setProperty('--notice-viewport-left',left+'px')
@@ -133,21 +135,34 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
   const [hovered,setHovered]=useState(false)
   const [focused,setFocused]=useState(false)
   const [intersecting,setIntersecting]=useState(false)
+  const [actionPending,setActionPending]=useState(false)
+  const selecting=useRef(false)
   const element=useRef<HTMLDivElement>(null)
+  const messageId=useId()
   const remaining=useRef(NOTICE_DURATION)
   const close=useCallback(()=>dismiss(notice.id),[dismiss,notice.id])
   useLayoutEffect(()=>{
     if(!expanded||!visible||!element.current||!scrollRoot.current)return
-    const observer=new IntersectionObserver(([entry])=>setIntersecting(Boolean(entry?.isIntersecting&&entry.intersectionRect.height>0)),{root:scrollRoot.current})
-    observer.observe(element.current)
-    return ()=>{observer.disconnect();setIntersecting(false)}
+    const card=element.current,root=scrollRoot.current
+    const measure=()=>{
+      const bounds=card.getBoundingClientRect(),clip=root.getBoundingClientRect()
+      // A sliver peeking outside the scrollport is not a readable notice,
+      // including very tall text where a 50% intersection is impossible.
+      const overlap=Math.min(bounds.bottom,clip.bottom)-Math.max(bounds.top,clip.top)
+      setIntersecting(overlap>0&&overlap>=Math.min(bounds.height,clip.height)/2)
+    }
+    const observer=new IntersectionObserver(measure,{root,threshold:[0,.25,.5,.75,1]})
+    const resize=new ResizeObserver(measure)
+    observer.observe(card);resize.observe(root);resize.observe(card)
+    root.addEventListener('scroll',measure,{passive:true})
+    return ()=>{observer.disconnect();resize.disconnect();root.removeEventListener('scroll',measure);setIntersecting(false)}
   },[expanded,visible,scrollRoot])
   useEffect(()=>{
-    if(!visible||expanded&&!intersecting||hovered||focused||notice.tone==='error')return
+    if(!visible||expanded&&!intersecting||hovered||focused||actionPending||notice.tone==='error')return
     const start=performance.now()
     const timeout=window.setTimeout(close,remaining.current)
     return ()=>{window.clearTimeout(timeout);remaining.current=Math.max(0,remaining.current-(performance.now()-start))}
-  },[visible,expanded,intersecting,hovered,focused,notice.tone,close])
+  },[visible,expanded,intersecting,hovered,focused,actionPending,notice.tone,close])
   // Keep the surface click-through (not its controls); hover is geometric
   // so pointing at the message still pauses its own countdown.
   useEffect(()=>{
@@ -163,22 +178,34 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     return ()=>{document.removeEventListener('pointermove',move);document.documentElement.removeEventListener('pointerleave',leave);setHovered(false);setFocused(false)}
   },[visible,scrollRoot])
 
-  return <div ref={element} className={`${styles.notice} ${styles[notice.tone]}`} data-notice-id={notice.id} data-notice-visible={visible}
+  async function selectAction(){
+    const action=notice.action
+    if(!action||selecting.current)return
+    selecting.current=true;setActionPending(true)
+    try{
+      const outcome=await action.onSelect()
+      if(outcome!==false&&action.dismissOnSelect)close()
+    }finally{
+      selecting.current=false;setActionPending(false)
+    }
+  }
+  return <div ref={element} className={`${styles.notice} ${styles[notice.tone]}`} data-glass-surface data-notice-id={notice.id} data-notice-visible={visible}
     inert={!visible} aria-hidden={!visible||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
-    <div className={styles.message} aria-hidden="true">{renderMessage(t,notice.message)}</div>
-    <IconButton icon="close" label={t('notice.close')} className={styles.dismiss} onClick={close}/>
-    {notice.action&&<Button variant="text" className={styles.action} onClick={notice.action.onSelect}>{renderMessage(t,notice.action.label)}</Button>}
+    <div id={messageId} className={styles.message} aria-hidden="true">{renderMessage(t,notice.message)}</div>
+    <IconButton icon="close" label={t('notice.close')} aria-describedby={messageId} className={styles.dismiss} onClick={close}/>
+    {notice.action&&<Button variant="text" aria-describedby={messageId} className={styles.action} disabled={actionPending} aria-busy={actionPending||undefined} onClick={()=>void selectAction()}>{renderMessage(t,notice.action.label)}</Button>}
   </div>
 }
 
 function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   const {t}=useLocale()
   const target=useNoticeTarget()
-  const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null),measureIndicator=useRef<HTMLDivElement>(null)
+  const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null)
   const [count,setCount]=useState(1)
   const [expanded,setExpanded]=useState(false)
+  const [focusedId,setFocusedId]=useState<number|null>(null)
   const [overflowing,setOverflowing]=useState(false)
   const positions=useRef(new Map<number,number>())
   const listId=useId()
@@ -190,21 +217,23 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
       const heights=Array.from(list.querySelectorAll<HTMLElement>('[data-notice-id]')).reverse().map(card=>card.offsetHeight)
       const gap=parseFloat(getComputedStyle(list).rowGap)||0
       const max=parseFloat(getComputedStyle(node).maxHeight)||0
-      const selected=visibleNoticeCount(heights,max,gap,measureIndicator.current?.offsetHeight??48)
+      const indicator=node.querySelector<HTMLElement>('[data-notice-more]')
+      const selected=visibleNoticeCount(heights,max,gap,indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))
       setCount(selected)
       if(selected>=heights.length)setExpanded(false)
-      const needed=heights.slice(-selected).reduce((a,b)=>a+b,0)+Math.max(0,selected-1)*gap+(selected<heights.length?(measureIndicator.current?.offsetHeight??48)+gap:0)
+      const needed=heights.slice(-selected).reduce((a,b)=>a+b,0)+Math.max(0,selected-1)*gap+(selected<heights.length?(indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))+gap:0)
       setOverflowing(needed>max)
     }
     const observer=new ResizeObserver(measure)
     observer.observe(node);observer.observe(list)
     for(const card of list.querySelectorAll('[data-notice-id]'))observer.observe(card)
-    if(measureIndicator.current)observer.observe(measureIndicator.current)
+    const indicator=node.querySelector('[data-notice-more]');if(indicator)observer.observe(indicator)
     measure()
     return ()=>observer.disconnect()
   },[queue])
   const hidden=Math.max(0,queue.length-count)
-  const showingAll=expanded&&hidden>0
+  const focusedHidden=focusedId!==null&&queue.slice(0,hidden).some(n=>n.id===focusedId)
+  const showingAll=(expanded||focusedHidden)&&hidden>0
   useLayoutEffect(()=>{
     const next=new Map<number,number>()
     const old=positions.current
@@ -220,21 +249,30 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
       }
     }
     positions.current=next
-  },[queue,hidden,showingAll])
+    if(focusedHidden&&stack.current&&document.activeElement instanceof HTMLElement){
+      const active=document.activeElement
+      if(stack.current.contains(active)){
+        const bounds=stack.current.getBoundingClientRect(),button=active.getBoundingClientRect()
+        if(button.bottom>bounds.bottom)stack.current.scrollTop+=button.bottom-bounds.bottom
+        if(button.top<bounds.top)stack.current.scrollTop-=bounds.top-button.top
+      }
+    }
+  },[queue,hidden,showingAll,focusedHidden])
 
   return createPortal(<>
     {/* Append individual keyed children instead of replacing the entire live
         message; neither rearrangement nor a hidden row becoming visible is a
         new announcement. Permanent regions exist before the first notice. */}
-    <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" data-live-polite>
+    <div className={styles.srOnly} role={queue.some(n=>n.tone!=='error')?'status':undefined} aria-live="polite" aria-atomic="false" aria-relevant="additions" data-live-polite>
       {queue.filter(n=>n.tone!=='error').map(n=><div key={n.id}>{renderMessage(t,n.message)}</div>)}
     </div>
-    <div className={styles.srOnly} role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" data-live-assertive>
+    <div className={styles.srOnly} role={queue.some(n=>n.tone==='error')?'alert':undefined} aria-live="assertive" aria-atomic="false" aria-relevant="additions" data-live-assertive>
       {queue.filter(n=>n.tone==='error').map(n=><div key={n.id}>{renderMessage(t,n.message)}</div>)}
     </div>
-    <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll}>
-      <div ref={measureIndicator} className={styles.measureIndicator} aria-hidden="true" inert><Button>+99</Button></div>
-      {!!hidden&&<Button variant="secondary" className={styles.more} aria-expanded={showingAll} aria-controls={listId}
+    <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll}
+      onFocusCapture={event=>{const card=(event.target as HTMLElement).closest<HTMLElement>('[data-notice-id]');setFocusedId(card?Number(card.dataset.noticeId):null)}}
+      onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocusedId(null)}}>
+      {!!hidden&&<Button data-notice-more variant="secondary" className={styles.more} aria-expanded={showingAll} aria-controls={listId}
         aria-label={showingAll?t('notice.collapse'):t('notice.moreAria',{count:hidden})} onClick={()=>setExpanded(value=>!value)}>{showingAll?t('notice.collapseShort'):`+${hidden}`}</Button>}
       <div id={listId} ref={stack} className={styles.stack} data-notice-stack data-expanded={showingAll} data-scrollable={showingAll||overflowing}>
         {[...queue].reverse().map((notice,index)=><NoticeCard key={notice.id} notice={notice} visible={showingAll||index<count} expanded={showingAll} scrollRoot={stack} dismiss={dismiss}/>)}

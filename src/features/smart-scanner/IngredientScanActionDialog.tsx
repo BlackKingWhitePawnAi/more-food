@@ -1,4 +1,5 @@
 import {useLocale} from '../../i18n/react'
+import {message as describeMessage} from '../../i18n/message'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
@@ -36,7 +37,7 @@ export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDo
     if(buy)await planning.purchaseIngredient({key,ingredientId:ingredient.id,quantity:amount,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined},diagnosticTrace)
     else await planning.recordIngredientEating({id:key,ingredientId:ingredient.id,date,quantity:amount,unit:ingredient.baseUnit,actualTime:actualTime.time||undefined},diagnosticTrace)
     onDone()
-   },buy?t('scanEat.purchaseAdded'):t('scanEat.recorded'))
+   },buy?describeMessage('scanEat.purchaseAdded'):describeMessage('scanEat.recorded'),undefined,buy?undefined:key)
   }}>
    <strong>{t('scanEat.unbranded',{name:ingredientPresentation(ingredient,locale).name})}</strong>
    <p className={styles.muted}>{buy?t('scanEat.confirmUnbrandedPurchase'):t('scanEat.ingredientEstimate')}</p>

@@ -66,6 +66,8 @@ test('compact catalogue header follows reference, reflows without page overflow 
  await setup(page)
  const screen=catalogue(page),header=page.getByTestId('catalogue-header'),actions=page.getByTestId('catalogue-actions'),add=catalogueCreateTrigger(screen),menu=screen.getByRole('menu',{name:'Добавить',exact:true})
  await openCatalogueCreate(screen,'product');const form=page.getByRole('dialog',{name:'Новый товар'});await chooseIngredient(form,'Ингредиент','Бананы');await form.getByLabel('Название',{exact:true}).fill('Бананы');await form.getByLabel('Режим покупки').selectOption('loose');await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(form).toHaveCount(0)
+ await expect(screen.getByRole('list',{name:'Товары'}).getByRole('heading',{name:'Бананы',exact:true})).toBeVisible()
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme);await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme',theme);await go(page);await productTab(page).click()
   const list=screen.getByRole('list',{name:'Товары'}),first=list.getByRole('listitem').first();await expect(first).toBeVisible()
@@ -92,5 +94,21 @@ test('compact catalogue header follows reference, reflows without page overflow 
    await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused()
    expect(await actions.getByRole('button').count()).toBe(3)
   }
+ }
+})
+
+test('text Add menu positions synchronously when reopening after changing viewport; focus does not scroll the page',async({page})=>{
+ await page.setViewportSize({width:1280,height:900});await setup(page)
+ const screen=catalogue(page),add=catalogueCreateTrigger(screen),menu=screen.getByRole('menu',{name:'Добавить',exact:true})
+ await add.focus();await page.keyboard.press('ArrowUp');await expect(menu.getByRole('menuitem',{name:'Добавить товар'})).toBeFocused();await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused()
+ for(const width of [320,393,1280,320]){
+  await page.setViewportSize({width,height:760});await page.evaluate(()=>document.documentElement.style.fontSize='200%');await add.scrollIntoViewIfNeeded()
+  const opening=await add.evaluate(el=>{
+   const button=el as HTMLButtonElement,before=scrollY;button.click();const panel=document.getElementById(button.getAttribute('aria-controls')!)!,r=panel.getBoundingClientRect(),v=visualViewport,left=v?.offsetLeft??0,top=v?.offsetTop??0,w=v?.width??innerWidth,h=v?.height??innerHeight
+   return {open:panel.matches(':popover-open'),visibility:getComputedStyle(panel).visibility,positioned:panel.hasAttribute('data-positioned'),before,after:scrollY,fits:r.left>=left&&r.right<=left+w+1&&r.top>=top&&r.bottom<=top+h+1,bounds:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:{left,top,w,h}}
+  })
+  expect(opening.open).toBe(true);expect(opening.visibility).toBe('visible');expect(opening.positioned).toBe(true);expect(opening.fits,JSON.stringify({width,opening})).toBe(true);expect(opening.after).toBe(opening.before)
+  await expect(menu.getByRole('menuitem',{name:'Добавить ингредиент'})).toBeFocused();expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
+  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused();expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
  }
 })

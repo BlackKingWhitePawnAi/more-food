@@ -1,3 +1,4 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {createTranslator,formatNumber} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
@@ -292,7 +293,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const [submitted, setSubmitted] = useState(false)
   const [saveFailure,setSaveFailure]=useState(false)
   const saving = useRef(false)
-  const notify = useNotify(),{t}=useLocale()
+  const {notify,notifyError} = useReportNotify(),{t}=useLocale()
   const savedRows = (initial??copyFrom)?.items ?? []
   const recipeOrigin=initial?.recipeOrigin??copyFrom?.recipeOrigin??imported?.recipeOrigin
   const draft: RecipeDraft = {
@@ -339,7 +340,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
     try {
       const saved = await trackAppOperation(()=>copyFrom?repository.copy(copyFrom,draft,options):repository.save(draft, options))
       onSaved(saved)
-    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notify(t('recipe.form.failed',{message}),'error') }
+    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notifyError(t('recipe.form.failed',{message}),e) }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} onChange={()=>{if(saveFailure)setSaveFailure(false)}} noValidate aria-busy={busy}>
@@ -426,7 +427,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   const [confirm, setConfirm] = useState(false)
   const confirmation = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement|null>(null)
-  const notify = useNotify(),{locale,t}=useLocale()
+  const {notify,notifyError} = useReportNotify(),{locale,t}=useLocale()
   const localizedQty=(quantity:Quantity)=>formatQuantity(quantity,locale)
   useEffect(() => {
     const dialog=confirmation.current
@@ -444,7 +445,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
     setBusy(true)
     setError('')
     try { await trackAppOperation(remove);confirmation.current?.close();onDeleted();notify(t('recipe.card.deleted')) }
-    catch (e) { const message=errorMessage(e);setError(message);notify(message,'error');setBusy(false) }
+    catch (e) { const message=errorMessage(e);setError(message);notifyError(message,e);setBusy(false) }
   }
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>

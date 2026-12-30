@@ -13,7 +13,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {nutritionGoalAnalytics,type NutritionGoalAnalytics} from '../../domain/analytics/goals'
-import {isLocalDate,isVoidedRestaurantMeal} from '../../domain/forecast'
+import {isLocalDate,isVoidedConsumption} from '../../domain/forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutrientTotal} from '../../domain/nutrition'
 import {isRecipeCategory} from '../../domain/recipes'
 import {catalogue} from '../../infrastructure/catalogue/repository'
@@ -132,9 +132,9 @@ function DayDetails({day,records,catalog,goals}:{goals:NutritionGoalAnalytics;da
       <small>{t('meal.planTotals',{value:formatGoal(goals.days[day.date]!.target[key],key)})}</small>
     </div>)}</div>
     {events.length===0?<p className={styles.muted}>{t('analytics.emptyDay')}</p>:<ul className={styles.events}>{events.map(event=><li key={event.id}>
-      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedRestaurantMeal(event)?t('analytics.cancelled'):event.status==='cooked'?t('analytics.confirmed'):event.status==='skipped'?t('analytics.skipped'):t('analytics.scheduled')}</Badge></div>
+      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedConsumption(event)&&event.cookServings===0?t('analytics.cancelled'):event.status==='cooked'?t('analytics.confirmed'):event.status==='skipped'?t('analytics.skipped'):t('analytics.scheduled')}</Badge></div>
       <small>{event.directProduct?t('analytics.stockProduct',{quantity:quantityText(event.directProduct.quantity,event.directProduct.unit)}):event.fromOutsideStock?t('analytics.outsideProduct',{quantity:event.scannedConsumption?quantityText(event.scannedConsumption.quantity,event.scannedConsumption.unit):event.snapshot.items[0]?.normalizedQty!==undefined&&event.snapshot.items[0]?.normalizedUnit?quantityText(event.snapshot.items[0].normalizedQty,event.snapshot.items[0].normalizedUnit):t('analytics.unknownQuantity')}):event.eatServings>0&&(event.cookServings===0||event.status==='cooked')?t('starter.servings',{count:event.eatServings}):t('analytics.cookOnly')}{event.slot?' · '+event.slot:''}</small>
-      {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>{t('analytics.missingNutrients')}</small><InfoBadgePopover variant="question" label={t('analytics.nutritionDetail',{name:event.snapshot.title})}>{event.scannedConsumption?t('analytics.recordedDirect'):event.directProduct||event.fromOutsideStock?t('analytics.checkCatalogue'):''}{t('analytics.historicalUnchanged')}{' '}{currentProductEvidence(t,event,catalog)}</InfoBadgePopover></div>}
+      {!isVoidedConsumption(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>{t('analytics.missingNutrients')}</small><InfoBadgePopover variant="question" label={t('analytics.nutritionDetail',{name:event.snapshot.title})}>{event.scannedConsumption?t('analytics.recordedDirect'):event.directProduct||event.fromOutsideStock?t('analytics.checkCatalogue'):''}{t('analytics.historicalUnchanged')}{' '}{currentProductEvidence(t,event,catalog)}</InfoBadgePopover></div>}
       {event.status==='cooked'&&(event.actualDate??event.date)===day.date&&<ActualNutritionCorrectionAction meal={event}/>}
       {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>{t('meal.planFact',{plan:dateShort(event.date),actual:dateShort(event.actualDate)})}</small>}
     </li>)}</ul>}

@@ -116,7 +116,7 @@ describe('offline transfer registry and atomic local effects', () => {
     const old = JSON.parse(await snapshot(a.db)); delete old.tables.shareTransfers; delete old.tables.receiptImports; delete old.tables.receiptAliases;delete old.tables.venues;delete old.tables.menuImports;delete old.tables.cookingSeries; old.schemaVersion = 3;delete old.tables.notifications;delete old.tables.notificationSettings
     await restorePlanningBackup(b.db, JSON.stringify(old))
     expect(await b.db.stockLots.count()).toBe(1); expect(await b.db.shareTransfers.count()).toBe(0)
-    expect(inspectPlanningBackup(await snapshot(b.db)).sourceVersion).toBe(12)
+    expect(inspectPlanningBackup(await snapshot(b.db)).sourceVersion).toBe(15)
     const record = await a.sharing.prepare({ kind: 'product_stock', productId:'product-A', lots: [{ lotId: a.lotId, units: 1 }] })
     const c = client(); await c.sharing.import(record.envelope)
     const text = await snapshot(c.db), damaged = JSON.parse(text)

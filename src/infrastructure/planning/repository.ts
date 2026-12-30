@@ -1,3 +1,4 @@
+import {groupMealId,isConsumptionGroupId,validGroupMembers,MAX_CONSUMPTION_GROUP} from '../../domain/forecast/consumptionGroup'
 import {isActualTime,localCivilTime} from '../../domain/nutrition/dayparts'
 import {DiagnosticRejection,type DiagnosticTrace} from '../diagnostics/journal'
 import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
@@ -10,7 +11,7 @@ import {calculateProductConsumption} from '../../domain/nutrition/product'
 import {calculateNutritionTargets,validateNutritionGoals,validateManualTargets,NUTRITION_ALGORITHM,type NutritionProfile,type NutritionTargets} from '../../domain/nutrition/targets'
 import type Dexie from 'dexie'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
-import { addDays, directReservations, expandRepeat, isLocalDate, weekday, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
+import {isActualConsumption,isVoidedConsumption, addDays, directReservations, expandRepeat, isLocalDate, weekday, planPurchases, type BaseUnit, type DirectProduct, type ForecastProduct, type PlanningResult, type Weekday } from '../../domain/forecast'
 import { calculateNutrition } from '../../domain/nutrition'
 import {previewActualNutritionCorrection,isAppliedCorrection,mergeActualNutritionCorrection,type CorrectionPreview} from '../../domain/nutrition/actualCorrection'
 import { convertQuantity } from '../../domain/quantities'
@@ -20,6 +21,7 @@ import {validateProduct} from '../../domain/catalogue/validation'
 import { catalogue } from '../catalogue/repository'
 import {isHomeRecipe,isHomeRecipeItem,type AnyRecipeRecord,type AnyRecipeItemRecord} from '../recipes/types'
 import {calculateRestaurantNutrition,timestamp,type RestaurantRecipeItemRecord,type VenueRecord,type RestaurantSnapshotEvidence} from '../../domain/venues'
+import type {ShareTransferRecord} from '../sharing/records'
 import { isDirectStockConsumption, isExistingStockReceipt } from './operationLabels'
 import type { CookingSeriesRecord,CookedBatchRecord, DirectStockOption, MealPlanRecord, PlanningSettingsRecord, PlanSnapshot, StockLotRecord, StockOperationRecord } from './types'
 
@@ -129,6 +131,10 @@ export class PlanningRepository {
     }))
   })}
   meals(){return this.mealsTable.orderBy('date').toArray()}
+  /** One read transaction: a durable intake acknowledgement must never be
+   * combined with a stale batch projection from an earlier transaction. */
+  readyFoodState(){return this.db.transaction('r',[this.mealsTable,this.batchesTable],async()=>({meals:await this.meals(),batches:await this.batches()}))}
+
   cookingSeries(){return this.cookingSeriesTable.toArray()}
   /** Calendar reads retain persisted history and project only its requested
    * civil-date window; no background materialization or writes. */
@@ -286,6 +292,69 @@ export class PlanningRepository {
     if(meal.restaurant.voidedAt)return
     const at=this.clock();timestamp(at);await this.mealsTable.update(id,{restaurant:{...meal.restaurant,voidedAt:at}})
   }))})}
+  /** Undo consumption, not preparation. All compensating writes share a single IDB transaction. */
+  async voidConsumption(id:string):Promise<void>{return diagnoseMutation('planning','voidConsumption',async(_setContext,trace)=>{
+    const shares=this.db.table<ShareTransferRecord,string>('shareTransfers')
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,shares],async()=>{
+      const meal=await this.mealsTable.get(id)
+      if(meal?.consumptionGroup){
+        const group=meal.consumptionGroup.id,rows=(await this.mealsTable.toArray()).filter(m=>m.consumptionGroup?.id===group)
+        if(!validGroupMembers(group,rows))throw new DiagnosticRejection('INVALID_STATE','История группы неполная. Отмена недоступна.')
+        for(const row of rows)await this.voidSingleConsumption(row.id)
+      }else await this.voidSingleConsumption(id)
+    }))
+  })}
+  private async voidSingleConsumption(id:string):Promise<void>{return diagnoseMutation('planning','voidConsumption',async(_setContext,trace)=>{
+    const shares=this.db.table<ShareTransferRecord,string>('shareTransfers')
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,shares],async()=>{
+      const meal=await this.mealsTable.get(id)
+      if(meal&&isVoidedConsumption(meal))return
+      const fail=()=>{throw new DiagnosticRejection('INVALID_STATE','Нельзя безопасно восстановить остаток по сохранённой истории.')}
+      if(!meal||!isActualConsumption(meal)||!meal.actualDate)return fail()
+      const at=this.clock();timestamp(at)
+      if(meal.restaurant){await this.mealsTable.update(id,{restaurant:{...meal.restaurant,voidedAt:at}});return}
+      if(meal.directProduct){
+        const d=meal.directProduct,lot=await this.stockTable.get(d.lotId),key='eat-stock:'+id
+        const ops=await this.operationsTable.toArray(),debit=ops.find(o=>o.id===key),line=debit?.lines[0]
+        if(!lot||lot.state!=='active'||lot.productId!==d.productId||lot.unit!==d.unit||!debit||debit.kind!=='consume'||debit.referenceId!==id||debit.idempotencyKey!==key||debit.intent!==key||debit.lines.length!==1||!line||line.lotId!==lot.id||line.productId!==lot.productId||line.unit!==lot.unit||line.consumedQty!==d.quantity||line.beforeQty-line.afterQty!==d.quantity||!validQty(d.quantity))return fail()
+        const history=ops.filter(o=>o.lines.some(l=>l.lotId===lot.id))
+        if(history.some(o=>o.kind==='adjust'||o.kind==='discard'||o.kind==='reversal'&&(!o.id.startsWith('undo-eat:')||o.referenceId===key)))return fail()
+        for(const prior of history.filter(o=>o.kind==='reversal')){
+          const target=ops.find(o=>o.id===prior.referenceId),m=target?.referenceId?await this.mealsTable.get(target.referenceId):undefined
+          const restored=prior.lines[0],original=target?.lines[0]
+          if(!target||!isDirectStockConsumption(target)||!m?.directProduct||!m.consumptionVoidedAt||prior.id!=='undo-eat:'+m.id||prior.idempotencyKey!==prior.id||prior.intent!==prior.id||prior.occurredAt!==m.consumptionVoidedAt||target.lines.length!==1||prior.lines.length!==1||!restored||!original||restored.lotId!==original.lotId||restored.afterQty-restored.beforeQty!==original.consumedQty||restored.consumedQty!==0||history.filter(o=>o.kind==='reversal'&&o.referenceId===target.id).length!==1)return fail()
+        }
+        const opening=history.filter(o=>o.kind==='purchase'||o.kind==='share_in')
+        if(opening.length!==1||opening[0]!.lines.filter(l=>l.lotId===lot.id&&l.beforeQty===0&&l.afterQty===lot.initialQty).length!==1)return fail()
+        const lines=history.flatMap(o=>o.lines.filter(l=>l.lotId===lot.id))
+        if(lines.some(l=>l.productId!==lot.productId||l.unit!==lot.unit||!validQty(l.beforeQty,true)||!validQty(l.afterQty,true)||l.beforeQty>lot.initialQty||l.afterQty>lot.initialQty)||lines.reduce((n,l)=>n+BigInt(l.afterQty)-BigInt(l.beforeQty),0n)!==BigInt(lot.remainingQty))return fail()
+        // Directed Euler path proof independent of equal/changed wall-clock timestamps.
+        const edges=lines.filter(l=>l!==opening[0]!.lines.find(l=>l.lotId===lot.id))
+        const degree=new Map<number,number>(),adj=new Map<number,Set<number>>()
+        for(const l of edges){degree.set(l.beforeQty,(degree.get(l.beforeQty)??0)+1);degree.set(l.afterQty,(degree.get(l.afterQty)??0)-1);for(const [a,b] of [[l.beforeQty,l.afterQty],[l.afterQty,l.beforeQty]] as const){const set=adj.get(a)??new Set<number>();set.add(b);adj.set(a,set)}}
+        const visited=new Set<number>(),queue=[lot.initialQty]
+        while(queue.length){const a=queue.pop()!;if(visited.has(a))continue;visited.add(a);queue.push(...(adj.get(a)??[]))}
+        for(const n of new Set([...degree.keys(),lot.initialQty,lot.remainingQty]))if(!visited.has(n)||(degree.get(n)??0)!==Number(n===lot.initialQty)-Number(n===lot.remainingQty))return fail()
+        const after=lot.remainingQty+d.quantity,undoKey='undo-eat:'+id
+        if(!validQty(after,true)||after>lot.initialQty||ops.some(o=>o.id===undoKey||o.idempotencyKey===undoKey))return fail()
+        await this.stockTable.update(lot.id,{remainingQty:after})
+        await this.operationsTable.add({id:undoKey,kind:'reversal',referenceId:key,idempotencyKey:undoKey,intent:undoKey,occurredAt:at,lines:[{lotId:lot.id,productId:lot.productId,unit:lot.unit,beforeQty:lot.remainingQty,afterQty:after,consumedQty:0}]})
+      }else if(!meal.fromOutsideStock){
+        if(!meal.batchId)return fail()
+        const batch=await this.batchesTable.get(meal.batchId)
+        if(!batch||batch.discarded||meal.recipeId!==batch.recipeId||!validServings(meal.eatServings)||!validServings(batch.remainingServings,true)||!validServings(batch.producedServings))return fail()
+        const participants=(await this.mealsTable.where('batchId').equals(batch.id).toArray()).filter(isActualConsumption)
+        if(!participants.some(m=>m.id===id)||participants.some(m=>!validServings(m.eatServings)||m.recipeId!==batch.recipeId))return fail()
+        const transferred=(await shares.toArray()).flatMap(t=>t.direction==='outgoing'&&t.status==='committed'&&t.selection.kind==='cooked_batch'?t.selection.lots.filter(l=>l.batchId===batch.id):[])
+        if(transferred.some(l=>!Number.isSafeInteger(l.portions)||l.portions<=0))return fail()
+        const used=participants.reduce((n,m)=>n+BigInt(servingMilli(m.eatServings)),0n)+transferred.reduce((n,l)=>n+BigInt(l.portions)*1000n,0n)
+        const remain=servingMilli(batch.remainingServings),restore=servingMilli(meal.eatServings)
+        if(BigInt(servingMilli(batch.producedServings))-used!==BigInt(remain))return fail()
+        await this.batchesTable.update(batch.id,{remainingServings:(remain+restore)/1000})
+      }
+      await this.mealsTable.update(id,{consumptionVoidedAt:at})
+    }))
+  })}
   private async checkDirectStock(lotId:string,date:string,quantity:number,unit:BaseUnit,excludeId?:string):Promise<DirectStockOption>{
     const lot=await this.stockTable.get(lotId)
     if(!lot||lot.state!=='active'||lot.purchasedOn>date||(lot.expiresOn&&lot.expiresOn<date))throw new DiagnosticRejection('INVALID_STATE','Партия недоступна на выбранную дату.')
@@ -496,6 +565,29 @@ export class PlanningRepository {
       const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot,...time,...(expired?{expiredAtConsumption:expired}:{})}
       await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000})
       await this.mealsTable.add(row);return row
+    }))
+  })}
+  /** All selected ready portions debit in one atomic transaction. */
+  async eatCookedGroupNow(input:{id:string;date?:string;lots:readonly {batchId:string;servings:number;confirmedExpiredOn?:string}[]}):Promise<MealPlanRecord[]>{return diagnoseMutation('planning','eatCookedGroupNow',async(_setContext,trace)=>{
+    const date=input.date??this.today();dateCheck(date)
+    const lots=[...input.lots]
+    if(!isConsumptionGroupId(input.id)||!lots.length||lots.length>MAX_CONSUMPTION_GROUP||new Set(lots.map(l=>l.batchId)).size!==lots.length||lots.some(l=>!l.batchId||!validServings(l.servings)))throw new DiagnosticRejection('invalid','Выберите доступные партии и количество.')
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
+      const prior=(await this.mealsTable.toArray()).filter(m=>m.consumptionGroup?.id===input.id)
+      if(prior.length){
+        if(!validGroupMembers(input.id,prior)||prior.length!==lots.length||prior.some(m=>{const l=lots[m.consumptionGroup!.index];return !l||m.date!==date||m.batchId!==l.batchId||m.eatServings!==l.servings||m.expiredAtConsumption!==l.confirmedExpiredOn}))throw new DiagnosticRejection('CONFLICT','Группа уже записана с другими данными.')
+        return prior.sort((a,b)=>a.consumptionGroup!.index-b.consumptionGroup!.index)
+      }
+      const rows:MealPlanRecord[]=[]
+      for(const [index,lot] of lots.entries()){
+        const id=groupMealId(input.id,index)
+        if(await this.mealsTable.get(id))throw new DiagnosticRejection('CONFLICT','Ключ группы уже используется.')
+        const row=await this.eatCookedBatchNow({...lot,id,date})
+        const consumptionGroup={id:input.id,index,count:lots.length}
+        await this.mealsTable.update(id,{consumptionGroup})
+        rows.push({...row,consumptionGroup})
+      }
+      return rows
     }))
   })}
   /** Explicit disposal of the entire expired remainder; never create an intake event. */

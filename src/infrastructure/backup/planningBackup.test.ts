@@ -129,7 +129,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(12)
+    expect(preview.sourceVersion).toBe(15)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -202,7 +202,7 @@ describe('generic ingredient snapshots', () => {
     const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
     await planning.markCooked('generic-only-cook',date)
     const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
-    expect(preview.sourceVersion).toBe(12)
+    expect(preview.sourceVersion).toBe(15)
     expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
     expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
     expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
@@ -340,7 +340,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 13 })
+    const future = corrupt(backup, x => { x.schemaVersion = 17 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -650,6 +650,69 @@ describe('direct-stock eating and existing inventory backup',()=>{
   })
 })
 
+describe('v13/v14 consumption undo migration boundary',()=>{
+  const voidedAt='2026-12-28T12:00:00.000Z'
+  // These synthetic exports contain no groups, so they are also valid historical v14 fixtures.
+  const asV14=(backup:string)=>corrupt(backup,e=>{e.schemaVersion=14})
+  const asV13=(backup:string)=>corrupt(backup,e=>{e.schemaVersion=13})
+
+  it('restores valid v13 facts and backup reminder settings, but rejects a v14 stock undo relabelled as v13 before writing',async()=>{
+    const {db}=await example()
+    const repo=new PlanningRepository(db,()=>voidedAt,()=>next)
+    await repo.addExistingStock({key:'undo-home',productId:'p1',quantity:600_000,unit:'g',purchasedOn:date,expiresOn:next})
+    await repo.recordStockEating({id:'undo-direct',lotId:'purchase:undo-home',date,quantity:200_000,unit:'g',actualTime:'09:15'})
+    const before=await exportPlanningBackup(db,voidedAt,true)
+    const beforeV14=asV14(before),legacy=asV13(beforeV14),preview=inspectPlanningBackup(legacy)
+    expect(inspectPlanningBackup(beforeV14).sourceVersion).toBe(14)
+    expect(preview.sourceVersion).toBe(13)
+    expect(preview.data).toEqual(inspectPlanningBackup(before).data)
+    expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(voidedAt)
+    expect(preview.data.mealPlans.find(m=>m.id==='undo-direct')).toMatchObject({actualTime:'09:15',status:'cooked'})
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,legacy)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(before)
+
+    await repo.voidConsumption('undo-direct')
+    const after=await exportPlanningBackup(db,voidedAt,true),afterV14=asV14(after),current=inspectPlanningBackup(afterV14)
+    expect(current.sourceVersion).toBe(14)
+    expect(inspectPlanningBackup(after).sourceVersion).toBe(15)
+    expect(current.data).toEqual(inspectPlanningBackup(after).data)
+    expect(current.data.mealPlans.find(m=>m.id==='undo-direct')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked',actualTime:'09:15'})
+    expect(current.data.stockLots.find(l=>l.id==='purchase:undo-home')?.remainingQty).toBe(600_000)
+    expect(current.data.stockOperations.find(o=>o.id==='undo-eat:undo-direct')).toMatchObject({
+      kind:'reversal',referenceId:'eat-stock:undo-direct',
+      lines:[{lotId:'purchase:undo-home',beforeQty:400_000,afterQty:600_000,consumedQty:0}],
+    })
+    const mislabeled=asV13(afterV14)
+    expect(()=>inspectPlanningBackup(mislabeled)).toThrow(/неизвестное поле consumptionVoidedAt/)
+    await expect(restorePlanningBackup(target,mislabeled)).rejects.toThrow(BackupError)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(before)
+    await restorePlanningBackup(target,afterV14)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(after)
+    await restorePlanningBackup(target,after)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(after)
+  })
+
+  it('accepts a compensated ready-food portion starting in v14, without requiring a stock reversal',async()=>{
+    const {db}=await example()
+    const repo=new PlanningRepository(db,()=>voidedAt,()=>next)
+    await repo.voidConsumption('eat1')
+    const backup=await exportPlanningBackup(db,voidedAt),historical=asV14(backup),preview=inspectPlanningBackup(historical)
+    expect(preview.sourceVersion).toBe(14)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
+    expect(preview.data.mealPlans.find(m=>m.id==='eat1')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked'})
+    expect(preview.data.cookedBatches.find(b=>b.id==='cook1')?.remainingServings).toBe(1)
+    expect(preview.data.stockOperations).toHaveLength(3)
+    const target=new TestDatabase()
+    await restorePlanningBackup(target,historical)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(backup)
+    await restorePlanningBackup(target,backup)
+    expect(await exportPlanningBackup(target,voidedAt)).toBe(backup)
+    expect(()=>inspectPlanningBackup(asV13(historical))).toThrow(/неизвестное поле consumptionVoidedAt/)
+  })
+})
+
 describe('starter recipe provenance in backups',()=>{
   const origin={kind:'starter',sourceId:'unitools:spaghetti-carbonara',revision:'2f554073f7e730b18d707fe1164d18308f6ec16c',
     sourceUrl:'https://theunitools.com/en/data',license:'CC BY-SA 4.0',attribution:'UniTools — theunitools.com',
@@ -767,8 +830,9 @@ describe('locale preference in the reserved V16 envelope',()=>{
  it('round-trips only display preference and preserves the complete existing table payload',async()=>{
   const {db,backup}=await example()
   const manual={version:1 as const,mode:'manual' as const,locale:'ru'}
-  const text=await exportPlanningBackup(db,now,manual)
+  const text=await exportPlanningBackup(db,now,false,manual)
   const preview=inspectPlanningBackup(text)
+  expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
   expect(preview.sourceVersion).toBe(16)
   expect(preview.localePreference).toEqual(manual)
   expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
@@ -777,9 +841,30 @@ describe('locale preference in the reserved V16 envelope',()=>{
   expect(await exportPlanningBackup(db,now)).toEqual(backup)
   expect(await restorePlanningBackup(db,backup)).toBeUndefined()
  })
+ it('preserves the exported reminder projection and compensated consumption in V16',async()=>{
+  const {db}=await example()
+  const voidedAt='2026-12-28T12:00:00.000Z'
+  const repo=new PlanningRepository(db,()=>voidedAt,()=>next)
+  await repo.voidConsumption('eat1')
+  const localBefore=await exportPlanningBackup(db,voidedAt)
+  const baseline=await exportPlanningBackup(db,voidedAt,true)
+  const preference={version:1 as const,mode:'system' as const}
+  const text=await exportPlanningBackup(db,voidedAt,true,preference)
+  const preview=inspectPlanningBackup(text)
+  expect(preview.sourceVersion).toBe(16)
+  expect(preview.localePreference).toEqual(preference)
+  expect(preview.data).toEqual(inspectPlanningBackup(baseline).data)
+  expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(voidedAt)
+  expect(preview.data.mealPlans.find(m=>m.id==='eat1')?.consumptionVoidedAt).toBe(voidedAt)
+  expect(preview.data.cookedBatches.find(b=>b.id==='cook1')?.remainingServings).toBe(1)
+  expect(await exportPlanningBackup(db,voidedAt)).toBe(localBefore)
+  const target=new TestDatabase()
+  expect(await restorePlanningBackup(target,text)).toEqual(preference)
+  expect(await exportPlanningBackup(target,voidedAt)).toBe(baseline)
+ })
  it('rejects malformed, smuggled or missing metadata before touching any table',async()=>{
   const {db,backup}=await example()
-  const text=await exportPlanningBackup(db,now,{version:1,mode:'system'})
+  const text=await exportPlanningBackup(db,now,false,{version:1,mode:'system'})
   for(const invalid of [null,{version:2,mode:'system'},{version:1,mode:'system',locale:'ru'},{version:1,mode:'manual',locale:'../private'},{version:1,mode:'manual',locale:'en',cache:{private:'text'}}]){
    const row=JSON.parse(text);row.localePreference=invalid
    await expect(restorePlanningBackup(db,JSON.stringify(row))).rejects.toThrow(/настройка языка/)

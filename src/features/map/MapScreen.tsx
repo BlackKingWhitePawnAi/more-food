@@ -1,4 +1,5 @@
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
+import {ru} from '../../i18n/ru'
 import {useLocale} from '../../i18n/react'
 import {formatNumber} from '../../i18n/translate'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -6,11 +7,11 @@ import {beginDiagnostic,journal} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent,type MouseEvent} from 'react'
+import {lazy,Suspense,useCallback,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent,type MouseEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {venues,restaurantRecipes} from '../../infrastructure/venues/repository'
 import {VENUE_KINDS,normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type VenueKind,type StoredRestaurantRecipe} from '../../domain/venues'
-import {canSearch,distanceKm,validPoint,venueProvider,matchesVenueCandidate,VenueSearchError,type GeoPoint,type GeoBounds,type VenueCandidate} from '../../infrastructure/geo/overpass'
+import {canSearch,distanceKm,validPoint,venueProvider,matchesVenueCandidate,VenueSearchError,type GeoPoint,type GeoBounds,type VenueCandidate,type PoiProviderName} from '../../infrastructure/geo/overpass'
 import {loadMapCities,searchCities,type MapCity} from '../../infrastructure/geo/cities'
 import {Button,Card,Chip,Badge,IconButton, ExpansionItem } from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -19,16 +20,35 @@ import {useAction} from '../planning/common'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
 import type {MapMarker} from './MapCanvas'
+import {emptyVisiblePois,poiKey,sameTilePoint,tileProvenance,type MapPoi,type VisiblePois} from './visiblePois'
 import {DEFAULT_MAP_VIEW,clearMapPreference,readMapPreference,writeMapPreference,type MapPosition} from '../../infrastructure/geo/map-preference'
 import styles from './Map.module.css'
 import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
+const poiProviderNames={dresel:'Dresel',privateCoffee:'Private.coffee'} as const
 const MapCanvas=lazy(()=>import('./MapCanvas'))
 const defaultView=(v:MapPosition)=>Math.abs(v.point.lat)<1e-7&&Math.abs(v.point.lng)<1e-7&&v.zoom===2
 const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?Number(s.replace(',','.')):NaN
 const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
 type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
 const localBounds=(p:GeoPoint):GeoBounds=>({south:Math.max(-90,p.lat-.03),west:Math.max(-180,p.lng-.03),north:Math.min(90,p.lat+.03),east:Math.min(180,p.lng+.03)})
+// Legacy provider errors still carry Russian text; translate known messages at the UI boundary.
+function searchErrorMessage(error:unknown):MessageInput{
+ if(error instanceof Error)switch(error.message){
+  case ru['map.searchNameLength']:return describeMessage('map.searchNameLength')
+  case ru['map.searchAreaSmall']:return describeMessage('map.searchAreaSmall')
+  case ru['map.searchIncomplete']:return describeMessage('map.searchIncomplete')
+  case ru['map.searchWait']:return describeMessage('map.searchWait')
+  case ru['map.searchThrottled']:return describeMessage('map.searchThrottled')
+  case ru['map.searchTemporary']:return describeMessage('map.searchTemporary')
+  case ru['map.searchPlacesUnavailable']:return describeMessage('map.searchPlacesUnavailable')
+  case ru['map.searchTimeout']:return describeMessage('map.searchTimeout')
+  case ru['map.searchInvalid']:return describeMessage('map.searchInvalid')
+  case ru['map.searchOffline']:return describeMessage('map.searchOffline')
+  case ru['map.searchOtherWindow']:return describeMessage('map.searchOtherWindow')
+ }
+ return describeMessage('map.searchUnavailable')
+}
 function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:boolean;onSaved:(v:VenueRecord)=>void;onCancel:()=>void}){
  const {t}=useLocale()
  const a=useAction()
@@ -44,7 +64,7 @@ function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:b
   <FloatingLabel caption={<><RequiredText>{t('map.kind')}</RequiredText></>}><select name="kind" required defaultValue={draft.kind??''}><option value="">{t('map.chooseKind')}</option>{VENUE_KINDS.map(k=><option key={k} value={k}>{t(`map.kind.${k}`)}</option>)}</select></FloatingLabel>
   <FloatingLabel caption={<>{t('map.address')}</>}><input name="address" defaultValue={draft.address??''}/></FloatingLabel>
   <div className={styles.coords}><FloatingLabel caption={<><RequiredText>{t('map.latitude')}</RequiredText></>}><input required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></FloatingLabel><FloatingLabel caption={<><RequiredText>{t('map.longitude')}</RequiredText></>}><input required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></FloatingLabel></div>
-  {draft.source==='osm'&&<small>{t('map.osmSource')}</small>}
+  {(draft.source==='osm'||tileProvenance(draft))&&<small>{tileProvenance(draft)?t('map.osmTileSource'):t('map.osmSource')}</small>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
   <div className={styles.actions}><Button disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
 }
@@ -165,13 +185,17 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const [filter,setFilter]=useState<'all'|'grocery'|'food'|'favorite'>('all'),[archived,setArchived]=useState(false),[withMenu,setWithMenu]=useState(false),[selected,setSelected]=useState('')
  const ask=useQuestion()
  const [cacheBusy,setCacheBusy]=useState(false),clearLock=useRef(false)
- const [searching,setSearching]=useState(false),[searched,setSearched]=useState(false),[results,setResults]=useState<VenueCandidate[]>([]),[resultsCenter,setResultsCenter]=useState<MapPosition>(),[searchInfo,setSearchInfo]=useState<{fetchedAt:string;truncated:boolean;stale:boolean;fromCache:boolean;query:string;category:string}>(),[errorMessage,setError]=useState<MessageInput>(''),[form,setForm]=useState<{draft:FormDraft;editing:boolean}>()
- const error=renderMessage(t,errorMessage)
+ const [visiblePois,setVisiblePois]=useState<VisiblePois>(emptyVisiblePois),[tileMode,setTileMode]=useState<'auto'|'show'|'hide'>('auto')
+ const autoDone=useRef(false),openedWithArea=useRef(false),autoCity=useRef(false),latestView=useRef(view)
+ useLayoutEffect(()=>{latestView.current=view},[view])
+ const [searching,setSearching]=useState(false),[searched,setSearched]=useState(false),[results,setResults]=useState<VenueCandidate[]>([]),[resultsCenter,setResultsCenter]=useState<MapPosition>(),[searchInfo,setSearchInfo]=useState<{fetchedAt:string;truncated:boolean;stale:boolean;fromCache:boolean;provider?:PoiProviderName;nearby?:boolean;query:string;category:string}>(),[errorState,setErrorState]=useState<{message:MessageInput;retryAt?:number}>({message:''}),[form,setForm]=useState<{draft:FormDraft;editing:boolean}>()
+ const setError=useCallback((message:MessageInput,retryAt?:number)=>setErrorState({message,retryAt}),[])
+ const error=renderMessage(t,errorState.message)+(errorState.retryAt!==undefined?' '+t('map.retryAt',{time:new Date(errorState.retryAt).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'})}):'')
  const controller=useRef<AbortController|null>(null),requestCenter=useRef<MapPosition|undefined>(undefined),generation=useRef(0),visible=useRef(active)
  const [eat,setEat]=useState<{recipe:StoredRestaurantRecipe;actual:boolean}>()
  const [menuEditor,setMenuEditor]=useState<{venue:VenueRecord;mode:'import'|'dish';dish?:StoredRestaurantRecipe}>()
  const a=useAction(),notify=useNotify()
- useLayoutEffect(()=>{visible.current=active},[active])
+ useLayoutEffect(()=>{visible.current=active;if(active){autoDone.current=false;autoCity.current=false;openedWithArea.current=latestView.current.zoom>=10}},[active])
  const cancel=useCallback(()=>{controller.current?.abort();generation.current++;setLocating(false)},[])
  useEffect(()=>active?cancel:undefined,[active,cancel])
  useEffect(()=>{
@@ -183,10 +207,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const cityMatches=useMemo(()=>searchCities(cities,cityQuery),[cities,cityQuery])
  const menuByVenue=useMemo(()=>new Map(saved.map(v=>[v.id,dishes.filter(d=>d.venueId===v.id&&!d.archivedAt)])),[saved,dishes])
  const match=(v:VenueDraft)=>[v.name,v.address,v.metadata?.brand,v.metadata?.nameRu,...(v.metadata?.altNames??[])].some(value=>normalizeMenuText(value??'').includes(normalizeMenuText(query)))
- const existingCandidate=(v:VenueCandidate)=>saved.find(s=>s.source==='osm'&&s.sourceId===v.sourceId)
+ const existingCandidate=(v:MapPoi)=>v.source==='osm'?saved.find(s=>s.source==='osm'&&s.sourceId===v.sourceId):saved.find(s=>sameTilePoint(s,v))
  const externalAvailable=!archived&&!withMenu&&filter!=='favorite'
  const visibleSaved=saved.filter(v=>Boolean(v.archivedAt)===archived&&(filter==='all'||filter==='favorite'&&v.favorite||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&(!withMenu||Boolean(menuByVenue.get(v.id)?.length))&&match(v))
  const candidates=archived||withMenu||filter==='favorite'?[]:results.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&(filter==='all'||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query))
+ const showTilePlaces=externalAvailable&&(tileMode==='show'||tileMode==='auto'&&(searching||!searched||Boolean(error)||Boolean(searchInfo?.stale)))
+ const matchingTilePois=showTilePlaces&&tiles&&!locating?visiblePois.rows.filter(v=>(!existingCandidate(v)||Boolean(existingCandidate(v)?.archivedAt))&&!candidates.some(other=>sameTilePoint(other,v))&&(filter==='all'||filter==='grocery'&&v.kind==='grocery'||filter==='food'&&v.kind!=='grocery')&&matchesVenueCandidate(v,query)):[]
+ const tileCandidates=matchingTilePois.slice(0,80)
+ const allCandidates:MapPoi[]=[...candidates,...tileCandidates]
  const numericThreshold=(raw:string)=>raw.trim()?Number(raw.replace(',','.')):undefined
  const thresholds={maxKcal:numericThreshold(maxKcal),minProteinG:numericThreshold(minProtein),onlyMenu}
  const validThresholds=[thresholds.maxKcal,thresholds.minProteinG].every(v=>v===undefined||Number.isFinite(v)&&v>=0)
@@ -194,14 +222,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const countsByVenue=new Map([...menuByVenue].map(([id,menu])=>{const matches=validThresholds?menu.map(d=>matchMenuNutrition(calculateRestaurantNutrition(d),thresholds)):[];return [id,{match:matches.filter(x=>x==='match').length,unknown:matches.filter(x=>x==='unknown').length,all:menu.length}]}))
  const counts=(id:string)=>countsByVenue.get(id)??{match:0,unknown:0,all:0}
  const markerCount=(id?:string)=>thresholdActive&&validThresholds?counts(id??''):undefined
- const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...candidates.map(v=>({id:'osm:'+v.sourceId,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='osm:'+v.sourceId,hasMenu:false,count:markerCount()}))]
- const place=visibleSaved.find(v=>'saved:'+v.id===selected),candidate=candidates.find(v=>'osm:'+v.sourceId===selected)
- function clearResults(){setResults([]);setResultsCenter(undefined);setSearched(false);setSearchInfo(undefined);setSelected(id=>id.startsWith('osm:')?'':id)}
+ const markers:MapMarker[]=[...visibleSaved.map(v=>({id:'saved:'+v.id,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected==='saved:'+v.id,hasMenu:Boolean(menuByVenue.get(v.id)?.length),count:markerCount(v.id)})),...allCandidates.map(v=>({id:poiKey(v),name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,selected:selected===poiKey(v),hasMenu:false,count:markerCount()}))]
+ const place=visibleSaved.find(v=>'saved:'+v.id===selected),candidate=allCandidates.find(v=>poiKey(v)===selected)
+ function clearResults(){setResults([]);setResultsCenter(undefined);setSearched(false);setSearchInfo(undefined);setTileMode('auto');setSelected(id=>id.startsWith('osm:')||id.startsWith('tile:')?'':id)}
  function choose(id:string,move=false){
   if(clearLock.current)return
   // A subsequent explicit selection wins over an old geolocation callback.
   if(locating)cancel()
-  setSelected(id);if(move){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}
+  setSelected(id);if(move&&!id.startsWith('tile:')){const m=markers.find(x=>x.id===id);if(m)setRequest({point:{lat:m.lat,lng:m.lng},zoom:16})}
  }
  function persistView(v:MapPosition){
   // Ignore the unselected default; a view change is not the device's location.
@@ -217,7 +245,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  }}
  function selectArea(p:GeoPoint,zoom:number,cityName?:string){
   if(clearLock.current)return
-  cancel();clearResults();const position={point:{lat:p.lat,lng:p.lng},zoom};setArea(p,cityName,position);setRequest(position);setTileError(false);setError('')
+  cancel();clearResults();if(cityName)autoCity.current=true;const position={point:{lat:p.lat,lng:p.lng},zoom};setArea(p,cityName,position);setRequest(position);setTileError(false);setError('')
  }
  function changeTiles(){
   if(clearLock.current)return
@@ -255,7 +283,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   // its user-controlled state; backing out or declining restores it.
   navigator.geolocation.getCurrentPosition(pos=>{if(id!==generation.current||!visible.current){finish('cancelled','aborted');return}setLocating(false);const p={lat:pos.coords.latitude,lng:pos.coords.longitude};if(validPoint(p)){finish('success');selectArea(p,16)}else {finish('error','invalid');setError(describeMessage('map.noLocation'))}},error=>{if(id===generation.current&&visible.current){finish('error',error.code===1?'permission_denied':error.code===3?'timeout':'unavailable');setLocating(false);setError(describeMessage('map.locationDenied'))}else finish('cancelled','aborted')},{timeout:10000,maximumAge:0,enableHighAccuracy:false})
  }
- async function search(nameQuery=''){
+ async function search(nameQuery='',automatic=false){
   if(clearLock.current||searching||controller.current||locating||request||!externalAvailable)return
   // A previous reference point is used for distances, never as a substitute
   // for the current visible viewport after panning or zooming out.
@@ -263,26 +291,34 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
   const center=view.point
   const area=bounds??localBounds(center)
   if(!canSearch(area)){setError(describeMessage('map.areaLarge'));return}
+  autoDone.current=true;setTileMode(mode=>mode==='show'?'show':'auto')
   const c=new AbortController();controller.current=c;requestCenter.current={point:center,zoom:view.zoom};setSearching(true);setError('')
-  try{const category=filter;const {rows,...info}=await venueProvider.searchDetailed(area,{category,query:nameQuery.trim()},c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearchInfo({...info,query:nameQuery.trim(),category});setResultsCenter({point:center,zoom:view.zoom});setSearched(true);setSelected(id=>id.startsWith('osm:')&&!rows.some(v=>'osm:'+v.sourceId===id)?'':id)}}catch(e){if(!c.signal.aborted&&visible.current)setError((e instanceof Error?e.message:t('map.searchUnavailable'))+(e instanceof VenueSearchError&&e.retryAt&&Number.isFinite(e.retryAt)?' '+t('map.retryAt',{time:new Date(e.retryAt).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit',second:'2-digit'})}):''))}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
+  try{const category=automatic?'all':filter;const {rows,...info}=await venueProvider.searchDetailed(area,{category,query:nameQuery.trim(),nearby:automatic},c.signal);if(!c.signal.aborted&&visible.current){setResults(rows);setSearchInfo({...info,query:nameQuery.trim(),category});setResultsCenter({point:center,zoom:view.zoom});setSearched(true);setSelected(id=>id.startsWith('osm:')&&!rows.some(v=>'osm:'+v.sourceId===id)?'':id)}}catch(e){if(!c.signal.aborted&&visible.current)setError(searchErrorMessage(e),e instanceof VenueSearchError&&e.retryAt&&Number.isFinite(e.retryAt)?e.retryAt:undefined)}finally{if(controller.current===c){controller.current=null;setSearching(false)}}
  }
+ // At most one automatic bounded nearby search per explicit map opening.
+ // World view is silent; a later explicit city selection may qualify.
+ const searchOnOpen=useEffectEvent(()=>{void search('',true)})
+ useEffect(()=>{
+  if(!active||autoDone.current||!externalAvailable||cacheBusy||searching||locating||request||!bounds||!canSearch(bounds)||view.zoom<10||!autoCity.current&&!openedWithArea.current)return
+  searchOnOpen()
+ },[active,externalAvailable,cacheBusy,searching,locating,request,bounds,view.zoom,city])
  const previousArea=resultsCenter&&(distanceKm(resultsCenter.point,view.point)>.75||Math.abs(resultsCenter.zoom-view.zoom)>.3)
  function openForm(draft:FormDraft,editing=false){if(form){notify(t('map.draftOpen'),'info');return}setForm({draft,editing})}
- function addCandidate(v:VenueCandidate){const existing=existingCandidate(v);if(existing){setArchived(Boolean(existing.archivedAt));setWithMenu(false);setFilter('all');setQuery('');setSelected('saved:'+existing.id);return}const {approximate,...d}=v;void approximate;openForm({...d,id:crypto.randomUUID(),favorite:false})}
- function candidateAction(v:VenueCandidate){return existingCandidate(v)?.archivedAt?t('map.openArchive'):t('map.savePlace')}
+ function addCandidate(v:MapPoi){const existing=existingCandidate(v);if(existing){setArchived(Boolean(existing.archivedAt));setWithMenu(false);setFilter('all');setQuery('');setSelected('saved:'+existing.id);return}const d:FormDraft={id:crypto.randomUUID(),favorite:false,source:v.source,sourceUrl:v.sourceUrl,name:v.name,kind:v.kind,lat:v.lat,lng:v.lng,...(v.source==='osm'?{sourceId:v.sourceId,fetchedAt:v.fetchedAt,...(v.address?{address:v.address}:{})}:{}),...(v.metadata?{metadata:v.metadata}:{})};openForm(d)}
+ function candidateAction(v:MapPoi){return existingCandidate(v)?.archivedAt?t('map.openArchive'):t('map.savePlace')}
  const menu=place?menuByVenue.get(place.id)??[]:[],presentation=menu.map(d=>({dish:d,n:calculateRestaurantNutrition(d)})).sort((a,b)=>{if(menuSort==='default')return 0;const key=menuSort==='kcal'?'kcal':'proteinG',x=a.n.perServing[key],y=b.n.perServing[key];if(x.status!=='complete')return y.status==='complete'?1:0;if(y.status!=='complete')return -1;return menuSort==='kcal'?x.known-y.known:y.known-x.known}),complete=presentation.filter(({n})=>NUTRIENT_KEYS.every(k=>n.perServing[k].status==='complete')).length
- const popup=(place||candidate)?<Card className={styles.popupCard} aria-label={t('map.card')}><div className={styles.heading}><h2>{(place??candidate)!.name}</h2><IconButton icon="close" label={t('map.closeCard')} onClick={closePlace}/></div><Badge>{t(`map.kind.${(place??candidate)!.kind}`)}</Badge>{(place??candidate)!.address&&<p>{(place??candidate)!.address}</p>}{point&&<small>{t('map.distance',{value:fmt(distanceKm(point,(place??candidate)!))})}</small>}
-    <small>{t('map.source',{value:(place??candidate)!.source==='osm'?'OpenStreetMap':t('map.savedManually')})}{(place??candidate)!.fetchedAt?' · '+(place??candidate)!.fetchedAt!.slice(0,10):''}</small>
+ const popup=(place||candidate)?<Card className={styles.popupCard} data-glass-surface aria-label={t('map.card')}><div className={styles.heading}><h2>{(place??candidate)!.name}</h2><IconButton icon="close" label={t('map.closeCard')} onClick={closePlace}/></div><Badge>{t(`map.kind.${(place??candidate)!.kind}`)}</Badge>{(place??candidate)!.address&&<p>{(place??candidate)!.address}</p>}{point&&<small>{t('map.distance',{value:fmt(distanceKm(point,(place??candidate)!))})}</small>}
+    <small>{t('map.source',{value:(place??candidate)!.source==='osm'?'OpenStreetMap':tileProvenance((place??candidate)!)?t('map.osmTile'):(place??candidate)!.source==='manual'?t('map.savedManually'):t('map.otherSource')})}{(place??candidate)!.fetchedAt?' · '+(place??candidate)!.fetchedAt!.slice(0,10):''}</small>
     {(place??candidate)!.metadata&&<div className={styles.form}>{(place??candidate)!.metadata?.brand&&<small>{t('map.brand',{value:(place??candidate)!.metadata?.brand??''})}</small>}{(place??candidate)!.metadata?.openingHours&&<small>{t('map.hours',{value:(place??candidate)!.metadata?.openingHours??''})}</small>}{(place??candidate)!.metadata?.phone&&<small>{t('map.phone',{value:(place??candidate)!.metadata?.phone??''})}</small>}{(place??candidate)!.metadata?.cuisine&&<small>{t('map.cuisine',{value:(place??candidate)!.metadata?.cuisine??''})}</small>}{safeVenueLink((place??candidate)!.metadata?.website)&&<a href={safeVenueLink((place??candidate)!.metadata?.website)} target="_blank" rel="noopener noreferrer">{t('map.website')}</a>}</div>}
-    {safeVenueLink((place??candidate)!.sourceUrl)&&<a href={safeVenueLink((place??candidate)!.sourceUrl)} target="_blank" rel="noopener noreferrer">{t('map.openSource')}</a>}
+    {safeVenueLink((place??candidate)!.sourceUrl)&&<a href={safeVenueLink((place??candidate)!.sourceUrl)} target="_blank" rel="noopener noreferrer">{tileProvenance((place??candidate)!)?t('map.osmLicense'):t('map.openSource')}</a>}
     {candidate?<Button onClick={()=>addCandidate(candidate)}>{candidateAction(candidate)}</Button>:place?.archivedAt?<Button onClick={()=>void a.run(async()=>{await venues.archive(place.id,false);setArchived(false);setQuery('');setFilter('all')},t('map.restored'))}>{t('map.restore')}</Button>:place&&<div className={styles.actions}>
      <Button variant="tonal" icon="favorite" onClick={()=>void a.run(()=>venues.save({...draftOf(place),favorite:!place.favorite}),t('map.favoriteUpdated'))}>{place.favorite?t('map.removeFavorite'):t('map.addFavorite')}</Button><Button variant="tonal" icon="edit" onClick={()=>openForm(draftOf(place),true)}>{t('map.edit')}</Button><Button variant="text" onClick={async()=>{if(await ask({title:t('map.archiveQuestion'),message:t('map.archiveMessage'),confirmLabel:t('map.archive')}))void a.run(()=>venues.archive(place.id),t('map.archived'))}}>{t('map.toArchive')}</Button>
     </div>}
     {place?.kind==='grocery'?<><p className={styles.muted}>{t('map.stockNotChecked')}</p><Button onClick={onShopping}>{t('map.viewShopping')}</Button></>:place&&<><h3>{t('map.menu')}</h3>{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(menuEditor){notify(t('map.resumeMenu'),'info');return}setMenuEditor({venue:place,mode:'import'})}}>{t('map.importMenu')}</Button><Button variant="tonal" onClick={()=>{if(menuEditor){notify(t('map.resumeMenu'),'info');return}setMenuEditor({venue:place,mode:'dish'})}}>{t('map.addDish')}</Button></div>}<div className={styles.actions}><Badge>{t('map.dishCount',{count:menu.length})}</Badge><Badge>{t('map.complete',{count:complete})}</Badge><Badge>{t('map.incomplete',{count:menu.length-complete})}</Badge>{thresholdActive&&validThresholds&&<><Badge tone="success">{t('map.matchCount',{count:counts(place.id).match})}</Badge><Badge>{t('map.unknownCount',{count:counts(place.id).unknown})}</Badge></>}</div><FloatingLabel caption={<>{t('map.menuSort')}</>}><select value={menuSort} onChange={e=>setMenuSort(e.target.value as typeof menuSort)}><option value="default">{t('map.menuOrder')}</option><option value="kcal">{t('map.sortKcal')}</option><option value="protein">{t('map.sortProtein')}</option></select></FloatingLabel>{presentation.length?<ul className={styles.places}>{presentation.map(({dish,n})=><li key={dish.id}><strong>{dish.title}</strong>{thresholdActive&&validThresholds&&<Badge tone={matchMenuNutrition(n,thresholds)==='match'?'success':'neutral'}>{t(`map.match.${matchMenuNutrition(n,thresholds)}`)}</Badge>}{dish.menuCategory&&<small>{dish.menuCategory}</small>}{dish.portion&&<small>{quantityText(dish.portion.milli,dish.portion.unit)}</small>}{dish.menuPrice&&<small>{fmt(dish.menuPrice.amount)} {dish.menuPrice.currency??t('map.unknownCurrency')}</small>}<small>{NUTRIENT_KEYS.map(k=>{const v=n.perServing[k];return t(`meal.total.${k}`)+': '+(v.status==='unknown'?'—':(v.estimated?'≈ ':'')+fmt(v.known)+(v.status==='partial'?' + ?':''))}).join(' · ')}</small>{!place.archivedAt&&<Button variant="text" onClick={()=>{if(menuEditor){notify(t('map.resumeMenuShort'),'info');return}setMenuEditor({venue:place,mode:'dish',dish})}}>{t('map.editDish')}</Button>}{!place.archivedAt&&<div className={styles.actions}><Button variant="tonal" onClick={()=>{if(!eat)setEat({recipe:dish,actual:true})}}>{dish.portion?.unit==='ml'?t('scanner.drink'):t('meal.eat')}</Button><Button variant="text" onClick={()=>{if(!eat)setEat({recipe:dish,actual:false})}}>{t('meal.plan')}</Button></div>}</li>)}</ul>:<p>{t('map.menuEmpty')}</p>}</>}
    </Card>:null
  return <section ref={screenRef} className={styles.screen} aria-label={t('map.title')} data-no-swipe>
-   <div className={styles.mapStage} inert={cacheBusy}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} popup={popup} popupMarker={markers.find(m=>m.id===selected)} onDismiss={()=>setSelected('')} onPoint={p=>{if(locating)cancel();if(selected)setSelected('');if(place||candidate)return;setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(clearLock.current)return;if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&(distanceKm(requestCenter.current.point,v.point)>.75||Math.abs(requestCenter.current.zoom-v.zoom)>.3))controller.current.abort()}}/>}</Suspense></div>
-  <div ref={sheetRef} className={styles.sheet} data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-search-details map-panel-content" onPointerDown={beginSheetDrag} onPointerMove={moveSheetDrag} onPointerUp={e=>endSheetDrag(e)} onPointerCancel={e=>endSheetDrag(e,true)} onLostPointerCapture={e=>endSheetDrag(e,true)} onClick={toggleSheet}>{panelExpanded?t('map.collapsePanel'):t('map.expandPanel')}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll} data-testid="map-sheet-scroll"><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><div className={styles.searchHeading}><FloatingLabel caption={<>{t('map.searchPlaces')}</>}><input type="search" maxLength={80} placeholder={t('map.searchHint')} value={query} onFocus={expandForSearch} onChange={e=>{setQuery(e.target.value);expandForSearch()}}/></FloatingLabel><InfoBadgePopover variant="question" label={t('map.privacy')}>{tiles?t('map.tilesOn'):t('map.tilesOff')}{' '}{t('map.privacyLegacy')}</InfoBadgePopover></div><div ref={searchDetailsRef} id="map-search-details" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.searchDetails}><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>{t('map.searchName')}</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?t('map.searching'):t('map.searchHere')}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>{t('map.cancelSearch')}</Button>}</div><small className={styles.muted}>{t('map.searchPrivacyHint')}</small>
+   <div className={styles.mapStage} inert={cacheBusy}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}>{active&&<MapCanvas initial={view} request={request} tiles={tiles&&!locating} tileAttempt={tileAttempt} markers={markers} popup={popup} popupMarker={markers.find(m=>m.id===selected)} onDismiss={()=>setSelected('')} onPoint={p=>{if(locating)cancel();if(selected)setSelected('');if(place||candidate)return;setArea(p)}} onSelect={id=>choose(id)} onTileError={()=>setTileError(true)} onVisiblePois={setVisiblePois} onRequestApplied={(v,b)=>{persistView(v);setView(v);setBounds(b);setRequest(undefined)}} onView={(v,b)=>{if(clearLock.current)return;if(!request)persistView(v);setView(v);setBounds(b);if(controller.current&&requestCenter.current&&(distanceKm(requestCenter.current.point,v.point)>.75||Math.abs(requestCenter.current.zoom-v.zoom)>.3))controller.current.abort()}}/>}</Suspense></div>
+  <div ref={sheetRef} className={styles.sheet} data-glass-surface data-testid="map-bottom-sheet" data-expanded={panelExpanded}><div className={styles.sheetHeader}><button type="button" className={styles.sheetHandle} aria-expanded={panelExpanded} aria-controls="map-search-details map-panel-content" onPointerDown={beginSheetDrag} onPointerMove={moveSheetDrag} onPointerUp={e=>endSheetDrag(e)} onPointerCancel={e=>endSheetDrag(e,true)} onLostPointerCapture={e=>endSheetDrag(e,true)} onClick={toggleSheet}>{panelExpanded?t('map.collapsePanel'):t('map.expandPanel')}</button></div><div ref={sheetScrollRef} className={styles.sheetScroll} data-testid="map-sheet-scroll"><Card variant="outlined" className={styles.searchCard}><form className={styles.searchForm} onSubmit={e=>{e.preventDefault();if(query.trim().length>=2)void search(query)}}><div className={styles.searchHeading}><FloatingLabel caption={<>{t('map.searchPlaces')}</>}><input type="search" maxLength={80} placeholder={t('map.searchHint')} value={query} onFocus={expandForSearch} onChange={e=>{setQuery(e.target.value);expandForSearch()}}/></FloatingLabel><InfoBadgePopover variant="question" label={t('map.privacy')}>{tiles?t('map.tilesOn'):t('map.tilesOff')}{' '}{t('map.privacyFinal')}</InfoBadgePopover></div><div ref={searchDetailsRef} id="map-search-details" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.searchDetails}><div className={styles.searchActions}><Button type="submit" variant="tonal" icon="search" disabled={cacheBusy||!externalAvailable||query.trim().length<2||searching||locating||Boolean(request)}>{t('map.searchName')}</Button><Button data-testid="tour-map-search" icon="search" disabled={cacheBusy||!externalAvailable||searching||locating||Boolean(request)} onClick={()=>void search()}>{searching?t('map.searching'):t('map.searchHere')}</Button>{searching&&<Button variant="text" onClick={()=>controller.current?.abort()}>{t('map.cancelSearch')}</Button>}{tiles&&visiblePois.eligible&&<Button variant="text" aria-pressed={showTilePlaces} icon="map" disabled={cacheBusy||!externalAvailable||locating||Boolean(request)} onClick={()=>setTileMode(showTilePlaces?'hide':'show')}>{showTilePlaces?t('map.hideTilePlaces'):t('map.tilePlaces')}</Button>}</div><small className={styles.muted}>{t('map.searchPrivacyFinalHint')}</small>
    {searched&&!results.length&&!error&&<p role="status">{previousArea?t('map.nonePrevious'):t('map.noneCurrent')}</p>}
    {error&&<p role="alert" className={styles.error}>{error}</p>}</div></form>
   </Card><div ref={sheetContentRef} id="map-panel-content" hidden={!panelExpanded&&!sheetMoving} inert={!panelExpanded} className={styles.panelContent}><Card className={styles.card}><div className={styles.heading}><h2>{t('map.places')}</h2><Button icon="add" onClick={()=>openForm({id:crypto.randomUUID(),source:'manual',favorite:false,...point})}>{t('map.addManual')}</Button></div>
@@ -290,7 +326,7 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    <ExpansionItem heading={<>{t('map.myQuery')}</>}><div className={styles.coords}><FloatingLabel caption={<>{t('map.kcalMax')}</>}><input inputMode="decimal" value={maxKcal} onChange={e=>setMaxKcal(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>{t('map.proteinMin')}</>}><input inputMode="decimal" value={minProtein} onChange={e=>setMinProtein(e.target.value)}/></FloatingLabel></div><label><input type="checkbox" checked={onlyMenu} onChange={e=>setOnlyMenu(e.target.checked)}/>{' '}{t('map.onlyMenu')}</label>{!validThresholds&&<p role="alert">{t('map.invalidThreshold')}</p>}</ExpansionItem>
   </Card>
   <div className={styles.columns}><Card className={styles.card}><h2>{t('map.area')}</h2>
-   <a href="https://overpass.private.coffee/" target="_blank" rel="noopener noreferrer">{t('map.terms')}</a>
+   <a href="https://overpass.private.coffee/" target="_blank" rel="noopener noreferrer">{t('map.termsPrivateCoffee')}</a><a href="https://ovp.dresel.systems/impressum.html" target="_blank" rel="noopener noreferrer">{t('map.termsDresel')}</a>
    <div className={styles.actions}><Button variant="tonal" icon="location" disabled={cacheBusy||locating} onClick={locate}>{locating?t('map.locating'):t('map.myLocation')}</Button><Button variant="tonal" icon="map" disabled={cacheBusy||locating} onClick={changeTiles} aria-pressed={tiles}>{tiles?t('map.hideTiles'):t('map.showTiles')}</Button></div>
    <FloatingLabel caption={<>{t('map.findCity')}</>}><input data-testid="tour-map-city" type="search" disabled={cacheBusy} placeholder={t('map.cityPlaceholder')} value={cityQuery} onFocus={()=>setCityActive(true)} onChange={e=>{setCityQuery(e.target.value);setCityActive(true)}}/></FloatingLabel>
    {cityActive&&!cities.length&&!cityError&&<small role="status">{t('map.loadingCities')}</small>}
@@ -301,13 +337,18 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
    {(point||!defaultView(view))&&<Button variant="text" disabled={cacheBusy} onClick={()=>void clearLocationOrCache(true)}>{t('map.resetLocation')}</Button>}
    <Button variant="text" disabled={cacheBusy} onClick={()=>void clearLocationOrCache(false)}>{t('map.clearCache')}</Button>{cacheBusy&&<small role="status">{t('map.clearingCache')}</small>}
    {cityActive&&<small><a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames · CC BY 4.0</a></small>}
-   {(tiles||candidates.length>0||visibleSaved.some(v=>v.source==='osm'))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
+   {(tiles||allCandidates.length>0||visibleSaved.some(v=>v.source==='osm'||tileProvenance(v)))&&<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>}
    <small className={styles.muted}>{t('map.legend')}{' · '}{thresholdActive&&validThresholds?t('map.legendMatches'):t('map.legendMenu')}</small>
    {tileError&&<div className={styles.actions}><small role="status">{t('map.tilesUnavailable')}</small><Button variant="text" icon="repeat" onClick={()=>{setTileError(false);setTileAttempt(n=>n+1)}}>{t('map.retryTiles')}</Button></div>}
   </Card><div className={styles.side}>
 
    <Card className={styles.card}><h2>{archived?t('map.archivedPlaces'):t('map.savedPlaces')}</h2>{visibleSaved.length?<ul className={styles.places}>{visibleSaved.map(v=><li key={v.id}><Button variant="text" onClick={()=>choose('saved:'+v.id,true)}>{v.name}</Button><small>{t(`map.kind.${v.kind}`)}{v.favorite?' · '+t('map.favorites'):''}{menuByVenue.get(v.id)?.length?' · '+t('map.withMenu'):''}</small>{thresholdActive&&validThresholds&&<small>{counts(v.id).all?t('map.matchSummary',{match:counts(v.id).match,unknown:counts(v.id).unknown}):t('map.noMenuData')}</small>}</li>)}</ul>:<p>{t('map.noSaved')}</p>}</Card>
-   {searched&&!archived&&<Card className={styles.card}><h2>{t('map.results')}</h2>{previousArea&&<p role="status">{t('map.previousArea')}</p>}<small>{t('map.osmLimited')}</small>{searchInfo&&<><small>{t('map.received',{date:searchInfo.fetchedAt.slice(0,10)})}{searchInfo.fromCache?' · '+t('map.cached'):''}</small>{searchInfo.stale&&<p role="status">{t('map.stale')}</p>}{searchInfo.truncated&&<p role="status">{t('map.truncated')}</p>}{searchInfo.query&&<small>{t('map.query',{query:searchInfo.query})}</small>}{(searchInfo.query!==query.trim()||searchInfo.category!==filter)&&<small>{t('map.previousFilters')}</small>}</>}{!candidates.length&&<p>{t('map.noMatch')}</p>}<ul className={styles.places}>{candidates.map(v=><li key={v.sourceId}><Button variant="text" onClick={()=>choose('osm:'+v.sourceId,true)}>{v.name}</Button><small>{kinds[v.kind]}{v.approximate?' · '+t('map.approximate'):''}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>{candidateAction(v)}</Button></li>)}</ul></Card>}
+   {searched&&!archived&&<Card className={styles.card}><h2>{t('map.results')}</h2>{previousArea&&<p role="status">{t('map.previousArea')}</p>}<small>{t('map.osmLimited')}</small>{searchInfo&&<><small>{searchInfo.provider==='dresel'?poiProviderNames.dresel:poiProviderNames.privateCoffee} · {t('map.received',{date:searchInfo.fetchedAt.slice(0,10)})}{searchInfo.fromCache?' · '+t('map.cached'):''}</small>{searchInfo.nearby&&<small>{t('map.nearbyCached')}</small>}{searchInfo.stale&&<p role="status">{t('map.stale')}</p>}{searchInfo.truncated&&<p role="status">{t('map.truncated')}</p>}{searchInfo.query&&<small>{t('map.query',{query:searchInfo.query})}</small>}{(searchInfo.query!==query.trim()||searchInfo.category!==filter)&&<small>{t('map.previousFilters')}</small>}</>}{!candidates.length&&<p>{t('map.noMatch')}</p>}<ul className={styles.places}>{candidates.map(v=><li key={v.sourceId}><Button variant="text" onClick={()=>choose('osm:'+v.sourceId,true)}>{v.name}</Button><small>{t(`map.kind.${v.kind}`)}{v.approximate?' · '+t('map.approximate'):''}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>{candidateAction(v)}</Button></li>)}</ul></Card>}
+   {showTilePlaces&&<Card className={styles.card} aria-label={t('map.tilePlaces')}><h2>{t('map.tilePlaces')}</h2>
+    <small>{t('map.tileLimited')}</small>
+    {!tiles?<p>{t('map.enableTiles')}</p>:!visiblePois.eligible?<p>{t('map.zoomStreet')}</p>:tileCandidates.length?<ul className={styles.places}>{tileCandidates.map(v=><li key={v.key}><Button variant="text" onClick={()=>choose(v.key,true)}>{v.name}</Button><small>{t(`map.kind.${v.kind}`)} · {t('map.approximate')}</small><Button variant="tonal" onClick={()=>addCandidate(v)}>{candidateAction(v)}</Button></li>)}</ul>:<p>{t('map.noTilePlaces')}</p>}
+    {(visiblePois.truncated||matchingTilePois.length>80)&&<small>{t('map.tileTruncated')}</small>}
+   </Card>}
   </div></div></div></div></div>
   {eat&&<RestaurantEatingDialog recipe={eat.recipe} actual={eat.actual} onCancel={()=>setEat(undefined)} onSaved={()=>setEat(undefined)}/>}
   {menuEditor&&(menuEditor.mode==='import'?<MenuImportDialog venue={menuEditor.venue} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>:<RestaurantRecipeDialog venue={menuEditor.venue} initial={menuEditor.dish} onCancel={()=>setMenuEditor(undefined)} onSaved={()=>setMenuEditor(undefined)}/>)}

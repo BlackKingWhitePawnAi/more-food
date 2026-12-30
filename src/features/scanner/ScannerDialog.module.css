@@ -126,3 +126,34 @@
 .dialog .torch{position:absolute;right:8px;bottom:8px;z-index:2;min-width:var(--target);min-height:var(--target);padding:var(--space-2);box-shadow:var(--shadow-1)}
 .previewFrame:has(.torch) .foodOverlay{inset:auto var(--space-16) var(--space-2) var(--space-2)}
 .dialog .uploadPhoto{width:100%;flex:1 0 100%}
+
+.capabilityHeader{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2);min-inline-size:0}
+.capabilityVisual{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-half) var(--space-2);min-inline-size:0;font-size:var(--type-title-compact-size);font-weight:var(--weight-heading);line-height:var(--leading-heading)}
+.capabilityTitle{color:var(--primary);overflow-wrap:anywhere}
+.capabilityWindow{display:block;inline-size:max-content;max-inline-size:100%;block-size:var(--scanner-capability-slot);overflow:hidden}
+.capabilityTrack{display:grid;grid-auto-rows:var(--scanner-capability-slot);animation:scannerCapabilities var(--motion-scanner-capabilities) ease-in-out infinite;animation-play-state:paused}
+.dialog[open] .capabilityHeader[data-motion-active=true] .capabilityTrack{animation-play-state:running}
+.capabilityWord{display:flex;align-items:center;white-space:nowrap;min-inline-size:0}
+.capabilityWord[data-capability=receipt]{color:var(--scanner-capability-receipt)}
+.capabilityWord[data-capability=food]{color:var(--scanner-capability-food)}
+.capabilityWord[data-capability=barcode]{color:var(--scanner-capability-barcode)}
+.capabilityWord[data-capability=qr]{color:var(--scanner-capability-qr)}
+@keyframes scannerCapabilities{
+ 0%,20%{transform:translateY(0)}
+ 25%,45%{transform:translateY(-20%)}
+ 50%,70%{transform:translateY(-40%)}
+ 75%,95%{transform:translateY(-60%)}
+ 100%{transform:translateY(-80%)}
+}
+@media(max-width:430px){
+ /* A full-width moving row leaves room for the longest label at 200% text. */
+ .capabilityVisual{display:contents}
+ .capabilityTitle{grid-column:1;grid-row:1}
+ .capabilityWindow{grid-column:1/-1;grid-row:2}
+}
+@media(prefers-reduced-motion:reduce){
+ .capabilityWindow{block-size:auto;overflow:visible}
+ .capabilityTrack{display:flex;flex-wrap:wrap;gap:var(--space-half) var(--space-2);animation:none;transform:none}
+ .capabilityWord[data-repeat]{display:none}
+ .capabilityWord{white-space:normal;overflow-wrap:anywhere}
+}

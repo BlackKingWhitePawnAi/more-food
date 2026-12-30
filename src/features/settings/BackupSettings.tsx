@@ -4,6 +4,11 @@ import {i18nPreviewEnabled} from '../../i18n/locale'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import { useId, useState, type ChangeEvent } from 'react'
 import type Dexie from 'dexie'
+import {useLiveQuery} from 'dexie-react-hooks'
+import {NotificationRepository} from '../../infrastructure/notifications/repository'
+import type {MoreFoodDatabase} from '../../infrastructure/catalogue/repository'
+import {defaultBackupSchedule,type BackupSchedule} from '../../domain/notifications'
+import {FloatingLabel} from '../../ui/FloatingLabel'
 import { MAX_BACKUP_BYTES, BackupError } from '../../infrastructure/backup/format'
 import { exportPlanningBackup, inspectPlanningBackup, restorePlanningBackup } from '../../infrastructure/backup/planningBackup'
 import styles from './BackupSettings.module.css'
@@ -38,6 +43,9 @@ function downloadJson(text: string): void {
 export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,canRestore }: { db: Dexie; onRestored?: () => void; onBusyChange?: (busy: boolean) => void; restoreBlocked?:boolean; canRestore?:()=>boolean }) {
   const notify = useNotify()
   const {preference,changePreference,t,locale}=useLocale()
+  const reminders=new NotificationRepository(db as MoreFoodDatabase)
+  const settings=useLiveQuery(()=>reminders.settings(),[db])
+  const schedule=settings?.backupSchedule??defaultBackupSchedule()
   const getErrorMessage=(error:unknown)=>error instanceof Error?error.message:t('backup.unknownError')
   const [preview, setPreview] = useState<Preview>()
   const [confirmed, setConfirmed] = useState(false)
@@ -53,7 +61,9 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setBackupNoticeKey('')
     setError('')
     try {
-      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,undefined,i18nPreviewEnabled?preference:undefined)))
+      const exportedAt=new Date().toISOString()
+      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,exportedAt,true,i18nPreviewEnabled?preference:undefined)))
+      try{await trackAppOperation(()=>reminders.markBackupExported(exportedAt))}catch{notify(t('backup.schedule.exportDateFailed'),'error')}
       setBackupNoticeKey('backup.downloadNotice')
       notify(t('backup.downloadToast'))
     } catch (cause) {
@@ -141,6 +151,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     <div className={styles.header}><h3 id="backup-heading">{t('backup.title')}</h3></div>
     <p>{t('backup.storageHint')}</p>
     <Button icon="download" disabled={busy} onClick={() => void exportFile()}>{t('backup.download')}</Button>
+    {settings&&<BackupScheduleEditor key={JSON.stringify([schedule.enabled,schedule.days,schedule.time])} schedule={schedule} remindersEnabled={settings.enabled} disabled={busy} onSave={value=>reminders.saveBackupSchedule(value)}/>}
     <label className={styles.fileLabel}>
       {t('backup.choose')}
       <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
@@ -169,4 +180,28 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     {error && <p className={styles.error} data-testid="backup-error">{error}</p>}
     <small>{t('backup.privacy')}</small>
   </Card>
+}
+
+function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{schedule:BackupSchedule;remindersEnabled:boolean;disabled:boolean;onSave:(value:Pick<BackupSchedule,'enabled'|'days'|'time'>)=>Promise<void>}){
+ const [enabled,setEnabled]=useState(schedule.enabled),[days,setDays]=useState(String(schedule.days)),[time,setTime]=useState(schedule.time),[saving,setSaving]=useState(false)
+ const notify=useNotify()
+ const {t,locale}=useLocale()
+ const getErrorMessage=(error:unknown)=>error instanceof Error?error.message:t('backup.unknownError')
+ const locked=disabled||saving
+ async function save(){
+  if(locked)return
+  setSaving(true)
+  try{await trackAppOperation(()=>onSave({enabled,days:Number(days),time}));notify(t('backup.schedule.saved'))}
+  catch(e){notify(getErrorMessage(e),'error')}
+  finally{setSaving(false)}
+ }
+ return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>
+   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>{t('backup.schedule.enabled')}</label>
+   {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
+   <Button variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
+   {!remindersEnabled&&schedule.enabled&&<small>{t('backup.schedule.remindersDisabled')}</small>}
+   <p>{t('backup.schedule.next',{when:schedule.enabled&&schedule.nextDate?new Date(schedule.nextDate+'T'+schedule.time+':00Z').toLocaleString(locale,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):t('backup.schedule.disabled')})}</p>
+   <p>{t('backup.schedule.last',{when:schedule.lastExportAt?new Date(schedule.lastExportAt).toLocaleString(locale):t('backup.schedule.never')})}</p>
+   <small>{t('backup.schedule.hint')}</small>
+ </section>
 }

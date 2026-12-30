@@ -32,7 +32,7 @@ test('required planner and stock fields identify errors without writing until co
   await expect(page.getByRole('heading',{name:'Тестовый план'})).toBeVisible()
   await go('Рацион')
   await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});if(await close.isVisible())await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();if(await close.isVisible())await close.click()}
   const save=page.getByRole('button',{name:'Добавить приготовление'})
   const recipe=recipeTrigger(page,'Рецепт')
   await dismiss();await save.click()

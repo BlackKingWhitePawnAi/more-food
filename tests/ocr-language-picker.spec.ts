@@ -27,6 +27,7 @@ async function picture(page:Page,dialog:Locator,lines:string[]){
   const event=page.waitForEvent('filechooser')
   await dialog.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
   await (await event).setFiles({name:'synthetic-language.png',mimeType:'image/png',buffer:bytes})
+  await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
 }
 
 test.describe('language selection and preference',()=>{

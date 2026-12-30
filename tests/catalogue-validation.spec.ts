@@ -14,7 +14,7 @@ test('catalogue invalid forms give visible feedback, focus and preserve values',
   const initialIngredients=await count('ingredients')
   const initialProducts=await count('products')
   await openCatalogueCreate(screen,'ingredient')
-  const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});if(await close.isVisible())await close.click();const save=screen.getByRole('button',{name:'Сохранить',exact:true});if(isMobile)await save.tap();else await save.click()}
+  const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();if(await close.isVisible())await close.click();const save=screen.getByRole('button',{name:'Сохранить',exact:true});if(isMobile)await save.tap();else await save.click()}
   await screen.getByLabel('Синонимы через запятую').fill('проверка')
   await press()
   await expect(page.getByRole('alert')).toContainText('название')

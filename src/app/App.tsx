@@ -1,5 +1,6 @@
 import {useLocale} from '../i18n/react'
 import {LanguageSettings} from '../features/settings/LanguageSettings'
+import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
 import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
@@ -48,7 +49,7 @@ const screens = {
   analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
+export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><ErrorReportProvider><AppShell /></ErrorReportProvider></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
   const {t}=useLocale()
@@ -239,7 +240,8 @@ function AppShell() {
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify(t('shell.openNotificationAfter'),'info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
     void notifications.read(route.id).catch(()=>{})
   })
@@ -264,7 +266,8 @@ function AppShell() {
   },[database.ready])
   function openNotification(route:NotificationRoute){
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify(t('shell.finishCurrent'),'info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
   }
   useEffect(()=>{

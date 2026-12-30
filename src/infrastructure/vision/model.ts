@@ -1,3 +1,5 @@
+import type {DiagnosticTrace} from '../diagnostics/journal'
+import {verifiedResourceResponse} from '../diagnostics/resourceFetch'
 import manifest from './manifest.json'
 
 export type VisionProgress = {message:string;done?:number;total?:number}
@@ -17,13 +19,12 @@ export async function verifyModel(bytes:ArrayBuffer,signal:AbortSignal,mode:Visi
 }
 /** The exact repository model is fetched only on entrance to Food mode.
  * The existing scoped optional SW cache supplies it offline when warmed. */
-export async function downloadModel(signal:AbortSignal,report:(p:VisionProgress)=>void,mode:VisionMode='dishes',reload=false):Promise<ArrayBuffer>{
+export async function downloadModel(signal:AbortSignal,report:(p:VisionProgress)=>void,mode:VisionMode='dishes',reload=false,trace?:DiagnosticTrace):Promise<ArrayBuffer>{
   assertActive(signal)
   const visionModel=visionModels[mode]
   const url=new URL('food-vision/'+(mode==='products'?'products.onnx':'model.onnx'),base).href
-  const response=await fetch(url,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'})
-  if(response.status!==200||response.redirected||!response.body)throw Error('Модель недоступна. Для первой загрузки нужен интернет.')
-  const data=new Uint8Array(visionModel.bytes),reader=response.body.getReader()
+  const response=await verifiedResourceResponse('scanner','modelLoad','vision-model',()=>fetch(url,{signal,credentials:'omit',redirect:'error',cache:reload?'reload':'default'}),'Модель недоступна. Для первой загрузки нужен интернет.',{model:mode,backend:'wasm'},trace)
+  const data=new Uint8Array(visionModel.bytes),reader=response.body!.getReader()
   let offset=0
   try{
     for(;;){
@@ -37,6 +38,6 @@ export async function downloadModel(signal:AbortSignal,report:(p:VisionProgress)
   }finally{await reader.cancel().catch(()=>{});reader.releaseLock()}
   report({message:'Проверка модели'})
   try{return await verifyModel(offset===data.length?data.buffer:data.buffer.slice(0,offset),signal,mode)}
-  catch(error){if(!reload&&!signal.aborted)return downloadModel(signal,report,mode,true);throw error}
+  catch(error){if(!reload&&!signal.aborted)return downloadModel(signal,report,mode,true,trace);throw error}
 }
 export function visionWorkerURL(){return new URL('food-vision/worker.js',base).href}

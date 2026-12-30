@@ -1,3 +1,4 @@
+import {message} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
 import {localizedNotificationText} from '../../i18n/notificationText'
@@ -12,7 +13,7 @@ import {useNotify} from '../../ui/notify'
 import {trackAppOperation} from '../../app/updateGuard'
 import styles from './Notifications.module.css'
 
-const icons:Record<NotificationType,IconName>={shopping_needed:'shopping',expiring_today:'products',calorie_deficit:'analytics'}
+const icons:Record<NotificationType,IconName>={shopping_needed:'shopping',expiring_today:'products',calorie_deficit:'analytics',backup_reminder:'download'}
 
 export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNavigate:(route:NotificationRoute)=>void}){
  const {locale,t}=useLocale()
@@ -26,7 +27,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  function close(){dialog.current?.close()}
  async function readAll(){
   if(lock.current)return;lock.current=true;setBusy(true)
-  try{await trackAppOperation(()=>notifications.readAll())}catch{notify(t('notifications.readError'),'error')}
+  try{await trackAppOperation(()=>notifications.readAll())}catch{notify(message('notifications.readError'),'error')}
   finally{lock.current=false;setBusy(false)}
  }
  async function open(row:typeof history[number]){
@@ -34,7 +35,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
   try{
    await trackAppOperation(()=>notifications.read(row.id))
    close();onNavigate(notificationRoute(row))
-  }catch{notify(t('notifications.openError'),'error')}
+  }catch{notify(message('notifications.openError'),'error')}
   finally{lock.current=false;setBusy(false)}
  }
  const dates=[...new Set(history.map(row=>row.localDate))].sort().reverse()
@@ -50,7 +51,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
     <h3>{formatDate(date)}</h3>
     <ul className={styles.list}>{history.filter(row=>row.localDate===date).map(row=><li key={row.id}>
      <button type="button" className={styles.row} data-unread={!row.readAt||undefined} disabled={busy} onClick={()=>void open(row)}>
-      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{localizedNotificationText(row.payload,locale).title}</strong><span>{localizedNotificationText(row.payload,locale).body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?t('notifications.shown'):row.deliveryStatus==='failed'?t('notifications.failed'):t('notifications.inApp')}</small></span>
+      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{localizedNotificationText(row.payload,locale).title}</strong><span>{localizedNotificationText(row.payload,locale).body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?t('notifications.shown'):row.deliveryStatus==='failed'?t('notifications.failed'):row.deliveryStatus==='uncertain'?t('notifications.uncertain'):t('notifications.inApp')}</small></span>
       {!row.readAt&&<span className={styles.dot} aria-label={t('notifications.unread')}/>}
      </button>
     </li>)}</ul>
@@ -117,9 +118,9 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
    if(result==='granted'){
     const current=await notifications.settings()
     await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:true}))
-    notify(t('notifications.systemEnabled'))
-   }else notify(t('notifications.systemUnavailable'),'info')
-  }catch{notify(t('notifications.systemError'),'error')}
+    notify(message('notifications.systemEnabled'))
+   }else notify(message('notifications.systemUnavailable'),'info')
+  }catch{notify(message('notifications.systemError'),'error')}
   finally{requesting.current=false}
  }
  // Once inserted, preserve the exact layout slot whenever it is unsafe to
@@ -136,6 +137,7 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
 }
 
 function SettingsEditor({settings}:{settings:NotificationSettings}){
+ const firstBackup=useLiveQuery(()=>notifications.db.notifications.get('backup_reminder:first'),[])
  const {locale,t}=useLocale()
  const [draft,setDraft]=useState(settings),[busy,setBusy]=useState(false)
  const permission=systemPermission()
@@ -145,8 +147,8 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   try{
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings(validateNotificationSettings({...draft,systemEnabled:current.systemEnabled})))
-   notify(t('notifications.settingsSaved'))
-  }catch(e){notify(e instanceof Error?e.message:t('notifications.settingsError'),'error')}
+   notify(message('notifications.settingsSaved'))
+  }catch(e){notify(e instanceof Error?e.message:message('notifications.settingsError'),'error')}
   finally{setBusy(false)}
  }
  async function enableSystem(){
@@ -157,8 +159,8 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
    const result=settings.systemEnabled?'disabled':await requestSystemPermission()
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings({...current,systemEnabled:result==='granted'}))
-   if(result!=='granted'&&result!=='disabled')notify(t('notifications.systemUnavailable'),'info')
-  }catch{notify(t('notifications.systemError'),'error')}
+   if(result!=='granted'&&result!=='disabled')notify(message('notifications.systemUnavailable'),'info')
+  }catch{notify(message('notifications.systemError'),'error')}
   finally{setBusy(false)}
  }
  return <Card variant="outlined" className={styles.settings} aria-label={t('notifications.settings')}>
@@ -171,6 +173,7 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   <Button variant="tonal" disabled={busy} onClick={()=>void save()}>{t('notifications.saveReminders')}</Button>
   <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?t('notifications.systemOn'):t('notifications.onlyInApp')}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?t('notifications.disableSystem'):t('notifications.allowSystem')}</Button></div>
   <p className={styles.hint}>{t('notifications.closedHint')}</p>
+  {firstBackup?.deliveryStatus==='uncertain'&&<p className={styles.hint}>{t('notifications.backupUncertain')}</p>}
  </Card>
 }
 export function NotificationSettingsPanel(){

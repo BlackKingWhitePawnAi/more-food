@@ -24,6 +24,8 @@ import { Badge, Button as M3Button, Card, IconButton, ExpansionItem } from '../.
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
+import {ImageCropDialog} from '../../ui/ImageCropDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
   return <M3Button {...props} variant={variant} className={`${styles.action} ${styles['action_'+variant]} ${className}`} />
@@ -117,6 +119,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const decoder = useRef<ScannerDecoder | null>(null)
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
+  const [cropFile,setCropFile]=useState<File>()
+  const [pageHidden,setPageHidden]=useState(()=>document.hidden)
+  const cropOpen=useRef(false)
   const [ownTrace]=useState(createDiagnosticTrace),trace=diagnosticTrace??ownTrace
   const sessionDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const exitReason=useRef<DiagnosticContext['reason']>('componentUnmount')
@@ -138,7 +143,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       pausedPreview.current=false;foodVision.stop();resumeFrames(generation.current)
     }
     const token=generation.current
-    requestAnimationFrame(()=>{if(token!==generation.current||!dialog.current?.open)return
+    requestAnimationFrame(()=>{if(cropOpen.current||token!==generation.current||!dialog.current?.open)return
       const focus=target?.isConnected?target:dialog.current.querySelector<HTMLElement>('[data-testid="food-candidates-trigger"],[data-testid="food-photo-trigger"]')
       focus?.focus({preventScroll:true});focus?.scrollIntoView({block:'nearest',behavior:'instant'})
     })
@@ -241,13 +246,13 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const registration=useInlineOperation({
     label:smart?t('scanner.scanner'):t('scanner.productScanner'),status:busy||camera!=='off'||offLoading?'running':error||(offResult&&offResult.status!=='found'&&offResult.status!=='not_found'&&offResult.status!=='cancelled')?'error':candidate||receipt||shareEnvelope||shareProgress||results.length?'ready':'draft',
     dirty:true,onCancel:discardScanner,
-    onSuspend:()=>{shown.current=false;pauseScanner();dialog.current?.close()},
+    onSuspend:()=>{shown.current=false;cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);pauseScanner();dialog.current?.close()},
     onResume:()=>{shown.current=true;if(dialog.current&&!dialog.current.open)dialog.current.showModal();if(!document.hidden)void startCamera(undefined,true,true)},
   })
   const initialVisible=useRef(registration.visible)
-  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const onPageHide=useEffectEvent(()=>pauseScanner())
-  const onPageShow=useEffectEvent(()=>{if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onVisibilityChange=useEffectEvent(()=>{setPageHidden(document.hidden);if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onPageHide=useEffectEvent(()=>{setPageHidden(true);pauseScanner()})
+  const onPageShow=useEffectEvent(()=>{setPageHidden(document.hidden);if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
   const startInitialCamera=useEffectEvent(()=>{
     if(!initialCameraPending.current)return
     initialCameraPending.current=false
@@ -381,7 +386,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   async function handleDetection({ results:found, unsupported }: ScannerDetection, token: number, fromPhoto = false) {
-    if(token!==generation.current||accepted.current===token)return
+    if(cropOpen.current||token!==generation.current||accepted.current===token)return
     if(found.length||unsupported)dismissFoodForCode()
     if(hasPartial.current){
       for(const result of found)if(result.kind==='share')await acceptShare(result.text,token)
@@ -675,7 +680,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
 
   function resumeFrames(token:number){
     const element=video.current
-    if(!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
+    if(cropOpen.current||!element||!media.current||!shown.current||document.hidden||token!==generation.current||pausedPreview.current)return
     pauseFrames();foodVision.resume();setRecognizing(true)
     cameraDiagnostic.current??=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
     try{
@@ -683,18 +688,18 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       decoder.current=local
       stopFrames.current=scanLiveFrames({
         video:element,guide:()=>reticle.current,fit:'cover',decoder:local,
-        isCurrent:()=>token===generation.current&&accepted.current!==token&&shown.current&&!document.hidden&&media.current!==null,
+        isCurrent:()=>!cropOpen.current&&token===generation.current&&accepted.current!==token&&shown.current&&!document.hidden&&media.current!==null,
         onDetection:detection=>{void handleDetection(detection,token)},
         ...(smart?{
-          wantsClearFrame:()=>token===generation.current&&shown.current&&!document.hidden&&!hasPartial.current&&shareJob.current===null&&!hasPendingAppOperation()&&foodVision.wantsFrame(),
+          wantsClearFrame:()=>!cropOpen.current&&token===generation.current&&shown.current&&!document.hidden&&!hasPartial.current&&shareJob.current===null&&!hasPendingAppOperation()&&foodVision.wantsFrame(),
           onClearFrame:(pixels:ImageData)=>{
-            if(token!==generation.current||accepted.current===token||!shown.current||document.hidden||hasPartial.current||shareJob.current!==null||hasPendingAppOperation())return
+            if(cropOpen.current||token!==generation.current||accepted.current===token||!shown.current||document.hidden||hasPartial.current||shareJob.current!==null||hasPendingAppOperation())return
             setUnknownCode(false)
             foodVision.offerFrame(pixels)
           },
-          onCodeEvidence:()=>{if(token===generation.current)dismissFoodForCode()},
+          onCodeEvidence:()=>{if(!cropOpen.current&&token===generation.current)dismissFoodForCode()},
         }:{}),
-        onError:()=>{stopMedia('error');cancelOperation();reportAsyncError(describeMessage('scanner.error.frameFailed'))},
+        onError:()=>{if(cropOpen.current||token!==generation.current)return;stopMedia('error');cancelOperation();reportAsyncError(describeMessage('scanner.error.frameFailed'))},
       })
     }catch{stopMedia('error');cancelOperation();reportAsyncError(describeMessage('scanner.error.frameFailed'))}
   }
@@ -756,14 +761,26 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>{t('scanner.noOffData')}</Button>}
         </div>:null
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label={smart?t('scanner.scanner'):t('scanner.scanProduct')} onKeyDown={event=>{
+  return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?t('scanner.scanner'):t('scanner.scanProduct')} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
-    if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
-  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
+    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
+  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?t('scanner.scanner'):t('scanner.productScanner')}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label={t('scanner.minimize')} onClick={registration.minimize}/>}<IconButton data-testid="scanner-close" className={styles.iconAction} icon="close" label={t('scanner.close')} onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
-    {smart?.onUnknownAction&&<p className={styles.hint}>{t('scanner.smartPrivacy')}</p>}
+    {smart&&<div className={styles.capabilityHeader} data-scanner-capabilities data-motion-active={registration.visible&&!pageHidden&&!cropFile}>
+      <div className={styles.capabilityVisual}>
+        <span className={styles.srStatus}>{t('scanner.capabilityStatus')}</span>
+        <span aria-hidden="true" className={styles.capabilityTitle}>{t('scanner.capabilityTitle')}</span>
+        <div aria-hidden="true" className={styles.capabilityWindow} data-testid="scanner-capability-window">
+          <div className={styles.capabilityTrack} data-testid="scanner-capability-track">
+            {([t('scanner.capabilityReceipt'),t('scanner.capabilityFood'),t('scanner.capabilityBarcode'),t('scanner.capabilityQr'),t('scanner.capabilityReceipt')] as const).map((word,index)=>
+              <span key={index} className={styles.capabilityWord} data-capability={(['receipt','food','barcode','qr','receipt'] as const)[index]} data-repeat={index===4||undefined}>{word}</span>)}
+          </div>
+        </div>
+      </div>
+      {smart.onUnknownAction&&<InfoBadgePopover variant="question" label={t('scanner.privacyLabel')}>{t('scanner.smartPrivacy')}</InfoBadgePopover>}
+    </div>
     <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-zoomable={Boolean(zoom)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} data-scanning={camera==='active'&&recognizing}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label={t('scanner.cameraImage')} />
       {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle">{recognizing&&<span className={styles.scanLine} data-testid="scanner-scan-line"/>}</div>}
@@ -777,7 +794,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
-        if(file)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))
+        if(file){cropOpen.current=true;pauseFrames();foodVision.pauseForCrop();foodPopupFocus.current=null;setCropFile(file)}
       }}/><Button className={styles.uploadPhoto} icon="upload" data-testid="food-photo-trigger" variant="tonal" disabled={busy||camera==='requesting'} onClick={()=>photoInput.current?.click()}>{t('scanner.uploadPhoto')}</Button></>}
     </div>
     {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
@@ -880,6 +897,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>{t('scanner.addReceiptItems')}</Button>}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>
     </Card>}
+    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);const token=generation.current;requestAnimationFrame(()=>{if(token===generation.current&&shown.current&&!document.hidden&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
   </dialog>
 }
 

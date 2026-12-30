@@ -20,5 +20,6 @@ export function isDirectStockConsumption(op:StockOperationRecord):boolean {
 export function operationLabel(op:StockOperationRecord):string {
   if(isExistingStockReceipt(op))return 'Запас дома'
   if(isDirectStockConsumption(op))return 'Употребление'
+  if(op.kind==='reversal'&&op.id.startsWith('undo-eat:')&&op.idempotencyKey===op.id&&op.intent===op.id)return 'Отмена употребления'
   return {purchase:'Покупка',consume:'Списание приготовления',adjust:'Коррекция',discard:'Списание партии',reversal:'Отмена',share_in:'Получено через QR',share_out:'Передано через QR'}[op.kind]
 }

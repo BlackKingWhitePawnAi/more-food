@@ -19,7 +19,7 @@ import { clearFieldError, refreshFieldError, validateRequiredFields } from '../.
 import { amountInput, displayDate, quantityText, unitLabel,useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
-type RunAction=(action:()=>Promise<unknown>,message?:import('../../i18n/message').MessageInput,onFailure?:(message:string)=>boolean|void)=>Promise<void>
+type RunAction=(action:()=>Promise<unknown>,message?:import('../../i18n/message').MessageInput,onFailure?:(message:string)=>boolean|void,undoId?:string)=>Promise<void>
 type FailAction=(message:string,scope?:HTMLElement,target?:HTMLElement)=>void
 export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSaved}:{
   actual:boolean;date:string;selected:string;busy:boolean;run:RunAction;fail:FailAction;
@@ -60,7 +60,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
       const input={id,lotId:current.lot.id,date,quantity,unit:current.lot.unit,slot:slot.trim()||undefined}
       if(actual)await planning.recordStockEating({...input,actualTime:actualTime.time||undefined});else await planning.scheduleDirectEating(input)
       onSaved(date)
-    },actual?describeMessage('directMeal.savedActual'):describeMessage('directMeal.savedPlan'))
+    },actual?describeMessage('directMeal.savedActual'):describeMessage('directMeal.savedPlan'),undefined,actual?id:undefined)
   }}>
     <p className={styles.muted}>{actual?t('directMeal.actualHelp'):current?t(current.lot.unit==='ml'?'directMeal.planDrinkHelp':'directMeal.planEatHelp'):t('directMeal.planHelp')}</p>
     {date&&date!==selected&&<div className={styles.warning}><p>{t('directMeal.otherDate',{date:displayDate(date)})}</p><Button variant="tonal" disabled={busy||actual&&selected>today} onClick={()=>changeDate(selected)}>{t('directMeal.dateChange')}</Button></div>}

@@ -16,7 +16,7 @@
 .outlined::before { background:var(--surface); border-color:var(--outline); }
 .tonal { color:var(--on-primary-container); }
 .tonal::before { background:var(--primary-container); }
-.text { color:var(--primary); }
+.text { color:var(--primary-text); }
 .text:hover::before { background:var(--surface-container); }
 .danger { color:var(--on-error); }
 .danger::before { background:var(--error); }
