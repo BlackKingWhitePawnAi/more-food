@@ -579,9 +579,9 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
 function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition;ingredient?:Ingredient}) {
   return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
     <div className={styles.ingredientDetailBody}>
-      {nutrition?<NutritionMetrics nutrition={nutrition} inherited={inherited}/>:<p>КБЖУ неизвестны.</p>}
+      {nutrition&&<NutritionMetrics nutrition={nutrition} inherited={inherited}/>}
       {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
-      {(inherited.length>0||alternate)&&<div className={styles.badges}><Badge tone="info">Оценка КБЖУ по ингредиенту</Badge></div>}
+      <div className={styles.badges}>{inherited.length>0||alternate?<Badge tone="info">Оценка КБЖУ по ингредиенту</Badge>:<NutritionCompletenessBadge nutrition={nutrition}/>}</div>
       {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
       <ProductOrigins product={product}/>
     </div>
@@ -590,6 +590,11 @@ function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:
 function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
   const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
   return <Badge tone={count===4&&!inherited.length?'success':'info'}>{count?'КБЖУ: '+count+'/4'+(inherited.length?' · оценка по ингредиенту':''):'КБЖУ неизвестны'}</Badge>
+}
+
+function NutritionCompletenessBadge({nutrition}:{nutrition?:Nutrition}) {
+  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
+  return <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
 }
 
 const ingredientMetricLabels = {kcal:'ккал',proteinG:'белки',fatG:'жиры',carbsG:'углеводы'} as const
@@ -637,7 +642,6 @@ function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherite
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
   const [expanded,setExpanded]=useState(false)
   const nutrition=ingredient.defaultNutrition
-  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
@@ -652,7 +656,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
         {expanded&&<div className={styles.badges}>
-          <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
+          <NutritionCompletenessBadge nutrition={nutrition}/>
         </div>}
         <IngredientSource ingredient={ingredient}/>
         {ingredient.aliases.length>0&&<p>Синонимы: {ingredient.aliases.join(', ')}</p>}

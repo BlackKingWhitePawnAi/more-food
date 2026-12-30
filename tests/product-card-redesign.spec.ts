@@ -59,19 +59,23 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
   }
   await page.evaluate(()=>document.documentElement.style.fontSize='')
   await page.setViewportSize({width:393,height:850})
-  await card.screenshot({path:info.outputPath('product-card-'+theme+'.png')})
+  await page.mouse.move(1,1)
+  await expect.poll(()=>card.locator('summary').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
+  await card.screenshot({path:info.outputPath('product-card-'+theme+'.png'),animations:'disabled'})
   const visual=(item:Element)=>{
    const summary=item.querySelector('summary')!,metrics=item.querySelector('dl')!,heading=getComputedStyle(summary),grid=getComputedStyle(metrics)
    const value=getComputedStyle(metrics.querySelector('dd')!),label=getComputedStyle(metrics.querySelector('dt')!)
-   return {columns:grid.gridTemplateColumns.split(' ').length,gap:grid.gap,headingFont:heading.fontSize,headingWeight:heading.fontWeight,headingPadding:heading.padding,headingBorder:heading.borderBottomWidth,valueFont:value.fontSize,valueWeight:value.fontWeight,labelFont:label.fontSize}
+   return {columns:grid.gridTemplateColumns.split(' ').length,gap:grid.gap,headingFont:heading.fontSize,headingWeight:heading.fontWeight,headingPadding:heading.padding,headingBackground:heading.backgroundColor,headingBorder:heading.borderBottomWidth,valueFont:value.fontSize,valueWeight:value.fontWeight,labelFont:label.fontSize}
   }
   const productVisual=await card.evaluate(visual)
   await page.getByRole('button',{name:/^Ингредиенты \(/}).click()
   await page.getByRole('searchbox').fill(name)
   const ingredient=page.getByRole('listitem').filter({has:page.getByRole('heading',{name,exact:true})})
   await ingredient.getByText('КБЖУ и источники',{exact:true}).click()
+  await page.mouse.move(1,1)
+  await expect.poll(()=>ingredient.locator('summary').evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
   expect(await ingredient.evaluate(visual)).toEqual(productVisual)
-  await ingredient.screenshot({path:info.outputPath('ingredient-card-'+theme+'.png')})
+  await ingredient.screenshot({path:info.outputPath('ingredient-card-'+theme+'.png'),animations:'disabled'})
   await page.getByRole('button',{name:/^Товары \(/}).click()
 
  }
