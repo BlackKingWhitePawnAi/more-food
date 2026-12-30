@@ -1,5 +1,5 @@
 import {useLocale} from '../../i18n/react'
-import {formatCivilDate,formatNumber} from '../../i18n/translate'
+import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {forecastNeedBadge,forecastNeedDetails} from './forecastCopy'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
@@ -36,7 +36,8 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
 }
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
   const {locale,t}=useLocale()
-  const purchaseNames={product:t('shopping.productField'),quantity:t('shopping.quantityField'),purchased:t('shopping.purchasedField'),expires:t('shopping.expiryField'),remaining:t('shopping.remainingField')}
+  const legacyT=createTranslator('ru')
+  const purchaseNames={product:legacyT('shopping.productField'),quantity:legacyT('shopping.quantityField'),purchased:legacyT('shopping.purchasedField'),expires:legacyT('shopping.expiryField'),remaining:legacyT('shopping.remainingField')}
   const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
   const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
   const quantityText=(quantity:number,unit:string)=>t('shopping.quantity',{quantity:fmt(quantity/1000),unit:unit==='g'?t('starter.grams'):unit==='ml'?t('shopping.ml'):unit==='pcs'?t('shopping.pcs'):unit})

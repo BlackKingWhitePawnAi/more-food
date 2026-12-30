@@ -1,6 +1,6 @@
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {useLocale} from '../../i18n/react'
-import {formatCivilDate,formatNumber} from '../../i18n/translate'
+import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
 import type {BaseUnit} from '../../domain/quantities'
 import {message as describeMessage} from '../../i18n/message'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -50,7 +50,8 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     keywords:[ingredient.name,...ingredient.aliases],
   }))
   let previewQuantity:number|undefined;try{previewQuantity=amountInput(amount)}catch{/* incomplete quantity */}
-  const names={date:t('directMeal.dateField'),quantity:t('directMeal.quantityField')}
+  const legacyT=createTranslator('ru')
+  const names={date:legacyT('directMeal.dateField'),quantity:legacyT('directMeal.quantityField')}
   return <><form ref={formRef} className={styles.screen} noValidate onChange={event=>{if(event.target instanceof HTMLElement)refreshFieldError(event.currentTarget,event.target,names)}} onSubmit={event=>{
     event.preventDefault()
     if(busy)return

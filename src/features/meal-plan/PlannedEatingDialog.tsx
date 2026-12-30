@@ -1,7 +1,7 @@
 import {useLocale} from '../../i18n/react'
 import type {Translate} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
-import {formatCivilDate} from '../../i18n/translate'
+import {createTranslator,formatCivilDate} from '../../i18n/translate'
 import {message as describeMessage} from '../../i18n/message'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
@@ -34,7 +34,8 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
  actual:boolean;initialDate:string;selectedDate:string;source:EatingSource;onSource:(source:EatingSource)=>void;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(day:string)=>void;onSwitchPlan:()=>void
 }){
  const {t,locale}=useLocale()
- const names={eatDate:t('planEating.dateField'),eatCount:t('planEating.countField')}
+ const legacyT=createTranslator('ru')
+  const names={eatDate:legacyT('planEating.dateField'),eatCount:legacyT('planEating.countField')}
  const a=useAction(),notify=useNotify(),today=useCurrentLocalDate(),batches=useLiveQuery(()=>planning.batches(),[],[])
  const [date,setDate]=useState(initialDate),[batchId,setBatchId]=useState(''),[count,setCount]=useState('1'),[creating,setCreating]=useState(false)
  const actualTime=useActualTime(initialDate,today)

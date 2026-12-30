@@ -1,3 +1,4 @@
+import {createTranslator} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {message as describeMessage} from '../../i18n/message'
@@ -27,7 +28,8 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  initialDate:string;forBatch?:boolean;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(rows:MealPlanRecord[],firstSeriesDate?:string)=>void
 }){
  const {t,locale}=useLocale()
- const names={date:t('directMeal.dateField'),cookServings:t('planCooking.servingsField'),repeatEnd:t('planCooking.repeatEndField')}
+ const legacyT=createTranslator('ru')
+  const names={date:legacyT('directMeal.dateField'),cookServings:legacyT('planCooking.servingsField'),repeatEnd:legacyT('planCooking.repeatEndField')}
  const a=useAction(),liveList=useLiveQuery(()=>recipes.list(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
  const ready=useReadyStarterCatalog()
  const today=useCurrentLocalDate(),[requestId]=useState(()=>crypto.randomUUID())
