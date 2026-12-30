@@ -41,7 +41,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await ingredientConfirmation.getByRole('button',{name:'Удалить',exact:true}).click()
   await expect(removable).not.toBeVisible()
   await expect(catalogue.getByRole('searchbox')).toBeFocused()
-  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).first().click()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
   await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Дизайн тест')

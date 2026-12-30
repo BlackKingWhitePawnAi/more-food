@@ -92,14 +92,15 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
     await page.setViewportSize({width:320,height:760})
     await page.evaluate(()=>document.documentElement.style.fontSize='200%')
     const host=page.getByRole('dialog',{name:'Новый рецепт'}).locator('[data-notification-host]')
-    // The editor is now a native scrolling dialog. Its notice stays with
-    // the dialog (not the fixed page header), including after a text resize.
+    // The fixed notice stays in the native dialog top layer and within
+    // the visible viewport, including after a text resize.
     await host.scrollIntoViewIfNeeded()
-    const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!.getBoundingClientRect()
-      return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,dialogTop:dialog.top,dialogBottom:dialog.bottom,
-      bodyPointer:getComputedStyle(el.firstElementChild!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector('button')!).pointerEvents}})
-    expect(geometry.top).toBeGreaterThanOrEqual(geometry.dialogTop-1)
-    expect(geometry.bottom).toBeLessThanOrEqual(geometry.dialogBottom+1)
+    const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!
+      return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,modal:dialog.matches(':modal'),viewportHeight:window.visualViewport?.height??window.innerHeight,
+      bodyPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true]')!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true] button')!).pointerEvents}})
+    expect(geometry.modal).toBe(true)
+    expect(geometry.top).toBeGreaterThanOrEqual(0)
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight+1)
     expect(geometry.bodyPointer).toBe('none')
     expect(geometry.dismissPointer).toBe('auto')
   }
@@ -111,8 +112,8 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await expect(page.getByRole('heading', { name: 'Без выдуманных КБЖУ' })).toBeVisible()
   expect(await count()).toBe(1)
   await expect(page.getByRole('alert')).toContainText('плотность')
-  await page.getByRole('button',{name:'Закрыть уведомление'}).click()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.locator('[data-notice-visible=true]').filter({hasText:'плотность'}).getByRole('button',{name:'Закрыть уведомление'}).click()
+  await expect(page.getByRole('alert').filter({hasText:'плотность'})).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'КБЖУ всего блюда' })).toContainText('Неизвестно')
 })
 

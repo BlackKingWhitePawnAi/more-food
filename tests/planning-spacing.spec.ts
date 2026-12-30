@@ -12,7 +12,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   const widths=isMobile?[320,360,393,430]:[1280]
   const results:unknown[]=[]
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
   const setSize=async(width:number,scale:number)=>{
     await page.setViewportSize({width,height:width>800?900:800})
     await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale===100?'':scale+'%'},scale)

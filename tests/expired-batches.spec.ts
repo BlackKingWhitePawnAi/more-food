@@ -23,7 +23,7 @@ test('expired batch records only confirmed fact and discards remainder without m
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
   const actual=page.getByTestId('day-ration-dashboard').getByTestId('day-kcal-actual')
   await go('Продукты')
   await openCatalogueCreate(page,'product')

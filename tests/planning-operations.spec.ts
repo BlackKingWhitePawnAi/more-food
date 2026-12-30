@@ -23,7 +23,7 @@ async function cancelDraft(page:Page,count:number,label:string){
  await item.getByRole('button',{name:'Отменить',exact:true}).click()
  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
 }
-async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
+async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
 test('nested cooking and receipt drafts survive cross-section FAB resume with exact values and no duplicate writes',async({page,isMobile})=>{
  test.setTimeout(90000)
  await page.goto('./')
