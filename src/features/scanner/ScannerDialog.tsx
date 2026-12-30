@@ -692,7 +692,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           },
           onCodeEvidence:()=>{if(!cropOpen.current&&token===generation.current)dismissFoodForCode()},
         }:{}),
-        onError:()=>{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
+        onError:()=>{if(cropOpen.current||token!==generation.current)return;stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')},
       })
     }catch{stopMedia('error');cancelOperation();reportAsyncError('Не удалось распознать кадр камеры. Повторите попытку.')}
   }
@@ -890,7 +890,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>Добавить позиции чека</Button>}
       <Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>
     </Card>}
-    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;setCropFile(undefined);requestAnimationFrame(()=>{if(shown.current&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
+    {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);const token=generation.current;requestAnimationFrame(()=>{if(token===generation.current&&shown.current&&!document.hidden&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
   </dialog>
 }
 

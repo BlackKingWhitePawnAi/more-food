@@ -29,7 +29,7 @@ async function selectPhoto(page:Page, frame:Locator, name:string, buffer:Buffer,
   await (await choosing).setFiles({name,mimeType:'image/png',buffer})
   const crop=page.getByRole('dialog',{name:'Обрезать фото'})
   if(cropPhoto){await crop.getByRole('slider',{name:'Слева обрезка, %'}).fill('10');await crop.getByRole('button',{name:'Повернуть результат 90°'}).click()}
-  await crop.getByRole('button',{name:cropPhoto?'Распознать':'Без обрезки',exact:true}).click()
+  await crop.getByRole('button',{name:cropPhoto?'Применить':'Без обрезки',exact:true}).click()
   await expect(frame.getByRole('img')).toBeVisible()
 }
 
@@ -121,7 +121,7 @@ test('partial OCR results and manual edits survive cancellation, region retry an
   const photo=await photoFixture(page)
   const front=dialog.getByRole('group',{name:'Лицевая сторона',exact:true})
   const back=dialog.getByRole('group',{name:'Оборотная сторона',exact:true})
-  await selectPhoto(page,front,'front.png',photo)
+  await selectPhoto(page,front,'front.png',photo,true)
   await selectPhoto(page,back,'back.png',photo)
   const rawFront=dialog.getByRole('textbox',{name:'Текст лицевой стороны',exact:true})
   const rawBack=dialog.getByRole('textbox',{name:'Текст оборотной стороны',exact:true})
@@ -132,6 +132,13 @@ test('partial OCR results and manual edits survive cancellation, region retry an
   await dialog.getByRole('button',{name:'Распознать текст',exact:true}).click()
   const firstWorker=await pendingWorker
   const firstClosed=firstWorker.waitForEvent('close')
+  await expect(dialog.getByText('Распознаём текст · 1 из 2',{exact:true})).toBeVisible()
+  const croppedDimensions=await firstWorker.evaluate(async()=>{
+    const frame=(self as unknown as {fixtureFrame:Blob}).fixtureFrame
+    const bitmap=await createImageBitmap(frame)
+    try{return [bitmap.width,bitmap.height]}finally{bitmap.close()}
+  })
+  expect(croppedDimensions).toEqual([440,810])
   const firstText='Наименование: Устаревший вариант\nМасса нетто: 500 г'
   await emitImage(firstWorker,firstText)
   await expect(rawFront).toHaveValue(firstText)

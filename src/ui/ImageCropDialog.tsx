@@ -92,7 +92,7 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
    {rotation!==0&&<p role="status" className={styles.hint}>Поворот результата: {rotation}°</p>}</>}
    {error&&<p role="alert" className={styles.error}>{error}</p>}
    {busy&&<progress aria-label="Подготовка обрезанного фото"/>}
-   <div className={styles.actions}><Button disabled={!preview||busy} onClick={()=>void apply()}>Распознать</Button><Button variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>Без обрезки</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
+   <div className={styles.actions}><Button disabled={!preview||busy} onClick={()=>void apply()} >{onTransformSelect?'Применить':'Распознать'}</Button><Button variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>Без обрезки</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
   </div>
  </EntityDialogShell>
 }
