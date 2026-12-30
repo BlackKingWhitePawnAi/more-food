@@ -98,7 +98,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
     {catalog&&<>
       <div className={styles.filters}><div className={styles.searchRow}><SearchField label={t('starter.search')} hint={t('starter.hint')} value={query} onChange={value=>{setQuery(value);setLimit(24)}}/><RecipeSortControl compact label={t('starter.sort')} value={sort} onChange={value=>{setSort(value);setLimit(24)}}/></div>
         <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.categories')}>{starterCategories.map(value=><Chip key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{starterCategoryLabel(value,locale)}</Chip>)}</div>
-        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.filters')}>{conditions.map(key=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{t('starter.filter.'+key)}</Chip>)}</div>
+        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.filters')}>{conditions.map(key=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{t(`starter.filter.${key}`)}</Chip>)}</div>
         {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>{t('starter.reset')}</Button>}
         <InfoBadgePopover label={t('starter.meatlessInfo')} variant="question">{t('starter.meatlessDescription')}</InfoBadgePopover>
       </div>
