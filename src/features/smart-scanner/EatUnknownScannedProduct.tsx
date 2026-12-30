@@ -33,7 +33,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
   return <EntityDialogShell title={consumptionAction(unit||undefined,'Употребить')+' сейчас'} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
-    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},'Употребление записано в дневник.')}
+    try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},'Употребление записано в дневник.',undefined,id)}
     catch(error){action.fail(error instanceof Error?error.message:'Проверьте данные.',event.currentTarget)}
   }}>
     {off&&<small>Источник: <a href={off.provenance.sourceUrl} target="_blank" rel="noreferrer">Open Food Facts</a> · {off.provenance.license}. Проверьте по упаковке.</small>}

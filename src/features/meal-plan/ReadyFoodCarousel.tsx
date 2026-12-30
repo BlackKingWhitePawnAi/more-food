@@ -8,7 +8,7 @@ import {PortionStepper} from '../../ui/PortionStepper'
 import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
-import {fmt} from '../planning/common'
+import {consumptionUndoAction,fmt} from '../planning/common'
 import styles from './ReadyFoodCarousel.module.css'
 
 type PositionedCelebration={id:number;x:number;y:number}
@@ -49,10 +49,11 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,sh
   lock.current=true;setSaving(true)
   const rect=event.currentTarget.getBoundingClientRect(),x=rect.left+rect.width/2,y=rect.top+rect.height/2
   try{
-   await trackAppOperation(()=>planning.eatCookedBatchNow({id:crypto.randomUUID(),batchId:batch.id,servings:qty,date:today}))
+   const id=crypto.randomUUID()
+   await trackAppOperation(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:qty,date:today}))
    const debit={batchId:batch.id,expected:Math.round(batch.remainingServings*1000)-Math.round(qty*1000)}
    pendingRef.current=debit;setPending(debit)
-   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success')
+   onEaten();notify('Съедено: '+fmt(qty)+' порц.','success',consumptionUndoAction(id,notify))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error');return false}

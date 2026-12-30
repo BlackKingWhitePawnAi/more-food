@@ -28,7 +28,7 @@ export function mealSummary(meal:MealPlanRecord):string {
   if(meal.slot)parts.push(meal.slot)
   if(meal.cookServings>0){
     parts.push((meal.status==='cooked'?'Приготовлено: ':'Приготовить: ')+fmt(meal.cookServings))
-    if(isActualConsumption(meal))parts.push(eatingSummary(meal))
+    if(isActualConsumption(meal)||isVoidedConsumption(meal))parts.push(eatingSummary(meal))
   }else parts.push(eatingSummary(meal))
   return parts.join(' · ')
 }
@@ -44,7 +44,7 @@ export function mealCardMetadata(meal:MealPlanRecord):string{
   if(meal.slot&&meal.slot!==category)parts.push(meal.slot)
   if(meal.cookServings>0){
     parts.push((meal.status==='cooked'?'':'Приготовить: ')+fmt(meal.cookServings)+' порц.')
-    if(isActualConsumption(meal))parts.push(eatingSummary(meal))
+    if(isActualConsumption(meal)||isVoidedConsumption(meal))parts.push(eatingSummary(meal))
   }else parts.push(eatingSummary(meal,meal.status==='cooked'))
   if(meal.snapshot.restaurant)parts.push('Ресторан · '+meal.snapshot.restaurant.venueName)
   return parts.join(' · ')

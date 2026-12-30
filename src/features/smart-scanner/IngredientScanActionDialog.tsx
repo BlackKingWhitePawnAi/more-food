@@ -33,7 +33,7 @@ export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDo
     if(buy)await planning.purchaseIngredient({key,ingredientId:ingredient.id,quantity:amount,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined},diagnosticTrace)
     else await planning.recordIngredientEating({id:key,ingredientId:ingredient.id,date,quantity:amount,unit:ingredient.baseUnit,actualTime:actualTime.time||undefined},diagnosticTrace)
     onDone()
-   },buy?'Покупка добавлена в запасы.':'Употребление записано в дневник.')
+   },buy?'Покупка добавлена в запасы.':'Употребление записано в дневник.',undefined,buy?undefined:key)
   }}>
    <strong>{ingredient.name} · Без марки</strong>
    <p className={styles.muted}>{buy?'Подтвердите количество. Покупка без марки пополнит запасы.':'КБЖУ — справочная оценка ингредиента. Запись появится в дневнике; остатки не изменятся.'}</p>
