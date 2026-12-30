@@ -216,10 +216,11 @@ button:disabled { opacity: .6; }
 .count{margin:0;color:var(--on-surface-variant);font-size:var(--type-caption-size)}
 
 @container recipe-header (min-width:21rem){
- .toolbarActions{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.2fr) minmax(0,.9fr)}
+ .toolbarActions{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.22fr) minmax(0,.8fr)}
  .toolbarActions>button,.toolbarActions button[aria-haspopup=menu]{padding-inline:var(--space-1-5)}
  .toolbarActions>button>span,.toolbarActions button[aria-haspopup=menu]>span{gap:var(--space-half)}
  .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
+ .toolbarActions button[aria-haspopup=menu]>span>span{white-space:nowrap;overflow-wrap:normal}
 }
 .searchBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center}
 .searchBar>:last-child{justify-self:end}
