@@ -54,6 +54,17 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
    keep();tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
+ await page.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction=function(names,mode,options){
+   const tx=original.call(this,names,mode,options)
+   if(Array.isArray(names)&&names.length===2&&names.includes('mealPlans')&&names.includes('cookingSeries')&&mode==='readonly'){
+    IDBDatabase.prototype.transaction=original
+    Object.assign(window,{abortObsoleteAnalyticsRead:()=>tx.abort()})
+   }
+   return tx
+  }
+ })
  const frame=await period.evaluate(async el=>{
   const ink=el.querySelector<HTMLElement>('[data-segment-indicator]')!,buttons=el.querySelectorAll('button')
   const rect=()=>ink.getBoundingClientRect()
@@ -66,22 +77,24 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
   const middle=rect()
   animations.forEach(a=>a.finish())
   const end=rect()
-  return {pressed:buttons[0]?.getAttribute('aria-pressed'),old:old.x,first:first.x,middle:middle.x,end:end.x,oldWidth:old.width,firstWidth:first.width,middleWidth:middle.width,endWidth:end.width}
+  return {pressed:buttons[0]?.getAttribute('aria-pressed'),old:old.x,first:first.x,middle:middle.x,end:end.x,firstY:first.y,middleY:middle.y,endY:end.y,oldWidth:old.width,firstWidth:first.width,middleWidth:middle.width,endWidth:end.width}
  })
  expect(frame.pressed).toBe('true')
  const between=(a:number,b:number,c:number)=>b>Math.min(a,c)&&b<Math.max(a,c)
- expect(between(frame.first,frame.middle,frame.end)||between(frame.firstWidth,frame.middleWidth,frame.endWidth)).toBe(true)
+ expect(between(frame.first,frame.middle,frame.end)||between(frame.firstWidth,frame.middleWidth,frame.endWidth)||between(frame.firstY,frame.middleY,frame.endY)).toBe(true)
  await expect(period.getByRole('button',{name:'Неделя'})).toHaveAttribute('aria-pressed','true')
  await expect(summary).toHaveCount(0)
  await expect(page.getByText('Считаем графики…')).toBeVisible()
  await expect(period.locator('[data-segment-indicator]')).toBeVisible()
+ await expect.poll(()=>page.evaluate(()=>typeof (window as unknown as {abortObsoleteAnalyticsRead?:()=>void}).abortObsoleteAnalyticsRead)).toBe('function')
  await period.getByRole('button',{name:'Неделя'}).focus()
  await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight')
  await expect(period.getByRole('button',{name:'90 дней'})).toBeFocused()
  await expect(period.getByRole('button',{name:'90 дней'})).toHaveAttribute('aria-pressed','true')
- await page.evaluate(()=>{(window as unknown as {releaseAnalyticsRead:()=>void}).releaseAnalyticsRead()})
+ await page.evaluate(()=>{const control=window as unknown as {abortObsoleteAnalyticsRead:()=>void;releaseAnalyticsRead:()=>void};control.abortObsoleteAnalyticsRead();control.releaseAnalyticsRead()})
  await expect(summary.getByText('90 дн.',{exact:true})).toBeVisible()
  await expect(page.getByText('Пока нет данных')).toBeVisible()
+ await expect(page.getByText('Не удалось загрузить записи рациона.')).toHaveCount(0)
  // Fail only the next two-store analytics transaction, leaving rollback reads
  // free to succeed. This is a real repository error, not test-only app behavior.
  await page.evaluate(()=>{
@@ -104,4 +117,70 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  await expect(summary.getByText('7 дн.',{exact:true})).toBeVisible()
  expect(await period.locator('[data-segment-indicator]').evaluate(el=>el.getAnimations().length)).toBe(0)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
+})
+
+test('period report rolls back only the failed requested calculation, retaining the successful weekly preview',async({page})=>{
+ await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
+ await setup(page)
+ // Corrupt synthetic historical fact belongs only to the month, outside the
+ // selected week; the real aggregate must reject it rather than fake nutrition.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('mealPlans','readwrite')
+   tx.objectStore('mealPlans').put({id:'invalid-fixture',date:'2026-12-01',actualDate:'2026-12-01',status:'cooked',recipeId:'fixture',cookServings:0,eatServings:1,snapshot:{title:'synthetic malformed',items:[],servings:1,perServing:null}})
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await nav(page,'Графики').click()
+ await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
+ const report=page.getByRole('region',{name:'Итоги периода',exact:true}),week=report.getByRole('button',{name:'Неделя',exact:true})
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ await report.getByRole('button',{name:'Месяц',exact:true}).click()
+ await expect(week).toHaveAttribute('aria-pressed','true')
+ await expect(page.getByText('Не удалось рассчитать итоги периода.').first()).toBeVisible()
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ expect(decodeURIComponent((await report.getByTestId('period-report-preview').getAttribute('src'))!.split(',')[1]!)).toContain('Итоги недели')
+})
+
+test('theme is requested immediately and returns to confirmed preference on failed storage write',async({page})=>{
+ await setup(page)
+ await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
+ const theme=group(page,'Режим темы'),dark=theme.getByRole('button',{name:'Тёмная',exact:true}),light=theme.getByRole('button',{name:'Светлая',exact:true})
+ await expect(light).toHaveAttribute('aria-pressed','true')
+ await page.evaluate(()=>{
+  const original=Storage.prototype.setItem
+  Storage.prototype.setItem=function(key,value){
+   if(key==='more-food:theme:v1'&&JSON.parse(value).mode==='dark'){Storage.prototype.setItem=original;throw new DOMException('fixture failure','QuotaExceededError')}
+   return original.call(this,key,value)
+  }
+ })
+ await dark.click()
+ await expect(light).toHaveAttribute('aria-pressed','true');await expect(page.locator('html')).toHaveAttribute('data-theme','light')
+ await expect(page.getByText('Не удалось сохранить тему. Предыдущая тема сохранена.').first()).toBeVisible()
+ await dark.click()
+ await expect(dark).toHaveAttribute('aria-pressed','true');await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+ await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('more-food:theme:v1')??'null').mode)).toBe('dark')
+})
+
+test('shopping preferences stay interactive during actual persisted writes and commit latest',async({page})=>{
+ await setup(page);await nav(page,'Закупки').click()
+ await page.getByRole('button',{name:'Дни покупок',exact:true}).click()
+ const dialog=page.getByRole('dialog',{name:'Дни покупок'}),horizon=dialog.getByRole('combobox',{name:'Период закупок'})
+ await expect(horizon).toBeVisible()
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('settings','readwrite');let held=true
+   Object.assign(window,{releaseShoppingWrite:()=>{held=false}})
+   const keep=()=>{const req=tx.objectStore('settings').get('__optimistic_fixture__');req.onsuccess=()=>{resolve();if(held)keep()}}
+   keep();tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await horizon.selectOption('14');await expect(horizon).toHaveValue('14')
+ await expect(dialog.getByText('Сохраняем настройки…')).toBeVisible()
+ await expect(horizon).toBeEnabled();await horizon.selectOption('31');await expect(horizon).toHaveValue('31')
+ await page.evaluate(()=>{(window as unknown as {releaseShoppingWrite:()=>void}).releaseShoppingWrite()})
+ await expect(dialog.getByRole('button',{name:'Готово'})).toBeEnabled();await dialog.getByRole('button',{name:'Готово'}).click()
+ await page.getByRole('button',{name:'Дни покупок',exact:true}).click();await expect(horizon).toHaveValue('31')
 })

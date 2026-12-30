@@ -51,6 +51,6 @@ export function SegmentedControl<T extends string>({label,value,options,onChange
   <span ref={indicator} className={styles.indicator} data-segment-indicator="" aria-hidden="true"/>
   {options.map((option,index)=><button key={option.value} type="button" className={styles.option} data-testid={option.testId}
    aria-pressed={option.value===value} disabled={disabled||option.disabled} onKeyDown={event=>navigate(event,index)}
-   onClick={event=>{event.currentTarget.focus({preventScroll:true});if(option.value!==value)onChange(option.value)}}>{option.icon&&<Icon name={option.icon} size={20}/>}<span>{option.label}</span></button>)}
+   onClick={event=>{event.currentTarget.focus({preventScroll:true});onChange(option.value)}}>{option.icon&&<Icon name={option.icon} size={20}/>}<span>{option.label}</span></button>)}
  </div>
 }

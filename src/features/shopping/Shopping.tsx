@@ -36,10 +36,10 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
 }
 const warningText:Record<PlanningWarning['code'],string>={'select-product':'Выберите товар для ингредиента.','unknown-product':'Товар не найден.','invalid-quantity':'Неполное или неверное количество.','incompatible-unit':'Единицы измерения не совпадают.','ingredient-mismatch':'Товар не соответствует ингредиенту.','unknown-shelf-life':'Срок хранения неизвестен — проверьте свежесть при ранней покупке.','expired-stock':'Срок годности истёк. Этот запас не учитывается.','buy-earlier':'До следующего дня покупок продуктов не хватит.','expiry-shortage':'Продукт не доживёт до нужной даты. Купите его ближе к готовке.','shortage':'Не хватает продуктов.','missing-package':'Укажите размер упаковки или сколько товара покупаете за раз.'}
 type ShoppingPreference={shoppingWeekdays:readonly Weekday[];horizonDays:number}
-function ShoppingPreferences({initial,close,blocked,pendingRef}:{initial:ShoppingPreference;close:()=>void;blocked:boolean;pendingRef:{current:boolean}}){
+function ShoppingPreferences({initial,close,blocked,pendingRef,onCommitted}:{initial:ShoppingPreference;close:()=>void;blocked:boolean;pendingRef:{current:boolean};onCommitted:(value:ShoppingPreference)=>void}){
  const [requested,setRequested]=useState(initial),[pending,setPending]=useState(false)
  const committed=useRef(initial),latest=useRef(0),tail=useRef<Promise<unknown>>(Promise.resolve()),mounted=useRef(true)
- const {notify,notifyError}=useReportNotify()
+ const {notify,notifyError,claimError}=useReportNotify()
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false}},[])
  function choose(next:ShoppingPreference){
   const id=++latest.current
@@ -51,9 +51,9 @@ function ShoppingPreferences({initial,close,blocked,pendingRef}:{initial:Shoppin
    try{
     await trackAppOperation(()=>planning.saveSettings(next.shoppingWeekdays,next.horizonDays))
     committed.current=next
-    if(id===latest.current){pendingRef.current=false;notify('Настройки закупок обновлены.');if(mounted.current)setPending(false)}
+    if(id===latest.current){pendingRef.current=false;onCommitted(next);notify('Настройки закупок обновлены.');if(mounted.current)setPending(false)}
    }catch(error){
-    if(id===latest.current){pendingRef.current=false;if(mounted.current){setRequested(committed.current);setPending(false)}notifyError('Не удалось сохранить настройки закупок.',error)}
+    if(id===latest.current){pendingRef.current=false;onCommitted(committed.current);if(mounted.current){setRequested(committed.current);setPending(false)}notifyError('Не удалось сохранить настройки закупок.',error)}else claimError(error)
    }
   })
  }
@@ -78,6 +78,10 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const notify=useNotify(),ask=useQuestion(),quickLock=useRef(false),[quickBusy,setQuickBusy]=useState(false)
   const [shareTarget,setShareTarget]=useState<ShareTarget>(),shareTrigger=useRef<HTMLButtonElement|null>(null)
   const settings=useLiveQuery(()=>planning.settings(),[]),stock=useLiveQuery(()=>planning.stock(),[],[]),ops=useLiveQuery(()=>planning.operations(),[],[]),products=useLiveQuery(()=>catalogue.products(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+  const [confirmedShopping,setConfirmedShopping]=useState<{value:ShoppingPreference;before:typeof settings}>()
+  // A newly opened dialog can use the confirmed commit even before LiveQuery
+  // publishes it; discard the bridge as soon as the actual record updates.
+  if(confirmedShopping&&confirmedShopping.before!==settings)setConfirmedShopping(undefined)
   const notice=useLiveQuery(async()=>notificationFilter?await notifications.db.notifications.get(notificationFilter.id):undefined,[notificationFilter?.id])
   const expiringBatches=useLiveQuery(()=>planning.batches(),[],[])
   const expiryFilter=notificationFilter?.type==='expiring_today'?notificationFilter.date:undefined
@@ -195,7 +199,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       <Button variant="text" icon="chevron" onClick={()=>setShowResiduals(!showResiduals)} aria-expanded={showResiduals}>{showResiduals?'Скрыть':'Показать'} прогноз остатков по дням</Button>{showResiduals&&<div className={styles.dayGrid}>{forecast.value.days.map(d=><div key={d.date} className={styles.panel}><strong>{displayDate(d.date)}</strong>{Object.entries(d.remaining).filter(([id,q])=>q>0||d.coverage.some(c=>c.productId===id)).map(([id,q])=>{const p=products.find(x=>x.id===id),unit=ingredients.find(i=>i.id===p?.ingredientId)?.baseUnit;return unit?<span key={id}>{name(id)}: {quantityText(q,unit)}{d.expired[id]?` (просрочено ${quantityText(d.expired[id]!,unit)})`:''}</span>:null})}</div>)}</div>}</>}
       </SectionExpansionItem>
     </Card>
-    {settingsOpen&&<EntityDialogShell title="Дни покупок" closeLabel="Закрыть дни покупок" returnFocusRef={settingsTrigger} dirtyOnClose={false} beforeClose={()=>{if(settingsPending.current){notify('Дождитесь сохранения настроек.','info');return false}return true}} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=>settings?<ShoppingPreferences initial={settings} close={close} blocked={a.busy} pendingRef={settingsPending}/>:<p role="status">Загрузка настроек…</p>}</EntityDialogShell>}
+    {settingsOpen&&<EntityDialogShell title="Дни покупок" closeLabel="Закрыть дни покупок" returnFocusRef={settingsTrigger} dirtyOnClose={false} beforeClose={()=>{if(settingsPending.current){notify('Дождитесь сохранения настроек.','info');return false}return true}} operation={{enabled:false}} onCancel={()=>setSettingsOpen(false)}>{close=>settings?<ShoppingPreferences initial={confirmedShopping?.value??settings} close={close} blocked={a.busy} pendingRef={settingsPending} onCommitted={value=>setConfirmedShopping({value,before:settings})}/>:<p role="status">Загрузка настроек…</p>}</EntityDialogShell>}
     {receiptImportOpen&&<ReceiptImportDialog onClose={()=>setReceiptImportOpen(false)}/>}
     {purchaseOpen&&<StockReceiptDialog title="Добавить покупку" allowKindChange={purchaseOpen.allowKindChange} initialKind={purchaseOpen.kind} initialProductId={purchaseOpen.productId} initialQuantity={purchaseOpen.quantity} returnFocusRef={purchaseTrigger} onCancel={()=>setPurchaseOpen(undefined)} onSaved={()=>setPurchaseOpen(undefined)}/>}
     {a.error&&<p className={styles.error}>{a.error}</p>}

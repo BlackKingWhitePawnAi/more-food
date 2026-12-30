@@ -12,7 +12,8 @@ export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
  const notify=useNotify(),report=useErrorReport()
  const notifyError=useCallback((message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)},[notify,report])
- return {notify,notifyError}
+ const claimError=useCallback((error:unknown)=>{report?.actionForError(error)},[report])
+ return {notify,notifyError,claimError}
 }
 export function ErrorReportProvider({children}:{children:ReactNode}){
  const notify=useNotify()

@@ -676,7 +676,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
   const [favoriteChoices,setFavoriteChoices]=useState<Record<string,{value:string|undefined;settled:boolean}>>({})
-  const favoriteGeneration=useRef(new Map<string,number>()),favoriteQueues=useRef(new Map<string,Promise<void>>())
+  const favoriteGeneration=useRef(new Map<string,number>()),favoriteQueues=useRef(new Map<string,Promise<void>>()),favoriteConfirmed=useRef(new Map<string,string|undefined>())
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
   const [removeError,setRemoveError]=useState('')
@@ -685,7 +685,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
-  const {notify,notifyError}=useReportNotify()
+  const {notify,notifyError,claimError}=useReportNotify()
   useEffect(()=>{
     const dialog=confirm.current
     if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -714,7 +714,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   // per-ingredient requested selection separate from confirmed Dexie data.
   const settledFavorites=Object.keys(favoriteChoices).filter(id=>favoriteChoices[id]?.settled&&ingredients?.some(i=>i.id===id&&i.preferredProductId===favoriteChoices[id]?.value))
   if(settledFavorites.length)setFavoriteChoices(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>!settledFavorites.includes(id))))
-  const chooseFavorite=useCallback((ingredientId:string,value:string|undefined)=>{
+  const chooseFavorite=useCallback((ingredientId:string,value:string|undefined,known:string|undefined,hasPending:boolean)=>{
+    if(!hasPending)favoriteConfirmed.current.set(ingredientId,known)
     const version=(favoriteGeneration.current.get(ingredientId)??0)+1
     favoriteGeneration.current.set(ingredientId,version)
     setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:false}}))
@@ -724,19 +725,21 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       setActionCount(count=>count+1)
       try{
         await trackAppOperation(()=>repository.setPreferredProduct(ingredientId,value))
+        favoriteConfirmed.current.set(ingredientId,value)
         if(favoriteGeneration.current.get(ingredientId)===version){
           setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:true}}))
           notify(value?'Предпочтительный товар выбран.':'Предпочтение снято.')
         }
       }catch(cause){
         if(favoriteGeneration.current.get(ingredientId)===version){
-          setFavoriteChoices(old=>Object.fromEntries(Object.entries(old).filter(([id])=>id!==ingredientId)))
+          const confirmed=favoriteConfirmed.current.get(ingredientId)
+          setFavoriteChoices(old=>({...old,[ingredientId]:{value:confirmed,settled:true}}))
           notifyError(cause instanceof Error?cause.message:'Не удалось изменить предпочтение.',cause)
-        }
+        }else claimError(cause)
       }finally{setActionCount(count=>count-1)}
     })
     favoriteQueues.current.set(ingredientId,work)
-  },[repository,notify,notifyError])
+  },[repository,notify,notifyError,claimError])
   const visibleIngredients = useMemo(()=>searchIngredients(ingredients ?? [], query),[ingredients,query])
   const visibleProducts = useMemo(()=>searchProducts(products ?? [], ingredients ?? [], query),[products,ingredients,query])
   // Keep the previous list's identity during the urgent selection render. React
@@ -765,7 +768,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
                 <IconButton icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen}
-                  onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id)}/>
+                  onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
                 <ActionMenu label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
                   {icon:'edit',label:'Изменить',onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
                   {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},

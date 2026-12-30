@@ -1010,3 +1010,27 @@ test('vector map requests only the visible official MVT basemap after navigation
  await page.getByRole('button',{name:'Назад к разделу'}).click()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
 })
+
+test('failed tile-disable persistence never re-enables external tile intent on a later pan or reload',async({page})=>{
+ await page.addInitScript(()=>{
+  localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}))
+  if(!localStorage.getItem('more-food:map-location:v1'))localStorage.setItem('more-food:map-location:v1',JSON.stringify({version:1,view:{point:{lat:56.835,lng:60.603},zoom:15},point:{lat:56.835,lng:60.603},tiles:true}))
+ })
+ await page.goto('./');await page.getByRole('button',{name:'Карта',exact:true}).click()
+ const region=map(page),canvas=region.getByRole('region',{name:'Интерактивная карта'})
+ await expect(canvas).toBeVisible()
+ await page.evaluate(()=>{
+  const original=Storage.prototype.setItem
+  Storage.prototype.setItem=function(key,value){
+   if(key==='more-food:map-location:v1'&&JSON.parse(value).tiles===false){Storage.prototype.setItem=original;throw new DOMException('synthetic storage failure','QuotaExceededError')}
+   return original.call(this,key,value)
+  }
+ })
+ await region.getByRole('button',{name:'Скрыть подложку'}).click()
+ await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
+ await expect(page.getByText('Не удалось сохранить настройки подложки.').first()).toBeVisible()
+ await canvas.focus();await canvas.press('ArrowRight')
+ await expect.poll(async()=>(await mapPreference(page)).tiles).toBe(false)
+ await page.reload();await page.getByRole('button',{name:'Карта',exact:true}).click()
+ await expect(region.getByRole('button',{name:'Показать подложку OSM'})).toHaveAttribute('aria-pressed','false')
+})
