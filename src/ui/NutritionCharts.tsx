@@ -1,3 +1,4 @@
+import {useLocale} from '../../i18n/react'
 import {chartGeometry,chartHeatColor} from '../design/render-tokens'
 import { InfoBadgePopover } from './InfoBadgePopover'
 import { FloatingLabel } from './FloatingLabel'
@@ -110,6 +111,7 @@ export function HeatmapChart({title,days,selectedDate,onSelect}:{title:string;da
 /** Shared chart model, independent of the renderer. Two labelled scales keep
  * energy and grams separate; controls/table remain native and accessible. */
 export function MultiTrendChart({title,dates,series,selectedIndex,onSelect,missingValueLabel}:{missingValueLabel?:string;title:string;dates:readonly string[];series:readonly import('./ChartSeries').ChartSeries[];selectedIndex?:number;onSelect?:(index:number)=>void}){
+  const {t}=useLocale()
   const palette=chartColors[useTheme().resolved]
   const [hidden,setHidden]=useState<string[]>([]),[selected,setSelected]=useState<number|null>(null)
   if(!dates.length)return <p>Нет данных: {title}</p>
@@ -120,14 +122,14 @@ export function MultiTrendChart({title,dates,series,selectedIndex,onSelect,missi
   const maxGrams=maxOf(series.filter(s=>s.unit==='г').flatMap(s=>s.values.map(v=>v.value)))
   const colors=[palette.primary,palette.secondary,palette.ink,palette.outline]
   return <section className={styles.chart} aria-label={title}>
-    <div className={styles.seriesControls} role="group" aria-label="Линии КБЖУ">{series.map((s,i)=><label key={s.id}><input type="checkbox" checked={!hidden.includes(s.id)} onChange={e=>setHidden(old=>e.target.checked?old.filter(id=>id!==s.id):[...old,s.id])}/><span aria-hidden="true" style={{color:colors[i%4]}}>●</span>{s.label}, {s.unit}</label>)}</div>
-    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:'ккал',min:0,max:maxEnergy,axisLabel:{formatter:formatChartNumber}},{type:'value',name:'г',min:0,max:maxGrams,axisLabel:{formatter:formatChartNumber}}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={select}/>
+    <div className={styles.seriesControls} role="group" aria-label="Линии КБЖУ">{series.map((s,i)=><label key={s.id}><input type="checkbox" checked={!hidden.includes(s.id)} onChange={e=>setHidden(old=>e.target.checked?old.filter(id=>id!==s.id):[...old,s.id])}/><span aria-hidden="true" style={{color:colors[i%4]}}>●</span>{s.label}, {s.displayUnit??s.unit}</label>)}</div>
+    <LocalChart options={{grid:{left:8,right:8,top:30,bottom:12,containLabel:true},tooltip:{trigger:'axis',renderMode:'richText',confine:true,valueFormatter:formatChartNumber},xAxis:{type:'category',data:dates,axisLabel:{hideOverlap:true}},yAxis:[{type:'value',name:t('starter.kcal'),min:0,max:maxEnergy,axisLabel:{formatter:formatChartNumber}},{type:'value',name:t('starter.grams'),min:0,max:maxGrams,axisLabel:{formatter:formatChartNumber}}],series:visible.map(s=>({name:s.label,type:'line',yAxisIndex:s.unit==='ккал'?0:1,connectNulls:false,showSymbol:true,showAllSymbol:true,symbolSize:7,itemStyle:{color:colors[series.indexOf(s)%4]},lineStyle:{type:series.indexOf(s)%2?'dashed':'solid'},data:s.values.map(p=>({value:valid(p.value)?p.value:null,symbol:p.partial?'emptyCircle':'circle'}))}))}} onSelect={select}/>
     <RecordedUnknownDates items={dates.flatMap((label,index)=>{const missing=visible.filter(s=>s.values[index]?.events&&!valid(s.values[index]!.value));return missing.length?[{index,label,description:eventText(missing[0]!.values[index]!.events!)+' · неизвестно: '+missing.map(s=>s.label).join(', ')}]:[]})} onSelect={select}/>
     <div className={styles.endpoints}><span>{dates[0]}</span><span>{dates.at(-1)}</span></div>
     <FloatingLabel className={styles.selector} caption={<>Дата / период</>}><select value={index} onChange={e=>select(Number(e.currentTarget.value))}>{dates.map((date,i)=><option key={i} value={i}>{date}</option>)}</select></FloatingLabel>
-    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.unit}</dt><dd>{p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'}</dd></div>})}</dl>
+    <dl className={styles.readout}>{visible.map(s=>{const p=s.values[index];return <div key={s.id}><dt>{s.label}, {s.displayUnit??s.unit}</dt><dd>{p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'}</dd></div>})}</dl>
     {!visible.length&&<small>Включите хотя бы одну линию.</small>}
     <div className={styles.helpRow}><small>Пропуски — не нули</small><InfoBadgePopover variant="question" label={title}>{series.some(s=>s.values.some(p=>p.partial))&&partialNote} Пропуски означают неизвестное значение или отсутствие записей; различие указано в таблице. Линии не соединяются через пропуски. Таблица сохраняет все показатели.</InfoBadgePopover></div>
-    <Table periodColumn title={title} headers={['Период',...series.map(s=>s.label+', '+s.unit)]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
+    <Table periodColumn title={title} headers={['Период',...series.map(s=>s.label+', '+(s.displayUnit??s.unit))]} rows={dates.map((date,i)=>[date,...series.map(s=>{const p=s.values[i];return p?(!valid(p.value)&&missingValueLabel?missingValueLabel:fmt(p.value,p.partial,p.estimated,p.empty)):'Нет записей'})])}/>
   </section>
 }
