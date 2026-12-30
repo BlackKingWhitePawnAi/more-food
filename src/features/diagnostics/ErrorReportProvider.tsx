@@ -11,7 +11,8 @@ const Context=createContext<ReportControls|null>(null)
 export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
  const notify=useNotify(),report=useErrorReport()
- return {notify,notifyError:(message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)}}
+ const notifyError=useCallback((message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)},[notify,report])
+ return {notify,notifyError}
 }
 export function ErrorReportProvider({children}:{children:ReactNode}){
  const notify=useNotify()
