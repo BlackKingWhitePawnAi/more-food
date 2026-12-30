@@ -1,4 +1,6 @@
 import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -21,7 +23,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   const go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
   const dismiss=async()=>{const button=page.getByRole('button',{name:'Закрыть уведомление'});while(await button.count())await button.first().click()}
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await chooseIngredient(product,'Ингредиент','Йогурт натуральный из цельного молока')
   await product.getByLabel('Название',{exact:true}).fill('Йогурт для пропуска')
@@ -34,7 +36,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await page.getByLabel(/Количество/).fill('500')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'Йогурт для пропуска');await expect(page.getByText('Йогурт для пропуска · 500 г',{exact:true})).toBeVisible();await dismiss()
-  await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await go('Рецепты');await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Блюдо для пропуска')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Йогурт натуральный из цельного молока')

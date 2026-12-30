@@ -12,6 +12,8 @@
 .primary::before { background:var(--primary); }
 .secondary { color:var(--on-secondary); }
 .secondary::before { background:var(--secondary); }
+.outlined { color:var(--on-surface); }
+.outlined::before { background:var(--surface); border-color:var(--outline); }
 .tonal { color:var(--on-primary-container); }
 .tonal::before { background:var(--primary-container); }
 .text { color:var(--primary); }

@@ -1,3 +1,4 @@
+import {newRecipeTrigger,openNewRecipe} from './recipe-header-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -20,10 +21,10 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
   await page.getByRole('button',{name:'Мои рецепты (0)',exact:true}).click()
-  const create=page.getByRole('button',{name:'Создать рецепт',exact:true})
+  const create=newRecipeTrigger(page)
   await expect(create).toBeEnabled()
   const before=await savedRecords(page)
-  await create.click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await expect(recipe).toBeVisible()
   expect(await recipe.evaluate(el=>el.matches(':modal'))).toBe(true)
@@ -60,7 +61,7 @@ test('recipe plus creates local entities with modal focus restoration and no pre
   if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});expect(await recipe.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
   await recipe.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(recipe).toHaveCount(0)
-  await expect(page.getByRole('combobox',{name:'Поиск рецептов'})).toHaveValue('Блюдо с новыми сущностями')
+  await expect(page.getByRole('searchbox',{name:'Поиск рецептов'})).toHaveValue('')
   await expect(page.getByRole('heading',{name:'Блюдо с новыми сущностями'})).toBeVisible()
   expect(await savedRecords(page)).toEqual({...nested,recipes:before.recipes+1})
 })
@@ -105,7 +106,7 @@ test('product-first nested creation uses its actual ingredient and unit before r
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
   const before=await savedRecords(page)
-  await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await recipe.getByLabel('Название рецепта').fill('Блюдо с новым напитком')
   await recipe.getByLabel('Количество 1').fill('99')

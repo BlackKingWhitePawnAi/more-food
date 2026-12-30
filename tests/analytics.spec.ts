@@ -1,4 +1,5 @@
 import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>{if(!localStorage.getItem('more-food:theme:v1'))localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))})})
@@ -196,7 +197,7 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   await go(page,'Графики')
   await expect(root(page).getByText('Пока нет данных')).toBeVisible()
   await go(page,'Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+  await openNewRecipe(page)
   const recipeEditor=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await recipeEditor.getByLabel('Название рецепта').fill('Аналитика живая')
   await recipeEditor.getByLabel('Порции').fill('1')

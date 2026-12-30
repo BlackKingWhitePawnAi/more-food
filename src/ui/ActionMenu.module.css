@@ -5,3 +5,7 @@
 .item svg{flex:none}
 .item:hover,.item:focus-visible{background:var(--surface-container-low)}
 .item[data-danger]{color:var(--error)}
+
+.root[data-text-trigger]{justify-self:stretch;align-self:stretch;display:grid;min-inline-size:0}
+.root[data-text-trigger] > button{inline-size:100%;block-size:100%}
+.root[data-text-trigger] .item svg{box-sizing:content-box;padding:var(--space-1);background:var(--primary-container);color:var(--on-primary-container);border-radius:var(--radius-control)}

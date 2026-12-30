@@ -1,4 +1,5 @@
 import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
 import {openShoppingSections,openHomeReceipt} from './stock-group-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient,openIngredient,chooseRecipe} from './search-select-helper'
@@ -42,7 +43,7 @@ test('purchase defaults follow selected package and civil date, manual override/
 test('recipe row package defaults and compatible manual/imported values preserve exact quantities; forecast explicit amount wins',async({page,isMobile})=>{
  await seed(page);await nav(page,'Рецепты').click();const before=await records(page)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.getByRole('button',{name:'Добавить рецепт'}).click();const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true}),qty=recipe.getByLabel('Количество 1'),unit=recipe.getByLabel('Единица 1')
+ await openNewRecipe(page);const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true}),qty=recipe.getByLabel('Количество 1'),unit=recipe.getByLabel('Единица 1')
  await expect(qty).toHaveValue('');await product(recipe,'Товар 1','Упаковка А');await expect(qty).toHaveValue('500');await product(recipe,'Товар 1','Упаковка Б');await expect(qty).toHaveValue('250')
  await qty.fill('125');await product(recipe,'Товар 1','Упаковка А');await expect(qty).toHaveValue('125');await qty.fill('');await product(recipe,'Товар 1','Упаковка Б');await expect(qty).toHaveValue('')
  await qty.fill('120');await product(recipe,'Товар 1','Упаковка В');await expect(unit).toHaveValue('ml');await expect(qty).toHaveValue('');await expect(recipe.getByText('Ингредиент или единица изменились. Введите количество заново.')).toBeVisible()
@@ -63,7 +64,7 @@ test('fixed scanner purchase offers one package and known editable expiry',async
 })
 
  test('explicit recipe unit and cleared amount are manual; removing SKU clears only automatic amount',async({page})=>{
- await seed(page);await nav(page,'Рецепты').click();const before=await records(page);await page.getByRole('button',{name:'Добавить рецепт'}).click();const recipe=page.getByRole('dialog',{name:'Новый рецепт'});const qty=recipe.getByLabel('Количество 1'),unit=recipe.getByLabel('Единица 1');await unit.selectOption('kg');await product(recipe,'Товар 1','Упаковка А');await expect(unit).toHaveValue('kg');await expect(qty).toHaveValue('');await qty.fill('0.125');await chooseIngredient(recipe,'Товар 1','Без конкретного товара');await expect(qty).toHaveValue('0.125');await expect(unit).toHaveValue('kg')
+ await seed(page);await nav(page,'Рецепты').click();const before=await records(page);await openNewRecipe(page);const recipe=page.getByRole('dialog',{name:'Новый рецепт'});const qty=recipe.getByLabel('Количество 1'),unit=recipe.getByLabel('Единица 1');await unit.selectOption('kg');await product(recipe,'Товар 1','Упаковка А');await expect(unit).toHaveValue('kg');await expect(qty).toHaveValue('');await qty.fill('0.125');await chooseIngredient(recipe,'Товар 1','Без конкретного товара');await expect(qty).toHaveValue('0.125');await expect(unit).toHaveValue('kg')
  await recipe.getByRole('button',{name:'Добавить ингредиент',exact:true}).click();await product(recipe,'Товар 2','Упаковка Б');await expect(recipe.getByLabel('Количество 2')).toHaveValue('250');await chooseIngredient(recipe,'Товар 2','Без конкретного товара');await expect(recipe.getByLabel('Количество 2')).toHaveValue('');expect(await records(page)).toEqual(before)
 })
 
