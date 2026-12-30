@@ -92,7 +92,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       const width=vv?.width??window.innerWidth,height=vv?.height??window.innerHeight
       let bottom=top+height
       if(target.parentElement===document.body){
-        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger]')){
+        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[data-testid="main-navigation"]),[data-operation-fab-trigger]')){
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
           // Desktop rail is full-height, not a bottom obstruction.

@@ -292,7 +292,7 @@ function AppShell() {
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
           <div><strong>More Food</strong><small>{t('shell.tagline')}</small></div>
         </div>
-        <nav className={styles.navigation} aria-label={t('nav.main')}>
+        <nav className={styles.navigation} data-testid="main-navigation" aria-label={t('nav.main')}>
           {sections.map(({ id, labelKey }) => (
             <button type="button" className={styles.navItem} key={id}
               data-testid={'tour-nav-'+id} aria-current={!mapOpen&&activeSection === id ? 'page' : undefined}

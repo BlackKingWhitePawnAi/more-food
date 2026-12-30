@@ -1,3 +1,4 @@
+import {useLocale} from '../../i18n/react'
 import {useState} from 'react'
 import {localCivilTime} from '../../domain/nutrition/dayparts'
 import {FloatingLabel} from '../../ui/FloatingLabel'
@@ -10,5 +11,6 @@ export function useActualTime(initialDate:string,today:string){
   return {time,setTime,forDate:(date:string,current:string)=>setTime(initial(date,current))}
 }
 export function ActualTimeField({time,onTime,busy}:{time:string;onTime:(time:string)=>void;busy:boolean}){
-  return <FloatingLabel caption="Время употребления"><input name="actualTime" type="time" aria-label="Время употребления" value={time} disabled={busy} onChange={event=>onTime(event.target.value)}/></FloatingLabel>
+  const {t}=useLocale()
+  return <FloatingLabel caption={t('scanEat.time')}><input name="actualTime" type="time" aria-label={t('scanEat.time')} value={time} disabled={busy} onChange={event=>onTime(event.target.value)}/></FloatingLabel>
 }
