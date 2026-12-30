@@ -55,12 +55,12 @@ it('glass tint and interaction layers remain legible over white and black in bot
     if(!hex)throw Error('Missing '+role)
     return [0,2,4].map(i=>Number.parseInt(hex.slice(i,i+2),16)) as Rgb
   }
-  const value=(role:string)=>Number(new RegExp('--'+role+':\\s*([0-9]+)%').exec(css)?.[1])/100
+  const value=(role:string,source=css)=>Number((new RegExp('--'+role+':\\s*([0-9]+)%').exec(source)??new RegExp('--'+role+':\\s*([0-9]+)%').exec(css))?.[1])/100
   for(const source of css.split(':root[data-theme="dark"]')){
     for(const [base,on] of [['inverse-surface','inverse-on-surface'],['error-container','on-error-container']] as const){
       const fg=read(source,on)
       for(const backdrop of [[0,0,0],[255,255,255]] as Rgb[]){
-        const glass=blend(backdrop,read(source,base),value('glass-surface-opacity'))
+        const glass=blend(backdrop,read(source,base),value('glass-surface-opacity',source))
         for(const opacity of [0,value('glass-hover-opacity'),value('glass-pressed-opacity')])expect(contrast(blend(glass,fg,opacity),fg),base).toBeGreaterThanOrEqual(7)
       }
     }

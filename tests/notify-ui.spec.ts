@@ -172,3 +172,43 @@ test('countdown is independent, paused on focus/hover and hidden rows preserve r
   await expect(info).toHaveCount(0)
   await expect(visibleCards(page)).toHaveText(['Второй сбой','Первый сбой'])
 })
+
+test('live additions are independent and moving the stable portal does not append duplicates',async({page})=>{
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.evaluate(()=>{
+    const events:string[]=[]
+    ;(window as Window&{noticeEvents?:string[]}).noticeEvents=events
+    const observer=new MutationObserver(records=>{
+      for(const record of records)for(const node of record.addedNodes)if(node.textContent)events.push(node.textContent)
+    })
+    for(const region of document.querySelectorAll('[data-live-polite],[data-live-assertive]'))observer.observe(region,{childList:true})
+  })
+  await page.getByRole('button',{name:'Три уведомления'}).click()
+  await page.getByRole('button',{name:'Открыть нижний'}).click()
+  await page.getByRole('button',{name:'Открыть верхний'}).click()
+  await page.getByRole('button',{name:'Показать ошибку'}).click()
+  await page.getByRole('button',{name:'Показать ошибку'}).click()
+  await page.getByRole('button',{name:'Закрыть верхний'}).click()
+  await page.getByRole('button',{name:'Закрыть нижний'}).click()
+  const events=await page.evaluate(()=>(window as Window&{noticeEvents?:string[]}).noticeEvents)
+  expect(events?.sort()).toEqual(['A','B','C','Ошибка'].sort())
+})
+
+test('hover over message pauses only its own remaining timer without intercepting outside clicks',async({page,isMobile})=>{
+  test.skip(isMobile,'Pointer hover is desktop only')
+  await page.setViewportSize({width:430,height:1000})
+  await page.clock.install()
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.getByRole('button',{name:'Показать успех'}).click()
+  await page.clock.fastForward(1500)
+  const success=visibleCards(page).filter({hasText:'Успех'})
+  const box=await success.boundingBox()
+  await page.mouse.move(box!.x+box!.width/2,box!.y+box!.height/2)
+  await page.clock.fastForward(6000)
+  await expect(success).toBeVisible()
+  await page.mouse.move(1,1)
+  await page.clock.fastForward(2000)
+  await expect(success).toBeVisible()
+  await page.clock.fastForward(1500)
+  await expect(success).toHaveCount(0)
+})
