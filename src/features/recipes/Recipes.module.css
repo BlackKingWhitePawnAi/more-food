@@ -162,8 +162,6 @@ button:disabled { opacity: .6; }
 .aiFile { max-width:100%; overflow-wrap:anywhere; }
 .aiPreview article { display:grid; gap:var(--space-2); border:var(--stroke-hairline) solid var(--outline-variant); padding:var(--space-3); border-radius:var(--radius-card); overflow-wrap:anywhere; }
 
-.libraryTabs { display:flex; flex-wrap:wrap; gap:var(--space-2); min-inline-size:0; }
-.libraryTabs > button { flex:1 1 min(100%,var(--layout-form-option-min)); min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; white-space:normal; }
 .originCredit { display:grid; gap:var(--space-1); min-inline-size:0; padding:var(--space-2); background:var(--surface-container); border-radius:var(--radius-card); font-size:var(--type-description-size); overflow-wrap:anywhere; }
 .originCredit a { color:var(--accent); text-decoration:underline; }
 
@@ -171,7 +169,7 @@ button:disabled { opacity: .6; }
    side, so a 4px layout gap yields the same 12px visual gap in both axes. */
 .screen{gap:var(--space-2)}
 .toolbar{padding:0;gap:var(--space-1)}
-.toolbarActions,.libraryTabs,.smartFilters .actions{gap:var(--space-1);align-items:stretch}
+.toolbarActions,.smartFilters .actions{gap:var(--space-1);align-items:stretch}
 .libraryBody{display:grid;gap:var(--space-2);min-width:0}
 .libraryBody[hidden]{display:none}
 .smartFilters{gap:var(--space-1)}
@@ -203,3 +201,26 @@ button:disabled { opacity: .6; }
 .itemList li .itemEdit:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:var(--stroke-focus)}
 .itemList li .itemText{color:inherit;min-inline-size:0;overflow-wrap:anywhere}
 .itemList li .itemQuantity{color:var(--accent);text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Compact independent actions; one add-menu and two import actions. */
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr);container-type:inline-size;container-name:recipe-header}
+.toolbarActions{display:flex;flex-wrap:wrap;gap:var(--space-1);align-items:stretch}
+.toolbarActions>*{flex:1 1 auto;min-inline-size:0;max-inline-size:100%}
+.toolbarActions>button,.toolbarActions button[aria-haspopup=menu]{padding-inline:var(--space-2);font-size:var(--type-button-compact-size)}
+.toolbarActions>button>span,.toolbarActions button[aria-haspopup=menu]>span{gap:var(--space-1)}
+.aiAction[class]::before{background-image:var(--ai-action-gradient);background-size:200% 100%;animation:aiShimmer var(--motion-ai-shimmer) ease-in-out infinite alternate}
+@keyframes aiShimmer{from{background-position:0% 50%}to{background-position:100% 50%}}
+@media(prefers-reduced-motion:reduce){.aiAction[class]::before{animation:none;background-position:50% 50%}}
+.filterRail{display:flex;align-items:center;gap:var(--space-1);overflow-x:auto;overscroll-behavior-inline:contain;min-inline-size:0;max-inline-size:100%;scrollbar-width:thin}
+.filterRail>button{flex:none;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+.count{margin:0;color:var(--on-surface-variant);font-size:var(--type-caption-size)}
+
+@container recipe-header (min-width:21rem){
+ .toolbarActions{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1.22fr) minmax(0,.8fr)}
+ .toolbarActions>button,.toolbarActions button[aria-haspopup=menu]{padding-inline:var(--space-1-5)}
+ .toolbarActions>button>span,.toolbarActions button[aria-haspopup=menu]>span{gap:var(--space-half)}
+ .toolbarActions svg{inline-size:var(--size-icon-dense);block-size:var(--size-icon-dense)}
+ .toolbarActions button[aria-haspopup=menu]>span>span{white-space:nowrap;overflow-wrap:normal}
+}
+.searchBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center}
+.searchBar>:last-child{justify-self:end}

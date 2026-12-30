@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {productMenuAction} from './product-menu-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -37,7 +38,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await purchase.getByRole('button',{name:'Подтвердить покупку'}).click()
   await expect(purchase).toHaveCount(0)
   await go('Рацион')
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const form=page.getByRole('dialog',{name:'Запланировать употребление'})
   await form.getByRole('button',{name:'Товар из запасов'}).click()
   const lot=form.getByRole('combobox',{name:'Партия товара',exact:true})

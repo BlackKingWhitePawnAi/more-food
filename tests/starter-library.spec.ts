@@ -295,7 +295,7 @@ test('recipe sorting orders each nutrient and title without writing data, catalo
  const shelf=library(page),cards=shelf.getByTestId('starter-recipe-card')
  await expect(shelf.getByRole('status')).toContainText('501 из 501')
  const before=await records(page)
- const sort=shelf.getByLabel('Сортировка')
+ const sort=shelf.getByLabel('Сортировка готовых рецептов',{exact:true})
  for(const [key,label] of [['kcal','Калории'],['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']]){
   for(const direction of ['asc','desc']){
    await sort.selectOption(key+':'+direction)

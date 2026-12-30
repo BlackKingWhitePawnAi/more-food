@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { holdIngredientWrite } from './idb-write-lock'
 import { expect, test } from '@playwright/test'
 
@@ -6,7 +7,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   const settings = page.getByRole('button', { name: 'Настройки', exact: true })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название', { exact: true }).fill('Сохранённый ингредиент')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Сохранённый ингредиент', { exact: true })).toBeVisible()
@@ -24,7 +25,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await expect(dialog.locator('[data-notification-host]')).toContainText('Резервная копия сформирована')
   await dialog.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await dialog.getByRole('button', { name: 'Готово' }).click()
-  await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название', { exact: true }).fill('После бэкапа')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('После бэкапа', { exact: true })).toBeVisible()

@@ -1,4 +1,5 @@
 import {releaseVersion} from './release-version-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
 const key='more-food:diagnostics:v1:'
@@ -25,7 +26,7 @@ test('journal survives reload, exports only recent structured events, and makes 
  },{key})
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить ингредиент',exact:true}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('SECRET_NAME для диагностического теста')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('SECRET_NAME для диагностического теста',{exact:true})).toBeVisible()
@@ -56,7 +57,7 @@ test('blocked journal storage does not block data creation and current session c
  },{key:keyV2})
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить ингредиент',exact:true}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Без журнала')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Без журнала',{exact:true})).toBeVisible()

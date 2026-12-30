@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import {expect,test} from '@playwright/test'
 
@@ -12,7 +13,7 @@ test('catalogue invalid forms give visible feedback, focus and preserve values',
   }),table)
   const initialIngredients=await count('ingredients')
   const initialProducts=await count('products')
-  await screen.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(screen,'ingredient')
   const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});if(await close.isVisible())await close.click();const save=screen.getByRole('button',{name:'Сохранить',exact:true});if(isMobile)await save.tap();else await save.click()}
   await screen.getByLabel('Синонимы через запятую').fill('проверка')
   await press()
@@ -30,7 +31,7 @@ test('catalogue invalid forms give visible feedback, focus and preserve values',
   await expect(screen.getByRole('textbox',{name:'Название',exact:true})).not.toHaveAttribute('aria-invalid','true')
   await press()
   await expect(screen.getByText('Новый ингредиент',{exact:true})).toBeVisible()
-  await screen.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(screen,'product')
   await chooseIngredient(screen,'Ингредиент','Выберите ингредиент','')
   await screen.getByLabel('Бренд',{exact:true}).fill('Тестовый бренд')
   await press()

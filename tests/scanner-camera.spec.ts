@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 
 interface MockState {
@@ -344,7 +346,7 @@ test('all camera entrypoints keep the measured guide and scan line but draw no c
    expect(await page.evaluate(()=>window.testCamera.active)).toBe(0)
  }
  await check(product,'catalogue')
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ await openCatalogueCreate(page,'product')
  const draft=page.getByRole('dialog',{name:'Новый товар',exact:true})
  await draft.getByRole('button',{name:'Сканировать штрихкод',exact:true}).click()
  await check(page.getByRole('dialog',{name:'Сканировать товар',exact:true}),'product-editor')
@@ -353,7 +355,7 @@ test('all camera entrypoints keep the measured guide and scan line but draw no c
  await page.getByRole('button',{name:'Открыть сканер'}).click()
  await check(page.getByRole('dialog',{name:'Сканер',exact:true}),'header')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  await page.getByRole('button',{name:'Сканировать товар 1',exact:true}).click()
  await check(page.getByRole('dialog',{name:'Сканировать товар',exact:true}),'recipe')
  expect(await page.evaluate(()=>window.testCamera.peak)).toBe(1)

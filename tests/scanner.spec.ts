@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import { presentBarcode } from './barcode-camera-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -126,7 +127,7 @@ test('camera denial allows retry and a fake camera stream keeps preview after on
 test('unknown scanned SKU can be confirmed in a recipe without saving the recipe prematurely', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Рецепт со сканером')
   await presentBarcode(page,code)
   await page.getByRole('button', { name: 'Сканировать товар 1' }).click()

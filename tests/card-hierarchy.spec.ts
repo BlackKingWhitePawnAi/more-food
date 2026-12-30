@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
@@ -29,7 +31,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await page.setViewportSize({width:isMobile?393:1280,height:900})
   await page.goto('./')
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
   await page.getByRole('textbox',{name:'Название рецепта',exact:true}).fill('Блюдо и вложенные карточки')
   const selector=page.getByRole('combobox',{name:'Ингредиент 1',exact:true})
@@ -75,7 +77,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await outlined(needs)
   expect((await visualSurface(needs.getByRole('listitem').first())).shadow).toBe('none')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await raised(product)
   await outlined(product.getByRole('group',{name:'КБЖУ (неизвестное оставьте пустым)'}))

@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openHomeReceipt} from './stock-group-helper'
 import {discardChangedDraft} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -66,8 +67,8 @@ test('one configured unit defaults on explicit purchase selection; plus product 
 test('planned eating dialog plus creates genuine cooking batch or actual receipt, never commits parent automatically',async({page,isMobile},testInfo)=>{
  await page.goto('./')
  const before=await data(page)
- const open=page.getByRole('button',{name:'Запланировать съесть',exact:true})
- await open.click()
+ const open=page.getByTestId('tour-plan-eat')
+ await openPlannedEating(page)
  const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
  await expect(eating).toBeVisible()
  const assertHeader=async(name:string)=>{
@@ -107,7 +108,7 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
  await expect(eating).toHaveCount(0);await expect(open).toBeFocused()
  expect((await data(page)).mealPlans).toHaveLength(2)
- await dismiss(page);await open.click()
+ await dismiss(page);await openPlannedEating(page)
  await eating.getByRole('button',{name:'Товар из запасов'}).click()
  await assertHeader('stock-eating')
  await eating.getByRole('button',{name:'Добавить партию товара'}).click()

@@ -1,19 +1,19 @@
 import {useEffect,useId,useRef,useState,type KeyboardEvent} from 'react'
 import {Icon,type IconName} from '../app/Icon'
-import {IconButton} from './components'
+import {Button,IconButton} from './components'
 import styles from './ActionMenu.module.css'
 
-export type MenuAction={label:string;icon:IconName;danger?:boolean;onSelect:(trigger:HTMLButtonElement)=>void}
+export type MenuAction={label:string;icon:IconName;danger?:boolean;disabled?:boolean;onSelect:(trigger:HTMLButtonElement)=>void}
 
 /** An overflow action menu in the browser's top layer, like the shared
  * information popover. The stable trigger, not a disappearing menu item,
  * is the return-focus target for an editor or confirmation. */
-export function ActionMenu({label,actions,disabled=false}:{label:string;actions:readonly MenuAction[];disabled?:boolean}){
+export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:string;actions:readonly MenuAction[];disabled?:boolean;textTrigger?:{icon:IconName;testId?:string}}){
  const id=useId(),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLDivElement>(null)
  const [open,setOpen]=useState(false)
  const last=useRef(false)
  const trigger=()=>root.current?.querySelector<HTMLButtonElement>('button')??null
- const items=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')??[])
+ const items=()=>Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')??[])
  useEffect(()=>{
   const node=panel.current
   if(!node)return
@@ -34,7 +34,7 @@ export function ActionMenu({label,actions,disabled=false}:{label:string;actions:
    const useBelow=natural<=below||below>=above
    node.style.maxHeight=Math.max(1,useBelow?below:above)+'px'
    const box=node.getBoundingClientRect()
-   node.style.left=Math.max(left+gap,Math.min(rect.right-box.width,left+width-box.width-gap))+'px'
+   node.style.left=Math.max(left+gap,Math.min(root.current?.hasAttribute('data-text-trigger')?rect.left:rect.right-box.width,left+width-box.width-gap))+'px'
    const desired=useBelow?rect.bottom+gap:rect.top-gap-box.height
    node.style.top=Math.max(top+gap,Math.min(desired,top+height-box.height-gap))+'px'
   }
@@ -56,7 +56,7 @@ export function ActionMenu({label,actions,disabled=false}:{label:string;actions:
    window.addEventListener('scroll',position,true)
    viewport?.addEventListener('resize',position)
    viewport?.addEventListener('scroll',position)
-   const options=Array.from(node.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+   const options=Array.from(node.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)'))
    options[last.current?options.length-1:0]?.focus()
    last.current=false
   }
@@ -87,12 +87,13 @@ export function ActionMenu({label,actions,disabled=false}:{label:string;actions:
   else return
   event.preventDefault();options[index]?.focus()
  }
- return <div ref={root} className={styles.root}>
-  <IconButton icon="more-vertical" label={label} disabled={disabled} popoverTarget={id} aria-haspopup="menu" aria-expanded={open} aria-controls={id} onKeyDown={triggerKey}/>
+ const triggerProps={disabled,popoverTarget:id,'aria-haspopup':'menu' as const,'aria-expanded':open,'aria-controls':id,onKeyDown:triggerKey}
+ return <div ref={root} className={styles.root} data-text-trigger={Boolean(textTrigger)||undefined}>
+  {textTrigger?<Button icon={textTrigger.icon} trailingIcon="chevron-down" data-testid={textTrigger.testId} {...triggerProps}>{label}</Button>:<IconButton icon="more-vertical" label={label} {...triggerProps}/> }
   <div ref={panel} id={id} popover="auto" role="menu" aria-label={label} className={styles.panel} onKeyDown={menuKey} data-no-swipe>
-   {actions.map(action=><button key={action.label} type="button" role="menuitem" tabIndex={-1} className={styles.item} data-danger={action.danger||undefined} onClick={()=>{
+   {actions.map(action=><button key={action.label} type="button" role="menuitem" tabIndex={-1} disabled={action.disabled} className={styles.item} data-danger={action.danger||undefined} onClick={()=>{
     const anchor=trigger()
-    if(!anchor||disabled)return
+    if(!anchor||disabled||action.disabled)return
     close(true);action.onSelect(anchor)
    }}><Icon name={action.icon} size={20}/><span>{action.label}</span></button>)}
   </div>

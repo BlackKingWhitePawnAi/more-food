@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 
@@ -8,7 +9,7 @@ async function rows(page:Page){
   }))
 }
 
-test('optional recipe categories persist, clear, and autocomplete selects exact recipes by title or ingredient alias',async({page,isMobile})=>{
+test('optional recipe categories persist, clear, and live search filters recipes by title or ingredient alias',async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:740})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
@@ -16,7 +17,7 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   const categoryGroup=page.getByRole('group',{name:'Категория (необязательно)',exact:true})
   const choice=(label:string)=>categoryGroup.getByRole('button',{name:label,exact:true})
   const add=async(title:string,ingredient:string,category?:string)=>{
-    await page.getByRole('button',{name:'Добавить рецепт'}).click()
+    await openNewRecipe(page)
     await expect(choice('Без категории')).toHaveAttribute('aria-pressed','true')
     await page.getByLabel('Название рецепта').fill(title)
     await chooseIngredient(page,'Ингредиент 1',ingredient)
@@ -36,30 +37,18 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   await page.reload()
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
   await expect(card('Утренняя каша').getByText('Завтрак',{exact:true})).toBeVisible()
-  const trigger=page.getByRole('combobox',{name:'Поиск рецептов',exact:true})
-  const open=async()=>{await trigger.click();return page.getByRole('combobox',{name:'Поиск рецептов',exact:true})}
-  let search=await open()
-  await search.fill('гречка')
-  await expect(page.getByRole('option',{name:'Утренняя каша',exact:true})).toBeVisible()
-  await expect(page.getByRole('option',{name:'Овощная закуска',exact:true})).toHaveCount(0)
-  // Typing does not change the selected recipe or hide the other cards.
-  await expect(card('Овощная закуска')).toBeVisible()
-  await page.getByRole('option',{name:'Утренняя каша',exact:true}).click()
+  const trigger=page.getByRole('searchbox',{name:'Поиск рецептов',exact:true})
+  await trigger.fill('гречка')
   await expect(card('Утренняя каша')).toBeVisible()
   await expect(card('Овощная закуска')).toHaveCount(0)
   await expect(page.getByText('Найдено: 1',{exact:true})).toBeVisible()
-  search=await open()
-  await search.fill('овощная')
-  await page.getByRole('option',{name:'Овощная закуска',exact:true}).click()
+  await trigger.fill('овощная')
   await expect(card('Овощная закуска')).toBeVisible()
   await expect(card('Утренняя каша')).toHaveCount(0)
-  search=await open()
-  await search.fill('не существующее блюдо')
-  await expect(page.getByText('Ничего не найдено',{exact:true})).toBeVisible()
-  await search.press('Escape')
-  await expect(card('Овощная закуска')).toBeVisible()
-  await open()
-  await page.getByRole('option',{name:'Все рецепты',exact:true}).click()
+  await trigger.fill('не существующее блюдо')
+  await expect(page.getByText('Нет совпадений',{exact:true})).toBeVisible()
+  await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
+  await trigger.clear()
   await expect(page.getByRole('article')).toHaveCount(2)
   await expect(page.getByText('Найдено: 2',{exact:true})).toBeVisible()
   await card('Утренняя каша').getByRole('button',{name:'Редактировать рецепт'}).click()
@@ -71,7 +60,8 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   // Verify the complete visible group at the smallest text-scaled viewport.
   await page.setViewportSize({width:320,height:740})
   await page.addStyleTag({content:'html{font-size:200%}'})
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  const dims=await page.evaluate(()=>({inner:innerWidth,root:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll<HTMLElement>('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.right>innerWidth+1&&getComputedStyle(el).position!=='absolute'&&!el.closest('[data-no-swipe-start]')}).slice(0,25).map(el=>({name:el.tagName,class:el.className,right:el.getBoundingClientRect().right,text:el.textContent?.slice(0,30)}))}))
+  expect(dims.root,JSON.stringify(dims)).toBeLessThanOrEqual(dims.inner+1)
   const buttons=await categoryGroup.getByRole('button').evaluateAll(elements=>elements.map(element=>({height:element.getBoundingClientRect().height,scroll:element.scrollWidth,client:element.clientWidth})))
   expect(buttons).toHaveLength(6)
   for(const button of buttons){expect(button.height).toBeGreaterThanOrEqual(48);expect(button.scroll).toBeLessThanOrEqual(button.client+1)}
@@ -84,10 +74,10 @@ test('optional recipe categories persist, clear, and autocomplete selects exact 
   await expect(card('Утренняя каша')).toBeVisible()
   await expect(card('Утренняя каша').getByText('Завтрак',{exact:true})).toHaveCount(0)
   // Deleting the selected recipe restores the unfiltered list, not a stale ID.
-  await chooseRecipe()
-  async function chooseRecipe(){const input=await open();await input.fill('Утренняя каша');await page.getByRole('option',{name:'Утренняя каша',exact:true}).click()}
+  await trigger.fill('Утренняя каша')
   await card('Утренняя каша').getByRole('button',{name:'Удалить рецепт'}).click()
   await page.getByRole('dialog',{name:'Удаление рецепта'}).getByRole('button',{name:'Да, удалить рецепт'}).click()
+  await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
+  await trigger.clear()
   await expect(card('Овощная закуска')).toBeVisible()
-  await expect(trigger).toHaveAttribute('placeholder','Все рецепты')
 })
