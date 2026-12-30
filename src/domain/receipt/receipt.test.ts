@@ -140,3 +140,19 @@ describe('receipt matcher', () => {
     expect(receiptLineSignature({...first, rawName:'Чай'.repeat(1000)}).length).toBeLessThan(1200)
   })
 })
+
+
+describe('numbered dark electronic receipt structure',()=>{
+ it('ignores phone UI, headers and verification footer, retains duplicates and explicit amounts',()=>{
+  const source=['15:50 mock 47 %','Покупка от 29 декабря 2026 15:32','1 234,00 ₽ из них НДС 100,00 ₽','АО Тестовый магазин','1. Пакет-майка малый','1 шт. × 8,00 ₽   8,00 ₽','2. Печенье медовое','2 шт. × 111,00 ₽ 222,00 ₽','3. Бананы весовые','0.975 кг × 172,00 ₽ 167,70 ₽','4. Сметана 20%, 200 г','1 шт. × 107,00 ₽ 107,00 ₽','5. Сметана 20%, 200 г','1 шт. × 107,00 ₽ 107,00 ₽','Проверка чека','РНМ 0000000000000000','QR и служебные сведения','Ответить Переслать Важное Удалить Ещё'].join('\n')
+  const parsed=parseReceiptText(source,{provenance:'ocr'})
+  expect(parsed.items.map(({rawName,quantity,unit,kind})=>({rawName,quantity,unit,kind}))).toEqual([
+    {rawName:'Пакет-майка малый',quantity:1,unit:'pcs',kind:'excluded'},
+    {rawName:'Печенье медовое',quantity:2,unit:'pcs',kind:'item'},
+    {rawName:'Бананы весовые',quantity:.975,unit:'kg',kind:'item'},
+    {rawName:'Сметана 20%, 200 г',quantity:1,unit:'pcs',kind:'item'},
+    {rawName:'Сметана 20%, 200 г',quantity:1,unit:'pcs',kind:'item'},
+  ])
+  expect(new Set(parsed.items.map(i=>i.id)).size).toBe(5)
+ })
+})

@@ -21,7 +21,7 @@ const plainPrice = new RegExp('^(.+?)(?:\\s{2,}|\\s+)(\\d+[.,]\\d{2}(?:\\s*(?:�
 const explicitAmount = new RegExp('^(?:кол(?:ичество|[.\\- ]?во)?\\.?|qty)\\s*[:=]?\\s*' + quantity + '$', 'iu')
 const explicitUnit = new RegExp('^(?:ед\\.?\\s*(?:изм\\.?)?|единица(?: измерения)?|unit)\\s*[:=]?\\s*(' + rawUnit + ')$', 'iu')
 const fiscalHeaders = /^(?:кассовый чек|чек коррекции|кассир|зн\s*ккт|заводской|рег(?:истрационный|\.)\s*(?:№|номер)?\s*ккт|рн\s*ккт|фн(?=\s|:)|фд(?=\s|:)|фп(?:д)?(?=\s|:)|сайт|адрес|место расч[её]тов|смена|чек\s*№|покупатель|электронная почта|e-mail|телефон|наличными|безналичными|безналичный|наличные|оплата|сдача|ндс|сно|сумма без ндс|к оплате|спасибо за|https?:\/\/)/iu
-const excludedItem = /^(?:скидк[аи]|купон|бонус(?:ы|ная оплата)?|сервисный сбор|доставк[аи]|услуг[аи]|комисси[яи]|пакет(?:\s+(?:майка|пак,|полиэтилен\p{L}*|бумажн\p{L}*|фасовочн\p{L}*|платн\p{L}*))?(?=\s*\d|\s*$|\s+(?:майка|полиэтилен|бумажн|фасовочн|платн))|[−-]\s*скидк[аи])(?=\W|$)/iu
+const excludedItem = /^(?:скидк[аи]|купон|бонус(?:ы|ная оплата)?|сервисный сбор|доставк[аи]|услуг[аи]|комисси[яи]|пакет(?:[ \-]+(?:майка|пак,|полиэтилен\p{L}*|бумажн\p{L}*|фасовочн\p{L}*|платн\p{L}*))?(?=\s*\d|\s*$|\s+(?:майка|полиэтилен|бумажн|фасовочн|платн))|[−-]\s*скидк[аи])(?=\W|$)/iu
 
 function visibleText(value: string): string {
   return value.normalize('NFKC').replace(/\r\n?/gu, '\n').replace(/[\u00a0\u202f]/gu, ' ')
@@ -72,6 +72,24 @@ function operationFromText(line: string): FiscalOperation | null {
   return /^приход(?=\s|:|$)/iu.test(text) ? 'sale' : null
 }
 
+const numberedName=/^\s*\d{1,4}[.)]\s+.*\p{L}/u
+const electronicHeader=/^(?:покупка\s+от|проверка чека|рнм(?=\s|:)|фпд(?=\s|:)|(?:[01]?\d|2[0-3]):[0-5]\d\b.*%\s*$|(?:ответить|переслать|важное|удалить|ещё)(?:\s+(?:ответить|переслать|важное|удалить|ещё))*\s*$)/iu
+
+/* Prefer numbered electronic-receipt structure only when the source proves
+ * it (multiple names followed by explicit quantity/unit arithmetic). Otherwise
+ * retain the permissive plain-text parser so ordinary receipts keep working. */
+function hasNumberedStructure(lines:readonly string[]):boolean{
+ let pairs=0
+ for(let i=0;i+1<lines.length;i++){
+   if(!numberedName.test(lines[i]!))continue
+   const details=itemDetails(lines[i+1]!,true)
+   if(details&&!details.rawName&&details.quantity&&details.unit&&++pairs>=2)return true
+ }
+ return false
+}
+function isExcludedReceiptItem(name:string):boolean{
+  return excludedItem.test(name)||/^пакет[-\s]+майка(?:\s|$)/iu.test(name)
+}
 function cleanedName(text: string) {
   return text.replace(/^\s*\d{1,4}[.)]\s+/u, '').trim()
 }
@@ -134,6 +152,7 @@ export function parseReceiptText(
   const lines = visibleText(text).split('\n').map(line => line.trim()).filter(Boolean)
   const warnings = new Set<string>()
   const items: ReceiptItem[] = []
+  const structured=hasNumberedStructure(lines)
   let pending: ReceiptItem | undefined
   let fiscal = explicitFiscal ?? null
   let merchant: string | null = null
@@ -179,6 +198,8 @@ export function parseReceiptText(
       pending = undefined
       continue
     }
+    if(/^проверка чека(?:\s|:|$)/iu.test(line)){itemSectionEnded=true;pending=undefined;continue}
+    if(electronicHeader.test(line))continue
     if (fiscalHeaders.test(line) || /^(?:наименование|товар)\s*[|;\t]?\s*(?:количество|кол[.-]?во|цена)/iu.test(line)) continue
     if (itemSectionEnded) continue
 
@@ -195,13 +216,17 @@ export function parseReceiptText(
     }
     const name = details?.rawName ?? cleanedName(line)
     if (!/\p{L}/u.test(name)) continue
+    if(structured&&!numberedName.test(line)&&!(details?.rawName&&details.quantity&&details.unit)&&!isExcludedReceiptItem(name)){
+      warnings.add('Неподтверждённые служебные строки пропущены. Сверьте позиции с чеком.')
+      continue
+    }
     const gtinText = /\s*(?:штрих\s*код|gtin|ean)\s*[:=]?\s*\d{8,14}\s*$/iu
     const rawName = barcode ? name.replace(gtinText, '').trim() || name : name
     pending = {
       id:receiptLineId(items.length), rawName, rawText:line, gtin14:barcode,
       quantity:details?.quantity ?? null, unit:details?.unit ?? null,
       priceMinor:details?.priceMinor ?? null, lineTotalMinor:details?.lineTotalMinor ?? null,
-      kind:excludedItem.test(rawName) ? 'excluded' : 'item', provenance,
+      kind:isExcludedReceiptItem(rawName) ? 'excluded' : 'item', provenance,
     }
     items.push(pending)
   }

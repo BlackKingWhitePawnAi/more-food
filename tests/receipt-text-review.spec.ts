@@ -68,3 +68,27 @@ test('receipt OCR worker reports progress, cancellation cannot insert a late res
  await expect(dialog.getByRole('textbox',{name:'Текст электронного чека'})).toHaveValue('')
  await expect(dialog.locator('[data-receipt-row]')).toHaveCount(0)
 })
+
+
+test('dark electronic receipt is passed to local OCR with normalized light background',async({page})=>{
+ await page.route('**/assets/recognition.worker-*.js',route=>route.fulfill({contentType:'text/javascript',headers:{'cache-control':'no-store'},body:`self.onmessage=async({data})=>{const img=await createImageBitmap(data.images[0]);const c=new OffscreenCanvas(img.width,img.height),ctx=c.getContext('2d');ctx.drawImage(img,0,0);self.fixturePixel=Array.from(ctx.getImageData(0,0,1,1).data);img.close();self.postMessage({kind:'progress',status:'recognizing text',progress:.5,imageIndex:0,imageCount:data.images.length})}`}))
+ const dialog=await openReceipt(page)
+ const png=await page.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.width=800;canvas.height=1000
+  const ctx=canvas.getContext('2d')!;ctx.fillStyle='#191919';ctx.fillRect(0,0,800,1000)
+  ctx.fillStyle='#bfbfbf';ctx.font='44px Arial'
+  for(let i=0;i<12;i++)ctx.fillText(i%2?'2 шт. × 100,00 ₽':'1. Тестовая позиция',40,60+i*76)
+  return canvas.toDataURL('image/png').split(',')[1]!
+ })
+ const choosing=page.waitForEvent('filechooser'),workerEvent=page.waitForEvent('worker')
+ await dialog.getByRole('button',{name:'Распознать фото чека'}).click()
+ await (await choosing).setFiles({name:'synthetic-dark.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')})
+ const worker=await workerEvent
+ await expect(dialog.getByRole('progressbar',{name:'Ход распознавания чека'})).toHaveAttribute('value','0.5')
+ const pixel=await worker.evaluate(()=>Reflect.get(self,'fixturePixel') as number[])
+ expect(pixel[0]).toBeGreaterThan(200)
+ const closed=worker.waitForEvent('close')
+ await dialog.getByRole('button',{name:'Отменить OCR'}).click()
+ await closed
+ await expect(dialog.getByRole('progressbar',{name:'Ход распознавания чека'})).toHaveCount(0)
+})
