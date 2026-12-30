@@ -59,3 +59,22 @@ it('keeps floating caption text free of accidental outer whitespace for stable a
   }
   expect(malformed).toEqual([])
 })
+
+it('routes every native search and editable combobox through the shared clearable search UI',()=>{
+ const bypasses:string[]=[]
+ for(const file of sources(root)){
+  const name=relative(root,file),source=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
+  function inspect(node:ts.Node){
+   if((ts.isJsxOpeningElement(node)||ts.isJsxSelfClosingElement(node))&&node.tagName.getText(source)==='input'){
+    const literal=(key:string)=>{
+     const attr=node.attributes.properties.find((a):a is ts.JsxAttribute=>ts.isJsxAttribute(a)&&a.name.getText(source)===key)
+     return attr?.initializer&&ts.isStringLiteral(attr.initializer)?attr.initializer.text:undefined
+    }
+    if(literal('type')==='search'&&name!=='ui/SearchField.tsx'||literal('role')==='combobox'&&!['ui/SearchSelect.tsx','ui/FreeTextAutocomplete.tsx'].includes(name))bypasses.push(name)
+   }
+   ts.forEachChild(node,inspect)
+  }
+  inspect(source)
+ }
+ expect(bypasses).toEqual([])
+})
