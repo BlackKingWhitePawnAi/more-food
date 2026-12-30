@@ -675,6 +675,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
+  const [favoriteChoices,setFavoriteChoices]=useState<Record<string,{value:string|undefined;settled:boolean}>>({})
+  const favoriteGeneration=useRef(new Map<string,number>()),favoriteQueues=useRef(new Map<string,Promise<void>>())
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
   const [removeError,setRemoveError]=useState('')
@@ -708,11 +710,33 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : 'Не удалось открыть каталог.') })
     return () => { stopped = true }
   }, [repository])
-  const act = useCallback(async (action: () => Promise<unknown>, success?:string) => {
-    setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notifyError(message,e) }
-    finally {setActionCount(count=>count-1)}
-  },[notify,notifyError])
+  // A preferred product is a reversible visual choice, not a purchase. Keep
+  // per-ingredient requested selection separate from confirmed Dexie data.
+  const settledFavorites=Object.keys(favoriteChoices).filter(id=>favoriteChoices[id]?.settled&&ingredients?.some(i=>i.id===id&&i.preferredProductId===favoriteChoices[id]?.value))
+  if(settledFavorites.length)setFavoriteChoices(previous=>Object.fromEntries(Object.entries(previous).filter(([id])=>!settledFavorites.includes(id))))
+  const chooseFavorite=useCallback((ingredientId:string,value:string|undefined)=>{
+    const version=(favoriteGeneration.current.get(ingredientId)??0)+1
+    favoriteGeneration.current.set(ingredientId,version)
+    setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:false}}))
+    const previous=favoriteQueues.current.get(ingredientId)??Promise.resolve()
+    const work=previous.then(async()=>{
+      if(favoriteGeneration.current.get(ingredientId)!==version)return
+      setActionCount(count=>count+1)
+      try{
+        await trackAppOperation(()=>repository.setPreferredProduct(ingredientId,value))
+        if(favoriteGeneration.current.get(ingredientId)===version){
+          setFavoriteChoices(old=>({...old,[ingredientId]:{value,settled:true}}))
+          notify(value?'Предпочтительный товар выбран.':'Предпочтение снято.')
+        }
+      }catch(cause){
+        if(favoriteGeneration.current.get(ingredientId)===version){
+          setFavoriteChoices(old=>Object.fromEntries(Object.entries(old).filter(([id])=>id!==ingredientId)))
+          notifyError(cause instanceof Error?cause.message:'Не удалось изменить предпочтение.',cause)
+        }
+      }finally{setActionCount(count=>count-1)}
+    })
+    favoriteQueues.current.set(ingredientId,work)
+  },[repository,notify,notifyError])
   const visibleIngredients = useMemo(()=>searchIngredients(ingredients ?? [], query),[ingredients,query])
   const visibleProducts = useMemo(()=>searchProducts(products ?? [], ingredients ?? [], query),[products,ingredients,query])
   // Keep the previous list's identity during the urgent selection render. React
@@ -730,7 +754,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         {!visibleProducts.length && <p>Добавьте свою первую товарную карточку.</p>}
         <ul className={styles.list} aria-label="Товары">{visibleProducts.map(item => {
           const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
-          const preferred = ingredient?.preferredProductId === item.id
+          const favoriteChoice=favoriteChoices[item.ingredientId]
+          const preferred = (favoriteChoice?favoriteChoice.value:ingredient?.preferredProductId) === item.id
           const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
           return <li className={styles.productCard} key={item.id}>
             <div className={styles.productHeading}>
@@ -739,8 +764,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <div className={styles.productHeadingActions}>
                 <IconButton icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
-                  disabled={Boolean(form)||labelOpen||scannerOpen||actionCount>0}
-                  onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}/>
+                  disabled={Boolean(form)||labelOpen||scannerOpen}
+                  onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id)}/>
                 <ActionMenu label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
                   {icon:'edit',label:'Изменить',onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
                   {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
@@ -760,7 +785,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
           </li>
         })}</ul></>}
-      </>,[ready,ingredients,products,error,contentView,visibleIngredients,visibleProducts,form,labelOpen,scannerOpen,actionCount,repository,act])
+      </>,[ready,ingredients,products,error,contentView,visibleIngredients,visibleProducts,form,labelOpen,scannerOpen,repository,chooseFavorite,favoriteChoices])
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
       <div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div>

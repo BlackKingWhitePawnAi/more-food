@@ -54,7 +54,23 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
    keep();tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
- await period.getByRole('button',{name:'Неделя'}).click()
+ const frame=await period.evaluate(async el=>{
+  const ink=el.querySelector<HTMLElement>('[data-segment-indicator]')!,buttons=el.querySelectorAll('button')
+  const rect=()=>ink.getBoundingClientRect()
+  const old=rect();buttons[0]!.click()
+  await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+  const animations=ink.getAnimations()
+  animations.forEach(a=>{a.pause();a.currentTime=0})
+  const first=rect()
+  animations.forEach(a=>a.currentTime=Number(a.effect?.getTiming().duration)/2)
+  const middle=rect()
+  animations.forEach(a=>a.finish())
+  const end=rect()
+  return {pressed:buttons[0]?.getAttribute('aria-pressed'),old:old.x,first:first.x,middle:middle.x,end:end.x,oldWidth:old.width,firstWidth:first.width,middleWidth:middle.width,endWidth:end.width}
+ })
+ expect(frame.pressed).toBe('true')
+ const between=(a:number,b:number,c:number)=>b>Math.min(a,c)&&b<Math.max(a,c)
+ expect(between(frame.first,frame.middle,frame.end)||between(frame.firstWidth,frame.middleWidth,frame.endWidth)).toBe(true)
  await expect(period.getByRole('button',{name:'Неделя'})).toHaveAttribute('aria-pressed','true')
  await expect(summary).toHaveCount(0)
  await expect(page.getByText('Считаем графики…')).toBeVisible()
