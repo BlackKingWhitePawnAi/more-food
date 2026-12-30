@@ -175,6 +175,13 @@ test('ready recipes use the same quiet search paint and compact aligned sort; he
    await expect(shelf.getByRole('status')).toHaveText('Найдено: 501 из 501')
   }
  }
+ await page.emulateMedia({forcedColors:'active'})
+ await alignedSort(search,sort)
+ const forcedTarget=await sort.boundingBox()
+ expect(forcedTarget!.width).toBeGreaterThanOrEqual(48);expect(forcedTarget!.height).toBeGreaterThanOrEqual(48)
+ await sort.focus();await expect(sort).toBeFocused()
+ const forcedOutline=await sort.evaluate(el=>{const css=getComputedStyle(el.parentElement!);return {style:css.outlineStyle,width:css.outlineWidth,expected:css.getPropertyValue('--stroke-focus').trim()}})
+ expect(forcedOutline.style).toBe('solid');expect(forcedOutline.width).toBe(forcedOutline.expected)
  await help.click()
  await expect(shelf.getByRole('note',{name:'Фильтр «Без мяса» — пояснение'})).toContainText('проверяйте состав')
  await page.keyboard.press('Escape')

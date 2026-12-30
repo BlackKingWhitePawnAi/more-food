@@ -6,4 +6,4 @@
 .compact:focus-within{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
 .compact svg{pointer-events:none}
 
-@media(forced-colors:active){.compact{border:var(--stroke-hairline) solid CanvasText}.compact:focus-within{outline-color:Highlight}}
+@media(forced-colors:active){.compact{outline:var(--stroke-hairline) solid CanvasText;outline-offset:calc(-1 * var(--stroke-hairline))}.compact:focus-within{outline:var(--stroke-focus) solid Highlight;outline-offset:calc(-1 * var(--stroke-focus))}}
