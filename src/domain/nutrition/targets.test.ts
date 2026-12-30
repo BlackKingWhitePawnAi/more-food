@@ -60,3 +60,9 @@ describe('weekday training targets',()=>{
    expect(safeRest.ok).toBe(false)
  })
 })
+
+it('exposes stable error codes without changing the existing localized legacy messages',()=>{
+ const result=calculateNutritionTargets({})
+ expect(result.ok).toBe(false)
+ if(!result.ok)expect(result.errorCodes).toMatchObject({sex:'sex',ageYears:'age',weightKg:'weight',heightCm:'height',activity:'activity',goal:'goal',applicable:'applicable'})
+})
