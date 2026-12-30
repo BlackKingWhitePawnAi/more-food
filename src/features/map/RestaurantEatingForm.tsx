@@ -1,6 +1,8 @@
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
-import {consumptionAction} from '../planning/consumptionLabels'
+import {useLocale} from '../../i18n/react'
+import {message} from '../../i18n/message'
+import {restaurantNutritionSummary} from './MenuDialog'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
@@ -12,9 +14,10 @@ import {Button} from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import type {Weekday} from '../../domain/forecast'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
-import {fmt,useAction} from '../planning/common'
+import {useAction} from '../planning/common'
 import styles from './Map.module.css'
 export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=false,fixedActual,action,onSaved,onCancel}:{initialDate:string;initialRecipe?:StoredRestaurantRecipe;initialActual?:boolean;fixedActual?:boolean;action?:ReturnType<typeof useAction>;onSaved:(date:string)=>void;onCancel:()=>void}){
+ const {t,locale}=useLocale()
  const recipes=useLiveQuery(()=>restaurantRecipes.list(),[],[]),places=useLiveQuery(()=>venues.list(),[],[])
  const [recipeId,setRecipeId]=useState(initialRecipe?.id??''),[venueId,setVenueId]=useState(initialRecipe?.venueId??''),[date,setDate]=useState(initialDate),[count,setCount]=useState('1'),[mode,setMode]=useState<'servings'|'weight'>('servings'),[actualMode,setActual]=useState(initialActual),[slot,setSlot]=useState(''),[id]=useState(()=>crypto.randomUUID())
  const actual=fixedActual??actualMode
@@ -23,22 +26,23 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
  const localAction=useAction(),a=action??localAction,recipe=recipes.find(r=>r.id===recipeId),amount=Number(count.replace(',','.')),servings=mode==='weight'&&recipe?.portion?amount/(recipe.portion.milli/1000):amount
  const valid=Number.isFinite(servings)&&servings>0&&Number.isSafeInteger(Math.round(servings*1000)),scaled=Math.round(servings*1000)/1000
  const n=recipe?calculateRestaurantNutrition(recipe):undefined
- return <form className={styles.form} onSubmit={e=>{e.preventDefault();if(!recipe||!valid||scaled<=0){a.fail('Выберите блюдо и положительное количество.');return}void a.run(async()=>{const input={id,recipeId:recipe.id,expectedUpdatedAt:recipe.updatedAt,date,servings:scaled,...(slot.trim()?{slot:slot.trim()}:{})};if(repeat&&!actual)await planning.scheduleRestaurantRepeat({...input,end:repeatEnd,days});else await planning.scheduleRestaurantEating({...input,...(actual?{actualDate:date,actualTime:actualTime.time||undefined}:{})});onSaved(date)},'Употребление сохранено.',undefined,actual?id:undefined)}}>
-  <p>Ресторанное употребление не расходует домашние запасы.</p>
-  <SearchSelect label="Заведение (необязательно)" value={venueId} options={[{value:'',label:'Все заведения'},...places.map(v=>({value:v.id,label:v.name}))]} onChange={id=>{setVenueId(id);setRecipeId('')}} disabled={a.busy}/>
-  <SearchSelect required label="Ресторанное блюдо" value={recipeId} options={recipes.filter(r=>!venueId||r.venueId===venueId).map(r=>({value:r.id,label:r.title+' · '+(places.find(v=>v.id===r.venueId)?.name??'')}))} onChange={id=>{setRecipeId(id);setMode('servings');setCount('1')}} disabled={a.busy}/>
-  {fixedActual===undefined&&<SegmentedControl label="Тип употребления" value={actual?'actual':'planned'} disabled={a.busy} onChange={value=>setActual(value==='actual')} options={[{value:'planned',label:'Запланировать'},{value:'actual',label:'Факт употребления'}]}/>}
-  <FloatingLabel caption={<>Дата</>}><input type="date" required value={date} max={actual?localToday():undefined} onChange={e=>{setDate(e.target.value);actualTime.forDate(e.target.value,localToday())}}/></FloatingLabel>
+ return <form className={styles.form} onSubmit={e=>{e.preventDefault();if(!recipe||!valid||scaled<=0){a.fail(t('restaurant.choosePositive'));return}void a.run(async()=>{const input={id,recipeId:recipe.id,expectedUpdatedAt:recipe.updatedAt,date,servings:scaled,...(slot.trim()?{slot:slot.trim()}:{})};if(repeat&&!actual)await planning.scheduleRestaurantRepeat({...input,end:repeatEnd,days});else await planning.scheduleRestaurantEating({...input,...(actual?{actualDate:date,actualTime:actualTime.time||undefined}:{})});onSaved(date)},message('restaurant.eatingSaved'),undefined,actual?id:undefined)}}>
+  <p>{t('restaurant.noStock')}</p>
+  <SearchSelect label={t('restaurant.optionalVenue')} value={venueId} options={[{value:'',label:t('restaurant.allVenues')},...places.map(v=>({value:v.id,label:v.name}))]} onChange={id=>{setVenueId(id);setRecipeId('')}} disabled={a.busy}/>
+  <SearchSelect required label={t('restaurant.dish')} value={recipeId} options={recipes.filter(r=>!venueId||r.venueId===venueId).map(r=>({value:r.id,label:r.title+' · '+(places.find(v=>v.id===r.venueId)?.name??'')}))} onChange={id=>{setRecipeId(id);setMode('servings');setCount('1')}} disabled={a.busy}/>
+  {fixedActual===undefined&&<SegmentedControl label={t('restaurant.eatingType')} value={actual?'actual':'planned'} disabled={a.busy} onChange={value=>setActual(value==='actual')} options={[{value:'planned',label:t('restaurant.schedule')},{value:'actual',label:t('restaurant.actual')}]}/>}
+  <FloatingLabel caption={<>{t('restaurant.date')}</>}><input type="date" required value={date} max={actual?localToday():undefined} onChange={e=>{setDate(e.target.value);actualTime.forDate(e.target.value,localToday())}}/></FloatingLabel>
   {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={a.busy}/>}
-  {recipe?.portion&&<SegmentedControl label="Способ указания количества" value={mode} disabled={a.busy} onChange={value=>{setMode(value);setCount(value==='servings'?'1':String(recipe.portion!.milli/1000))}} options={[{value:'servings',label:'Порции'},{value:'weight',label:'Количество ('+recipe.portion.unit+')'}]}/>}
-  <FloatingLabel caption={<>{mode==='weight'?(recipe?.portion?.unit==='ml'?'Выпитое количество':'Съеденное количество'):'Порций'}</>}><input inputMode="decimal" required value={count} onChange={e=>setCount(e.target.value)}/></FloatingLabel>
-  {!actual&&<><label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> Повторять употребление</label>{repeat&&<><FloatingLabel caption={<>Последняя дата</>}><input type="date" min={date} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></FloatingLabel><div className={styles.actions}>{(['Пн','Вт','Ср','Чт','Пт','Сб','Вс'] as const).map((name,i)=>{const day=(i+1) as Weekday;return <label key={day}><input type="checkbox" checked={days.includes(day)} onChange={e=>setDays(old=>e.target.checked?[...old,day]:old.filter(d=>d!==day))}/>{name}</label>})}</div></>}</>}
-  <FloatingLabel caption={<>Приём пищи (необязательно)</>}><input value={slot} onChange={e=>setSlot(e.target.value)}/></FloatingLabel>
-  {mode==='weight'&&valid&&<small>Количество соответствует {fmt(scaled)} порц. с точностью до 0,001.</small>}{n&&valid&&scaled>0&&<p role="status">{NUTRIENT_KEYS.map(k=>{const v=n.perServing[k];return k+': '+(v.status==='unknown'?'—':(v.estimated?'≈ ':'')+fmt(v.known*scaled)+(v.status==='partial'?' + ?':''))}).join(' · ')}</p>}
-  {n&&NUTRIENT_KEYS.some(k=>n.perServing[k].status!=='complete')&&<small>КБЖУ неполны; итог дня также будет неполным.</small>}
-  <div className={styles.actions}><Button type="submit" disabled={a.busy||!recipe||!valid||scaled<=0}>{fixedActual===true?'Записать в дневник':actual?consumptionAction(recipe?.portion?.unit):'Добавить в рацион'}</Button><Button variant="text" onClick={onCancel}>Отмена</Button></div>
+  {recipe?.portion&&<SegmentedControl label={t('restaurant.quantityMode')} value={mode} disabled={a.busy} onChange={value=>{setMode(value);setCount(value==='servings'?'1':String(recipe.portion!.milli/1000))}} options={[{value:'servings',label:t('restaurant.servings')},{value:'weight',label:t('restaurant.amountWithUnit',{unit:t(`recipe.unit.${recipe.portion.unit}`)})}]}/>}
+  <FloatingLabel caption={<>{mode==='weight'?(recipe?.portion?.unit==='ml'?t('restaurant.amountDrunk'):t('restaurant.amountEaten')):t('restaurant.servingCount')}</>}><input inputMode="decimal" required value={count} onChange={e=>setCount(e.target.value)}/></FloatingLabel>
+  {!actual&&<><label><input type="checkbox" checked={repeat} onChange={e=>setRepeat(e.target.checked)}/> {t('restaurant.repeat')}</label>{repeat&&<><FloatingLabel caption={<>{t('restaurant.lastDate')}</>}><input type="date" min={date} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></FloatingLabel><div className={styles.actions}>{([1,2,3,4,5,6,7] as const).map(day=>{const name=t(`restaurant.weekday.${day}`);return <label key={day}><input type="checkbox" checked={days.includes(day)} onChange={e=>setDays(old=>e.target.checked?[...old,day]:old.filter(d=>d!==day))}/>{name}</label>})}</div></>}</>}
+  <FloatingLabel caption={<>{t('restaurant.optionalSlot')}</>}><input value={slot} onChange={e=>setSlot(e.target.value)}/></FloatingLabel>
+  {mode==='weight'&&valid&&<small>{t('restaurant.portionEquivalent',{count:scaled})}</small>}{n&&valid&&scaled>0&&<p role="status">{restaurantNutritionSummary(n,t,locale,scaled)}</p>}
+  {n&&NUTRIENT_KEYS.some(k=>n.perServing[k].status!=='complete')&&<small>{t('restaurant.partialNutrition')}</small>}
+  <div className={styles.actions}><Button type="submit" disabled={a.busy||!recipe||!valid||scaled<=0}>{fixedActual===true?t('restaurant.record'):actual?t(recipe?.portion?.unit==='ml'?'scanner.drink':'meal.eat'):t('restaurant.addPlan')}</Button><Button variant="text" onClick={onCancel}>{t('common.cancel')}</Button></div>
  </form>
 }
 export function RestaurantEatingDialog({recipe,actual,onCancel,onSaved}:{recipe:StoredRestaurantRecipe;actual:boolean;onCancel:()=>void;onSaved:(date:string)=>void}){
- return <EntityDialogShell title="Ресторанное употребление" onCancel={onCancel}>{close=><RestaurantEatingForm initialRecipe={recipe} initialDate={localToday()} initialActual={actual} onCancel={close} onSaved={onSaved}/>}</EntityDialogShell>
+ const {t}=useLocale()
+ return <EntityDialogShell title={t('restaurant.eatingTitle')} onCancel={onCancel}>{close=><RestaurantEatingForm initialRecipe={recipe} initialDate={localToday()} initialActual={actual} onCancel={close} onSaved={onSaved}/>}</EntityDialogShell>
 }
