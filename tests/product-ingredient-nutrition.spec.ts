@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {discardChangedDraft} from './question-helper'
@@ -23,9 +24,9 @@ test('ingredient nutrition suggestions are editable reference-only, zero and cle
  await chooseIngredient(form,'Ингредиент','Ингредиент Б КБЖУ');await expect(f.kcal).toHaveValue('200');await expect(f.carbs).toHaveValue('30');await form.getByLabel('Название',{exact:true}).fill('Товар с оценкой');await form.getByLabel('Размер упаковки').fill('250');expect(await products(page)).toEqual([])
  await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0);const saved=(await products(page))[0]!
  expect(saved).toMatchObject({nutrition:{basis:'per100g',kcal:null,proteinG:0,fatG:null,carbsG:null},fieldSources:{basis:'manual',proteinG:'manual'}});expect(saved.fieldSources).not.toHaveProperty('kcal');expect(saved.fieldSources).not.toHaveProperty('fatG');expect(saved.fieldSources).not.toHaveProperty('carbsG')
- const card=page.getByRole('listitem').filter({hasText:'Товар с оценкой'});await expect(card.getByText(/По ингредиенту, на 100 г:.*≈ 200/)).toBeVisible();await card.getByText('КБЖУ и источники',{exact:true}).click();await expect(card.getByText(/≈ 200/).last()).toBeVisible();await expect(card.getByText('По ингредиенту',{exact:true})).toHaveCount(3);expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
- await page.reload();await nav(page,'Продукты').click();await page.getByRole('button',{name:/^Товары \(/}).click();await expect(card.getByText(/По ингредиенту, на 100 г/)).toBeVisible();expect(await products(page)).toEqual([saved])
- await card.getByRole('button',{name:'Изменить',exact:true}).click();const edit=page.getByRole('dialog',{name:'Редактировать товар'}),reopened=fields(edit);await expect(reopened.kcal).toHaveValue('200');await expect(reopened.kcal).toHaveAccessibleDescription(/По ингредиенту/);await expect(reopened.protein).toHaveValue('0');await expect(reopened.protein).toHaveAccessibleDescription(/Введено вручную/);await expect(reopened.fat).toHaveValue('5');await edit.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(edit).toHaveCount(0);await expect(page.getByRole('dialog',{name:'Закрыть без сохранения?'})).toHaveCount(0);expect(await products(page)).toEqual([saved])
+ const card=page.getByRole('listitem').filter({hasText:'Товар с оценкой'});await card.getByText('КБЖУ и источники',{exact:true}).click();await expect(card.getByText(/≈ 200/).last()).toBeVisible();await expect(card.getByText('Оценка КБЖУ по ингредиенту',{exact:true})).toBeVisible();expect(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+ await page.reload();await nav(page,'Продукты').click();await page.getByRole('button',{name:/^Товары \(/}).click();await card.getByText('КБЖУ и источники',{exact:true}).click();await expect(card.getByText('Оценка КБЖУ по ингредиенту',{exact:true})).toBeVisible();expect(await products(page)).toEqual([saved])
+ await productMenuAction(card,'Изменить');const edit=page.getByRole('dialog',{name:'Редактировать товар'}),reopened=fields(edit);await expect(reopened.kcal).toHaveValue('200');await expect(reopened.kcal).toHaveAccessibleDescription(/По ингредиенту/);await expect(reopened.protein).toHaveValue('0');await expect(reopened.protein).toHaveAccessibleDescription(/Введено вручную/);await expect(reopened.fat).toHaveValue('5');await edit.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(edit).toHaveCount(0);await expect(page.getByRole('dialog',{name:'Закрыть без сохранения?'})).toHaveCount(0);expect(await products(page)).toEqual([saved])
 })
 
 test('liquid ingredient basis and untouched estimates remain reference-only in a preselected product dialog',async({page})=>{
@@ -50,12 +51,12 @@ test('new liquid without reference defaults to 100ml and explicit later 100g rem
  const saved=(await products(page))[0]!
  expect(saved).toMatchObject({packageUnit:'ml',packageQty:450000,nutrition:{basis:'per100ml',kcal:30,proteinG:0,fatG:0,carbsG:7.5}})
  const card=page.getByRole('listitem').filter({hasText:'Напиток тест 450 мл'})
- await card.getByRole('button',{name:'Изменить',exact:true}).click()
+ await productMenuAction(card,'Изменить')
  const edit=page.getByRole('dialog',{name:'Редактировать товар'}),e=fields(edit)
  await e.basis.selectOption('per100g')
  await expect(edit.getByText('Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.')).toBeVisible()
  await edit.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(edit).toHaveCount(0)
- await card.getByRole('button',{name:'Изменить',exact:true}).click()
+ await productMenuAction(card,'Изменить')
  await expect(e.basis).toHaveValue('per100g');await expect(e.kcal).toHaveValue('30')
  await expect(edit.getByText('Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.')).toBeVisible()
  await edit.getByRole('button',{name:'Закрыть карточку товара'}).click();await expect(edit).toHaveCount(0)

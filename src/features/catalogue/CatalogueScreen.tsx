@@ -576,13 +576,15 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
   const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
   return photo?.source==='off'?<OffPhotoCredit photo={photo}/>:null
 }
-function NutritionDetails({nutrition,product,inherited=[],alternate}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition}) {
-  const fields=(n:Nutrition,estimated:readonly NutrientKey[])=> <><p>На {n.basis==='per100ml'?'100 мл':'100 г'}</p><dl className={styles.nutrientGrid}>
-    {nutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{n[key]===null?'Неизвестно':<>{estimated.includes(key)?'≈ ':''}{n[key].toLocaleString('ru-RU',{maximumFractionDigits:2})}{estimated.includes(key)&&<small className={styles.fieldSource}>По ингредиенту</small>}</>}</dd></div>)}</dl></>
-  return <ExpansionItem className={styles.detail} heading={<>КБЖУ и источники</>}>
-    {nutrition?fields(nutrition,inherited):<p>КБЖУ неизвестны.</p>}
-    {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p>{fields(alternate,nutrientKeys.filter(key=>alternate[key]!==null))}</>}
-    <ProductOrigins product={product}/>
+function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition;ingredient?:Ingredient}) {
+  return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
+    <div className={styles.ingredientDetailBody}>
+      {nutrition?<NutritionMetrics nutrition={nutrition} inherited={inherited}/>:<p>КБЖУ неизвестны.</p>}
+      {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
+      {(inherited.length>0||alternate)&&<div className={styles.badges}><Badge tone="info">Оценка КБЖУ по ингредиенту</Badge></div>}
+      {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
+      <ProductOrigins product={product}/>
+    </div>
   </ExpansionItem>
 }
 function NutritionBadge({nutrition,inherited=[]}:{nutrition?:Nutrition;inherited?:readonly NutrientKey[]}) {
@@ -614,17 +616,28 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
   return <p className={styles.ingredientSource}>{link?<a href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
 }
 
+function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherited?:readonly NutrientKey[]}) {
+  const metrics=nutrientKeys.map(key=>({
+    key,
+    value:nutrition[key]===null?null:(inherited.includes(key)?'≈ ':'')+nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0г'),
+  }))
+  const count=metrics.filter(metric=>metric.value!==null).length
+  const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
+  return <>
+    <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
+    <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
+      {metrics.map(({key,value})=><div key={key}>
+        <dt>{ingredientMetricLabels[key]}</dt>
+        <dd className={value===null?styles.unknownMetric:undefined}>{value??'Нет данных'}</dd>
+      </div>)}
+    </dl>
+  </>
+}
+
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
   const [expanded,setExpanded]=useState(false)
   const nutrition=ingredient.defaultNutrition
-  const metrics=nutrition?nutrientKeys.map(key=>({
-    key,
-    value:nutrition[key]===null?null:nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0г'),
-  })):[]
-  const count=metrics.filter(metric=>metric.value!==null).length
-  // A narrow four-column row is comfortable for short known quantities.
-  // Give long formatted quantities or missing data room for readable text.
-  const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
+  const count=nutrition?nutrientKeys.filter(key=>nutrition[key]!==null).length:0
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
@@ -637,17 +650,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
     <div className={styles.ingredientActions}>{actions}</div>
     <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>} onToggle={event=>setExpanded(event.currentTarget.open)}>
       <div className={styles.ingredientDetailBody}>
-        {nutrition&&<>
-          <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
-          <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
-            {metrics.map(({key,value})=><div key={key}>
-              <dt>{ingredientMetricLabels[key]}</dt>
-              <dd className={value===null?styles.unknownMetric:undefined}>
-                {value??'Нет данных'}
-              </dd>
-            </div>)}
-          </dl>
-        </>}
+        {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
         {expanded&&<div className={styles.badges}>
           <Badge tone={count===4?'success':'info'} icon={count===4?'check':undefined}>{count===4?'КБЖУ заполнено':count?'КБЖУ: '+count+'/4':'КБЖУ неизвестны'}</Badge>
         </div>}
@@ -780,15 +783,27 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           const preferred = ingredient?.preferredProductId === item.id
           const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
           return <li className={styles.productCard} key={item.id}>
-            <div className={styles.rowIdentity}><ProductThumbnail photoId={item.photoId} repository={repository}/><div className={styles.rowText}><strong>{item.brand ? item.brand + ' · ' : ''}{item.name}</strong><p>{ingredient?.name}</p><div className={styles.badges}><Badge tone="neutral">{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'на развес / поштучно'}</Badge><NutritionBadge nutrition={displayNutrition.nutrition} inherited={displayNutrition.inherited}/></div>
-            {displayNutrition.inherited.length>0&&displayNutrition.nutrition&&<small className={styles.fieldSource}>По ингредиенту, на {displayNutrition.nutrition.basis==='per100ml'?'100 мл':'100 г'}: {displayNutrition.inherited.map(key=>nutrientLabels[key]+' ≈ '+displayNutrition.nutrition![key]!.toLocaleString('ru-RU',{maximumFractionDigits:2})).join(' · ')}</small>}
-            {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}<ProductPhotoCredit photoId={item.photoId} repository={repository}/></div></div>
-            <div className={styles.rowActions}>
-              <Button variant={preferred?'tonal':'text'} aria-pressed={preferred} onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}>{preferred ? 'Любимый ★' : 'Любимый ☆'}</Button>
-              <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product',initial:item,offerHistory:true})}}/>
-              <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}}/>
+            <div className={styles.productHeading}>
+              <ProductThumbnail photoId={item.photoId} repository={repository}/>
+              <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
+              <div className={styles.productHeadingActions}>
+                <IconButton icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
+                  className={styles.productFavorite} variant={preferred?'tonal':'text'}
+                  disabled={Boolean(form)||labelOpen||scannerOpen||actionCount>0}
+                  onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}/>
+                <ActionMenu label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                  {icon:'edit',label:'Изменить',onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
+                  {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
+                ]}/>
+              </div>
             </div>
-            <NutritionDetails {...displayNutrition} product={item}/>
+            <div className={styles.productMeta}>
+              {ingredient&&<div className={styles.badges}><Badge tone="success">Ингредиент: {ingredient.name}</Badge></div>}
+              <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'На развес / поштучно'}</p>
+              {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
+              <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
+            </div>
+            <NutritionDetails {...displayNutrition} product={item} ingredient={ingredient}/>
           </li>
         })}</ul></>}
       </>}

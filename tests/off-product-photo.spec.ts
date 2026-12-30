@@ -1,3 +1,4 @@
+import {productMenuAction} from './product-menu-helper'
 import {discardChangedDraft} from './question-helper'
 import { scanProductBarcode,presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Route} from '@playwright/test'
@@ -114,7 +115,7 @@ test('OFF photo is requested and selected explicitly, stored locally with credit
   // Replacing a saved OFF image uses a new local blob, deleting old attribution
   // only after the product transaction commits.
   await context.setOffline(false)
-  await card.getByRole('button',{name:'Изменить',exact:true}).click()
+  await productMenuAction(card,'Изменить')
   await screen.locator('form').getByLabel('Фото этикетки (до 10 МБ)').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:imageBytes})
   await screen.locator('form').getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(card.getByRole('link',{name:'CC BY-SA 3.0'})).toHaveCount(0)

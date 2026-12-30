@@ -314,3 +314,48 @@
   .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-description-size); }
   .ingredientMetrics dt { font-size:var(--type-caption-dense-size); }
 }
+/* Product cards use the same flat nutritional metrics as ingredient cards,
+   but keep the preferred action independent from the shared overflow menu. */
+.list > .productCard,.list > .productCard:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])) {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"product-heading" "product-meta" "detail";
+  gap:var(--space-2);
+}
+.productHeading {
+  grid-area:product-heading;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:start;
+  gap:var(--space-2);
+  min-inline-size:0;
+}
+.productHeading h4 {
+  margin:0;
+  font-size:var(--type-title-compact-size);
+  line-height:var(--type-heading-leading);
+  font-weight:var(--type-heading-weight);
+  overflow-wrap:anywhere;
+  min-inline-size:0;
+}
+.productHeadingActions { display:flex; align-items:center; justify-self:end; gap:var(--space-1); min-inline-size:0; }
+.productFavorite[aria-pressed="true"] svg { fill:currentColor; }
+.productMeta { grid-area:product-meta; display:grid; gap:var(--space-1); color:var(--on-surface-variant); font-size:var(--type-description-size); min-inline-size:0; }
+.productMeta small { font-size:var(--type-description-compact-size); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.productCard .ingredientDetail > summary,.productCard .ingredientDetail[open] > summary {
+  padding-inline:0;
+  background:transparent;
+  color:var(--on-surface);
+  border:0;
+  border-radius:var(--radius-control);
+  font-size:var(--type-card-heading-size);
+  font-weight:var(--type-heading-weight);
+  margin-block-end:0;
+}
+.productCard .ingredientDetail > summary:hover { background:var(--surface-container-low); }
+.productCard .ingredientDetail { border:0; }
+@container catalogue-list (max-width:19rem) {
+  .productHeading { grid-template-columns:minmax(0,1fr) auto; }
+  .productHeading > .thumbnail { grid-column:1; grid-row:1; }
+  .productHeadingActions { grid-column:2; grid-row:1; }
+  .productHeading h4 { grid-column:1/-1; grid-row:2; }
+}
