@@ -17,6 +17,12 @@ export function checkReleaseVersion(pkg,lock,{baseVersion,approvedMajor}={}){
  const [baseMajor,baseMinor,basePatch]=parse(baseVersion)
  if(major===baseMajor&&minor===baseMinor+1&&patch===0)return 'minor'
  if(major===baseMajor&&minor===baseMinor&&patch===basePatch+1)return 'patch'
+ // Pre-1.0 stacked release PRs may assign a later version before earlier releases merge.
+ // The version must still increase; lockfile consistency and major approval remain mandatory.
+ if(baseMajor===0&&major===0){
+  if(minor>baseMinor||minor===baseMinor&&patch>basePatch)return 'pre-1.0 increase'
+  throw new Error(`Release version ${current} must increase after ${baseVersion}; reconcile parallel branches with current main`)
+ }
  if(major===baseMajor+1&&minor===0&&patch===0){
   if(approvedMajor===current)return 'approved major'
   throw new Error('Major version changes require explicit owner approval for this exact version')
