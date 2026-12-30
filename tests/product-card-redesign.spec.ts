@@ -60,6 +60,20 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
   await page.evaluate(()=>document.documentElement.style.fontSize='')
   await page.setViewportSize({width:393,height:850})
   await card.screenshot({path:info.outputPath('product-card-'+theme+'.png')})
+  const visual=(item:Element)=>{
+   const summary=item.querySelector('summary')!,metrics=item.querySelector('dl')!,heading=getComputedStyle(summary),grid=getComputedStyle(metrics)
+   const value=getComputedStyle(metrics.querySelector('dd')!),label=getComputedStyle(metrics.querySelector('dt')!)
+   return {columns:grid.gridTemplateColumns.split(' ').length,gap:grid.gap,headingFont:heading.fontSize,headingWeight:heading.fontWeight,headingPadding:heading.padding,headingBorder:heading.borderBottomWidth,valueFont:value.fontSize,valueWeight:value.fontWeight,labelFont:label.fontSize}
+  }
+  const productVisual=await card.evaluate(visual)
+  await page.getByRole('button',{name:/^Ингредиенты \(/}).click()
+  await page.getByRole('searchbox').fill(name)
+  const ingredient=page.getByRole('listitem').filter({has:page.getByRole('heading',{name,exact:true})})
+  await ingredient.getByText('КБЖУ и источники',{exact:true}).click()
+  expect(await ingredient.evaluate(visual)).toEqual(productVisual)
+  await ingredient.screenshot({path:info.outputPath('ingredient-card-'+theme+'.png')})
+  await page.getByRole('button',{name:/^Товары \(/}).click()
+
  }
  await menu.focus();await page.keyboard.press('ArrowDown')
  await expect(card.getByRole('menuitem',{name:'Изменить'})).toBeFocused()

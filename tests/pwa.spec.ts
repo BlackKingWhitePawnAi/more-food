@@ -1,6 +1,6 @@
 import {discardChangedDraft} from './question-helper'
 import { presentBarcode, scanCamera } from './barcode-camera-helper'
-import { holdIngredientWrite } from './idb-write-lock'
+import { holdIngredientWrite, holdCookedBatchWrite } from './idb-write-lock'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { createServer } from 'node:http'
@@ -22,6 +22,21 @@ async function addProduct(page:Page,name:string) {
   await expect(page.getByText(name,{exact:true})).toBeVisible()
 }
 async function cacheNames(page:Page){return page.evaluate(()=>caches.keys())}
+async function seedReadyBatchForUpdate(page:Page){
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction('cookedBatches','readwrite')
+   const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+   const known={known:100,status:'complete',knownItems:1,missingItems:0,estimated:false}
+   tx.objectStore('cookedBatches').put({id:'pwa-ready-batch',recipeId:'pwa-ready-batch',sharedFrom:'pwa-test',snapshot:{title:'Готовая партия перед обновлением',servings:1,items:[],perServing:{kcal:known,proteinG:known,fatG:known,carbsG:known}},producedServings:2,remainingServings:2,cookedDate:today})
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await page.reload();await ready(page)
+ await expect(page.getByTestId('ready-food-card').filter({hasText:'Готовая партия перед обновлением'})).toBeVisible()
+}
+
 for(const base of ['http://127.0.0.1:4173/','http://127.0.0.1:4174/more-food/']) {
   test('PWA cold offline CRUD, manifest, licenses and lazy cache boundary '+base,async({page,context})=>{
     await page.goto(base);await ready(page)
@@ -192,6 +207,10 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     const independent=await context.newPage()
     await independent.goto(new URL('/',base).href);await ready(independent)
     await page.goto(base);await ready(page);await addProduct(page,'Saved before explicit update')
+    // Seed persistent ready food before the monitored update; reload once
+    // before counting update-related navigations, then resume catalog flow.
+    await seedReadyBatchForUpdate(page)
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
     let reloads=0
     page.on('framenavigated',frame=>{if(frame===page.mainFrame())reloads++})
     const second=await context.newPage();await second.goto(base);await ready(second)
@@ -249,6 +268,23 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await expect(page.getByRole('region',{name:'Каталог продуктов'})).toHaveAttribute('aria-busy','false')
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
     await expect(page.getByRole('heading',{name:'Рецепты',exact:true,level:1})).toBeVisible()
+    await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рацион',exact:true}).click()
+    const shelf=page.getByRole('region',{name:'Готовая еда'}),batch=shelf.getByTestId('ready-food-card').filter({hasText:'Готовая партия перед обновлением'})
+    await expect(batch).toBeVisible()
+    // The shelf itself is passive, but the actual pending cooked-batch
+    // write (and the live-query debit gap) must still block update/navigation.
+    const releaseBatch=await holdCookedBatchWrite(page)
+    try{
+      await batch.getByRole('button',{name:'Съесть',exact:true}).click()
+      await expect(shelf).toHaveAttribute('aria-busy','true')
+      await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click()
+      await expect(page.getByRole('heading',{name:'Рацион',exact:true,level:1})).toBeVisible()
+      await update.click()
+      await expect(page.getByText('Сначала сохраните или отмените открытые формы',{exact:false})).toBeVisible()
+      expect(reloads).toBe(0)
+    }finally{await releaseBatch()}
+    await expect(batch.getByTestId('ready-food-available')).toHaveText('1 порция')
+    await expect(shelf).not.toHaveAttribute('aria-busy','true')
     await page.setViewportSize({width:320,height:900})
     await page.addStyleTag({content:'html{font-size:200%}'})
     const geometry=await update.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,scroll:document.documentElement.scrollWidth,viewport:window.innerWidth}))
@@ -260,6 +296,9 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await ready(page)
     expect(reloads).toBe(1)
     await expect(update).toHaveCount(0)
+    // An idle, still-visible ready-food shelf must not block the real
+    // explicit update, and its committed remaining portions survive.
+    await expect(page.getByTestId('ready-food-card').filter({hasText:'Готовая партия перед обновлением'}).getByTestId('ready-food-available')).toHaveText('1 порция')
     await expect(independent.locator('meta[name=test-release]')).toHaveAttribute('content','root')
     expect(await cacheNames(page)).toContain('more-food:'+new URL('/',base).href+':root:core')
     expect(await cacheNames(page)).toContain('more-food:'+base+':v2:core')

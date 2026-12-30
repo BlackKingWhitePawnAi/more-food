@@ -119,7 +119,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
     await page.addStyleTag({content:'html{font-size:200%}'})
     expect(await batchCard.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
     expect(await expiry.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48)
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
     await page.locator('html').evaluate(el=>{el.style.fontSize='100%'})
   }
   await expiry.fill('')
@@ -142,7 +142,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
     const layout=await rail.evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth,direction:getComputedStyle(el).flexDirection}))
     expect(layout.scroll).toBeGreaterThan(layout.client)
     expect(layout.direction).toBe('row')
-    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
     expect(await cards.evaluateAll(elements=>elements.every(el=>el.scrollWidth<=el.clientWidth+1))).toBe(true)
     expect(await cards.evaluateAll(elements=>elements.every(el=>{
       const share=el.querySelector('button[aria-label="Поделиться готовой партией"]')!,header=share.parentElement!,title=header.firstElementChild!,sr=share.getBoundingClientRect(),br=title.getBoundingClientRect(),hr=header.getBoundingClientRect()

@@ -579,8 +579,8 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
 function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition;ingredient?:Ingredient}) {
   return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
     <div className={styles.ingredientDetailBody}>
-      {nutrition?<NutritionMetrics nutrition={nutrition} inherited={inherited} compact/>:<p>КБЖУ неизвестны.</p>}
-      {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)} compact/></>}
+      {nutrition?<NutritionMetrics nutrition={nutrition} inherited={inherited}/>:<p>КБЖУ неизвестны.</p>}
+      {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
       {(inherited.length>0||alternate)&&<div className={styles.badges}><Badge tone="info">Оценка КБЖУ по ингредиенту</Badge></div>}
       {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
       <ProductOrigins product={product}/>
@@ -616,19 +616,19 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
   return <p className={styles.ingredientSource}>{link?<a href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
 }
 
-function NutritionMetrics({nutrition,inherited=[],compact=false}:{nutrition:Nutrition;inherited?:readonly NutrientKey[];compact?:boolean}) {
+function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherited?:readonly NutrientKey[]}) {
   const metrics=nutrientKeys.map(key=>({
     key,
-    value:nutrition[key]===null?null:(inherited.includes(key)?'≈ ':'')+nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'||compact?'':'\u00a0г'),
+    value:nutrition[key]===null?null:nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0г'),
   }))
   const count=metrics.filter(metric=>metric.value!==null).length
   const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
   return <>
     <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
-    <dl className={styles.ingredientMetrics+(compact?' '+styles.productMetrics:'')+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
+    <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
       {metrics.map(({key,value})=><div key={key}>
-        <dt>{compact?nutrientLabels[key]:ingredientMetricLabels[key]}</dt>
-        <dd className={value===null?styles.unknownMetric:undefined}>{value??'Нет данных'}</dd>
+        <dt>{ingredientMetricLabels[key]}</dt>
+        <dd className={value===null?styles.unknownMetric:undefined}>{value!==null&&inherited.includes(key)&&<span className={styles.metricEstimate}>≈{'\u00a0'}</span>}{value??'Нет данных'}</dd>
       </div>)}
     </dl>
   </>
