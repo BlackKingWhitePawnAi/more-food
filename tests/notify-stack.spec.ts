@@ -37,15 +37,14 @@ for(const theme of ['light','dark'] as const){
     // Simulate a browser without backdrop-filter by removing just its @supports
     // rules; the remaining production CSS must provide solid paired surfaces.
     const fallback=await page.evaluate(()=>{
-      const supports:CSSSupportsRule[]=[]
-      for(const sheet of document.styleSheets)for(const rule of sheet.cssRules){
-        if(rule instanceof CSSSupportsRule&&rule.conditionText.includes('backdrop-filter'))supports.push(rule)
-      }
-      const saved=supports.map(rule=>({rule,original:rule.conditionText}))
-      for(const item of saved)item.rule.conditionText='(unsupported-mf-property: none)'
+      const supports:{sheet:CSSStyleSheet;index:number;cssText:string}[]=[]
+      for(const sheet of document.styleSheets)Array.from(sheet.cssRules).forEach((rule,index)=>{
+        if(rule instanceof CSSSupportsRule&&rule.conditionText.includes('backdrop-filter'))supports.push({sheet,index,cssText:rule.cssText})
+      })
+      for(const item of [...supports].reverse())item.sheet.deleteRule(item.index)
       const card=document.querySelector<HTMLElement>('[data-notice-visible=true]')!
       const paint=getComputedStyle(card), result={background:paint.backgroundColor,blur:paint.getPropertyValue('backdrop-filter'),rules:supports.length}
-      for(const item of saved)item.rule.conditionText=item.original
+      for(const item of supports)item.sheet.insertRule(item.cssText,item.index)
       return result
     })
     expect(fallback.rules).toBeGreaterThan(0)

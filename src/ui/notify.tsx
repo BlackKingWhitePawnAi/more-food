@@ -96,7 +96,9 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
           // Desktop rail is full-height, not a bottom obstruction.
-          if(box.width&&box.height&&box.top>top+height/2&&box.top<bottom&&getComputedStyle(item).visibility!=='hidden')bottom=box.top
+          const style=getComputedStyle(item)
+          const bottomControl=item.matches('[data-operation-fab-trigger]')||style.position==='fixed'
+          if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
       node.style.setProperty('--notice-viewport-left',left+'px')
