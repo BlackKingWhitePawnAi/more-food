@@ -1,6 +1,8 @@
+import {createTranslator} from '../i18n/translate'
+import type {BuiltInLocale} from '../i18n/locale'
 import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-type Mark = { id:string; message:HTMLElement; previousInvalid:string|null }
+type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string> }
 const marks = new WeakMap<HTMLElement,Mark>()
 let nextMessage=0
 
@@ -85,20 +87,36 @@ function nameOf(control:NativeControl,names:Record<string,string>):string {
   const label=referenced||control.getAttribute('aria-label')||clean(control.labels?.[0])
   return label?.replace(/\s*\*\s*$/,'').trim()??''
 }
-function issue(control:NativeControl,names:Record<string,string>):string|undefined {
+function documentLocale():BuiltInLocale{return document.documentElement.lang==='en'?'en':'ru'}
+function issue(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale):string|undefined {
   if(!control.willValidate)return
   const emptyText=control.required&&!control.matches('input[type=checkbox],input[type=radio],input[type=file]')&&!control.value.trim()
   if(control.validity.valid&&!emptyText)return
-  const label=nameOf(control,names)
-  const field=names[control.name]??(label?'поле «'+label+'»':'поле')
+  const t=createTranslator(locale)
+  // Legacy explicit names are Russian accusative fragments. In English use
+  // the actual accessible label, never a guessed translation of raw names.
+  const localNames=locale==='ru'?names:{}
+  const label=nameOf(control,localNames)
+  const field=localNames[control.name]??(label?t('validation.fieldNamed',{label}):t('validation.field'))
   const v=control.validity
-  if(v.badInput||v.typeMismatch)return 'Введите корректное значение: '+field+'.'
-  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?'Подтвердите '+(names[control.name]??'обязательное поле')+'.':'Заполните '+field+'.'
-  if(v.rangeUnderflow||v.rangeOverflow)return 'Проверьте допустимый диапазон: '+field+'.'
-  if(v.stepMismatch)return 'Проверьте точность числа: '+field+'.'
-  return 'Проверьте '+field+'.'
+  if(v.badInput||v.typeMismatch)return t('validation.invalidValue',{field})
+  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?t('validation.confirm',{field:localNames[control.name]??t('validation.requiredField')}):t('validation.required',{field})
+  if(v.rangeUnderflow||v.rangeOverflow)return t('validation.range',{field})
+  if(v.stepMismatch)return t('validation.precision',{field})
+  return t('validation.check',{field})
 }
 
+/** A locale switch updates only our previous native field markers after the
+ * React commit. Do not revalidate unrelated controls or move focus. */
+export function refreshNativeValidationLanguage(locale:BuiltInLocale):void{
+  for(const field of document.querySelectorAll<HTMLElement>('[data-mf-invalid]')){
+    const mark=marks.get(field)
+    if(!mark?.nativeNames||!isNative(field))continue
+    const message=issue(field,mark.nativeNames,locale)
+    if(message)mark.message.textContent=message
+    else removeMark(field)
+  }
+}
 /** Validate all native fields in document order, only on explicit submit.
  * Owning forms still validate domain invariants and custom selectors. */
 export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true}:{names?:Record<string,string>;focus?:boolean}={}):string|undefined {
@@ -106,13 +124,14 @@ export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true
   let first:{control:NativeControl;message:string}|undefined
   const radioNames=new Set<string>()
   for(const control of form.querySelectorAll<NativeControl>('input,select,textarea')){
-    const message=issue(control,names)
+    const message=issue(control,names,documentLocale())
     if(!message)continue
     if(control.matches('input[type=radio]')&&control.name){
       if(radioNames.has(control.name))continue
       radioNames.add(control.name)
     }
     markFieldError(form,control,message,{focus:false})
+    const mark=marks.get(control);if(mark)mark.nativeNames={...names}
     first??={control,message}
   }
   if(first){journal.record('ui','validation','rejected',undefined,'invalid');if(focus)focusField(first.control)}
@@ -123,8 +142,8 @@ export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true
  * Do not mark pristine unrelated controls during ordinary typing. */
 export function refreshFieldError(scope:HTMLElement,target:HTMLElement,names:Record<string,string>={}):void {
   if(marks.has(target)&&isNative(target)){
-    const message=issue(target,names)
-    if(message){markFieldError(scope,target,message,{focus:false});return}
+    const message=issue(target,names,documentLocale())
+    if(message){markFieldError(scope,target,message,{focus:false});const mark=marks.get(target);if(mark)mark.nativeNames={...names};return}
   }
   clearFieldError(scope,target)
 }

@@ -1,3 +1,4 @@
+import {refreshNativeValidationLanguage} from '../ui/formValidation'
 import {createContext,useCallback,useContext,useEffect,useLayoutEffect,useMemo,useState,type ReactNode} from 'react'
 import {applyLocale, browserLanguages, defaultLocalePreference, i18nPreviewEnabled, localeStorageKey, parseLocalePreference,readLocalePreference,resolveLocale,saveLocalePreference,type BuiltInLocale,type LocalePreference} from './locale'
 import {createTranslator} from './translate'
@@ -10,7 +11,7 @@ export function LocaleProvider({children}:{children:ReactNode}){
  const [preference,setPreference]=useState(readLocalePreference)
  const [languages,setLanguages]=useState(browserLanguages)
  const locale=i18nPreviewEnabled?resolveLocale(preference,languages):'ru'
- useLayoutEffect(()=>applyLocale(locale),[locale])
+ useLayoutEffect(()=>{applyLocale(locale);refreshNativeValidationLanguage(locale)},[locale])
  useEffect(()=>{
   const refresh=()=>setLanguages(previous=>{
    const next=browserLanguages();return previous.join('\u0000')===next.join('\u0000')?previous:next

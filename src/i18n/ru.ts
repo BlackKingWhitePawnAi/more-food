@@ -601,4 +601,13 @@ export const ru={
  "analytics.allFoods":"Все съеденные блюда и товары ({count})",
  "analytics.foodEvents":"{kind} · событий: {count}",
  "analytics.macroFormula":"≈ {value} ккал по формуле 4/9/4",
+ "validation.fieldNamed":"поле «{label}»",
+ "validation.field":"поле",
+ "validation.invalidValue":"Введите корректное значение: {field}.",
+ "validation.requiredField":"обязательное поле",
+ "validation.confirm":"Подтвердите {field}.",
+ "validation.required":"Заполните {field}.",
+ "validation.range":"Проверьте допустимый диапазон: {field}.",
+ "validation.precision":"Проверьте точность числа: {field}.",
+ "validation.check":"Проверьте {field}.",
 } as const satisfies Record<keyof typeof en,MessageValue>

@@ -599,4 +599,13 @@ export const en={
  "analytics.allFoods":"All consumed meals and products ({count})",
  "analytics.foodEvents":"{kind} · events: {count}",
  "analytics.macroFormula":"≈ {value} kcal using 4/9/4 formula",
+ "validation.fieldNamed":"field “{label}”",
+ "validation.field":"field",
+ "validation.invalidValue":"Enter a valid value: {field}.",
+ "validation.requiredField":"required field",
+ "validation.confirm":"Confirm {field}.",
+ "validation.required":"Complete {field}.",
+ "validation.range":"Check the allowed range: {field}.",
+ "validation.precision":"Check the number precision: {field}.",
+ "validation.check":"Check {field}.",
 } as const
