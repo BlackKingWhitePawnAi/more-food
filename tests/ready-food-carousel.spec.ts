@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -202,7 +203,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   // Explicit portion reservation in tomorrow's plan must not be available for immediate consumption.
   const date=page.getByLabel('Выбранная дата')
   await date.fill('2026-12-30');await expect(rail).toHaveCount(0)
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Готовое блюдо для теста/}).click()

@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 import { expect,test } from '@playwright/test'
@@ -54,7 +55,7 @@ for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los
       await expect(chooser).toHaveValue('2027-01-12')
       await next.click()
       await expect(chooser).toHaveValue('2027-01-13')
-      await page.getByRole('button',{name:'Запланировать съесть'}).click()
+      await openPlannedEating(page)
       await expect(page.getByLabel('Дата',{exact:true})).toHaveValue('2027-01-13')
       await page.getByRole('button',{name:'Закрыть форму употребления'}).click()
       // Date survives tab changes within the session; native picker fallback
