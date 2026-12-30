@@ -1,3 +1,4 @@
+import {ingredientAction} from './ingredient-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import {expect,test} from '@playwright/test'
 
@@ -13,15 +14,14 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await expect(ingredient.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
   await ingredient.getByText('КБЖУ и источники',{exact:true}).click()
   await expect(ingredient.getByRole('link',{name:/Справочные данные USDA/})).toBeVisible()
-  const deleteIngredient=ingredient.getByRole('button',{name:'Удалить',exact:true})
-  await deleteIngredient.click()
+  const deleteIngredient=await ingredientAction(ingredient,'Удалить')
   const ingredientConfirmation=page.getByRole('dialog',{name:'Удаление записи'})
   await expect(ingredientConfirmation.getByRole('button',{name:'Отмена'})).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(ingredientConfirmation).not.toBeVisible()
   await expect(deleteIngredient).toBeFocused()
   await expect(ingredient).toBeVisible()
-  await deleteIngredient.click()
+  await ingredientAction(ingredient,'Удалить')
   await page.keyboard.press('Escape')
   await expect(ingredientConfirmation).not.toBeVisible()
   await expect(deleteIngredient).toBeFocused()
@@ -35,7 +35,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await catalogue.getByRole('button',{name:'Сохранить',exact:true}).click()
   await catalogue.getByRole('searchbox').fill('Тест удаления')
   const removable=catalogue.getByRole('listitem').filter({hasText:'Тест удаления'})
-  await removable.getByRole('button',{name:'Удалить',exact:true}).click()
+  await ingredientAction(removable,'Удалить')
   await ingredientConfirmation.getByRole('button',{name:'Удалить',exact:true}).click()
   await expect(removable).not.toBeVisible()
   await expect(catalogue.getByRole('searchbox')).toBeFocused()

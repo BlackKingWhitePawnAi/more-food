@@ -153,9 +153,8 @@
 .dialogBody > .form { padding:0; background:transparent; box-shadow:none; min-inline-size:0; }
 .dialogBody > .form[hidden] { display:none; }
 
-/* Keep direct edit/copy/delete actions in the card heading, never an
-   overflow menu. At genuinely narrow/enlarged widths wrap the action row
-   above nutrition details rather than squeeze the title or touch targets. */
+/* Product cards retain direct actions. At genuinely narrow/enlarged widths
+   wrap the action row above nutrition details rather than squeeze the title. */
 .list > li,.list > li:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
  grid-template-columns:minmax(0,1fr) auto;
  grid-template-areas:"identity actions" "detail detail";
@@ -191,7 +190,8 @@
 /* Ingredient cards have one calm surface. The disclosure is a native
    ExpansionItem with no separator below its heading. Numeric metrics are
    plain text rather than nested colored cards. */
-.ingredientCard .rowIdentity { align-items:center; gap:var(--space-2); }
+.ingredientCard .rowIdentity { align-items:flex-start; gap:var(--space-2); }
+.ingredientActions { grid-area:actions; align-self:start; justify-self:end; min-inline-size:0; }
 .ingredientCard .rowText { gap:var(--space-1); }
 .ingredientCard .rowText h4 {
   font-size:var(--type-title-compact-size);
@@ -202,11 +202,11 @@
 .ingredientCard .rowText > p { font-size:var(--type-description-size); }
 .ingredientCard .rowText > .badges { justify-content:flex-start; }
 .list > .ingredientCard,.list > .ingredientCard:has(> .detail[open]) {
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"identity actions" "detail detail";
   gap:var(--space-2);
 }
-.ingredientDetail {
-  border-block-start:var(--stroke-hairline) solid var(--outline-variant);
-}
+.ingredientDetail { border:0; }
 .ingredientCard .ingredientDetail > summary,.ingredientCard .ingredientDetail[open] > summary {
   padding-inline:0;
   background:transparent;
@@ -313,10 +313,4 @@
   .ingredientMetrics > div:nth-child(even) { border-inline-start:0; padding-inline-start:0; }
   .ingredientMetrics dd:not(.unknownMetric) { font-size:var(--type-description-size); }
   .ingredientMetrics dt { font-size:var(--type-caption-dense-size); }
-}
-@container catalogue-list (max-width:26rem) {
-  .list > .ingredientCard,.list > .ingredientCard:has(> .detail[open]) {
-    grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"identity" "actions" "detail";
-  }
 }

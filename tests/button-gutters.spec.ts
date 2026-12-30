@@ -180,19 +180,26 @@ test('catalogue explanation is compact question popover and fits enlarged mobile
  await page.keyboard.press('Escape');await expect(note).not.toBeVisible()
 })
 
-test('catalogue ingredient actions remain direct compact icons above nutrition details',async({page,isMobile})=>{
+test('catalogue ingredient overflow trigger and actions keep compact targets above nutrition details',async({page,isMobile})=>{
  if(isMobile)await page.setViewportSize({width:320,height:760})
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
  const catalog=page.getByRole('region',{name:'Каталог продуктов'})
  const row=catalog.getByRole('listitem').filter({hasText:'Абрикосы сырые'}).first()
  await expect(row).toBeVisible()
- for(const label of ['Изменить','Копировать Абрикосы сырые','Удалить']){
-   const button=row.getByRole('button',{name:label,exact:true});await expect(button).toBeVisible()
-   const r=await button.boundingBox();expect(r!.width).toBeGreaterThanOrEqual(48);expect(r!.height).toBeGreaterThanOrEqual(48)
+ const trigger=row.getByRole('button',{name:'Действия ингредиента Абрикосы сырые',exact:true})
+ await expect(trigger).toBeVisible()
+ const button=await trigger.boundingBox();expect(button!.width).toBeGreaterThanOrEqual(47.999);expect(button!.height).toBeGreaterThanOrEqual(47.999)
+ await trigger.click()
+ const menu=row.getByRole('menu')
+ for(const label of ['Изменить','Копировать','Удалить']){
+   const item=menu.getByRole('menuitem',{name:label,exact:true});await expect(item).toBeVisible()
+   const r=await item.boundingBox();expect(r!.width).toBeGreaterThanOrEqual(47.999);expect(r!.height).toBeGreaterThanOrEqual(47.999)
  }
+ await page.keyboard.press('Escape')
+ await expect(menu).not.toBeVisible()
  if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
- const actions=await row.getByRole('button',{name:'Изменить',exact:true}).boundingBox()
+ const actions=await trigger.boundingBox()
  const disclosure=await row.getByText('КБЖУ и источники',{exact:true}).boundingBox()
  expect(actions!.y).toBeLessThan(disclosure!.y)
  expect(await row.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)

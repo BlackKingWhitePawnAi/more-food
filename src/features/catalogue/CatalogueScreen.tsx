@@ -1,5 +1,6 @@
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
+import {ActionMenu} from '../../ui/ActionMenu'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -626,14 +627,14 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
   const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
-      <div className={styles.thumbnail}><Icon name="brand" size={25}/></div>
+      <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
         <h4>{ingredient.name}</h4>
         <p>{ingredient.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
         {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
       </div>
     </div>
-    <div className={styles.rowActions}>{actions}</div>
+    <div className={styles.ingredientActions}>{actions}</div>
     <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>} onToggle={event=>setExpanded(event.currentTarget.open)}>
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<>
@@ -766,11 +767,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         {view === 'ingredient' ? <>
         <h3>Ингредиенты</h3>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<>
-          <IconButton icon="edit" label="Изменить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',initial:item})}}/>
-          <IconButton icon="copy" label={'Копировать '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}}/>
-          <IconButton icon="delete" label="Удалить" disabled={Boolean(form)||labelOpen||scannerOpen} onClick={event=>{deleteTrigger.current=event.currentTarget;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}}/>
-        </>}/>)}</ul>
+        <ul className={styles.list}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+          {icon:'edit',label:'Изменить',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
+          {icon:'copy',label:'Копировать',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
+          {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
+        ]}/>}/>)}</ul>
         </> : <>
         <h3>Товары</h3>
         {!visibleProducts.length && <p>Добавьте свою первую товарную карточку.</p>}
