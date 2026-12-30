@@ -71,7 +71,11 @@ for (const width of [320, 360, 393, 430]) {
       await checkAlignment(scanner)
       await result.scrollIntoViewIfNeeded()
       await page.screenshot({path:testInfo.outputPath('scanner-'+size+'.png')})
-      await scanner.getByRole('button',{name:'Закрыть уведомление'}).click()
+      // The stack can contain several notices. Dismiss each visible card by
+      // its own control, without relying on a singleton close button.
+      while(await scanner.locator('[data-notice-visible=true]').count()){
+        await scanner.locator('[data-notice-visible=true]').first().getByRole('button',{name:'Закрыть уведомление'}).click()
+      }
       await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
       await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
       const ocr = page.getByRole('region',{name:'Распознавание этикетки'})

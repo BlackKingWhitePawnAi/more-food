@@ -191,7 +191,7 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
   finally{setSaving(false)}
  }
  return <section className={styles.preview} aria-label="Расписание резервных копий" aria-busy={saving}>
-   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>Напоминать о резервной копии</label>
+   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/><span>Напоминать о резервной копии</span></label>
    {enabled&&<><FloatingLabel caption="Каждые (дней)"><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption="Время"><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
    <Button variant="tonal" disabled={locked} onClick={()=>void save()}>Сохранить расписание</Button>
    {!remindersEnabled&&schedule.enabled&&<small>Общие напоминания отключены.</small>}
