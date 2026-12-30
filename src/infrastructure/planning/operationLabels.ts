@@ -17,9 +17,28 @@ export function isDirectStockConsumption(op:StockOperationRecord):boolean {
   return op.id===key&&op.idempotencyKey===key&&op.intent===key
 }
 
+const operationLabels={
+ home:"Запас дома",
+ eating:"Употребление",
+ undo_eating:"Отмена употребления",
+ purchase:"Покупка",
+ consume:"Списание приготовления",
+ adjust:"Коррекция",
+ discard:"Списание партии",
+ reversal:"Отмена",
+ share_in:"Получено через QR",
+ share_out:"Передано через QR",
+} as const
+export type OperationLabelCode=keyof typeof operationLabels
+
+/** Stable presentation identity derived from canonical receipt and operation
+ * intent; labels are not used to establish ledger identity. */
+export function operationLabelCode(op:StockOperationRecord):OperationLabelCode {
+  if(isExistingStockReceipt(op))return 'home'
+  if(isDirectStockConsumption(op))return 'eating'
+  if(op.kind==='reversal'&&op.id.startsWith('undo-eat:')&&op.idempotencyKey===op.id&&op.intent===op.id)return 'undo_eating'
+  return op.kind
+}
 export function operationLabel(op:StockOperationRecord):string {
-  if(isExistingStockReceipt(op))return 'Запас дома'
-  if(isDirectStockConsumption(op))return 'Употребление'
-  if(op.kind==='reversal'&&op.id.startsWith('undo-eat:')&&op.idempotencyKey===op.id&&op.intent===op.id)return 'Отмена употребления'
-  return {purchase:'Покупка',consume:'Списание приготовления',adjust:'Коррекция',discard:'Списание партии',reversal:'Отмена',share_in:'Получено через QR',share_out:'Передано через QR'}[op.kind]
+  return operationLabels[operationLabelCode(op)]
 }

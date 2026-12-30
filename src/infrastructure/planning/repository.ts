@@ -60,24 +60,44 @@ export function frozenSnapshot(recipe:ResolvedRecipe, ingredients:readonly Ingre
 
   return {title:recipe.title,servings:recipe.servings,items,perServing:nutrition.value.perServing,...(recipe.recipeOrigin===undefined?{}:{recipeOrigin:structuredClone(recipe.recipeOrigin)}),...(recipe.category===undefined?{}:{category:recipe.category})}
 }
+const reversalReasonText={
+ direct_eating:"Запись о еде нельзя отменить через историю запасов.",
+ cooking:"Приготовление нельзя отменить через историю запасов: продукты могли быть уже приготовлены или съедены.",
+ share:"Передача через QR не отменяется через журнал. Изменение не отзовёт код у получателя.",
+ reversal:"Нельзя отменить отмену. Внесите новую корректировку.",
+ already:"Операция уже отменена.",
+ invalid:"Некорректная запись операции.",
+ changed_qty:"Остаток партии изменился; внесите новую корректировку.",
+ home_movement:"Запас дома уже участвовал в движении; отмена недоступна.",
+ purchase_movement:"Покупка уже участвовала в движении запаса; отмена недоступна.",
+ changed_state:"Состояние партии изменилось.",
+ same_qty:"Количество не менялось; обратное движение не требуется.",
+ ambiguous:"Нельзя однозначно определить последнее движение. Внесите новую корректировку.",
+} as const
+export type ReversalReasonCode=keyof typeof reversalReasonText
 /** Conservative, clock-independent reversal eligibility. Never infer ordering from equal or changed timestamps. */
-export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {
-  if(operation.kind==='consume')return isDirectStockConsumption(operation)?'Запись о еде нельзя отменить через историю запасов.':'Приготовление нельзя отменить через историю запасов: продукты могли быть уже приготовлены или съедены.'
-  if(operation.kind==='share_in'||operation.kind==='share_out')return 'Передача через QR не отменяется через журнал. Изменение не отзовёт код у получателя.'
-  if(operation.kind==='reversal')return 'Нельзя отменить отмену. Внесите новую корректировку.'
-  if(operations.some(o=>o.kind==='reversal'&&o.referenceId===operation.id))return 'Операция уже отменена.'
+export function reversalReasonCode(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):ReversalReasonCode|null {
+  if(operation.kind==='consume')return isDirectStockConsumption(operation)?'direct_eating':'cooking'
+  if(operation.kind==='share_in'||operation.kind==='share_out')return 'share'
+  if(operation.kind==='reversal')return 'reversal'
+  if(operations.some(o=>o.kind==='reversal'&&o.referenceId===operation.id))return 'already'
   const line=operation.lines[0]
-  if(operation.lines.length!==1||!line)return 'Некорректная запись операции.'
+  if(operation.lines.length!==1||!line)return 'invalid'
   const lot=stock.find(l=>l.id===line.lotId)
-  if(!lot||lot.productId!==line.productId||lot.unit!==line.unit||lot.remainingQty!==line.afterQty||line.beforeQty<0||line.beforeQty>lot.initialQty||!Number.isSafeInteger(line.beforeQty))return 'Остаток партии изменился; внесите новую корректировку.'
+  if(!lot||lot.productId!==line.productId||lot.unit!==line.unit||lot.remainingQty!==line.afterQty||line.beforeQty<0||line.beforeQty>lot.initialQty||!Number.isSafeInteger(line.beforeQty))return 'changed_qty'
   const history=operations.filter(o=>o.id!==operation.id&&o.lines.some(l=>l.lotId===lot.id))
-  if(operation.kind==='purchase')return lot.state==='active'&&history.length===0&&line.beforeQty===0&&line.afterQty===lot.initialQty?null:isExistingStockReceipt(operation)?'Запас дома уже участвовал в движении; отмена недоступна.':'Покупка уже участвовала в движении запаса; отмена недоступна.'
-  if((operation.kind==='discard'&&lot.state!=='discarded')||(operation.kind==='adjust'&&lot.state!=='active'))return 'Состояние партии изменилось.'
-  if(line.beforeQty===line.afterQty)return 'Количество не менялось; обратное движение не требуется.'
+  if(operation.kind==='purchase')return lot.state==='active'&&history.length===0&&line.beforeQty===0&&line.afterQty===lot.initialQty?null:isExistingStockReceipt(operation)?'home_movement':'purchase_movement'
+  if((operation.kind==='discard'&&lot.state!=='discarded')||(operation.kind==='adjust'&&lot.state!=='active'))return 'changed_state'
+  if(line.beforeQty===line.afterQty)return 'same_qty'
   // In any valid movement path, its final edge must arrive at the current amount.
   // If another non-purchase edge also reaches this amount, the last movement is ambiguous.
-  if(history.some(o=>o.kind!=='purchase'&&o.lines.some(l=>l.lotId===lot.id&&l.afterQty===lot.remainingQty)))return 'Нельзя однозначно определить последнее движение. Внесите новую корректировку.'
+  if(history.some(o=>o.kind!=='purchase'&&o.lines.some(l=>l.lotId===lot.id&&l.afterQty===lot.remainingQty)))return 'ambiguous'
   return null
+}
+/** Backward-compatible diagnostic/refusal text; UI uses the stable reason code. */
+export function reversalReason(operation:StockOperationRecord, operations:readonly StockOperationRecord[], stock:readonly StockLotRecord[]):string|null {
+ const reason=reversalReasonCode(operation,operations,stock)
+ return reason===null?null:reversalReasonText[reason]
 }
 export interface ProductNutritionCorrectionRow { mealId:string; preview:CorrectionPreview }
 

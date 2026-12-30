@@ -15,8 +15,8 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {addDays,isLocalDate,directReservations,type IngredientNetDemand,type Weekday} from '../../domain/forecast'
 import { catalogue } from '../../infrastructure/catalogue/repository'
-import { planning, reversalReason } from '../../infrastructure/planning/repository'
-import { isExistingStockReceipt, operationLabel } from '../../infrastructure/planning/operationLabels'
+import { planning, reversalReasonCode } from '../../infrastructure/planning/repository'
+import { isExistingStockReceipt, operationLabelCode } from '../../infrastructure/planning/operationLabels'
 import { amountInput, useAction, useCurrentLocalDate, weekdays as legacyWeekdays } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 import { Badge, Button, Card, IconButton, ExpansionItem } from '../../ui/components'
@@ -191,9 +191,9 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       <DateNavigation selected={selectedHistoryDate} today={today} latest={historyLimit} onChange={selectHistoryDate} compact groupLabel={t('shopping.historyChoose')} previousLabel={t('shopping.historyPrevious')} nextLabel={t('shopping.historyNext')} dateLabel={t('shopping.historyDate')} titleTestId="history-date-title"/>
       {selectedHistoryDate!==today&&<Button variant="text" onClick={()=>setHistoryDate(undefined)}>{t('calendar.today')}</Button>}
       {historyRows.length===0?<p className={styles.emptyState}>{t('shopping.emptyHistory')}</p>:<ul className={styles.list}>{historyRows.map(o=>{
-        const reason=reversalReason(o,ops,stock)
+        const reason=reversalReasonCode(o,ops,stock)
         return <li key={o.id}>
-          <div className={styles.journalHeader}><strong>{operationLabel(o)} · {new Date(o.occurredAt).toLocaleString(locale)}</strong>{o.kind!=='reversal'&&reason&&<InfoBadgePopover variant="question" label={t('shopping.cannotUndo')}>{reason}</InfoBadgePopover>}</div>
+          <div className={styles.journalHeader}><strong>{t(`shopping.operation.${operationLabelCode(o)}`)} · {new Date(o.occurredAt).toLocaleString(locale)}</strong>{o.kind!=='reversal'&&reason&&<InfoBadgePopover variant="question" label={t('shopping.cannotUndo')}>{t(`shopping.reversal.${reason}`)}</InfoBadgePopover>}</div>
           {o.lines.map(l=><small key={l.lotId}>{name(l.productId)}: {quantityText(l.beforeQty,l.unit)} → {quantityText(l.afterQty,l.unit)}</small>)}
           {o.note&&!(isExistingStockReceipt(o)&&o.note==='Запас дома')&&<small>{o.note}</small>}
           {o.kind!=='reversal'&&!reason&&<Button variant="text" icon="repeat" disabled={a.busy} onClick={async()=>{if(await ask({title:t('shopping.reverseQuestion'),message:t('shopping.reverseMessage'),confirmLabel:t('shopping.reverseAction'),cancelLabel:t('shopping.keepOperation')}))void a.run(()=>planning.reverseOperation({key:crypto.randomUUID(),operationId:o.id}),t('shopping.reversed')) }}>{t('shopping.reverseAction')}</Button>}

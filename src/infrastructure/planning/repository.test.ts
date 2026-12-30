@@ -2,7 +2,7 @@ import {buildNutritionAnalytics} from '../../domain/analytics'
 import 'fake-indexeddb/auto'
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {CatalogueRepository,MoreFoodDatabase} from '../catalogue/repository'
-import {PlanningRepository,frozenSnapshot,forecastProduct} from './repository'
+import {PlanningRepository,frozenSnapshot,forecastProduct,reversalReasonCode,reversalReason} from './repository'
 import {RecipeRepository} from '../recipes/repository'
 import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 const MON='2026-12-28',TUE='2026-12-29',FRI='2027-01-01',THU='2026-12-31',SAT='2027-01-02',SUN='2027-01-03'
@@ -12,6 +12,15 @@ const makeRecipe=(id='r',productId:string|undefined='p',qty=500):ResolvedRecipe=
 beforeEach(async()=>{db=new MoreFoodDatabase('planning-test-'+crypto.randomUUID());cat=new CatalogueRepository(db);repo=new PlanningRepository(db,()=>`${MON}T12:00:00Z`,()=>SUN);await cat.saveIngredient({id:'i',name:'Курица',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:120,proteinG:20,fatG:4,carbsG:1}});await cat.saveProduct({id:'p',ingredientId:'i',name:'Курица 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'});await cat.setPreferredProduct('i','p');await new RecipeRepository(db).save({id:'r',title:'Курица',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:500,inputUnit:'g'}]})})
 afterEach(async()=>{await db.delete()})
 describe('planning persistence and transactions',()=>{
+  it('exposes stable reversal reason code without changing refusal or eligibility',async()=>{
+    await repo.purchase({key:'reason',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+    const purchase=(await repo.operations()).find(op=>op.id==='purchase:reason')!
+    expect(reversalReasonCode(purchase,await repo.operations(),await repo.stock())).toBeNull()
+    await repo.reverseOperation({key:'reason-undo',operationId:purchase.id})
+    const operations=await repo.operations(),stock=await repo.stock()
+    expect(reversalReasonCode(purchase,operations,stock)).toBe('already')
+    expect(reversalReason(purchase,operations,stock)).toBe('Операция уже отменена.')
+  })
   it('group ready intake and undo are all-or-nothing and preserve independent facts',async()=>{
     repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     await repo.purchase({key:'group-stock',productId:'p',quantity:q(2000),unit:'g',purchasedOn:MON})
