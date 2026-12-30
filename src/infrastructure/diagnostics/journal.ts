@@ -8,7 +8,7 @@ export const diagnosticActions = {
   planning: ['saveSettings','applyNutritionProfile','saveManualNutritionTargets','clearNutritionTargets','createCookingSeries','disableCookingSeries','scheduleCooking','scheduleRestaurantEating','scheduleRestaurantRepeat','voidRestaurantConsumption','recordProductEating','recordStockEating','recordScannedEating','applyNutritionCorrection','applyProductNutritionCorrections','scheduleDirectEating','scheduleEating','copyMeal','setBatchExpiry','skipMeal','moveMeal','assignProduct','markCooked','markEaten','eatCookedBatchNow','discardExpiredBatch'],
   stock: ['addExistingStock','purchase','purchaseIngredientNeed','purchaseIngredient','recordIngredientEating','adjust','reverseOperation','importReceipt'],
   sharing: ['prepare','commitOutgoing','import','shareApp'],
-  map: ['saveVenue','archiveVenue','saveRestaurantRecipe','archiveRestaurantRecipe','commitMenuImport','search','locate','clearCache','resetLocation','loadCities'],
+  map: ['saveVenue','archiveVenue','saveRestaurantRecipe','archiveRestaurantRecipe','commitMenuImport','search','searchFinal','locate','clearCache','resetLocation','loadCities'],
   scanner: ['session','camera','cameraInitialized','photo','foodPhoto','lookupOff','lookupCatalogue','qr','barcodeDetected','foodRecognition','modelLoad','modelInferenceFailed','inference','foodPrediction','offImage','actionSelected','actionCompleted'],
   ocr: ['recognize','readPhoto'],
   settings: ['saveTheme','exportBackup','inspectBackup','restoreBackup','requestNotifications','saveNotifications','readNotification','readAllNotifications','exportJournal'],
@@ -51,6 +51,7 @@ export const diagnosticContextFields:Readonly<Record<string,readonly (keyof Diag
   'scanner.lookupOff':['outcome','method','endpoint','httpStatus','reason','network','retryAfterSeconds'],
   'scanner.offImage':['method','endpoint','httpStatus','network','outcome'],
   'map.search':['method','endpoint','provider','httpStatus','network','outcome','cache','retryAfterSeconds'],
+  'map.searchFinal':['endpoint','outcome','cache'],
   'map.loadCities':['method','endpoint','httpStatus','network'],'recipes.import':['method','endpoint','httpStatus','network'],'recipes.loadStarter':['method','endpoint','httpStatus','network'],
   'scanner.qr':['outcome','format','reason'],'scanner.foodRecognition':['reason','processedFrames','skippedFrames','outcome'],
   'scanner.modelLoad':['model','backend','cache','modelsReady','modelsFailed','reason','method','endpoint','httpStatus','network'],
@@ -131,7 +132,8 @@ function technical(row:DiagnosticRecord){
  // Validation, denied permission, unsupported optional APIs, known blocked
  // requests and high-frequency intermediate observations are not incidents.
  const action=row.category+'.'+row.action
- if(['scanner.inference','scanner.modelInferenceFailed','settings.exportJournal','settings.requestNotifications','sharing.shareApp','pwa.install','map.locate'].includes(action))return false
+ if(['scanner.inference','scanner.modelInferenceFailed','settings.exportJournal','settings.requestNotifications','sharing.shareApp','pwa.install','map.locate','map.search'].includes(action))return false
+ if(action==='map.searchFinal'&&(row.context?.outcome!=='failed'||row.context.cache!=='miss'))return false
  if(row.context?.outcome==='blocked'||row.context?.retryAfterSeconds!==undefined&&row.context.httpStatus===undefined)return false
  if((action==='scanner.lookupOff'||action==='scanner.offImage')&&code==='unavailable'&&!row.context?.network&&!row.context?.httpStatus)return false
  return true
