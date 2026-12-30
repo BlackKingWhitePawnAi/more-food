@@ -14,7 +14,10 @@ import { Button, Field } from '../../ui/components'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { useNotify } from '../../ui/notify'
-import { amountInput, displayDate, quantityText } from '../planning/common'
+import { amountInput } from '../planning/common'
+import { useLocale } from '../../i18n/react'
+import { message, renderMessage, type MessageInput } from '../../i18n/message'
+import { formatCivilDate, formatNumber } from '../../i18n/translate'
 import { QrCanvas } from './QrCanvas'
 import styles from './ShareDialog.module.css'
 
@@ -32,8 +35,14 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   const [measured,setMeasured]=useState(()=>target.kind==='product_stock'&&!(target.lots.find(lot=>lot.id===target.selectedId)?.max??0))
   const [initialQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,target.kind==='cooked_batch'&&target.initialGroupPortions?String(target.initialGroupPortions[lot.id]??0):lot.id===target.selectedId&&(target.kind==='cooked_batch'||(measured?(lot.maxQuantity??0)>0:lot.max>=1))?(target.kind==='cooked_batch'?String(target.initialPortions??1):measured?'':'1'):'0'])))
   const [quantities,setQuantities]=useState(initialQuantities)
-  const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(false)
+  const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<MessageInput>(''),[shown,setShown]=useState(false)
   const locked=useRef(false),notify=useNotify(),autoId=useRef(crypto.randomUUID())
+  const {locale,t}=useLocale()
+  const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
+  const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
+  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
+  const quantityText=(qty:number,unit:'g'|'ml'|'pcs')=>fmt(qty/1000)+' '+unitLabel(unit)
+  const expiryText=(date:string|undefined)=>date?t('qr.expiry',{date:displayDate(date)}):t('qr.expiryUnknown')
   const today=useCurrentLocalDate(),hintId=useId()
   const availability=useLiveQuery(async()=>{
     if(target.kind!=='cooked_batch')return undefined
@@ -70,7 +79,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       const record=await trackAppOperation(()=>repository.prepare(selection,id))
       const frames=await encodeTransfer(record.envelope,validateShareEnvelope)
       setPreview({record,frames});setFrame(0);setShown(true)
-    }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сформировать QR.')}
+    }catch(cause){setError(cause instanceof Error?cause.message:message('qr.generateFailed'))}
     finally{locked.current=false;setBusy(false)}
   }
   // Share is an explicit action opening this dialog. A recipe copy has no
@@ -83,55 +92,55 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   async function commit(){
     if(!preview||!ready||!valid||locked.current||target.kind==='recipe')return
     locked.current=true;setBusy(true);setError('')
-    try{await trackAppOperation(()=>repository.commitOutgoing(preview.record.id));notify('Списано из ваших запасов.','success');onDone()}
-    catch(cause){const message=cause instanceof Error?cause.message:'Не удалось списать запас.';setError(message);notify(message,'error')}
+    try{await trackAppOperation(()=>repository.commitOutgoing(preview.record.id));notify(message('qr.debited'),'success');onDone()}
+    catch(cause){const description=cause instanceof Error?cause.message:message('qr.debitFailed');setError(description);notify(description,'error')}
     finally{locked.current=false;setBusy(false)}
   }
   function submit(event:FormEvent){event.preventDefault();if(valid&&!busy)void generate(choose())}
-  return <EntityDialogShell title="Поделиться через QR" onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
+  return <EntityDialogShell title={t('qr.shareTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
     {close=><div className={styles.body}>
       <div className={styles.titleRow}>
         <strong>{target.title}</strong>
-        <InfoBadgePopover variant="question" label="О передаче через QR">
-          <p>QR содержит передаваемые данные без интернета. Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения. Другой клиент может использовать показанный код даже после закрытия.</p>
-          {target.kind==='recipe'&&<p>Передаётся копия. Исходный рецепт не удаляется.</p>}
+        <InfoBadgePopover variant="question" label={t('qr.infoTitle')}>
+          <p>{t('qr.privacy')}</p>
+          {target.kind==='recipe'&&<p>{t('qr.copyHint')}</p>}
         </InfoBadgePopover>
       </div>
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
-        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label><input type="checkbox" checked={measured} disabled={busy} onChange={event=>toggleMeasure(event.target.checked)}/> Передать в {target.baseUnit==='pcs'?'штуках':target.baseUnit==='ml'?'миллилитрах':'граммах'}</label>}
-        <p>{measured?'Укажите количество ('+(target.kind==='product_stock'?quantityText(1000,target.baseUnit).replace(/^1\s*/, ''):'')+'). Для такого QR получателю нужна обновлённая версия приложения.':('Выберите целое количество '+(target.kind==='cooked_batch'?'порций':target.unitLabel)+'.')} До кнопки «Поделился» остаток не изменится.</p>
-        {availabilityChanged&&<p role="status">Доступное количество изменилось. Проверьте выбранные порции перед передачей.</p>}
-        {waiting&&<p role="status">Проверяем доступные порции…</p>}
+        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label><input type="checkbox" checked={measured} disabled={busy} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
+        <p>{measured&&target.kind==='product_stock'?t('qr.measuredHint',{unit:unitLabel(target.baseUnit)}):target.kind==='cooked_batch'?t('qr.wholeServingsHint'):t('qr.wholeQuantityHint',{unit:target.kind==='product_stock'?target.unitLabel:''})} {t('qr.noDebitUntilConfirm')}</p>
+        {availabilityChanged&&<p role="status">{t('qr.availabilityChanged')}</p>}
+        {waiting&&<p role="status">{t('qr.checkingServings')}</p>}
         {lots.map((lot,index)=>target.kind==='cooked_batch'?<div key={lot.id} className={styles.portionRow}>
           <strong>{lot.label}</strong>
           <PortionStepper label={lot.label} value={Number(quantities[lot.id]??'0')*1000} min={0} max={Math.max(0,lot.max)*1000} disabled={busy||waiting} valueTestId="share-portions" describedBy={hintId+'-'+index}
             onChange={next=>{setQuantities(old=>({...old,[lot.id]:String(next/1000)}));setPreview(undefined);setReady(false);setError('')}}/>
-          <small id={hintId+'-'+index}>Доступно целых: {lot.max}{lot.expiresOn?' · годен до '+displayDate(lot.expiresOn):' · срок не указан'}</small>
-          {Number(quantities[lot.id])>lot.max&&<p role="alert">Выбрано больше доступного. Уменьшите количество.</p>}
+          <small id={hintId+'-'+index}>{t('qr.availableWhole',{count:lot.max})} · {expiryText(lot.expiresOn)}</small>
+          {Number(quantities[lot.id])>lot.max&&<p role="alert">{t('qr.overAvailable')}</p>}
         </div>:
-        <Field key={lot.id} label={lot.label} hint={(measured&&target.kind==='product_stock'?'Доступно: '+quantityText(lotMax(lot),target.baseUnit):'Доступно целых: '+lot.max)+(lot.expiresOn?' · годен до '+displayDate(lot.expiresOn):' · срок не указан')} error={!(parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot))?'Укажите допустимое количество':undefined}>
+        <Field key={lot.id} label={lot.label} hint={(measured&&target.kind==='product_stock'?t('qr.availableAmount',{quantity:quantityText(lotMax(lot),target.baseUnit)}):t('qr.availableWhole',{count:lot.max}))+' · '+expiryText(lot.expiresOn)} error={!(parsed(quantities[lot.id]??'')>=0&&parsed(quantities[lot.id]??'')<=lotMax(lot))?t('qr.validQuantity'):undefined}>
           <input inputMode={measured?'decimal':'numeric'} value={quantities[lot.id]??''} disabled={busy} onChange={event=>{setQuantities(old=>({...old,[lot.id]:event.target.value}));setPreview(undefined);setReady(false);setError('')}} />
         </Field>)}
-        {valid&&<p>Передаётся: {measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):total+' '+(target.kind==='cooked_batch'?'порц.':target.unitLabel)+(target.kind==='product_stock'&&Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')}</p>}
-        {shown&&!preview&&<p role="status">Количество изменено. Ранее показанный QR всё ещё может быть действителен. Новый QR получит новый идентификатор.</p>}
-        <Button type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>Показать QR</Button>
+        {valid&&<p>{t('qr.transferred',{quantity:measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):target.kind==='cooked_batch'?fmt(total)+' '+t('qr.servingShort'):fmt(total)+' '+target.unitLabel+(Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')})}</p>}
+        {shown&&!preview&&<p role="status">{t('qr.changedQr')}</p>}
+        <Button type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>{t('qr.show')}</Button>
       </form>}
-      {busy&&!preview&&<p role="status">Готовим снимок передачи…</p>}
-      {error&&<p role="alert">{error}</p>}
-      {target.kind==='recipe'&&!preview&&!busy&&<Button variant="tonal" onClick={()=>void generate(choose(),autoId.current)}>Повторить</Button>}
+      {busy&&!preview&&<p role="status">{t('qr.preparing')}</p>}
+      {error&&<p role="alert">{renderMessage(t,error)}</p>}
+      {target.kind==='recipe'&&!preview&&!busy&&<Button variant="tonal" onClick={()=>void generate(choose(),autoId.current)}>{t('qr.retry')}</Button>}
       {preview&&<div className={styles.preview}>
-        <strong aria-live="polite">QR {frame+1} из {preview.frames.length}</strong>
-        <QrCanvas key={preview.frames[frame]} frame={preview.frames[frame]!} label={'QR '+(frame+1)+' из '+preview.frames.length} onReady={setReady}/>
+        <strong aria-live="polite">{t('qr.frame',{number:frame+1,total:preview.frames.length})}</strong>
+        <QrCanvas key={preview.frames[frame]} frame={preview.frames[frame]!} label={t('qr.frame',{number:frame+1,total:preview.frames.length})} onReady={setReady}/>
         {preview.frames.length>1&&<div className={styles.actions}>
-          <Button variant="tonal" disabled={frame===0||busy} onClick={()=>{setReady(false);setFrame(frame-1)}}>Назад</Button>
-          <Button variant="tonal" disabled={frame===preview.frames.length-1||busy} onClick={()=>{setReady(false);setFrame(frame+1)}}>Далее</Button>
+          <Button variant="tonal" disabled={frame===0||busy} onClick={()=>{setReady(false);setFrame(frame-1)}}>{t('qr.back')}</Button>
+          <Button variant="tonal" disabled={frame===preview.frames.length-1||busy} onClick={()=>{setReady(false);setFrame(frame+1)}}>{t('qr.next')}</Button>
         </div>}
-        {preview.frames.length>1&&<p>Покажите получателю все части QR. Порядок сканирования не важен.</p>}
-        {target.kind!=='recipe'&&<Button variant="text" disabled={busy||!valid} onClick={()=>void generate(choose())}>Сформировать новый QR (старый не отзывается)</Button>}
-        {target.kind!=='recipe'&&<p>После передачи нажмите «Поделился» для локального списания показанного количества. Приложение не может проверить, получил ли его другой человек.</p>}
+        {preview.frames.length>1&&<p>{t('qr.allParts')}</p>}
+        {target.kind!=='recipe'&&<Button variant="text" disabled={busy||!valid} onClick={()=>void generate(choose())}>{t('qr.regenerate')}</Button>}
+        {target.kind!=='recipe'&&<p>{t('qr.debitHint')}</p>}
       </div>}
-      <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>Закрыть</Button>
-        {target.kind!=='recipe'&&<Button disabled={!preview||!ready||!valid||busy} onClick={()=>void commit()}>{busy?'Сохранение…':'Поделился'}</Button>}
+      <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>{t('qr.close')}</Button>
+        {target.kind!=='recipe'&&<Button disabled={!preview||!ready||!valid||busy} onClick={()=>void commit()}>{busy?t('qr.saving'):t('qr.shared')}</Button>}
       </div>
     </div>}
   </EntityDialogShell>

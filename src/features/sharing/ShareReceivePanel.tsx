@@ -7,37 +7,51 @@ import type { ShareMatchChoices } from '../../infrastructure/sharing/matching'
 import { type ShareRepository } from '../../infrastructure/sharing/repository'
 import { Button, Card, ExpansionItem } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
-import { displayDate, quantityText, fmt, useCurrentLocalDate } from '../planning/common'
+import { useCurrentLocalDate } from '../planning/common'
+import { useLocale } from '../../i18n/react'
+import { message, renderMessage, type MessageInput } from '../../i18n/message'
+import { formatCivilDate, formatNumber } from '../../i18n/translate'
 import { sharing } from './ShareDialog'
 import styles from './ShareDialog.module.css'
-const labels={kcal:'Калории',proteinG:'Белки',fatG:'Жиры',carbsG:'Углеводы'} as const
+const labels={kcal:'qr.nutrient.kcal',proteinG:'qr.nutrient.protein',fatG:'qr.nutrient.fat',carbsG:'qr.nutrient.carbs'} as const
+function useSharePresentation(){
+  const {locale,t}=useLocale()
+  const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
+  const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
+  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
+  const quantityText=(qty:number,unit:'g'|'ml'|'pcs')=>fmt(qty/1000)+' '+unitLabel(unit)
+  const expires=(date:string|undefined)=>date?t('qr.expiry',{date:displayDate(date)}):t('qr.expiryUnknown')
+  const nutrientValue=(key:typeof NUTRIENT_KEYS[number],value:number)=>fmt(value)+' '+(key==='kcal'?t('qr.kcal'):t('recipe.unit.g'))
+  return {t,displayDate,fmt,quantityText,expires,nutrientValue}
+}
 function FrozenNutrition({totals}:{totals:NutritionTotals}){
-  return <dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{labels[key]}</dt><dd>{totals[key].status==='unknown'?'Неизвестно':(totals[key].estimated?'≈ ':'')+fmt(totals[key].known)+(key==='kcal'?' ккал':' г')+(totals[key].status==='partial'?' + ?':'')}</dd></div>)}</dl>
+  const {t,nutrientValue}=useSharePresentation()
+  return <dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{t(labels[key])}</dt><dd>{totals[key].status==='unknown'?t('recipe.nutrition.unknown'):(totals[key].estimated?'≈ ':'')+nutrientValue(key,totals[key].known)+(totals[key].status==='partial'?' + ?':'')}</dd></div>)}</dl>
 }
 export function SharePayloadPreview({envelope}:{envelope:ShareEnvelopeV1}){
-  const today=useCurrentLocalDate()
+  const today=useCurrentLocalDate(),{t,displayDate,fmt,quantityText,expires,nutrientValue}=useSharePresentation()
   const ingredients=new Map(envelope.payload.ingredients.map(row=>[row.ref,row])),products=new Map(envelope.payload.products.map(row=>[row.ref,row]))
   if(envelope.kind==='recipe'){
     const recipe=envelope.payload.recipe,nutrition=calculateNutrition({servings:recipe.servings,items:recipe.items.map((item,i)=>({id:String(i),normalizedQty:item.normalizedQty,conversionFactors:item.conversionFactors,nutritionSources:item.nutritionSources})),cookedYield:recipe.cookedYield})
-    return <div className={styles.body}><h3>{recipe.title}</h3><p>{fmt(recipe.servings)} порц. · копия рецепта</p>{recipe.recipeOrigin&&<p>Адаптированная копия: {recipe.recipeOrigin.attribution} · {recipe.recipeOrigin.license}. Оценка из источника может отличаться от КБЖУ по выбранным продуктам.</p>}<ul>{recipe.items.map((row,i)=><li key={i}>{ingredients.get(row.ingredientRef)?.name}{row.productRef?' · '+products.get(row.productRef)?.name:''} · {quantityText(row.normalizedQty.milli,row.normalizedQty.unit)}</li>)}</ul>
-      {recipe.instructions&&<ExpansionItem heading={<>Приготовление</>}><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></ExpansionItem>}
-      {nutrition.ok&&<><strong>КБЖУ на порцию</strong><FrozenNutrition totals={nutrition.value.perServing}/></>}
+    return <div className={styles.body}><h3>{recipe.title}</h3><p>{t('qr.recipeCopy',{servings:fmt(recipe.servings)})}</p>{recipe.recipeOrigin&&<p>{t('qr.adaptedCopy',{attribution:recipe.recipeOrigin.attribution,license:recipe.recipeOrigin.license})}</p>}<ul>{recipe.items.map((row,i)=><li key={i}>{ingredients.get(row.ingredientRef)?.name}{row.productRef?' · '+products.get(row.productRef)?.name:''} · {quantityText(row.normalizedQty.milli,row.normalizedQty.unit)}</li>)}</ul>
+      {recipe.instructions&&<ExpansionItem heading={t('qr.instructions')}><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></ExpansionItem>}
+      {nutrition.ok&&<><strong>{t('qr.nutritionServing')}</strong><FrozenNutrition totals={nutrition.value.perServing}/></>}
     </div>
   }
-  if(envelope.kind==='cooked_batch')return <div className={styles.body}><h3>{envelope.payload.lots[0]?.snapshot.title}</h3><p>Всего {envelope.payload.lots.reduce((sum,row)=>sum+row.portions,0)} порц. готового блюда</p>{envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{lot.snapshot.title} · {lot.portions} порц.</strong><p>Приготовлено {displayDate(lot.cookedDate)} · {lot.expiresOn?'годен до '+displayDate(lot.expiresOn):'срок не указан'}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">Срок истёк. Эта партия не будет доступна для употребления.</p>}{lot.snapshot.recipeOrigin?<p>Источник снимка: {lot.snapshot.recipeOrigin.attribution} · {lot.snapshot.recipeOrigin.license}</p>:<small>Источник рецепта не указан в историческом снимке.</small>}<strong>КБЖУ на порцию при приготовлении</strong><FrozenNutrition totals={lot.snapshot.perServing}/></div>)}</div>
+  if(envelope.kind==='cooked_batch')return <div className={styles.body}><h3>{envelope.payload.lots[0]?.snapshot.title}</h3><p>{t('qr.totalServings',{count:envelope.payload.lots.reduce((sum,row)=>sum+row.portions,0)})}</p>{envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{lot.snapshot.title} · {fmt(lot.portions)} {t('qr.servingShort')}</strong><p>{t('qr.cookedDate',{date:displayDate(lot.cookedDate),expiry:expires(lot.expiresOn)})}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">{t('qr.expiredCooked')}</p>}{lot.snapshot.recipeOrigin?<p>{t('qr.snapshotOrigin',{attribution:lot.snapshot.recipeOrigin.attribution,license:lot.snapshot.recipeOrigin.license})}</p>:<small>{t('qr.noSnapshotOrigin')}</small>}<strong>{t('qr.frozenNutrition')}</strong><FrozenNutrition totals={lot.snapshot.perServing}/></div>)}</div>
   const product=products.get(envelope.payload.productRef)!,ingredient=ingredients.get(product.ingredientRef)!
-  return <div className={styles.body}><h3>{product.name}</h3>{product.brand&&<p>{product.brand}</p>}{product.gtin14&&<small>GTIN: {product.gtin14}</small>}
-    <p>Всего {envelope.payload.lots.every(row=>row.units!==undefined)?envelope.payload.lots.reduce((sum,row)=>sum+(row.units??0),0)+' '+(product.purchaseMode==='packaged'?'уп.':'шт.')+' · ':''}{quantityText(envelope.payload.lots.reduce((sum,row)=>sum+row.quantity,0),ingredient.baseUnit)}</p>
-    {product.nutrition?<><strong>КБЖУ на 100 {product.nutrition.basis==='per100g'?'г':'мл'}</strong><dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{labels[key]}</dt><dd>{product.nutrition![key]===null?'Неизвестно':fmt(product.nutrition![key]!) +(key==='kcal'?' ккал':' г')}</dd></div>)}</dl></>:<p>КБЖУ не указаны.</p>}
-    {envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{quantityText(lot.quantity,ingredient.baseUnit)}</strong><p>Исходная покупка {displayDate(lot.purchasedOn)} · {lot.expiresOn?'годен до '+displayDate(lot.expiresOn):'срок не указан'}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">Срок истёк. Партия будет исключена из доступного запаса.</p>}</div>)}
+  return <div className={styles.body}><h3>{product.name}</h3>{product.brand&&<p>{product.brand}</p>}{product.gtin14&&<small>{t('qr.gtin',{gtin:product.gtin14})}</small>}
+    <p>{t('qr.totalProduct',{quantity:(envelope.payload.lots.every(row=>row.units!==undefined)?fmt(envelope.payload.lots.reduce((sum,row)=>sum+(row.units??0),0))+' '+(product.purchaseMode==='packaged'?t('shopping.pack'):t('recipe.unit.pcs'))+' · ':'')+quantityText(envelope.payload.lots.reduce((sum,row)=>sum+row.quantity,0),ingredient.baseUnit)})}</p>
+    {product.nutrition?<><strong>{t('qr.nutritionBasis',{unit:product.nutrition.basis==='per100g'?t('recipe.unit.g'):t('recipe.unit.ml')})}</strong><dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{t(labels[key])}</dt><dd>{product.nutrition![key]===null?t('recipe.nutrition.unknown'):nutrientValue(key,product.nutrition![key]!)}</dd></div>)}</dl></>:<p>{t('qr.noNutrition')}</p>}
+    {envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{quantityText(lot.quantity,ingredient.baseUnit)}</strong><p>{t('qr.originalPurchase',{date:displayDate(lot.purchasedOn),expiry:expires(lot.expiresOn)})}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">{t('qr.expiredStock')}</p>}</div>)}
   </div>
 }
 /** For embedding in the existing Smart Scanner result surface. Preview/read
  * never writes; only an explicit single action commits. */
 export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=sharing}:{envelope:ShareEnvelopeV1;onDone:(alreadyImported:boolean)=>void;onBusyChange?:(busy:boolean)=>void;repository?:ShareRepository}){
-  const [choices,setChoices]=useState<ShareMatchChoices>({}),[busy,setBusy]=useState(false),[error,setError]=useState('')
-  const lock=useRef(false),notify=useNotify()
-  const data=useLiveQuery(async()=>{try{return {preview:await repository.previewIncoming(envelope,choices)}}catch(cause){return {error:cause instanceof Error?cause.message:'Не удалось проверить QR.'}}},[envelope,choices,repository])
+  const [choices,setChoices]=useState<ShareMatchChoices>({}),[busy,setBusy]=useState(false),[error,setError]=useState<MessageInput>('')
+  const lock=useRef(false),notify=useNotify(),{t}=useLocale()
+  const data=useLiveQuery(async()=>{try{return {preview:await repository.previewIncoming(envelope,choices)}}catch(cause){return {error:cause instanceof Error?cause.message:message('qr.checkFailed')}}},[envelope,choices,repository])
   const local=useLiveQuery(async()=>({ingredients:await repository.db.ingredients.toArray(),products:await repository.db.products.toArray()}),[repository])
   const preview=data?.preview
   function choice(ref:string,value:string|{createSeparate:true}){
@@ -47,28 +61,28 @@ export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=shari
   async function save(){
     if(lock.current||preview?.status!=='ready')return
     lock.current=true;setBusy(true);onBusyChange?.(true);setError('')
-    try{const result=await trackAppOperation(()=>repository.import(envelope,choices));notify(result.alreadyImported?'Уже добавлено.':envelope.kind==='recipe'?'Рецепт сохранён.':'Добавлено в запасы.','success');onDone(result.alreadyImported)}
-    catch(cause){const message=cause instanceof Error?cause.message:'Не удалось импортировать передачу.';setError(message);notify(message,'error')}
+    try{const result=await trackAppOperation(()=>repository.import(envelope,choices));notify(result.alreadyImported?message('qr.alreadyNotice'):envelope.kind==='recipe'?message('qr.recipeSaved'):message('qr.stockAdded'),'success');onDone(result.alreadyImported)}
+    catch(cause){const description=cause instanceof Error?cause.message:message('qr.importFailed');setError(description);notify(description,'error')}
     finally{lock.current=false;setBusy(false);onBusyChange?.(false)}
   }
-  return <Card variant="outlined" aria-label="Передача MoreFood" className={styles.body}>
-    <h2>Передача MoreFood</h2><p>Данные переданы другим пользователем. QR не подтверждает подлинность или пищевую безопасность. Нет автоматической записи по кадру.</p>
+  return <Card variant="outlined" aria-label={t('qr.transferTitle')} className={styles.body}>
+    <h2>{t('qr.transferTitle')}</h2><p>{t('qr.receivedPrivacy')}</p>
     <SharePayloadPreview envelope={envelope}/>
-    {!data&&<p role="status">Проверяем локальный каталог…</p>}
-    {data?.error&&<p role="alert">{data.error}</p>}
-    {preview?.status==='own'&&<p role="alert">Нельзя импортировать собственный QR.</p>}
-    {preview?.status==='idConflict'&&<p role="alert">Идентификатор уже использован с другими данными.</p>}
-    {preview?.status==='alreadyImported'&&<p role="status">Уже добавлено</p>}
-    {preview?.status==='catalogConflict'&&<section className={styles.preview} aria-label="Конфликт каталога">
-      <h3>Конфликт каталога</h3><p>{preview.conflict.message} Существующие карточки не будут перезаписаны.</p>
+    {!data&&<p role="status">{t('qr.checkingCatalog')}</p>}
+    {data?.error&&<p role="alert">{renderMessage(t,data.error)}</p>}
+    {preview?.status==='own'&&<p role="alert">{t('qr.own')}</p>}
+    {preview?.status==='idConflict'&&<p role="alert">{t('qr.idConflict')}</p>}
+    {preview?.status==='alreadyImported'&&<p role="status">{t('qr.alreadyImported')}</p>}
+    {preview?.status==='catalogConflict'&&<section className={styles.preview} aria-label={t('qr.catalogConflict')}>
+      <h3>{t('qr.catalogConflict')}</h3><p>{preview.conflict.message} {t('qr.catalogPreserved')}</p>
       {preview.conflict.compatible.map(id=>{
         const row=local?.ingredients.find(item=>item.id===id)??local?.products.find(item=>item.id===id)
-        return <Button key={id} variant="tonal" onClick={()=>choice(preview.conflict.ref,id)}>Использовать: {row?.name??'Совместимая карточка'}</Button>
+        return <Button key={id} variant="tonal" onClick={()=>choice(preview.conflict.ref,id)}>{t('qr.useCard',{name:row?.name??t('qr.compatibleCard')})}</Button>
       })}
-      {preview.conflict.canCreateSeparate&&<Button variant="tonal" onClick={()=>choice(preview.conflict.ref,{createSeparate:true})}>Создать отдельную карточку{preview.conflict.ref.startsWith('p')?' (при конфликте GTIN — без локального штрихкода)':''}</Button>}
-      {preview.conflict.ref.startsWith('p')&&<p>При конфликте GTIN исходный штрихкод останется в записи передачи; отдельная локальная карточка не перехватит существующий штрихкод.</p>}
+      {preview.conflict.canCreateSeparate&&<Button variant="tonal" onClick={()=>choice(preview.conflict.ref,{createSeparate:true})}>{preview.conflict.ref.startsWith('p')?t('qr.separateProduct'):t('qr.separateCard')}</Button>}
+      {preview.conflict.ref.startsWith('p')&&<p>{t('qr.barcodeConflict')}</p>}
     </section>}
-    {error&&<p role="alert">{error}</p>}
-    {preview?.status==='ready'&&<Button icon="check" disabled={busy} onClick={()=>void save()}>{busy?'Сохранение…':envelope.kind==='recipe'?'Сохранить рецепт':'Добавить в запасы'}</Button>}
+    {error&&<p role="alert">{renderMessage(t,error)}</p>}
+    {preview?.status==='ready'&&<Button icon="check" disabled={busy} onClick={()=>void save()}>{busy?t('qr.saving'):envelope.kind==='recipe'?t('qr.saveRecipe'):t('qr.addStock')}</Button>}
   </Card>
 }
