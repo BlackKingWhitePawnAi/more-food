@@ -1,4 +1,5 @@
-import {formatNumber} from '../../i18n/translate'
+import type {BuiltInLocale} from '../../i18n/locale'
+import {createTranslator,formatNumber} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -46,19 +47,17 @@ import { useNotify } from '../../ui/notify'
 const RestaurantRecipes=lazy(()=>import('../map/RestaurantRecipes').then(m=>({default:m.RestaurantRecipes})))
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 
-const units: Record<InputUnit, string> = {
-  g: 'г', kg: 'кг', ml: 'мл', l: 'л', pcs: 'шт.', package: 'Доля упаковки', percent: '% упаковки',
-}
-const numberFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 3 })
-function formatQuantity(quantity: Quantity): string {
-  return `${numberFormat.format(quantity.milli / 1000)} ${units[quantity.unit]}`
+const units: readonly InputUnit[] = ['g','kg','ml','l','pcs','package','percent']
+function formatQuantity(quantity: Quantity,locale:BuiltInLocale): string {
+  const t=createTranslator(locale)
+  return t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${quantity.unit}`)})
 }
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Не удалось сохранить рецепт.'
 }
-function productLabel(product: Product): string {
+function productLabel(product: Product,locale:BuiltInLocale): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
-    ? formatQuantity({ milli: product.packageQty, unit: product.packageUnit }) : 'На развес / поштучно'
+    ? formatQuantity({ milli: product.packageQty, unit: product.packageUnit },locale) : createTranslator(locale)('recipe.row.loose')
   return [product.name, product.brand, size].filter(Boolean).join(' · ')
 }
 function newItem(): RecipeItemDraft {
@@ -141,6 +140,7 @@ function invalidRecipeControl(row:RecipeItemDraft,ingredients:readonly Ingredien
 }
 
 function RecipeRow({ row, index, ingredients, products, catalogueRepository, savedRows, refresh, preserveCopySnapshot, submitted, change, remove, refreshPackage }: RowProps) {
+  const {locale,t}=useLocale()
   const [quantityReset, setQuantityReset] = useState(false)
   // An explicit edit, even clearing the input, is no longer a package default.
   const [autoAmount,setAutoAmount]=useState(()=>!String(row.inputAmount).trim())
@@ -175,17 +175,19 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   const linkedIngredients = new Map(ingredients.map(entry => [entry.id, entry]))
   const orderedProducts = products.filter(entry => linkedIngredients.has(entry.ingredientId))
     .sort((a, b) => Number(b.ingredientId === row.ingredientId) - Number(a.ingredientId === row.ingredientId)
-      || productLabel(a).localeCompare(productLabel(b), 'ru'))
-  const productOptions: SearchOption[] = [{ value: '', label: 'Без конкретного товара' },
+      || productLabel(a,locale).localeCompare(productLabel(b,locale), locale))
+  const productOptions: SearchOption[] = [{ value: '', label: t('recipe.row.none') },
     ...orderedProducts.map(entry => {
       const linked = linkedIngredients.get(entry.ingredientId)!
       const matching = entry.ingredientId === row.ingredientId
-      const preferred = linked.preferredProductId === entry.id ? ' (предпочитаемый)' : ''
+      const label=productLabel(entry,locale)
+      const preferred=linked.preferredProductId===entry.id?t('recipe.row.preferred',{name:label}):label
+      const presentation=ingredientPresentation(linked,locale)
       return {
         value: entry.id,
-        label: productLabel(entry) + preferred + (matching ? '' : ' · Ингредиент: ' + linked.name),
-        keywords: [entry.name, entry.brand ?? '', entry.gtin14 ?? '', linked.name, ...linked.aliases],
-        group: matching ? 'Товары выбранного ингредиента' : row.ingredientId ? 'Другие товары каталога' : 'Все товары каталога',
+        label: matching?preferred:t('recipe.row.linked',{name:preferred,ingredient:presentation.name}),
+        keywords: [entry.name, entry.brand ?? '', entry.gtin14 ?? '', ...presentation.searchFields],
+        group: t(matching?'recipe.row.matching':row.ingredientId?'recipe.row.other':'recipe.row.all'),
       }
     }),
   ]
@@ -202,16 +204,16 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   const invalidControl = invalidRecipeControl(row,ingredients,products,preview.ok?undefined:preview.error.code)
   const errorId = 'recipe-row-error-' + row.id
   return <fieldset className={styles.row}>
-    <legend>Ингредиент {number}</legend>
+    <legend>{t('recipe.row.ingredient',{count:number})}</legend>
     <div className={styles.rowGrid}>
-      <SearchSelect label={'Ингредиент '+number} id={'row-'+row.id+'-ingredient'} required
-        value={row.ingredientId} options={ingredientOptions(ingredients)} placeholder="Выберите ингредиент"
+      <SearchSelect label={t('recipe.row.ingredient',{count:number})} id={'row-'+row.id+'-ingredient'} required
+        value={row.ingredientId} options={ingredientOptions(ingredients,undefined,locale)} placeholder={t('recipe.row.chooseIngredient')}
         error={rowError && invalidControl === 'ingredient' ? rowError : undefined} onChange={selectIngredient}
-        createLabel={'Создать ингредиент '+number} onCreate={trigger=>{ingredientTrigger.current=trigger;setCreateIngredient(true)}} />
-      <SearchSelect label={'Товар '+number} id={'row-'+row.id+'-product'}
+        createLabel={t('recipe.row.createIngredient',{count:number})} onCreate={trigger=>{ingredientTrigger.current=trigger;setCreateIngredient(true)}} />
+      <SearchSelect label={t('recipe.row.product',{count:number})} id={'row-'+row.id+'-product'}
         required={isPackageUnit(row.inputUnit)} options={productOptions}
-        value={row.productId??''} placeholder="Без конкретного товара"
-        error={rowError&&invalidControl==='product'?rowError:undefined} createLabel={'Создать товар '+number}
+        value={row.productId??''} placeholder={t('recipe.row.none')}
+        error={rowError&&invalidControl==='product'?rowError:undefined} createLabel={t('recipe.row.createProduct',{count:number})}
         onCreate={trigger=>{scannerTrigger.current=trigger;setCreateProduct({})}} onChange={productId=>{
           if(!productId){
             const resetUnit=isPackageUnit(row.inputUnit)
@@ -222,34 +224,34 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
           const selected=products.find(entry=>entry.id===productId)
           if(selected&&linkedIngredients.has(selected.ingredientId))selectScannedProduct(selected)
         }}/>
-      <FloatingLabel caption={<><RequiredText>Количество {number}</RequiredText></>}><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false);setAutoAmount(false);change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? '1/2 или 0,5' : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</FloatingLabel>
-      <FloatingLabel caption={<><RequiredText>Единица {number}</RequiredText></>}><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{setAutoAmount(false);change({...row,inputUnit})}}}>
-        {Object.entries(units).map(([id, label]) => <option key={id} value={id} disabled={isPackageUnit(id as InputUnit) && !packageAvailable}>{label}</option>)}
+      <FloatingLabel caption={<><RequiredText>{t('recipe.row.amount',{count:number})}</RequiredText></>}><input required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false);setAutoAmount(false);change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? t('recipe.row.fractionPlaceholder') : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</FloatingLabel>
+      <FloatingLabel caption={<><RequiredText>{t('recipe.row.unit',{count:number})}</RequiredText></>}><select required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{setAutoAmount(false);change({...row,inputUnit})}}}>
+        {units.map(id => <option key={id} value={id} disabled={isPackageUnit(id) && !packageAvailable}>{t(`recipe.unit.${id}`)}</option>)}
       </select>{rowError&&invalidControl==='unit'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</FloatingLabel>
     </div>
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
-      {(pinned || packaging) && <p>Основа фасовки: {formatQuantity(pinned?.quantity ?? packaging!)}</p>}
-      {currentDiffers && <p>Сохранённая фасовка отличается от текущей{packaging ? ` (${formatQuantity(packaging)})` : ' (упаковка больше не задана)'}.</p>}
-      {currentDiffers && packaging && <button className={styles.secondary} type="button" onClick={refreshPackage}>Применить текущую фасовку {number}</button>}
-      <p className={styles.hint}>Доля 1/2 означает половину упаковки; 50% — тот же расход.</p>
+      {(pinned || packaging) && <p>{t('recipe.row.packBasis',{quantity:formatQuantity(pinned?.quantity ?? packaging!,locale)})}</p>}
+      {currentDiffers && <p>{packaging?t('recipe.row.packChanged',{quantity:formatQuantity(packaging,locale)}):t('recipe.row.packGone')}</p>}
+      {currentDiffers && packaging && <button className={styles.secondary} type="button" onClick={refreshPackage}>{t('recipe.row.packRefresh',{count:number})}</button>}
+      <p className={styles.hint}>{t('recipe.row.packFraction')}</p>
     </div>}
-    {autoAmount&&row.productId&&String(row.inputAmount).trim()&&<p className={styles.hint}>Одна упаковка по выбранному товару; количество можно изменить.</p>}
-    {quantityReset && <p className={styles.hint}>Ингредиент или единица изменились. Введите количество заново.</p>}
+    {autoAmount&&row.productId&&String(row.inputAmount).trim()&&<p className={styles.hint}>{t('recipe.row.packDefault')}</p>}
+    {quantityReset && <p className={styles.hint}>{t('recipe.row.resetAmount')}</p>}
     {row.ingredientId && String(row.inputAmount).trim() && (
       preview.ok
-        ? <p className={styles.normalized}>Нормализовано: {formatQuantity(preview.value.normalizedQty)}</p>
+        ? <p className={styles.normalized}>{t('recipe.row.normalized',{quantity:formatQuantity(preview.value.normalizedQty,locale)})}</p>
         : rowError?null:<p className={styles.hint}>{preview.error.message}</p>
     )}
     <div className={styles.actions}>
-      <button className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар {number}</button>
-      <button className={styles.textDanger} type="button" onClick={remove}>Убрать ингредиент {number}</button>
+      <button className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('recipe.row.scan',{count:number})}</button>
+      <button className={styles.textDanger} type="button" onClick={remove}>{t('recipe.row.remove',{count:number})}</button>
     </div>
     {scannerOpen && <ScannerDialog lookup={gtin => catalogueRepository.findByBarcode(gtin)}
       onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setCreateProduct({})}}
       onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setCreateProduct({gtin,offDraft,startWithLabel:true})}} /> }
-    {createIngredient&&<IngredientFormDialog title="Новый ингредиент" repository={catalogueRepository}
+    {createIngredient&&<IngredientFormDialog title={t('recipe.row.newIngredient')} repository={catalogueRepository}
       returnFocusRef={ingredientTrigger} cancel={()=>setCreateIngredient(false)} onSaved={saved=>{selectIngredient(saved.id,saved);setCreateIngredient(false)}}/>}
     {createProduct && <NewScannedProduct {...createProduct} returnFocusRef={scannerTrigger} initialIngredientId={row.ingredientId}
       ingredients={ingredients} repository={catalogueRepository} onSelect={selectScannedProduct} onClose={() => setCreateProduct(null)} />}
@@ -290,7 +292,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const [submitted, setSubmitted] = useState(false)
   const [saveFailure,setSaveFailure]=useState(false)
   const saving = useRef(false)
-  const notify = useNotify()
+  const notify = useNotify(),{t}=useLocale()
   const savedRows = (initial??copyFrom)?.items ?? []
   const recipeOrigin=initial?.recipeOrigin??copyFrom?.recipeOrigin??imported?.recipeOrigin
   const draft: RecipeDraft = {
@@ -304,19 +306,19 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const resolved = resolveCatalogueRecipe(draft, ingredients, products, savedRows, options)
   const nutrition = resolved.ok ? calculateNutrition(resolved.value) : undefined
   // Keep validation explicit rather than relying on browser-specific required tooltips.
-  const titleError = !title.trim() ? 'Укажите название рецепта.' : ''
-  const servingsError = !Number.isFinite(draft.servings) || draft.servings <= 0 ? 'Укажите положительное число порций.' : ''
+  const titleError = !title.trim() ? t('recipe.form.titleError') : ''
+  const servingsError = !Number.isFinite(draft.servings) || draft.servings <= 0 ? t('recipe.form.servingsError') : ''
   const yieldResult = draft.cookedYieldG === undefined ? undefined : normalizeQuantity({amount:draft.cookedYieldG,unit:'g'}, {baseUnit:'g'})
-  const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? 'Укажите положительную допустимую массу готового блюда.' : ''
+  const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? t('recipe.form.yieldError') : ''
   const rowErrors = rows.flatMap((row, index) => {
     const result = previewCatalogueItem(row, ingredients, products, savedRows, options)
     return result.ok ? [] : [{ row, index, message: result.error.message, code:result.error.code }]
   })
-  const validationError = titleError || servingsError || yieldError || (!rows.length ? 'Добавьте хотя бы один ингредиент.' : '') ||
-    (rowErrors[0] ? 'Позиция ' + (rowErrors[0].index + 1) + ': ' + rowErrors[0].message : '') ||
+  const validationError = titleError || servingsError || yieldError || (!rows.length ? t('recipe.form.addRequired') : '') ||
+    (rowErrors[0] ? t('recipe.form.position',{count:rowErrors[0].index+1,message:rowErrors[0].message}) : '') ||
     (resolved.ok ? '' : resolved.error.message)
   useOperationReport({
-    label:title.trim()?'Рецепт: '+title.trim().slice(0,100):(initial?'Редактирование рецепта':'Новый рецепт'),
+    label:title.trim()?t('recipe.form.operation',{name:title.trim().slice(0,100)}):t(initial?'recipe.form.editing':'recipe.dialog.new'),
     dirty:true,status:busy?'running':saveFailure||submitted&&validationError?'error':!validationError?'ready':'draft',
   })
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -330,30 +332,30 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       const target = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-recipe-field]')].find(element => element.dataset.recipeField === field)
         ?? event.currentTarget.querySelector<HTMLElement>('#'+CSS.escape(field || 'missing-field'))
       if (target) focusField(target)
-      notify('Рецепт не сохранён. '+validationError,'error');return
+      notify(t('recipe.form.failed',{message:validationError}),'error');return
     }
     saving.current = true
     setBusy(true)
     try {
       const saved = await trackAppOperation(()=>copyFrom?repository.copy(copyFrom,draft,options):repository.save(draft, options))
       onSaved(saved)
-    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notify('Рецепт не сохранён. '+message,'error') }
+    } catch (e) { setSaveFailure(true);const message=errorMessage(e);notify(t('recipe.form.failed',{message}),'error') }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} onChange={()=>{if(saveFailure)setSaveFailure(false)}} noValidate aria-busy={busy}>
     <fieldset className={styles.fields} disabled={busy}>
-      <legend className={styles.visuallyHidden}>Данные рецепта</legend>
+      <legend className={styles.visuallyHidden}>{t('recipe.form.data')}</legend>
       <div className={styles.metaGrid}>
-        <FloatingLabel caption={<><RequiredText>Название рецепта</RequiredText></>}><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} onChange={event => setTitle(event.target.value)} required placeholder="Например, гречка с курицей" />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{titleError}</span>}</FloatingLabel>
-        <FloatingLabel caption={<><RequiredText>Порции</RequiredText></>}><input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</FloatingLabel>
-        <FloatingLabel caption={<>Масса готового блюда, г (необязательно)</>}><input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{yieldError}</span>}</FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('recipe.form.name')}</RequiredText></>}><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} onChange={event => setTitle(event.target.value)} required placeholder={t('recipe.form.nameHint')} />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{titleError}</span>}</FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('recipe.form.servings')}</RequiredText></>}><input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" required />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</FloatingLabel>
+        <FloatingLabel caption={<>{t('recipe.form.yield')}</>}><input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{yieldError}</span>}</FloatingLabel>
       </div>
       <fieldset className={styles.categoryField}>
-        <legend>Категория (необязательно)</legend>
+        <legend>{t('recipe.form.category')}</legend>
         <div className={styles.categoryChoices}>
-          <Chip selected={!category} onClick={()=>setCategory(undefined)}>Без категории</Chip>
+          <Chip selected={!category} onClick={()=>setCategory(undefined)}>{t('recipe.form.noCategory')}</Chip>
           {RECIPE_CATEGORIES.map(option=><Chip key={option} selected={category===option} icon={recipeCategoryIcons[option]}
-            onClick={()=>setCategory(previous=>previous===option?undefined:option)}>{recipeCategoryLabels[option]}</Chip>)}
+            onClick={()=>setCategory(previous=>previous===option?undefined:option)}>{t(`recipe.category.${option}`)}</Chip>)}
         </div>
       </fieldset>
       {rows.map((row, index) => <RecipeRow key={row.id} row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
@@ -362,17 +364,17 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
         change={next => setRows(current => current.map(item => item.id === row.id ? next : item))}
         remove={() => setRows(current => current.filter(item => item.id !== row.id))}
       />)}
-      {rows.length===0&&!submitted&&<p className={styles.hint}>Добавьте хотя бы один ингредиент.</p>}
-      <button type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0} aria-describedby={submitted&&rows.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>Добавить ингредиент</button>
-      {submitted&&rows.length===0&&<small id="recipe-add-error" className="mf-field-error">Добавьте хотя бы один ингредиент.</small>}
-      <FloatingLabel caption={<>Приготовление (необязательно)</>}><textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></FloatingLabel>
+      {rows.length===0&&!submitted&&<p className={styles.hint}>{t('recipe.form.addRequired')}</p>}
+      <button type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0} aria-describedby={submitted&&rows.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>{t('recipe.form.addIngredient')}</button>
+      {submitted&&rows.length===0&&<small id="recipe-add-error" className="mf-field-error">{t('recipe.form.addRequired')}</small>}
+      <FloatingLabel caption={<>{t('recipe.form.instructions')}</>}><textarea rows={4} value={instructions} onChange={event => setInstructions(event.target.value)} /></FloatingLabel>
       {recipeOrigin&&<RecipeOriginCredit origin={recipeOrigin}/>}
       <div aria-live="polite">
-        {nutrition?.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.hint}>КБЖУ появятся после заполнения допустимых количеств и числа порций.</p>}
+        {nutrition?.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.hint}>{t('recipe.form.nutritionHint')}</p>}
       </div>
     </fieldset>
-    {busy && <p role="status" className={styles.hint}>Сохранение рецепта…</p>}
-    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy ? 'Сохранение…' : 'Сохранить рецепт'}</Button><Button variant="secondary" disabled={busy} onClick={onFinish}>Отмена</Button></div>
+    {busy && <p role="status" className={styles.hint}>{t('recipe.form.saving')}</p>}
+    <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{t(busy?'recipe.form.savingShort':'recipe.form.save')}</Button><Button variant="secondary" disabled={busy} onClick={onFinish}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -425,7 +427,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   const confirmation = useRef<HTMLDialogElement>(null)
   const trigger = useRef<HTMLButtonElement|null>(null)
   const notify = useNotify(),{locale,t}=useLocale()
-  const localizedQty=(quantity:Quantity)=>t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:quantity.unit==='g'?t('starter.grams'):quantity.unit==='ml'?t('shopping.ml'):quantity.unit==='pcs'?t('shopping.pcs'):quantity.unit})
+  const localizedQty=(quantity:Quantity)=>formatQuantity(quantity,locale)
   useEffect(() => {
     const dialog=confirmation.current
     if(confirm&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
