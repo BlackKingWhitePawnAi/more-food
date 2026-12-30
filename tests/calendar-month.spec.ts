@@ -148,7 +148,7 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await expect(first).toHaveCount(1)
   await first.getByRole('button',{name:'Съесть',exact:true}).click()
   await expect(actual).toHaveText('200')
-  await expect(first.getByTestId('ready-food-available')).toHaveText('1')
+  await expect(first.getByTestId('ready-food-available')).toHaveText('1 порция')
   await selected.fill('2026-04-01')
   await expect(details).toContainText('План: ккал: —');await expect(actual).toHaveText('0')
   await go('Закупки');await openShoppingSections(page);await openStockGroup(page,'Месячный продукт');await expect(page.getByText('Месячный продукт · 400 г',{exact:true})).toBeVisible()

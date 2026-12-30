@@ -124,14 +124,14 @@ test('ready food cards align bottom controls despite optional expiry and long ti
   await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
   await rail.evaluate(el=>{el.scrollLeft=0;el.scrollIntoView({block:'center'})})
   const measured=await cards.evaluateAll(nodes=>{
-   const r=(node:Element)=>{const {top,bottom,height,width}=node.getBoundingClientRect();return {top,bottom,height,width}}
+   const r=(node:Element)=>{const {top,bottom,left,right,height,width}=node.getBoundingClientRect();return {top,bottom,left,right,height,width}}
    return nodes.map(node=>({
     card:r(node),title:r(node.querySelector('h3')!),
     count:r(node.querySelector('[data-testid="ready-food-portions"]')!),
     minus:r(node.querySelector('button[aria-label="Меньше порций"]')!),
     plus:r(node.querySelector('button[aria-label="Больше порций"]')!),
     share:r(node.querySelector('button[aria-label="Поделиться готовой партией"]')!),
-    eat:r(node.querySelector(':scope > button')!),
+    eat:r(node.querySelector('[data-testid="ready-food-eat"]')!),
     inside:node.scrollWidth<=node.clientWidth+1,
    }))
   })
@@ -147,7 +147,15 @@ test('ready food cards align bottom controls despite optional expiry and long ti
     expect(m[key].height).toBeGreaterThanOrEqual(48)
     expect(m[key].width).toBeGreaterThanOrEqual(48)
    }
-   expect(m.count.bottom).toBeLessThan(m.eat.top)
+   if(scale===100&&width>=393){
+    expect(m.minus.right).toBeLessThan(m.count.left+1)
+    expect(m.count.right).toBeLessThan(m.plus.left+1)
+    expect(m.plus.right).toBeLessThan(m.eat.left+1)
+    expect((m.count.top+m.count.bottom)/2).toBeCloseTo((m.eat.top+m.eat.bottom)/2,0)
+   }else{
+    // The compact footer deliberately reflows at narrow/large text.
+    expect(m.plus.right<=m.eat.left+1||m.plus.bottom<=m.eat.top+1).toBe(true)
+   }
   }
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
   expect(await rail.evaluate(el=>getComputedStyle(el).flexDirection)).toBe('row')

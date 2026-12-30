@@ -3,30 +3,41 @@ import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planni
 import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
 import {planning} from '../../infrastructure/planning/repository'
 import {trackAppOperation} from '../../app/updateGuard'
-import {Badge,Button,IconButton} from '../../ui/components'
+import {Button,IconButton} from '../../ui/components'
+import {Icon} from '../../app/Icon'
+import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
-import {fmt,displayDate} from '../planning/common'
+import {fmt} from '../planning/common'
 import styles from './ReadyFoodCarousel.module.css'
 
 type PositionedCelebration={id:number;x:number;y:number}
 type PendingDebit={batchId:string;expected:number}
 function isDebitPending(pending:PendingDebit|undefined,batches:readonly CookedBatchRecord[]){const current=pending&&batches.find(b=>b.id===pending.batchId);return Boolean(current&&pending&&Math.round(current.remainingServings*1000)>pending.expected)}
 type ShareBatch=(batch:CookedBatchRecord,trigger:HTMLButtonElement)=>void
-function PortionsCard({batch,free,busy,onEat,onShare,shareBlocked}:{batch:CookedBatchRecord;free:number;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
+const portionRules=new Intl.PluralRules('ru-RU',{maximumFractionDigits:3})
+function portionsText(value:number){const form=portionRules.select(value);return fmt(value)+' '+(form==='one'?'порция':form==='many'?'порций':'порции')}
+const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'})
+function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked}:{batch:CookedBatchRecord;free:number;today:string;busy:boolean;onShare:ShareBatch;shareBlocked:boolean;onEat:(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>)=>Promise<boolean>}){
  const [chosen,setChosen]=useState(1)
  const available=Math.round(free*1000),minimum=Math.min(1000,available),quantity=Math.max(minimum,Math.min(available,Math.round(chosen*1000)))
+ const soon=Boolean(batch.expiresOn&&batch.expiresOn<=addDays(today,1))
  return <article className={styles.card} data-testid="ready-food-card" aria-label={batch.snapshot.title}>
-  <div className={styles.cardHeader}><Badge className={styles.accentBadge} role="img" aria-label={'Доступно порций: '+fmt(free)} data-testid="ready-food-available">{fmt(free)}</Badge>
-   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="tonal" disabled={shareBlocked||busy||free<1} onClick={event=>onShare(batch,event.currentTarget)}/>
+  <div className={styles.cardHeader}>
+   <h3>{batch.snapshot.title}</h3>
+   <IconButton className={styles.share} icon="share" label="Поделиться готовой партией" variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>onShare(batch,event.currentTarget)}/>
   </div>
-  <h3>{batch.snapshot.title}</h3>
-  {batch.expiresOn&&<Badge className={styles.accentBadge} data-testid="ready-food-expiry">До {displayDate(batch.expiresOn)}</Badge>}
-  <div className={styles.counter} aria-label={'Количество порций '+batch.snapshot.title}>
-   <IconButton icon="minus" label="Меньше порций" variant="tonal" disabled={busy||quantity<=minimum} onClick={()=>setChosen(Math.max(minimum,quantity-1000)/1000)}/>
-   <strong aria-live="polite" data-testid="ready-food-portions">{fmt(quantity/1000)}</strong>
-   <IconButton icon="add" label="Больше порций" variant="tonal" disabled={busy||quantity>=available} onClick={()=>setChosen(Math.min(available,quantity+1000)/1000)}/>
+  <span className={styles.available} role="img" aria-label={'Доступно порций: '+fmt(free)} data-testid="ready-food-available">{portionsText(free)}</span>
+  {batch.expiresOn?<p className={styles.expiry+(soon?' '+styles.expirySoon:'')} data-testid="ready-food-expiry" data-expiry-soon={soon}>
+   <Icon name="clock" size={20}/><span>До {shortDate.format(new Date(batch.expiresOn+'T00:00:00Z'))}{soon&&<span className={styles.srOnly}>. Срок истекает {batch.expiresOn===today?'сегодня':'завтра'}.</span>}</span>
+  </p>:<p className={styles.expiry} data-testid="ready-food-unknown-expiry"><Icon name="clock" size={20}/><span>Срок не указан</span></p>}
+  <div className={styles.controls} data-testid="ready-food-controls">
+   <div className={styles.counter} role="group" aria-label={'Количество порций '+batch.snapshot.title}>
+    <IconButton className={styles.counterButton} icon="minus" label="Меньше порций" variant="tonal" disabled={busy||quantity<=minimum} onClick={()=>setChosen(Math.max(minimum,quantity-1000)/1000)}/>
+    <strong aria-live="polite" data-testid="ready-food-portions">{fmt(quantity/1000)}</strong>
+    <IconButton className={styles.counterButton} icon="add" label="Больше порций" variant="tonal" disabled={busy||quantity>=available} onClick={()=>setChosen(Math.min(available,quantity+1000)/1000)}/>
+   </div>
+   <Button className={styles.eatButton} data-testid="ready-food-eat" icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
   </div>
-  <Button icon="check" variant="primary" disabled={busy||quantity<=0} onClick={async event=>{if(await onEat(batch,quantity/1000,event))setChosen(1)}}>Съесть</Button>
  </article>
 }
 export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,shareBlocked}:{batches:readonly CookedBatchRecord[];meals:readonly MealPlanRecord[];today:string;active:boolean;onEaten:()=>void;onShare:ShareBatch;shareBlocked:boolean}){
@@ -52,7 +63,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,sh
  }
  return <>{active&&rows.length>0&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe>
   <h2>Готовая еда</h2><div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
-  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked}/>)}
+  {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked}/>)}
   </div></section>}
   {celebration&&<div key={celebration.id} className={styles.celebration} data-testid="ready-food-celebration" aria-hidden="true" style={{left:celebration.x,top:celebration.y}}>{Array.from({length:8},(_,i)=><span key={i} style={{'--angle':i*45+'deg'} as CSSProperties}>{i%2?'🎊':'🎉'}</span>)}</div>}
  </>
