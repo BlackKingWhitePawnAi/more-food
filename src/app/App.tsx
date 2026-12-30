@@ -39,7 +39,8 @@ import {localToday} from '../infrastructure/planning/repository'
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
   .then(module => ({ default:module.SmartScannerFlow })))
 
-const MapScreen=lazy(()=>import('../features/map/MapScreen'))
+const MapScreen=memo(lazy(()=>import('../features/map/MapScreen')))
+const NotificationBell=memo(NotificationCenter)
 const DayScreen=memo(MealPlan),StockScreen=memo(Shopping),RecipeScreen=memo(Recipes),ProductScreen=memo(Products),ChartScreen=memo(Analytics)
 
 
@@ -138,7 +139,7 @@ function AppShell() {
       return
     }
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
-    if(mapOpen){if(next===activeSection){closeMap();if(immediate)dispatchNavigation({type:'reveal',intent:current.intent});return}operations.suspendSection('map');setMapOpen(false)}
+    if(mapOpen){if(next===current.id){closeMap();if(immediate)dispatchNavigation({type:'reveal',intent:current.intent});return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(current.id)
     setTour(null);setTourSpace(null)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===current.id)
@@ -147,7 +148,8 @@ function AppShell() {
     dispatchNavigation({type:'select',selection,immediate})
     window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[activeSection,mapOpen,closeMap,pwa.updating,notify,operations])
+  },[mapOpen,closeMap,pwa.updating,notify,operations])
+  const navigateShopping=useCallback(()=>navigate('shopping'),[navigate])
   // Publish the tab/heading and hide the old panel in the urgent commit.
   // Wait for a paint opportunity before mounting/revealing the heavy tree.
   // A newer intent cancels even a previously scheduled transition.
@@ -284,12 +286,12 @@ function AppShell() {
     navigator.serviceWorker?.addEventListener('message',receive)
     return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
   },[database.ready])
-  function openNotification(route:NotificationRoute){
+  const openNotification=useCallback((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
     if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
     else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
-  }
+  },[database.ready,pwa.updating,notify,navigate])
   useEffect(()=>{
     const main=mainRef.current
     if(!main||!database.ready||pwa.updating||mapOpen)return
@@ -335,7 +337,7 @@ function AppShell() {
             <h1 data-testid={mapOpen?'tour-map':activeSection==='meal-plan'?'tour-calendar-title':undefined}>{section.label}</h1>
           </div>
           <div className={styles.headerActions}>
-            <NotificationCenter disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
+            <NotificationBell disabled={!database.ready||pwa.updating||Boolean(scannerSection)} onNavigate={openNotification}/>
             <IconButton icon="scanner" label="Открыть сканер" variant="tonal" data-testid="tour-scanner"
               disabled={!database.ready || Boolean(scannerSection)}
               onClick={event => {
@@ -376,7 +378,7 @@ function AppShell() {
             </div>
           })}
         </> : <p role={database.error ? 'alert' : 'status'}>{database.error ?? 'Загрузка данных…'}</p>}
-        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={()=>navigate('shopping')}/></Suspense></OperationScope></div>}
+        {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">Загрузка карты…</p>}><MapScreen key={revision} active={mapOpen} onShopping={navigateShopping}/></Suspense></OperationScope></div>}
         </div>
       </main>
       <OperationFab onResume={resume} disabled={pwa.updating}/>
