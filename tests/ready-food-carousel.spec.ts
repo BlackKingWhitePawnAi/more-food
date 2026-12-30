@@ -255,4 +255,28 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(analytics).toContainText('Записей в дневнике: 3.')
   await expect(analytics.getByRole('region',{name:'Энергия',exact:true})).toContainText('400 ккал')
   expect(await records(page)).toEqual(after)
+  // A durable fact can still be cancelled after reload. Cooking and stock stay intact.
+  await go('Рацион')
+  const consumed=page.getByRole('button',{name:'Отменить запись',exact:true})
+  await expect(consumed).toHaveCount(3)
+  await consumed.last().click()
+  const confirm=page.getByRole('dialog',{name:'Отменить запись в дневнике?'})
+  await confirm.getByRole('button',{name:'Подтвердить отмену'}).click()
+  await expect(cards).toHaveCount(1)
+  const corrected=await records(page)
+  const cancelled=corrected.meals.find(m=>m.consumptionVoidedAt)!
+  expect(cancelled).toBeTruthy()
+  expect(await stockLedger(page)).toEqual(ledger)
+  const previous=400-cancelled.eatServings*100
+  await expect(actual).toHaveText(String(previous))
+  await dismiss()
+  await cards.first().getByRole('button',{name:'Съесть',exact:true}).click()
+  await expect(actual).toHaveText(String(previous+100))
+  await page.getByRole('button',{name:'Отменить',exact:true}).click()
+  await expect(actual).toHaveText(String(previous))
+  expect(await stockLedger(page)).toEqual(ledger)
+  await page.reload()
+  await expect(actual).toHaveText(String(previous))
+  expect((await records(page)).meals.filter(m=>m.consumptionVoidedAt)).toHaveLength(2)
+
 })

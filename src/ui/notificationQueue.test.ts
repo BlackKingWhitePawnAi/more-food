@@ -16,6 +16,11 @@ describe('notification queue',()=>{
     expect(next).toEqual([{...error,action}])
     expect(enqueueNotice(next,{...error,id:10,action:{label:'Другой',onSelect:()=>{}}})).toEqual(next)
   })
+  it('keeps separate undo identities even for identical confirmation text',()=>{
+    const first={...success,action:{label:'Отменить',actionKey:'first',onSelect:()=>{}}}
+    const second={...success,id:99,action:{label:'Отменить',actionKey:'second',onSelect:()=>{}}}
+    expect(enqueueNotice([first],second)).toEqual([first,second])
+  })
   it('fits up to three newest cards, reserving the indicator only for hidden rows',()=>{
     expect(visibleNoticeCount([60,60,60],196,8,48)).toBe(3)
     expect(visibleNoticeCount([60,60,60,60],196,8,48)).toBe(2)
