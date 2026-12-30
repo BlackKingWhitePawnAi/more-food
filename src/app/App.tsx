@@ -299,7 +299,7 @@ function AppShell() {
       const next=adjacentSection(latestNavigation.current.id,direction)
       if(next)navigate(next,true)
     })
-  },[activeSection,database.ready,navigate,pwa.updating,mapOpen])
+  },[database.ready,navigate,pwa.updating,mapOpen])
   useEffect(()=>setDiagnosticRoute(mapOpen?'map':activeSection),[mapOpen,activeSection])
   const section = mapOpen?{label:"Карта",subtitle:"Сохранённые места и поиск заведений"}:getSection(activeSection)
   function resume(sectionId:OperationLocation,id:string){

@@ -2,7 +2,7 @@ import {expect,test,type Page} from '@playwright/test'
 import type {MealPlanRecord} from '../src/infrastructure/planning/types'
 
 interface FrameSample {time:number;selected:string|null;visible:string[];pending:boolean;reads:Record<string,number>}
-interface PerfFixture {frames:FrameSample[];reads:Record<string,number>;longTasks:number[];pendingRecipeReads:()=>number;capture:()=>void}
+interface PerfFixture {frames:FrameSample[];firstFrames:FrameSample[];inputs:{route:string;time:number;type:string}[];contentReady:{route:string;time:number}[];reads:Record<string,number>;longTasks:number[];pendingRecipeReads:()=>number;capture:()=>void}
 declare global {interface Window {navPerf?:PerfFixture}}
 
 async function seed(page:Page){
@@ -27,8 +27,9 @@ async function seed(page:Page){
 
 test('selected shell precedes destination reads and latest rapid intent, with synthetic history',async({page,isMobile},info)=>{
   test.setTimeout(90_000)
-  if(isMobile)await page.setViewportSize({width:320,height:760})
-  await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'})
+  await page.setViewportSize({width:isMobile?320:430,height:isMobile?760:844})
+  await page.emulateMedia({reducedMotion:isMobile?'reduce':'no-preference',colorScheme:isMobile?'dark':'light'})
+  await page.addInitScript(mode=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'})),isMobile?'dark':'light')
   await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
   await page.goto('./')
   await expect(page.locator('[data-section="meal-plan"]')).toBeVisible()
@@ -36,7 +37,7 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
   // Raw fixtures bypass Dexie's invalidation. Instrument the cold document,
   // never add production telemetry or collect actual record values.
   await page.addInitScript(()=>{
-    const reads:Record<string,number>={},frames:FrameSample[]=[],longTasks:number[]=[]
+    const reads:Record<string,number>={},frames:FrameSample[]=[],firstFrames:FrameSample[]=[],longTasks:number[]=[],inputs:PerfFixture['inputs']=[],contentReady:PerfFixture['contentReady']=[]
     const originalGetAll=IDBObjectStore.prototype.getAll,originalCursor=IDBObjectStore.prototype.openCursor,originalIndexGetAll=IDBIndex.prototype.getAll,originalIndexCursor=IDBIndex.prototype.openCursor
     let earlyRecipeReads=0
     const count=(name:string)=>{reads[name]=(reads[name]??0)+1;if((name==='recipes'||name==='recipeItems')&&document.querySelector('[data-testid="section-pending"]')&&document.querySelector('[data-testid="tour-nav-recipes"][aria-current="page"]'))earlyRecipeReads++}
@@ -44,14 +45,22 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
     IDBObjectStore.prototype.openCursor=function(...args:Parameters<typeof originalCursor>){count(this.name);return originalCursor.apply(this,args)}
     IDBIndex.prototype.getAll=function(...args:Parameters<typeof originalIndexGetAll>){count(this.objectStore.name);return originalIndexGetAll.apply(this,args)}
     IDBIndex.prototype.openCursor=function(...args:Parameters<typeof originalIndexCursor>){count(this.objectStore.name);return originalIndexCursor.apply(this,args)}
-    const capture=()=>{
+    const snapshot=():FrameSample=>{
       const selected=document.querySelector('[aria-current="page"]')?.getAttribute('data-testid')??null
       const visible=Array.from(document.querySelectorAll<HTMLElement>('[data-section]:not([hidden])')).map(el=>el.dataset.section!)
       const pending=Boolean(document.querySelector('[data-testid="section-pending"]'))
-      const last=frames.at(-1)
-      if(!last||selected!==last.selected||pending!==last.pending||visible.join()!==last.visible.join())frames.push({time:performance.now(),selected,visible,pending,reads:{...reads}})
+      return {time:performance.now(),selected,visible,pending,reads:{...reads}}
     }
-    window.navPerf={frames,reads,longTasks,pendingRecipeReads:()=>earlyRecipeReads,capture}
+    const capture=()=>{
+      const next=snapshot(),last=frames.at(-1)
+      if(!last||next.selected!==last.selected||next.pending!==last.pending||next.visible.join()!==last.visible.join()){
+        frames.push(next)
+        if(next.pending)requestAnimationFrame(()=>firstFrames.push(snapshot()))
+      }
+    }
+    const input=(event:Event)=>{const target=event.target instanceof Element?event.target.closest('[data-testid^="tour-nav-"]'):null;if(target)inputs.push({route:target.getAttribute('data-testid')!,type:event.type,time:performance.now()})}
+    document.addEventListener('click',input,true);document.addEventListener('keydown',input,true)
+    window.navPerf={frames,firstFrames,inputs,contentReady,reads,longTasks,pendingRecipeReads:()=>earlyRecipeReads,capture}
     new MutationObserver(capture).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-current']})
     if(PerformanceObserver.supportedEntryTypes.includes('longtask'))new PerformanceObserver(list=>{for(const entry of list.getEntries())longTasks.push(entry.duration)}).observe({entryTypes:['longtask']})
   })
@@ -63,6 +72,7 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-section="recipes"]')).toBeVisible()
   await expect(page.getByRole('heading',{name:'Ваши рецепты'})).toBeVisible()
+  await page.evaluate(()=>window.navPerf!.contentReady.push({route:'recipes',time:performance.now()}))
   // Frame snapshots are ordering evidence, not a fragile mobile millisecond budget.
   const samples=await page.evaluate(()=>window.navPerf!.frames)
   const pending=samples.findIndex(row=>row.selected==='tour-nav-recipes'&&row.pending)
@@ -85,12 +95,14 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
     await expect(page.locator('[data-section="'+id+'"]')).toBeVisible()
     if(id==='analytics')await expect(page.getByRole('region',{name:'Итоги КБЖУ'})).toBeVisible()
     if(id==='shopping')await expect(page.getByTestId('shopping-plan-metric')).not.toContainText('—')
+    await page.evaluate(route=>window.navPerf!.contentReady.push({route,time:performance.now()}),id)
   }
   const outcome=await page.evaluate(()=>{
     const perf=window.navPerf!
-    return {frames:perf.frames,reads:perf.reads,longTasks:perf.longTasks,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth}
+    return {frames:perf.frames,firstFrames:perf.firstFrames,inputs:perf.inputs,contentReady:perf.contentReady,reads:perf.reads,longTasks:perf.longTasks,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth}
   })
   expect(outcome.overflow).toBe(false)
+  expect(outcome.firstFrames.some(sample=>sample.selected==='tour-nav-recipes'&&sample.pending&&sample.visible.length===0)).toBe(true)
   for(const sample of outcome.frames){
     expect(sample.visible.length).toBeLessThanOrEqual(1)
     if(sample.pending)expect(sample.visible).toEqual([])
