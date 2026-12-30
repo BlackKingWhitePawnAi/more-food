@@ -186,7 +186,7 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
       selecting.current=false;setActionPending(false)
     }
   }
-  return <div ref={element} className={`${styles.notice} ${styles[notice.tone]}`} data-notice-id={notice.id} data-notice-visible={visible}
+  return <div ref={element} className={`${styles.notice} ${styles[notice.tone]}`} data-glass-surface data-notice-id={notice.id} data-notice-visible={visible}
     inert={!visible} aria-hidden={!visible||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
