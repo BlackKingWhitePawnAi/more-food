@@ -18,7 +18,7 @@ import { clearFieldError, refreshFieldError, validateRequiredFields } from '../.
 import { amountInput, displayDate, quantityText, unitLabel,useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
-type RunAction=(action:()=>Promise<unknown>,message?:string,onFailure?:(message:string)=>boolean|void)=>Promise<void>
+type RunAction=(action:()=>Promise<unknown>,message?:string,onFailure?:(message:string)=>boolean|void,undoId?:string)=>Promise<void>
 type FailAction=(message:string,scope?:HTMLElement,target?:HTMLElement)=>void
 export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSaved}:{
   actual:boolean;date:string;selected:string;busy:boolean;run:RunAction;fail:FailAction;
@@ -58,10 +58,10 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
       const input={id,lotId:current.lot.id,date,quantity,unit:current.lot.unit,slot:slot.trim()||undefined}
       if(actual)await planning.recordStockEating({...input,actualTime:actualTime.time||undefined});else await planning.scheduleDirectEating(input)
       onSaved(date)
-    },actual?'Употребление записано.':'Употребление товара добавлено.')
+    },actual?'Употребление записано.':'Употребление товара добавлено.',undefined,actual?id:undefined)
   }}>
     <p className={styles.muted}>{actual?'Выбранное количество спишется из запасов при записи в дневник.':<>Выберите имеющуюся партию и количество. Запас спишется только после подтверждения{current?' «'+consumptionPast(current.lot.unit)+'»':''}.</>}</p>
-    {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
+    {date&&date!==selected&&<div className={styles.warning}><p>Форма сохраняет дату {displayDate(date)}. В календаре выбрана другая дата.</p><Button variant="tonal" disabled={busy||actual&&selected>today} onClick={()=>changeDate(selected)}>Использовать выбранную дату</Button></div>}
     <FloatingLabel caption={<><RequiredText>Дата</RequiredText></>}><input name="date" required type="date" max={actual?today:undefined} disabled={busy} value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={busy}/>}
     <SearchSelect id={lotControlId} label="Партия товара" required value={lotId} options={choices} disabled={busy}

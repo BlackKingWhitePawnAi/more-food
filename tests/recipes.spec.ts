@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -6,7 +8,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -15,7 +17,7 @@ test('creates a recipe from a real catalogue entry, persists fraction basis, edi
   await expect(page.getByText('Гречка тестовая', { exact: true })).toBeVisible()
 
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Тестовый рецепт')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
@@ -68,12 +70,12 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить ингредиент' }).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByLabel('Название', { exact: true }).fill('Неизвестный тестовый ингредиент')
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Неизвестный тестовый ингредиент', { exact: true })).toBeVisible()
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Без выдуманных КБЖУ')
   await chooseIngredient(page,'Ингредиент 1','Неизвестный тестовый ингредиент','Неизвестный тестовый ингредиент')
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('ml')
@@ -90,14 +92,15 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
     await page.setViewportSize({width:320,height:760})
     await page.evaluate(()=>document.documentElement.style.fontSize='200%')
     const host=page.getByRole('dialog',{name:'Новый рецепт'}).locator('[data-notification-host]')
-    // The editor is now a native scrolling dialog. Its notice stays with
-    // the dialog (not the fixed page header), including after a text resize.
+    // The fixed notice stays in the native dialog top layer and within
+    // the visible viewport, including after a text resize.
     await host.scrollIntoViewIfNeeded()
-    const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!.getBoundingClientRect()
-      return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,dialogTop:dialog.top,dialogBottom:dialog.bottom,
-      bodyPointer:getComputedStyle(el.firstElementChild!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector('button')!).pointerEvents}})
-    expect(geometry.top).toBeGreaterThanOrEqual(geometry.dialogTop-1)
-    expect(geometry.bottom).toBeLessThanOrEqual(geometry.dialogBottom+1)
+    const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!
+      return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,modal:dialog.matches(':modal'),viewportHeight:window.visualViewport?.height??window.innerHeight,
+      bodyPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true]')!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true] button')!).pointerEvents}})
+    expect(geometry.modal).toBe(true)
+    expect(geometry.top).toBeGreaterThanOrEqual(0)
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight+1)
     expect(geometry.bodyPointer).toBe('none')
     expect(geometry.dismissPointer).toBe('auto')
   }
@@ -109,8 +112,8 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
   await expect(page.getByRole('heading', { name: 'Без выдуманных КБЖУ' })).toBeVisible()
   expect(await count()).toBe(1)
   await expect(page.getByRole('alert')).toContainText('плотность')
-  await page.getByRole('button',{name:'Закрыть уведомление'}).click()
-  await expect(page.getByRole('alert')).toHaveCount(0)
+  await page.locator('[data-notice-visible=true]').filter({hasText:'плотность'}).getByRole('button',{name:'Закрыть уведомление'}).click()
+  await expect(page.getByRole('alert').filter({hasText:'плотность'})).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'КБЖУ всего блюда' })).toContainText('Неизвестно')
 })
 
@@ -118,13 +121,13 @@ test('saved recipe sort keeps unknown calories last in either direction',async({
  await page.goto('./')
  const nav=page.getByRole('navigation',{name:'Основная навигация'})
  await nav.getByRole('button',{name:'Продукты',exact:true}).click()
- await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Неизвестный сортировочный ингредиент')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Неизвестный сортировочный ингредиент',{exact:true})).toBeVisible()
  await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
  for(const [name,ingredient,amount] of [['Я Маленький','Гречневая крупа сухая','50'],['Б Большой','Гречневая крупа сухая','150'],['А Неизвестный','Неизвестный сортировочный ингредиент','10']]){
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill(name!)
   await chooseIngredient(page,'Ингредиент 1',ingredient!)
   await page.getByLabel('Количество 1').fill(amount!)

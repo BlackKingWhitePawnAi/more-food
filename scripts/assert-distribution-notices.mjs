@@ -37,6 +37,12 @@ for (const name of ['LICENSE', 'USDA-SEED.md']) {
 }
 await nonempty(join(dist, 'THIRD_PARTY_LICENSES.md'))
 await same('public/licenses/index.html', 'licenses/index.html')
+const materialIcons=['NOTICE.md','Apache-2.0.txt','settings-outlined-24px.svg']
+for(const name of materialIcons) await same('public/licenses/material-icons/'+name,'licenses/material-icons/'+name)
+for(const [name,expected] of Object.entries({
+  'Apache-2.0.txt':'58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd',
+  'settings-outlined-24px.svg':'814b7a6eea050c073d4a8d7b1f72512b0bd4f71b33beb584c8063fb0bfa78d41',
+})) if(digest(await nonempty(join(dist,'licenses','material-icons',name)))!==expected)throw new Error('Material Icons pinned source/license mismatch: '+name)
 await same('node_modules/ol/LICENSE.md','licenses/openlayers/LICENSE.md')
 await same('node_modules/zod/LICENSE','licenses/zod/LICENSE.txt')
 await same('OCR-NOTICES.md', 'ocr/licenses/OCR-NOTICES.md')
@@ -109,7 +115,7 @@ for(const [source,name] of chartNotices){
   await same('node_modules/'+source,'licenses/echarts/'+name)
   await same('public/licenses/echarts/'+name,'licenses/echarts/'+name)
 }
-const requiredLinks = ['licenses/openlayers/LICENSE.md','licenses/zod/LICENSE.txt','LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
+const requiredLinks = [...materialIcons.map(name=>'licenses/material-icons/'+name),'licenses/openlayers/LICENSE.md','licenses/zod/LICENSE.txt','LICENSE', 'USDA-SEED.md', 'THIRD_PARTY_LICENSES.md',
   ...notices.map(name => 'ocr/licenses/' + name),
   ...ocrFiles.filter(([, target]) => target.startsWith('licenses/')).map(([,target]) => 'ocr/' + target),
   'ocr/licenses/OCR-NOTICES.md', 'ocr/licenses/model-manifest.json', ...zxing.map(name => 'licenses/zxing-wasm/' + name),...chartNotices.map(([,name])=>'licenses/echarts/'+name)]

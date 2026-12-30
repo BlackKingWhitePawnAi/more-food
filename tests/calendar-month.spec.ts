@@ -1,3 +1,6 @@
+import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
 import { expect,test } from '@playwright/test'
@@ -54,7 +57,7 @@ for(const [timezone,today] of [['Asia/Yekaterinburg','2024-03-01'],['America/Los
       await expect(chooser).toHaveValue('2027-01-12')
       await next.click()
       await expect(chooser).toHaveValue('2027-01-13')
-      await page.getByRole('button',{name:'Запланировать съесть'}).click()
+      await openPlannedEating(page)
       await expect(page.getByLabel('Дата',{exact:true})).toHaveValue('2027-01-13')
       await page.getByRole('button',{name:'Закрыть форму употребления'}).click()
       // Date survives tab changes within the session; native picker fallback
@@ -97,10 +100,10 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  const dismissAll=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+  const dismissAll=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
   const notice=async(message:string)=>{await expect(page.locator('[data-notification-host]').getByText(message,{exact:true})).toBeVisible();await dismissAll()}
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Месячный продукт')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -108,7 +111,7 @@ test('daily dashboard uses actual date once and selected day shows scheduled his
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(page.getByText('Месячный продукт',{exact:true})).toBeVisible()
   await dismissAll()
-  await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await go('Рецепты');await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Месячный рацион');await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')
   await chooseIngredient(page,'Товар 1','Месячный продукт · 800 г')

@@ -6,7 +6,9 @@ Default viewport is world, not a guessed user location. Select a city, tap the m
 
 City autocomplete is a same-origin, lazy verified index derived from GeoNames cities15000 (https://download.geonames.org/export/dump/cities15000.zip, CC BY 4.0 https://creativecommons.org/licenses/by/4.0/). Source archive SHA-256 6c43e3d549b3a91ade2b244a915c6c5d8bd86dff05a5479811ec40e480b7544e; generated JSON SHA-256 c380d7cc0caa2e9d0c8311c771881579d2dd764bb651d29fcc7d3657a9b2bedf. Generation selects canonical city names, ASCII and Cyrillic aliases, country, population, rounded coordinates. 34,318 rows, 2,780,167 bytes. No user coordinates are included; no external geocoding or autocomplete request. Attribution to GeoNames is shown in UI and notices. The asset is cached after verified use.
 
-## POI search decision — issue 73 (bounded experimental slice)
+## POI search decision — issue 73 (historical bounded experimental slice)
+
+The explicit-only/sole provider decision below is superseded by the later #175 section; its evidence and constraints are retained.
 
 POI search is explicit and bounds validated to <=0.08 degree span, with 81 raw elements requested to detect truncation and at most 80 parsed results. No automatic search on pan or text entry. Searches by name/brand/alias are explicitly confirmed, fixed category selectors and escaped literal regex (including Cyrillic case and ё/е), then normalized local filtering. OSM names and the underlying Overpass engine may limit recall; neither bounded results nor a negative result establish that a business does not exist. Use the canonical OSM type/id across providers; optional address, brand, aliases, cuisine, opening-hours text, phone and HTTPS website only when present. Never derive an "open now" status, ratings, available stock or menu from these fields.
 
@@ -27,3 +29,82 @@ The official OSMF Shortbread v1 endpoint is documented in its [build style repos
 [OSMF vector usage policy](https://operations.osmfoundation.org/policies/vector/): visible OSM attribution, browser User-Agent/Referer, normal HTTP expiry, no bulk, offline download or prefetch. No custom no-cache headers on tile requests; same-origin config fetch is separate. OSMF service is best-effort; production accessibility from actual Russian devices remains to be verified. No provider cycling or proxy workaround.
 
 Provider check 29 Dec 2026: official Shortbread v1 TileJSON returned the documented MVT template and min/max zoom 0/14. One HEAD request to a public z2 tile (development User-Agent and app Referer) from cloud egress returned HTTP 200, MVT content type, wildcard CORS, GET/HEAD allowed, and HTTP cache-control max-age=300 with stale-while-revalidate. This is a connectivity/header check, not coverage or physical Russian device verification.
+
+## Resilient nearby search / visible places — issue 175, 30 Dec 2026
+
+The original map remains rendered by OpenLayers and OSMF Shortbread. The separate
+POI search now has two independent bounded network providers plus a local view
+of the already loaded vector basemap. This does **not** close issue 73's wider
+address search or physical device verification.
+
+- On an explicit map opening with a previously selected small, valid viewport,
+  or the first city selection from the world view, automatically make at most
+  one nearby search. Never request GPS automatically, query the world, request
+  on each map drag/zoom/letter, or send a typed name until explicitly submitted.
+  Fresh exact/nearby bbox cache is used before network; near cache requires at
+  least 80% coverage of the requested rectangle, matching all-category empty
+  query and provider, and is clipped to the actual bounds and labelled partial.
+  Saved venue/menu data remains independent. Cache eight entries, 80 places
+  each, 24h freshness, up to seven days for error/offline; tile-derived places
+  never enter this cache. Cross-tab Web Locks serialize requests where supported
+  and a shared timestamp cooldown (not coordinates/query) is retained per network
+  provider. If a lock is held, use cache or visible places rather than duplicate
+  the request; no browser API fallback can guarantee atomic tabs without Web Locks.
+- Primary: existing Private.coffee POST. One independent **Dresel** attempt
+  only after genuine network/timeout/502/503/504 outage without a usable primary
+  cache; never on 429, explicitly exhausted quota (exposed RateLimit-Remaining
+  or X-RateLimit-Remaining), active request, cooldown, invalid/empty response or
+  abort. Stale matching cache remains available without another request.
+  Respect each provider's Retry-After and 15s minimum interval separately.
+  No repeated fallback or regional endpoint cycling. Dresel is a distinct
+  operator and data extract; [official FAQ](https://ovp.dresel.systems/faq.html)
+  permits commercial/consumer keyless fair use and recommends bounded queries
+  and caching. [Privacy policy](https://ovp.dresel.systems/impressum.html)
+  discloses IP and query logs (including coordinates/search) retained 14 days.
+  UI discloses both providers, retention and data categories before/with search;
+  no personal names, addresses, food records, user identity or private log
+  payloads sent. These services have no SLA. Do not add providers to bypass
+  throttling, do not use FOSSGIS. Geoapify/NextGIS require account/API key; none
+  enabled or provisioned.
+- Dresel uses distinct Geofabrik extracts. Only two positively probed regions
+  enabled: Asia `/api-as/interpreter` and Europe `/api/interpreter`. The official
+  FAQ explicitly identifies Yekaterinburg/Kazan/Vladivostok as Asia, Moscow/SPb
+  Europe. Routing uses small static public Geofabrik region extent metadata
+  ([Asia](https://download.geofabrik.de/asia/asia.geojson),
+  [Europe](https://download.geofabrik.de/europe/europe.geojson)); all bbox corners
+  and center must fit one region polygon, overlap fixed Asia-first. No
+  geographic guessing beyond declared extents, no retry across regions on empty
+  result (which may mean uncovered data). Other regions have primary and tile
+  sources only until actual verification.
+- Visible places: official [Shortbread 1.1 POIs](https://shortbread-tiles.org/schema/1.1/)
+  are named Point geometries at source zoom14 only; amenity/shop/name and
+  optional cuisine/language name, not guaranteed canonical OSM object IDs,
+  complete address, contact details or metadata. OpenLayers
+  [VectorTileLayer.getFeaturesInExtent](https://openlayers.org/en/latest/apidoc/module-ol_layer_VectorTile-VectorTileLayer.html#getFeaturesInExtent)
+  reads last-rendered cached tiles, clipped and possibly duplicated; use only
+  the currently displayed footprint and actual exposed pixel bounds. No
+  new tile requests, retries, prefetch, bulk copies, persistent tile archive or
+  tile-search logs. Limit 240 in-memory visible named points and up to 80
+  displayed after local name/category filter, label limited approximate data,
+  never claim completeness or zero results beyond the loaded portion. Exact
+  normalized name/category/rounded point dedupe only, no fuzzy branch merging.
+  Explicit save uses existing local Venue model (`source:other`, OSM copyright
+  URL, local UUID); no invented external identifier, fetched date or address.
+  Existing OSM entities from Overpass keep canonical node/way/relation ID,
+  unchanged menus/history. OSM attribution remains visible even for saved
+  tile-source places; no extra network needed to view saved ones.
+- Real bounded compatibility probes from cloud egress (not Russia), public
+  central Yekaterinburg synthetic bbox 0.006°×0.012°, 81 result cap:
+  Private.coffee actual current form-encoded POST returned HTTP504/3.55s,
+  wildcard CORS, Retry-After10, HTML. Tiny cafe-node POST returned 200/2.27s,
+  2 rows; same tiny GET after 15s returned 504/4.02s Retry10. No GET switch.
+  Dresel Asia tiny POST200/4.69s CORS/2 rows, Europe Moscow small nwr POST200/
+  5.77s CORS/5 rows (earlier smaller node query returned legitimate empty).
+  VK canonical POST403/no CORS through cloud, not verified/disabled; no
+  workaround or claim about Russia. One public rendered-location z14 tile
+  (compatibility request repeated once after decoder import typo, no bulk)
+  200 MVT, wildcard CORS, max-age300; actual OL decoding 562 POIs, 112 matching
+  food/shop tags, 103 named, no feature IDs, all Point. Response/tile files
+  discarded after spike. These observations prove limited compatibility only,
+  not production reliability, real Russian Android/iOS network, completeness
+  or permission to collect tiles beyond displayed ones.

@@ -1,4 +1,4 @@
-import {directReservations,isVoidedRestaurantMeal,planPurchases,type ForecastProduct} from '../forecast'
+import {directReservations,isVoidedConsumption,planPurchases,type ForecastProduct} from '../forecast'
 import {calculateConsumption} from '../nutrition'
 import {effectiveActualNutrition} from '../nutrition/actualCorrection'
 import type {Ingredient,Product} from '../catalogue/types'
@@ -47,7 +47,7 @@ export function notificationSnapshot(input:Input):NotificationSnapshot{
  }
  expiring.sort((a,b)=>a.name.localeCompare(b.name,'ru')||a.id.localeCompare(b.id))
  let calories:NotificationSnapshot['calories']
- const actual=meals.filter(m=>m.status==='cooked'&&(m.actualDate??m.date)===date&&m.eatServings>0&&!isVoidedRestaurantMeal(m))
+ const actual=meals.filter(m=>m.status==='cooked'&&(m.actualDate??m.date)===date&&m.eatServings>0&&!isVoidedConsumption(m))
  if(input.targetKcal!==undefined)try{
   const result=calculateConsumption(actual.map(m=>({perServing:effectiveActualNutrition(m),consumedServings:m.eatServings})))
   if(result.ok){const kcal=result.value.kcal;calories={targetKcal:input.targetKcal,consumedKcal:actual.length?kcal.known:0,complete:!actual.length||kcal.status==='complete',estimated:kcal.estimated,events:actual.length}}

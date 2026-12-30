@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import { scanProductBarcode,presentBarcode} from './barcode-camera-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
@@ -145,7 +146,7 @@ test('explicit OFF draft keeps user fields, GTIN and file through OCR review and
 test('recipe scanner direct OCR and no-barcode manual drafts never submit the parent recipe',async({page})=>{
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Несохранённый рецепт')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('100')

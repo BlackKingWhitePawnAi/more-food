@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {test,expect,type Locator,type Page} from '@playwright/test'
 
@@ -6,7 +8,7 @@ import {writeFileSync} from 'node:fs'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 const baseline=process.env.COMPACT_BASELINE==='1'
 const go=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-async function dismiss(page:Page){const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<5&&await close.isVisible();i++)await close.click()}
+async function dismiss(page:Page){const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<5&&await close.isVisible();i++)await close.click()}
 async function radius(locator:Locator,pseudo=false){
  return locator.evaluate((el,paint)=>parseFloat(getComputedStyle(el,paint?'::before':undefined).borderTopLeftRadius),pseudo)
 }
@@ -40,7 +42,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  expect(['#fff','#ffffff']).toContain(tokens['--on-primary']);expect(tokens['--target']).toBe('48px')
  if(!baseline)expect(tokens).toMatchObject({'--radius-small':'4px','--radius-control':'8px','--radius-card':'12px','--radius-dialog':'16px'})
  await go(page,'Продукты')
- await page.getByRole('button',{name:'Добавить товар'}).click()
+ await openCatalogueCreate(page,'product')
  const product=page.getByRole('dialog',{name:'Новый товар'})
  await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая')
  await product.getByLabel('Название',{exact:true}).fill('Гречка для примера')
@@ -52,7 +54,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(page.getByText('Гречка для примера',{exact:true})).toBeVisible();await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
  await capture('products')
  await go(page,'Рецепты')
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
  await recipe.getByLabel('Название рецепта').fill('Гречка с овощами')
  await recipe.getByLabel('Порции').fill('2')
@@ -112,7 +114,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
   }
   await capture('analytics-320-200')
   await go(page,'Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await expect(product).toBeVisible()
   const modal=await geometry(product)
   metrics.modal320=modal

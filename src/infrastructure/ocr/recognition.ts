@@ -1,4 +1,4 @@
-import {diagnose,journal,type DiagnosticTrace} from '../diagnostics/journal'
+import {diagnose,journal,DiagnosticRejection,type DiagnosticTrace} from '../diagnostics/journal'
 import type { RecognitionInput, RecognitionMessage, RecognizedImage, OcrEngine } from './recognition-types'
 import { defaultOcrLanguage,validateOcrLanguages,type OcrLanguage } from './languages'
 
@@ -8,7 +8,7 @@ let taskInProgress = false
 
 /** Separate catalogue and recipe dialogs can coexist as suspended operations. */
 export async function runLabelRecognitionTask<T>(task: () => Promise<T>,options:{trace?:DiagnosticTrace;signal?:AbortSignal;engine?:OcrEngine}={}): Promise<T> {
-  if (taskInProgress) {journal.record('ocr','recognize','error',undefined,'unavailable',{trace:options.trace});throw new Error('Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
+  if (taskInProgress) {journal.record('ocr','recognize','rejected',undefined,'CONFLICT',{trace:options.trace});throw new DiagnosticRejection('CONFLICT','Распознавание уже выполняется. Дождитесь окончания или отмените его.')}
   taskInProgress = true
   try { return await diagnose('ocr','recognize',async setContext=>{
     setContext({model:options.engine??'tesseract',backend:'wasm'})
@@ -27,11 +27,11 @@ export function recognizeLabelImages(
   options?: { onImage?: (image: RecognizedImage) => void; regions?: boolean[]; engine?:OcrEngine },
 ): Promise<string[]> {
   if (images.length < 1 || images.length > MAX_LABEL_FRAMES || images.some(image => image.size <= 0 || image.size > 10 * 1024 * 1024)) {
-    return Promise.reject(new Error('Выберите от одного до шести изображений размером до 10 МБ.'))
+    return Promise.reject(new DiagnosticRejection('invalid','Выберите от одного до шести изображений размером до 10 МБ.'))
   }
   if(options?.engine==='paddle')return import('./paddleRecognition').then(({recognizePaddleImages})=>recognizePaddleImages(images,onProgress,signal,options.onImage))
   const chosen=validateOcrLanguages(languages??[defaultOcrLanguage()])
-  if(!chosen)return Promise.reject(new Error('Выберите один или два разных языка распознавания.'))
+  if(!chosen)return Promise.reject(new DiagnosticRejection('invalid','Выберите один или два разных языка распознавания.'))
   if (signal?.aborted) return Promise.reject(new DOMException('Распознавание отменено.', 'AbortError'))
   const assets = new URL(import.meta.env.BASE_URL + 'ocr/', document.baseURI)
   const worker = new Worker(new URL('./recognition.worker.ts', import.meta.url), { type: 'module' })

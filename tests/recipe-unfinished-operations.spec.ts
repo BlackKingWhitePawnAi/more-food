@@ -1,3 +1,4 @@
+import {openNewRecipe,newRecipeTrigger} from './recipe-header-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -17,17 +18,17 @@ test('FAB retains a nested recipe/product draft and prevents replacement while m
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   const go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
   await go('Рецепты')
-  const add=page.getByRole('button',{name:'Добавить рецепт',exact:true})
+  const add=newRecipeTrigger(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   // Existing card actions must not replace the minimized operation.
-  await add.click()
+  await openNewRecipe(page)
   await recipe.getByLabel('Название рецепта').fill('Существующий рецепт FAB')
   await chooseIngredient(recipe,'Ингредиент 1','Гречневая крупа сухая')
   await recipe.getByLabel('Количество 1').fill('100')
   await recipe.getByRole('button',{name:'Сохранить рецепт'}).click()
   await expect(page.getByRole('heading',{name:'Существующий рецепт FAB'})).toBeVisible()
   const before=await records(page)
-  await add.click()
+  await openNewRecipe(page)
   await recipe.getByLabel('Название рецепта').fill('Черновик рецепта FAB')
   await recipe.getByLabel('Порции').fill('3')
   await chooseIngredient(recipe,'Ингредиент 1','Гречневая крупа сухая')
@@ -42,7 +43,7 @@ test('FAB retains a nested recipe/product draft and prevents replacement while m
   await expect(fab).toBeVisible()
   await expect(add).toBeDisabled()
   await expect(page.getByRole('button',{name:'Импорт из текста',exact:true})).toBeDisabled()
-  await expect(page.getByRole('button',{name:'Создать рецепт',exact:true})).toBeDisabled()
+  await expect(page.getByRole('button',{name:'Создать рецепт',exact:true})).toHaveCount(0)
   await expect(page.getByRole('button',{name:'Редактировать рецепт',exact:true})).toBeDisabled()
   await expect(page.getByRole('button',{name:'Удалить рецепт',exact:true})).toBeDisabled()
   await expect(page.getByText(/Продолжите или отмените открытый черновик/)).toBeVisible()

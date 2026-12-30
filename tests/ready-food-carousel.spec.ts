@@ -1,3 +1,6 @@
+import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -17,7 +20,7 @@ async function records(page:Page){
 }
 
 test('ready-food carousel only records explicit eating, updates calories and portions and celebrates a committed action',async({page,isMobile},info)=>{
-  test.setTimeout(90000)
+  test.setTimeout(120000)
   await page.clock.setFixedTime(new Date('2026-12-29T10:00:00Z'))
   await page.emulateMedia({reducedMotion:'no-preference'})
   if(isMobile){
@@ -27,7 +30,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await page.goto('./')
   if(isMobile)await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
   const dashboard=page.getByTestId('day-ration-dashboard'),actual=dashboard.getByTestId('day-kcal-actual')
   const rail=page.getByRole('region',{name:'Готовые блюда'}),cards=rail.getByTestId('ready-food-card')
   await expect(actual).toHaveText('0');await expect(rail).toHaveCount(0)
@@ -42,7 +45,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   const ring=dashboard.getByRole('progressbar',{name:'Калории',exact:true}),protein=dashboard.getByRole('progressbar',{name:'Белки',exact:true})
   await expect(ring).toHaveAttribute('aria-valuenow','0')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Запас для готовой еды')
   await page.getByLabel('Размер упаковки').fill('1000')
@@ -57,7 +60,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await chooseIngredient(page,'Товар','Запас для готовой еды')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click();await dismiss()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Готовое блюдо для теста')
   await page.getByLabel('Порции').fill('1')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
@@ -163,13 +166,17 @@ test('ready-food carousel only records explicit eating, updates calories and por
   expect(cardColors[0]).toMatchObject({border:'solid',width:'1px',shadow:'none',available:'rgba(0, 0, 0, 0)'})
   await expect(two.getByTestId('ready-food-available')).toHaveText('2 порции')
   const share=three.getByRole('button',{name:'Поделиться готовой партией'})
+  await three.getByRole('button',{name:'Больше порций'}).click()
+  await three.getByRole('button',{name:'Больше порций'}).click()
   await share.click()
   const shareDialog=page.getByRole('dialog',{name:'Поделиться через QR'})
-  const fields=shareDialog.getByRole('textbox')
-  await expect(fields).toHaveCount(2)
-  const selected=await fields.evaluateAll(elements=>document.getElementById(elements.find(el=>(el as HTMLInputElement).value==='1')?.getAttribute('aria-describedby')??'')?.textContent??'')
-  // Fields identify the selected batch through the accessible free-portion limit.
-  expect(selected).toContain('Доступно целых: 3')
+  const counters=shareDialog.getByRole('group',{name:/Партия от/})
+  await expect(counters).toHaveCount(2)
+  const selectedCounter=counters.filter({has:page.getByTestId('share-portions').filter({hasText:/^3$/})})
+  const excludedCounter=counters.filter({has:page.getByTestId('share-portions').filter({hasText:/^0$/})})
+  await expect(selectedCounter).toHaveAccessibleDescription(/Доступно целых: 3/)
+  await expect(excludedCounter).toHaveAccessibleDescription(/Доступно целых: 2/)
+  await expect(excludedCounter.getByRole('button',{name:'Меньше порций'})).toBeDisabled()
   await shareDialog.getByRole('button',{name:'Закрыть',exact:true}).click()
   await expect(share).toBeFocused()
   expect(await records(page)).toEqual(before)
@@ -201,8 +208,11 @@ test('ready-food carousel only records explicit eating, updates calories and por
   expect(await ring.locator('circle').last().evaluate(el=>Math.max(...getComputedStyle(el).transitionDuration.split(',').map(value=>parseFloat(value))))).toBeLessThanOrEqual(.001)
   // Explicit portion reservation in tomorrow's plan must not be available for immediate consumption.
   const date=page.getByLabel('Выбранная дата')
+  await cards.first().getByRole('button',{name:'Поделиться готовой партией'}).click()
+  await expect(shareDialog.getByTestId('share-portions')).toHaveText('3')
+  await shareDialog.getByRole('button',{name:'Свернуть',exact:true}).click()
   await date.fill('2026-12-30');await expect(rail).toHaveCount(0)
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Готовое блюдо для теста/}).click()
@@ -211,9 +221,20 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(eating).toHaveCount(0);await dismiss()
   await date.fill('2026-12-29');await expect(cards).toHaveCount(1)
   await expect(cards.first().getByRole('img',{name:'Доступно порций: 2'})).toHaveText('2 порции')
-  await cards.first().getByRole('button',{name:'Поделиться готовой партией'}).click()
+  await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
+  await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить',exact:true}).click()
   await expect(shareDialog).toContainText('Доступно целых: 2')
+  await expect(shareDialog.getByTestId('share-portions')).toHaveText('3')
+  await expect(shareDialog.getByText(/Доступное количество изменилось/)).toBeVisible()
+  await expect(shareDialog.getByRole('button',{name:'Показать QR'})).toBeDisabled()
+  await shareDialog.getByRole('button',{name:'Меньше порций'}).click()
+  await expect(shareDialog.getByTestId('share-portions')).toHaveText('2')
+  await expect(shareDialog.getByRole('button',{name:'Показать QR'})).toBeEnabled()
+  const reserved=await records(page)
   await shareDialog.getByRole('button',{name:'Закрыть',exact:true}).click()
+  await page.getByRole('dialog',{name:'Закрыть без сохранения?'}).getByRole('button',{name:'Не сохранять'}).click()
+  await expect(shareDialog).toHaveCount(0)
+  expect(await records(page)).toEqual(reserved)
   await expect(cards.first().getByTestId('ready-food-portions')).toHaveText('1')
   await cards.first().getByRole('button',{name:'Больше порций'}).click()
   await expect(cards.first().getByRole('button',{name:'Больше порций'})).toBeDisabled()
@@ -234,4 +255,28 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(analytics).toContainText('Записей в дневнике: 3.')
   await expect(analytics.getByRole('region',{name:'Энергия',exact:true})).toContainText('400 ккал')
   expect(await records(page)).toEqual(after)
+  // A durable fact can still be cancelled after reload. Cooking and stock stay intact.
+  await go('Рацион')
+  const consumed=page.getByRole('button',{name:'Отменить запись',exact:true})
+  await expect(consumed).toHaveCount(3)
+  await consumed.last().click()
+  const confirm=page.getByRole('dialog',{name:'Отменить запись в дневнике?'})
+  await confirm.getByRole('button',{name:'Подтвердить отмену'}).click()
+  await expect(cards).toHaveCount(1)
+  const corrected=await records(page)
+  const cancelled=corrected.meals.find(m=>m.consumptionVoidedAt)!
+  expect(cancelled).toBeTruthy()
+  expect(await stockLedger(page)).toEqual(ledger)
+  const previous=400-cancelled.eatServings*100
+  await expect(actual).toHaveText(String(previous))
+  await dismiss()
+  await cards.first().getByRole('button',{name:'Съесть',exact:true}).click()
+  await expect(actual).toHaveText(String(previous+100))
+  await page.getByRole('button',{name:'Отменить',exact:true}).click()
+  await expect(actual).toHaveText(String(previous))
+  expect(await stockLedger(page)).toEqual(ledger)
+  await page.reload()
+  await expect(actual).toHaveText(String(previous))
+  expect((await records(page)).meals.filter(m=>m.consumptionVoidedAt)).toHaveLength(2)
+
 })

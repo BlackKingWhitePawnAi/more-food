@@ -4,7 +4,7 @@ import {isLocalDate} from '../../domain/forecast'
 import {planning} from '../../infrastructure/planning/repository'
 import type {CookedBatchRecord} from '../../infrastructure/planning/types'
 import {FloatingLabel} from '../../ui/FloatingLabel'
-import {useNotify} from '../../ui/notify'
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {displayDate} from '../planning/common'
 
 /** Native date inputs can temporarily have badInput with an empty value
@@ -12,7 +12,7 @@ import {displayDate} from '../planning/common'
 export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disabled?:boolean}){
   const input=useRef<HTMLInputElement>(null),committed=useRef(batch.expiresOn??''),lock=useRef(false),pending=useRef<string|undefined>(undefined)
   const [busy,setBusy]=useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   useEffect(()=>{
     committed.current=batch.expiresOn??''
     if(input.current&&!lock.current)input.current.value=committed.current
@@ -33,7 +33,7 @@ export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disab
       notify('Срок хранения обновлён.','success')
     }catch(error){
       restore(field)
-      notify(error instanceof Error?error.message:'Не удалось сохранить срок хранения.','error')
+      notifyError(error instanceof Error?error.message:'Не удалось сохранить срок хранения.',error)
     }finally{restore(field);pending.current=undefined;lock.current=false;setBusy(false)}
   }
   return <FloatingLabel caption="Годен до"><input ref={input} name="batchExpiry" id={'batch-expiry-'+batch.id}

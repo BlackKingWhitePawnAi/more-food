@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -22,7 +23,7 @@ async function cancelDraft(page:Page,count:number,label:string){
  await item.getByRole('button',{name:'Отменить',exact:true}).click()
  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
 }
-async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
+async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
 test('nested cooking and receipt drafts survive cross-section FAB resume with exact values and no duplicate writes',async({page,isMobile})=>{
  test.setTimeout(90000)
  await page.goto('./')
@@ -71,7 +72,7 @@ test('nested cooking and receipt drafts survive cross-section FAB resume with ex
  expect((await records(page)).mealPlans).toEqual(baseline.mealPlans)
  await cook.getByRole('button',{name:'Свернуть',exact:true}).click()
  await expect(fab(page,2)).toBeVisible()
- await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await page.getByTestId('tour-plan-eat').click()
  await expect(page.locator('dialog[open]')).toHaveCount(0);await expect(fab(page,2)).toBeVisible()
  await resume(page,2,'Добавить покупку')
  await expect(product).toBeVisible();expect(await page.locator('dialog[open]').count()).toBe(2)
@@ -114,7 +115,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await page.goto('./')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  const baseline=await records(page)
- await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await openPlannedEating(page)
  const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
  await eating.getByLabel('Порций').fill('1.5')
  await eating.getByRole('button',{name:'Запланировать приготовление партии'}).click()
@@ -138,7 +139,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await eating.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
  await expect(eating).toHaveCount(0);await dismiss(page)
  expect((await records(page)).mealPlans).toHaveLength(2)
- await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await openPlannedEating(page)
  await eating.getByRole('button',{name:'Товар из запасов'}).click()
  await eating.getByRole('button',{name:'Добавить партию товара'}).click()
  const receipt=page.getByRole('dialog',{name:'Добавить в запасы'})

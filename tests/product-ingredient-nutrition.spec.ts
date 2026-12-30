@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page,type Locator} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -16,7 +18,7 @@ const fields=(form:Locator)=>({basis:form.getByLabel('На',{exact:true}),kcal:f
 
 test('ingredient nutrition suggestions are editable reference-only, zero and clear preserved, product card labels estimates',async({page,isMobile})=>{
  await setup(page);await nav(page,'Продукты').click();if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click();const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
+ await openCatalogueCreate(page,'product');const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
  await chooseIngredient(form,'Ингредиент','Ингредиент А КБЖУ');await expect(f.kcal).toHaveValue('100');await expect(f.protein).toHaveValue('10');await expect(f.fat).toHaveValue('0');await expect(f.carbs).toHaveValue('');await expect(f.kcal).toHaveAccessibleDescription(/По ингредиенту/)
  await f.protein.fill('0');await f.fat.fill('');await chooseIngredient(form,'Ингредиент','Ингредиент Б КБЖУ');await expect(f.kcal).toHaveValue('200');await expect(f.protein).toHaveValue('0');await expect(f.fat).toHaveValue('');await expect(f.carbs).toHaveValue('30');await expect(f.protein).toHaveAccessibleDescription(/Введено вручную/)
  await chooseIngredient(form,'Ингредиент','Ингредиент В КБЖУ');await expect(f.basis).toHaveValue('per100g');await expect(f.kcal).toHaveValue('');await expect(f.protein).toHaveValue('0');await expect(f.carbs).toHaveValue('')
@@ -30,7 +32,7 @@ test('ingredient nutrition suggestions are editable reference-only, zero and cle
 })
 
 test('liquid ingredient basis and untouched estimates remain reference-only in a preselected product dialog',async({page})=>{
- await setup(page);await nav(page,'Рецепты').click();await page.getByRole('button',{name:'Добавить рецепт'}).click();const recipe=page.getByRole('dialog',{name:'Новый рецепт'});await chooseIngredient(recipe,'Ингредиент 1','Ингредиент В КБЖУ');await recipe.getByRole('button',{name:'Создать товар 1'}).click();const form=page.getByRole('dialog',{name:'Добавить товар в рецепт'}),f=fields(form)
+ await setup(page);await nav(page,'Рецепты').click();await openNewRecipe(page);const recipe=page.getByRole('dialog',{name:'Новый рецепт'});await chooseIngredient(recipe,'Ингредиент 1','Ингредиент В КБЖУ');await recipe.getByRole('button',{name:'Создать товар 1'}).click();const form=page.getByRole('dialog',{name:'Добавить товар в рецепт'}),f=fields(form)
  await expect(form.getByRole('combobox',{name:'Ингредиент',exact:true})).toHaveValue('Ингредиент В КБЖУ');await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('50');await expect(f.fat).toHaveValue('0');await expect(f.carbs).toHaveValue('4')
  await expect(form.getByLabel('Единица фасовки')).toHaveValue('ml');await form.getByLabel('Название',{exact:true}).fill('Товар жидкий оценка');await form.getByLabel('Размер упаковки').fill('750');await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0);const saved=(await products(page))[0]!;expect(saved).toMatchObject({packageUnit:'ml',packageQty:750000});expect(saved).not.toHaveProperty('nutrition');expect(saved.fieldSources).not.toHaveProperty('basis');expect(saved.fieldSources).not.toHaveProperty('kcal');expect(saved.fieldSources).not.toHaveProperty('fatG')
  await recipe.getByRole('button',{name:'Создать товар 1'}).click();await expect(f.basis).toHaveValue('per100ml');for(const field of [f.kcal,f.protein,f.fat,f.carbs])await field.fill('');await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('');await expect(f.fat).toHaveValue('');await f.protein.fill('0');await form.getByLabel('Название',{exact:true}).fill('Ручное значение жидкого товара');await form.getByLabel('Размер упаковки').fill('500');await form.getByRole('button',{name:'Сохранить',exact:true}).click();await expect(form).toHaveCount(0);expect((await products(page)).find(p=>p.name==='Ручное значение жидкого товара')).toMatchObject({packageUnit:'ml',nutrition:{basis:'per100ml',kcal:null,proteinG:0,fatG:null,carbsG:null}})
@@ -40,7 +42,7 @@ test('liquid ingredient basis and untouched estimates remain reference-only in a
 test('new liquid without reference defaults to 100ml and explicit later 100g remains with conversion hint',async({page,isMobile})=>{
  await setup(page);await nav(page,'Продукты').click()
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+ await openCatalogueCreate(page,'product')
  const form=page.getByRole('dialog',{name:'Новый товар',exact:true}),f=fields(form)
  await chooseIngredient(form,'Ингредиент','Жидкость без КБЖУ')
  await expect(f.basis).toHaveValue('per100ml');await expect(f.kcal).toHaveValue('')

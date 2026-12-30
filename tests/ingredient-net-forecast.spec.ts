@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections,openHomeReceipt} from './stock-group-helper'
 import {test,expect} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -7,14 +9,14 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await page.clock.setFixedTime(new Date('2026-12-28T12:00:00Z'))
  await page.goto('./')
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
- const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+ const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
  await go('Продукты')
- await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+ await openCatalogueCreate(page,'ingredient')
  await page.getByLabel('Название',{exact:true}).fill('Фарш для прогноза')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Фарш для прогноза',{exact:true})).toBeVisible();await dismiss()
  await go('Рецепты')
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  await page.getByLabel('Название рецепта').fill('Котлеты для прогноза')
  await page.getByLabel('Порции').fill('2')
  await chooseIngredient(page,'Ингредиент 1','Фарш для прогноза')
@@ -70,7 +72,7 @@ test('generic purchase forecast consolidates dates only with clear expiry and re
  await expect(suggestions).toContainText('Нужна свежая покупка')
  await generic.getByLabel('Ожидаемый срок годности — Фарш для прогноза').fill('2027-01-01')
  await go('Продукты')
- await page.getByRole('button',{name:'Добавить товар'}).click()
+ await openCatalogueCreate(page,'product')
  await chooseIngredient(page,'Ингредиент','Фарш для прогноза')
  await page.getByLabel('Название',{exact:true}).fill('Фарш фактически дома')
  await page.getByLabel('Размер упаковки').fill('100')

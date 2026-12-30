@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
@@ -29,7 +31,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await page.setViewportSize({width:isMobile?393:1280,height:900})
   await page.goto('./')
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   const recipe=page.getByRole('dialog',{name:'Новый рецепт'})
   await page.getByRole('textbox',{name:'Название рецепта',exact:true}).fill('Блюдо и вложенные карточки')
   const selector=page.getByRole('combobox',{name:'Ингредиент 1',exact:true})
@@ -51,7 +53,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   const ingredientRow=savedRecipe.getByRole('listitem').filter({hasText:'Гречневая крупа сухая'})
   expect((await visualSurface(ingredientRow)).shadow).toBe('none')
   await savedRecipe.screenshot({path:info.outputPath('recipe-card.png')})
-  if(await page.getByRole('button',{name:'Закрыть уведомление'}).isVisible())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).first().click()
   await go('Рацион')
   await page.getByRole('button',{name:'Запланировать приготовление'}).click()
   await chooseRecipe(page,'Рецепт','Блюдо и вложенные карточки')
@@ -67,7 +69,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   expect((await visualSurface(ingredientPanel)).shadow).toBe('none')
   expect(await ingredientPanel.evaluate(el=>getComputedStyle(el).borderLeftWidth)).toBe('0px')
   await expect(meal.getByText('Запланировано',{exact:true})).toBeVisible()
-  if(await page.getByRole('button',{name:'Закрыть уведомление'}).isVisible())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).first().click()
   await day.scrollIntoViewIfNeeded()
   await day.screenshot({path:info.outputPath('day-and-meal-normal.png')})
   await go('Закупки');await openShoppingSections(page)
@@ -75,7 +77,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await outlined(needs)
   expect((await visualSurface(needs.getByRole('listitem').first())).shadow).toBe('none')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар',exact:true}).click()
+  await openCatalogueCreate(page,'product')
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await raised(product)
   await outlined(product.getByRole('group',{name:'КБЖУ (неизвестное оставьте пустым)'}))

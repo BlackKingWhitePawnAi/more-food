@@ -1,3 +1,5 @@
+import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
+import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
@@ -45,7 +47,7 @@ const screens = {
   analytics: Analytics,
 } satisfies Record<SectionId, () => React.JSX.Element>
 
-export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><AppShell /></OperationProvider></QuestionProvider></NotifyProvider> }
+export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><ErrorReportProvider><AppShell /></ErrorReportProvider></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
   const operations=useOperationStore()
@@ -235,7 +237,8 @@ function AppShell() {
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
     void notifications.read(route.id).catch(()=>{})
   })
@@ -260,7 +263,8 @@ function AppShell() {
   },[database.ready])
   function openNotification(route:NotificationRoute){
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
   }
   useEffect(()=>{
@@ -369,7 +373,7 @@ function AppShell() {
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         <DiagnosticsSettings/>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
-        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+        <Card variant="outlined" className={styles.settingsCard}><h3>О приложении</h3><p data-testid="app-version" className={styles.footer}>Версия {APP_VERSION}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
         }}>Повторить обзор</Button><p>Дни закупок настраиваются в разделе «Закупки».</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">Лицензии и источники</a></Card>

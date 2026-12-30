@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {discardChangedDraft} from './question-helper'
 import { expect,test,type Page } from '@playwright/test'
 
@@ -188,7 +189,7 @@ for(const width of [320,390]){
       expect(fallback.buttonBounds.every(b=>b.lines===1&&b.fit&&b.width>=48)).toBe(true)
     }
     await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-    await page.getByRole('button',{name:'Добавить рецепт',exact:true}).click()
+    await openNewRecipe(page)
     const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
     await recipe.getByLabel('Название рецепта').fill('Черновик при увеличении шрифта')
     await recipe.getByRole('button',{name:'Свернуть',exact:true}).click()

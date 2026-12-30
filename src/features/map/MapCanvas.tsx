@@ -3,6 +3,7 @@ import {createPortal} from 'react-dom'
 import Map from 'ol/Map.js'
 import View from 'ol/View.js'
 import {createVectorBasemap,loadVectorTemplate} from './vectorBasemap'
+import {collectVisiblePois,emptyVisiblePois,type VisiblePois} from './visiblePois'
 import Overlay from 'ol/Overlay.js'
 import {fromLonLat,toLonLat,transformExtent} from 'ol/proj.js'
 import 'ol/ol.css'
@@ -13,7 +14,7 @@ export interface MarkerCount{match:number;unknown:number;all:number}
 export interface MapMarker extends GeoPoint{id:string;name:string;kind:VenueKind;hasMenu:boolean;selected:boolean;count?:MarkerCount}
 import type {MapPosition} from '../../infrastructure/geo/map-preference'
 export type {MapPosition} from '../../infrastructure/geo/map-preference'
-interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;popup?:ReactNode;popupMarker?:MapMarker;onDismiss:()=>void;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onRequestApplied:(view:MapPosition,bounds?:GeoBounds)=>void}
+interface Props{initial:MapPosition;request?:MapPosition;markers:readonly MapMarker[];tiles:boolean;tileAttempt:number;popup?:ReactNode;popupMarker?:MapMarker;onDismiss:()=>void;onView:(view:MapPosition,bounds:GeoBounds)=>void;onPoint:(point:GeoPoint)=>void;onSelect:(id:string)=>void;onTileError:()=>void;onVisiblePois:(snapshot:VisiblePois)=>void;onRequestApplied:(view:MapPosition,bounds?:GeoBounds)=>void}
 function measure(instance:Map){
  const olView=instance.getView(),center=olView.getCenter(),zoom=olView.getZoom(),size=instance.getSize()
  if(!center||zoom===undefined)return
@@ -92,8 +93,35 @@ export default function MapCanvas(props:Props){
     if(controller.signal.aborted||map.current!==instance)return
     installed=createVectorBasemap(template,()=>latest.current.onTileError())
     instance.getLayers().insertAt(0,installed.layer)
+    // Query only the last rendered vector tile cache and current footprint.
+    // No source load, render request, prefetch, history or persistent tile data.
+    let previous='',dirty=true
+    const mark=()=>{dirty=true}
+    const publish=()=>{
+     if(!dirty||controller.signal.aborted||map.current!==instance||!installed)return
+     const view=instance.getView(),size=instance.getSize(),resolution=view.getResolution()
+     if(view.getAnimating()||view.getInteracting()||!size?.[0]||!size[1]||resolution===undefined)return
+     dirty=false
+     const grid=installed.source.getTileGridForProjection(view.getProjection())
+     const extent=view.calculateExtent(size),sheet=host.current?.closest('section')?.querySelector('[data-testid="map-bottom-sheet"]')
+     const height=sheet&&host.current?Math.max(0,Math.min(size[1],sheet.getBoundingClientRect().top-host.current.getBoundingClientRect().top)):size[1]
+     const inside=(x:number,y:number)=>{const pixel=instance.getPixelFromCoordinate([x,y]);return Boolean(pixel&&pixel[0]!>=0&&pixel[0]!<=size[0]!&&pixel[1]!>=0&&pixel[1]!<=height)}
+     const snapshot=grid.getZForResolution(resolution)>=14?collectVisiblePois(installed.layer.getFeaturesInExtent(extent),extent,inside):emptyVisiblePois
+     const signature=JSON.stringify(snapshot)
+     if(signature!==previous){previous=signature;latest.current.onVisiblePois(snapshot)}
+    }
+    installed.source.on('tileloadend',mark);installed.source.on('tileloaderror',mark)
+    instance.on('moveend',mark);instance.on('change:size',mark)
+    instance.on('postrender',publish)
+    const complete=()=>{mark();publish()}
+    instance.on('rendercomplete',complete)
+    controller.signal.addEventListener('abort',()=>{
+     installed?.source.un('tileloadend',mark);installed?.source.un('tileloaderror',mark)
+     instance.un('moveend',mark);instance.un('change:size',mark)
+     instance.un('postrender',publish);instance.un('rendercomplete',complete)
+    },{once:true})
   }).catch(()=>{if(!controller.signal.aborted)latest.current.onTileError()})
-  return ()=>{controller.abort();if(installed){instance.removeLayer(installed.layer);installed.source.dispose();installed.layer.dispose()}}
+  return ()=>{controller.abort();latest.current.onVisiblePois(emptyVisiblePois);if(installed){instance.removeLayer(installed.layer);installed.source.dispose();installed.layer.dispose()}}
  },[props.tiles,props.tileAttempt])
  // OpenLayers positions actual focusable marker buttons. They expose the
  // same count as the venue list to keyboard/assistive technology users.

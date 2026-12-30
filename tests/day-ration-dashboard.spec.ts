@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -44,7 +45,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   await go('Рацион');await expect(actual).toHaveText('0')
   const day=page.getByRole('region',{name:'Блюда выбранной даты'})
   async function planEating(quantity:string){
-    await page.getByRole('button',{name:'Запланировать съесть'}).click()
+    await openPlannedEating(page)
     const form=page.getByRole('dialog',{name:'Запланировать употребление'})
     await form.getByRole('button',{name:'Товар из запасов'}).click()
     const lot=form.getByRole('combobox',{name:'Партия товара',exact:true})

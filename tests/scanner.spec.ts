@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import { presentBarcode } from './barcode-camera-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -64,12 +65,12 @@ test('real local WASM decodes GS1/UPC-E camera frames and ignores QR; no remote 
   await expect(scanner).not.toContainText('TESTSERIAL')
   expect(requests.some(url => new URL(url).pathname.endsWith('.wasm'))).toBe(true)
   expect(requests.filter(url => !url.startsWith('http://127.0.0.1:'))).toEqual([])
-  if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
+  while (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).first().click()
   await presentBarcode(page,'upce.png')
   await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toBeVisible({timeout:20000})
   await expect(scanner.getByRole('region', { name: 'Результат сканирования' })).toContainText('GTIN: 042100005264')
-  if (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).click()
+  while (await scanner.getByRole('button', { name: 'Закрыть уведомление' }).count()) await scanner.getByRole('button', { name: 'Закрыть уведомление' }).first().click()
   await presentBarcode(page,'plain-qr.png')
   await scanner.getByRole('button', { name: 'Сканировать другой код' }).click()
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
@@ -126,7 +127,7 @@ test('camera denial allows retry and a fake camera stream keeps preview after on
 test('unknown scanned SKU can be confirmed in a recipe without saving the recipe prematurely', async ({ page }) => {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить рецепт' }).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Рецепт со сканером')
   await presentBarcode(page,code)
   await page.getByRole('button', { name: 'Сканировать товар 1' }).click()

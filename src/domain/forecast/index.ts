@@ -44,6 +44,7 @@ export interface RecipeSnapshot {
 }
 export interface DirectProduct { lotId: string; productId: string; ingredientId: string; quantity: Milli; unit: BaseUnit }
 interface ForecastMealBase {
+  consumptionVoidedAt?:string;
   scannedConsumption?:ScannedConsumption;
   id: string;
   date: LocalDate;
@@ -61,7 +62,8 @@ export interface ExternalProductMeal extends ForecastMealBase {
 export interface RestaurantForecastMeal extends ForecastMealBase { immediateBatchConsumption?:never; recipeId:string;cookServings:0;batchId?:never;directProduct?:never;fromOutsideStock?:never;restaurant:{venueId:string;creation:{date:string;servings:number;revision:string;slot?:string;actualDate?:string;repeat?:{id:string;start:string;end:string;days:Weekday[]}};voidedAt?:string} }
 export type ForecastMeal = RecipeForecastMeal | DirectForecastMeal | RestaurantForecastMeal | ExternalProductMeal;
 export function isVoidedRestaurantMeal(m:ForecastMeal){return m.restaurant?.voidedAt!==undefined}
-export function isActualConsumption(m:ForecastMeal){return m.status==='cooked'&&m.eatServings>0&&!isVoidedRestaurantMeal(m)}
+export function isVoidedConsumption(m:ForecastMeal){return m.consumptionVoidedAt!==undefined||isVoidedRestaurantMeal(m)}
+export function isActualConsumption(m:ForecastMeal){return m.status==='cooked'&&m.eatServings>0&&!isVoidedConsumption(m)}
 
 
 export interface ForecastCookedBatch {

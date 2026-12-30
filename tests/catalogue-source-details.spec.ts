@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger} from './catalogue-header-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function fixture(page:Page){
@@ -44,7 +45,7 @@ test('compact grouped product provenance shows each confirmed field and historic
   if(isMobile)await page.setViewportSize({width:320,height:850})
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await expect(page.getByRole('button',{name:'Добавить товар'})).toBeEnabled()
+  await expect(catalogueCreateTrigger(page)).toBeEnabled()
   await fixture(page)
   // Raw IndexedDB fixture writes do not emit Dexie liveQuery notifications.
   await page.reload()

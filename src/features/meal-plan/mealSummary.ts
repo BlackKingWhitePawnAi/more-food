@@ -1,4 +1,4 @@
-import {isActualConsumption,isVoidedRestaurantMeal} from '../../domain/forecast'
+import {isActualConsumption,isVoidedConsumption} from '../../domain/forecast'
 import {recipeCategoryLabels} from '../../domain/recipes'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
 import {consumptionAction,consumptionPast} from '../planning/consumptionLabels'
@@ -8,7 +8,7 @@ export const mealConsumptionUnit=(meal:MealPlanRecord)=>meal.scannedConsumption?
 
 function eatingSummary(meal:MealPlanRecord,omitStatus=false):string {
   const unit=mealConsumptionUnit(meal)
-  const label=isVoidedRestaurantMeal(meal)?'Отменено':isActualConsumption(meal)?consumptionPast(unit):consumptionAction(unit)
+  const label=isVoidedConsumption(meal)?'Отменено':isActualConsumption(meal)?consumptionPast(unit):consumptionAction(unit)
   const prefix=omitStatus?'':label+': '
   if(meal.scannedConsumption)return prefix+quantityText(meal.scannedConsumption.quantity,meal.scannedConsumption.unit)+' · вне запасов'
   if(meal.fromOutsideStock){
@@ -28,7 +28,7 @@ export function mealSummary(meal:MealPlanRecord):string {
   if(meal.slot)parts.push(meal.slot)
   if(meal.cookServings>0){
     parts.push((meal.status==='cooked'?'Приготовлено: ':'Приготовить: ')+fmt(meal.cookServings))
-    if(isActualConsumption(meal))parts.push(eatingSummary(meal))
+    if(isActualConsumption(meal)||isVoidedConsumption(meal))parts.push(eatingSummary(meal))
   }else parts.push(eatingSummary(meal))
   return parts.join(' · ')
 }
@@ -44,7 +44,7 @@ export function mealCardMetadata(meal:MealPlanRecord):string{
   if(meal.slot&&meal.slot!==category)parts.push(meal.slot)
   if(meal.cookServings>0){
     parts.push((meal.status==='cooked'?'':'Приготовить: ')+fmt(meal.cookServings)+' порц.')
-    if(isActualConsumption(meal))parts.push(eatingSummary(meal))
+    if(isActualConsumption(meal)||isVoidedConsumption(meal))parts.push(eatingSummary(meal))
   }else parts.push(eatingSummary(meal,meal.status==='cooked'))
   if(meal.snapshot.restaurant)parts.push('Ресторан · '+meal.snapshot.restaurant.venueName)
   return parts.join(' · ')

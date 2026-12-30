@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, openIngredient } from './search-select-helper'
 import {expect,test,type Page} from '@playwright/test'
 
@@ -23,7 +25,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   await nav.getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill(longProduct)
   await page.getByLabel('Бренд',{exact:true}).fill('Марка с длинным названием')
@@ -40,13 +42,13 @@ test('recipe, product, import grids align without broken metric words at phone s
   for(const origin of await origins.all())expect(await origin.evaluate(element=>getComputedStyle(element).boxShadow)).toBe('none')
   for(const width of widths)await resize(page,width)
   await page.setViewportSize({width:393,height:900})
-  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).first().click()
   await product.scrollIntoViewIfNeeded()
   await page.screenshot({path:testInfo.outputPath('long-product-393.png')})
   await product.screenshot({path:testInfo.outputPath('product-card-393.png')})
   // Recipe title and metric values remain readable, not truncated.
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill(longTitle)
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
   await page.getByLabel('Количество 1').fill('1234')
@@ -61,7 +63,7 @@ test('recipe, product, import grids align without broken metric words at phone s
   await page.setViewportSize({width:393,height:900})
   const columns=await card.locator('[class*="nutritionGrid"]').first().evaluate(element=>getComputedStyle(element).gridTemplateColumns.split(' ').length)
   expect(columns).toBe(2)
-  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+  while(await page.getByRole('button',{name:'Закрыть уведомление'}).count())await page.getByRole('button',{name:'Закрыть уведомление'}).first().click()
   await card.scrollIntoViewIfNeeded()
   await page.screenshot({path:testInfo.outputPath('long-recipe-393.png')})
   await card.screenshot({path:testInfo.outputPath('recipe-card-393.png')})
@@ -91,7 +93,7 @@ test('catalogue list and product editor fit narrow screens at 200 percent text',
   await cabbage.getByText('КБЖУ и источники',{exact:true}).click()
   await page.addStyleTag({content:'html{font-size:200%}'})
   for(const width of [320,360])await resize(page,width)
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await expect(page.getByRole('heading',{name:'Новый товар'})).toBeVisible()
   for(const width of [320,360]){
     await resize(page,width)

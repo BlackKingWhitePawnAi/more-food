@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useId,useRef,useState} from 'react'
@@ -8,7 +9,7 @@ import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planni
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {RequiredText} from '../../ui/RequiredText'
-import {Button,Chip} from '../../ui/components'
+import {Button} from '../../ui/components'
 import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
 import {useNotify} from '../../ui/notify'
 import {displayDate,fmt,useAction,useCurrentLocalDate} from '../planning/common'
@@ -25,8 +26,8 @@ function availableBatches(meals:MealPlanRecord[],batches:CookedBatchRecord[],dat
  .filter(b=>b.available>0).map(b=>({...b,label:`${b.title} · ${displayDate(b.date)} · ${fmt(b.available/1000)} порц. (${b.kind})`}))
 }
 const names={eatDate:'дату употребления',eatCount:'число порций'}
-export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFocusRef,onCancel,onSaved}:{
- actual:boolean;initialDate:string;source:EatingSource;onSource:(source:EatingSource)=>void;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(day:string)=>void
+export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSource,returnFocusRef,onCancel,onSaved,onSwitchPlan}:{
+ actual:boolean;initialDate:string;selectedDate:string;source:EatingSource;onSource:(source:EatingSource)=>void;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(day:string)=>void;onSwitchPlan:()=>void
 }){
  const a=useAction(),notify=useNotify(),today=useCurrentLocalDate(),batches=useLiveQuery(()=>planning.batches(),[],[])
  const [date,setDate]=useState(initialDate),[batchId,setBatchId]=useState(''),[count,setCount]=useState('1'),[creating,setCreating]=useState(false)
@@ -42,9 +43,7 @@ export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFo
  const options=availableBatches(meals,batches,date,actual),current=options.find(b=>b.value===batchId)
  function choose(id:string){const field=document.getElementById(controlId);if(field&&formRef.current)clearFieldError(formRef.current,field);setBatchId(id)}
  return <EntityDialogShell title={actual?"Добавить употребление":"Запланировать употребление"} closeLabel="Закрыть форму употребления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
- {close=><><div className={styles.screen}><div className={styles.actions} role="group" aria-label="Источник употребления">
-   <Chip selected={source==='batch'} onClick={()=>{if(!a.busy)onSource('batch')}}>Готовое блюдо</Chip><Chip selected={source==='stock'} onClick={()=>{if(!a.busy)onSource('stock')}}>Товар из запасов</Chip><Chip selected={source==='restaurant'} onClick={()=>{if(!a.busy)onSource('restaurant')}}>Рестораны</Chip>
- </div>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+ {(close,closeTo)=><><div className={styles.screen}>{actual&&<Button variant="text" icon="meal-plan" disabled={a.busy} onClick={()=>closeTo(onSwitchPlan)}>Запланировать съесть</Button>}<SegmentedControl label="Источник употребления" disabled={a.busy} value={source} onChange={onSource} options={[{value:'batch',label:'Готовое блюдо'},{value:'stock',label:'Товар из запасов'},{value:'restaurant',label:'Рестораны'}]}/>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
    e.preventDefault();if(a.busy)return;const form=e.currentTarget
    if(!current){validateRequiredFields(form,{names,focus:false});a.fail('Выберите доступную партию.',form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return
@@ -53,7 +52,7 @@ export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFo
      const name=/порци/i.test(message)?'eatCount':/дата/i.test(message)?'eatDate':undefined
      const target=name?form.elements.namedItem(name):document.getElementById(controlId)
      if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
-   })
+   },actual?id:undefined)
  }}>
    <p className={styles.muted}>Сырьё не списывается повторно.</p>
    <SearchSelect id={controlId} label="Партия" required value={batchId} options={options} placeholder="Выберите партию" disabled={a.busy} onChange={choose}
@@ -64,7 +63,7 @@ export function PlannedEatingDialog({actual,initialDate,source,onSource,returnFo
    {actual&&!options.length&&<p className={styles.muted}>Нет свободных готовых порций на выбранную дату. Просроченные партии доступны в разделе управления партиями.</p>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
    <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">{actual?'Записать в дневник':'Запланировать употребление'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
- </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={initialDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
+ </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
    setCreating(false)
    void (async()=>{try{
      const eligible=availableBatches(await planning.meals(),await planning.batches(),date).find(b=>rows.some(r=>r.id===b.value)&&b.available>=Math.round(Number(count)*1000))

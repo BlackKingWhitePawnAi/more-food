@@ -1,10 +1,11 @@
+import {openNewRecipe} from './recipe-header-helper'
 import { chooseIngredient, ingredientTrigger, openIngredient } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
 async function openForm(page: Page) {
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Рецепты', exact: true }).click()
-  await page.getByRole('button', {name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
 }
 async function countRecipes(page: Page) {
   return page.evaluate(() => new Promise<number>((resolve,reject)=>{
@@ -22,7 +23,7 @@ async function countRecipes(page: Page) {
 test('manual save gives explicit validation, focuses missing field, preserves and confirms recipe',async({page,isMobile})=>{
   await openForm(page)
   const save=page.getByRole('button',{name:'Сохранить рецепт'})
-  const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});if(await close.isVisible())await close.click();if(isMobile)await save.tap();else await save.click()}
+  const press=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();if(await close.isVisible())await close.click();if(isMobile)await save.tap();else await save.click()}
   await press()
   await expect(page.getByRole('alert')).toContainText('название рецепта')
   await expect(page.getByLabel('Название рецепта')).toBeFocused()

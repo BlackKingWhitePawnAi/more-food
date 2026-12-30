@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { expect,test,type Locator,type Page } from '@playwright/test'
 import { chooseIngredient } from './search-select-helper'
 
@@ -26,7 +27,7 @@ for(const fontSize of ['100%','200%']){
     await page.setViewportSize({width:isMobile?320:1024,height:800})
     await page.goto('./');await go(page,'Продукты')
     await page.locator('html').evaluate((el,size)=>{el.style.fontSize=size},fontSize)
-    await page.getByRole('button',{name:'Добавить товар'}).click()
+    await openCatalogueCreate(page,'product')
     const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
     await dialog.getByRole('heading',{name:'Новый товар'}).click()
     const name=dialog.getByLabel('Название',{exact:true}),ingredient=dialog.getByRole('combobox',{name:'Ингредиент',exact:true})

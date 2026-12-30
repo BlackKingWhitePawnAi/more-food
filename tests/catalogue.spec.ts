@@ -1,3 +1,4 @@
+import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import { scanProductBarcode } from './barcode-camera-helper'
 import { chooseIngredient } from './search-select-helper'
 import { expect, test } from '@playwright/test'
@@ -6,12 +7,12 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await page.goto('./')
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   const search = page.getByRole('searchbox')
-  await expect(page.getByRole('button', { name: 'Добавить товар' })).toBeEnabled()
+  await expect(catalogueCreateTrigger(page)).toBeEnabled()
   await search.fill('гречка')
   await expect(page.getByText('Гречневая крупа сухая', { exact: true })).toBeVisible()
   await expect(page.getByText('Гречневая мука', { exact: true })).not.toBeVisible()
   await search.clear()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка 800 г (тест)')
   await page.getByLabel('Размер упаковки').fill('800')
@@ -26,7 +27,7 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await page.getByRole('button', { name: /^Товары \(/ }).click()
   await expect(page.getByText('Гречка 800 г (тест)', { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Любимый ★' })).toBeVisible()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Дубликат')
   await page.getByLabel('Размер упаковки').fill('900')

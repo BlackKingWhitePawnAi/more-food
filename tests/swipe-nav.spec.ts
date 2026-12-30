@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {discardChangedDraft} from './question-helper'
 import { expect, test, type Page } from '@playwright/test'
 import { chooseIngredient, chooseRecipe } from './search-select-helper'
@@ -204,7 +205,7 @@ test('unsaved expiry date blocks swipes even outside the active day; clearing it
   await page.setViewportSize({width:393,height:800})
   await page.goto('./')
   await nav(page).getByRole('button',{name:'Рецепты'}).click()
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Проверка срока')
   await page.getByLabel('Порции').fill('2')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая','гречка')

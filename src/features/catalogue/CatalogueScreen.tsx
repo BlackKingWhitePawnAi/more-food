@@ -1,6 +1,9 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {ActionMenu} from '../../ui/ActionMenu'
+import {SearchField} from '../../ui/SearchField'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
 import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
@@ -21,7 +24,7 @@ import {ProductHistoryCorrectionDialog} from '../planning/ProductHistoryCorrecti
 import styles from './CatalogueScreen.module.css'
 import { ScannerDialog } from '../scanner/ScannerDialog'
 import type { LabelReviewDraft } from '../label-ocr/LabelOcrDialog'
-import { Badge, Button, IconButton, Field, Chip, ExpansionItem } from '../../ui/components'
+import { Badge, Button, IconButton, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
 import { useNotify } from '../../ui/notify'
 import { SearchSelect } from '../../ui/SearchSelect'
@@ -99,7 +102,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
   const saving=useRef(false)
   const [busy, setBusy] = useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();event.stopPropagation()
     if (saving.current) return
@@ -129,7 +132,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
       await trackAppOperation(()=>save(draft))
-    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notify(message,'error') }
+    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notifyError(message,e) }
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
@@ -214,7 +217,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const saving=useRef(false)
   const formRef=useRef<HTMLFormElement>(null)
   const [busy,setBusy]=useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const ingredient=ingredients.find(item=>item.id===ingredientId)
   // A preselected ingredient may arrive after the dialog mounts. Derive the
   // package unit only while neither an actual quantity nor unit was chosen.
@@ -394,7 +397,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
       await trackAppOperation(()=>save(draft,photo))
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notifyError(message,e)}
     finally{saving.current=false;setBusy(false)}
   }
   return <>
@@ -488,9 +491,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <h4>КБЖУ · база не подтверждена</h4>
         <p>Open Food Facts вернул числа без надёжной базы. Сверьте их с этикеткой и выберите, на 100 г или 100 мл они указаны. Пока вы не подтвердите перенос, эти числа не попадут в КБЖУ товара.</p>
         <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{unconfirmedNutrition[key]===null?'Неизвестно':unconfirmedNutrition[key].toLocaleString('ru-RU')}</dd></div>)}</dl>
-        <div className={styles.actions} role="group" aria-label="Подтверждённая база OFF">
-          <Chip selected={offBasis==='per100g'} onClick={()=>setOffBasis('per100g')}>На 100 г</Chip>
-          <Chip selected={offBasis==='per100ml'} onClick={()=>setOffBasis('per100ml')}>На 100 мл</Chip>
+        <div className={styles.actions}><SegmentedControl label="Подтверждённая база OFF" value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'}]}/>
         </div>
         {needsBasisReplacement?<p>Текущие КБЖУ используют другую базу ({values.basis==='per100g'?'100 г':'100 мл'}). Смешивать их нельзя. Можно оставить текущие значения или явно заменить весь набор; неизвестные числа останутся пустыми.</p>:
           <p>Уже заполненные значения останутся без изменения; перенесём только известные числа в пустые поля.</p>}
@@ -680,7 +681,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   useEffect(()=>{
     const dialog=confirm.current
     if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -696,7 +697,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     try{
       await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
       confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notifyError(message,e)}
     finally{setRemoveBusy(false)}
   }
   useEffect(() => {
@@ -707,20 +708,25 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
     setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
+    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notifyError(message,e) }
     finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
-    <div className={styles.catalogIntro}><div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div></div>
-    <div className={styles.toolbarActions}>
-      <Button data-testid="tour-products-ingredient" variant="tonal" icon="add" disabled={Boolean(form) || labelOpen || scannerOpen} onClick={event=>{ingredientTrigger.current=event.currentTarget;setForm({kind:'ingredient'})}}>Добавить ингредиент</Button>
-      <Button data-testid="tour-products-product" icon="add" disabled={!ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setForm({kind:'product'})}}>Добавить товар</Button>
-      <Button variant="secondary" icon="scanner" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать товар</Button>
-      <Button variant="tonal" icon="camera" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Распознать фото этикетки</Button>
+    <div className={styles.catalogIntro} data-testid="catalogue-header">
+      <div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div>
+      <SearchField label="Поиск в каталоге" hint="По названию, синониму, бренду или GTIN" value={query} onChange={setQuery} inputRef={catalogueSearch}/>
+      <SegmentedControl label="Вид каталога" testId="tour-products-tabs" value={view} onChange={setView} options={[{value:'ingredient',label:'Ингредиенты ('+(ingredients?visibleIngredients.length:'—')+')'},{value:'product',label:'Товары ('+(products?visibleProducts.length:'—')+')'}]}/>
+      <div className={styles.toolbarActions} data-testid="catalogue-actions">
+        <ActionMenu label="Добавить" textTrigger={{icon:'add',testId:'tour-products-add'}} disabled={!ready||!ingredients||!products||Boolean(form)||labelOpen||scannerOpen} actions={[
+          {icon:'brand',label:'Добавить ингредиент',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},
+          {icon:'products',label:'Добавить товар',disabled:!ingredients,onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product'})}},
+        ]}/>
+        <Button variant="outlined" icon="scanner" aria-label="Сканировать товар" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать</Button>
+        <Button variant="outlined" icon="camera" aria-label="Распознать фото этикетки" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Этикетка</Button>
+      </div>
     </div>
-    <Field label="Поиск по названию, синониму, бренду или GTIN"><input ref={catalogueSearch} value={query} onChange={event => setQuery(event.target.value)} type="search" placeholder="Найти в каталоге"/></Field>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
     {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}
       repository={repository} returnFocusRef={ingredientTrigger} fallbackFocusRef={catalogueSearch} initial={form.initial} copy={form.copy}
@@ -746,7 +752,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       </Suspense>
     </EntityDialogShell>}
     {scannerOpen && <ScannerDialog lookup={gtin => repository.findByBarcode(gtin)}
-      onClose={()=>setScannerOpen(false)}
+      onClose={()=>{setScannerOpen(false);requestAnimationFrame(()=>productTrigger.current?.focus())}}
       onSelect={product=>{setScannerOpen(false);setForm({kind:'product',initial:product})}}
       onCreate={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft})}}
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
@@ -759,22 +765,16 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     </dialog>}
     {!ready || !ingredients || !products ? <p role="status">{error ? 'Каталог недоступен.' : 'Загрузка каталога…'}</p> :
       <>
-        <div className={styles.segmented} role="group" aria-label="Вид каталога">
-          <Chip selected={view==='ingredient'} onClick={()=>setView('ingredient')}>Ингредиенты ({visibleIngredients.length})</Chip>
-          <Chip selected={view==='product'} onClick={()=>setView('product')}>Товары ({visibleProducts.length})</Chip>
-        </div>
         {view === 'ingredient' ? <>
-        <h3>Ингредиенты</h3>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+        <ul className={styles.list} aria-label="Ингредиенты">{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
           {icon:'edit',label:'Изменить',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
           {icon:'copy',label:'Копировать',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
           {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
         ]}/>}/>)}</ul>
         </> : <>
-        <h3>Товары</h3>
         {!visibleProducts.length && <p>Добавьте свою первую товарную карточку.</p>}
-        <ul className={styles.list}>{visibleProducts.map(item => {
+        <ul className={styles.list} aria-label="Товары">{visibleProducts.map(item => {
           const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
           const preferred = ingredient?.preferredProductId === item.id
           const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)

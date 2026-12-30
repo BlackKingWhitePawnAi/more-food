@@ -2,8 +2,9 @@ import {journal} from '../../infrastructure/diagnostics/journal'
 import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState } from 'react'
-import { localToday } from '../../infrastructure/planning/repository'
-import { useNotify } from '../../ui/notify'
+import { localToday,planning } from '../../infrastructure/planning/repository'
+import type { NoticeAction,NotificationTone } from '../../ui/notify'
+import { useReportNotify } from '../diagnostics/ErrorReportProvider'
 import type { Weekday } from '../../domain/forecast'
 export const weekdays:{id:Weekday;label:string}[]=[{id:1,label:'Пн'},{id:2,label:'Вт'},{id:3,label:'Ср'},{id:4,label:'Чт'},{id:5,label:'Пт'},{id:6,label:'Сб'},{id:7,label:'Вс'}]
 export const displayDate=(date:string)=>new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'))
@@ -11,14 +12,15 @@ export const fmt=(n:number)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigit
 export const unitLabel=(unit:string)=>({g:'г',ml:'мл',pcs:'шт.'}[unit]??unit)
 export const quantityText=(qty:number,unit:string)=>`${fmt(qty/1000)} ${unitLabel(unit)}`
 export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new Error('Введите неотрицательное количество (до трёх знаков после запятой).');return Math.round(n*1000)}
+export function consumptionUndoAction(id:string,notify:(message:string,tone?:NotificationTone,action?:NoticeAction)=>void):NoticeAction{return {label:"Отменить",actionKey:id,dismissOnSelect:true,onSelect:async()=>{try{await trackAppOperation(()=>planning.voidConsumption(id));notify("Употребление отменено.","success")}catch(error){notify(error instanceof Error?error.message:"Не удалось отменить употребление.","error");throw error}}}}
 export function useAction() {
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
-  const notify=useNotify(),lock=useRef(false)
-  const run=async(action:()=>Promise<unknown>,message='Сохранено.',onFailure?:(message:string)=>boolean|void)=>{
+  const {notify,notifyError}=useReportNotify(),lock=useRef(false)
+  const run=async(action:()=>Promise<unknown>,message='Сохранено.',onFailure?:(message:string)=>boolean|void,undoId?:string)=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
-    try{await trackAppOperation(action);notify(message,'success')}
-    catch(e){const text=e instanceof Error?e.message:'Не удалось сохранить данные.';let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(text);notify(text,'error')}
+    try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify):undefined)}
+    catch(e){const text=e instanceof Error?e.message:'Не удалось сохранить данные.';let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(text);notifyError(text,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{

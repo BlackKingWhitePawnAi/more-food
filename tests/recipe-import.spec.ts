@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, ingredientTrigger } from './search-select-helper'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -18,7 +19,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
   await page.goto('./')
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await navigation.getByRole('button', { name: 'Продукты', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить товар' }).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название', { exact: true }).fill('Гречка тестовая для импорта')
   await page.getByLabel('Бренд', { exact: true }).fill('Учебный')
@@ -29,7 +30,7 @@ test('imports confirmed package rows and optional exclusion into an editable for
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
   const importRecipe = async (title: string, testReason: boolean) => {
     const before=await recipeCount(page)
-    const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});while(await close.isVisible())await close.click()}
+    const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();while(await close.isVisible())await close.click()}
     await dismiss()
     await page.getByRole('button', { name: 'Импорт из текста' }).click()
     await page.getByLabel('Текст рецепта').fill(`${title} (2 порции)\nГречка Учебный — 1/2 пачки (800 г)\nСоль — по вкусу\nСмешать всё.`)

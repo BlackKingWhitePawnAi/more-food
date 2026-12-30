@@ -11,3 +11,14 @@ export const chartTypography={minimumSize:12,rootRatio:.75} as const
 export const chartGeometry={dayLabelMargin:4,selectedBorder:2,border:1} as const
 export const chartHeatColor=(rgb:string,ratio:number)=>`rgba(${rgb},${.08+ratio*.38})`
 export const mapGeometry={labelOutlineWidth:3} as const
+
+// Fixed 9:16 nutrition-report artboard. Geometry is renderer-only (not responsive UI).
+export const reportRender={
+ width:1080,height:1920,viewWidth:540,viewHeight:960,
+ inset:24,panelInset:16,gap:12,smallGap:8,radius:12,cellRadius:6,stroke:1,
+ logo:48,ringRadius:38,ringStroke:9,
+ fontFamily:'-apple-system, BlinkMacSystemFont, system-ui, Segoe UI, sans-serif',
+ typography:{hero:36,brand:25,heading:21,metric:27,label:14,body:17,small:12,chart:11},
+ weight:{regular:400,heading:700,strong:750},
+ light:{...chartColors.light,muted:'#52664e',flat:'#fafaf1'}
+} as const

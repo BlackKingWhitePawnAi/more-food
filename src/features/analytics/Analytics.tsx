@@ -1,20 +1,22 @@
+import {PeriodReport} from './PeriodReport'
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import type {ReactNode} from 'react'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
-import {useMemo,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {nutritionGoalAnalytics,type NutritionGoalAnalytics} from '../../domain/analytics/goals'
-import {isLocalDate,isVoidedRestaurantMeal} from '../../domain/forecast'
+import {isLocalDate,isVoidedConsumption} from '../../domain/forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutrientTotal} from '../../domain/nutrition'
 import {catalogue} from '../../infrastructure/catalogue/repository'
 import {popularProductsByCategory} from '../../domain/analytics/popularity'
 import {planning} from '../../infrastructure/planning/repository'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
-import {Badge,Button,Card,Chip, ExpansionItem } from '../../ui/components'
+import {Badge,Button,Card, ExpansionItem } from '../../ui/components'
 import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from '../../ui/NutritionCharts'
 import {RequiredText} from '../../ui/RequiredText'
 import {calendarSpan,fullCalendarDate} from '../planning/calendar'
@@ -56,9 +58,7 @@ function signed(delta:number|null,unit:string){
   return (delta>0?'+':'')+number.format(delta)+' '+unit
 }
 function metricChoices(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string){
-  return <div className={styles.choices} role="group" aria-label={label}>
-    {NUTRIENT_KEYS.map(key=><Chip key={key} selected={value===key} onClick={()=>onChange(key)}>{key==='kcal'?'ккал':labels[key].name}</Chip>)}
-  </div>
+  return <SegmentedControl label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?'ккал':labels[key].name}))}/>
 }
 function keyPoint(bucket:Bucket,key:NutrientKey){
   const total=bucket.totals[key]
@@ -131,9 +131,9 @@ function DayDetails({day,records,catalog,goals}:{goals:NutritionGoalAnalytics;da
       <small>План: {formatGoal(goals.days[day.date]!.target[key],key)}</small>
     </div>)}</div>
     {events.length===0?<p className={styles.muted}>На эту дату нет событий.</p>:<ul className={styles.events}>{events.map(event=><li key={event.id}>
-      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedRestaurantMeal(event)?'Отменено':event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'Запланировано'}</Badge></div>
+      <div className={styles.heading}><strong>{event.snapshot.title}</strong><Badge tone={event.status==='cooked'?'success':event.status==='skipped'?'neutral':'info'}>{isVoidedConsumption(event)&&event.cookServings===0?'Отменено':event.status==='cooked'?'Подтверждено':event.status==='skipped'?'Пропущено':'Запланировано'}</Badge></div>
       <small>{event.directProduct?'Товар из запасов · '+quantityText(event.directProduct.quantity,event.directProduct.unit):event.fromOutsideStock?'Товар вне запасов · '+(event.scannedConsumption?quantityText(event.scannedConsumption.quantity,event.scannedConsumption.unit):event.snapshot.items[0]?.normalizedQty!==undefined&&event.snapshot.items[0]?.normalizedUnit?quantityText(event.snapshot.items[0].normalizedQty,event.snapshot.items[0].normalizedUnit):'количество неизвестно'):event.eatServings>0&&(event.cookServings===0||event.status==='cooked')?number.format(event.eatServings)+' порц.':'Приготовление без употребления'}{event.slot?' · '+event.slot:''}</small>
-      {!isVoidedRestaurantMeal(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>Не все КБЖУ были доступны при записи.</small><InfoBadgePopover variant="question" label={'КБЖУ: '+event.snapshot.title}>{event.scannedConsumption?'Товар записан напрямую, без карточки каталога. ':event.directProduct||event.fromOutsideStock?'Откройте раздел «Продукты» и проверьте карточку товара. ':''}Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</InfoBadgePopover></div>}
+      {!isVoidedConsumption(event)&&event.status==='cooked'&&event.eatServings>0&&(event.actualDate??event.date)===day.date&&NUTRIENT_KEYS.some(k=>effectiveActualNutrition(event)[k].status==='unknown')&&<div className={styles.helpHeading}><small>Не все КБЖУ были доступны при записи.</small><InfoBadgePopover variant="question" label={'КБЖУ: '+event.snapshot.title}>{event.scannedConsumption?'Товар записан напрямую, без карточки каталога. ':event.directProduct||event.fromOutsideStock?'Откройте раздел «Продукты» и проверьте карточку товара. ':''}Сохранённый факт не пересчитывается автоматически. {currentProductEvidence(event,catalog)}</InfoBadgePopover></div>}
       {event.status==='cooked'&&(event.actualDate??event.date)===day.date&&<ActualNutritionCorrectionAction meal={event}/>}
       {event.status==='cooked'&&event.actualDate&&event.actualDate!==event.date&&<small>По плану: {dateShort(event.date)} · факт: {dateShort(event.actualDate)}</small>}
     </li>)}</ul>}
@@ -187,6 +187,15 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 }
 
 export function Analytics(){
+  const [report,setReport]=useState(false)
+  const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
+  useEffect(()=>{
+    if(report){visited.current=true;return}
+    if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
+  },[report])
+  return <><div ref={charts} hidden={report}><AnalyticsCharts onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
+}
+function AnalyticsCharts({onReport}:{onReport:()=>void}){
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
@@ -223,11 +232,10 @@ export function Analytics(){
     setCustom({...draft});setPeriodError('');setDay('')
   }
   return <section className={styles.screen} aria-label="Графики рациона">
+    <Button icon="share" variant="tonal" data-testid="open-period-report" onClick={onReport}>Итоги периода</Button>
     <Card className={styles.card}>
       <HelpHeading title="Период">Факт из сохранённого дневника, план из текущих настроек КБЖУ. Норма не меняет историю употребления.</HelpHeading>
-      <div className={styles.choices} data-testid="tour-analytics-period" role="group" aria-label="Период графиков">
-        {([{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'90',label:'90 дней'},{id:'custom',label:'Свой период'}] as const).map(p=><Chip key={p.id} selected={period===p.id} onClick={()=>choosePeriod(p.id)}>{p.label}</Chip>)}
-      </div>
+      <SegmentedControl testId="tour-analytics-period" label="Период графиков" value={period} onChange={choosePeriod} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'},{value:'90',label:'90 дней'},{value:'custom',label:'Свой период'}]}/>
       {period==='custom'&&<form className={styles.periodForm} onSubmit={event=>{event.preventDefault();applyCustom()}} noValidate>
         <FloatingLabel caption={<><RequiredText>С даты</RequiredText></>}><input required type="date" value={draft.start} max={draft.end||undefined} onChange={event=>{setDraft(old=>({...old,start:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
         <FloatingLabel caption={<><RequiredText>По дату</RequiredText></>}><input required type="date" min={draft.start||undefined} value={draft.end} onChange={event=>{setDraft(old=>({...old,end:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
@@ -252,8 +260,8 @@ export function Analytics(){
         </Card>
         <Card className={styles.card} aria-label="Динамика КБЖУ">
           <HelpHeading title="Динамика КБЖУ">Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</HelpHeading>
-          <div className={styles.choices} role="group" aria-label="Данные динамики"><Chip selected={trendKind==='actual'} onClick={()=>setTrendKind('actual')}>Факт</Chip><Chip selected={trendKind==='planned'} onClick={()=>setTrendKind('planned')}>План</Chip></div>
-          <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>setRolling(false)}>По дням</Chip><Chip selected={rolling} onClick={()=>setRolling(true)}>Среднее 7 дней</Chip></div>
+          <SegmentedControl label="Данные динамики" value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:'Факт'},{value:'planned',label:'План'}]}/>
+          <SegmentedControl label="Режим динамики" value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:'По дням'},{value:'rolling',label:'Среднее 7 дней'}]}/>
           <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={trendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
               if(trendKind==='planned')return {value:goals.days[d.date]![rolling?'rolling7':'target'][key]}

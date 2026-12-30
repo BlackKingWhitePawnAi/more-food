@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {discardChangedDraft} from './question-helper'
@@ -15,22 +16,23 @@ const data=async(page:Page)=>page.evaluate(()=>new Promise<Data>((resolve,reject
   tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([name,r])=>[name,r.result])) as Data)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))
-async function setup(page:Page,isMobile:boolean){
+async function setup(page:Page,isMobile:boolean,withLedger=false){
  await page.clock.setFixedTime(new Date('2026-12-29T13:45:00Z')) // 18:45 local
  await page.goto('./');await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.evaluate(({today,yesterday,stamp,snapshot})=>new Promise<void>((resolve,reject)=>{
+ await page.evaluate(({today,yesterday,stamp,snapshot,withLedger})=>new Promise<void>((resolve,reject)=>{
   const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
-   const db=req.result,tx=db.transaction(['ingredients','products','stockLots','cookedBatches','venues','recipes'],'readwrite')
+   const db=req.result,tx=db.transaction(['ingredients','products','stockLots','stockOperations','cookedBatches','venues','recipes'],'readwrite')
    tx.objectStore('ingredients').add({id:'diary-beverage',name:'Напиток для дневника',nameNormalized:'напиток для дневника',aliases:[],baseUnit:'ml',source:'manual'})
    tx.objectStore('products').add({id:'diary-drink',name:'Напиток тестовый',ingredientId:'diary-beverage',source:'manual',purchaseMode:'packaged',packageUnit:'ml',packageQty:500000,updatedAt:stamp,nutrition:{basis:'per100ml',kcal:40,proteinG:0,fatG:0,carbsG:10}})
    tx.objectStore('stockLots').add({id:'diary-lot',productId:'diary-drink',unit:'ml',initialQty:500000,remainingQty:500000,purchasedOn:yesterday,expiresOn:today,state:'active'})
+   if(withLedger)tx.objectStore('stockOperations').add({id:'purchase:diary-lot',kind:'purchase',referenceId:'diary-lot',idempotencyKey:'diary-opening',intent:'synthetic opening',occurredAt:stamp,lines:[{lotId:'diary-lot',productId:'diary-drink',unit:'ml',beforeQty:0,afterQty:500000,consumedQty:0}]})
    tx.objectStore('cookedBatches').add({id:'diary-batch',recipeId:'diary-batch',sharedFrom:'test-transfer',snapshot,producedServings:2,remainingServings:2,cookedDate:yesterday,expiresOn:'2026-12-30'})
    tx.objectStore('venues').add({id:'diary-cafe',name:'Кафе тест',nameNormalized:'кафе тест',kind:'cafe',source:'manual',favorite:false,lat:56,lng:60,createdAt:stamp,updatedAt:stamp})
    tx.objectStore('recipes').add({id:'diary-cafe-dish',sourceKind:'restaurant',venueId:'diary-cafe',title:'Суп в кафе',servings:1,compositionReviewed:false,menuNutrition:{basis:'perServing',source:'printed',kcal:200,proteinG:10,fatG:2,carbsG:10},createdAt:stamp,updatedAt:stamp})
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
- }),{today,yesterday,stamp,snapshot})
+ }),{today,yesterday,stamp,snapshot,withLedger})
  await page.reload();if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
 }
 async function openActual(page:Page){
@@ -40,7 +42,7 @@ async function openActual(page:Page){
 test('add intake debits exact free stock immediately, records date and time once and keeps explicit plan separate',async({page,isMobile})=>{
  await setup(page,isMobile)
  // The separately labelled planning action still reserves without debit.
- await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await openPlannedEating(page)
  const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
  await plan.getByRole('button',{name:'Товар из запасов'}).click()
  await plan.getByRole('combobox',{name:'Партия товара'}).click();await plan.getByRole('option',{name:/Напиток тестовый/}).click()
@@ -74,15 +76,15 @@ test('add intake debits exact free stock immediately, records date and time once
 })
 test('add ready meal and restaurant as historical actual facts without raw or home stock debit',async({page,isMobile})=>{
  await setup(page,isMobile)
- const planTrigger=page.getByRole('button',{name:'Запланировать съесть',exact:true})
- await planTrigger.click()
+ await openPlannedEating(page)
  const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
  await plan.getByRole('button',{name:'Готовое блюдо'}).click()
  await plan.getByLabel('Дата',{exact:true}).fill('2026-12-30')
  await plan.getByRole('combobox',{name:'Партия',exact:true}).click();await plan.getByRole('option',{name:/Готовое тестовое блюдо/}).click()
  await plan.getByLabel('Порций').fill('0.5')
  await plan.getByRole('button',{name:'Запланировать употребление',exact:true}).click();await expect(plan).toHaveCount(0)
- await expect(page.getByRole('button',{name:'Добавить употребление',exact:true})).toBeDisabled()
+ await expect(page.getByTestId('tour-plan-eat')).toHaveAccessibleName('Запланировать съесть')
+ await expect(page.getByTestId('tour-plan-eat')).toBeEnabled()
  const before=await data(page);expect(before.mealPlans).toMatchObject([{status:'planned',date:'2026-12-30',eatServings:.5}])
  await page.getByLabel('Выбранная дата',{exact:true}).fill(yesterday)
  const dialog=await openActual(page)
@@ -112,4 +114,106 @@ test('add ready meal and restaurant as historical actual facts without raw or ho
  const date=page.getByRole('region',{name:'Калории по дням'}).getByRole('combobox',{name:'Дата / период'});await date.selectOption({label:'28.12'})
  await expect(page.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Записей в дневнике: 2')
  expect(await data(page)).toEqual(final)
+})
+
+test('one contextual meal action removes duplicate row, preserves future plans and protects switching an actual draft',async({page,isMobile})=>{
+ test.setTimeout(90000)
+ await setup(page,isMobile)
+ const before=await data(page),row=page.getByTestId('meal-composer-actions'),trigger=page.getByTestId('tour-plan-eat')
+ await expect(row.getByRole('button')).toHaveCount(2)
+ await expect(page.getByRole('button',{name:'План еды',exact:true})).toHaveCount(0)
+ for(const theme of ['light','dark']){
+  await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+  for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
+   await page.setViewportSize({width,height:850})
+   await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale},scale)
+   expect(await row.evaluate(el=>{const boxes=Array.from(el.querySelectorAll('button')).map(b=>b.getBoundingClientRect());return boxes.length===2&&Math.abs(boxes[0]!.top-boxes[1]!.top)<1&&Math.abs(boxes[0]!.width-boxes[1]!.width)<1&&boxes.every(b=>b.width>=48&&b.height>=48)&&el.scrollWidth<=el.clientWidth+1})).toBe(true)
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  }
+ }
+ await page.locator('html').evaluate(el=>{el.style.fontSize=''})
+ await expect(trigger).toHaveText('Съесть')
+ const actual=await openActual(page)
+ await expect(actual.getByLabel('Дата',{exact:true})).toHaveValue(today)
+ await actual.getByLabel('Порций').fill('1.5')
+ await actual.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ const question=page.getByRole('dialog',{name:'Закрыть без сохранения?'})
+ await expect(question).toBeVisible()
+ await question.getByRole('button',{name:'Продолжить редактирование'}).click()
+ await expect(actual.getByLabel('Порций')).toHaveValue('1.5')
+ await actual.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await question.getByRole('button',{name:'Не сохранять'}).click()
+ const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
+ await expect(plan).toBeVisible()
+ await expect(plan.getByLabel('Порций')).toHaveValue('1')
+ await expect(plan.getByLabel('Дата',{exact:true})).toHaveValue(today)
+ await plan.getByRole('button',{name:'Закрыть форму употребления'}).click()
+ await expect(trigger).toBeFocused()
+ expect(await data(page)).toEqual(before)
+ await page.getByLabel('Выбранная дата',{exact:true}).fill('2026-12-30')
+ await expect(trigger).toHaveText('Запланировать')
+ await expect(trigger).toBeEnabled()
+ await trigger.click()
+ await expect(plan.getByLabel('Дата',{exact:true})).toHaveValue('2026-12-30')
+ await expect(plan.getByRole('button',{name:'Записать в дневник'})).toHaveCount(0)
+ await plan.getByRole('combobox',{name:'Партия',exact:true}).click()
+ await plan.getByRole('option',{name:/Готовое тестовое блюдо/}).click()
+ await plan.getByRole('button',{name:'Запланировать употребление',exact:true}).click()
+ const after=await data(page)
+ expect(after.mealPlans).toMatchObject([{status:'planned',date:'2026-12-30',eatServings:1}])
+ expect(after.stockLots).toEqual(before.stockLots);expect(after.stockOperations).toEqual(before.stockOperations);expect(after.cookedBatches).toEqual(before.cookedBatches)
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+})
+
+test('actual draft keeps its civil date while future context is selected behind FAB',async({page,isMobile})=>{
+ await setup(page,isMobile)
+ const before=await data(page)
+ const actual=await openActual(page)
+ await actual.getByRole('button',{name:'Товар из запасов'}).click()
+ await actual.getByRole('combobox',{name:'Партия товара'}).click()
+ await actual.getByRole('option',{name:/Напиток тестовый/}).click()
+ await actual.getByLabel('Количество товара, мл').fill('50')
+ await actual.getByRole('button',{name:'Свернуть',exact:true}).click()
+ await page.getByLabel('Выбранная дата',{exact:true}).fill('2026-12-30')
+ await expect(page.getByTestId('tour-plan-eat')).toHaveAccessibleName('Запланировать съесть')
+ await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
+ await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
+ await expect(actual.getByLabel('Дата',{exact:true})).toHaveValue(today)
+ await expect(actual.getByLabel('Количество товара, мл')).toHaveValue('50')
+ await expect(actual.getByRole('button',{name:'Использовать выбранную дату'})).toBeDisabled()
+ await actual.getByRole('button',{name:'Закрыть форму употребления'}).click()
+ await discardChangedDraft(page)
+ await expect(actual).toHaveCount(0)
+ expect(await data(page)).toEqual(before)
+})
+
+test('undo exact milk-volume fact restores stock and leaves reservation and audit history',async({page,isMobile})=>{
+ await setup(page,isMobile,true)
+ await openPlannedEating(page)
+ const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
+ await plan.getByRole('button',{name:'Товар из запасов'}).click()
+ await plan.getByRole('combobox',{name:'Партия товара'}).click();await plan.getByRole('option',{name:/Напиток тестовый/}).click()
+ await plan.getByLabel('Количество товара, мл').fill('200');await plan.getByRole('button',{name:'Запланировать употребление товара'}).click()
+ await expect(plan).toHaveCount(0)
+ const before=await data(page)
+ const dialog=await openActual(page)
+ await dialog.getByRole('button',{name:'Товар из запасов'}).click()
+ await dialog.getByRole('combobox',{name:'Партия товара'}).click();await dialog.getByRole('option',{name:/Напиток тестовый/}).click()
+ await dialog.getByLabel('Количество товара, мл').fill('150.125')
+ await dialog.getByRole('button',{name:'Записать в дневник'}).click()
+ await expect(dialog).toHaveCount(0);await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
+ await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
+ await page.getByRole('button',{name:'Отменить запись',exact:true}).click()
+ await page.getByRole('dialog',{name:'Отменить запись в дневнике?'}).getByRole('button',{name:'Подтвердить отмену'}).click()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ const after=await data(page)
+ expect(after.stockLots).toEqual(before.stockLots)
+ expect(after.mealPlans.filter(m=>m.status==='planned')).toEqual(before.mealPlans)
+ expect(after.mealPlans.find(m=>m.status==='cooked')?.consumptionVoidedAt).toBeTruthy()
+ expect(after.stockOperations).toHaveLength(3)
+ expect(after.stockOperations.find(o=>o.kind==='reversal')).toMatchObject({lines:[{beforeQty:349875,afterQty:500000,consumedQty:0}]})
+ await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ expect(await data(page)).toEqual(after)
 })
