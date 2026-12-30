@@ -131,6 +131,7 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
   const [focused,setFocused]=useState(false)
   const [intersecting,setIntersecting]=useState(false)
   const element=useRef<HTMLDivElement>(null)
+  const messageId=useId()
   const remaining=useRef(NOTICE_DURATION)
   const close=useCallback(()=>dismiss(notice.id),[dismiss,notice.id])
   useLayoutEffect(()=>{
@@ -164,17 +165,18 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     inert={!visible} aria-hidden={!visible||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
-    <div className={styles.message} aria-hidden="true">{notice.message}</div>
-    <IconButton icon="close" label="Закрыть уведомление" className={styles.dismiss} onClick={close}/>
-    {notice.action&&<Button variant="text" className={styles.action} onClick={notice.action.onSelect}>{notice.action.label}</Button>}
+    <div id={messageId} className={styles.message} aria-hidden="true">{notice.message}</div>
+    <IconButton icon="close" label="Закрыть уведомление" aria-describedby={messageId} className={styles.dismiss} onClick={close}/>
+    {notice.action&&<Button variant="text" aria-describedby={messageId} className={styles.action} onClick={notice.action.onSelect}>{notice.action.label}</Button>}
   </div>
 }
 
 function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   const target=useNoticeTarget()
-  const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null),measureIndicator=useRef<HTMLDivElement>(null)
+  const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null)
   const [count,setCount]=useState(1)
   const [expanded,setExpanded]=useState(false)
+  const [focusedId,setFocusedId]=useState<number|null>(null)
   const [overflowing,setOverflowing]=useState(false)
   const positions=useRef(new Map<number,number>())
   const listId=useId()
@@ -186,21 +188,23 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
       const heights=Array.from(list.querySelectorAll<HTMLElement>('[data-notice-id]')).reverse().map(card=>card.offsetHeight)
       const gap=parseFloat(getComputedStyle(list).rowGap)||0
       const max=parseFloat(getComputedStyle(node).maxHeight)||0
-      const selected=visibleNoticeCount(heights,max,gap,measureIndicator.current?.offsetHeight??48)
+      const indicator=node.querySelector<HTMLElement>('[data-notice-more]')
+      const selected=visibleNoticeCount(heights,max,gap,indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))
       setCount(selected)
       if(selected>=heights.length)setExpanded(false)
-      const needed=heights.slice(-selected).reduce((a,b)=>a+b,0)+Math.max(0,selected-1)*gap+(selected<heights.length?(measureIndicator.current?.offsetHeight??48)+gap:0)
+      const needed=heights.slice(-selected).reduce((a,b)=>a+b,0)+Math.max(0,selected-1)*gap+(selected<heights.length?(indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))+gap:0)
       setOverflowing(needed>max)
     }
     const observer=new ResizeObserver(measure)
     observer.observe(node);observer.observe(list)
     for(const card of list.querySelectorAll('[data-notice-id]'))observer.observe(card)
-    if(measureIndicator.current)observer.observe(measureIndicator.current)
+    const indicator=node.querySelector('[data-notice-more]');if(indicator)observer.observe(indicator)
     measure()
     return ()=>observer.disconnect()
   },[queue])
   const hidden=Math.max(0,queue.length-count)
-  const showingAll=expanded&&hidden>0
+  const focusedHidden=focusedId!==null&&queue.slice(0,hidden).some(n=>n.id===focusedId)
+  const showingAll=(expanded||focusedHidden)&&hidden>0
   useLayoutEffect(()=>{
     const next=new Map<number,number>()
     const old=positions.current
@@ -216,21 +220,30 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
       }
     }
     positions.current=next
-  },[queue,hidden,showingAll])
+    if(focusedHidden&&stack.current&&document.activeElement instanceof HTMLElement){
+      const active=document.activeElement
+      if(stack.current.contains(active)){
+        const bounds=stack.current.getBoundingClientRect(),button=active.getBoundingClientRect()
+        if(button.bottom>bounds.bottom)stack.current.scrollTop+=button.bottom-bounds.bottom
+        if(button.top<bounds.top)stack.current.scrollTop-=bounds.top-button.top
+      }
+    }
+  },[queue,hidden,showingAll,focusedHidden])
 
   return createPortal(<>
     {/* Append individual keyed children instead of replacing the entire live
         message; neither rearrangement nor a hidden row becoming visible is a
         new announcement. Permanent regions exist before the first notice. */}
-    <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" data-live-polite>
+    <div className={styles.srOnly} role={queue.some(n=>n.tone!=='error')?'status':undefined} aria-live="polite" aria-atomic="false" aria-relevant="additions" data-live-polite>
       {queue.filter(n=>n.tone!=='error').map(n=><div key={n.id}>{n.message}</div>)}
     </div>
-    <div className={styles.srOnly} role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" data-live-assertive>
+    <div className={styles.srOnly} role={queue.some(n=>n.tone==='error')?'alert':undefined} aria-live="assertive" aria-atomic="false" aria-relevant="additions" data-live-assertive>
       {queue.filter(n=>n.tone==='error').map(n=><div key={n.id}>{n.message}</div>)}
     </div>
-    <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll}>
-      <div ref={measureIndicator} className={styles.measureIndicator} aria-hidden="true" inert><Button>+99</Button></div>
-      {!!hidden&&<Button variant="secondary" className={styles.more} aria-expanded={showingAll} aria-controls={listId}
+    <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll}
+      onFocusCapture={event=>{const card=(event.target as HTMLElement).closest<HTMLElement>('[data-notice-id]');setFocusedId(card?Number(card.dataset.noticeId):null)}}
+      onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocusedId(null)}}>
+      {!!hidden&&<Button data-notice-more variant="secondary" className={styles.more} aria-expanded={showingAll} aria-controls={listId}
         aria-label={showingAll?'Свернуть уведомления':`Показать ещё уведомления: ${hidden}`} onClick={()=>setExpanded(value=>!value)}>{showingAll?'Свернуть':`+${hidden}`}</Button>}
       <div id={listId} ref={stack} className={styles.stack} data-notice-stack data-expanded={showingAll} data-scrollable={showingAll||overflowing}>
         {[...queue].reverse().map((notice,index)=><NoticeCard key={notice.id} notice={notice} visible={showingAll||index<count} expanded={showingAll} scrollRoot={stack} dismiss={dismiss}/>)}

@@ -30,7 +30,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await page.goto('./')
   if(isMobile)await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
   const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<6&&await close.isVisible();i++)await close.click()}
   const dashboard=page.getByTestId('day-ration-dashboard'),actual=dashboard.getByTestId('day-kcal-actual')
   const rail=page.getByRole('region',{name:'Готовые блюда'}),cards=rail.getByTestId('ready-food-card')
   await expect(actual).toHaveText('0');await expect(rail).toHaveCount(0)

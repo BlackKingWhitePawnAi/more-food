@@ -160,8 +160,8 @@
      The solid semantic surface is the fallback without backdrop-filter. */
   --glass-surface-opacity: 96%;
   --glass-edge-opacity: 24%;
-  --glass-hover-opacity: 12%;
-  --glass-pressed-opacity: 18%;
+  --glass-hover-opacity: 8%;
+  --glass-pressed-opacity: 10%;
   --glass-blur: 16px;
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 18%),var(--shadow-2);
   --notice-viewport-share: .45;
