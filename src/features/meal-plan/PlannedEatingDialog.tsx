@@ -1,7 +1,7 @@
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import { FloatingLabel } from '../../ui/FloatingLabel'
-import {useId,useRef,useState} from 'react'
+import {startTransition,useId,useMemo,useRef,useState} from 'react'
 import {addDays,isLocalDate} from '../../domain/forecast'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {planning} from '../../infrastructure/planning/repository'
@@ -30,6 +30,8 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
  actual:boolean;initialDate:string;selectedDate:string;source:EatingSource;onSource:(source:EatingSource)=>void;returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(day:string)=>void;onSwitchPlan:()=>void
 }){
  const a=useAction(),notify=useNotify(),today=useCurrentLocalDate(),batches=useLiveQuery(()=>planning.batches(),[],[])
+ const [requestedSource,setRequestedSource]=useState(source)
+ const sourcePending=requestedSource!==source
  const [date,setDate]=useState(initialDate),[batchId,setBatchId]=useState(''),[count,setCount]=useState('1'),[creating,setCreating]=useState(false)
  const actualTime=useActualTime(initialDate,today)
  const [id]=useState(()=>crypto.randomUUID())
@@ -40,10 +42,10 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
  // reduce the currently available ready-food count.
  const meals=useLiveQuery(()=>planning.calendarMeals(rangeStart,rangeEnd),[rangeStart,rangeEnd,today],[])
  const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null),controlId=useId()
- const options=availableBatches(meals,batches,date,actual),current=options.find(b=>b.value===batchId)
+ const options=useMemo(()=>availableBatches(meals,batches,date,actual),[meals,batches,date,actual]),current=options.find(b=>b.value===batchId)
  function choose(id:string){const field=document.getElementById(controlId);if(field&&formRef.current)clearFieldError(formRef.current,field);setBatchId(id)}
  return <EntityDialogShell title={actual?"Добавить употребление":"Запланировать употребление"} closeLabel="Закрыть форму употребления" returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
- {(close,closeTo)=><><div className={styles.screen}>{actual&&<Button variant="text" icon="meal-plan" disabled={a.busy} onClick={()=>closeTo(onSwitchPlan)}>Запланировать съесть</Button>}<SegmentedControl label="Источник употребления" disabled={a.busy} value={source} onChange={onSource} options={[{value:'batch',label:'Готовое блюдо'},{value:'stock',label:'Товар из запасов'},{value:'restaurant',label:'Рестораны'}]}/>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+ {(close,closeTo)=><><div className={styles.screen}>{actual&&<Button variant="text" icon="meal-plan" disabled={a.busy} onClick={()=>closeTo(onSwitchPlan)}>Запланировать съесть</Button>}<SegmentedControl label="Источник употребления" disabled={a.busy} value={requestedSource} onChange={value=>{setRequestedSource(value);startTransition(()=>onSource(value))}} options={[{value:'batch',label:'Готовое блюдо'},{value:'stock',label:'Товар из запасов'},{value:'restaurant',label:'Рестораны'}]}/>{sourcePending&&<p role="status">Открываем выбранный источник…</p>}<div hidden={sourcePending} inert={sourcePending}>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
    e.preventDefault();if(a.busy)return;const form=e.currentTarget
    if(!current){validateRequiredFields(form,{names,focus:false});a.fail('Выберите доступную партию.',form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return
@@ -63,7 +65,7 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
    {actual&&!options.length&&<p className={styles.muted}>Нет свободных готовых порций на выбранную дату. Просроченные партии доступны в разделе управления партиями.</p>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
    <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">{actual?'Записать в дневник':'Запланировать употребление'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
- </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
+ </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div></div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
    setCreating(false)
    void (async()=>{try{
      const eligible=availableBatches(await planning.meals(),await planning.batches(),date).find(b=>rows.some(r=>r.id===b.value)&&b.available>=Math.round(Number(count)*1000))

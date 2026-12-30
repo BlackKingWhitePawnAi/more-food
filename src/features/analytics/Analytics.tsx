@@ -6,7 +6,9 @@ import { FloatingLabel } from '../../ui/FloatingLabel'
 import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
+import {useOperationVisibility} from '../../app/operations'
+import {useNotify} from '../../ui/notify'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildNutritionAnalytics,dateSeries,presetPeriod,MAX_ANALYTICS_DAYS,type NutritionAnalytics} from '../../domain/analytics'
 import {nutritionGoalAnalytics,type NutritionGoalAnalytics} from '../../domain/analytics/goals'
@@ -186,33 +188,56 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 }
 
 export function Analytics(){
+  const active=useOperationVisibility()
   const [report,setReport]=useState(false)
   const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
   useEffect(()=>{
     if(report){visited.current=true;return}
     if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
   },[report])
-  return <><div ref={charts} hidden={report}><AnalyticsCharts onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
+  return <><div ref={charts} hidden={report}><AnalyticsCharts active={active&&!report} onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
 }
-function AnalyticsCharts({onReport}:{onReport:()=>void}){
+function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
   const [custom,setCustom]=useState<Period>(initial),[draft,setDraft]=useState<Period>(initial),[periodError,setPeriodError]=useState('')
   const [trendKind,setTrendKind]=useState<'actual'|'planned'>('actual'),[rolling,setRolling]=useState(false),[distributionMetric,setDistributionMetric]=useState<NutrientKey>('kcal')
   const [day,setDay]=useState('')
-  const range=period==='custom'?custom:getPreset(today,period)
-  const loaded=useLiveQuery(async()=>{const period={start:range.start,end:range.end,today}
+  const dataTrendKind=useDeferredValue(trendKind),dataRolling=useDeferredValue(rolling),dataMetric=useDeferredValue(distributionMetric)
+  const trendPending=dataTrendKind!==trendKind||dataRolling!==rolling,metricPending=dataMetric!==distributionMetric
+  const [request,setRequest]=useState(0)
+  const [confirmed,setConfirmed]=useState<{request:number;period:PeriodKind;custom:Period}|null>(null)
+  const [failure,setFailure]=useState<{request:number;message:string}|null>(null),notify=useNotify()
+  const requestedRange=period==='custom'?custom:getPreset(today,period)
+  const range=requestedRange
+  const loaded=useLiveQuery(async()=>{if(!active)return undefined;const period={start:range.start,end:range.end,today,request}
     try{return {...period,meals:await planning.analyticsMeals(period.start,period.end),error:''}}
     catch{return {...period,meals:undefined,error:'Не удалось загрузить записи рациона.'}}
-  },[range.start,range.end,today])
-  const result=loaded?.start===range.start&&loaded.end===range.end&&loaded.today===today?loaded:undefined
+  },[range.start,range.end,today,request,active])
+  // Keep the exact already-rendered period when hidden, while unsubscribing
+  // the expensive read. On a new selection only its matching generation is valid.
+  const [lastLoaded,setLastLoaded]=useState<typeof loaded>()
+  if(active&&loaded&&loaded!==lastLoaded)setLastLoaded(loaded)
+  const source=active?loaded:lastLoaded
+  const result=source?.request===request&&source.start===range.start&&source.end===range.end&&source.today===today?source:undefined
   const calculated=useMemo(()=>{
     if(!result?.meals)return undefined
     try{return {value:buildNutritionAnalytics(result.meals,range.start,range.end),error:''}}
     catch{return {value:undefined,error:'Не удалось рассчитать выбранный период. Проверьте даты.'}}
   },[result,range.start,range.end])
   const analytics=calculated?.value
+  // Only a matching request may confirm or roll back the selection. Empty
+  // data is a successful analytics result. An obsolete live-query result is ignored.
+  if(analytics&&confirmed?.request!==request)setConfirmed({request,period,custom})
+  const loadError=result?.error||calculated?.error
+  if(loadError&&failure?.request!==request){
+    setFailure({request,message:loadError})
+    if(confirmed&&(confirmed.period!==period||confirmed.custom.start!==custom.start||confirmed.custom.end!==custom.end)){
+      setPeriod(confirmed.period);setCustom(confirmed.custom);setDraft(confirmed.custom);setDay('');setRequest(value=>value+1)
+    }
+  }
+  useEffect(()=>{if(failure)notify(failure.message,'error')},[failure,notify])
   const settings=useLiveQuery(()=>planning.settings(),[])
   const goals=useMemo(()=>analytics&&settings?nutritionGoalAnalytics(analytics,settings.nutritionGoals):undefined,[analytics,settings])
   const catalog=useLiveQuery(async()=>({products:await catalogue.products(),ingredients:await catalogue.ingredients()}),[])
@@ -222,13 +247,13 @@ function AnalyticsCharts({onReport}:{onReport:()=>void}){
   const noRecords=analytics&&!goals?.hasTargets&&analytics.summary.completion.intended===0&&analytics.summary.actual.events===0&&analytics.summary.planned.events===0
   function choosePeriod(next:PeriodKind){
     if(next==='custom'&&period!=='custom'){setDraft(range);setCustom(range)}
-    setPeriod(next);setPeriodError('');setDay('')
+    if(next!==period){setPeriod(next);setRequest(value=>value+1);setPeriodError('');setDay('')}
   }
   function applyCustom(){
     if(!isLocalDate(draft.start)||!isLocalDate(draft.end)||draft.start>draft.end){setPeriodError('Укажите корректные даты. Начало не позже окончания.');return}
     try{dateSeries(draft.start,draft.end)}
     catch{setPeriodError('Выберите период не более '+MAX_ANALYTICS_DAYS+' дней.');return}
-    setCustom({...draft});setPeriodError('');setDay('')
+    setCustom({...draft});setRequest(value=>value+1);setPeriodError('');setDay('')
   }
   return <section className={styles.screen} aria-label="Графики рациона">
     <Button icon="share" variant="tonal" data-testid="open-period-report" onClick={onReport}>Итоги периода</Button>
@@ -261,13 +286,13 @@ function AnalyticsCharts({onReport}:{onReport:()=>void}){
           <HelpHeading title="Динамика КБЖУ">Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</HelpHeading>
           <SegmentedControl label="Данные динамики" value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:'Факт'},{value:'planned',label:'План'}]}/>
           <SegmentedControl label="Режим динамики" value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:'По дням'},{value:'rolling',label:'Среднее 7 дней'}]}/>
-          <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={trendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>d.date)} series={NUTRIENT_KEYS.map(key=>({
+          {trendPending?<p role="status">Обновляем динамику…</p>:<MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={dataTrendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>d.date)} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
-              if(trendKind==='planned')return {value:goals.days[d.date]![rolling?'rolling7':'target'][key]}
+              if(dataTrendKind==='planned')return {value:goals.days[d.date]![dataRolling?'rolling7':'target'][key]}
               const avg=d.rolling7.actual[key]
-              return rolling?{value:avg.average,estimated:avg.estimatedCompleteDays>0,empty:avg.recordedDays===0}:keyPoint(d[trendKind],key)
+              return dataRolling?{value:avg.average,estimated:avg.estimatedCompleteDays>0,empty:avg.recordedDays===0}:keyPoint(d[dataTrendKind],key)
             })
-          }))}/>
+          }))}/>}
 
         </Card>
         <Card className={styles.card} aria-label="Соотношение БЖУ">
@@ -287,15 +312,15 @@ function AnalyticsCharts({onReport}:{onReport:()=>void}){
           <HelpHeading title="Распределение за период">Сумма известных значений за период, не среднее и не цель.</HelpHeading>
           {metricChoices(distributionMetric,setDistributionMetric,'Показатель распределения')}
 
-          <DistributionChart title="По дням недели" firstAtTop unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.weekdays,distributionMetric)}/>
-          <DistributionChart title="По приёмам пищи" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.slots,distributionMetric)}/>
-          <DistributionChart title="По категориям блюд" unit={labels[distributionMetric].unit} items={groupItems(analytics.groups.categories,distributionMetric)}/>
+          {metricPending?<p role="status">Обновляем распределение…</p>:<><DistributionChart title="По дням недели" firstAtTop unit={labels[dataMetric].unit} items={groupItems(analytics.groups.weekdays,dataMetric)}/>
+          <DistributionChart title="По приёмам пищи" unit={labels[dataMetric].unit} items={groupItems(analytics.groups.slots,dataMetric)}/>
+          <DistributionChart title="По категориям блюд" unit={labels[dataMetric].unit} items={groupItems(analytics.groups.categories,dataMetric)}/></>}
         </Card>
         <Card className={styles.card} aria-label="Популярные товары по категориям">
           <HelpHeading title="Популярные товары по категориям">По числу подтверждённых употреблений товара, указанного в снимке блюда или съеденного отдельно. Категории — из текущего каталога; история КБЖУ не меняется.</HelpHeading>
           {popularity.length?popularity.map(category=><DistributionChart key={category.label} title={category.label} unit="событий" items={category.products.slice(0,5).map(product=>({label:product.label,value:product.events}))}/>):<p className={styles.empty}>Нет подтверждённых употреблений конкретных товаров.</p>}
         </Card>
-        <TopFoods analytics={analytics} metric={distributionMetric}/>
+        {metricPending?null:<TopFoods analytics={analytics} metric={dataMetric}/>}
         <Completion goals={goals}/>
         {analytics.summary.completion.intended>0&&<MealSchedule analytics={analytics}/>}
         <Completeness analytics={analytics} goals={goals}/>
