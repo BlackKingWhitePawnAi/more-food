@@ -1,12 +1,21 @@
 import {DomainValidationError} from '../validationError'
-import {isLocalDate} from '../forecast'
+import {addDays,isLocalDate} from '../forecast'
 import type {BaseUnit} from '../quantities'
 
 export const NOTIFICATION_TYPES=['shopping_needed','expiring_today','calorie_deficit'] as const
-export type NotificationType=typeof NOTIFICATION_TYPES[number]
+export type NotificationRuleType=typeof NOTIFICATION_TYPES[number]
+export type NotificationType=NotificationRuleType|'backup_reminder'
+export interface BackupSchedule{enabled:boolean;days:number;time:string;nextDate:string|null;lastExportAt?:string}
+export const defaultBackupSchedule=():BackupSchedule=>({enabled:false,days:7,time:'09:00',nextDate:null})
+export function validateBackupSchedule(s:BackupSchedule):BackupSchedule{
+ if(!s||typeof s!=='object'||Object.keys(s).some(k=>!['enabled','days','time','nextDate','lastExportAt'].includes(k))||typeof s.enabled!=='boolean'||!Number.isInteger(s.days)||s.days<1||s.days>365||typeof s.time!=='string'||s.enabled!==(s.nextDate!==null)||s.nextDate!==null&&!isLocalDate(s.nextDate)||s.lastExportAt!==undefined&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(s.lastExportAt)||!Number.isFinite(Date.parse(s.lastExportAt))||new Date(s.lastExportAt).toISOString()!==s.lastExportAt))throw new DomainValidationError('Некорректное расписание резервных копий.')
+ timeMinute(s.time);return structuredClone(s)
+}
+export function nextBackupDate(date:string,days:number){return addDays(date,days)}
+export function backupDue(s:BackupSchedule,clock:NotificationClock){return s.enabled&&s.nextDate!==null&&(clock.localDate>s.nextDate||clock.localDate===s.nextDate&&clock.minute>=timeMinute(s.time))}
 export interface NotificationSettings{
  id:'notifications';enabled:boolean;systemEnabled:boolean
- perType:Record<NotificationType,{enabled:boolean;time:string}>
+ perType:Record<NotificationRuleType,{enabled:boolean;time:string}>;backupSchedule?:BackupSchedule
 }
 export const defaultNotificationSettings=():NotificationSettings=>({id:'notifications',enabled:true,systemEnabled:false,perType:{
  shopping_needed:{enabled:true,time:'09:00'},expiring_today:{enabled:true,time:'13:00'},calorie_deficit:{enabled:true,time:'19:00'},
@@ -15,6 +24,7 @@ export type DeliveryStatus='not_requested'|'pending'|'shown'|'failed'|'skipped'
 export type ShoppingNeed={kind:'product'|'ingredient';id:string;name:string;quantity:number;unit:BaseUnit}
 export type ExpiringNeed={kind:'stock'|'batch';id:string;name:string;quantity:number;unit:BaseUnit|'portion'}
 export type Payload=
+ |{type:'backup_reminder';first:boolean}
  |{type:'shopping_needed';items:ShoppingNeed[]}
  |{type:'expiring_today';items:ExpiringNeed[]}
  |{type:'calorie_deficit';targetKcal:number;consumedKcal:number;deficitKcal:number;deficitRatio:number;estimated:boolean;events:number}
@@ -42,20 +52,22 @@ export function validateNotificationSettings(value:NotificationSettings):Notific
   return timeMinute(rule.time)
  })
  if(times.some((n,i)=>i>0&&n<=times[i-1]!))throw new DomainValidationError('Укажите время по порядку: покупки, сроки, калории.')
+ if(value.backupSchedule!==undefined)validateBackupSchedule(value.backupSchedule)
  return structuredClone(value)
 }
 export function notificationKey(type:NotificationType,date:string){return type+':'+date}
-export function windowFor(settings:NotificationSettings,type:NotificationType){
+export function windowFor(settings:NotificationSettings,type:NotificationRuleType){
  const index=NOTIFICATION_TYPES.indexOf(type),start=timeMinute(settings.perType[type].time)
  const next=NOTIFICATION_TYPES[index+1]
  return {start,end:next?timeMinute(settings.perType[next].time):1440}
 }
 const format=(value:number)=>value.toFixed(1).replace(/\.0$/,'').replace('.',',')
-const titles:Record<NotificationType,string>={shopping_needed:'Купить сегодня',expiring_today:'Истекает срок годности',calorie_deficit:'План калорий не выполнен'}
+const titles:Record<NotificationType,string>={shopping_needed:'Купить сегодня',expiring_today:'Истекает срок годности',calorie_deficit:'План калорий не выполнен',backup_reminder:'Создайте резервную копию'}
 function uniqueNames(items:readonly {name:string}[]){return [...new Set(items.map(i=>i.name))]}
 export function notificationText(payload:Payload,compact=false){
  let body:string
- if(payload.type==='calorie_deficit'){
+ if(payload.type==='backup_reminder')body='Скачайте копию в настройках, чтобы сохранить свои данные.'
+ else if(payload.type==='calorie_deficit'){
   body=(payload.events===0?'Записано 0 ккал. ':'')+'До цели осталось '+(payload.estimated?'≈ ':'')+format(payload.deficitKcal)+' ккал ('+format(payload.deficitRatio*100)+'%).'
  }else{
   const names=uniqueNames(payload.items)
@@ -82,7 +94,7 @@ export function calorieDeficitEligible(target:number,consumed:number):boolean{
  const t=decimalParts(target),c=decimalParts(consumed),power=Math.min(t.power,c.power)
  return 10n*c.digits*10n**BigInt(c.power-power)<=7n*t.digits*10n**BigInt(t.power-power)
 }
-function candidate(type:NotificationType,snapshot:NotificationSnapshot):Payload|undefined{
+function candidate(type:NotificationRuleType,snapshot:NotificationSnapshot):Payload|undefined{
  if(type==='shopping_needed')return snapshot.shopping?.length?{type,items:snapshot.shopping}:undefined
  if(type==='expiring_today')return snapshot.expiring?.length?{type,items:snapshot.expiring}:undefined
  const c=snapshot.calories
@@ -105,10 +117,15 @@ export function evaluateNotifications(clock:NotificationClock,settings:Notificat
   return [{id,dedupeKey:id,type,localDate:clock.localDate,createdAt:clock.now,...notificationText(payload),payload,deliveryStatus}]
  })
 }
+export const FIRST_BACKUP_ID='backup_reminder:first'
+export function backupReminder(clock:NotificationClock,first:boolean,system:boolean):NotificationRecord{
+ const payload={type:'backup_reminder',first} as const,id=first?FIRST_BACKUP_ID:notificationKey(payload.type,clock.localDate)
+ return {id,dedupeKey:id,type:payload.type,localDate:clock.localDate,createdAt:clock.now,...notificationText(payload),payload,deliveryStatus:system?'pending':'not_requested'}
+}
 export interface NotificationRoute{type:NotificationType;date:string;id:string}
 export function notificationRoute(row:NotificationRecord):NotificationRoute{return {type:row.type,date:row.localDate,id:row.id}}
 export function validNotificationRoute(value:unknown):value is NotificationRoute{
  if(!value||typeof value!=='object')return false
  const r=value as NotificationRoute
- return NOTIFICATION_TYPES.includes(r.type)&&typeof r.date==='string'&&isLocalDate(r.date)&&r.id===notificationKey(r.type,r.date)
+ return (r.type==='backup_reminder'||NOTIFICATION_TYPES.includes(r.type as NotificationRuleType))&&typeof r.date==='string'&&isLocalDate(r.date)&&(r.id===notificationKey(r.type,r.date)||r.type==='backup_reminder'&&r.id===FIRST_BACKUP_ID)
 }

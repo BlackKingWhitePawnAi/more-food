@@ -1,6 +1,6 @@
 import {useEffect} from 'react'
 import {liveQuery} from 'dexie'
-import {localNotificationClock,windowFor} from '../domain/notifications'
+import {localNotificationClock,windowFor,FIRST_BACKUP_ID,type NotificationRuleType} from '../domain/notifications'
 import {notifications} from '../infrastructure/notifications/repository'
 import {activeNotificationRegistration,showLocalNotification,systemPermission} from '../infrastructure/notifications/system'
 
@@ -22,13 +22,27 @@ export function useLocalNotifications(ready:boolean,blocked:boolean){
     const current=()=>{const latest=refreshClock();return latest.active&&zone()===timezone&&latest.localDate===clock.localDate&&latest.minute>=clock.minute}
     const registration=await activeNotificationRegistration()
     if(!current())return
+    const backupRows=await notifications.claimBackup(clock,Boolean(registration),current)
+    for(const row of backupRows){
+     if(row.deliveryStatus!=='pending')continue
+     try{
+      const settings=await notifications.settings(),verified=await activeNotificationRegistration(),persisted=await notifications.db.notifications.get(row.id)
+      const schedule=settings.backupSchedule
+      if(persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt||row.payload.type==='backup_reminder'&&!row.payload.first&&(!schedule?.enabled||Boolean(schedule.lastExportAt&&schedule.lastExportAt>=row.createdAt))||!verified||!current()||!settings.enabled||!settings.systemEnabled||systemPermission()!=='granted'){
+       await notifications.finish(row.id,'skipped');continue
+      }
+      await showLocalNotification(verified,row);await notifications.finish(row.id,'shown')
+     }catch{await notifications.finish(row.id,'failed').catch(()=>{})}
+    }
+    const first=await notifications.db.notifications.get(FIRST_BACKUP_ID)
+    if(first?.deliveryStatus==='pending')return
     const rows=await notifications.claim(clock,Boolean(registration),current,refreshClock)
     for(const row of rows){
      if(row.deliveryStatus!=='pending')continue
      try{
-      const settings=await notifications.settings(),window=windowFor(settings,row.type)
+      const settings=await notifications.settings(),window=windowFor(settings,row.type as NotificationRuleType)
       const persisted=await notifications.db.notifications.get(row.id),verifiedRegistration=await activeNotificationRegistration(),latest=refreshClock()
-      if(!verifiedRegistration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type].enabled||
+      if(!verifiedRegistration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type as NotificationRuleType].enabled||
         systemPermission()!=='granted'||latest.minute<window.start||latest.minute>=window.end||persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt){
        await notifications.finish(row.id,'skipped');continue
       }

@@ -2,15 +2,15 @@ import {useEffect,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {notifications} from '../../infrastructure/notifications/repository'
 import {requestSystemPermission,systemPermission} from '../../infrastructure/notifications/system'
-import {NOTIFICATION_TYPES,notificationRoute,validateNotificationSettings,type NotificationSettings,type NotificationRoute,type NotificationType} from '../../domain/notifications'
+import {NOTIFICATION_TYPES,notificationRoute,validateNotificationSettings,type NotificationSettings,type NotificationRoute,type NotificationType,type NotificationRuleType} from '../../domain/notifications'
 import {Badge,Button,Card,IconButton} from '../../ui/components'
 import {Icon,type IconName} from '../../app/Icon'
 import {useNotify} from '../../ui/notify'
 import {trackAppOperation} from '../../app/updateGuard'
 import styles from './Notifications.module.css'
 
-const labels:Record<NotificationType,string>={shopping_needed:'Покупки',expiring_today:'Сроки годности',calorie_deficit:'Калории'}
-const icons:Record<NotificationType,IconName>={shopping_needed:'shopping',expiring_today:'products',calorie_deficit:'analytics'}
+const labels:Record<NotificationRuleType,string>={shopping_needed:'Покупки',expiring_today:'Сроки годности',calorie_deficit:'Калории'}
+const icons:Record<NotificationType,IconName>={shopping_needed:'shopping',expiring_today:'products',calorie_deficit:'analytics',backup_reminder:'download'}
 const formatDate=(date:string)=>date.split('-').reverse().join('.')
 const formatTime=(timestamp:string)=>new Date(timestamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'})
 
@@ -125,7 +125,7 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
  return <Card variant="outlined" className={styles.permissionCue} aria-label="Разрешение уведомлений" inert={inactive} aria-hidden={inactive||undefined} data-testid="notification-permission-slot" data-inactive={inactive||undefined}>
   <div className={styles.permissionCopy}>
    <span className={styles.permissionIcon}><Icon name="bell" size={24}/></span>
-   <div><h2>Включить уведомления?</h2><p>Напоминания о покупках, сроках годности и целях питания.</p></div>
+   <div><h2>Включить уведомления?</h2><p>Начните с резервной копии; затем напоминания о покупках, сроках годности и целях питания.</p></div>
   </div>
   <div className={styles.permissionActions}><Button variant="text" onClick={()=>setDismissed(true)}>Позже</Button><Button onClick={()=>void enable()}>Разрешить</Button></div>
  </Card>
