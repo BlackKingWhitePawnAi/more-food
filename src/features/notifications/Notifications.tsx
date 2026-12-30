@@ -47,7 +47,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
     <h3>{formatDate(date)}</h3>
     <ul className={styles.list}>{history.filter(row=>row.localDate===date).map(row=><li key={row.id}>
      <button type="button" className={styles.row} data-unread={!row.readAt||undefined} disabled={busy} onClick={()=>void open(row)}>
-      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{row.title}</strong><span>{row.body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?'Показ запрошен':row.deliveryStatus==='failed'?'Не удалось показать':'В приложении'}</small></span>
+      <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{row.title}</strong><span>{row.body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?'Показ запрошен':row.deliveryStatus==='failed'?'Не удалось показать':row.deliveryStatus==='uncertain'?'Статус показа неизвестен':'В приложении'}</small></span>
       {!row.readAt&&<span className={styles.dot} aria-label="Непрочитано"/>}
      </button>
     </li>)}</ul>
@@ -132,6 +132,7 @@ export function NotificationPermissionCue({blocked=false}:{blocked?:boolean}){
 }
 
 function SettingsEditor({settings}:{settings:NotificationSettings}){
+ const firstBackup=useLiveQuery(()=>notifications.db.notifications.get('backup_reminder:first'),[])
  const [draft,setDraft]=useState(settings),[busy,setBusy]=useState(false)
  const permission=systemPermission()
  const notify=useNotify()
@@ -166,6 +167,7 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
   <Button variant="tonal" disabled={busy} onClick={()=>void save()}>Сохранить напоминания</Button>
   <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?'Системные включены':'Только в приложении'}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?'Отключить системные':'Разрешить системные уведомления'}</Button></div>
   <p className={styles.hint}>В закрытом приложении доставка не гарантируется.</p>
+  {firstBackup?.deliveryStatus==='uncertain'&&<p className={styles.hint}>Статус первого системного напоминания неизвестен. Чтобы не дублировать его, последующие напоминания остаются в приложении.</p>}
  </Card>
 }
 export function NotificationSettingsPanel(){

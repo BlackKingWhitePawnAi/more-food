@@ -25,30 +25,37 @@ export function useLocalNotifications(ready:boolean,blocked:boolean){
     const backupRows=await notifications.claimBackup(clock,Boolean(registration),current)
     for(const row of backupRows){
      if(row.deliveryStatus!=='pending')continue
+     let verified:ServiceWorkerRegistration|undefined
+     // Preflight cannot have presented anything. An expired claim or a
+     // failed persistence read does not authorize an uncertain retry.
      try{
-      const settings=await notifications.settings(),verified=await activeNotificationRegistration(),persisted=await notifications.db.notifications.get(row.id)
+      const settings=await notifications.settings(),persisted=await notifications.db.notifications.get(row.id),first=await notifications.db.notifications.get(FIRST_BACKUP_ID)
+      verified=await activeNotificationRegistration()
       const schedule=settings.backupSchedule
-      if(persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt||row.payload.type==='backup_reminder'&&!row.payload.first&&(!schedule?.enabled||Boolean(schedule.lastExportAt&&schedule.lastExportAt>=row.createdAt))||!verified||!current()||!settings.enabled||!settings.systemEnabled||systemPermission()!=='granted'){
-       await notifications.finish(row.id,'skipped');continue
+      if(persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt)continue
+      if(row.payload.type==='backup_reminder'&&!row.payload.first&&(first?.deliveryStatus!=='shown'||!schedule?.enabled||Boolean(schedule.lastExportAt&&schedule.lastExportAt>=row.createdAt))||!verified||!current()||!settings.enabled||!settings.systemEnabled||systemPermission()!=='granted'){
+       await notifications.finish(row.id,'skipped',row.createdAt);continue
       }
-      await showLocalNotification(verified,row);await notifications.finish(row.id,'shown')
-     }catch{await notifications.finish(row.id,'failed').catch(()=>{})}
+     }catch{await notifications.finish(row.id,'skipped',row.createdAt).catch(()=>{});continue}
+     try{await showLocalNotification(verified,row)}catch{await notifications.finish(row.id,'failed',row.createdAt).catch(()=>{});continue}
+     // If storage fails after show resolves, presentation is uncertain:
+     // leave the pending claim rather than treating it as a safe failure.
+     await notifications.finish(row.id,'shown',row.createdAt).catch(()=>{})
     }
     const first=await notifications.db.notifications.get(FIRST_BACKUP_ID)
-    if(first?.deliveryStatus==='pending')return
-    const rows=await notifications.claim(clock,Boolean(registration),current,refreshClock)
+    const rows=await notifications.claim(clock,Boolean(registration)&&first?.deliveryStatus==='shown',current,refreshClock)
     for(const row of rows){
      if(row.deliveryStatus!=='pending')continue
      try{
       const settings=await notifications.settings(),window=windowFor(settings,row.type as NotificationRuleType)
-      const persisted=await notifications.db.notifications.get(row.id),verifiedRegistration=await activeNotificationRegistration(),latest=refreshClock()
-      if(!verifiedRegistration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type as NotificationRuleType].enabled||
+      const persisted=await notifications.db.notifications.get(row.id),verifiedFirst=await notifications.db.notifications.get(FIRST_BACKUP_ID),verifiedRegistration=await activeNotificationRegistration(),latest=refreshClock()
+      if(verifiedFirst?.deliveryStatus!=='shown'||!verifiedRegistration||!current()||!settings.enabled||!settings.systemEnabled||!settings.perType[row.type as NotificationRuleType].enabled||
         systemPermission()!=='granted'||latest.minute<window.start||latest.minute>=window.end||persisted?.deliveryStatus!=='pending'||persisted.createdAt!==row.createdAt){
-       await notifications.finish(row.id,'skipped');continue
+       await notifications.finish(row.id,'skipped',row.createdAt);continue
       }
       await showLocalNotification(verifiedRegistration,row)
-      await notifications.finish(row.id,'shown')
-     }catch{await notifications.finish(row.id,'failed').catch(()=>{})}
+      await notifications.finish(row.id,'shown',row.createdAt)
+     }catch{await notifications.finish(row.id,'failed',row.createdAt).catch(()=>{})}
     }
    }catch{/* Incomplete/unavailable local data: no misleading reminder. */}
    finally{busy=false;if(queued){queued=false;void check()}}

@@ -28,8 +28,9 @@ export class NotificationRepository{
   })
  }
  /** First backup notice is a single durable history row. A previously in-app
-  * only notice can be promoted once when system delivery becomes available.
-  * Pending claims are never retried after a crash. */
+  * only notice can be promoted when system delivery becomes available.
+  * Definite failures may retry on a later eligible foreground check.
+  * Uncertain pending claims are never retried after a crash. */
  async claimBackup(clock:NotificationClock,systemAvailable:boolean,isCurrent:()=>boolean=()=>true):Promise<NotificationRecord[]>{
   if(!clock.active||!isCurrent())return []
   return this.db.transaction('rw',this.db.notificationSettings,this.db.notifications,async()=>{
@@ -37,19 +38,20 @@ export class NotificationRepository{
    const system=settings.systemEnabled&&systemAvailable
    let first=await this.db.notifications.get(FIRST_BACKUP_ID)
    if(!first){first=backupReminder(clock,true,system);await this.db.notifications.add(first);return [first]}
-   if(first.deliveryStatus==='not_requested'&&system){
-    const {readAt,...previous}=first;void readAt
-    const promoted={...previous,createdAt:clock.now,localDate:clock.localDate,deliveryStatus:'pending' as const}
+   if(system&&(first.deliveryStatus==='not_requested'||(first.deliveryStatus==='failed'||first.deliveryStatus==='skipped')&&Date.parse(clock.now)-Date.parse(first.createdAt)>=30_000)){
+    const {readAt,...previous}=first
+    const promoted={...previous,createdAt:clock.now,localDate:clock.localDate,deliveryStatus:'pending' as const,...(readAt?{readAt:clock.now}:{})}
     await this.db.notifications.put(promoted);return [promoted]
    }
-   // A stale pending claim cannot indefinitely block ordinary reminders.
-   if(first.deliveryStatus==='pending'){
-    if(Date.parse(clock.now)-Date.parse(first.createdAt)>300_000)await this.db.notifications.update(first.id,{deliveryStatus:'skipped'})
-    return []
+   // A stale claim may have reached the OS before a crash. Never replay
+   // it; preserve ordinary reminders in-app until the first show is known.
+   if(first.deliveryStatus==='pending'&&Date.parse(clock.now)-Date.parse(first.createdAt)>300_000){
+    await this.db.notifications.update(first.id,{deliveryStatus:'uncertain'})
+    first={...first,deliveryStatus:'uncertain'}
    }
    const schedule=settings.backupSchedule
    if(!schedule||!backupDue(schedule,clock))return []
-   const row=backupReminder(clock,false,system)
+   const row=backupReminder(clock,false,system&&first.deliveryStatus==='shown')
    if(!await this.db.notifications.get(row.id)){
     await this.db.notifications.add(row)
     await this.db.notificationSettings.put({...settings,backupSchedule:{...schedule,nextDate:nextBackupDate(clock.localDate,schedule.days)}})
@@ -86,16 +88,17 @@ export class NotificationRepository{
    const latest=refreshClock()
    if(!latest.active||latest.localDate!==clock.localDate||latest.minute<clock.minute)return []
    const inserted:NotificationRecord[]=[]
-   for(const row of evaluateNotifications(latest,settings,snapshot,systemAvailable)){
+   const first=await db.notifications.get(FIRST_BACKUP_ID)
+   for(const row of evaluateNotifications(latest,settings,snapshot,systemAvailable&&first?.deliveryStatus==='shown')){
     if(await db.notifications.get(row.id))continue
     await db.notifications.add(row);inserted.push(row)
    }
    return inserted
   })
  }
- async finish(id:string,status:Extract<DeliveryStatus,'shown'|'failed'|'skipped'>){
+ async finish(id:string,status:Extract<DeliveryStatus,'shown'|'failed'|'skipped'>,expectedCreatedAt?:string){
   await this.db.transaction('rw',this.db.notifications,async()=>{
-   const row=await this.db.notifications.get(id);if(row?.deliveryStatus==='pending')await this.db.notifications.update(id,{deliveryStatus:status})
+   const row=await this.db.notifications.get(id);if(row?.deliveryStatus==='pending'&&(!expectedCreatedAt||row.createdAt===expectedCreatedAt))await this.db.notifications.update(id,{deliveryStatus:status})
   })
  }
 }

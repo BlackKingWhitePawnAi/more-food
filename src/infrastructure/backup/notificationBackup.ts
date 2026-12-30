@@ -44,7 +44,7 @@ function readRow(raw:unknown,allowBackup:boolean):NotificationRecord{
  const createdAt=isoTimestamp(r.createdAt,'createdAt'),readAt=r.readAt===undefined?undefined:isoTimestamp(r.readAt,'readAt')
  if(readAt&&readAt<createdAt)throw new BackupError('Некорректное время прочтения.')
  const deliveryStatus=r.deliveryStatus as DeliveryStatus
- if(!['not_requested','pending','shown','failed','skipped'].includes(deliveryStatus))throw new BackupError('Некорректный статус уведомления.')
+ if(!['not_requested','pending','shown','failed','skipped'].includes(deliveryStatus)&&!(allowBackup&&id===FIRST_BACKUP_ID&&deliveryStatus==='uncertain'))throw new BackupError('Некорректный статус уведомления.')
  const text=notificationText(payload)
  if(r.title!==text.title||r.body!==text.body)throw new BackupError('Текст уведомления не соответствует данным.')
  return {id,dedupeKey:id,type,localDate:date,createdAt,...text,payload,deliveryStatus,...(readAt?{readAt}:{})}
@@ -55,9 +55,13 @@ export function readNotificationBackup(tables:Record<string,unknown>,allowBackup
  return {notifications,notificationSettings}
 }
 export function mergeRestoredNotifications(local:NotificationRecord[],incoming:NotificationRecord[]):NotificationRecord[]{
- const rows=new Map(incoming.map(row=>[row.id,{...row,deliveryStatus:row.deliveryStatus==='pending'?'skipped' as const:row.deliveryStatus}]))
+ const recover=(row:NotificationRecord):DeliveryStatus=>row.deliveryStatus==='pending'?(row.id===FIRST_BACKUP_ID?'uncertain':'skipped'):row.deliveryStatus
+ const rows=new Map(incoming.map(row=>[row.id,{...row,deliveryStatus:recover(row)}]))
  for(const current of local){
-  const other=rows.get(current.id),deliveryStatus=current.deliveryStatus==='pending'?'skipped':current.deliveryStatus==='not_requested'&&other?other.deliveryStatus:current.deliveryStatus
+  const other=rows.get(current.id),localStatus=recover(current)
+  // A restored confirmed first presentation is evidence, but a restored
+  // uncertain attempt must never become a replayable failure.
+  const deliveryStatus=current.id===FIRST_BACKUP_ID&&other?.deliveryStatus==='shown'?'shown':current.id===FIRST_BACKUP_ID&&localStatus!=='shown'&&other?.deliveryStatus==='uncertain'?'uncertain':localStatus==='not_requested'&&other?other.deliveryStatus:localStatus
   const readAt=[current.readAt,other?.readAt].filter((t):t is string=>Boolean(t)).sort().at(-1)
   rows.set(current.id,{...current,deliveryStatus,...(readAt?{readAt:readAt<current.createdAt?current.createdAt:readAt}:{})})
  }
