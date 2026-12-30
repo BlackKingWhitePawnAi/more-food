@@ -2586,7 +2586,7 @@ export const ru={
  "importAi.reviewHint":"Каждый рецепт можно проверить и сохранить отдельно. КБЖУ рассчитывается из ваших ингредиентов; неизвестные количества надо уточнить или оставить в заметках.",
  "importAi.untitled":"Рецепт без названия",
  "importAi.unknownServings":"Порции неизвестны",
- "importAi.servings":{"kind":"plural","other":"{count} порц."},
+ "importAi.servings":{"kind":"plural","one":"{count} порц.","few":"{count} порц.","many":"{count} порц.","other":"{count} порц."},
  "importAi.ingredientCount":{"kind":"plural","one":"{count} ингредиент","few":"{count} ингредиента","many":"{count} ингредиентов","other":"{count} ингредиента"},
  "importAi.saved":"Сохранён",
  "importAi.review":"Проверить рецепт «{name}»",

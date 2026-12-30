@@ -25,3 +25,8 @@ Baseline: `b20a2803323027cd47cfdc21774ddc2a69a7482d` (PR #177). This is a conten
 Tests [content.test.ts](../src/i18n/content/content.test.ts) exhaustively cover 209 seed IDs (legacy versions included), all 1,434 normalized IDs, exact per-row mapping, bilingual search, source attribution, preservation of raw/cooked identity, user edits and immutable domain inputs. The existing upstream data integrity checks and licenses remain authoritative; no source JSON changes.
 
 Remaining for #178: connect actual consumer routes/queries, localize all surrounding UI and storage-generated user messages independently, decide how to load the ready ingredient vocabulary offline when catalogs not previously loaded, model-backed locales only after verified licensed experiment, explicit source-language metadata/display for user free-text separately, browser end-to-end and independent language/terminology review. Do not mark these as delivered by this content checkpoint.
+
+
+## Vision label presentation checkpoint
+
+Food-101 and reviewed COCO source class IDs have an EN presentation via the canonical English class label and polished overrides; RU retains its existing reviewed label. `src/i18n/content/vision.ts` projects only known source IDs, leaves unknown data intact, and does not alter candidate scores/order or model class IDs. Food candidate search includes original and canonical English labels and bilingual ingredient search aliases, while a selected result remains the original catalogue entity. This is a recognition content projection, not an MT model or claim of validated nutrition inference.

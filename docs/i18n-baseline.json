@@ -2024,19 +2024,6 @@
       },
       "total": 34
     },
-    "src/features/meal-plan/mealSummary.ts": {
-      "counts": {
-        "015d6f5440407e1298f33a90": 1,
-        "236feff8c4364011e4da3052": 2,
-        "3b62010c1e3838e6b77e21c1": 1,
-        "f0cc3d12aab893b8e54269b5": 1,
-        "7e45ba553f66d768833e08d7": 2,
-        "b305573be88cc157b8ca85c5": 1,
-        "9500230850064d8fa4547f4b": 2,
-        "97b0537096d97e1d2ef93b49": 1
-      },
-      "total": 11
-    },
     "src/features/notifications/Notifications.tsx": {
       "counts": {
         "56a37ea5c5d49296b28f5e27": 1,
@@ -2152,45 +2139,6 @@
       },
       "total": 63
     },
-    "src/features/planning/ActualNutritionCorrection.tsx": {
-      "counts": {
-        "3674fc2c6a83c2ccd254c0c0": 1,
-        "cebf1f57b1d24e1d49ab8698": 1,
-        "3b27a3be2095b2aecad96072": 1,
-        "06caeddddea3ba7a4a74de15": 1,
-        "4f88173f14a951c04b34b8fb": 1,
-        "75cdfaa2720ffee2337df434": 1,
-        "e1f7af16a80dd8ccc19cb977": 1,
-        "5f2d487d07510728abe69e4d": 1,
-        "2d7ea263b0a2abdd7d25b058": 1,
-        "1b0200edd0d2ea504dec6854": 1,
-        "4f85049b2415048fbc35fe4e": 1,
-        "8b4e9a6af94693e5a632fcee": 1,
-        "228fcf6b1525543cc7652bec": 1,
-        "012eda9b43159e94cd270280": 1,
-        "70ced70f5c8397580674959f": 1,
-        "3d6bfa078114d8fe25d46f5d": 1,
-        "1168256bda9f747f6784f19f": 1,
-        "5522ef29a51f0b9d15f22a57": 1,
-        "33a792cc7b32875a0529f894": 1,
-        "55177f61ace8f259c9ad1dbb": 1,
-        "54c85dce16ee09e752034182": 1,
-        "3da800e2ab82da7a6e434a46": 1,
-        "37d13c4cf26d7f795af8b745": 1,
-        "cb27d6769550f898a552367b": 1,
-        "1f429612401114b364fceed0": 1,
-        "2901a1c971a38282fba89fe1": 1,
-        "1b5df8d6d996b43b227bc6ed": 1,
-        "bddb44fb7f36b66cd9ef438b": 1,
-        "c03f1072deebc701791c7ccc": 1,
-        "861c6057d6af35d35daeecd4": 1,
-        "7bceeb771874771cad8c2fd7": 1,
-        "254719f7d166f5d824f9dc77": 1,
-        "b7d4b3f826689690d2968cb5": 1,
-        "a454d78baf0258c338064de0": 1
-      },
-      "total": 34
-    },
     "src/features/planning/ActualTimeField.tsx": {
       "counts": {
         "f6769bf5ffc2458653b157fd": 1,
@@ -2207,23 +2155,6 @@
         "21a83189482cfb0868a99c31": 1
       },
       "total": 5
-    },
-    "src/features/planning/ProductHistoryCorrectionDialog.tsx": {
-      "counts": {
-        "f9a49e246e0312bc7d6728f8": 1,
-        "f8ff5bb61ae988226e1c4a44": 1,
-        "a54a561fa77ef06791357a31": 1,
-        "e663ed17e615f0ffe3dd8086": 1,
-        "691e693666319035270b5eeb": 1,
-        "a72704fff52d51a08abb7156": 1,
-        "9575877ac3a0dbe0dedd8378": 1,
-        "696320483f2976ff4fcd6fdb": 1,
-        "7267bb480fddfd7c9583a5b9": 1,
-        "b7d4b3f826689690d2968cb5": 1,
-        "d39dcf2fdf6460ef376069a6": 1,
-        "b69834bc456a341d10de890c": 1
-      },
-      "total": 12
     },
     "src/features/planning/ProductNutritionPreview.tsx": {
       "counts": {
@@ -2246,60 +2177,6 @@
         "32697b0f01161be9d678debc": 1
       },
       "total": 17
-    },
-    "src/features/planning/StockReceiptDialog.tsx": {
-      "counts": {
-        "e25287d340109bf572bf0b49": 1,
-        "67054759506459a67b3aba66": 1,
-        "ff9bdde3da1f358829e8ad07": 1,
-        "b90a0c6000ec3e499e3d6629": 1,
-        "6e2144395128e041ad26175f": 2,
-        "017b206fe3febb92d8e485bb": 1,
-        "2b49cbc57c17fdd17f03b44c": 1,
-        "dd4628843a36deda94b98e65": 1,
-        "f5f7c3b4e8435451e7feea2d": 1,
-        "055d7ea1a6cb667f83533647": 1,
-        "b2807abc66cadfdce6d9363f": 1,
-        "a9c8996988a8effa1192d86b": 1,
-        "45331715f4c13fb0804f5330": 1,
-        "87234efd48220fdb640263c2": 1,
-        "684cffeabe239605f5ad75d9": 1,
-        "d5cdb92ea76e7549dd4d48ea": 1,
-        "6678ad6137a88afcd8aa149e": 1,
-        "2b105394470f76a91997ab62": 1,
-        "cf9b2e6a3e64fb614444afd7": 1,
-        "27acf5d67a9f79afb9c69933": 1,
-        "4bf1f88216e3b199e076e4a0": 1,
-        "3c05200a9165cf563742db33": 1,
-        "aee126da2d9bb68032112a71": 3,
-        "121fad0a7bfe16f914dd8bce": 1,
-        "086fdf5c714e0adc2dd146e3": 1,
-        "560e579f798abd5a6c1dbfe0": 1,
-        "f3e35706dc7e47ba627bd239": 1,
-        "affa31d142e38678ef8de1fa": 1,
-        "2f7657438fefc021759449a8": 1,
-        "1965ff235bc10ac5e0aed730": 1,
-        "911badf9affe7938c0b4c85a": 1,
-        "71d9adc808694dda91b9b751": 1,
-        "23df7723f6060b5148793382": 1,
-        "8b1db984f9c55ec3a5082eb8": 1,
-        "7b504091f2b8fa968f0f9a56": 1,
-        "89caa5a5efd780b8e2c602f4": 1,
-        "3881fdfedfa2bd5ef406216c": 1,
-        "8e0aaff1fd3a8e292c30f6f5": 1,
-        "03f2e35efe2bca82aaf5fe67": 1,
-        "27649507b01973a36d197a02": 1,
-        "3e56b1d9f74feda583bb708d": 1,
-        "235a4dd3d83ac140707cf104": 1,
-        "fc9d50f612d96306ae58e16b": 1,
-        "17001cb2bb9ac4a55622b58e": 1,
-        "c1e5b298db5bf1d6ba2a6835": 1,
-        "97c143c1ddb7a23fb900fa37": 1,
-        "a454d78baf0258c338064de0": 1,
-        "d82fef0e362714e694421715": 1,
-        "7a6bcf110066c2d961b6912e": 1
-      },
-      "total": 52
     },
     "src/features/planning/common.ts": {
       "counts": {
@@ -2914,57 +2791,6 @@
         "6f9584faeb88196f5f59d5e4": 1
       },
       "total": 170
-    },
-    "src/features/scanner/vision/FoodVisionPanel.tsx": {
-      "counts": {
-        "0e4331ac7fcccedac2ed8a71": 1,
-        "cd7f3d9a25d97f324006017a": 1,
-        "c8f684018c3af9de76767e35": 1,
-        "911daae1feec58722ee1a809": 1,
-        "3575b02aede30c4644f1a414": 1,
-        "696a361af844ef77e76de005": 1,
-        "6a7c6116845a9af73f53cd90": 1,
-        "a924000af1ecc2fe7b3546cf": 1,
-        "1cf2f4acc151944e3e70515a": 1,
-        "211f6b704169d3aeb5f7d8ad": 1,
-        "b7bf21d3ba5b029dd82f2011": 2,
-        "223962428f36a17a1ac9920e": 1,
-        "03624a8efc7ac93b409ada99": 1,
-        "0f7ce3f63b27f325f09a2cf7": 1,
-        "4fc8510115dde5b8b02138c6": 1,
-        "19d12072444ec0b9196648af": 1,
-        "6c638a34fa95915869f4900f": 1,
-        "1c694533cff36d057e6c67da": 1,
-        "fbc19a61f8a99f9502b73612": 1,
-        "22382b1044464e31c444e621": 1,
-        "6d35b9f5f3c18e1efb19b87b": 1,
-        "905f004bf9eeee0fb99a5c35": 1,
-        "804731db0631c09b474a5e43": 1,
-        "d812ebb4688d7c886bedf929": 1,
-        "37a24dc5717a1fe7fbccccf3": 1,
-        "1cea61b0761612c217d01f2b": 1,
-        "b4fee4a39e98014744aa372f": 1,
-        "f178d62b7489e55ae6939f4d": 1,
-        "276ba1128d25f67a1c960089": 1,
-        "981cf30e010b0403b459b705": 1,
-        "07abbf3f0325e4551d22f078": 1,
-        "a425a7123d8840b768a240ec": 1
-      },
-      "total": 33
-    },
-    "src/features/scanner/vision/useFoodVision.ts": {
-      "counts": {
-        "2772d960378371e4ee0b0ec9": 1,
-        "ad1fb93342874b9a45e839ca": 1,
-        "ef1fef8bab9d8e055ae79b83": 1,
-        "8c207c5fe9c053933fc4d72a": 1,
-        "8b061a966f09ec86308e3240": 1,
-        "47050b3893a82d20a96a5ba8": 1,
-        "fba23cd7d79ec054fe6c839f": 1,
-        "e1db38674cec5f3025cbfe96": 1,
-        "2ed56fb385f9bbb3b7242c36": 1
-      },
-      "total": 9
     },
     "src/features/settings/BackupSettings.tsx": {
       "counts": {
@@ -3670,17 +3496,6 @@
         "7a6bcf110066c2d961b6912e": 1
       },
       "total": 93
-    },
-    "src/features/smart-scanner/SmartScannerFlow.tsx": {
-      "counts": {
-        "856e84fe29453a44d14c3e0c": 1,
-        "d82fef0e362714e694421715": 1,
-        "7a6bcf110066c2d961b6912e": 1,
-        "c86c2a8c20e4cf1179f38e6e": 1,
-        "1be1a24e2598f60545f87cf0": 1,
-        "9624cf1b24bba0d9375b5d6b": 1
-      },
-      "total": 6
     },
     "src/i18n/locale.ts": {
       "counts": {
@@ -5522,33 +5337,6 @@
       },
       "total": 6
     },
-    "src/ui/EntityDialogShell.tsx": {
-      "counts": {
-        "c8fec4258b798b9870c14f99": 1,
-        "d78b62463382141b6c168dce": 1,
-        "6ed6444adc01d85e480bb271": 2,
-        "e4b38941abce026133fb0cb9": 1,
-        "d0f4382afb42170b45003147": 1,
-        "78e85bc7c90408be67cd5788": 2
-      },
-      "total": 8
-    },
-    "src/ui/InfoBadgePopover.tsx": {
-      "counts": {
-        "1f973c70685eeb1f53c1b165": 2,
-        "491a375301f622ac9e2da7a0": 1
-      },
-      "total": 3
-    },
-    "src/ui/LocalChart.tsx": {
-      "counts": {
-        "1ddeb12233da5ad9904f9bc1": 1,
-        "a2e316636e373e842d1f0f73": 1,
-        "2e2fcda7d7a438ac942a636e": 1,
-        "b9c553120b337b3805dea588": 1
-      },
-      "total": 4
-    },
     "src/ui/NutritionCharts.tsx": {
       "counts": {
         "03f21c3225a2ca4cc2e4535c": 1,
@@ -5608,71 +5396,6 @@
         "499591f605b7e6842e3113f2": 1
       },
       "total": 64
-    },
-    "src/ui/OperationFab.tsx": {
-      "counts": {
-        "aa34766de2bea779c5eed93f": 1,
-        "e981c76d0b33c85e085fb060": 1,
-        "077f1734789125b73a5a8178": 1,
-        "17943908c1e8640006461792": 1,
-        "e4b38941abce026133fb0cb9": 1,
-        "6ed6444adc01d85e480bb271": 1,
-        "11f597e813323939064c83c8": 1,
-        "8c2e08850af3963726bb344c": 1,
-        "2f0f293aad771fb92cd614c3": 1,
-        "ee40370f84486befdc68dc5e": 1,
-        "abf5fc0cf60099796f83300c": 1,
-        "4b2ccc8627228bae7ad4366a": 1,
-        "365687c3e7d4479902136b60": 1,
-        "f31c0ece82fa2bb37a96a121": 1,
-        "ed5fdd2bf05b769aefcd69c3": 1,
-        "4e618cd05bdb1744b1ecc032": 1,
-        "dde0a5adae978a40af47e9e9": 2,
-        "30118c0b690bea572a260e51": 1,
-        "a0c530fada470f64042cd966": 1,
-        "e96d9c3996f1065a8b04cc59": 1,
-        "fbb841a059bb7c873a624022": 1
-      },
-      "total": 22
-    },
-    "src/ui/PhotoInput.tsx": {
-      "counts": {
-        "99d5afab010d375869c193c1": 1,
-        "fe6130e5a2ccc1512252a019": 1,
-        "51e716f6d2855f139f8830e8": 1,
-        "8d20ecc509093794f03be17b": 1
-      },
-      "total": 4
-    },
-    "src/ui/PortionStepper.tsx": {
-      "counts": {
-        "153cf6f235be0a2655199aa1": 1,
-        "7fbb5c89463a392e7e8dc32c": 1
-      },
-      "total": 2
-    },
-    "src/ui/QuestionDialog.tsx": {
-      "counts": {
-        "78c7378d6ce35bd51cd82063": 1,
-        "85a1852723e57942dc13495c": 1,
-        "1efc476cf0d420e3e5db8089": 1,
-        "0dc8180e1bd7a6c2bf62e9cc": 1,
-        "8c2e08850af3963726bb344c": 1,
-        "017dfe35dbd22f9fa7eb8a43": 1,
-        "9055a90dd4f6b7661e51c28d": 1
-      },
-      "total": 7
-    },
-    "src/ui/SearchSelect.tsx": {
-      "counts": {
-        "71261a202e6eb7468ccbc5c8": 1,
-        "12cd9333d58edcdeab413bd1": 1,
-        "dd2fb41731fb88c5b29dc581": 1,
-        "980b4cb4f86ef6c45e440ef5": 1,
-        "a7f5af3b1aa3f8542f1b4d6a": 1,
-        "6b059e455b94fa87bb581edd": 1
-      },
-      "total": 6
     },
     "src/ui/components.tsx": {
       "counts": {
