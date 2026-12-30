@@ -21,6 +21,12 @@ async function seed(page:Page){
     }
   }),{ingredients,products})
 }
+async function settleLayout(page:Page,scale:string){
+  // A viewport resize and rem change may leave the off-screen card layout
+  // stale until focus and the next paint. Measure only the requested scale.
+  await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).fontSize)).toBe(scale==='200%'?'32px':'16px')
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+}
 async function geometry(card:Locator,label:string){
   return card.evaluate((element,text)=>{
     const cardBox=element.getBoundingClientRect()
@@ -43,6 +49,7 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
   for(const theme of ['light','dark']){
     await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
     await page.reload();await openCatalogue()
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
     if(kind==='product')await page.getByRole('button',{name:/^Товары \(/}).click()
     await page.getByRole('searchbox').fill('Проверка КБЖУ')
     for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
@@ -52,6 +59,8 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
         const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name:row.name,exact:true})})
         const status=card.getByText(row.label,{exact:true}),summary=card.locator('summary'),details=card.locator('details')
         await expect(status).toBeVisible()
+        await summary.scrollIntoViewIfNeeded();await summary.focus()
+        await settleLayout(page,scale)
         const before=await geometry(card,row.label)
         expect(before.badge,'badge must be present before opening').not.toBeNull()
         for(const key of ['Enter','Space']){
@@ -60,6 +69,7 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
           await expect(status).toHaveCount(1);await expect(status).toBeVisible()
           await expect(card.getByText('КБЖУ заполнено',{exact:true})).toHaveCount(0)
           if(row.nutrition)await expect(card.locator('dl[aria-label="КБЖУ на 100 г"] dd')).toHaveCount(4)
+          await settleLayout(page,scale)
           const after=await geometry(card,row.label)
           expect(after.badge).not.toBeNull()
           for(const part of ['summary','arrow','badge'] as const){
@@ -68,6 +78,7 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
           expect(after.overflow).toBeLessThanOrEqual(1);expect(after.documentOverflow).toBeLessThanOrEqual(1)
           await expect(card.getByText('Вручную',{exact:true})).toBeVisible()
           await summary.focus();await page.keyboard.press(key);await expect(details).not.toHaveAttribute('open','')
+          await settleLayout(page,scale)
           const closed=await geometry(card,row.label)
           for(const part of ['summary','arrow','badge'] as const)for(let index=0;index<4;index++)expect(Math.abs(before[part]![index]!-closed[part]![index]!)).toBeLessThanOrEqual(1)
         }
