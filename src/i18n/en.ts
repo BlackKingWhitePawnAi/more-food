@@ -1093,4 +1093,10 @@ export const en={
  "report.loading":"Preparing summary…",
  "report.calcFailed":"Could not calculate period summary.",
 "report.days":{kind:"plural",one:"{count} day",other:"{count} days"},
+ "notice.close":"Close notification",
+ "notice.collapse":"Collapse notifications",
+ "notice.moreAria":"Show more notifications: {count}",
+ "notice.collapseShort":"Collapse",
+ "notice.saved":"Saved.",
+ "notice.saveFailed":"Could not save data.",
 } as const

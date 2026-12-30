@@ -1095,4 +1095,10 @@ export const ru={
  "report.loading":"Готовим итоги…",
  "report.calcFailed":"Не удалось рассчитать итоги периода.",
 "report.days":{kind:"plural",one:"{count} день",few:"{count} дня",many:"{count} дней",other:"{count} дня"},
+ "notice.close":"Закрыть уведомление",
+ "notice.collapse":"Свернуть уведомления",
+ "notice.moreAria":"Показать ещё уведомления: {count}",
+ "notice.collapseShort":"Свернуть",
+ "notice.saved":"Сохранено.",
+ "notice.saveFailed":"Не удалось сохранить данные.",
 } as const satisfies Record<keyof typeof en,MessageValue>

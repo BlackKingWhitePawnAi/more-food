@@ -1,3 +1,5 @@
+import {message as describeMessage,type MessageInput} from '../../i18n/message'
+import {useLocale} from '../../i18n/react'
 import {journal} from '../../infrastructure/diagnostics/journal'
 import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
@@ -12,13 +14,14 @@ export const unitLabel=(unit:string)=>({g:'г',ml:'мл',pcs:'шт.'}[unit]??uni
 export const quantityText=(qty:number,unit:string)=>`${fmt(qty/1000)} ${unitLabel(unit)}`
 export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new Error('Введите неотрицательное количество (до трёх знаков после запятой).');return Math.round(n*1000)}
 export function useAction() {
+  const {t}=useLocale()
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
   const notify=useNotify(),lock=useRef(false)
-  const run=async(action:()=>Promise<unknown>,message='Сохранено.',onFailure?:(message:string)=>boolean|void)=>{
+  const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string)=>boolean|void)=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success')}
-    catch(e){const text=e instanceof Error?e.message:'Не удалось сохранить данные.';let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(text);notify(text,'error')}
+    catch(e){const text=e instanceof Error?e.message:t('notice.saveFailed');let handled=false;try{handled=onFailure?.(text)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(text);notify(text,'error')}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{

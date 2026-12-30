@@ -109,7 +109,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const notify = useNotify(),ask=useQuestion()
   const errorId=useId()
   const shown=useRef(true)
-  function notifyVisible(input:MessageInput,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(renderMessage(t,input),tone)}
+  function notifyVisible(input:MessageInput,tone:'success'|'info'|'error'='success'){if(shown.current&&!document.hidden&&dialog.current?.open)notify(input,tone)}
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const reticle = useRef<HTMLDivElement>(null)
@@ -338,7 +338,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       finish('success',undefined,{outcome:onBarcode?'notAttempted':product?'found':'notFound'})
       setCandidate({ gtin, ...(product ? { product } : {}) })
       if(!product&&!onBarcode&&decoded&&smart?.onUnknownAction)void searchOff(gtin,token)
-      else notifyVisible(onBarcode?t('scanner.toastBarcode'):product?t('scanner.toastFound'):t('scanner.toastCode'), product?'success':'info')
+      else notifyVisible(onBarcode?describeMessage('scanner.toastBarcode'):product?describeMessage('scanner.toastFound'):describeMessage('scanner.toastCode'), product?'success':'info')
     } catch(error) {
       finish(token===generation.current?'error':'cancelled',token===generation.current?errorCode(error):'aborted')
       if (token === generation.current) reportAsyncError(describeMessage('scanner.error.catalogueFailure'))
@@ -480,8 +480,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         ? {status:'invalid_response',reason:t('scanner.offMismatch')}
         : result
       setOffResult(checked)
-      if (checked.status === 'found') notifyVisible(t('scanner.toastOffFound'))
-      else if (checked.status === 'not_found') notifyVisible(t('scanner.toastOffMissing'), 'info')
+      if (checked.status === 'found') notifyVisible(describeMessage('scanner.toastOffFound'))
+      else if (checked.status === 'not_found') notifyVisible(describeMessage('scanner.toastOffMissing'), 'info')
       else if (checked.status !== 'cancelled') notifyVisible(checked.reason, 'error')
     } catch {
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
@@ -517,7 +517,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
 
   function discardScanner(){
-    if(hasPendingAppOperation()){notifyVisible(t('scanner.waitSave'),'info');return}
+    if(hasPendingAppOperation()){notifyVisible(describeMessage('scanner.waitSave'),'info');return}
     exitReason.current='userClosed';cancelOperation(false,'userClosed')
     onClose()
   }

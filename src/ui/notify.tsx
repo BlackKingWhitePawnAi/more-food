@@ -1,3 +1,5 @@
+import {useLocale} from '../i18n/react'
+import {renderMessage,type MessageInput} from '../i18n/message'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useId, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../app/Icon'
@@ -6,7 +8,7 @@ import styles from './notify.module.css'
 import { enqueueNotice, visibleNoticeCount, NOTICE_DURATION, type Notice, type NoticeAction, type NotificationTone } from './notificationQueue'
 export type { NotificationTone, NoticeAction } from './notificationQueue'
 
-type Notify = (message:string, tone?:NotificationTone, action?:NoticeAction)=>void
+type Notify = (message:MessageInput, tone?:NotificationTone, action?:NoticeAction)=>void
 const NotifyContext = createContext<Notify | undefined>(undefined)
 
 export function useNotify(): Notify {
@@ -127,6 +129,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
 function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
   notice:Notice;visible:boolean;expanded:boolean;scrollRoot:React.RefObject<HTMLDivElement|null>;dismiss:(id:number)=>void
 }){
+  const {t}=useLocale()
   const [hovered,setHovered]=useState(false)
   const [focused,setFocused]=useState(false)
   const [intersecting,setIntersecting]=useState(false)
@@ -164,13 +167,14 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     inert={!visible} aria-hidden={!visible||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
-    <div className={styles.message} aria-hidden="true">{notice.message}</div>
-    <IconButton icon="close" label="Закрыть уведомление" className={styles.dismiss} onClick={close}/>
-    {notice.action&&<Button variant="text" className={styles.action} onClick={notice.action.onSelect}>{notice.action.label}</Button>}
+    <div className={styles.message} aria-hidden="true">{renderMessage(t,notice.message)}</div>
+    <IconButton icon="close" label={t('notice.close')} className={styles.dismiss} onClick={close}/>
+    {notice.action&&<Button variant="text" className={styles.action} onClick={notice.action.onSelect}>{renderMessage(t,notice.action.label)}</Button>}
   </div>
 }
 
 function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
+  const {t}=useLocale()
   const target=useNoticeTarget()
   const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null),measureIndicator=useRef<HTMLDivElement>(null)
   const [count,setCount]=useState(1)
@@ -223,15 +227,15 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
         message; neither rearrangement nor a hidden row becoming visible is a
         new announcement. Permanent regions exist before the first notice. */}
     <div className={styles.srOnly} role="status" aria-live="polite" aria-atomic="false" aria-relevant="additions" data-live-polite>
-      {queue.filter(n=>n.tone!=='error').map(n=><div key={n.id}>{n.message}</div>)}
+      {queue.filter(n=>n.tone!=='error').map(n=><div key={n.id}>{renderMessage(t,n.message)}</div>)}
     </div>
     <div className={styles.srOnly} role="alert" aria-live="assertive" aria-atomic="false" aria-relevant="additions" data-live-assertive>
-      {queue.filter(n=>n.tone==='error').map(n=><div key={n.id}>{n.message}</div>)}
+      {queue.filter(n=>n.tone==='error').map(n=><div key={n.id}>{renderMessage(t,n.message)}</div>)}
     </div>
     <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll}>
       <div ref={measureIndicator} className={styles.measureIndicator} aria-hidden="true" inert><Button>+99</Button></div>
       {!!hidden&&<Button variant="secondary" className={styles.more} aria-expanded={showingAll} aria-controls={listId}
-        aria-label={showingAll?'Свернуть уведомления':`Показать ещё уведомления: ${hidden}`} onClick={()=>setExpanded(value=>!value)}>{showingAll?'Свернуть':`+${hidden}`}</Button>}
+        aria-label={showingAll?t('notice.collapse'):t('notice.moreAria',{count:hidden})} onClick={()=>setExpanded(value=>!value)}>{showingAll?t('notice.collapseShort'):`+${hidden}`}</Button>}
       <div id={listId} ref={stack} className={styles.stack} data-notice-stack data-expanded={showingAll} data-scrollable={showingAll||overflowing}>
         {[...queue].reverse().map((notice,index)=><NoticeCard key={notice.id} notice={notice} visible={showingAll||index<count} expanded={showingAll} scrollRoot={stack} dismiss={dismiss}/>)}
       </div>
@@ -243,8 +247,8 @@ export function NotifyProvider({ children }: {children:ReactNode}) {
   const [queue,setQueue]=useState<Notice[]>([])
   const counter=useRef(0)
   const notify=useCallback<Notify>((message,tone='success',action)=>{
-    const trimmed=message.trim()
-    if(!trimmed)return
+    const trimmed=typeof message==='string'?message.trim():message
+    if(typeof trimmed==='string'&&!trimmed)return
     const notice={id:++counter.current,message:trimmed,tone,action}
     setQueue(current=>enqueueNotice(current,notice))
   },[])
