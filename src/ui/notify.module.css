@@ -69,5 +69,10 @@
 /* On ordinary pages reserve reachable document space below the last control.
    Keep the existing document scroll, and let focus/scrollIntoView clear the
    measured overlay. Native dialogs and the fixed navigator are independent. */
-:global(html[data-notice-page-reserved]) { scroll-padding-block-end: var(--notice-page-bottom); }
+/* A root scroll-padding also applies to native modal autofocus and to the
+   fixed header. Scope the clearance to page content instead so opening a
+   native dialog cannot programmatically scroll the locked document. */
+:global(html[data-notice-page-reserved]:not(:has(dialog:modal)) #main-content :is(button,input,select,textarea,a[href],summary,[tabindex],[role=button])) {
+  scroll-margin-block-end:var(--notice-page-bottom);
+}
 :global(html[data-notice-page-reserved] body) { padding-block-end: var(--notice-page-extra); }

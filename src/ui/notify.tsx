@@ -145,7 +145,10 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         root.style.setProperty('--notice-page-extra',Math.max(0,bottom-edge)+'px')
         root.style.setProperty('--notice-page-bottom',Math.max(0,window.innerHeight-edge)+'px')
         root.setAttribute('data-notice-page-reserved','')
-      }else clearPageReservation()
+      // Preserve the last document reserve while a native modal is open.
+      // Removing body padding during the top-layer transition can move the
+      // background scroll anchor even though root overflow is locked.
+      }else if(!modal)clearPageReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
