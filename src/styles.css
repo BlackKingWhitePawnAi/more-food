@@ -34,7 +34,7 @@ h1, h2, h3, h4, h5, h6, p { margin:0; overflow-wrap:anywhere; }
 :where(h5){font-size:var(--type-h5-size)}
 :where(h6){font-size:var(--type-h6-size)}
 :where(small){font-size:var(--type-caption-relative-size)}
-:where(a){font-size:var(--type-link-size);font-weight:var(--type-link-weight);line-height:var(--type-link-leading);letter-spacing:var(--type-link-tracking);color:var(--primary);text-underline-offset:var(--type-link-underline-offset)}
+:where(a){font-size:var(--type-link-size);font-weight:var(--type-link-weight);line-height:var(--type-link-leading);letter-spacing:var(--type-link-tracking);color:var(--primary-text);text-underline-offset:var(--type-link-underline-offset)}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: var(--motion-reduced) !important; transition-duration: var(--motion-reduced) !important; scroll-behavior: auto !important; }
 }
@@ -166,9 +166,11 @@ dialog:modal { overscroll-behavior:contain; }
    positioning even when a modal scrolls or the keyboard is visible. */
 :root [popover] { --floating-glass-base:var(--surface-container); }
 :root :is(dialog[open],[popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
+  --primary-text:var(--glass-primary-text);
   background:var(--floating-glass-base,var(--surface));
   box-shadow:var(--shadow-glass);
 }
+:root [data-glass-exempt]{--primary-text:var(--primary)}
 /* A non-modal popover does not need the modal scrim. Light dismiss and native
    top-layer semantics remain on the popover itself. */
 :root [popover]::backdrop { background:transparent; }
