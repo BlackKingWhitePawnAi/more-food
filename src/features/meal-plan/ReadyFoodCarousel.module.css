@@ -6,6 +6,8 @@
    widen the mobile document (and its fixed bottom navigation). */
 .card{position:relative;container:ready-card / inline-size;flex:0 0 min(82%,var(--layout-ready-card-max));min-width:0;display:flex;flex-direction:column;gap:var(--space-1);padding:var(--space-3);border-radius:var(--radius-card);border:var(--stroke-hairline) solid var(--card-outline);background:var(--card-flat-surface);color:var(--on-surface);scroll-snap-align:start;overflow-wrap:anywhere}
 @container(max-width:20rem){.card{flex-basis:min(90%,var(--layout-ready-card-max))}}
+/* A ready-card hold selects the card, not a native text range or callout. */
+.card{user-select:none;-webkit-touch-callout:none}
 .cardHeader{display:grid;grid-template-columns:minmax(0,1fr) var(--target);align-items:start;gap:var(--space-1);min-width:0}
 .card h3{font-size:var(--type-card-heading-size);line-height:var(--leading-heading);align-self:start;padding-block-start:var(--space-ready-title-center)}
 .share{justify-self:end}
@@ -26,3 +28,10 @@
 .celebration span{position:absolute;font-size:var(--type-decoration-symbol-size);animation:burst var(--motion-celebration) ease-out both;transform:rotate(var(--angle)) translateX(0) rotate(calc(-1 * var(--angle)))}
 @keyframes burst{0%{opacity:1;transform:rotate(var(--angle)) translateX(0) rotate(calc(-1 * var(--angle))) scale(.5)}70%{opacity:1}100%{opacity:0;transform:rotate(var(--angle)) translateX(105px) rotate(calc(-1 * var(--angle))) scale(1.1)}}
 @media(prefers-reduced-motion:reduce){.rail{scroll-snap-type:none}.celebration span{animation:none;display:none}.celebration span:first-child{display:block;transform:none}}
+
+.card[data-selected="true"]{background:var(--secondary-container);color:var(--on-secondary-container);border-color:var(--primary)}
+.card:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
+.groupActions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2)}
+.groupActions p{grid-column:1/-1;margin:0;color:var(--on-surface-variant);font-size:var(--type-description-size)}
+
+.controls[data-selecting=true]{grid-template-columns:minmax(0,1fr)}

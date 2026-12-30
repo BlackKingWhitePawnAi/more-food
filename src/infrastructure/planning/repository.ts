@@ -1,3 +1,4 @@
+import {groupMealId,isConsumptionGroupId,validGroupMembers,MAX_CONSUMPTION_GROUP} from '../../domain/forecast/consumptionGroup'
 import {isActualTime,localCivilTime} from '../../domain/nutrition/dayparts'
 import {DiagnosticRejection,type DiagnosticTrace} from '../diagnostics/journal'
 import {scannedConsumptionSnapshot,type ScannedConsumption} from '../../domain/nutrition/scanned'
@@ -296,6 +297,17 @@ export class PlanningRepository {
     const shares=this.db.table<ShareTransferRecord,string>('shareTransfers')
     await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,shares],async()=>{
       const meal=await this.mealsTable.get(id)
+      if(meal?.consumptionGroup){
+        const group=meal.consumptionGroup.id,rows=(await this.mealsTable.toArray()).filter(m=>m.consumptionGroup?.id===group)
+        if(!validGroupMembers(group,rows))throw new DiagnosticRejection('INVALID_STATE','История группы неполная. Отмена недоступна.')
+        for(const row of rows)await this.voidSingleConsumption(row.id)
+      }else await this.voidSingleConsumption(id)
+    }))
+  })}
+  private async voidSingleConsumption(id:string):Promise<void>{return diagnoseMutation('planning','voidConsumption',async(_setContext,trace)=>{
+    const shares=this.db.table<ShareTransferRecord,string>('shareTransfers')
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,shares],async()=>{
+      const meal=await this.mealsTable.get(id)
       if(meal&&isVoidedConsumption(meal))return
       const fail=()=>{throw new DiagnosticRejection('INVALID_STATE','Нельзя безопасно восстановить остаток по сохранённой истории.')}
       if(!meal||!isActualConsumption(meal)||!meal.actualDate)return fail()
@@ -553,6 +565,29 @@ export class PlanningRepository {
       const row:MealPlanRecord={id:input.id,date,actualDate:date,status:'cooked',recipeId:batch.recipeId,batchId:batch.id,cookServings:0,eatServings:input.servings,immediateBatchConsumption:true,snapshot:batch.snapshot,...time,...(expired?{expiredAtConsumption:expired}:{})}
       await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000})
       await this.mealsTable.add(row);return row
+    }))
+  })}
+  /** All selected ready portions debit in one atomic transaction. */
+  async eatCookedGroupNow(input:{id:string;date?:string;lots:readonly {batchId:string;servings:number;confirmedExpiredOn?:string}[]}):Promise<MealPlanRecord[]>{return diagnoseMutation('planning','eatCookedGroupNow',async(_setContext,trace)=>{
+    const date=input.date??this.today();dateCheck(date)
+    const lots=[...input.lots]
+    if(!isConsumptionGroupId(input.id)||!lots.length||lots.length>MAX_CONSUMPTION_GROUP||new Set(lots.map(l=>l.batchId)).size!==lots.length||lots.some(l=>!l.batchId||!validServings(l.servings)))throw new DiagnosticRejection('invalid','Выберите доступные партии и количество.')
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.cookingSeriesTable],async()=>{
+      const prior=(await this.mealsTable.toArray()).filter(m=>m.consumptionGroup?.id===input.id)
+      if(prior.length){
+        if(!validGroupMembers(input.id,prior)||prior.length!==lots.length||prior.some(m=>{const l=lots[m.consumptionGroup!.index];return !l||m.date!==date||m.batchId!==l.batchId||m.eatServings!==l.servings||m.expiredAtConsumption!==l.confirmedExpiredOn}))throw new DiagnosticRejection('CONFLICT','Группа уже записана с другими данными.')
+        return prior.sort((a,b)=>a.consumptionGroup!.index-b.consumptionGroup!.index)
+      }
+      const rows:MealPlanRecord[]=[]
+      for(const [index,lot] of lots.entries()){
+        const id=groupMealId(input.id,index)
+        if(await this.mealsTable.get(id))throw new DiagnosticRejection('CONFLICT','Ключ группы уже используется.')
+        const row=await this.eatCookedBatchNow({...lot,id,date})
+        const consumptionGroup={id:input.id,index,count:lots.length}
+        await this.mealsTable.update(id,{consumptionGroup})
+        rows.push({...row,consumptionGroup})
+      }
+      return rows
     }))
   })}
   /** Explicit disposal of the entire expired remainder; never create an intake event. */

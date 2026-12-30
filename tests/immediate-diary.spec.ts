@@ -16,23 +16,25 @@ const data=async(page:Page)=>page.evaluate(()=>new Promise<Data>((resolve,reject
   tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([name,r])=>[name,r.result])) as Data)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))
-async function setup(page:Page,isMobile:boolean,withLedger=false){
+async function setup(page:Page,isMobile:boolean,withLedger=false,groupFixture=false){
  await page.clock.setFixedTime(new Date('2026-12-29T13:45:00Z')) // 18:45 local
  await page.goto('./');await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.evaluate(({today,yesterday,stamp,snapshot,withLedger})=>new Promise<void>((resolve,reject)=>{
+ await page.evaluate(({today,yesterday,stamp,snapshot,withLedger,groupFixture})=>new Promise<void>((resolve,reject)=>{
   const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
    const db=req.result,tx=db.transaction(['ingredients','products','stockLots','stockOperations','cookedBatches','venues','recipes'],'readwrite')
    tx.objectStore('ingredients').add({id:'diary-beverage',name:'Напиток для дневника',nameNormalized:'напиток для дневника',aliases:[],baseUnit:'ml',source:'manual'})
    tx.objectStore('products').add({id:'diary-drink',name:'Напиток тестовый',ingredientId:'diary-beverage',source:'manual',purchaseMode:'packaged',packageUnit:'ml',packageQty:500000,updatedAt:stamp,nutrition:{basis:'per100ml',kcal:40,proteinG:0,fatG:0,carbsG:10}})
    tx.objectStore('stockLots').add({id:'diary-lot',productId:'diary-drink',unit:'ml',initialQty:500000,remainingQty:500000,purchasedOn:yesterday,expiresOn:today,state:'active'})
    if(withLedger)tx.objectStore('stockOperations').add({id:'purchase:diary-lot',kind:'purchase',referenceId:'diary-lot',idempotencyKey:'diary-opening',intent:'synthetic opening',occurredAt:stamp,lines:[{lotId:'diary-lot',productId:'diary-drink',unit:'ml',beforeQty:0,afterQty:500000,consumedQty:0}]})
-   tx.objectStore('cookedBatches').add({id:'diary-batch',recipeId:'diary-batch',sharedFrom:'test-transfer',snapshot,producedServings:2,remainingServings:2,cookedDate:yesterday,expiresOn:'2026-12-30'})
+   const readySnapshot=groupFixture?{...snapshot,items:[{ingredientId:'diary-beverage',normalizedQty:100000,normalizedUnit:'ml'}]}:snapshot
+   tx.objectStore('cookedBatches').add({id:'diary-batch',recipeId:'diary-batch',sharedFrom:'test-transfer',snapshot:readySnapshot,producedServings:groupFixture?3:2,remainingServings:groupFixture?3:2,cookedDate:yesterday,expiresOn:'2026-12-30'})
+   if(groupFixture)tx.objectStore('cookedBatches').add({id:'diary-batch-two',recipeId:'diary-batch-two',sharedFrom:'test-transfer-two',snapshot:{...readySnapshot,title:'Второе готовое блюдо'},producedServings:3,remainingServings:3,cookedDate:yesterday,expiresOn:'2026-12-30'})
    tx.objectStore('venues').add({id:'diary-cafe',name:'Кафе тест',nameNormalized:'кафе тест',kind:'cafe',source:'manual',favorite:false,lat:56,lng:60,createdAt:stamp,updatedAt:stamp})
    tx.objectStore('recipes').add({id:'diary-cafe-dish',sourceKind:'restaurant',venueId:'diary-cafe',title:'Суп в кафе',servings:1,compositionReviewed:false,menuNutrition:{basis:'perServing',source:'printed',kcal:200,proteinG:10,fatG:2,carbsG:10},createdAt:stamp,updatedAt:stamp})
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
- }),{today,yesterday,stamp,snapshot,withLedger})
+ }),{today,yesterday,stamp,snapshot,withLedger,groupFixture})
  await page.reload();if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
 }
 async function openActual(page:Page){
@@ -216,4 +218,96 @@ test('undo exact milk-volume fact restores stock and leaves reservation and audi
  expect(after.stockOperations.find(o=>o.kind==='reversal')).toMatchObject({lines:[{beforeQty:349875,afterQty:500000,consumedQty:0}]})
  await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  expect(await data(page)).toEqual(after)
+})
+
+test('long press selects multiple ready cards, group QR and intake use exact portions, group undo is durable',async({page,isMobile})=>{
+ await setup(page,isMobile,false,true)
+ const cards=page.getByTestId('ready-food-card'),first=cards.filter({hasText:'Готовое тестовое блюдо'}),second=cards.filter({hasText:'Второе готовое блюдо'})
+ const panel=page.getByRole('group',{name:'Выбранные блюда'})
+ await expect(cards).toHaveCount(2)
+ const original=await data(page)
+ async function gesture(moving:boolean){
+  const title=first.getByRole('heading')
+  // Raw CDP touch coordinates do not have Playwright's actionability checks.
+  // Reveal the title clear of the fixed bars, then verify its hit target.
+  await title.evaluate(element=>element.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
+  await title.click({trial:true})
+  const box=(await title.boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
+  expect(await title.evaluate((element,point)=>element.contains(document.elementFromPoint(point.x,point.y)),{x,y})).toBe(true)
+  const verifyHold=async()=>{
+   if(moving){await page.waitForTimeout(560);await expect(panel).toHaveCount(0);return}
+   // A delayed notification of an already completed scroll must not cancel a stationary hold.
+   await title.evaluate(element=>element.closest('[data-testid="ready-food-card"]')!.parentElement!.dispatchEvent(new Event('scroll')))
+   await expect(panel).toContainText('Выбрано: 1')
+  }
+  if(isMobile){
+   const cdp=await page.context().newCDPSession(page)
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+   if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
+   await verifyHold()
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+  }else{
+   await page.mouse.move(x,y);await page.mouse.down()
+   if(moving)await page.mouse.move(x+30,y,{steps:3})
+   await verifyHold();await page.mouse.up()
+  }
+ }
+ await gesture(true);await expect(panel).toHaveCount(0)
+ await gesture(false);await expect(panel).toContainText('Выбрано: 1')
+ await expect(first).toHaveAttribute('data-selected','true')
+ const nav=page.getByRole('navigation',{name:'Основная навигация'})
+ await nav.getByRole('button',{name:'Продукты',exact:true}).click()
+ await expect(panel).toHaveCount(0)
+ await nav.getByRole('button',{name:'Рацион',exact:true}).click()
+ await expect(first).toHaveAttribute('data-selected','false');await expect(panel).toHaveCount(0)
+ expect(await data(page)).toEqual(original)
+ await first.focus();await page.keyboard.press('Enter')
+ await page.getByRole('button',{name:'Карта',exact:true}).click()
+ await expect(panel).toHaveCount(0)
+ await page.getByRole('button',{name:'Назад к разделу',exact:true}).click()
+ await expect(first).toHaveAttribute('data-selected','false');await expect(panel).toHaveCount(0)
+ expect(await data(page)).toEqual(original)
+ await first.focus();await page.keyboard.press('Enter')
+ await second.scrollIntoViewIfNeeded();await second.getByRole('heading').click()
+ await expect(second).toHaveAttribute('data-selected','true');await expect(panel).toContainText('Выбрано: 2')
+ // Keyboard toggle and nested stepper are separate from card selection.
+ await second.focus();await page.keyboard.press('Enter');await expect(panel).toContainText('Выбрано: 1')
+ await second.focus();await page.keyboard.press('Space');await expect(panel).toContainText('Выбрано: 2')
+ await second.getByRole('button',{name:'Больше порций'}).click()
+ await expect(second.getByTestId('ready-food-portions')).toHaveText('2')
+ await expect(second).toHaveAttribute('data-selected','true')
+ expect(await data(page)).toEqual(original)
+ await panel.getByRole('button',{name:'Поделиться',exact:true}).click()
+ const share=page.getByRole('dialog',{name:'Поделиться через QR'})
+ await expect(share.getByTestId('share-portions')).toHaveText(['1','2'])
+ await share.getByRole('button',{name:'Показать QR'}).click()
+ await expect(share.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+ expect((await data(page)).cookedBatches).toEqual(original.cookedBatches)
+ await share.getByRole('button',{name:'Поделился',exact:true}).click()
+ await expect(share).toHaveCount(0)
+ await expect(panel).toContainText('Выбрано: 2')
+ await expect(panel.getByRole('button',{name:'Съесть',exact:true})).toBeDisabled()
+ const shared=await data(page);expect(shared.cookedBatches.map(b=>b.remainingServings)).toEqual([2,1]);expect(shared.mealPlans).toEqual([])
+ await second.getByRole('button',{name:'Меньше порций'}).click()
+ await panel.getByRole('button',{name:'Съесть',exact:true}).click()
+ await expect(panel).toHaveCount(0)
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('240')
+ const after=await data(page);expect(after.mealPlans).toHaveLength(2)
+ expect(new Set(after.mealPlans.map(m=>(m.consumptionGroup as {id:string}).id)).size).toBe(1)
+ expect(after.cookedBatches.map(b=>b.remainingServings)).toEqual([1,0])
+ expect(after.stockLots).toEqual(original.stockLots);expect(after.stockOperations).toEqual(original.stockOperations)
+ await page.reload()
+ await page.getByRole('button',{name:'Отменить группу',exact:true}).first().click()
+ await page.getByRole('dialog',{name:'Отменить всю группу употребления?'}).getByRole('button',{name:'Подтвердить отмену'}).click()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ const undone=await data(page);expect(undone.mealPlans.every(m=>m.consumptionVoidedAt)).toBe(true)
+ expect(undone.cookedBatches).toEqual(shared.cookedBatches)
+ expect(undone.stockLots).toEqual(original.stockLots)
+ await first.focus();await page.keyboard.press('Enter');await second.focus();await page.keyboard.press('Enter')
+ await panel.getByRole('button',{name:'Съесть',exact:true}).click()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('240')
+ await page.getByRole('button',{name:'Отменить',exact:true}).click()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ expect((await data(page)).cookedBatches).toEqual(shared.cookedBatches)
+ expect((await data(page)).mealPlans.filter(m=>m.consumptionVoidedAt)).toHaveLength(4)
 })
