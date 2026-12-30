@@ -132,6 +132,8 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
   const [hovered,setHovered]=useState(false)
   const [focused,setFocused]=useState(false)
   const [intersecting,setIntersecting]=useState(false)
+  const [actionPending,setActionPending]=useState(false)
+  const selecting=useRef(false)
   const element=useRef<HTMLDivElement>(null)
   const messageId=useId()
   const remaining=useRef(NOTICE_DURATION)
@@ -153,11 +155,11 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     return ()=>{observer.disconnect();resize.disconnect();root.removeEventListener('scroll',measure);setIntersecting(false)}
   },[expanded,visible,scrollRoot])
   useEffect(()=>{
-    if(!visible||expanded&&!intersecting||hovered||focused||notice.tone==='error')return
+    if(!visible||expanded&&!intersecting||hovered||focused||actionPending||notice.tone==='error')return
     const start=performance.now()
     const timeout=window.setTimeout(close,remaining.current)
     return ()=>{window.clearTimeout(timeout);remaining.current=Math.max(0,remaining.current-(performance.now()-start))}
-  },[visible,expanded,intersecting,hovered,focused,notice.tone,close])
+  },[visible,expanded,intersecting,hovered,focused,actionPending,notice.tone,close])
   // Keep the surface click-through (not its controls); hover is geometric
   // so pointing at the message still pauses its own countdown.
   useEffect(()=>{
@@ -173,13 +175,24 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     return ()=>{document.removeEventListener('pointermove',move);document.documentElement.removeEventListener('pointerleave',leave);setHovered(false);setFocused(false)}
   },[visible,scrollRoot])
 
+  async function selectAction(){
+    const action=notice.action
+    if(!action||selecting.current)return
+    selecting.current=true;setActionPending(true)
+    try{
+      await action.onSelect()
+      if(action.dismissOnSelect)close()
+    }finally{
+      selecting.current=false;setActionPending(false)
+    }
+  }
   return <div ref={element} className={`${styles.notice} ${styles[notice.tone]}`} data-notice-id={notice.id} data-notice-visible={visible}
     inert={!visible} aria-hidden={!visible||undefined}
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
     <div id={messageId} className={styles.message} aria-hidden="true">{notice.message}</div>
     <IconButton icon="close" label="Закрыть уведомление" aria-describedby={messageId} className={styles.dismiss} onClick={close}/>
-    {notice.action&&<Button variant="text" aria-describedby={messageId} className={styles.action} onClick={notice.action.onSelect}>{notice.action.label}</Button>}
+    {notice.action&&<Button variant="text" aria-describedby={messageId} className={styles.action} disabled={actionPending} aria-busy={actionPending||undefined} onClick={()=>void selectAction()}>{notice.action.label}</Button>}
   </div>
 }
 
