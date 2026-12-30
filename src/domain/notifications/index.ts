@@ -12,6 +12,10 @@ export function validateBackupSchedule(s:BackupSchedule):BackupSchedule{
  timeMinute(s.time);return structuredClone(s)
 }
 export function nextBackupDate(date:string,days:number){return addDays(date,days)}
+export function backupAfterExport(schedule:BackupSchedule,at:string):BackupSchedule{
+ const clock=localNotificationClock(new Date(at),true)
+ return validateBackupSchedule({...schedule,lastExportAt:at,nextDate:schedule.enabled?nextBackupDate(clock.localDate,schedule.days):null})
+}
 export function backupDue(s:BackupSchedule,clock:NotificationClock){return s.enabled&&s.nextDate!==null&&(clock.localDate>s.nextDate||clock.localDate===s.nextDate&&clock.minute>=timeMinute(s.time))}
 export interface NotificationSettings{
  id:'notifications';enabled:boolean;systemEnabled:boolean

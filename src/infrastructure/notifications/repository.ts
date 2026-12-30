@@ -4,7 +4,7 @@ import type {MoreFoodDatabase} from '../catalogue/repository'
 import {catalogue} from '../catalogue/repository'
 import {forecastProduct} from '../planning/repository'
 import {projectCookingOccurrences} from '../../domain/recurrence'
-import {defaultBackupSchedule,validateBackupSchedule,backupDue,backupReminder,FIRST_BACKUP_ID,nextBackupDate,localNotificationClock,type BackupSchedule,defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,NOTIFICATION_TYPES,notificationKey,windowFor,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
+import {defaultBackupSchedule,validateBackupSchedule,backupDue,backupAfterExport,backupReminder,FIRST_BACKUP_ID,nextBackupDate,localNotificationClock,type BackupSchedule,defaultNotificationSettings,evaluateNotifications,validateNotificationSettings,NOTIFICATION_TYPES,notificationKey,windowFor,type NotificationClock,type NotificationSettings,type NotificationRecord,type DeliveryStatus} from '../../domain/notifications'
 import {notificationSnapshot} from '../../domain/notifications/snapshot'
 import type {ForecastProduct} from '../../domain/forecast'
 
@@ -24,8 +24,7 @@ export class NotificationRepository{
   return this.db.transaction('rw',this.db.notificationSettings,async()=>{
    const settings=await this.settings(),old=settings.backupSchedule??defaultBackupSchedule()
    if(old.lastExportAt&&old.lastExportAt>at)return
-   const clock=localNotificationClock(new Date(at),true)
-   await this.db.notificationSettings.put({...settings,backupSchedule:validateBackupSchedule({...old,lastExportAt:at,nextDate:old.enabled?nextBackupDate(clock.localDate,old.days):null})})
+   await this.db.notificationSettings.put({...settings,backupSchedule:backupAfterExport(old,at)})
   })
  }
  /** First backup notice is a single durable history row. A previously in-app

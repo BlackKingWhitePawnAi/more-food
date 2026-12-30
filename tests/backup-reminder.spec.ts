@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises'
 import {test,expect,type Page} from '@playwright/test'
 test.use({timezoneId:'Asia/Yekaterinburg'})
 async function rows(page:Page){
@@ -46,7 +47,11 @@ test('backup reminder first in-app, persisted schedule, manual export and no dup
  await expect(currentSchedule).toContainText('ещё не создана')
  const download=page.waitForEvent('download')
  await current.getByRole('button',{name:'Скачать копию'}).click()
- expect((await download).suggestedFilename()).toMatch(/^more-food-backup-.*\.json$/)
+ const file=await download
+ expect(file.suggestedFilename()).toMatch(/^more-food-backup-.*\.json$/)
+ const exported=JSON.parse(await readFile((await file.path())!,'utf8'))
+ expect(exported.schemaVersion).toBe(13)
+ expect(exported.tables.notificationSettings[0].backupSchedule.lastExportAt).toBe(exported.exportedAt)
  await expect(currentSchedule).not.toContainText('ещё не создана')
  await currentSchedule.getByRole('checkbox').uncheck()
  await currentSchedule.getByRole('button',{name:'Сохранить расписание'}).click()

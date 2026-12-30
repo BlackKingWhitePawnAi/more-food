@@ -60,7 +60,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     setError('')
     try {
       const exportedAt=new Date().toISOString()
-      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,exportedAt)))
+      downloadJson(await trackAppOperation(()=>exportPlanningBackup(db,exportedAt,true)))
       try{await trackAppOperation(()=>reminders.markBackupExported(exportedAt))}catch{notify('Копия сформирована, но дата сохранения не записана.','error')}
       setNotice('Резервная копия сформирована. Проверьте файл в загрузках браузера.')
       notify('Резервная копия сформирована. Проверьте загрузки.')
@@ -148,7 +148,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
     <div className={styles.header}><h3 id="backup-heading">Резервная копия</h3></div>
     <p>Данные хранятся в этом браузере и могут исчезнуть при очистке данных сайта. Регулярно скачивайте резервную копию.</p>
     <Button icon="download" disabled={busy} onClick={() => void exportFile()}>Скачать копию</Button>
-    {settings&&<BackupScheduleEditor key={JSON.stringify([schedule.enabled,schedule.days,schedule.time])} schedule={schedule} disabled={busy} onSave={value=>reminders.saveBackupSchedule(value)}/>}
+    {settings&&<BackupScheduleEditor key={JSON.stringify([schedule.enabled,schedule.days,schedule.time])} schedule={schedule} remindersEnabled={settings.enabled} disabled={busy} onSave={value=>reminders.saveBackupSchedule(value)}/>}
     <label className={styles.fileLabel}>
       Выбрать резервную копию для восстановления
       <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
@@ -179,7 +179,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
   </Card>
 }
 
-function BackupScheduleEditor({schedule,disabled,onSave}:{schedule:BackupSchedule;disabled:boolean;onSave:(value:Pick<BackupSchedule,'enabled'|'days'|'time'>)=>Promise<void>}){
+function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{schedule:BackupSchedule;remindersEnabled:boolean;disabled:boolean;onSave:(value:Pick<BackupSchedule,'enabled'|'days'|'time'>)=>Promise<void>}){
  const [enabled,setEnabled]=useState(schedule.enabled),[days,setDays]=useState(String(schedule.days)),[time,setTime]=useState(schedule.time),[saving,setSaving]=useState(false)
  const notify=useNotify()
  const locked=disabled||saving
@@ -194,6 +194,7 @@ function BackupScheduleEditor({schedule,disabled,onSave}:{schedule:BackupSchedul
    <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>Напоминать о резервной копии</label>
    {enabled&&<><FloatingLabel caption="Каждые (дней)"><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption="Время"><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
    <Button variant="tonal" disabled={locked} onClick={()=>void save()}>Сохранить расписание</Button>
+   {!remindersEnabled&&schedule.enabled&&<small>Общие напоминания отключены.</small>}
    <p>Следующее напоминание: {schedule.enabled&&schedule.nextDate?schedule.nextDate.split('-').reverse().join('.')+' · '+schedule.time:'выключено'}.</p>
    <p>Последняя копия: {schedule.lastExportAt?new Date(schedule.lastExportAt).toLocaleString('ru-RU'):'ещё не создана'}.</p>
    <small>Напоминания проверяются при открытии приложения. В закрытом приложении доставка не гарантируется, скачивание только вручную.</small>
