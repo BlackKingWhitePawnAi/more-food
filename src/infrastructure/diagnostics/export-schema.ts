@@ -15,13 +15,14 @@ const context=z.strictObject({
  outcome:z.enum(['found','notFound','notAttempted','detected','noResult','partial','complete','failed','committed','rolledBack','alreadyDone','blocked']).optional(),
  reason:z.enum(['userClosed','modeChanged','barcodeDetected','superseded','timeout','componentUnmount','hidden','actionSelected','permissionDenied','modelError','popupOpened','userCancelled','unknown']).optional(),
  format:z.enum(['gtin','receipt','share','unknown']).optional(),intent:z.enum(['buy','eat','create','addToStock','receipt','edit']).optional(),
- method:z.enum(['GET','POST']).optional(),endpoint:z.enum(['off-product','off-image','poi-search','cities','recipe-json','starter-recipes','starter-normalized','vision-model','vision-worker']).optional(),
+ method:z.enum(['GET','POST']).optional(),endpoint:z.enum(['off-product','off-image','poi-search','cities','recipe-json','starter-recipes','starter-normalized','vision-model','vision-worker']).optional(),provider:z.enum(['privateCoffee','dresel']).optional(),
  backend:z.enum(['wasm','webgpu','unknown']).optional(),facingMode:z.enum(['user','environment','left','right']).optional(),
  permission:z.enum(['granted','denied','unknown']).optional(),model:z.enum(['union','products','dishes','tesseract','paddle','unknown']).optional(),
  cache:z.enum(['hit','miss','unknown']).optional(),state:z.enum(['checking','ready','waiting','unsupported','unavailable']).optional(),
  transaction:z.enum(['committed','rolledBack','notStarted','notCommitted']).optional(),mode:z.enum(['barcode','food','receipt','share','smart']).optional(),
  network:z.enum(['online','offline','timeout','error','unknown']).optional(),
- ...Object.fromEntries(['width','height','fps','httpStatus','requiredIngredientsCount','missingIngredientsCount','processedFrames','skippedFrames','failedFrames','detectedFrames','confidenceSamples','inferenceMs','confidence','modelsReady','modelsFailed','longTaskCount','longTaskMs','retryAfterSeconds','schemaVersion'].map(k=>[k,z.number().nonnegative().max(604800000).optional()])),
+ httpStatus:z.number().int().min(100).max(599).optional(),confidence:z.number().min(0).max(1).optional(),
+ ...Object.fromEntries(['width','height','fps','requiredIngredientsCount','missingIngredientsCount','processedFrames','skippedFrames','failedFrames','detectedFrames','confidenceSamples','inferenceMs','modelsReady','modelsFailed','longTaskCount','longTaskMs','retryAfterSeconds','schemaVersion'].map(k=>[k,z.number().nonnegative().max(604800000).optional()])),
 })
 export const diagnosticRecordSchema=z.strictObject({
  sourceSchemaVersion:z.union([z.literal(1),z.literal(2)]),timestamp:stamp,category:z.enum(Object.keys(diagnosticActions) as [keyof typeof diagnosticActions,...(keyof typeof diagnosticActions)[]]),
@@ -31,8 +32,6 @@ export const diagnosticRecordSchema=z.strictObject({
 }).refine(row=>(diagnosticActions[row.category] as readonly string[]).includes(row.action),'Unknown action for category')
  .refine(row=>row.sourceSchemaVersion===1?!row.eventId&&!row.sessionId&&!row.traceId&&!row.spanId&&!row.gitCommitSha&&!row.context&&!row.route:Boolean(row.eventId&&row.sessionId&&row.traceId&&row.spanId),'Invalid record identity')
  .refine(row=>Object.keys(row.context??{}).every(key=>(diagnosticContextFields[row.category+'.'+row.action]??[]).includes(key as keyof DiagnosticContext)),'Context not allowed for action')
- .refine(row=>row.context?.httpStatus===undefined||Number.isInteger(row.context.httpStatus)&&row.context.httpStatus>=100&&row.context.httpStatus<=599,'Invalid HTTP status')
- .refine(row=>row.context?.confidence===undefined||row.context.confidence<=1,'Invalid confidence')
  .refine(row=>!row.error||row.errorCode===row.error.code&&row.error.message===diagnosticErrorMessages[row.error.code],'Invalid error catalogue entry')
 const workerVersion=z.string().regex(/^[0-9a-f]{24}$/).nullable()
 export const diagnosticExportSchema=z.strictObject({

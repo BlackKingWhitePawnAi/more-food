@@ -8,7 +8,7 @@ import {writeFileSync} from 'node:fs'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
 const baseline=process.env.COMPACT_BASELINE==='1'
 const go=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-async function dismiss(page:Page){const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<5&&await close.isVisible();i++)await close.click()}
+async function dismiss(page:Page){const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<5&&await close.isVisible();i++)await close.click()}
 async function radius(locator:Locator,pseudo=false){
  return locator.evaluate((el,paint)=>parseFloat(getComputedStyle(el,paint?'::before':undefined).borderTopLeftRadius),pseudo)
 }

@@ -22,7 +22,7 @@ import { catalogueBackupCodec } from './catalogueBackup'
 import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive, readRecipeCategory } from './recipeBackup'
 import { exportDatabaseBackup, assertDatabaseTables } from './databaseBackup'
 import {readNotificationBackup,mergeRestoredNotifications,type NotificationBackupData} from './notificationBackup'
-import type {NotificationRecord} from '../../domain/notifications'
+import {backupAfterExport,defaultBackupSchedule,defaultNotificationSettings,type NotificationRecord} from '../../domain/notifications'
 import type { ReceiptAliasRecord, ReceiptImportRecord } from '../planning/receiptRecords'
 import { readReceiptBackup } from './receiptBackup'
 import {
@@ -760,11 +760,20 @@ const legacyPlanningBackupV8Codec:BackupCodec<ShareBackupData>={
  decode:input=>readShareTables(input,true,true)
 }
 export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
- version:12,
+ version:13,
  async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
- decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}
+ decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}
 }
-export const exportPlanningBackup=(db:Dexie,exportedAt?:string)=>diagnose('settings','exportBackup',()=>exportDatabaseBackup(db,ALL_BACKUP_TABLES,planningBackupCodec,exportedAt))
+export const exportPlanningBackup=(db:Dexie,exportedAt?:string,includeExportReminder=false)=>diagnose('settings','exportBackup',()=>{
+ // A delivered file contains its own creation date. This is a pure
+ // snapshot projection: the database is updated only after offering it.
+ const at=exportedAt??new Date().toISOString()
+ const codec=includeExportReminder?{...planningBackupCodec,encode(data:NotificationPlanningBackupData){
+  const settings=data.notificationSettings[0]??defaultNotificationSettings()
+  return planningBackupCodec.encode({...data,notificationSettings:[{...settings,backupSchedule:backupAfterExport(settings.backupSchedule??defaultBackupSchedule(),at)}]})
+ }}:planningBackupCodec
+ return exportDatabaseBackup(db,ALL_BACKUP_TABLES,codec,at)
+})
 export interface PlanningBackupPreview{sourceVersion:number;exportedAt:string;data:NotificationPlanningBackupData}
 export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  const {schemaVersion,exportedAt,tables}=readBackupEnvelope(text)
@@ -778,7 +787,8 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else if(schemaVersion===9){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
  else if(schemaVersion===10){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
  else if(schemaVersion===11){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
- else if(schemaVersion===12)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
+ else if(schemaVersion===12){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
+ else if(schemaVersion===13)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }

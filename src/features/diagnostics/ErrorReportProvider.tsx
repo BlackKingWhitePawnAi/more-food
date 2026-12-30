@@ -1,26 +1,25 @@
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {journal,type IncidentRef} from '../../infrastructure/diagnostics/journal'
-import {useNotify,type NotificationTone} from '../../ui/notify'
+import {useNotify,type NoticeAction} from '../../ui/notify'
 import {ErrorReportDialog} from './ErrorReportDialog'
 
 /** Same action contract as the common notification stack. The action stores
  * a safe incident ID/callback, never a journal payload or an Exception. */
-interface ReportAction {label:string;onSelect:()=>void;incidentId?:string;dismissOnSelect?:boolean}
-type ReportNotify=(message:string,tone?:NotificationTone,action?:ReportAction)=>void
-interface ReportControls {openManual:()=>void;openIncident:(ref:IncidentRef)=>void;actionForError:(error:unknown)=>ReportAction|undefined}
+
+interface ReportControls {openManual:()=>void;openIncident:(ref:IncidentRef)=>void;actionForError:(error:unknown)=>NoticeAction|undefined}
 const Context=createContext<ReportControls|null>(null)
 export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
- const notify:ReportNotify=useNotify(),report=useErrorReport()
+ const notify=useNotify(),report=useErrorReport()
  return {notify,notifyError:(message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)}}
 }
 export function ErrorReportProvider({children}:{children:ReactNode}){
- const notify:ReportNotify=useNotify()
+ const notify=useNotify()
  const [request,setRequest]=useState<{incident?:IncidentRef}|null>(null)
  const seen=useRef(new Set<string>()),claimed=useRef(new Set<string>()),lastNotice=useRef(-Infinity)
  const openManual=useCallback(()=>setRequest(old=>old??{}),[])
  const openIncident=useCallback((incident:IncidentRef)=>setRequest(old=>old??{incident}),[])
- const action=useCallback((ref:IncidentRef):ReportAction=>({label:'Сообщить об ошибке',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
+ const action=useCallback((ref:IncidentRef):NoticeAction=>({label:'Сообщить об ошибке',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
  const actionForError=useCallback((error:unknown)=>{
   const ref=journal.incidentForError(error)
   if(!ref)return

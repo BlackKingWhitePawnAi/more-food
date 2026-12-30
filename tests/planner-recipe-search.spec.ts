@@ -7,7 +7,7 @@ test('planner finds recipes by title and ingredient, commits explicitly, freezes
   if(isMobile)await page.setViewportSize({width:320,height:760})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
   const title='Сытная утренняя каша с очень длинным названием'
   await go('Рецепты')
   const addRecipe=async(name:string,ingredient:string,category?:string)=>{

@@ -20,7 +20,7 @@ async function seed(page:Page){
 }
 async function records(page:Page){return page.evaluate(()=>new Promise<Record<string,Record<string,unknown>[]>>((resolve,reject)=>{const r=indexedDB.open('more-food');r.onerror=()=>reject(r.error);r.onsuccess=()=>{const db=r.result,names=['stockLots','stockOperations','recipes','recipeItems','mealPlans'],tx=db.transaction(names),rows=names.map(n=>[n,tx.objectStore(n).getAll()] as const);tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([n,result])=>[n,result.result])))};tx.onerror=()=>{db.close();reject(tx.error)}}}))}
 async function product(scope:Locator,label:string,name:string){const field=await openIngredient(scope,label);await field.fill(name);await scope.getByRole('option',{name:new RegExp('^'+name)}).click()}
-async function dismiss(page:Page){const b=page.getByRole('button',{name:'Закрыть уведомление'});if(await b.isVisible())await b.click()}
+async function dismiss(page:Page){const b=page.getByRole('button',{name:'Закрыть уведомление'}).first();if(await b.isVisible())await b.click()}
 
 test('purchase defaults follow selected package and civil date, manual override/clear survives compatible changes',async({page,isMobile})=>{
  await seed(page);await nav(page,'Закупки').click();await openShoppingSections(page);const before=await records(page)

@@ -1,13 +1,27 @@
 export type NotificationTone = 'success' | 'info' | 'error'
-export type Notice = {id:number;message:string;tone:NotificationTone}
+export type NoticeAction = {label:string;onSelect:()=>void|Promise<void>;incidentId?:string;dismissOnSelect?:boolean}
+export type Notice = {id:number;message:string;tone:NotificationTone;action?:NoticeAction}
+export const NOTICE_DURATION=4500
+export const NOTICE_LIMIT=3
 
-/** One current notice; urgent errors preempt transient notices, but never one another. */
-export function enqueueNotice(queue:readonly Notice[], notice:Notice): Notice[] {
-  if(queue.some(item=>item.message===notice.message&&item.tone===notice.tone))return [...queue]
-  if(notice.tone!=='error')return [...queue,notice]
-  const current=queue[0]
-  const pending=queue.slice(1)
-  const errors=pending.filter(item=>item.tone==='error')
-  const rest=pending.filter(item=>item.tone!=='error')
-  return [...(current?.tone==='error'?[current]:[]),...errors,notice,...rest]
+/** Oldest first, append only; errors never evict a transient or another error.
+ * Attach an action to an existing identical notice without announcing it again. */
+export function enqueueNotice(queue:readonly Notice[],notice:Notice):Notice[] {
+  const duplicate=queue.find(item=>item.message===notice.message&&item.tone===notice.tone)
+  if(duplicate)return queue.map(item=>item===duplicate&&!item.action&&notice.action?{...item,action:notice.action}:item)
+  return [...queue,notice]
+}
+
+/** Select the newest contiguous set. Hidden rows retain their remaining lifetime.
+ * The single newest row can scroll inside the bounded host if exceptionally tall. */
+export function visibleNoticeCount(heights:readonly number[],available:number,gap:number,indicatorHeight:number){
+  if(!heights.length)return 0
+  let total=0,count=0
+  for(let i=heights.length-1;i>=0&&count<NOTICE_LIMIT;i--){
+    total+=heights[i]!+(count?gap:0)
+    const hasHidden=i>0
+    if(count&&total+(hasHidden?indicatorHeight+gap:0)>available)break
+    count++
+  }
+  return count
 }

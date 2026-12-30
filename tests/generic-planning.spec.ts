@@ -8,7 +8,7 @@ test('generic ingredient plan and nutrition work before explicit later stock all
   if(isMobile)await page.setViewportSize({width:393,height:820})
   await page.goto('./')
   const nav=page.getByRole('navigation',{name:'Основная навигация'}),go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
-  const dismissAll=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
+  const dismissAll=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
   const notice=async(message:string)=>{await expect(page.locator('[data-notification-host]').getByText(message,{exact:true})).toBeVisible();await dismissAll()}
   await go('Продукты')
   await openCatalogueCreate(page,'ingredient')

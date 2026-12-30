@@ -237,7 +237,8 @@ function AppShell() {
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify('Откройте уведомление после завершения текущей операции.','info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
     void notifications.read(route.id).catch(()=>{})
   })
@@ -262,7 +263,8 @@ function AppShell() {
   },[database.ready])
   function openNotification(route:NotificationRoute){
     if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify('Завершите текущую операцию.','info');return}
-    if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
+    if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
+    else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
   }
   useEffect(()=>{
