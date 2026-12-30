@@ -55,3 +55,24 @@
 .stack[data-scrollable=false]{overflow:visible}
 .stack[data-scrollable=true]{overflow:auto;pointer-events:none}
 .stack[data-scrollable=true] .notice[data-notice-visible=true] .message{pointer-events:auto}
+
+/* Native top-layer modal and notification band occupy separate viewport regions.
+   Fixed portal remains independent from dialog scroll position. */
+:global(dialog[data-notice-reserved]:modal) {
+  position:fixed; box-sizing:border-box;
+  inset-block-start:var(--notice-dialog-top);
+  inset-block-end:calc(var(--notice-dialog-bottom) + var(--space-2));
+  margin-block:auto;
+  max-block-size:max(0px,calc(var(--notice-dialog-height) - var(--space-2)));
+}
+
+/* On ordinary pages reserve reachable document space below the last control.
+   Keep the existing document scroll, and let focus/scrollIntoView clear the
+   measured overlay. Native dialogs and the fixed navigator are independent. */
+/* A root scroll-padding also applies to native modal autofocus and to the
+   fixed header. Scope the clearance to page content instead so opening a
+   native dialog cannot programmatically scroll the locked document. */
+:global(html[data-notice-page-reserved]:not(:has(dialog:modal)) #main-content :is(button,input,select,textarea,a[href],summary,[tabindex],[role=button])) {
+  scroll-margin-block-end:var(--notice-page-bottom);
+}
+:global(html[data-notice-page-reserved] body) { padding-block-end: var(--notice-page-extra); }
