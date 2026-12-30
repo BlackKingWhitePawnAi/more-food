@@ -241,11 +241,34 @@ test('long press selects multiple ready cards, group QR and intake use exact por
    await expect(panel).toContainText('Выбрано: 1')
   }
   if(isMobile){
+   // Record actual browser events if the raw touch fails; no synthetic selection.
+   await title.evaluate(element=>{
+    const card=element.closest('[data-testid="ready-food-card"]')!
+    const trace:unknown[]=[]
+    const state=()=>{const offsets:number[][]=[];for(let node:Element|null=card;node;node=node.parentElement)offsets.push([node.scrollLeft,node.scrollTop]);return {offsets,window:[window.scrollX,window.scrollY],selected:card.getAttribute('data-selected')}}
+    const controller=new AbortController()
+    const diagnostic=window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown;stop:()=>void}}
+    diagnostic.readyHoldDiagnostic?.stop()
+    diagnostic.readyHoldDiagnostic={trace,snapshot:state,stop:()=>controller.abort()}
+    const record=(event:Event)=>{
+     const pointer=event instanceof PointerEvent?{id:event.pointerId,primary:event.isPrimary,button:event.button,xy:[event.clientX,event.clientY],kind:event.pointerType}:null
+     const target=event.target instanceof Element?event.target.tagName:null
+     if(trace.length<100)trace.push({type:event.type,time:performance.now(),target,inCard:event.target instanceof Node&&card.contains(event.target),pointer,trusted:event.isTrusted,...state()})
+    }
+    for(const type of ['pointerdown','pointermove','pointerup','pointercancel','pointerleave','touchstart','touchmove','touchend','touchcancel','contextmenu','scroll','blur','click'])window.addEventListener(type,record,{capture:true,signal:controller.signal})
+   })
    const cdp=await page.context().newCDPSession(page)
-   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
-   if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
-   await verifyHold()
-   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+   try{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+    if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
+    await verifyHold()
+   }catch(error){
+    const trace=await page.evaluate(()=>{const diagnostic=(window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown}}).readyHoldDiagnostic;return {events:diagnostic?.trace,end:diagnostic?.snapshot()}})
+    throw new Error('Actual touch event diagnostic: '+JSON.stringify(trace),{cause:error})
+   }finally{
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach()
+    await page.evaluate(()=>(window as Window&{readyHoldDiagnostic?:{stop:()=>void}}).readyHoldDiagnostic?.stop())
+   }
   }else{
    await page.mouse.move(x,y);await page.mouse.down()
    if(moving)await page.mouse.move(x+30,y,{steps:3})
