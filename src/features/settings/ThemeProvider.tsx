@@ -14,7 +14,7 @@ export function ThemeProvider({children}:{children:ReactNode}){
   window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);window.addEventListener('storage',sync)
   return()=>{if(timer!==undefined)clearTimeout(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('storage',sync)}
  },[preference.mode])
- const change=useCallback((p:ThemePreference)=>{setPreference(p);setNow(new Date());return saveTheme(p)},[])
+ const change=useCallback((p:ThemePreference)=>{if(!saveTheme(p))return false;setPreference(p);setNow(new Date());return true},[])
  const value=useMemo(()=>({preference,resolved,change}),[preference,resolved,change])
  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

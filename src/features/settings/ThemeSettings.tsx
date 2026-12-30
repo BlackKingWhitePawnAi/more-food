@@ -1,4 +1,5 @@
 import {SegmentedControl} from '../../ui/SegmentedControl'
+import {useNotify} from '../../ui/notify'
 import {useState} from 'react'
 import {Card,Badge} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
@@ -7,8 +8,9 @@ import {useTheme} from './ThemeProvider'
 import styles from './ThemeSettings.module.css'
 export function ThemeSettings(){
  const {preference,resolved,change}=useTheme()
+ const notify=useNotify()
  const [notice,setNotice]=useState('')
- const save=(p:ThemePreference)=>{if(p.start===p.end){setNotice('Начало и конец ночной темы должны отличаться.');return}setNotice(change(p)?'':'Не удалось сохранить тему. Она действует до закрытия приложения.')}
+ const save=(p:ThemePreference)=>{if(p.start===p.end){setNotice('Начало и конец ночной темы должны отличаться.');return}if(change(p)){setNotice('');return}const message='Не удалось сохранить тему. Предыдущая тема сохранена.';setNotice(message);notify(message,'error')}
  const setTime=(field:'start'|'end',value:string)=>{if(clockMinutes(value)!==null)save({...preference,[field]:value})}
  return <Card variant="outlined" className={styles.card} aria-label="Тема приложения">
   <div className={styles.heading}><h3>Тема приложения</h3><Badge tone="neutral">{resolved==='dark'?'Тёмная':'Светлая'}</Badge></div>
