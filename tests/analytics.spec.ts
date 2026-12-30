@@ -424,8 +424,10 @@ test('period and date table columns never split or overflow the page at large te
 test('civil chart labels and compact table cells preserve New Year keys and frozen values',async({page},info)=>{
  test.setTimeout(120000)
  await open(page)
+ const december=snapshot('Декабрьский итог',2402.81,10,20,30,true)
+ december.perServing.kcal=total(2402.81,true)
  await seed(page,[
-  recipe('new-year-precision','2026-12-29','cooked',snapshot('Декабрьский итог',2402.81,10,20,30,true)),
+  recipe('new-year-precision','2026-12-29','cooked',december),
   recipe('new-year-partial','2026-12-29','cooked',snapshot('Частичная запись',null,5,null,8)),
   recipe('new-year-unknown','2026-12-30','cooked',snapshot('Неизвестно',null,null,null,null)),
   recipe('new-year-zero','2027-01-01','cooked',snapshot('Известный ноль',0,0,0,0)),
@@ -449,13 +451,17 @@ test('civil chart labels and compact table cells preserve New Year keys and froz
   }
   const heatPlot=heat.locator('[data-local-chart] svg')
   await expect(heatPlot).toBeVisible()
+  await heatPlot.getByText('29*',{exact:true}).hover()
+  await expect(heatPlot.getByText('29 декабря 2026',{exact:true})).toBeVisible()
   await heatPlot.getByText('1',{exact:true}).click()
   await expect(daily.getByRole('combobox')).toHaveValue('3')
   await expect(multi.getByRole('combobox')).toHaveValue('3')
-  await expect(daily.locator('dl')).toContainText('0')
+  const actual=daily.locator('dl').getByText('Факт, ккал',{exact:true}).locator('..').locator('dd')
+  await expect(actual).toHaveText('0')
   await multi.getByRole('combobox').selectOption({label:'29 декабря 2026'})
   await expect(heat.getByRole('combobox')).toHaveValue('0')
   await expect(daily.getByRole('combobox')).toHaveValue('0')
+  await expect(actual).toHaveText(/^≈\s2\s402,81 · часть$/)
   await expect(view.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Декабрьский итог')
   for(const [width,large] of [[430,false],[390,false],[360,true],[320,true]] as const){
    await page.setViewportSize({width,height:850})
@@ -468,10 +474,11 @@ test('civil chart labels and compact table cells preserve New Year keys and froz
     await expect(dec).toHaveText('29.12.26');await expect(dec).toHaveAttribute('title','29 декабря 2026')
     await expect(jan).toHaveText('01.01.27');await expect(jan).toHaveAttribute('title','1 января 2027')
     const rows=table.locator('tbody tr')
-    await expect(rows.nth(0)).toContainText(/2\s402,81 · часть/)
-    await expect(rows.nth(1)).toContainText('Неизвестно')
-    await expect(rows.nth(2)).toContainText('Нет записей')
-    await expect(rows.nth(3)).toContainText('0')
+    const valueCell=(index:number)=>rows.nth(index).locator('td').nth(title===titles[0]?1:0)
+    await expect(valueCell(0)).toHaveText(/^≈\s2\s402,81 · часть$/)
+    await expect(valueCell(1)).toHaveText('Неизвестно')
+    await expect(valueCell(2)).toHaveText('Нет записей')
+    await expect(valueCell(3)).toHaveText('0')
     const layout=await region.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflow:getComputedStyle(el).overflowX,
      cells:[...el.querySelectorAll('tbody th,tbody td')].map(cell=>{const range=document.createRange();range.selectNodeContents(cell);return {nowrap:getComputedStyle(cell).whiteSpace,lines:[...range.getClientRects()].filter(rect=>rect.width>0&&rect.height>0).length}})}))
     expect(layout.overflow).toBe('auto');expect(layout.height).toBeLessThanOrEqual(360)
