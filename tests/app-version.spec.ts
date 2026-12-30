@@ -1,11 +1,14 @@
 import {readFile} from 'node:fs/promises'
 import {expect,test,type Page} from '@playwright/test'
-import packageInfo from '../package.json'
+import {releaseVersion} from './release-version-helper'
 
 async function openSettings(page:Page){
  await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
  const settings=page.getByRole('dialog',{name:'Настройки'})
- await expect(settings.getByTestId('app-version')).toHaveText('Версия '+packageInfo.version)
+ const version=settings.getByTestId('app-version')
+ await version.scrollIntoViewIfNeeded()
+ await expect(version).toBeVisible()
+ await expect(version).toHaveText('Версия '+releaseVersion)
  return settings
 }
 for(const base of ['http://127.0.0.1:4173/','http://127.0.0.1:4174/more-food/']){
@@ -24,9 +27,9 @@ for(const base of ['http://127.0.0.1:4173/','http://127.0.0.1:4174/more-food/'])
   const pending=page.waitForEvent('download')
   await settings.getByRole('button',{name:'Скачать журнал',exact:true}).click()
   const result=JSON.parse(await readFile((await (await pending).path())!,'utf8'))
-  expect(result.app.appVersion).toBe(packageInfo.version)
-  expect(result.runtime.serviceWorker).toMatchObject({controlled:true,activeAppVersion:packageInfo.version,activeVersion:expect.stringMatching(/^[0-9a-f]{24}$/)})
-  expect(result.runtime.serviceWorker.activeVersion).not.toBe(packageInfo.version)
-  expect(result.records.filter((record:{sourceSchemaVersion:number})=>record.sourceSchemaVersion===2).every((record:{version:string})=>record.version===packageInfo.version)).toBe(true)
+  expect(result.app.appVersion).toBe(releaseVersion)
+  expect(result.runtime.serviceWorker).toMatchObject({controlled:true,activeAppVersion:releaseVersion,activeVersion:expect.stringMatching(/^[0-9a-f]{24}$/)})
+  expect(result.runtime.serviceWorker.activeVersion).not.toBe(releaseVersion)
+  expect(result.records.filter((record:{sourceSchemaVersion:number})=>record.sourceSchemaVersion===2).every((record:{version:string})=>record.version===releaseVersion)).toBe(true)
  })
 }
