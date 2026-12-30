@@ -1,9 +1,10 @@
+import {APP_VERSION} from '../../app/appVersion'
 import sample from '../../../docs/diagnostics-v2.sample.json'
 import {diagnosticExportSchema} from './export-schema'
 import {describe,it,expect,vi} from 'vitest'
 import 'fake-indexeddb/auto'
 import Dexie from 'dexie'
-import {createDiagnosticJournal,createDiagnosticTrace,DIAGNOSTIC_KEY,LEGACY_DIAGNOSTIC_KEY,DIAGNOSTIC_WINDOW_MS,DIAGNOSTIC_MAX_RECORDS,DIAGNOSTIC_MAX_BYTES,diagnose,journal,beginDiagnostic,DiagnosticRejection,captureDiagnosticError} from './journal'
+import {createDiagnosticJournal,createDiagnosticTrace,DIAGNOSTIC_KEY,LEGACY_DIAGNOSTIC_KEY,DIAGNOSTIC_WINDOW_MS,DIAGNOSTIC_MAX_RECORDS,DIAGNOSTIC_MAX_BYTES,diagnose,journal,beginDiagnostic,DiagnosticRejection,captureDiagnosticError,setDiagnosticWorker} from './journal'
 import {diagnoseMutation} from './mutation'
 function fixture(){
  let time=Date.parse('2026-01-02T12:00:00Z'),fail=false
@@ -19,6 +20,22 @@ function fixture(){
  return {options,store,values,advance:(ms:number)=>{time+=ms},setFail:(x:boolean)=>{fail=x},log:createDiagnosticJournal(options)}
 }
 describe('diagnostic journal v2',()=>{
+ it('separates current release SemVer, worker fingerprint, pending release and old worker replies',()=>{
+  const f=fixture(),fingerprint='a'.repeat(24),sha='b'.repeat(40)
+  try{
+   setDiagnosticWorker('active',{version:fingerprint,gitCommitSha:sha,appVersion:APP_VERSION})
+   setDiagnosticWorker('available',{version:'c'.repeat(24),appVersion:'0.3.0'})
+   f.log.record('operation','resume','success')
+   const result=f.log.export()
+   expect(result.app.appVersion).toBe(APP_VERSION)
+   expect(result.records[0]?.version).toBe(APP_VERSION)
+   expect(result.runtime.serviceWorker).toMatchObject({activeVersion:fingerprint,activeBuildSha:sha,activeAppVersion:APP_VERSION,availableVersion:'c'.repeat(24),availableAppVersion:'0.3.0'})
+   expect(diagnosticExportSchema.safeParse(result).success).toBe(true)
+   setDiagnosticWorker('active',{version:fingerprint,gitCommitSha:sha})
+   setDiagnosticWorker('available',{version:'c'.repeat(24),appVersion:'private content'})
+   expect(f.log.export().runtime.serviceWorker).toMatchObject({activeVersion:fingerprint,activeAppVersion:null,availableAppVersion:null})
+  }finally{setDiagnosticWorker('active',null);setDiagnosticWorker('available',null)}
+ })
  it('validates the documented synthetic complete export',()=>{expect(diagnosticExportSchema.safeParse(sample).success).toBe(true)})
  it('batches hot-path appends without reading the whole store in basic and performance mode',()=>{
   for(const mode of ['basic','performance'] as const){

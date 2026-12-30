@@ -1,3 +1,4 @@
+import packageInfo from '../package.json'
 import {discardChangedDraft} from './question-helper'
 import { presentBarcode, scanCamera } from './barcode-camera-helper'
 import { holdIngredientWrite, holdCookedBatchWrite } from './idb-write-lock'
@@ -244,6 +245,11 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await update.click()
     await expect(page.getByText('Сначала сохраните или отмените открытые формы',{exact:false})).toBeVisible()
     expect(reloads).toBe(0)
+    // A waiting cache build is not the running page's SemVer.
+    await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
+    const versionSettings=page.getByRole('dialog',{name:'Настройки'})
+    await expect(versionSettings.getByTestId('app-version')).toHaveText('Версия '+packageInfo.version)
+    await versionSettings.getByRole('button',{name:'Закрыть настройки'}).click()
     await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
     await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
     await expect(productDialog.getByLabel('Название',{exact:true})).toHaveValue('Unsaved own draft')
@@ -302,6 +308,9 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await ready(page)
     expect(reloads).toBe(1)
     await expect(update).toHaveCount(0)
+    await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
+    await expect(versionSettings.getByTestId('app-version')).toHaveText('Версия '+packageInfo.version)
+    await versionSettings.getByRole('button',{name:'Закрыть настройки'}).click()
     // An idle, still-visible ready-food shelf must not block the real
     // explicit update, and its committed remaining portions survive.
     await expect(page.getByTestId('ready-food-card').filter({hasText:'Готовая партия перед обновлением'}).getByTestId('ready-food-available')).toHaveText('1 порция')
