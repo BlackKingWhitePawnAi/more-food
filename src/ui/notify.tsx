@@ -85,13 +85,33 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     let pending=0
     const observed=new Set<Element>()
     const resize=new ResizeObserver(schedule)
+    let reserved:HTMLDialogElement|null=null
+    function clearReservation(){
+      if(!reserved)return
+      reserved.removeAttribute('data-notice-reserved')
+      for(const key of ['--notice-dialog-top','--notice-dialog-bottom','--notice-dialog-height'])reserved.style.removeProperty(key)
+      reserved=null
+    }
+    const root=document.documentElement
+    function clearPageReservation(){
+      root.removeAttribute('data-notice-page-reserved')
+      for(const key of ['--notice-page-extra','--notice-page-bottom'])root.style.removeProperty(key)
+    }
     function update(){
       pending=0
       const vv=window.visualViewport
-      const top=vv?.offsetTop??0,left=vv?.offsetLeft??0
-      const width=vv?.width??window.innerWidth,height=vv?.height??window.innerHeight
+      const top=vv?.offsetTop??0,height=vv?.height??window.innerHeight
+      let left=vv?.offsetLeft??0,width=vv?.width??window.innerWidth
       let bottom=top+height
-      if(target.parentElement===document.body){
+      const inPage=target.parentElement===document.body
+      const main=inPage?document.querySelector<HTMLElement>('#main-content'):null
+      if(main&&!main.closest('[data-map-open=true]')){
+        if(!observed.has(main)){observed.add(main);resize.observe(main)}
+        const bounds=main.getBoundingClientRect()
+        const right=Math.min(left+width,bounds.right)
+        left=Math.max(left,bounds.left);width=Math.max(0,right-left)
+      }
+      if(inPage){
         for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger]')){
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
@@ -107,18 +127,38 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       node.style.setProperty('--notice-viewport-height',height+'px')
       node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-bottom)+'px')
       node.style.setProperty('--notice-available-height',Math.max(0,bottom-top)+'px')
+      // A modal must have its own unoccluded scrollport above the fixed
+      // notification band. Transparent hit testing alone cannot protect QR
+      // pixels or the notification's own interactive controls.
+      const modal=target.parentElement instanceof HTMLDialogElement?target.parentElement:null
+      if(reserved!==modal)clearReservation()
+      if(modal&&isModal(modal)){
+        const edge=node.getBoundingClientRect().top
+        reserved=modal
+        modal.style.setProperty('--notice-dialog-top',top+'px')
+        modal.style.setProperty('--notice-dialog-bottom',Math.max(0,window.innerHeight-edge)+'px')
+        modal.style.setProperty('--notice-dialog-height',Math.max(0,edge-top)+'px')
+        if(!modal.hasAttribute('data-notice-reserved'))modal.setAttribute('data-notice-reserved','')
+      }else clearReservation()
+      if(inPage&&main&&!main.closest('[data-map-open=true]')){
+        const edge=node.getBoundingClientRect().top
+        root.style.setProperty('--notice-page-extra',Math.max(0,bottom-edge)+'px')
+        root.style.setProperty('--notice-page-bottom',Math.max(0,window.innerHeight-edge)+'px')
+        root.setAttribute('data-notice-page-reserved','')
+      }else clearPageReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
     changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open']})
     resize.observe(document.documentElement)
+    resize.observe(node)
     window.addEventListener('resize',schedule)
     window.visualViewport?.addEventListener('resize',schedule)
     window.visualViewport?.addEventListener('scroll',schedule)
     update()
     return ()=>{
       if(pending)cancelAnimationFrame(pending)
-      changes.disconnect();resize.disconnect()
+      changes.disconnect();resize.disconnect();clearReservation();clearPageReservation()
       window.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)
