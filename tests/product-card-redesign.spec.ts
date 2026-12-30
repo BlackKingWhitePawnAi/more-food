@@ -24,13 +24,13 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
  const name='Бананы'
  await chooseIngredient(form,'Ингредиент',name)
  await form.getByLabel('Название',{exact:true}).fill(name)
- // Confirm default real packaged option; all nutrition stays ingredient-derived.
- await form.getByLabel('Размер упаковки').fill('500')
+ // Loose banana, like the reference; nutrition stays ingredient-derived.
+ await form.getByLabel('Режим покупки').selectOption('loose')
  await form.getByRole('button',{name:'Сохранить',exact:true}).click()
  const card=page.getByRole('listitem').filter({has:page.getByRole('heading',{name,exact:true})})
  await expect(card.getByRole('heading',{name,exact:true})).toBeVisible()
  await expect(card.getByText('Ингредиент: '+name,{exact:true})).toBeVisible()
- await expect(card.getByText('500 г',{exact:true})).toBeVisible()
+ await expect(card.getByText('На развес / поштучно',{exact:true})).toBeVisible()
  const before=await snapshot(page),menu=productMenuTrigger(card),favorite=card.getByRole('button',{name:'Любимый ☆'})
  const disclosure=card.getByText('КБЖУ и источники',{exact:true})
  for(const theme of ['light','dark']){

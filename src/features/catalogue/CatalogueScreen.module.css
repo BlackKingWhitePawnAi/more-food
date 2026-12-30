@@ -24,17 +24,13 @@
 .rowActions { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:var(--space-1); margin-left:auto; }
 .detail { font-size:var(--type-description-compact-size); color:var(--on-surface-variant); min-width:0; }
 .detail[open] { padding-bottom:var(--space-2); }
-.nutrientGrid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--space-1); margin:var(--space-1-5) 0; }
-.nutrientGrid div { padding:var(--space-1-5) var(--space-1); background:var(--surface-container); border-radius:var(--radius-control); min-width:0; }
-.nutrientGrid dt { font-size:var(--type-caption-micro-size); }
-.nutrientGrid dd { font-weight:var(--weight-action); color:var(--on-surface); margin:var(--space-1) 0 0; overflow-wrap:anywhere; }
 .error { color:var(--error); }
 .check { display:flex !important; align-items:center; gap:var(--space-2); min-height:var(--target); }
 .check input { width:var(--size-icon);height:var(--size-icon);accent-color:var(--primary); }
 .deleteDialog { max-width:min(var(--size-compact-dialog),calc(100vw - var(--size-control-content))); padding:var(--space-6); border:var(--stroke-hairline) solid var(--outline-variant); border-radius:var(--radius-dialog); box-shadow:var(--shadow-2); background:var(--surface); color:var(--on-surface); }
 .deleteDialog > :not(:last-child) { margin-bottom:var(--space-3); }
 .deleteDialog::backdrop { background:var(--scrim); }
-@media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.nutrientGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.segmented{width:100%}.segmented > button{font-size:var(--type-button-compact-size);padding-inline:var(--space-optical-narrow)}}
+@media(max-width:420px){.rowActions{width:100%;justify-content:flex-end}.segmented{width:100%}.segmented > button{font-size:var(--type-button-compact-size);padding-inline:var(--space-optical-narrow)}}
 
 /* Align controls on their input baselines even when labels take two lines. */
 .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-catalog-option-min)),1fr)); align-items:end; min-inline-size:0; }
@@ -63,12 +59,6 @@
   .rowActions { width:auto; max-inline-size:100%; justify-self:end; }
 }
 .detail { container-type:inline-size; container-name:catalogue-metrics; }
-.nutrientGrid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; }
-@container catalogue-metrics (min-width:24rem) {
-  .nutrientGrid { grid-template-columns:repeat(4,minmax(0,1fr)); }
-}
-.nutrientGrid :is(dt,dd) { overflow-wrap:break-word; word-break:normal; }
-.nutrientGrid dd { font-variant-numeric:tabular-nums; }
 @media(max-width:430px) {
   .form { padding:var(--space-3); }
   .grid { grid-template-columns:minmax(0,1fr); }
@@ -124,19 +114,13 @@
 .list > li > .detail[open] { padding-bottom:0; }
 @container catalogue-list (max-width:32rem) {
   .list > li { grid-template-areas:"identity identity" "detail actions"; }
-  .list > li:has(> .detail[open]),.list > .productCard {
+  .list > li:has(> .detail[open]) {
     grid-template-areas:"identity identity" "detail detail" "actions actions";
   }
-  .productCard .rowActions { width:100%; justify-content:flex-end; justify-self:stretch; }
-  .productCard .rowActions > button:first-child { margin-inline-end:auto; }
-}
-@container catalogue-list (min-width:21rem) and (max-width:32rem) {
-  .list > .productCard:not(:has(> .detail[open])) { grid-template-areas:"identity identity" "detail actions"; }
-  .productCard:not(:has(> .detail[open])) .rowActions { width:auto; }
 }
 @container catalogue-list (max-width:12rem) {
   .list > li { grid-template-columns:minmax(0,1fr); grid-template-areas:"identity" "detail" "actions"; }
-  .list > li:has(> .detail[open]),.list > .productCard { grid-template-areas:"identity" "detail" "actions"; }
+  .list > li:has(> .detail[open]) { grid-template-areas:"identity" "detail" "actions"; }
   .rowActions { justify-self:end; }
 }
 /* Grouped provenance is text, never a nested catalogue card. */
@@ -153,30 +137,13 @@
 .dialogBody > .form { padding:0; background:transparent; box-shadow:none; min-inline-size:0; }
 .dialogBody > .form[hidden] { display:none; }
 
-/* Product cards retain direct actions. At genuinely narrow/enlarged widths
-   wrap the action row above nutrition details rather than squeeze the title. */
-.list > li,.list > li:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
+/* Shared catalogue layout defaults; ingredient and product headings specialize below. */
+.list > li,.list > li:has(> .detail[open]){
  grid-template-columns:minmax(0,1fr) auto;
  grid-template-areas:"identity actions" "detail detail";
  gap:var(--space-1);
 }
 .list > li > .rowActions{align-self:start;justify-self:end;justify-content:flex-end;gap:var(--space-1);width:auto;margin:0}
-.list > .productCard .rowActions > button:first-child{margin-inline-end:0}
-/* Product identities also contain a brand, package data and GTIN, while the
-   favorite action is wider than an icon. Give both full rows before those
-   controls can squeeze the identity into a character-by-character column. */
-@container catalogue-list (max-width:28rem){
- .list > .productCard,.list > .productCard:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
-  grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"identity" "actions" "detail";
- }
-}
-@container catalogue-list (max-width:19rem){
- .list > li,.list > li:has(> .detail[open]),.list > .productCard:not(:has(> .detail[open])){
-  grid-template-columns:minmax(0,1fr);
-  grid-template-areas:"identity" "actions" "detail";
- }
-}
 
 /* Source attribution, review summary and OCR help stay compact above inputs. */
 .sourceCompact,.reviewHeading,.labelAction { display:flex; align-items:center; gap:var(--space-1); min-inline-size:0; }
