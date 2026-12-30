@@ -2,18 +2,18 @@ import {defaultSection,type SectionId} from './navigation'
 
 export interface NavigationSelection {id:SectionId;motion:'forward'|'backward'|'none';intent:number}
 interface NavigationState {selection:NavigationSelection;revealedIntent:number;visited:SectionId[]}
-type NavigationAction={type:'select';selection:NavigationSelection;immediate?:boolean}|{type:'reveal';intent:number}
+type NavigationAction={type:'select';selection:NavigationSelection;immediate?:boolean}|{type:'reveal';intent:number}|{type:'retain';id:SectionId}
 export const initialNavigation:NavigationState={selection:{id:defaultSection,motion:'none',intent:0},revealedIntent:0,visited:[defaultSection]}
 
 export function navigationReducer(state:NavigationState,action:NavigationAction):NavigationState{
+  if(action.type==='retain')return state.visited.includes(action.id)?state:{...state,visited:[...state.visited,action.id]}
   if(action.type==='select'){
     if(action.selection.intent<=state.selection.intent)return state
     const next={...state,selection:action.selection}
     return action.immediate?navigationReducer(next,{type:'reveal',intent:next.selection.intent}):next
   }
   if(action.intent!==state.selection.intent||action.intent===state.revealedIntent)return state
-  const id=state.selection.id
-  return {...state,revealedIntent:action.intent,visited:state.visited.includes(id)?state.visited:[...state.visited,id]}
+  return {...state,revealedIntent:action.intent}
 }
 
 /** Two animation-frame callbacks leave a paint opportunity between the urgent

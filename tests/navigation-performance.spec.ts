@@ -1,0 +1,100 @@
+import {expect,test,type Page} from '@playwright/test'
+import type {MealPlanRecord} from '../src/infrastructure/planning/types'
+
+interface FrameSample {time:number;selected:string|null;visible:string[];pending:boolean;reads:Record<string,number>}
+interface PerfFixture {frames:FrameSample[];reads:Record<string,number>;longTasks:number[];pendingRecipeReads:()=>number;capture:()=>void}
+declare global {interface Window {navPerf?:PerfFixture}}
+
+async function seed(page:Page){
+  const nutrient={known:100,knownItems:1,missingItems:0,status:'complete' as const,estimated:false}
+  const records:MealPlanRecord[]=Array.from({length:720},(_,index)=>{
+    const date=new Date(Date.UTC(2026,2,15-Math.floor(index/12))).toISOString().slice(0,10)
+    const id='nav-fixture-'+index
+    return {id,recipeId:'fixture-recipe',batchId:id,date,status:'cooked',actualDate:date,cookServings:1,eatServings:1,
+      snapshot:{title:'Синтетическое блюдо',servings:1,items:[],perServing:{kcal:nutrient,proteinG:nutrient,fatG:nutrient,carbsG:nutrient}}}
+  })
+  await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('mealPlans','readwrite')
+      for(const row of rows)tx.objectStore('mealPlans').put(row)
+      tx.oncomplete=()=>{db.close();resolve()}
+      tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }),records)
+}
+
+test('selected shell precedes destination reads and latest rapid intent, with synthetic history',async({page,isMobile},info)=>{
+  test.setTimeout(90_000)
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.emulateMedia({reducedMotion:'reduce',colorScheme:'dark'})
+  await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
+  await page.goto('./')
+  await expect(page.locator('[data-section="meal-plan"]')).toBeVisible()
+  await seed(page)
+  // Raw fixtures bypass Dexie's invalidation. Instrument the cold document,
+  // never add production telemetry or collect actual record values.
+  await page.addInitScript(()=>{
+    const reads:Record<string,number>={},frames:FrameSample[]=[],longTasks:number[]=[]
+    const originalGetAll=IDBObjectStore.prototype.getAll,originalCursor=IDBObjectStore.prototype.openCursor,originalIndexGetAll=IDBIndex.prototype.getAll,originalIndexCursor=IDBIndex.prototype.openCursor
+    let earlyRecipeReads=0
+    const count=(name:string)=>{reads[name]=(reads[name]??0)+1;if((name==='recipes'||name==='recipeItems')&&document.querySelector('[data-testid="section-pending"]')&&document.querySelector('[data-testid="tour-nav-recipes"][aria-current="page"]'))earlyRecipeReads++}
+    IDBObjectStore.prototype.getAll=function(...args:Parameters<typeof originalGetAll>){count(this.name);return originalGetAll.apply(this,args)}
+    IDBObjectStore.prototype.openCursor=function(...args:Parameters<typeof originalCursor>){count(this.name);return originalCursor.apply(this,args)}
+    IDBIndex.prototype.getAll=function(...args:Parameters<typeof originalIndexGetAll>){count(this.objectStore.name);return originalIndexGetAll.apply(this,args)}
+    IDBIndex.prototype.openCursor=function(...args:Parameters<typeof originalIndexCursor>){count(this.objectStore.name);return originalIndexCursor.apply(this,args)}
+    const capture=()=>{
+      const selected=document.querySelector('[aria-current="page"]')?.getAttribute('data-testid')??null
+      const visible=Array.from(document.querySelectorAll<HTMLElement>('[data-section]:not([hidden])')).map(el=>el.dataset.section!)
+      const pending=Boolean(document.querySelector('[data-testid="section-pending"]'))
+      const last=frames.at(-1)
+      if(!last||selected!==last.selected||pending!==last.pending||visible.join()!==last.visible.join())frames.push({time:performance.now(),selected,visible,pending,reads:{...reads}})
+    }
+    window.navPerf={frames,reads,longTasks,pendingRecipeReads:()=>earlyRecipeReads,capture}
+    new MutationObserver(capture).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','aria-current']})
+    if(PerformanceObserver.supportedEntryTypes.includes('longtask'))new PerformanceObserver(list=>{for(const entry of list.getEntries())longTasks.push(entry.duration)}).observe({entryTypes:['longtask']})
+  })
+  await page.reload()
+  await expect(page.locator('[data-section="meal-plan"]')).toBeVisible()
+  const nav=page.getByRole('navigation',{name:'Основная навигация'})
+  // Keyboard selection is the same urgent path as a tap.
+  await nav.getByRole('button',{name:'Рецепты'}).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-section="recipes"]')).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Ваши рецепты'})).toBeVisible()
+  // Frame snapshots are ordering evidence, not a fragile mobile millisecond budget.
+  const samples=await page.evaluate(()=>window.navPerf!.frames)
+  const pending=samples.findIndex(row=>row.selected==='tour-nav-recipes'&&row.pending)
+  expect(pending).toBeGreaterThanOrEqual(0)
+  expect(samples[pending]!.visible).toEqual([])
+  const reveal=samples.findIndex((row,index)=>index>pending&&row.visible.includes('recipes'))
+  expect(reveal).toBeGreaterThan(pending)
+  expect(await page.evaluate(()=>window.navPerf!.pendingRecipeReads())).toBe(0)
+  // Two real button events in one task, with an obsolete first destination.
+  await page.evaluate(()=>{
+    document.querySelector<HTMLButtonElement>('[data-testid="tour-nav-shopping"]')!.click()
+    document.querySelector<HTMLButtonElement>('[data-testid="tour-nav-products"]')!.click()
+  })
+  await expect(nav.getByRole('button',{name:'Продукты'})).toHaveAttribute('aria-current','page')
+  await expect(page.locator('[data-section="products"]')).toBeVisible()
+  await expect(page.locator('[data-section="shopping"]')).toHaveCount(0)
+  // Back and forward through all retained views, including the heavy chart.
+  for(const [id,label] of [['analytics','Графики'],['shopping','Закупки'],['meal-plan','Рацион'],['products','Продукты']] as const){
+    await nav.getByRole('button',{name:label}).click()
+    await expect(page.locator('[data-section="'+id+'"]')).toBeVisible()
+    if(id==='analytics')await expect(page.getByRole('region',{name:'Итоги КБЖУ'})).toBeVisible()
+    if(id==='shopping')await expect(page.getByTestId('shopping-plan-metric')).not.toContainText('—')
+  }
+  const outcome=await page.evaluate(()=>{
+    const perf=window.navPerf!
+    return {frames:perf.frames,reads:perf.reads,longTasks:perf.longTasks,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth}
+  })
+  expect(outcome.overflow).toBe(false)
+  for(const sample of outcome.frames){
+    expect(sample.visible.length).toBeLessThanOrEqual(1)
+    if(sample.pending)expect(sample.visible).toEqual([])
+    if(sample.visible.length)expect(sample.selected).toBe('tour-nav-'+sample.visible[0])
+  }
+  await info.attach('hosted-navigation-fixture',{body:JSON.stringify(outcome,null,2),contentType:'application/json'})
+})

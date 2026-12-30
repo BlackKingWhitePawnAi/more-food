@@ -5,7 +5,8 @@ import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import {useOperationVisibility} from '../../app/operations'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -34,6 +35,7 @@ function stockFieldError(form:HTMLFormElement,message:string,field?:string){
 }
 const warningText:Record<PlanningWarning['code'],string>={'select-product':'Выберите товар для ингредиента.','unknown-product':'Товар не найден.','invalid-quantity':'Неполное или неверное количество.','incompatible-unit':'Единицы измерения не совпадают.','ingredient-mismatch':'Товар не соответствует ингредиенту.','unknown-shelf-life':'Срок хранения неизвестен — проверьте свежесть при ранней покупке.','expired-stock':'Срок годности истёк. Этот запас не учитывается.','buy-earlier':'До следующего дня покупок продуктов не хватит.','expiry-shortage':'Продукт не доживёт до нужной даты. Купите его ближе к готовке.','shortage':'Не хватает продуктов.','missing-package':'Укажите размер упаковки или сколько товара покупаете за раз.'}
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
+  const sectionVisible=useOperationVisibility()
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
   const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false})
   const toggle=(id:keyof typeof expanded)=>setExpanded(old=>({...old,[id]:!old[id]}))
@@ -62,8 +64,11 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
 
   const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
-  const forecast=useLiveQuery(async()=>{try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry]),a=useAction()
-  const name=(id:string)=>products.find(p=>p.id===id)?.name??id
+  // Forecast does not back any suspended mutation draft. Stop observing its
+  // seven source tables when shopping is hidden; reopen with fresh reads.
+  const forecast=useLiveQuery(async()=>{if(!sectionVisible)return undefined;try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry,sectionVisible]),a=useAction()
+  const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
+  const name=(id:string)=>productsById.get(id)?.name??id
   const adjustedLot=stock.find(l=>l.id===adjustId)
   function beginReceipt(draft:{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean},trigger:HTMLButtonElement){
     if(purchaseOpen){notify('Продолжите открытый черновик запаса через незавершённые операции.','info');return}
@@ -86,15 +91,16 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const genericNeeds=forecast?.value?.ingredientNetDemand??[]
   const ingredientSuggestions=forecast?.value?.ingredientPurchaseSuggestions??[]
   const leftoverSuggestions=forecast?.value?.leftoverSuggestions??[]
-  const ingredientName=(id:string)=>ingredients.find(i=>i.id===id)?.name??id
-  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>meals.find(m=>m.id===id)?.snapshot.title).filter(Boolean))].join(', ')
+  const ingredientName=(id:string)=>ingredientsById.get(id)?.name??id
+  const mealsById=useMemo(()=>new Map(meals.map(m=>[m.id,m])),[meals])
+  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>mealsById.get(id)?.snapshot.title).filter(Boolean))].join(', ')
   const remainingWarnings=forecast?.value?.warnings.filter(w=>w.code!=='select-product')??[]
   const purchaseDates=[...new Set(forecast?.value?.purchases.map(p=>p.date)??[])]
   const homeLots=new Set(ops.filter(isExistingStockReceipt).map(o=>o.id))
   const activeStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!l.expiresOn||l.expiresOn>=today))
-  const {held}=directReservations(stock,meals),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
+  const {held}=useMemo(()=>directReservations(stock,meals),[stock,meals]),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
   const sharedLots=new Set(ops.filter(row=>row.kind==='share_in').flatMap(row=>row.lines.map(line=>line.lotId)))
-  function shareUnit(id:string){const product=products.find(row=>row.id===id),ingredient=ingredients.find(row=>row.id===product?.ingredientId);if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
+  function shareUnit(id:string){const product=productsById.get(id),ingredient=product?ingredientsById.get(product.ingredientId):undefined;if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
   function openStockShare(id:string,selectedId:string,trigger:HTMLButtonElement){
     const unit=shareUnit(id);if(!unit)return
     const lots=activeStock.filter(row=>row.productId===id&&row.purchasedOn<=today&&(!row.openedOn||row.openedOn<=today)&&freeQty(row)>0)

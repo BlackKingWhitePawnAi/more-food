@@ -57,6 +57,12 @@ function AppShell() {
   const latestNavigation=useRef(navigation)
   const sectionPending=revealedIntent!==intent
   const [mapOpen,setMapOpen]=useState(false),[mapVisited,setMapVisited]=useState(false),returnScroll=useRef(0),restoreScroll=useRef<number|null>(null)
+  const mountedSections=mapOpen||sectionPending||visited.includes(activeSection)?visited:[...visited,activeSection]
+  // Retain only panels that actually committed. A discarded concurrent
+  // render must not leave a hidden heavy screen in the visited set.
+  const retainPanel=useCallback((node:HTMLDivElement|null)=>{
+    if(node?.dataset.section)dispatchNavigation({type:'retain',id:node.dataset.section as SectionId})
+  },[])
   const tourPage:TourPage=mapOpen?'map':activeSection
   const [tour,setTour]=useState<{page:TourPage;returnFocus:HTMLElement|null;auto:boolean;instance:number}|null>(null)
   const tourInstance=useRef(0)
@@ -132,7 +138,7 @@ function AppShell() {
       return
     }
     if(hasBusyAppOperation()){notify('Дождитесь завершения текущей операции перед переходом.','info');return}
-    if(mapOpen){if(next===activeSection){closeMap();return}operations.suspendSection('map');setMapOpen(false)}
+    if(mapOpen){if(next===activeSection){closeMap();if(immediate)dispatchNavigation({type:'reveal',intent:current.intent});return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(current.id)
     setTour(null);setTourSpace(null)
     const forward=sections.findIndex(item=>item.id===next)>sections.findIndex(item=>item.id===current.id)
@@ -361,9 +367,9 @@ function AppShell() {
         </section>}
         {database.ready ? <>
           {sectionPending&&!mapOpen&&<p role="status" data-testid="section-pending">Открываем раздел…</p>}
-          {visited.map(id=>{
+          {mountedSections.map(id=>{
             const visible=!mapOpen&&!sectionPending&&id===activeSection
-            return <div key={id} className={styles.screenTransition} hidden={!visible} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||!visible} data-section={id} data-section-motion={visible?motion:undefined}>
+            return <div ref={retainPanel} key={id} className={styles.screenTransition} hidden={!visible} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||!visible} data-section={id} data-section-motion={visible?motion:undefined}>
               <OperationScope section={id} active={visible}>
                 {id==='meal-plan'?<DayScreen key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<StockScreen key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={clearNotificationFilter}/>:id==='recipes'?<RecipeScreen key={revision} onHighlightMap={highlightMap}/>:id==='products'?<ProductScreen key={revision}/>:<ChartScreen key={revision}/>}
               </OperationScope>
