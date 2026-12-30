@@ -12,7 +12,7 @@ type FocusRef={readonly current:HTMLElement|null}
 interface Props {
   title:string
   onCancel:()=>void
-  children:ReactNode|((close:()=>void)=>ReactNode)
+  children:ReactNode|((close:()=>void,closeTo:(next:()=>void)=>void)=>ReactNode)
   returnFocusRef?:FocusRef
   fallbackFocusRef?:FocusRef
   initialFocusSelector?:string
@@ -73,7 +73,9 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   useEffect(()=>{
     if(focusSelector&&dialogRef.current?.open)(dialogRef.current.querySelector<HTMLElement>(focusSelector)??headingRef.current)?.focus({preventScroll:true})
   },[focusSelector])
-  async function close(){
+  // A contextual mode change follows the same draft-discard and busy guards
+  // as cancellation, but its successful continuation can open another form.
+  async function closeTo(next:()=>void){
     const dialog=document.getElementById(dialogId)
     if(!(dialog instanceof HTMLDialogElement)||!dialog.open||closing.current)return
     if(hasBusyAppOperation(dialog)){notify('Дождитесь завершения операции или отмените её.','info');return}
@@ -84,9 +86,10 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
       if(dirty&&!await ask(discardDraftQuestion))return
       if(!dialog.isConnected||!dialog.open||hasBusyAppOperation(dialog))return
       if(beforeClose?.()===false)return
-      dialog.close();onCancel()
+      dialog.close();next()
     }finally{closing.current=false}
   }
+  function close(){void closeTo(onCancel)}
   function minimize(){
     if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return}
     registration.minimize()
@@ -100,7 +103,7 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
       </div></header>
     {/* Render props receive close as an event handler; they never invoke it during render. */}
     {/* eslint-disable-next-line react-hooks/refs */}
-    {registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close):children}</OperationBoundary>:typeof children==='function'?children(close):children}
+    {registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close,next=>void closeTo(next)):children}</OperationBoundary>:typeof children==='function'?children(close,next=>void closeTo(next)):children}
   </dialog>
   return portal?createPortal(element,document.body):element
 }

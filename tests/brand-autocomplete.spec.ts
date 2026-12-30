@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {productMenuAction} from './product-menu-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -28,7 +29,7 @@ test('brand autocomplete suggests committed names, keeps free input and edits on
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
   async function open(name:string){
-    await screen.getByRole('button',{name:'Добавить товар',exact:true}).click()
+    await openCatalogueCreate(screen,'product')
     const dialog=page.getByRole('dialog',{name:'Новый товар',exact:true})
     await chooseIngredient(dialog,'Ингредиент','Гречневая крупа сухая')
     await dialog.getByLabel('Название',{exact:true}).fill(name)

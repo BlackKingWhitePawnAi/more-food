@@ -1,3 +1,6 @@
+import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -42,7 +45,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   const ring=dashboard.getByRole('progressbar',{name:'Калории',exact:true}),protein=dashboard.getByRole('progressbar',{name:'Белки',exact:true})
   await expect(ring).toHaveAttribute('aria-valuenow','0')
   await go('Продукты')
-  await page.getByRole('button',{name:'Добавить товар'}).click()
+  await openCatalogueCreate(page,'product')
   await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
   await page.getByLabel('Название',{exact:true}).fill('Запас для готовой еды')
   await page.getByLabel('Размер упаковки').fill('1000')
@@ -57,7 +60,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await chooseIngredient(page,'Товар','Запас для готовой еды')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click();await dismiss()
   await go('Рецепты')
-  await page.getByRole('button',{name:'Добавить рецепт'}).click()
+  await openNewRecipe(page)
   await page.getByLabel('Название рецепта').fill('Готовое блюдо для теста')
   await page.getByLabel('Порции').fill('1')
   await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
@@ -209,7 +212,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await expect(shareDialog.getByTestId('share-portions')).toHaveText('3')
   await shareDialog.getByRole('button',{name:'Свернуть',exact:true}).click()
   await date.fill('2026-12-30');await expect(rail).toHaveCount(0)
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const eating=page.getByRole('dialog',{name:'Запланировать употребление'})
   await eating.getByRole('combobox',{name:'Партия',exact:true}).click()
   await eating.getByRole('option',{name:/Готовое блюдо для теста/}).click()

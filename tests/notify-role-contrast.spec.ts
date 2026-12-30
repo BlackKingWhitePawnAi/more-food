@@ -1,3 +1,4 @@
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Locator} from '@playwright/test'
 
 test.beforeEach(async({page})=>{await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))})
@@ -62,7 +63,7 @@ test('inverse and error snackbar close icons use paired on-colors and readable s
     await expect(notice).toHaveCount(0)
   }
   // Success on the page, then info/error while the scanner modal is open.
-  await page.getByRole('button',{name:'Добавить ингредиент'}).click()
+  await openCatalogueCreate(page,'ingredient')
   await page.getByRole('textbox',{name:'Название',exact:true}).fill('Проверка контраста уведомления')
   await page.getByRole('button',{name:'Сохранить',exact:true}).click()
   await expect(notice).toContainText('Ингредиент сохранён')

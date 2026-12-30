@@ -1,3 +1,4 @@
+import {SegmentedControl} from '../../ui/SegmentedControl'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import type {ReactNode} from 'react'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -14,7 +15,7 @@ import {catalogue} from '../../infrastructure/catalogue/repository'
 import {popularProductsByCategory} from '../../domain/analytics/popularity'
 import {planning} from '../../infrastructure/planning/repository'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
-import {Badge,Button,Card,Chip, ExpansionItem } from '../../ui/components'
+import {Badge,Button,Card, ExpansionItem } from '../../ui/components'
 import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from '../../ui/NutritionCharts'
 import {RequiredText} from '../../ui/RequiredText'
 import {calendarSpan,fullCalendarDate} from '../planning/calendar'
@@ -56,9 +57,7 @@ function signed(delta:number|null,unit:string){
   return (delta>0?'+':'')+number.format(delta)+' '+unit
 }
 function metricChoices(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string){
-  return <div className={styles.choices} role="group" aria-label={label}>
-    {NUTRIENT_KEYS.map(key=><Chip key={key} selected={value===key} onClick={()=>onChange(key)}>{key==='kcal'?'ккал':labels[key].name}</Chip>)}
-  </div>
+  return <SegmentedControl label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?'ккал':labels[key].name}))}/>
 }
 function keyPoint(bucket:Bucket,key:NutrientKey){
   const total=bucket.totals[key]
@@ -225,9 +224,7 @@ export function Analytics(){
   return <section className={styles.screen} aria-label="Графики рациона">
     <Card className={styles.card}>
       <HelpHeading title="Период">Факт из сохранённого дневника, план из текущих настроек КБЖУ. Норма не меняет историю употребления.</HelpHeading>
-      <div className={styles.choices} data-testid="tour-analytics-period" role="group" aria-label="Период графиков">
-        {([{id:'week',label:'Неделя'},{id:'month',label:'Месяц'},{id:'90',label:'90 дней'},{id:'custom',label:'Свой период'}] as const).map(p=><Chip key={p.id} selected={period===p.id} onClick={()=>choosePeriod(p.id)}>{p.label}</Chip>)}
-      </div>
+      <SegmentedControl testId="tour-analytics-period" label="Период графиков" value={period} onChange={choosePeriod} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'},{value:'90',label:'90 дней'},{value:'custom',label:'Свой период'}]}/>
       {period==='custom'&&<form className={styles.periodForm} onSubmit={event=>{event.preventDefault();applyCustom()}} noValidate>
         <FloatingLabel caption={<><RequiredText>С даты</RequiredText></>}><input required type="date" value={draft.start} max={draft.end||undefined} onChange={event=>{setDraft(old=>({...old,start:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
         <FloatingLabel caption={<><RequiredText>По дату</RequiredText></>}><input required type="date" min={draft.start||undefined} value={draft.end} onChange={event=>{setDraft(old=>({...old,end:event.target.value}));setPeriodError('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
@@ -252,8 +249,8 @@ export function Analytics(){
         </Card>
         <Card className={styles.card} aria-label="Динамика КБЖУ">
           <HelpHeading title="Динамика КБЖУ">Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</HelpHeading>
-          <div className={styles.choices} role="group" aria-label="Данные динамики"><Chip selected={trendKind==='actual'} onClick={()=>setTrendKind('actual')}>Факт</Chip><Chip selected={trendKind==='planned'} onClick={()=>setTrendKind('planned')}>План</Chip></div>
-          <div className={styles.choices} role="group" aria-label="Режим динамики"><Chip selected={!rolling} onClick={()=>setRolling(false)}>По дням</Chip><Chip selected={rolling} onClick={()=>setRolling(true)}>Среднее 7 дней</Chip></div>
+          <SegmentedControl label="Данные динамики" value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:'Факт'},{value:'planned',label:'План'}]}/>
+          <SegmentedControl label="Режим динамики" value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:'По дням'},{value:'rolling',label:'Среднее 7 дней'}]}/>
           <MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={trendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
               if(trendKind==='planned')return {value:goals.days[d.date]![rolling?'rolling7':'target'][key]}

@@ -1,3 +1,4 @@
+import {openPlannedEating} from './meal-action-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
@@ -32,7 +33,7 @@ test('confirmed 450ml unknown product is visible as a recorded event, then known
  }
  async function eat(name:string,known:boolean,future?:string){
   await go('Рацион')
-  await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+  await openPlannedEating(page)
   const form=page.getByRole('dialog',{name:'Запланировать употребление'})
   await form.getByRole('button',{name:'Товар из запасов'}).click()
   if(future)await form.getByLabel('Дата',{exact:true}).fill(future)
@@ -158,7 +159,7 @@ test('fix incompatible product data from an open stock meal draft without losing
  const purchase=page.getByRole('dialog',{name:'Добавить покупку'});await chooseIngredient(purchase,'Товар','Напиток 450')
  await purchase.getByLabel(/^Количество/).fill('450');await purchase.getByRole('button',{name:'Подтвердить покупку'}).click();await expect(purchase).toHaveCount(0)
  const before=await page.evaluate(()=>new Promise<unknown>((resolve,reject)=>{const req=indexedDB.open('more-food');req.onsuccess=()=>{const db=req.result,names=['mealPlans','stockLots','stockOperations'],tx=db.transaction(names),all=names.map(name=>tx.objectStore(name).getAll());tx.oncomplete=()=>{db.close();resolve(all.map(r=>r.result))};tx.onerror=()=>reject(tx.error)}}))
- await go('Рацион');await page.getByRole('button',{name:'Запланировать съесть',exact:true}).click()
+ await go('Рацион');await openPlannedEating(page)
  const form=page.getByRole('dialog',{name:'Запланировать употребление'})
  await form.getByRole('button',{name:'Товар из запасов'}).click()
  await form.getByRole('combobox',{name:'Партия товара',exact:true}).click()

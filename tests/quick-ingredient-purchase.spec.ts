@@ -1,3 +1,4 @@
+import {openNewRecipe} from './recipe-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -15,7 +16,7 @@ test('flat basket buys displayed 80g and two eggs as unbranded stock without a d
  await page.goto('./')
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
- await go('Рецепты');await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await go('Рецепты');await openNewRecipe(page)
  const recipe=page.getByRole('dialog',{name:'Новый рецепт'});await recipe.getByLabel('Название рецепта').fill('Гречка с яйцом тест')
  await recipe.getByLabel('Порции').fill('1')
  await chooseIngredient(recipe,'Ингредиент 1','Гречневая крупа сухая')

@@ -342,6 +342,8 @@
   --motion-navigation: 180ms;
   --motion-sheet: 220ms;
   --motion-card: 230ms;
+  --motion-segment: 240ms;
+  --motion-ai-shimmer: 5s;
   --motion-colour: 240ms;
   --motion-progress: 480ms;
   --motion-marker-ink: 520ms;

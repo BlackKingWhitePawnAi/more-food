@@ -1,3 +1,5 @@
+import {openNewRecipe} from './recipe-header-helper'
+import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
 import {test,expect,type Page} from '@playwright/test'
 import {chooseIngredient,chooseRecipe} from './search-select-helper'
@@ -18,14 +20,14 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
  const dismiss=async()=>{const close=page.getByRole('button',{name:'Закрыть уведомление'});for(let i=0;i<4&&await close.isVisible();i++)await close.click()}
  await go('Продукты')
- await page.getByRole('button',{name:'Добавить товар'}).click()
+ await openCatalogueCreate(page,'product')
  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
  await page.getByLabel('Название',{exact:true}).fill('Крупа еженедельная')
  await page.getByLabel('Размер упаковки').fill('100')
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('Крупа еженедельная',{exact:true})).toBeVisible();await dismiss()
  await go('Рецепты')
- await page.getByRole('button',{name:'Добавить рецепт'}).click()
+ await openNewRecipe(page)
  await page.getByLabel('Название рецепта').fill('Гарнир по понедельникам')
  await page.getByLabel('Порции').fill('2')
  await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
