@@ -232,6 +232,28 @@ test('long press selects multiple ready cards, group QR and intake use exact por
   // Reveal the title clear of the fixed bars, then verify its hit target.
   await title.evaluate(element=>element.scrollIntoView({block:'center',inline:'center',behavior:'instant'}))
   await title.click({trial:true})
+  if(isMobile){
+   // The first native drag and the reveal can leave the scroll-snap rail
+   // moving even after actionability's short bounding-box check succeeds.
+   // Start the next raw touch only after its actual hit geometry settles.
+   await title.evaluate(async element=>{
+    const geometry=()=>{
+     const rect=element.getBoundingClientRect()
+     const values=[rect.x,rect.y,rect.width,rect.height,window.scrollX,window.scrollY,window.visualViewport?.offsetLeft??0,window.visualViewport?.offsetTop??0]
+     for(let node:Element|null=element;node;node=node.parentElement)values.push(node.scrollLeft,node.scrollTop)
+     return JSON.stringify(values)
+    }
+    const start=performance.now()
+    let previous=geometry(),unchangedSince=start,frames=0
+    while(performance.now()-start<5000){
+     await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+     const current=geometry(),now=performance.now()
+     if(current!==previous){previous=current;unchangedSince=now;frames=0}
+     else if(++frames>=4&&now-unchangedSince>=120)return
+    }
+    throw new Error('Ready-card touch geometry never settled')
+   })
+  }
   const box=(await title.boundingBox())!,x=box.x+box.width/2,y=box.y+box.height/2
   expect(await title.evaluate((element,point)=>element.contains(document.elementFromPoint(point.x,point.y)),{x,y})).toBe(true)
   const verifyHold=async()=>{
@@ -245,13 +267,15 @@ test('long press selects multiple ready cards, group QR and intake use exact por
    await title.evaluate(element=>{
     const card=element.closest('[data-testid="ready-food-card"]')!
     const trace:unknown[]=[]
+    let primaryDown=false
     const state=()=>{const offsets:number[][]=[];for(let node:Element|null=card;node;node=node.parentElement)offsets.push([node.scrollLeft,node.scrollTop]);return {offsets,window:[window.scrollX,window.scrollY],selected:card.getAttribute('data-selected')}}
     const controller=new AbortController()
-    const diagnostic=window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown;stop:()=>void}}
+    const diagnostic=window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown;primaryDown:()=>boolean;stop:()=>void}}
     diagnostic.readyHoldDiagnostic?.stop()
-    diagnostic.readyHoldDiagnostic={trace,snapshot:state,stop:()=>controller.abort()}
+    diagnostic.readyHoldDiagnostic={trace,snapshot:state,primaryDown:()=>primaryDown,stop:()=>controller.abort()}
     const record=(event:Event)=>{
      const pointer=event instanceof PointerEvent?{id:event.pointerId,primary:event.isPrimary,button:event.button,xy:[event.clientX,event.clientY],kind:event.pointerType}:null
+     if(event.type==='pointerdown'&&event instanceof PointerEvent&&event.isTrusted&&event.isPrimary&&event.pointerType==='touch'&&event.button===0&&event.target instanceof Node&&element.contains(event.target))primaryDown=true
      const target=event.target instanceof Element?event.target.tagName:null
      if(trace.length<100)trace.push({type:event.type,time:performance.now(),target,inCard:event.target instanceof Node&&card.contains(event.target),pointer,trusted:event.isTrusted,...state()})
     }
@@ -262,6 +286,7 @@ test('long press selects multiple ready cards, group QR and intake use exact por
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
     if(moving)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x+30,y}]})
     await verifyHold()
+    expect(await page.evaluate(()=>(window as Window&{readyHoldDiagnostic?:{primaryDown:()=>boolean}}).readyHoldDiagnostic?.primaryDown())).toBe(true)
    }catch(error){
     const trace=await page.evaluate(()=>{const diagnostic=(window as Window&{readyHoldDiagnostic?:{trace:unknown[];snapshot:()=>unknown}}).readyHoldDiagnostic;return {events:diagnostic?.trace,end:diagnostic?.snapshot()}})
     throw new Error('Actual touch event diagnostic: '+JSON.stringify(trace),{cause:error})
