@@ -195,7 +195,6 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const qrDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   const qrErrorReported=useRef(false)
   function finishQr(status:'success'|'error'|'cancelled'){qrDiagnostic.current?.(status,status==='cancelled'?'aborted':status==='error'?'invalid':undefined);qrDiagnostic.current=undefined;qrErrorReported.current=false}
-  const cameraStart=useRef(0)
   const cameraDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
   function pauseFrames(){
     stopFrames.current?.();stopFrames.current=null
@@ -509,7 +508,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     const token = keepResult?generation.current:begin(preserveShare,false,requestedId?'modeChanged':'superseded')
     cameraOpening.current=token
     setError('')
-    cameraStart.current=performance.now();cameraDiagnostic.current=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
+    const cameraAttempt=beginDiagnostic('scanner','camera',trace,{mode:smart?'smart':'barcode'})
+    cameraDiagnostic.current=cameraAttempt
     if (!navigator.mediaDevices?.getUserMedia) {
       cameraDiagnostic.current?.('error','unavailable');cameraDiagnostic.current=undefined
       setError('Камера недоступна. Требуется защищённое соединение HTTPS и разрешение браузера. Проверьте разрешение камеры и повторите попытку.')
@@ -607,7 +607,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (token !== generation.current) return
       const actualSettings=track.getSettings?.()
       const stats:DiagnosticContext={width:actualSettings?.width,height:actualSettings?.height,fps:actualSettings?.frameRate,facingMode:actualSettings?.facingMode as DiagnosticContext['facingMode'],permission:'granted'}
-      journal.record('scanner','cameraInitialized','success',performance.now()-cameraStart.current,undefined,{trace:cameraDiagnostic.current?.trace??trace,context:stats})
+      journal.record('scanner','cameraInitialized','success',cameraAttempt.elapsed(),undefined,{trace:cameraAttempt.trace,context:stats})
       setCamera('active')
       if(capabilities.torch)setTorch(false)
       const limits=capabilities.zoom
