@@ -1,3 +1,4 @@
+import {searchIngredients} from '../../domain/catalogue/search'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { parseStarterCatalog, starterCategories, starterDiets, starterRecipeOrigin, starterUnits } from '../../domain/recipe-templates'
@@ -36,6 +37,18 @@ describe('read-only bilingual embedded content', () => {
     expect(seedVocabulary.get(raw.id)?.nutritionReference?.fdcId).toBe('170685')
     expect(seedVocabulary.get(cooked.id)?.nutritionReference?.fdcId).toBe('170686')
     expect(seedVocabulary.get('seed:milk')?.nutritionReference).toBeUndefined()
+  })
+
+  it('finds a seed using either language and returns the original object',()=>{
+    const items=expandedStarterIngredients()
+    const original=items.find(item=>item.id==='seed:buckwheat-dry')!
+    const project=(item:Ingredient)=>ingredientPresentation(item,'en')
+    const before=structuredClone(original)
+    for(const query of [original.name,project(original).name]){
+      const matches=searchIngredients(items,query,project,'en')
+      expect(matches.find(item=>item.id===original.id)).toBe(original)
+    }
+    expect(original).toEqual(before)
   })
 
   it('does not replace user-edited labels, copied IDs, user categories or source data', () => {

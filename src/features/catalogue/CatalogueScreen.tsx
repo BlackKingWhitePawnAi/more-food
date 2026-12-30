@@ -1,3 +1,5 @@
+import {useLocale} from '../../i18n/react'
+import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
@@ -641,13 +643,15 @@ function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherite
 
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
   const [expanded,setExpanded]=useState(false)
+  const {locale}=useLocale()
+  const display=ingredientPresentation(ingredient,locale)
   const nutrition=ingredient.defaultNutrition
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
-        <h4>{ingredient.name}</h4>
-        <p>{ingredient.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
+        <h4>{display.name}</h4>
+        <p>{display.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
         {!expanded&&<div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>}
       </div>
     </div>
@@ -668,6 +672,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
 type FormState = { kind: 'ingredient'; initial?: Ingredient; copy?: IngredientCopyDraft } | { kind: 'product'; initial?: Product; initialGtin?: string; initialLabel?: LabelReviewDraft; initialOffDraft?:OffDraft; startWithLabel?:boolean; offerHistory?:boolean } | null
 
 export function CatalogueScreen({ repository = catalogue }: { repository?: CatalogueRepository }) {
+  const {locale}=useLocale()
   const ingredients = useLiveQuery(() => repository.ingredients(), [repository])
   const products = useLiveQuery(() => repository.products(), [repository])
   const [query, setQuery] = useState('')
@@ -718,7 +723,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
     finally {setActionCount(count=>count-1)}
   }
-  const visibleIngredients = searchIngredients(ingredients ?? [], query)
+  const visibleIngredients = searchIngredients(ingredients ?? [], query, ingredient=>ingredientPresentation(ingredient,locale),locale)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
   return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
