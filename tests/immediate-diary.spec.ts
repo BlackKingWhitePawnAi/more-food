@@ -16,22 +16,23 @@ const data=async(page:Page)=>page.evaluate(()=>new Promise<Data>((resolve,reject
   tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([name,r])=>[name,r.result])) as Data)};tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))
-async function setup(page:Page,isMobile:boolean){
+async function setup(page:Page,isMobile:boolean,withLedger=false){
  await page.clock.setFixedTime(new Date('2026-12-29T13:45:00Z')) // 18:45 local
  await page.goto('./');await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
- await page.evaluate(({today,yesterday,stamp,snapshot})=>new Promise<void>((resolve,reject)=>{
+ await page.evaluate(({today,yesterday,stamp,snapshot,withLedger})=>new Promise<void>((resolve,reject)=>{
   const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
-   const db=req.result,tx=db.transaction(['ingredients','products','stockLots','cookedBatches','venues','recipes'],'readwrite')
+   const db=req.result,tx=db.transaction(['ingredients','products','stockLots','stockOperations','cookedBatches','venues','recipes'],'readwrite')
    tx.objectStore('ingredients').add({id:'diary-beverage',name:'Напиток для дневника',nameNormalized:'напиток для дневника',aliases:[],baseUnit:'ml',source:'manual'})
    tx.objectStore('products').add({id:'diary-drink',name:'Напиток тестовый',ingredientId:'diary-beverage',source:'manual',purchaseMode:'packaged',packageUnit:'ml',packageQty:500000,updatedAt:stamp,nutrition:{basis:'per100ml',kcal:40,proteinG:0,fatG:0,carbsG:10}})
    tx.objectStore('stockLots').add({id:'diary-lot',productId:'diary-drink',unit:'ml',initialQty:500000,remainingQty:500000,purchasedOn:yesterday,expiresOn:today,state:'active'})
+   if(withLedger)tx.objectStore('stockOperations').add({id:'purchase:diary-lot',kind:'purchase',referenceId:'diary-lot',idempotencyKey:'diary-opening',intent:'synthetic opening',occurredAt:stamp,lines:[{lotId:'diary-lot',productId:'diary-drink',unit:'ml',beforeQty:0,afterQty:500000,consumedQty:0}]})
    tx.objectStore('cookedBatches').add({id:'diary-batch',recipeId:'diary-batch',sharedFrom:'test-transfer',snapshot,producedServings:2,remainingServings:2,cookedDate:yesterday,expiresOn:'2026-12-30'})
    tx.objectStore('venues').add({id:'diary-cafe',name:'Кафе тест',nameNormalized:'кафе тест',kind:'cafe',source:'manual',favorite:false,lat:56,lng:60,createdAt:stamp,updatedAt:stamp})
    tx.objectStore('recipes').add({id:'diary-cafe-dish',sourceKind:'restaurant',venueId:'diary-cafe',title:'Суп в кафе',servings:1,compositionReviewed:false,menuNutrition:{basis:'perServing',source:'printed',kcal:200,proteinG:10,fatG:2,carbsG:10},createdAt:stamp,updatedAt:stamp})
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
- }),{today,yesterday,stamp,snapshot})
+ }),{today,yesterday,stamp,snapshot,withLedger})
  await page.reload();if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
 }
 async function openActual(page:Page){
@@ -186,4 +187,33 @@ test('actual draft keeps its civil date while future context is selected behind 
  await discardChangedDraft(page)
  await expect(actual).toHaveCount(0)
  expect(await data(page)).toEqual(before)
+})
+
+test('undo exact milk-volume fact restores stock and leaves reservation and audit history',async({page,isMobile})=>{
+ await setup(page,isMobile,true)
+ await openPlannedEating(page)
+ const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
+ await plan.getByRole('button',{name:'Товар из запасов'}).click()
+ await plan.getByRole('combobox',{name:'Партия товара'}).click();await plan.getByRole('option',{name:/Напиток тестовый/}).click()
+ await plan.getByLabel('Количество товара, мл').fill('200');await plan.getByRole('button',{name:'Запланировать употребление товара'}).click()
+ await expect(plan).toHaveCount(0)
+ const before=await data(page)
+ const dialog=await openActual(page)
+ await dialog.getByRole('button',{name:'Товар из запасов'}).click()
+ await dialog.getByRole('combobox',{name:'Партия товара'}).click();await dialog.getByRole('option',{name:/Напиток тестовый/}).click()
+ await dialog.getByLabel('Количество товара, мл').fill('150.125')
+ await dialog.getByRole('button',{name:'Записать в дневник'}).click()
+ await expect(dialog).toHaveCount(0);await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
+ await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
+ await page.getByRole('button',{name:'Отменить запись',exact:true}).click()
+ await page.getByRole('dialog',{name:'Отменить запись в дневнике?'}).getByRole('button',{name:'Подтвердить отмену'}).click()
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ const after=await data(page)
+ expect(after.stockLots).toEqual(before.stockLots)
+ expect(after.mealPlans.filter(m=>m.status==='planned')).toEqual(before.mealPlans)
+ expect(after.mealPlans.find(m=>m.status==='cooked')?.consumptionVoidedAt).toBeTruthy()
+ expect(after.stockOperations).toHaveLength(3)
+ expect(after.stockOperations.find(o=>o.kind==='reversal')).toMatchObject({lines:[{beforeQty:349875,afterQty:500000,consumedQty:0}]})
+ await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ expect(await data(page)).toEqual(after)
 })
