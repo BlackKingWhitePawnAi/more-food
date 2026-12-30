@@ -1,3 +1,5 @@
+import {useLocale} from '../../i18n/react'
+import {message} from '../../i18n/message'
 import {useRef,useState} from 'react'
 import {Button} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
@@ -5,11 +7,12 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import {planning} from '../../infrastructure/planning/repository'
 import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planning/types'
 import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
-import {fmt,useAction} from '../planning/common'
+import {useAction} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
 /** Only in the management list, never in the quick-eat recommendation. */
 export function ExpiredBatchActions({batch,meals,today}:{batch:CookedBatchRecord;meals:MealPlanRecord[];today:string}){
+  const {t}=useLocale()
   const [raw,setRaw]=useState('1'),[pending,setPending]=useState(false),lock=useRef(false)
   const ask=useQuestion(),a=useAction(),expiry=batch.expiresOn
   if(!expiry||expiry>=today||batch.remainingServings<=0)return null
@@ -21,18 +24,18 @@ export function ExpiredBatchActions({batch,meals,today}:{batch:CookedBatchRecord
     try{
       const id=crypto.randomUUID()
       if(kind==='eat'){
-        if(!await ask({title:'Записать употребление просроченной еды?',message:'Срок хранения истёк. Не рекомендуем употреблять такую еду. Записать '+fmt(quantity)+' порц. только если вы уже их съели?',confirmLabel:'Записать употребление'}))return
-        await a.run(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:quantity,date:today,confirmedExpiredOn:expiry}),'Употребление записано.',undefined,id)
+        if(!await ask({title:t('expiry.eatTitle'),message:t('expiry.eatQuestion',{count:quantity}),confirmLabel:t('expiry.eatConfirm')}))return
+        await a.run(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:quantity,date:today,confirmedExpiredOn:expiry}),message('expiry.eatRecorded'),undefined,id)
       }else{
-        if(!await ask({title:'Выкинуть просроченную партию?',message:'Будет списано '+fmt(batch.remainingServings)+' порц. без записи в дневнике питания.',confirmLabel:'Выкинуть'}))return
-        await a.run(()=>planning.discardExpiredBatch({id,batchId:batch.id,servings:batch.remainingServings,confirmedExpiredOn:expiry}),'Партия списана.')
+        if(!await ask({title:t('expiry.discardTitle'),message:t('expiry.discardQuestion',{count:batch.remainingServings}),confirmLabel:t('expiry.discard')}))return
+        await a.run(()=>planning.discardExpiredBatch({id,batchId:batch.id,servings:batch.remainingServings,confirmedExpiredOn:expiry}),message('expiry.discarded'))
       }
     }finally{lock.current=false;setPending(false)}
   }
   return <div className={styles.panel} data-testid="expired-batch-actions">
-    <p className={styles.error} role="status">Срок хранения истёк. Не рекомендуем употреблять.</p>
-    {free<batch.remainingServings&&<small>Зарезервированные порции нельзя списать. Сначала отмените их план.</small>}
-    {free>0&&<FloatingLabel caption="Порции"><input aria-label="Количество уже съеденных порций" type="number" min="0.001" max={free} step="0.001" value={raw} disabled={pending||a.busy} onChange={e=>setRaw(e.target.value)}/></FloatingLabel>}
-    <div className={styles.actions}><Button variant="tonal" disabled={pending||a.busy||!valid} onClick={()=>void commit('eat')}>Записать употребление</Button><Button variant="danger" disabled={pending||a.busy||free!==batch.remainingServings} onClick={()=>void commit('discard')}>Выкинуть</Button></div>
+    <p className={styles.error} role="status">{t('expiry.warning')}</p>
+    {free<batch.remainingServings&&<small>{t('expiry.reserved')}</small>}
+    {free>0&&<FloatingLabel caption={t('expiry.servings')}><input aria-label={t('expiry.alreadyEaten')} type="number" min="0.001" max={free} step="0.001" value={raw} disabled={pending||a.busy} onChange={e=>setRaw(e.target.value)}/></FloatingLabel>}
+    <div className={styles.actions}><Button variant="tonal" disabled={pending||a.busy||!valid} onClick={()=>void commit('eat')}>{t('expiry.eatConfirm')}</Button><Button variant="danger" disabled={pending||a.busy||free!==batch.remainingServings} onClick={()=>void commit('discard')}>{t('expiry.discard')}</Button></div>
   </div>
 }
