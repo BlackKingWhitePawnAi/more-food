@@ -26,7 +26,7 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
    const complete={known:25,status:'complete',knownItems:1,missingItems:0,estimated:false}
    for(const row of [
     {id:'near-expiry',title:'Бутерброд с рыбой',expiresOn:'2026-12-30',portion:2},
-    {id:'normal-expiry',title:'Индейка с очень длинным названием',expiresOn:'2026-12-31',portion:3},
+    {id:'normal-expiry',title:'Индейка с очень длинным названием',expiresOn:'2026-12-31',portion:2.5},
     {id:'unknown-expiry',title:'Гречка',portion:.5},
     {id:'expired',title:'Просроченное блюдо',expiresOn:'2026-12-28',portion:1},
    ]){
@@ -45,7 +45,7 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
   await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
   await expect(cards).toHaveCount(3)
   await expect(cards.nth(0).getByTestId('ready-food-available')).toHaveText('2 порции')
-  await expect(cards.nth(1).getByTestId('ready-food-available')).toHaveText('3 порции')
+  await expect(cards.nth(1).getByTestId('ready-food-available')).toHaveText('2,5 порции')
   await expect(cards.nth(2).getByTestId('ready-food-available')).toHaveText('0,5 порции')
   await expect(cards.nth(0).getByTestId('ready-food-expiry')).toContainText('До 30 дек.')
   await expect(cards.nth(0).getByTestId('ready-food-expiry')).toHaveAttribute('data-expiry-soon','true')
@@ -111,6 +111,14 @@ test('ready food redesign uses quiet surfaces and one compact bottom control row
     await expect.poll(()=>rail.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0)
    }
   }
+  await page.locator('html').evaluate(el=>{el.style.fontSize=''})
+  const fractional=cards.nth(1)
+  await fractional.getByRole('button',{name:'Больше порций'}).click()
+  await fractional.getByRole('button',{name:'Больше порций'}).click()
+  await expect(fractional.getByTestId('ready-food-portions')).toHaveText('2,5')
+  await fractional.getByRole('button',{name:'Поделиться готовой партией'}).click()
+  await expect(page.getByText('Для QR выберите целое количество порций.',{exact:true}).first()).toBeVisible()
+  await expect(page.getByRole('dialog',{name:'Поделиться через QR'})).toHaveCount(0)
   expect(await records(page)).toEqual(before)
  }
 })
