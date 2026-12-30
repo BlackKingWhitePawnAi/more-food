@@ -46,7 +46,7 @@ test('ingredient card uses compact action menu, borderless disclosure heading an
     await summary.focus()
     await page.keyboard.press('Enter')
     await expect(card.locator('details')).toHaveAttribute('open','')
-    await expect(card.getByText('КБЖУ заполнено',{exact:true})).toBeVisible()
+    await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
     await expect(card.getByText('На 100 г',{exact:true})).toBeVisible()
     await expect(card.locator('dt')).toHaveText(['ккал','белки','жиры','углеводы'])
     await expect(card.locator('dd')).toHaveText(['48','1,4 г','0,39 г','11,12 г'])
@@ -99,7 +99,7 @@ test('ingredient card uses compact action menu, borderless disclosure heading an
         expect(Math.max(...captions)-Math.min(...captions)).toBeLessThanOrEqual(1)
       }
       // The icon and overflow trigger must keep the same relative top
-      // when the compact badge disappears or returns.
+      // when the stable compact badge remains visible.
       await summary.click()
       await expect(card.getByText('КБЖУ: 4/4',{exact:true})).toBeVisible()
       const collapsed=await card.evaluate(el=>{const top=el.getBoundingClientRect().top;return {icon:el.querySelector('[data-testid=ingredient-category-icon]')!.getBoundingClientRect().top-top,menu:el.querySelector('button[aria-haspopup=menu]')!.getBoundingClientRect().top-top}})

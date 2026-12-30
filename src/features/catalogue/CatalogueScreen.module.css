@@ -308,6 +308,10 @@
 /* Shared Button paints with 4px inset on each side. Expand its hit box
    to the header edge so the painted actions align with the search/list. */
 .toolbarActions{margin-inline:calc(-1 * var(--space-1))}
+/* At <=340px the shell reduces its inline padding to --space-3,
+   exactly the section animation's travel. A negative toolbar margin
+   would escape that padding on the first frame and widen the page. */
+@media(max-width:340px){.toolbarActions{margin-inline:0}}
 @container catalogue-header (min-width:21rem){
  .toolbarActions{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1.17fr) minmax(0,.94fr)}
  .toolbarActions button[aria-haspopup=menu],.toolbarActions > button{padding-inline:var(--space-1-5)}
