@@ -1,5 +1,7 @@
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {useLocale} from '../../i18n/react'
+import type {Translate} from '../../i18n/types'
+import {message,renderMessage,type MessageInput} from '../../i18n/message'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
@@ -36,31 +38,33 @@ import { ingredientOptions } from './ingredientOptions'
 import { ingredientCopyDraft, type IngredientCopyDraft } from './ingredientCopyDraft'
 import type { OffDraft } from '../../infrastructure/scanner/off'
 import { OffPhotoCredit, OffPhotoImport } from './OffPhotoImport'
-import { formatSourceDate, groupFieldSources } from './provenanceDisplay'
+import { groupFieldSources } from './provenanceDisplay'
 import { ProductOffLookup } from './ProductOffLookup'
-import { initialProductState, mergeLabel, mergeOffDraft, applyUnconfirmedOffNutrition, safeOffProductLink, fieldLabels, fieldSourceLabels, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
+import { initialProductState, mergeLabel, mergeOffDraft, applyUnconfirmedOffNutrition, safeOffProductLink, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
-const unitLabels: Record<BaseUnit, string> = { g: 'г', ml: 'мл', pcs: 'шт.' }
+const unitLabel=(t:Translate,unit:BaseUnit)=>t(`recipe.unit.${unit}`)
 const LabelOcrDialog = lazy(() => import('../label-ocr/LabelOcrDialog').then(module => ({ default:module.LabelOcrDialog })))
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
-const nutrientLabels = { kcal: 'ккал', proteinG: 'Белки, г', fatG: 'Жиры, г', carbsG: 'Углеводы, г' } as const
-const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
+const nutrientKeys=productNutrientKeys
+const nutrientLabel=(t:Translate,key:NutrientKey)=>key==='kcal'?t('catalogue.metric.kcal'):t(`recipe.nutrition.${key}`)
+const fieldLabel=(t:Translate,field:ProductField)=>field==='name'?t('catalogue.name'):field==='brand'?t('catalogue.brand'):field==='package'?t('catalogue.packageField'):field==='composition'?t('catalogue.composition'):field==='basis'?t('catalogue.basisField'):nutrientLabel(t,field)
+const fieldSourceLabel=(t:Translate,source:'off'|'label'|'manual')=>source==='off'?'Open Food Facts':source==='label'?t('catalogue.label'):t('catalogue.manualField')
 
 function value(form: FormData, name: string): string {
   return String(form.get(name) ?? '').trim()
 }
-function numeric(form: FormData, name: string): number | undefined {
+function numeric(form: FormData, name: string,t:Translate): number | undefined {
   const raw = value(form, name)
   if (!raw) return undefined
   const parsed = Number(raw.replace(',', '.'))
-  if (!Number.isFinite(parsed)) throw new CatalogueError('Введите корректное число.')
+  if (!Number.isFinite(parsed)) throw new CatalogueError(t('catalogue.invalidNumber'))
   return parsed
 }
-function nutritionFromForm(form: FormData): Nutrition | undefined {
+function nutritionFromForm(form: FormData,t:Translate): Nutrition | undefined {
   const nutrition: Nutrition = {
     basis: value(form, 'basis') === 'per100ml' ? 'per100ml' : 'per100g',
-    kcal: numeric(form, 'kcal') ?? null, proteinG: numeric(form, 'proteinG') ?? null,
-    fatG: numeric(form, 'fatG') ?? null, carbsG: numeric(form, 'carbsG') ?? null,
+    kcal: numeric(form, 'kcal',t) ?? null, proteinG: numeric(form, 'proteinG',t) ?? null,
+    fatG: numeric(form, 'fatG',t) ?? null, carbsG: numeric(form, 'carbsG',t) ?? null,
   }
   return nutrientKeys.some(key => nutrition[key] !== null) ? nutrition : undefined
 }
@@ -84,21 +88,24 @@ function refreshCatalogueError(form:HTMLFormElement,target:EventTarget) {
 }
 
 function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutrition }) {
-  return <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
-    <FloatingLabel caption={<>На</>}><select name="basis" defaultValue={nutrition.basis}>
-      <option value="per100g">100 г</option><option value="per100ml">100 мл</option>
+  const {t}=useLocale()
+  return <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
+    <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select name="basis" defaultValue={nutrition.basis}>
+      <option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option>
     </select></FloatingLabel>
-    <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
+    <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
     </FloatingLabel>)}</div>
   </fieldset>
 }
 
 function UnitOptions() {
-  return <>{Object.entries(unitLabels).map(([id, label]) => <option value={id} key={id}>{label}</option>)}</>
+  const {t}=useLocale()
+  return <>{(['g','ml','pcs'] as const).map(id => <option value={id} key={id}>{unitLabel(t,id)}</option>)}</>
 }
 function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   initial?: Ingredient; copy?: IngredientCopyDraft; hideTitle?:boolean; save: (draft: IngredientDraft) => Promise<void>; cancel: () => void
 }) {
+  const {t}=useLocale()
   const defaults = initial ?? copy
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
@@ -115,9 +122,9 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
     setBusy(true)
     try {
       const data = new FormData(form)
-      const nutrition = nutritionFromForm(data) ?? (copy?.defaultNutrition ? { ...defaultNutrition, basis: value(data, 'basis') === 'per100ml' ? 'per100ml' : 'per100g' } : undefined)
-      const density = numeric(data, 'density')
-      const weight = numeric(data, 'weight')
+      const nutrition = nutritionFromForm(data,t) ?? (copy?.defaultNutrition ? { ...defaultNutrition, basis: value(data, 'basis') === 'per100ml' ? 'per100ml' : 'per100g' } : undefined)
+      const density = numeric(data, 'density',t)
+      const weight = numeric(data, 'weight',t)
       const category = value(data, 'category')
       const draft: IngredientDraft = {
         id: initial?.id ?? crypto.randomUUID(), name: value(data, 'name'),
@@ -134,22 +141,22 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
       await trackAppOperation(()=>save(draft))
-    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notifyError(message,e) }
+    } catch (e) { const errorMessage=e instanceof Error?e.message:message('catalogue.ingredientSaveError');highlightCatalogueError(form,renderMessage(t,errorMessage));notifyError(errorMessage,e) }
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
-    {!hideTitle&&<h3>{initial ? 'Редактировать ингредиент' : copy ? 'Копия ингредиента' : 'Новый ингредиент'}</h3>}
-    {copy && <p className={styles.note}>Сохранится новый независимый ингредиент. Синонимы и связи с товарами не копируются; при необходимости добавьте свои синонимы. Исходный справочный источник сохраняется, но ваши изменения им не проверены.</p>}
-    <FloatingLabel caption={<><RequiredText>Название</RequiredText></>}><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></FloatingLabel>
-    <FloatingLabel caption={<>Синонимы через запятую</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
+    {!hideTitle&&<h3>{initial ? t('catalogue.editIngredient') : copy ? t('catalogue.copyIngredient') : t('catalogue.newIngredient')}</h3>}
+    {copy && <p className={styles.note}>{t('catalogue.copyNote')}</p>}
+    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></FloatingLabel>
+    <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
-      <FloatingLabel caption={<>Категория</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
-      <FloatingLabel caption={<>{initial?'Базовая единица':<RequiredText>Базовая единица</RequiredText>}</>}><select name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
-      <FloatingLabel caption={<>Плотность, г/мл (необязательно)</>}><input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
-      <FloatingLabel caption={<>Вес съедобной части штуки, г</>}><input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.category')}</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{initial?t('catalogue.baseUnit'):<RequiredText>{t('catalogue.baseUnit')}</RequiredText>}</>}><select name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.density')}</>}><input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
-    <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
+    <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -159,12 +166,13 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
   onSaved:(ingredient:Ingredient)=>void;cancel:()=>void;portal?:boolean;
   returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }){
+  const {t}=useLocale()
   const notify=useNotify()
-  return <EntityDialogShell title={title??(initial?'Редактировать ингредиент':copy?'Копия ингредиента':'Новый ингредиент')}
+  return <EntityDialogShell title={title??(initial?t('catalogue.editIngredient'):copy?t('catalogue.copyIngredient'):t('catalogue.newIngredient'))}
     onCancel={cancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef} portal={portal}
-    initialFocusSelector="input[name=name]" closeLabel="Закрыть карточку ингредиента">
+    initialFocusSelector="input[name=name]" closeLabel={t('catalogue.closeIngredient')}>
     {close=><div className={styles.dialogBody}><IngredientForm hideTitle initial={initial} copy={copy}
-      save={async draft=>{const ingredient=await repository.saveIngredient(draft,{refreshRecipeId});notify('Ингредиент сохранён.');onSaved(ingredient)}} cancel={close}/></div>}
+      save={async draft=>{const ingredient=await repository.saveIngredient(draft,{refreshRecipeId});notify(message('catalogue.ingredientSaved'));onSaved(ingredient)}} cancel={close}/></div>}
   </EntityDialogShell>
 }
 
@@ -176,6 +184,7 @@ interface ProductFormProps {
   save: (draft: ProductDraft, photo?: Photo) => Promise<void>; cancel: () => void
 }
 export function ProductForm({ initial, initialGtin, initialIngredientId, initialName, initialLabel, initialOffDraft, startWithLabel=false, controlledLabelOpen, onLabelOpenChange, onLabelDraftChange, ingredients:providedIngredients, lookupLocal, hideTitle=false, repository=catalogue, allowIngredientCreate=true, diagnosticTrace, save, cancel }:ProductFormProps) {
+  const {t,locale}=useLocale()
   const [createdIngredient,setCreatedIngredient]=useState<Ingredient>()
   const ingredients=createdIngredient&&!providedIngredients.some(item=>item.id===createdIngredient.id)?[...providedIngredients,createdIngredient]:providedIngredients
   const [ingredientOpen,setIngredientOpen]=useState(false)
@@ -204,13 +213,13 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const [offPhoto,setOffPhoto]=useState<Photo>()
   const [pendingLabelPhoto,setPendingLabelPhoto]=useState<File>()
   const [manualPhotoChosen,setManualPhotoChosen]=useState(false)
-  const [photoNote,setPhotoNote]=useState('')
+  const [photoNote,setPhotoNote]=useState<MessageInput[]>([])
   const [conflicts,setConflicts]=useState<LabelConflict[]>([])
   const [unitChosen,setUnitChosen]=useState(Boolean(initial?.packageQty||initialLabel||initialOffDraft?.packageQty))
   const [basisChosen,setBasisChosen]=useState(Boolean(initial?.nutrition||initialLabel?.nutrition||initialOffDraft?.nutrition))
   const [offBasis,setOffBasis]=useState<Nutrition['basis']>()
   const [unconfirmedDismissed,setUnconfirmedDismissed]=useState(false)
-  const [validationError,setValidationError]=useState('')
+  const [validationError,setValidationError]=useState(false)
   const [gtinConfirmed,setGtinConfirmed]=useState(false)
   const gtinConfirmation=useRef<HTMLInputElement>(null)
   const gtinWarningId=useId()
@@ -239,7 +248,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   }
 
   function selectIngredient(nextId:string,item:Ingredient|undefined){
-    setIngredientId(nextId);setValidationError('');setConflicts(old=>old.filter(conflict=>conflict.source!=='off'))
+    setIngredientId(nextId);setValidationError(false);setConflicts(old=>old.filter(conflict=>conflict.source!=='off'))
     if(!unitChosen&&!values.qty.trim())setDraftState(old=>({...old,values:{...old.values,unit:item?.baseUnit??'g'}}))
   }
   function update<K extends keyof ProductValues>(key:K,next:ProductValues[K],field?:ProductField){
@@ -273,15 +282,15 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     if(merged.state.sources.basis==='label')setBasisChosen(true)
     setConflicts(old=>[...old.filter(item=>item.source==='off'&&!comparisonChanged(item.field,draftState.values,merged.state.values)),...merged.conflicts])
     setLastLabel(label);setLabelOpen(false)
-    setValidationError('');if(formRef.current)clearFieldError(formRef.current)
+    setValidationError(false);if(formRef.current)clearFieldError(formRef.current)
     if(label.primaryPhoto){
       const form=formRef.current
       const chosen=form?.querySelector<HTMLInputElement>('input[name=photo]')?.files?.[0]
-      if(chosen||labelPhoto||initial?.photoId)setPhotoNote('Существующее фото сохранено; новое фото не заменено автоматически. Выберите нужный файл в карточке.')
-      else if(offPhoto){setPendingLabelPhoto(label.primaryPhoto);setPhotoNote('Фото Open Food Facts сохранено. Выберите, нужно ли заменить его фото этикетки.')}
-      else {setLabelPhoto(label.primaryPhoto);setPhotoNote('')}
+      if(chosen||labelPhoto||initial?.photoId)setPhotoNote([message('catalogue.keepPhoto')])
+      else if(offPhoto){setPendingLabelPhoto(label.primaryPhoto);setPhotoNote([message('catalogue.keepOffPhoto')])}
+      else {setLabelPhoto(label.primaryPhoto);setPhotoNote([])}
     }
-    if(mode==='loose')setPhotoNote(previous=>[previous,'Режим покупки на развес сохранён; фасовка этикетки не применена.'].filter(Boolean).join(' '))
+    if(mode==='loose')setPhotoNote(previous=>[...previous,message('catalogue.keepLoose')])
   }
   function comparisonChanged(field:ProductField,before:ProductValues,after:ProductValues):boolean {
     if(field==='package')return before.qty!==after.qty||before.unit!==after.unit
@@ -292,7 +301,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   function acceptOffDraft(draft:OffDraft,requestedGtin:string):string|undefined {
     // Keep one original OFF attribution in a draft. Never blend two
     // different product sources under a single provenance record.
-    if(offDraft)return 'Данные Open Food Facts уже перенесены в карточку.'
+    if(offDraft)return t('catalogue.offAlready')
     const result=mergeOffDraft(draftState,draft,{requestedGtin,mode,unitChosen,basisChosen,ingredient})
     if(!result.ok)return result.reason
     setOffDraft({...draft,provenance:result.provenance,unconfirmedNutrition:result.unconfirmedNutrition})
@@ -300,7 +309,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     setConflicts(old=>[...old.filter(item=>!comparisonChanged(item.field,draftState.values,result.state.values)),...result.conflicts])
     if(result.state.sources.package==='off')setUnitChosen(true)
     if(result.state.sources.basis==='off')setBasisChosen(true)
-    setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setValidationError('');if(formRef.current)clearFieldError(formRef.current)
+    setOffBasis(undefined);setUnconfirmedDismissed(false);setGtinConfirmed(false);setValidationError(false);if(formRef.current)clearFieldError(formRef.current)
   }
   const unconfirmedNutrition=!unconfirmedDismissed?offDraft?.unconfirmedNutrition:undefined
   const shownNutrition=ingredientNutritionSuggestions({actual:values,basis:values.basis,basisChosen,ingredient:ingredient?.defaultNutrition,touched:nutritionTouched,blocked:Boolean(unconfirmedNutrition),baseUnit:initial?undefined:ingredient?.baseUnit??shownPackageUnit})
@@ -325,21 +334,21 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       if(item.field==='basis'&&lastLabel)return mergeLabel(next,lastLabel,mode,unitChosen,true).conflicts.filter(conflict=>conflict.field==='basis')
       return [item]
     }))
-    setValidationError('')
+    setValidationError(false)
   }
   function applyConflict(conflict:LabelConflict){
     const next=conflict.apply(draftState)
-    if(next===draftState){setConflicts(old=>old.filter(item=>item!==conflict));notify('Данные больше не соответствуют карточке.','info');return}
+    if(next===draftState){setConflicts(old=>old.filter(item=>item!==conflict));notify(message('catalogue.staleConflict'),'info');return}
     setDraftState(next)
     if(conflict.source==='off')setGtinConfirmed(false)
     if(conflict.field==='package')setUnitChosen(true)
     if(conflict.field==='basis')setBasisChosen(true)
     setConflicts(old=>old.filter(item=>item!==conflict&&!comparisonChanged(item.field,draftState.values,next.values)))
-    setValidationError('')
+    setValidationError(false)
   }
   function sourceHint(field:ProductField){
     const source=sources[field]
-    return source?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>Источник: {fieldSourceLabels[source]}</small>:inheritedFields.has(field)?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>По ингредиенту (оценка)</small>:null
+    return source?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>{t('catalogue.source',{source:fieldSourceLabel(t,source)})}</small>:inheritedFields.has(field)?<small id={sourceId+field} aria-hidden="true" className={styles.fieldSource}>{t('catalogue.ingredientEstimate')}</small>:null
   }
 
   const describeSource=(field:ProductField)=>sources[field]||inheritedFields.has(field)?sourceId+field:undefined
@@ -347,22 +356,22 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();event.stopPropagation()
     if(saving.current||labelOpen||barcodeOpen||ingredientOpen)return
-    if(hasBusyAppOperation(event.currentTarget)){notify('Дождитесь завершения операции или отмените её.','info');return}
+    if(hasBusyAppOperation(event.currentTarget)){notify(message('catalogue.waitOperation'),'info');return}
     const form=event.currentTarget
     const invalid=validateRequiredFields(form,{names:fieldNames,focus:Boolean(ingredient)})
     if(!ingredient){
-      const message='Выберите ингредиент.'
-      setValidationError(message)
+      const errorMessage=message('catalogue.chooseIngredientError')
+      setValidationError(true)
       const target=document.getElementById(ingredientControlId)
       if(target)focusField(target)
-      notify(message,'error');return
+      notify(errorMessage,'error');return
     }
-    setValidationError('')
+    setValidationError(false)
     if(invalid){notify(invalid,'error');return}
     if(offGtinMismatch&&!gtinConfirmed){
-      const message='Подтвердите новый GTIN для данных из Open Food Facts.'
-      if(gtinConfirmation.current)markFieldError(form,gtinConfirmation.current,message)
-      notify(message,'error');return
+      const errorMessage=message('catalogue.confirmGtinError')
+      if(gtinConfirmation.current)markFieldError(form,gtinConfirmation.current,renderMessage(t,errorMessage))
+      notify(errorMessage,'error');return
     }
     saving.current=true;setBusy(true)
     try {
@@ -372,11 +381,11 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       // their contribution explicitly estimated, including partial/zero.
       for(const key of productNutrientKeys)if(inheritedFields.has(key))data.set(key,'')
       data.set('basis',values.basis)
-      const nutrition=nutritionFromForm(data)
+      const nutrition=nutritionFromForm(data,t)
       const brand=value(data,'brand'),gtin=value(data,'gtin'),composition=value(data,'composition')
-      const shelfLifeDays=numeric(data,'shelfLife')
-      const packageQuantity=mode==='packaged'?numeric(data,'qty'):undefined
-      const step=mode==='loose'?numeric(data,'step'):undefined
+      const shelfLifeDays=numeric(data, 'shelfLife',t)
+      const packageQuantity=mode==='packaged'?numeric(data, 'qty',t):undefined
+      const step=mode==='loose'?numeric(data, 'step',t):undefined
       const photoFile=data.get('photo')
       const manualPhoto=photoFile instanceof File&&photoFile.size>0?photoFile:undefined
       const selectedPhoto=manualPhoto??(!data.has('removeLabelPhoto')?labelPhoto:undefined)
@@ -399,122 +408,122 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
       await trackAppOperation(()=>save(draft,photo))
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notifyError(message,e)}
+    }catch(e){const errorMessage=e instanceof Error?e.message:message('catalogue.productSaveError');highlightCatalogueError(form,renderMessage(t,errorMessage));notifyError(errorMessage,e)}
     finally{saving.current=false;setBusy(false)}
   }
   return <>
     <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto||nutritionTouched.size)||undefined}
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
-      {!hideTitle&&<h3>{initial?'Редактировать товар':'Новый товар'}</h3>}
+      {!hideTitle&&<h3>{initial?t('catalogue.editProduct'):t('catalogue.newProduct')}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
-      {offDraft&&<div className={styles.offReview} aria-label="Проверка данных OFF">
-        <div className={styles.reviewHeading}><span>Проверьте данные по упаковке</span><InfoBadgePopover variant="question" label="Проверка данных OFF">
-          <p>Укажите ингредиент и проверьте фасовку перед сохранением.</p>
-          {offDraft.missing.length>0&&<p>Не найдено: {offDraft.missing.join(', ')}.</p>}
-          {offDraft.ambiguous.length>0&&<p>Требует уточнения по исходному ответу: {offDraft.ambiguous.join(', ')}.</p>}
+      {offDraft&&<div className={styles.offReview} aria-label={t('catalogue.offReview')}>
+        <div className={styles.reviewHeading}><span>{t('catalogue.checkPackage')}</span><InfoBadgePopover variant="question" label={t('catalogue.offReview')}>
+          <p>{t('catalogue.offCheckHelp')}</p>
+          {offDraft.missing.length>0&&<p>{t('catalogue.offMissing',{fields:offDraft.missing.join(', ')})}</p>}
+          {offDraft.ambiguous.length>0&&<p>{t('catalogue.offAmbiguous',{fields:offDraft.ambiguous.join(', ')})}</p>}
         </InfoBadgePopover></div>
         <div className={styles.badges}>
-          {offDraft.missing.length>0&&<Badge tone="neutral">Нет данных: {offDraft.missing.length}</Badge>}
-          {offDraft.ambiguous.length>0&&<Badge tone="info">Уточнить: {offDraft.ambiguous.length}</Badge>}
+          {offDraft.missing.length>0&&<Badge tone="neutral">{t('catalogue.offMissingCount',{count:offDraft.missing.length})}</Badge>}
+          {offDraft.ambiguous.length>0&&<Badge tone="info">{t('catalogue.offAmbiguousCount',{count:offDraft.ambiguous.length})}</Badge>}
         </div>
         {offWarnings.map(warning=><p className={styles.note} key={warning}>{warning}</p>)}
       </div>}
-      {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>Источник: этикетка товара</Badge></div>}
-      <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>Распознать фото этикетки</Button>
-        <InfoBadgePopover variant="question" label="Заполнение по этикетке">Этикетка заполнит только пустые поля. При расхождениях оставим текущие значения, можно явно выбрать предложенные.</InfoBadgePopover>
+      {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>{t('catalogue.labelSource')}</Badge></div>}
+      <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
+        <InfoBadgePopover variant="question" label={t('catalogue.labelFill')}>{t('catalogue.labelFillHelp')}</InfoBadgePopover>
       </div>
-      {lastLabel&&<ExpansionItem heading={<>Распознанный текст (для проверки, не сохраняется)</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
+      {lastLabel&&<ExpansionItem heading={<>{t('catalogue.recognizedText')}</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
       {(['label','off'] as const).map(source=>{
         const options=conflicts.filter(item=>(item.source??'label')===source)
         if(!options.length)return null
-        const title=source==='off'?'Расхождения с Open Food Facts':'Расхождения с этикеткой'
+        const title=source==='off'?t('catalogue.offConflicts'):t('catalogue.labelConflicts')
         return <section key={source} aria-label={title} className={styles.sourceNotice}>
-          <h4>{title}</h4><p>Текущие значения сохранены. Примените предложенное значение только после проверки.</p>
+          <h4>{title}</h4><p>{t('catalogue.conflictHelp')}</p>
           {options.map(conflict=><div key={conflict.field} className={styles.conflict}>
-            <strong>{fieldLabels[conflict.field]}</strong><p>Текущее: {conflict.current}</p><p>{source==='off'?'Open Food Facts':'Этикетка'}: {conflict.proposed}</p>
-            <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?'Применить OFF: ':'Применить: '}{fieldLabels[conflict.field]}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>Оставить: {fieldLabels[conflict.field]}</Button></div>
+            <strong>{fieldLabel(t,conflict.field)}</strong><p>{t('catalogue.currentValue',{value:conflict.current})}</p><p>{t('catalogue.proposedValue',{source:source==='off'?'Open Food Facts':t('catalogue.label'),value:conflict.proposed})}</p>
+            <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
           </div>)}
         </section>
       })}
-      {photoNote&&<p className={styles.note}>{photoNote}</p>}
-      <SearchSelect label="Ингредиент" id={ingredientControlId} name="ingredientId" required
-        value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients)}
-        placeholder="Выберите ингредиент" error={validationError==='Выберите ингредиент.'?validationError:undefined}
-        createLabel="Создать ингредиент" onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
+      {photoNote.length>0&&<p className={styles.note}>{photoNote.map(note=>renderMessage(t,note)).join(' ')}</p>}
+      <SearchSelect label={t('catalogue.ingredient')} id={ingredientControlId} name="ingredientId" required
+        value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients,undefined,locale)}
+        placeholder={t('catalogue.chooseIngredient')} error={validationError?t('catalogue.chooseIngredientError'):undefined}
+        createLabel={t('catalogue.createIngredient')} onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
-        <FloatingLabel caption={<><RequiredText>Название</RequiredText></>}><input name="name" aria-label="Название" aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
-        <FreeTextAutocomplete label="Бренд" name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
+        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input name="name" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
+        <FreeTextAutocomplete label={t('catalogue.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
           onChange={brand=>update('brand',brand,'brand')} hint={sourceHint('brand')} disabled={busy}/>
-        <div className={styles.sourceNotice} role="group" aria-label="Штрихкод GTIN (необязательно)">
-          <span>Штрихкод{values.gtin?' · '+displayGTIN(values.gtin):' не указан'}</span>
+        <div className={styles.sourceNotice} role="group" aria-label={t('catalogue.barcodeOptional')}>
+          <span>{values.gtin?t('catalogue.barcodeValue',{code:displayGTIN(values.gtin)}):t('catalogue.barcodeMissing')}</span>
           <input type="hidden" name="gtin" value={values.gtin}/>
           <div className={styles.actions}>
-            <Button data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?'Сканировать заново':'Сканировать штрихкод'}</Button>
-            {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>Удалить штрихкод</Button>}
+            <Button data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?t('catalogue.rescan'):t('catalogue.scanBarcode')}</Button>
+            {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
           </div>
         </div>
         {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy} active={!labelOpen}
           onApply={acceptOffDraft} onInvalidBarcode={()=>scanTrigger()?.focus()} />}
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
-          <p id={gtinWarningId}>Новый GTIN отличается от исходного кода Open Food Facts ({provenance.sourceId}). {offPhoto?'Выбранное фото относится к исходной карточке. ':''}Проверьте оставшиеся данные Open Food Facts по упаковке. Исторический источник этих данных сохранится.</p>
+          <p id={gtinWarningId}>{t('catalogue.gtinMismatch',{code:provenance.sourceId??''})}{' '}{offPhoto?t('catalogue.gtinPhoto'):''}{t('catalogue.gtinMismatchHelp')}</p>
           <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}
-            aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><RequiredText>Я проверил товар и подтверждаю новый GTIN для оставшихся данных OFF.</RequiredText></label>
+            aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><RequiredText>{t('catalogue.confirmGtin')}</RequiredText></label>
         </div>}
-        <FloatingLabel caption={<><RequiredText>Режим покупки</RequiredText></>}><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">Упаковка</option><option value="loose">На развес / поштучно</option></select></FloatingLabel>
-        {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>Размер упаковки</RequiredText></>}><input name="qty" aria-label="Размер упаковки" aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
-          <FloatingLabel caption={<><RequiredText>Единица фасовки</RequiredText></>}><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
-          <FloatingLabel caption={<>Шаг покупки, {ingredient?unitLabels[ingredient.baseUnit]:''} (необязательно)</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
-        <FloatingLabel caption={<>Расчётный срок хранения, дней</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('catalogue.purchaseMode')}</RequiredText></>}><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">{t('catalogue.packaged')}</option><option value="loose">{t('catalogue.loose')}</option></select></FloatingLabel>
+        {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>{t('catalogue.packageSize')}</RequiredText></>}><input name="qty" aria-label={t('catalogue.packageSize')} aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
+          <FloatingLabel caption={<><RequiredText>{t('catalogue.packageUnit')}</RequiredText></>}><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
+          <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
+        <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
-      <FloatingLabel caption={<>Состав</>}><textarea name="composition" aria-label="Состав" aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       {offDraft&&<OffPhotoImport diagnosticTrace={diagnosticTrace} draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
-        onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote('')}}}/>}
-      {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label="Выбор фотографии">
-        <p>Фото OFF уже выбрано. Фото этикетки не заменит его без вашего решения.</p>
+        onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote([])}}}/>}
+      {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label={t('catalogue.choosePhoto')}>
+        <p>{t('catalogue.photoConflict')}</p>
         <div className={styles.actions}><Button variant="tonal" disabled={busy} onClick={()=>{
-          setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Выбрано фото этикетки.')
-        }}>Использовать фото этикетки вместо OFF</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote('Сохранён выбор фото Open Food Facts.')}}>Оставить фото OFF</Button></div>
+          setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.labelPhotoSelected')])
+        }}>{t('catalogue.useLabelPhoto')}</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote([message('catalogue.offPhotoSelected')])}}>{t('catalogue.retainOffPhoto')}</Button></div>
       </section>}
-      <label>Фото этикетки (до 10 МБ) <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
+      <label>{t('catalogue.labelPhotoLimit')} <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
         onChange={event=>{
           const chosen=Boolean(event.currentTarget.files?.length)
           setManualPhotoChosen(chosen)
-          if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote('Ваше фото заменит фото Open Food Facts.')}}
+          if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.manualPhotoReplaces')])}}
         }}/></label>
       {manualPhotoChosen&&<Button variant="secondary" disabled={busy} onClick={()=>{
         const file=formRef.current?.querySelector<HTMLInputElement>('input[name=photo]')
         if(file)file.value=''
-        setManualPhotoChosen(false);setPhotoNote('')
-      }}>Убрать выбранное фото</Button>}
-      {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>Не сохранять выбранное фото этикетки</span></label>}
-      {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>Убрать сохранённое фото</span></label>}
-      {unconfirmedNutrition&&<section className={styles.sourceNotice} aria-label="КБЖУ OFF без подтверждённой базы">
-        <h4>КБЖУ · база не подтверждена</h4>
-        <p>Open Food Facts вернул числа без надёжной базы. Сверьте их с этикеткой и выберите, на 100 г или 100 мл они указаны. Пока вы не подтвердите перенос, эти числа не попадут в КБЖУ товара.</p>
-        <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabels[key]}</dt><dd>{unconfirmedNutrition[key]===null?'Неизвестно':unconfirmedNutrition[key].toLocaleString('ru-RU')}</dd></div>)}</dl>
-        <div className={styles.actions}><SegmentedControl label="Подтверждённая база OFF" value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'}]}/>
+        setManualPhotoChosen(false);setPhotoNote([])
+      }}>{t('catalogue.removeSelectedPhoto')}</Button>}
+      {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>{t('catalogue.skipLabelPhoto')}</span></label>}
+      {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>{t('catalogue.removeSavedPhoto')}</span></label>}
+      {unconfirmedNutrition&&<section className={styles.sourceNotice} aria-label={t('catalogue.unconfirmedNutrition')}>
+        <h4>{t('catalogue.unconfirmedBasis')}</h4>
+        <p>{t('catalogue.unconfirmedHelp')}</p>
+        <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabel(t,key)}</dt><dd>{unconfirmedNutrition[key]===null?t('catalogue.unknown'):unconfirmedNutrition[key].toLocaleString(locale)}</dd></div>)}</dl>
+        <div className={styles.actions}><SegmentedControl label={t('catalogue.confirmedOffBasis')} value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:t('catalogue.on100g')},{value:'per100ml',label:t('catalogue.on100ml')}]}/>
         </div>
-        {needsBasisReplacement?<p>Текущие КБЖУ используют другую базу ({values.basis==='per100g'?'100 г':'100 мл'}). Смешивать их нельзя. Можно оставить текущие значения или явно заменить весь набор; неизвестные числа останутся пустыми.</p>:
-          <p>Уже заполненные значения останутся без изменения; перенесём только известные числа в пустые поля.</p>}
+        {needsBasisReplacement?<p>{t('catalogue.basisReplacement',{basis:values.basis==='per100g'?t('catalogue.per100g'):t('catalogue.per100ml')})}</p>:
+          <p>{t('catalogue.retainNutrition')}</p>}
         <div className={styles.actions}>
-          {needsBasisReplacement?<Button variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>Подтвердить базу и заменить КБЖУ</Button>:
-            <Button variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>Подтвердить базу и перенести КБЖУ OFF</Button>}
-          <Button variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>Не переносить КБЖУ OFF</Button>
+          {needsBasisReplacement?<Button variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>{t('catalogue.confirmReplaceNutrition')}</Button>:
+            <Button variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>{t('catalogue.confirmImportNutrition')}</Button>}
+          <Button variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>{t('catalogue.skipOffNutrition')}</Button>
         </div>
       </section>}
-      <fieldset><legend>КБЖУ (неизвестное оставьте пустым)</legend>
-        {inheritedFields.size>0&&<p className={styles.note}>По ингредиенту — справочная оценка, не данные упаковки. При смене ингредиента обновятся только эти подсказки; ручные значения останутся.</p>}
-        <FloatingLabel caption={<>На</>}><select name="basis" aria-label="На" aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">100 г</option><option value="per100ml">100 мл</option></select>{sourceHint('basis')}</FloatingLabel>
+      <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
+        {inheritedFields.size>0&&<p className={styles.note}>{t('catalogue.inheritedNutritionHelp')}</p>}
+        <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select name="basis" aria-label={t('catalogue.basis')} aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option></select>{sourceHint('basis')}</FloatingLabel>
         {basisHint&&<p className={styles.note}>{basisHint}</p>}
-        <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} aria-label={nutrientLabels[key]} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
+        <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
-      <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?'Сохранение…':'Сохранить'}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>Отмена</Button></div>
+      <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
     {barcodeOpen&&createPortal(<ScannerDialog diagnosticTrace={diagnosticTrace} lookup={async()=>undefined} onSelect={()=>{}} onBarcode={gtin=>{update('gtin',gtin);closeBarcode()}} onClose={closeBarcode}/>,document.body)}
-    {labelOpen&&<Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+    {labelOpen&&<Suspense fallback={<p role="status">{t('catalogue.openingOcr')}</p>}>
       <LabelOcrDialog diagnosticTrace={diagnosticTrace} onApply={applyLabel} onCancel={()=>setLabelOpen(false)} onDraftChange={onLabelDraftChange}
         requireNet={mode==='packaged'} existing={values}/>
     </Suspense>}
@@ -525,47 +534,52 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
 export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFocusRef,...props}:ProductFormProps&{
   title:string;portal?:boolean;returnFocusRef?:{readonly current:HTMLElement|null};fallbackFocusRef?:{readonly current:HTMLElement|null}
 }) {
+  const {t}=useLocale()
   const [labelOpen,setLabelOpen]=useState(Boolean(props.startWithLabel))
   const labelDirty=useRef(false)
   const [focusSelector,setFocusSelector]=useState<string>()
   function changeLabel(open:boolean){labelDirty.current=false;setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
   return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
-    focusSelector={focusSelector} closeLabel={labelOpen?'Закрыть распознавание':'Закрыть карточку товара'}
+    focusSelector={focusSelector} closeLabel={labelOpen?t('catalogue.closeOcr'):t('catalogue.closeProduct')}
     dirtyOnClose={dialog=>labelOpen?labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
     beforeClose={()=>{if(labelOpen){changeLabel(false);return false}return true}} onCancel={props.cancel}>
     {close=><div className={styles.dialogBody}><ProductForm {...props} hideTitle controlledLabelOpen={labelOpen} onLabelOpenChange={changeLabel} onLabelDraftChange={dirty=>{labelDirty.current=dirty}} cancel={close}/></div>}
   </EntityDialogShell>
 }
 
-const sourceFieldsText=(fields:readonly ProductField[])=>fields.map(field=>fieldLabels[field]).join(' · ')
+const sourceFieldsText=(t:Translate,fields:readonly ProductField[])=>fields.map(field=>fieldLabel(t,field)).join(' · ')
 
 function OffAttribution({provenance,compact=false,fields=[]}:{provenance:Provenance;compact?:boolean;fields?:readonly ProductField[]}){
+  const {t,locale}=useLocale()
   const link=safeOffProductLink(provenance.sourceUrl)
   const title=link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'
-  const date=formatSourceDate(provenance.retrievedAt)
-  const metadata=(provenance.sourceId||date||provenance.license)?<p className={styles.sourceMetadata}>{provenance.sourceId&&<>Код: {provenance.sourceId}</>}
-    {date&&<>{provenance.sourceId?' · ':''}Дата: <time dateTime={provenance.retrievedAt}>{date}</time></>}
-    {provenance.license&&<>{provenance.sourceId||date?' · ':''}Лицензия: {provenance.license}</>}</p>:null
+  const sourceDate=new Date(provenance.retrievedAt??'')
+  const date=Number.isFinite(sourceDate.getTime())?sourceDate.toLocaleDateString(locale==='ru'?'ru-RU':locale,{dateStyle:'medium'}):undefined
+  const metadata=(provenance.sourceId||date||provenance.license)?<p className={styles.sourceMetadata}>{provenance.sourceId&&<>{t('catalogue.sourceCode',{code:provenance.sourceId})}</>}
+    {date&&<>{provenance.sourceId?' · ':''}{t('catalogue.sourceDateLabel')}{' '}<time dateTime={provenance.retrievedAt}>{date}</time></>}
+    {provenance.license&&<>{provenance.sourceId||date?' · ':''}{t('catalogue.sourceLicense',{license:provenance.license})}</>}</p>:null
   if(compact)return <div className={styles.originGroup}><dt>{title}</dt><dd>
-    {fields.length>0?<p>{sourceFieldsText(fields)}</p>:<p>Исходная карточка</p>}
+    {fields.length>0?<p>{sourceFieldsText(t,fields)}</p>:<p>{t('catalogue.originalCard')}</p>}
     {metadata}
   </dd></div>
-  return <div className={styles.sourceCompact}><Badge>Источник: {title}</Badge><InfoBadgePopover variant="question" label="Источник карточки">{metadata}
-    <p>Отдельные поля могли быть уточнены по этикетке или вручную.</p></InfoBadgePopover></div>
+  return <div className={styles.sourceCompact}><Badge>{t('catalogue.sourcePrefix')}{' '}{title}</Badge><InfoBadgePopover variant="question" label={t('catalogue.cardSource')}>{metadata}
+    <p>{t('catalogue.sourceHelp')}</p></InfoBadgePopover></div>
 }
 
 function ProductOrigins({product}:{product:Product}) {
+  const {t}=useLocale()
   const grouped=groupFieldSources(product.fieldSources)
-  return <dl className={styles.fieldOrigins} aria-label="Источники полей">
+  return <dl className={styles.fieldOrigins} aria-label={t('catalogue.fieldSources')}>
     {product.source==='off'&&<OffAttribution provenance={product} fields={grouped.off} compact/>}
-    {(grouped.label.length>0||product.source==='label')&&<div className={styles.originGroup}><dt>Этикетка</dt><dd>{grouped.label.length?sourceFieldsText(grouped.label):'Исходная карточка'}</dd></div>}
-    {(grouped.manual.length>0||product.source==='manual')&&<div className={styles.originGroup}><dt>Вручную</dt><dd>{grouped.manual.length?sourceFieldsText(grouped.manual):'Исходная карточка'}</dd></div>}
-    {product.source==='seed'&&<div className={styles.originGroup}><dt>Справочные данные</dt><dd>Исходная карточка</dd></div>}
+    {(grouped.label.length>0||product.source==='label')&&<div className={styles.originGroup}><dt>{t('catalogue.label')}</dt><dd>{grouped.label.length?sourceFieldsText(t,grouped.label):t('catalogue.originalCard')}</dd></div>}
+    {(grouped.manual.length>0||product.source==='manual')&&<div className={styles.originGroup}><dt>{t('catalogue.manual')}</dt><dd>{grouped.manual.length?sourceFieldsText(t,grouped.manual):t('catalogue.originalCard')}</dd></div>}
+    {product.source==='seed'&&<div className={styles.originGroup}><dt>{t('catalogue.reference')}</dt><dd>{t('catalogue.originalCard')}</dd></div>}
   </dl>
 }
 
 function ProductThumbnail({photoId,repository}:{photoId?:string;repository:CatalogueRepository}) {
+  const {t}=useLocale()
   const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
   const image=useRef<HTMLImageElement>(null)
   useEffect(()=>{
@@ -573,17 +587,18 @@ function ProductThumbnail({photoId,repository}:{photoId?:string;repository:Catal
     const target=image.current;const url=URL.createObjectURL(photo.blob);target.src=url
     return ()=>{target.removeAttribute('src');URL.revokeObjectURL(url)}
   },[photo])
-  return <div className={styles.thumbnail}>{photo?<img ref={image} alt="Фото товара"/>:<Icon name="products" size={25}/>}</div>
+  return <div className={styles.thumbnail}>{photo?<img ref={image} alt={t('catalogue.productPhoto')}/>:<Icon name="products" size={25}/>}</div>
 }
 function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:CatalogueRepository}) {
   const photo=useLiveQuery(()=>photoId?repository.getPhoto(photoId):Promise.resolve(undefined),[repository,photoId])
   return photo?.source==='off'?<OffPhotoCredit photo={photo}/>:null
 }
 function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition;ingredient?:Ingredient}) {
-  return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
+  const {t}=useLocale()
+  return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
     <div className={styles.ingredientDetailBody}>
       {nutrition&&<NutritionMetrics nutrition={nutrition} inherited={inherited}/>}
-      {alternate&&<><p>По ингредиенту (другая база, справочная оценка):</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
+      {alternate&&<><p>{t('catalogue.alternateEstimate')}</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
       {(inherited.length>0||alternate)&&ingredient&&<IngredientSource ingredient={ingredient}/>}
       <ProductOrigins product={product}/>
     </div>
@@ -597,11 +612,12 @@ function NutritionBadge({nutrition,estimated=false}:{nutrition?:Nutrition;estima
   return <Badge tone={count===4&&!estimated?'success':'info'}>{count?t('catalogue.nutritionCount',{count}):t('catalogue.nutritionUnknown')}</Badge>
 }
 
-const ingredientMetricLabels = {kcal:'ккал',proteinG:'белки',fatG:'жиры',carbsG:'углеводы'} as const
+const ingredientMetricLabel=(t:Translate,key:NutrientKey)=>key==='kcal'?t('catalogue.metric.kcal'):key==='proteinG'?t('catalogue.metric.proteinG'):key==='fatG'?t('catalogue.metric.fatG'):t('catalogue.metric.carbsG')
 
 /** A stored URL is not proof of USDA attribution; only the genuine seed URL
  * receives that label. Never turn an imported executable URL into a link. */
 function IngredientSource({ingredient}:{ingredient:Ingredient}) {
+  const {t}=useLocale()
   const {source,sourceId,sourceUrl}=ingredient
   let link:URL|undefined
   try {
@@ -613,8 +629,8 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
   const fdcId=source==='seed'&&link?.origin==='https://fdc.nal.usda.gov'?
     /^\/food-details\/(\d+)\/nutrients$/.exec(link.pathname)?.[1]:undefined
   const uniTools=source==='seed'&&link?.origin==='https://theunitools.com'&&link.pathname==='/en/data'
-  const label=fdcId?'Справочные данные USDA':uniTools?'Справочные данные UniTools':{
-    seed:'Справочные данные',manual:'Вручную',label:'Этикетка',off:'Open Food Facts',
+  const label=fdcId?t('catalogue.usdaReference'):uniTools?t('catalogue.uniToolsReference'):{
+    seed:t('catalogue.reference'),manual:t('catalogue.manual'),label:t('catalogue.label'),off:'Open Food Facts',
   }[source]
   const displayId=fdcId??sourceId
   const title=label+(displayId?' ('+displayId+')':'')
@@ -622,25 +638,26 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
 }
 
 function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherited?:readonly NutrientKey[]}) {
+  const {t,locale}=useLocale()
   const metrics=nutrientKeys.map(key=>({
     key,
-    value:nutrition[key]===null?null:nutrition[key].toLocaleString('ru-RU',{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0г'),
+    value:nutrition[key]===null?null:nutrition[key].toLocaleString(locale,{maximumFractionDigits:2})+(key==='kcal'?'':'\u00a0'+unitLabel(t,'g')),
   }))
   const count=metrics.filter(metric=>metric.value!==null).length
   const extendedMetrics=count!==4||metrics.some(metric=>metric.value!==null&&metric.value.length>7)
   return <>
-    <p>На {nutrition.basis==='per100ml'?'100 мл':'100 г'}</p>
-    <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?'КБЖУ на 100 мл':'КБЖУ на 100 г'}>
+    <p>{nutrition.basis==='per100ml'?t('catalogue.on100ml'):t('catalogue.on100g')}</p>
+    <dl className={styles.ingredientMetrics+(extendedMetrics?' '+styles.ingredientMetricsExtended:'')} aria-label={nutrition.basis==='per100ml'?t('catalogue.nutrition100ml'):t('catalogue.nutrition100g')}>
       {metrics.map(({key,value})=><div key={key}>
-        <dt>{ingredientMetricLabels[key]}</dt>
-        <dd className={value===null?styles.unknownMetric:undefined}>{value!==null&&inherited.includes(key)&&<span className={styles.metricEstimate}>≈{'\u00a0'}</span>}{value??'Нет данных'}</dd>
+        <dt>{ingredientMetricLabel(t,key)}</dt>
+        <dd className={value===null?styles.unknownMetric:undefined}>{value!==null&&inherited.includes(key)&&<span className={styles.metricEstimate}>≈{'\u00a0'}</span>}{value??t('catalogue.noData')}</dd>
       </div>)}
     </dl>
   </>
 }
 
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
-  const {locale}=useLocale()
+  const {locale,t}=useLocale()
   const display=ingredientPresentation(ingredient,locale)
   const nutrition=ingredient.defaultNutrition
   return <li className={styles.ingredientCard}>
@@ -648,16 +665,16 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
         <h4>{display.name}</h4>
-        <p>{display.category||'Ингредиент'}{'\u00a0·\u00a0'}{unitLabels[ingredient.baseUnit]}</p>
+        <p>{display.category||t('catalogue.ingredient')}{'\u00a0·\u00a0'}{unitLabel(t,ingredient.baseUnit)}</p>
         <div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>
       </div>
     </div>
     <div className={styles.ingredientActions}>{actions}</div>
-    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>КБЖУ и источники</>}>
+    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
         <IngredientSource ingredient={ingredient}/>
-        {ingredient.aliases.length>0&&<p>Синонимы: {ingredient.aliases.join(', ')}</p>}
+        {ingredient.aliases.length>0&&<p>{t('catalogue.aliasValue',{aliases:ingredient.aliases.join(', ')})}</p>}
       </div>
     </ExpansionItem>
   </li>
@@ -676,12 +693,12 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const [scannerOpen, setScannerOpen] = useState(false)
   const [labelOpen, setLabelOpen] = useState(false)
   const labelDirty=useRef(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<MessageInput>('')
   const [ready, setReady] = useState(false)
   const [actionCount,setActionCount] = useState(0)
   const [remove, setRemove] = useState<{ kind: 'ingredient' | 'product'; id: string; name: string } | null>(null)
   const [removeBusy,setRemoveBusy]=useState(false)
-  const [removeError,setRemoveError]=useState('')
+  const [removeError,setRemoveError]=useState<MessageInput>('')
   const confirm=useRef<HTMLDialogElement>(null)
   const deleteTrigger=useRef<HTMLButtonElement|null>(null)
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
@@ -702,42 +719,42 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     setRemoveBusy(true);setRemoveError('')
     try{
       await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
-      confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notifyError(message,e)}
+      confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify(message('catalogue.deleted'))
+    }catch(e){const errorMessage=e instanceof Error?e.message:message('catalogue.deleteError');setRemoveError(errorMessage);notifyError(errorMessage,e)}
     finally{setRemoveBusy(false)}
   }
   useEffect(() => {
     let stopped = false
     repository.initialize().then(() => { if (!stopped) setReady(true) })
-      .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : 'Не удалось открыть каталог.') })
+      .catch(e => { if (!stopped) setError(e instanceof Error ? e.message : message('catalogue.openError')) })
     return () => { stopped = true }
   }, [repository])
-  const act = async (action: () => Promise<unknown>, success?:string) => {
+  const act = async (action: () => Promise<unknown>, success?:MessageInput) => {
     setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notifyError(message,e) }
+    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const errorMessage=e instanceof Error?e.message:message('catalogue.changeError');setError(errorMessage);notifyError(errorMessage,e) }
     finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query, ingredient=>ingredientPresentation(ingredient,locale),locale)
   const visibleProducts = searchProducts(products ?? [], ingredients ?? [], query)
-  return <section className={styles.screen} aria-label="Каталог продуктов" aria-busy={actionCount>0}>
+  return <section className={styles.screen} aria-label={t('catalogue.screen')} aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
-      <div className={styles.introHeading}><h2>Ваш каталог</h2><InfoBadgePopover variant="question" label="Ингредиенты и товары">Ингредиенты нужны для рецептов, товары — конкретные упаковки. Справочные КБЖУ USDA на 100 г могут отличаться от этикетки. Неизвестные значения можно оставить пустыми.</InfoBadgePopover></div>
-      <SearchField label="Поиск в каталоге" hint="По названию, синониму, бренду или GTIN" value={query} onChange={setQuery} inputRef={catalogueSearch}/>
-      <SegmentedControl label="Вид каталога" testId="tour-products-tabs" value={view} onChange={setView} options={[{value:'ingredient',label:'Ингредиенты ('+(ingredients?visibleIngredients.length:'—')+')'},{value:'product',label:'Товары ('+(products?visibleProducts.length:'—')+')'}]}/>
+      <div className={styles.introHeading}><h2>{t('catalogue.title')}</h2><InfoBadgePopover variant="question" label={t('catalogue.ingredientsProducts')}>{t('catalogue.intro')}</InfoBadgePopover></div>
+      <SearchField label={t('catalogue.search')} hint={t('catalogue.searchHint')} value={query} onChange={setQuery} inputRef={catalogueSearch}/>
+      <SegmentedControl label={t('catalogue.view')} testId="tour-products-tabs" value={view} onChange={setView} options={[{value:'ingredient',label:t('catalogue.ingredientCount',{value:ingredients?visibleIngredients.length:'—'})},{value:'product',label:t('catalogue.productCount',{value:products?visibleProducts.length:'—'})}]}/>
       <div className={styles.toolbarActions} data-testid="catalogue-actions">
-        <ActionMenu label="Добавить" textTrigger={{icon:'add',testId:'tour-products-add'}} disabled={!ready||!ingredients||!products||Boolean(form)||labelOpen||scannerOpen} actions={[
-          {icon:'brand',label:'Добавить ингредиент',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},
-          {icon:'products',label:'Добавить товар',disabled:!ingredients,onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product'})}},
+        <ActionMenu label={t('catalogue.add')} textTrigger={{icon:'add',testId:'tour-products-add'}} disabled={!ready||!ingredients||!products||Boolean(form)||labelOpen||scannerOpen} actions={[
+          {icon:'brand',label:t('catalogue.addIngredient'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},
+          {icon:'products',label:t('catalogue.addProduct'),disabled:!ingredients,onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product'})}},
         ]}/>
-        <Button variant="outlined" icon="scanner" aria-label="Сканировать товар" disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>Сканировать</Button>
-        <Button variant="outlined" icon="camera" aria-label="Распознать фото этикетки" disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>Этикетка</Button>
+        <Button variant="outlined" icon="scanner" aria-label={t('catalogue.scanProduct')} disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('catalogue.scan')}</Button>
+        <Button variant="outlined" icon="camera" aria-label={t('catalogue.recognizeLabel')} disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>{t('catalogue.label')}</Button>
       </div>
     </div>
-    {error && <p role={ready?undefined:"alert"} className={styles.error}>{error}</p>}
+    {error && <p role={ready?undefined:"alert"} className={styles.error}>{renderMessage(t,error)}</p>}
     {form?.kind === 'ingredient' && <IngredientFormDialog key={form.initial?.id ?? (form.copy ? 'copy' : 'new')} portal={false}
       repository={repository} returnFocusRef={ingredientTrigger} fallbackFocusRef={catalogueSearch} initial={form.initial} copy={form.copy}
       onSaved={()=>{setView('ingredient');setQuery('');setForm(null)}} cancel={()=>setForm(null)}/>}
-    {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?'Редактировать товар':'Новый товар'} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
+    {form?.kind === 'product' && <ProductFormDialog repository={repository} key={form.initial?.id??'new-product'} title={form.initial?t('catalogue.editProduct'):t('catalogue.newProduct')} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch} lookupLocal={gtin=>repository.findByBarcode(gtin)} initialGtin={form.initialGtin} initialLabel={form.initialLabel}
       initialOffDraft={form.initialOffDraft} startWithLabel={form.startWithLabel}
       {...(form.initial?{initial:form.initial}:{})} ingredients={ingredients??[]} save={async(draft,photo)=>{
         const saved=await repository.saveProduct(draft,photo)
@@ -748,12 +765,12 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             if(rows.length)setHistoryOffer({repository:historyRepository,productId:saved.id,title:saved.name,rows})
           }catch{/* the per-fact correction remains available in the diary */}
         }
-        setView('product');setQuery('');setForm(null);notify('Товар сохранён.')
+        setView('product');setQuery('');setForm(null);notify(message('catalogue.productSaved'))
       }} cancel={()=>setForm(null)} />}
     {historyOffer&&!form&&<ProductHistoryCorrectionDialog repository={historyOffer.repository} productId={historyOffer.productId} title={historyOffer.title} initial={historyOffer.rows} onCancel={()=>setHistoryOffer(null)} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}/>}
-    {labelOpen && <EntityDialogShell title="Распознавание этикетки" portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
-      dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel="Закрыть распознавание">
-      <Suspense fallback={<p role="status">Открываем распознавание этикетки…</p>}>
+    {labelOpen && <EntityDialogShell title={t('catalogue.ocrTitle')} portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
+      dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel={t('catalogue.closeOcr')}>
+      <Suspense fallback={<p role="status">{t('catalogue.openingOcr')}</p>}>
         <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)} onDraftChange={dirty=>{labelDirty.current=dirty}}/>
       </Suspense>
     </EntityDialogShell>}
@@ -764,23 +781,23 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       onCreateManual={()=>{setScannerOpen(false);setForm({kind:'product'})}}
       onCreateLabel={(gtin,offDraft)=>{setScannerOpen(false);setForm({kind:'product',initialGtin:gtin,initialOffDraft:offDraft,startWithLabel:true})}}
       onSupplementLabel={product=>{setScannerOpen(false);setForm({kind:'product',initial:product,startWithLabel:true})}} />}
-    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label="Удаление записи" aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
-      <h3>Удалить запись?</h3><p>«{remove.name}» будет удалена из каталога.</p>
-      {removeError&&<p className={styles.error}>{removeError}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>Удалить</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>Отмена</Button></div>
+    {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label={t('catalogue.deleteTitle')} aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
+      <h3>{t('catalogue.confirmDelete')}</h3><p>{t('catalogue.deleteMessage',{name:remove.name})}</p>
+      {removeError&&<p className={styles.error}>{renderMessage(t,removeError)}</p>}
+      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
     </dialog>}
-    {!ready || !ingredients || !products ? <p role="status">{error ? 'Каталог недоступен.' : 'Загрузка каталога…'}</p> :
+    {!ready || !ingredients || !products ? <p role="status">{error ? t('catalogue.unavailable') : t('catalogue.loading')}</p> :
       <>
         {view === 'ingredient' ? <>
-        {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list} aria-label="Ингредиенты">{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-          {icon:'edit',label:'Изменить',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
-          {icon:'copy',label:'Копировать',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
-          {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
+        {!visibleIngredients.length && <p>{t('catalogue.noMatches')}</p>}
+        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+          {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
+          {icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
+          {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
         ]}/>}/>)}</ul>
         </> : <>
-        {!visibleProducts.length && <p>Добавьте свою первую товарную карточку.</p>}
-        <ul className={styles.list} aria-label="Товары">{visibleProducts.map(item => {
+        {!visibleProducts.length && <p>{t('catalogue.firstProduct')}</p>}
+        <ul className={styles.list} aria-label={t('catalogue.products')}>{visibleProducts.map(item => {
           const ingredient = ingredients.find(candidate => candidate.id === item.ingredientId)
           const preferred = ingredient?.preferredProductId === item.id
           const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
@@ -789,19 +806,19 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <ProductThumbnail photoId={item.photoId} repository={repository}/>
               <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
               <div className={styles.productHeadingActions}>
-                <IconButton icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
+                <IconButton icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen||actionCount>0}
-                  onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?'Предпочтение снято.':'Предпочтительный товар выбран.') }}/>
-                <ActionMenu label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-                  {icon:'edit',label:'Изменить',onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
-                  {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
+                  onClick={() => { void act(() => repository.setPreferredProduct(item.ingredientId, preferred ? undefined : item.id),preferred?message('catalogue.preferredRemoved'):message('catalogue.preferredSet')) }}/>
+                <ActionMenu label={t('catalogue.productActions',{name:item.name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                  {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
+                  {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
                 ]}/>
               </div>
             </div>
             <div className={styles.productMeta}>
-              {ingredient&&<div className={styles.badges}><Badge tone="success">Ингредиент: {ingredient.name}</Badge></div>}
-              <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabels[item.packageUnit] : 'На развес / поштучно'}</p>
+              {ingredient&&<div className={styles.badges}><Badge tone="success">{t('catalogue.linkedIngredient',{name:ingredientPresentation(ingredient,locale).name})}</Badge></div>}
+              <p>{item.packageQty !== undefined ? item.packageQty / 1000 + ' ' + unitLabel(t,item.packageUnit) : t('catalogue.loose')}</p>
               {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
               <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
               <div className={styles.badges}>
