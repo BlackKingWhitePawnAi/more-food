@@ -66,6 +66,8 @@ test('compact catalogue header follows reference, reflows without page overflow 
  await setup(page)
  const screen=catalogue(page),header=page.getByTestId('catalogue-header'),actions=page.getByTestId('catalogue-actions'),add=catalogueCreateTrigger(screen),menu=screen.getByRole('menu',{name:'Добавить',exact:true})
  await openCatalogueCreate(screen,'product');const form=page.getByRole('dialog',{name:'Новый товар'});await chooseIngredient(form,'Ингредиент','Бананы');await form.getByLabel('Название',{exact:true}).fill('Бананы');await form.getByLabel('Режим покупки').selectOption('loose');await form.getByRole('button',{name:'Сохранить',exact:true}).click()
+ await expect(form).toHaveCount(0)
+ await expect(screen.getByRole('list',{name:'Товары'}).getByRole('heading',{name:'Бананы',exact:true})).toBeVisible()
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme);await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme',theme);await go(page);await productTab(page).click()
   const list=screen.getByRole('list',{name:'Товары'}),first=list.getByRole('listitem').first();await expect(first).toBeVisible()
