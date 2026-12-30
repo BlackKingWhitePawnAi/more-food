@@ -57,6 +57,32 @@ test('recipe ingredient row opens the canonical editor, refreshes fallback and p
   const generic=card.getByRole('button',{name:/Редактировать ингредиент: Тестовая крупа для карточки, 100 г/})
   const sku=card.getByRole('button',{name:/Редактировать ингредиент: Тестовая крупа для карточки, 50 г, товар Упаковка для карточки/})
   await expect(generic).toBeVisible()
+  // The whole row is a touch target; avoid a second external gap/padding
+  // between targets. Preserve wraps, theme independence and 200% text.
+  const originalViewport=page.viewportSize()
+  const original=await page.evaluate(()=>({font:document.documentElement.style.fontSize,theme:document.documentElement.getAttribute('data-theme')}))
+  for(const theme of ['light','dark'])for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
+    await page.setViewportSize({width,height:900})
+    await page.evaluate(({theme,scale})=>{
+      document.documentElement.setAttribute('data-theme',theme)
+      document.documentElement.style.fontSize=scale
+      return new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+    },{theme,scale})
+    const first=await generic.boundingBox(),second=await sku.boundingBox()
+    expect(first).not.toBeNull();expect(second).not.toBeNull()
+    if(!first||!second)throw new Error('Ingredient rows must remain visible')
+    expect(first.height).toBeGreaterThanOrEqual(48)
+    expect(second.height).toBeGreaterThanOrEqual(48)
+    expect(second.y-(first.y+first.height)).toBeGreaterThanOrEqual(-1)
+    expect(second.y-(first.y+first.height)).toBeLessThanOrEqual(2)
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+  }
+  await page.evaluate(({font,theme})=>{
+    document.documentElement.style.fontSize=font
+    if(theme===null)document.documentElement.removeAttribute('data-theme')
+    else document.documentElement.setAttribute('data-theme',theme)
+  },original)
+  if(originalViewport)await page.setViewportSize(originalViewport)
   const before=await rows(page)
   if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
   expect(await generic.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(48)
