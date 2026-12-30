@@ -23,7 +23,8 @@ export function ActionMenu({label,actions,disabled=false}:{label:string;actions:
    const viewport=window.visualViewport
    const left=viewport?.offsetLeft??0,top=viewport?.offsetTop??0
    const width=viewport?.width??window.innerWidth,height=viewport?.height??window.innerHeight
-   const gap=Number.parseFloat(getComputedStyle(node).getPropertyValue('--space-2'))||8
+   // A missing token must not introduce a separate visual constant.
+   const gap=Number.parseFloat(getComputedStyle(node).getPropertyValue('--space-2'))||0
    const rect=anchor.getBoundingClientRect()
    if(rect.bottom<top||rect.top>top+height){node.hidePopover();return}
    node.style.maxWidth='min(var(--size-popover-width), '+Math.max(1,width-gap*2)+'px)'

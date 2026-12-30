@@ -61,7 +61,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,sh
   }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error');return false}
   finally{lock.current=false;setSaving(false)}
  }
- return <>{active&&rows.length>0&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe>
+ return <>{active&&rows.length>0&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe-start aria-busy={busy||undefined}>
   <h2>Готовая еда</h2><div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
   {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked}/>)}
   </div></section>}
