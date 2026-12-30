@@ -154,3 +154,30 @@ test('catalogue, settings and analytics share the same indicator and keyboard se
  await page.keyboard.press('End');await expect(period.getByRole('button',{name:'Свой период'})).toHaveAttribute('aria-pressed','true')
  await expect(page.getByRole('button',{name:'Применить'})).toBeVisible();await aligned(period)
 })
+
+test('recipe Add menu uses current viewport in the same activation turn after resize',async({page})=>{
+ await page.setViewportSize({width:1280,height:900})
+ await setup(page)
+ const add=newRecipeTrigger(page),menu=page.getByRole('menu',{name:'Добавить',exact:true})
+ await add.click();await expect(menu.getByRole('menuitem',{name:'Добавить рецепт'})).toBeFocused()
+ await page.keyboard.press('Escape');await expect(menu).toBeHidden()
+ for(const width of [320,393,1280,320]){
+  await page.setViewportSize({width,height:760});await page.evaluate(()=>document.documentElement.style.fontSize='200%')
+  await add.scrollIntoViewIfNeeded()
+  const opening=await add.evaluate(el=>{
+   const button=el as HTMLButtonElement,before=scrollY;button.click()
+   const panel=document.getElementById(button.getAttribute('aria-controls')!)!,r=panel.getBoundingClientRect(),v=visualViewport
+   const left=v?.offsetLeft??0,top=v?.offsetTop??0,w=v?.width??innerWidth,h=v?.height??innerHeight
+   return {open:panel.matches(':popover-open'),positioned:panel.hasAttribute('data-positioned'),visibility:getComputedStyle(panel).visibility,fit:r.left>=left&&r.right<=left+w+1&&r.top>=top&&r.bottom<=top+h+1,before,after:scrollY,rect:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},viewport:{left,top,w,h}}
+  })
+  expect(opening.open).toBe(true);expect(opening.positioned).toBe(true);expect(opening.visibility).toBe('visible')
+  expect(opening.fit,JSON.stringify({width,opening})).toBe(true);expect(opening.after).toBe(opening.before)
+  await expect(menu.getByRole('menuitem',{name:'Добавить рецепт'})).toBeFocused()
+  expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
+  await page.keyboard.press('End');await expect(menu.getByRole('menuitem',{name:'Меню заведения через карту'})).toBeFocused()
+  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused()
+  expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
+ }
+ await openNewRecipe(page);await expect(page.getByRole('dialog',{name:'Новый рецепт'})).toBeVisible()
+ await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'Новый рецепт'})).toBeHidden();await expect(add).toBeFocused()
+})
