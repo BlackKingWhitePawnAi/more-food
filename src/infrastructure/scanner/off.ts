@@ -217,7 +217,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
       const result=await lookup(code,options,next=>{context={...context,...next}})
       if(result.status==='found'||result.status==='not_found')finish('success',undefined,{...context,outcome:result.status==='found'?'found':'notFound'})
       else if(result.status==='cancelled')finish('cancelled','aborted',{...context,reason:typeof options.signal?.reason==='string'?options.signal.reason as DiagnosticContext['reason']:'unknown'})
-      else finish(result.status==='invalid_gtin'?'rejected':'error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'?'unavailable':'invalid',{...context,...(result.status==='unavailable'&&result.retryAfterSeconds?{retryAfterSeconds:result.retryAfterSeconds}:{})})
+      else finish(result.status==='invalid_gtin'?'rejected':'error',context.network==='timeout'?'timeout':context.network==='error'?'network':result.status==='unavailable'||result.status==='invalid_response'?'unavailable':'invalid',{...context,...(result.status==='unavailable'&&result.retryAfterSeconds?{retryAfterSeconds:result.retryAfterSeconds}:{})})
       return result
     }catch(error){finish('error','unknown');throw error}
   }

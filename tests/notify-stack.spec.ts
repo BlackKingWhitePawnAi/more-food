@@ -83,6 +83,13 @@ for(const theme of ['light','dark'] as const){
     await expect(page.locator('[data-live-polite]')).toContainText('сохранён')
     await nav.getByRole('button',{name:'Продукты',exact:true}).click()
     await expect(host).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-notice-page-reserved','')
+    await expect.poll(()=>page.evaluate(()=>{
+      const main=document.querySelector('#main-content')!.getBoundingClientRect()
+      const notice=document.querySelector('[data-notification-host]')!.getBoundingClientRect()
+      const root=getComputedStyle(document.documentElement)
+      return notice.left>=main.left-1&&notice.right<=main.right+1&&parseFloat(root.getPropertyValue('--notice-page-extra'))>0
+    })).toBe(true)
     const navBounds=await nav.boundingBox(),stackBounds=await host.boundingBox()
     if(navBounds!.y>500)expect(stackBounds!.y+stackBounds!.height).toBeLessThan(navBounds!.y)
   })

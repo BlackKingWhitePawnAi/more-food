@@ -92,13 +92,26 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       for(const key of ['--notice-dialog-top','--notice-dialog-bottom','--notice-dialog-height'])reserved.style.removeProperty(key)
       reserved=null
     }
+    const root=document.documentElement
+    function clearPageReservation(){
+      root.removeAttribute('data-notice-page-reserved')
+      for(const key of ['--notice-page-extra','--notice-page-bottom'])root.style.removeProperty(key)
+    }
     function update(){
       pending=0
       const vv=window.visualViewport
-      const top=vv?.offsetTop??0,left=vv?.offsetLeft??0
-      const width=vv?.width??window.innerWidth,height=vv?.height??window.innerHeight
+      const top=vv?.offsetTop??0,height=vv?.height??window.innerHeight
+      let left=vv?.offsetLeft??0,width=vv?.width??window.innerWidth
       let bottom=top+height
-      if(target.parentElement===document.body){
+      const inPage=target.parentElement===document.body
+      const main=inPage?document.querySelector<HTMLElement>('#main-content'):null
+      if(main&&!main.closest('[data-map-open=true]')){
+        if(!observed.has(main)){observed.add(main);resize.observe(main)}
+        const bounds=main.getBoundingClientRect()
+        const right=Math.min(left+width,bounds.right)
+        left=Math.max(left,bounds.left);width=Math.max(0,right-left)
+      }
+      if(inPage){
         for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger]')){
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
@@ -127,6 +140,15 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         modal.style.setProperty('--notice-dialog-height',Math.max(0,edge-top)+'px')
         if(!modal.hasAttribute('data-notice-reserved'))modal.setAttribute('data-notice-reserved','')
       }else clearReservation()
+      if(inPage&&main&&!main.closest('[data-map-open=true]')){
+        const edge=node.getBoundingClientRect().top
+        root.style.setProperty('--notice-page-extra',Math.max(0,bottom-edge)+'px')
+        root.style.setProperty('--notice-page-bottom',Math.max(0,window.innerHeight-edge)+'px')
+        root.setAttribute('data-notice-page-reserved','')
+      // Preserve the last document reserve while a native modal is open.
+      // Removing body padding during the top-layer transition can move the
+      // background scroll anchor even though root overflow is locked.
+      }else if(!modal)clearPageReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
@@ -139,7 +161,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     update()
     return ()=>{
       if(pending)cancelAnimationFrame(pending)
-      changes.disconnect();resize.disconnect();clearReservation()
+      changes.disconnect();resize.disconnect();clearReservation();clearPageReservation()
       window.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)

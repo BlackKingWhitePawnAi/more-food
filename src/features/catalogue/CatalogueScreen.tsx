@@ -1,3 +1,4 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
@@ -101,7 +102,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
   const saving=useRef(false)
   const [busy, setBusy] = useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();event.stopPropagation()
     if (saving.current) return
@@ -131,7 +132,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
       await trackAppOperation(()=>save(draft))
-    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notify(message,'error') }
+    } catch (e) { const message=e instanceof Error?e.message:'Не удалось сохранить ингредиент.';highlightCatalogueError(form,message);notifyError(message,e) }
     finally { saving.current=false;setBusy(false) }
   }
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
@@ -216,7 +217,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   const saving=useRef(false)
   const formRef=useRef<HTMLFormElement>(null)
   const [busy,setBusy]=useState(false)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   const ingredient=ingredients.find(item=>item.id===ingredientId)
   // A preselected ingredient may arrive after the dialog mounts. Derive the
   // package unit only while neither an actual quantity nor unit was chosen.
@@ -396,7 +397,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
       await trackAppOperation(()=>save(draft,photo))
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось сохранить товар.';highlightCatalogueError(form,message);notifyError(message,e)}
     finally{saving.current=false;setBusy(false)}
   }
   return <>
@@ -688,7 +689,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   const ingredientTrigger=useRef<HTMLButtonElement|null>(null)
   const productTrigger=useRef<HTMLButtonElement|null>(null)
   const catalogueSearch=useRef<HTMLInputElement>(null)
-  const notify=useNotify()
+  const {notify,notifyError}=useReportNotify()
   useEffect(()=>{
     const dialog=confirm.current
     if(remove&&dialog&&!dialog.open){dialog.showModal();dialog.querySelector<HTMLButtonElement>('[data-safe-cancel]')?.focus()}
@@ -704,7 +705,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     try{
       await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
       confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify('Запись удалена.')
-    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notify(message,'error')}
+    }catch(e){const message=e instanceof Error?e.message:'Не удалось удалить запись.';setRemoveError(message);notifyError(message,e)}
     finally{setRemoveBusy(false)}
   }
   useEffect(() => {
@@ -715,7 +716,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   }, [repository])
   const act = async (action: () => Promise<unknown>, success?:string) => {
     setError('');setActionCount(count=>count+1)
-    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notify(message,'error') }
+    try { await trackAppOperation(action);if(success)notify(success) } catch (e) { const message=e instanceof Error?e.message:'Не удалось изменить каталог.';setError(message);notifyError(message,e) }
     finally {setActionCount(count=>count-1)}
   }
   const visibleIngredients = searchIngredients(ingredients ?? [], query)

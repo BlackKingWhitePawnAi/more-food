@@ -43,14 +43,14 @@ export function unionFoodCandidates(candidates:Partial<Record<VisionMode,readonl
 
 type Client={init(buffer:ArrayBuffer):Promise<unknown>;run(buffer:ArrayBuffer):Promise<unknown>;close():void}
 export interface UnionVisionDependencies {
-  download(signal:AbortSignal,report:(p:VisionProgress)=>void,mode:VisionMode):Promise<ArrayBuffer>
-  client(signal:AbortSignal,report:(p:VisionProgress)=>void):Promise<Client>
+  download(signal:AbortSignal,report:(p:VisionProgress)=>void,mode:VisionMode,trace?:DiagnosticTrace):Promise<ArrayBuffer>
+  client(signal:AbortSignal,report:(p:VisionProgress)=>void,trace?:DiagnosticTrace):Promise<Client>
 }
 // Preserve the lazy runtime and allow the deterministic engine to be tested
 // without an actual document or network.
 const defaults:UnionVisionDependencies={
-  download:async(signal,report,mode)=>(await import('./model')).downloadModel(signal,report,mode),
-  client:async(signal,report)=>(await import('./client')).createVisionClient(signal,report),
+  download:async(signal,report,mode,trace)=>(await import('./model')).downloadModel(signal,report,mode,false,trace),
+  client:async(signal,report,trace)=>(await import('./client')).createVisionClient(signal,report,trace),
 }
 const cancelled=()=>new DOMException('Отменено','AbortError')
 const initialStatus=():UnionVisionStatus=>({
@@ -123,9 +123,9 @@ export async function createUnionVisionSession(
     let client:Client|undefined
     const diagnostic=diagnosticTrace?beginDiagnostic('scanner','modelLoad',diagnosticTrace,{model:mode,backend:'wasm',cache:'unknown'}):undefined
     try{
-      const bytes=await dependencies.download(controller.signal,withMode(mode),mode)
+      const bytes=await dependencies.download(controller.signal,withMode(mode),mode,diagnostic?.trace)
       assertActive()
-      client=await dependencies.client(controller.signal,withMode(mode))
+      client=await dependencies.client(controller.signal,withMode(mode),diagnostic?.trace)
       assertActive()
       await client.init(bytes)
       assertActive()
@@ -133,7 +133,7 @@ export async function createUnionVisionSession(
       status[mode]={state:'ready'}
       diagnostic?.('success',undefined,{model:mode,backend:'wasm',cache:'unknown',modelsReady:1,modelsFailed:0})
     }catch(error){
-      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1})
+      diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1},undefined,undefined,error)
       client?.close()
       assertActive()
       status[mode]={state:'error',message:failure(error)}

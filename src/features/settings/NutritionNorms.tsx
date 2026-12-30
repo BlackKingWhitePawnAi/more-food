@@ -1,3 +1,4 @@
+import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {useRef,useState,type FormEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {
@@ -9,7 +10,6 @@ import {planning} from '../../infrastructure/planning/repository'
 import {trackAppOperation} from '../../app/updateGuard'
 import {Badge,Button,Card,Chip,Field, ExpansionItem } from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
-import {useNotify} from '../../ui/notify'
 import {useCurrentLocalDate} from '../planning/common'
 import styles from './NutritionNorms.module.css'
 
@@ -109,7 +109,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
   const [draft,setDraft]=useState(()=>initialDraft(previous))
   const [touched,setTouched]=useState<Partial<Record<keyof FormDraft,boolean>>>({})
   const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState('')
-  const lock=useRef(false),notify=useNotify()
+  const lock=useRef(false),{notify,notifyError}=useReportNotify()
   const partial=parsedDraft(draft),result=calculateNutritionTargets(partial),profile=completeProfile(partial)
   function change<K extends keyof FormDraft>(key:K,value:FormDraft[K]){setDraft(old=>({...old,[key]:value}));setSaveError('')}
   function touch(key:keyof FormDraft){setTouched(old=>({...old,[key]:true}))}
@@ -123,7 +123,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
       notify('Нормы КБЖУ обновлены.','success');onDone()
     }catch(error){
       const message=error instanceof Error?error.message:'Не удалось сохранить нормы КБЖУ.'
-      setSaveError(message);notify(message,'error')
+      setSaveError(message);notifyError(message,error)
     }finally{lock.current=false;setBusy(false)}
   }
   return <EntityDialogShell title="Расчёт суточной нормы КБЖУ" onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel="Закрыть расчёт нормы">
@@ -191,7 +191,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
   const [draft,setDraft]=useState(()=>Object.fromEntries(metricKeys.map(key=>[key,current?String(current[key]):''])) as Record<keyof NutritionTargets,string>)
   const [touched,setTouched]=useState<Partial<Record<keyof NutritionTargets,boolean>>>({})
   const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState('')
-  const notify=useNotify(),lock=useRef(false)
+  const {notify,notifyError}=useReportNotify(),lock=useRef(false)
   const parsed=Object.fromEntries(metricKeys.map(key=>[key,parseProfileNumber(draft[key])])) as Record<keyof NutritionTargets,number|null>
   const valid=metricKeys.every(key=>parsed[key]!==null&&(key==='kcal'?parsed[key]!>0:parsed[key]!>=0))
   function fieldError(key:keyof NutritionTargets){if(!draft[key]&&!touched[key])return;const value=parsed[key];if(value===null||(key==='kcal'?value<=0:value<0))return key==='kcal'?'Укажите положительную калорийность.':'Введите неотрицательное количество.'}
@@ -204,7 +204,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
       const targets=validateManualTargets({kcal:parsed.kcal!,proteinG:parsed.proteinG!,fatG:parsed.fatG!,carbsG:parsed.carbsG!})
       await trackAppOperation(()=>planning.saveManualNutritionTargets(targets))
       notify('Нормы КБЖУ обновлены.','success');onDone()
-    }catch(error){const message=error instanceof Error?error.message:'Не удалось сохранить нормы.';setSaveError(message);notify(message,'error')}
+    }catch(error){const message=error instanceof Error?error.message:'Не удалось сохранить нормы.';setSaveError(message);notifyError(message,error)}
     finally{lock.current=false;setBusy(false)}
   }
   return <EntityDialogShell title="Ручная настройка нормы КБЖУ" onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel="Закрыть настройку нормы">

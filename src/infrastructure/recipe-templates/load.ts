@@ -1,12 +1,13 @@
+import {diagnose,type DiagnosticTrace} from '../diagnostics/journal'
+import {verifiedResourceResponse} from '../diagnostics/resourceFetch'
 import {parseStarterCatalog,STARTER_DATA_BYTES,STARTER_DATA_FILE,STARTER_DATA_SHA256,type StarterCatalog} from '../../domain/recipe-templates'
 import {NORMALIZED_STARTER_FILE,NORMALIZED_STARTER_BYTES,NORMALIZED_STARTER_SHA256,parseNormalizedStarterCatalog,type NormalizedStarterCatalog} from '../../domain/recipe-templates/normalized'
 
-async function loadVerifiedJson(file:string,length:number,expected:string,signal:AbortSignal|undefined,reload:boolean):Promise<unknown>{
+async function loadVerifiedJson(file:string,length:number,expected:string,signal:AbortSignal|undefined,reload:boolean,trace:DiagnosticTrace):Promise<unknown>{
   const url=new URL(import.meta.env.BASE_URL+file,document.baseURI)
   if(url.origin!==location.origin)throw new Error('Подборка должна загружаться с адреса приложения.')
-  const response=await fetch(url,{signal,cache:reload?'reload':'default',credentials:'omit',redirect:'error'})
-  if(!response.ok||response.status!==200||response.redirected||!response.body)throw new Error('Готовые рецепты не загружены. Подключитесь к сети и повторите попытку.')
-  const reader=response.body.getReader(),bytes=new Uint8Array(length)
+  const response=await verifiedResourceResponse('recipes','loadStarter',file===NORMALIZED_STARTER_FILE?'starter-normalized':'starter-recipes',()=>fetch(url,{signal,cache:reload?'reload':'default',credentials:'omit',redirect:'error'}),'Готовые рецепты не загружены. Подключитесь к сети и повторите попытку.',{},trace)
+  const reader=response.body!.getReader(),bytes=new Uint8Array(length)
   let size=0
   try{
     for(;;){
@@ -27,10 +28,10 @@ async function retryOnce<T>(load:(reload:boolean)=>Promise<T>,signal?:AbortSigna
   }
 }
 export function loadStarterRecipes(signal?:AbortSignal):Promise<StarterCatalog>{
-  return retryOnce(async reload=>parseStarterCatalog(await loadVerifiedJson(STARTER_DATA_FILE,STARTER_DATA_BYTES,STARTER_DATA_SHA256,signal,reload)),signal)
+  return diagnose('recipes','loadStarter',(_context,trace)=>retryOnce(async reload=>parseStarterCatalog(await loadVerifiedJson(STARTER_DATA_FILE,STARTER_DATA_BYTES,STARTER_DATA_SHA256,signal,reload,trace)),signal))
 }
 export function loadNormalizedStarterRecipes(source:StarterCatalog,signal?:AbortSignal):Promise<NormalizedStarterCatalog>{
-  return retryOnce(async reload=>parseNormalizedStarterCatalog(await loadVerifiedJson(NORMALIZED_STARTER_FILE,NORMALIZED_STARTER_BYTES,NORMALIZED_STARTER_SHA256,signal,reload),source),signal)
+  return diagnose('recipes','loadStarter',(_context,trace)=>retryOnce(async reload=>parseNormalizedStarterCatalog(await loadVerifiedJson(NORMALIZED_STARTER_FILE,NORMALIZED_STARTER_BYTES,NORMALIZED_STARTER_SHA256,signal,reload,trace),source),signal))
 }
 export async function loadReadyRecipes(signal?:AbortSignal){
   const source=await loadStarterRecipes(signal)

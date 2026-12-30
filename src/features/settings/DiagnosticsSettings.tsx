@@ -1,5 +1,7 @@
-import {useState} from 'react'
-import {Card,Button} from '../../ui/components'
+import {useEffect,useState} from 'react'
+import {useErrorReport} from '../diagnostics/ErrorReportProvider'
+import {SUPPORT_EMAIL,SUPPORT_AGREEMENT,SUPPORT_AGREEMENT_EMAIL_END} from '../../infrastructure/diagnostics/errorReport'
+import {Card,Button,ExpansionItem} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
@@ -7,7 +9,13 @@ import {beginDiagnostic,journal,type DiagnosticMode,type WindowHours} from '../.
 import styles from './BackupSettings.module.css'
 
 export function DiagnosticsSettings(){
- const notify=useNotify(),ask=useQuestion()
+ const notify=useNotify(),ask=useQuestion(),report=useErrorReport()
+ const [incidents,setIncidents]=useState(()=>journal.recentIncidents()),latest=incidents[0]
+ useEffect(()=>{
+  const refresh=()=>setIncidents(journal.recentIncidents()),unsubscribe=journal.subscribeIncidents(refresh)
+  window.addEventListener('storage',refresh);window.addEventListener('focus',refresh)
+  return ()=>{unsubscribe();window.removeEventListener('storage',refresh);window.removeEventListener('focus',refresh)}
+ },[])
  const [mode,setMode]=useState(journal.mode),[hours,setHours]=useState<WindowHours>(24)
  const [lastCount,setLastCount]=useState<number>()
  function download(){
@@ -26,7 +34,7 @@ export function DiagnosticsSettings(){
  async function clear(){
   if(!await ask({title:'Очистить диагностический журнал?',message:'Действия и ошибки из журнала будут удалены. Рецепты и другие данные приложения не изменятся.',confirmLabel:'Очистить',cancelLabel:'Отмена'}))return
   setLastCount(undefined)
-  if(journal.clear())notify('Журнал очищен.')
+  if(journal.clear()){setIncidents([]);notify('Журнал очищен.')}
   else notify('Не удалось полностью очистить журнал.','error')
  }
  return <Card variant="outlined" className={styles.section} aria-labelledby="diagnostics-heading">
@@ -37,5 +45,11 @@ export function DiagnosticsSettings(){
   <Button variant="text" onClick={()=>void clear()}>Очистить журнал</Button>
   {lastCount!==undefined&&<small role="status">В последней выгрузке: {lastCount} событий.</small>}
   <small>Файл остаётся на устройстве. Это не резервная копия.</small>
+  <Button icon="info" variant="tonal" onClick={()=>report?.openManual()}>Сообщить об ошибке</Button>
+  {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>Последняя техническая ошибка</Button>}
+  {incidents.length>1&&<ExpansionItem heading="Другие недавние ошибки">{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{ref.at} UTC · {ref.code}</Button>)}</ExpansionItem>}
+  <ExpansionItem heading="Поддержка и пользовательское соглашение">
+   <p>{SUPPORT_AGREEMENT}</p><p>Для обращений, обратной связи и сообщений о технических ошибках: <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{SUPPORT_AGREEMENT_EMAIL_END}</p>
+  </ExpansionItem>
  </Card>
 }
