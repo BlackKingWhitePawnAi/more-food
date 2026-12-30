@@ -101,7 +101,7 @@ export class DexieVenueCache implements VenueCache{
  close(){this.db.close()}
 }
 export class VenueSearchError extends DiagnosticFailure{
- constructor(message:string,readonly retryAt?:number,code:ErrorCode='unavailable',readonly fallbackEligible=false){super(code,message);this.name='VenueSearchError'}
+ constructor(message:string,readonly retryAt?:number,code:ErrorCode='unavailable',readonly fallbackEligible=false,readonly throttled=false){super(code,message);this.name='VenueSearchError'}
 }
 function retryDelay(value:string|null,now:number){
  if(!value)return 15000
@@ -175,7 +175,7 @@ export class OverpassProvider{
    if(throttled||outage||!response.ok&&retryAfter){
     this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(retryAfter,this.now()));this.writeSharedCooldown(this.retryAt)
     setContext({provider:this.provider,method:'POST',endpoint:'poi-search',httpStatus,cache:'miss',network:'online',retryAfterSeconds:Math.ceil((this.retryAt-this.now())/1000)})
-    throw new VenueSearchError(throttled?'Сервис поиска ограничил число запросов. Повторите позже.':'Поиск заведений временно недоступен.',this.retryAt,'unavailable',outage&&!throttled)
+    throw new VenueSearchError(throttled?'Сервис поиска ограничил число запросов. Повторите позже.':'Поиск заведений временно недоступен.',this.retryAt,'unavailable',outage&&!throttled,throttled)
    }
    if(!response.ok||!response.body)throw new VenueSearchError('Поиск заведений недоступен.',undefined,'unavailable')
    const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',bytes=0
@@ -229,6 +229,17 @@ export class VenueSearchCoordinator{
   }
   const cacheHit=(result:VenueSearchResult)=>{const finish=beginDiagnostic('map','search');finish('success',undefined,{provider:result.provider,cache:'hit',outcome:result.stale||result.nearby?'partial':'complete'});return result}
   const blocked=(message:string,offline=false):never=>{const finish=beginDiagnostic('map','search');finish('error',offline?'network':'unavailable',{cache:'miss',outcome:'blocked',...(offline?{network:'offline'}:{})});throw new VenueSearchError(message,undefined,offline?'network':'unavailable')}
+  // Provider rows retain endpoint/status/cooldown diagnostics, but only the
+  // final unresolved query is eligible for one technical report. A recovered
+  // failure must be invisible to the notification stack.
+  const unresolved=(error:unknown):never=>{
+   check()
+   if(error instanceof VenueSearchError&&!error.throttled&&['network','timeout','unavailable'].includes(error.code)&&!(typeof navigator!=='undefined'&&navigator.onLine===false)){
+    const finish=beginDiagnostic('map','searchFinal')
+    finish('error',error.code,{endpoint:'poi-search',cache:'miss',outcome:'failed'},undefined,undefined,error)
+   }
+   throw error
+  }
   const prior=await cached();if(prior)return cacheHit(prior)
   if(this.crossTab&&typeof navigator!=='undefined'&&navigator.onLine===false){const stale=await cached(true);if(stale)return cacheHit(stale);return blocked('Без сети доступны сохранённые места и уже загруженная карта.',true)}
   if(this.active)return blocked('Дождитесь завершения текущего поиска.')
@@ -239,9 +250,9 @@ export class VenueSearchCoordinator{
    try{return await this.primary.searchDetailed(bounds,options,signal)}
    catch(error){
     check()
-    if(!secondary||!(error instanceof VenueSearchError)||!error.fallbackEligible){const stale=await cached(true);if(stale)return cacheHit(stale);throw error}
+    if(!secondary||!(error instanceof VenueSearchError)||!error.fallbackEligible){const stale=await cached(true);if(stale)return cacheHit(stale);return unresolved(error)}
     // No third network attempt; the primary cooldown is already recorded.
-    try{return await secondary.searchDetailed(bounds,options,signal)}catch(fallbackError){check();const stale=await cached(true);if(stale)return cacheHit(stale);throw fallbackError}
+    try{return await secondary.searchDetailed(bounds,options,signal)}catch(fallbackError){check();const stale=await cached(true);if(stale)return cacheHit(stale);return unresolved(fallbackError)}
    }
   }
   try{
