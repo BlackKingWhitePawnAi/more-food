@@ -54,6 +54,10 @@ async function checkShareHelp(page:Page,dialog:Locator,recipe=false){
   await expect(note).toContainText('Код не зашифрован и не подтверждает подлинность, безопасность еды или факт получения.')
   await expect(note).toContainText('Другой клиент может использовать показанный код даже после закрытия.')
   if(recipe)await expect(copy).toBeVisible()
+  else{
+    await expect(note.getByText('До кнопки «Поделился» остаток не изменится.',{exact:true})).toBeVisible()
+    await expect(note.getByText('Для QR с количеством',{exact:false})).toBeVisible()
+  }
   await expect(help).toHaveAttribute('aria-expanded','true')
   const bounds=await note.boundingBox(),viewport=page.viewportSize()!
   expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.y).toBeGreaterThanOrEqual(0)
@@ -86,8 +90,11 @@ test('actual sender QR shows two packages before debit, close keeps stock, new c
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
   async function prepare(){
     await open();await checkShareHelp(page,dialog)
-    await expect(dialog.getByText(/До кнопки «Поделился» остаток не изменится/)).toBeVisible()
-    await dialog.getByRole('textbox').fill('2')
+    await expect(dialog.getByText(/До кнопки «Поделился» остаток не изменится/)).toBeHidden()
+    const slider=dialog.getByRole('slider')
+    await expect(slider).toHaveValue('1');await expect(slider).toHaveAttribute('max','5')
+    await slider.fill('2');await expect(dialog.getByRole('textbox')).toHaveValue('2')
+    await expect(slider).toHaveAttribute('aria-valuetext','2 уп.')
     await dialog.getByRole('button',{name:'Показать QR'}).click()
     await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
     await expect(dialog.getByText(/После передачи нажмите «Поделился» для локального списания/)).toBeVisible()
@@ -242,7 +249,16 @@ test('partial measured stock has compact share action, collapse and no debit bef
   await openStockGroup(page,'Часть упаковки')
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
-  await dialog.getByRole('textbox').fill('15.5')
+  const slider=dialog.getByRole('slider'),amount=dialog.getByRole('textbox')
+  await expect(amount).toHaveValue('1');await expect(slider).toHaveAttribute('max','60000')
+  await expect(dialog.getByText('Укажите допустимое количество',{exact:true})).toHaveCount(0)
+  await slider.press('Home');await expect(amount).toHaveValue('0');await expect(dialog.getByRole('button',{name:'Показать QR'})).toBeDisabled()
+  await slider.press('End');await expect(amount).toHaveValue('60');await expect(slider).toHaveAttribute('aria-valuetext','60 г')
+  const box=(await slider.boundingBox())!;expect(box.height).toBeGreaterThanOrEqual(48)
+  const position={x:box.width/2,y:box.height/2}
+  if(isMobile)await slider.tap({position});else await slider.click({position})
+  const moved=Number(await slider.inputValue());expect(moved).toBeGreaterThan(0);expect(moved).toBeLessThan(60000)
+  await amount.fill('15.5');await expect(slider).toHaveValue('15500');await expect(slider).toHaveAttribute('aria-valuetext','15,5 г')
   await dialog.getByRole('button',{name:'Показать QR'}).click()
   await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
   expect(await stock(page)).toBe(60000)
@@ -284,7 +300,10 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   const prepare=async()=>{
     await page.getByRole('button',{name:'Поделиться',exact:true}).click()
     if(unit==='pcs')await dialog.getByRole('checkbox',{name:'Передать в штуках'}).check()
-    await dialog.getByRole('textbox').fill(String(quantity))
+    const slider=dialog.getByRole('slider')
+    await expect(slider).toHaveAttribute('max','30000')
+    await slider.fill(String(quantity*1000));await expect(dialog.getByRole('textbox')).toHaveValue(String(quantity))
+    await expect(slider).toHaveAttribute('aria-valuetext',String(quantity).replace('.',',')+' '+label)
     await dialog.getByRole('button',{name:'Показать QR'}).click()
     await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
     const envelope=await scanShown(dialog)
@@ -298,4 +317,61 @@ for(const [unit,label,quantity] of [['ml','мл',12.5],['pcs','шт.',1]] as con
   await expect(dialog).not.toBeVisible();expect(await stock(page)).toBe(30000)
   await prepare();await dialog.getByRole('button',{name:'Поделился',exact:true}).click()
   await expect.poll(()=>stock(page)).toBe(30000-quantity*1000)
+})
+
+test('measured stock sliders select independent lots, invalidate old QR and refuse a stale stock debit',async({page,isMobile})=>{
+  test.setTimeout(120000)
+  if(isMobile)await page.setViewportSize({width:320,height:760})
+  await page.goto('./')
+  const go=(name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
+  await go('Продукты');await openCatalogueCreate(page,'product')
+  await chooseIngredient(page,'Ингредиент','Гречневая крупа сухая')
+  await page.getByLabel('Название',{exact:true}).fill('Две партии QR')
+  await page.getByLabel('Размер упаковки').fill('150')
+  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
+  await go('Закупки');await openShoppingSections(page)
+  for(const qty of ['60.125','20.25']){
+    await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
+    await chooseIngredient(page,'Товар','Две партии QR')
+    await page.getByLabel(/Количество/).fill(qty)
+    await page.getByRole('button',{name:'Подтвердить покупку'}).click()
+    await expect.poll(()=>stock(page)).toBe(qty==='60.125'?60125:80375)
+  }
+  await openStockGroup(page,'Две партии QR');await page.getByRole('button',{name:'Поделиться',exact:true}).first().click()
+  const dialog=page.getByRole('dialog',{name:'Поделиться через QR'}),sliders=dialog.getByRole('slider'),amounts=dialog.getByRole('textbox')
+  await expect(sliders).toHaveCount(2)
+  await expect.poll(async()=>[await amounts.nth(0).inputValue(),await amounts.nth(1).inputValue()].sort()).toEqual(['0','1'])
+  await sliders.nth(0).fill('125');await sliders.nth(1).fill('10000')
+  await expect(amounts.nth(0)).toHaveValue('0.125');await expect(amounts.nth(1)).toHaveValue('10')
+  await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+  await page.locator('html').evaluate(el=>{el.style.fontSize=''})
+  await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+  const old=await scanShown(dialog);if(old.kind!=='product_stock')throw Error()
+  expect(old.payload.lots.map(lot=>lot.quantity)).toEqual([125,10000])
+  expect(await stock(page)).toBe(80375)
+  await sliders.nth(1).press('Home')
+  await expect(amounts.nth(1)).toHaveValue('0')
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeDisabled()
+  await expect(dialog.getByText(/Ранее показанный QR/)).toBeVisible()
+  await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await expect(dialog.getByRole('button',{name:'Поделился',exact:true})).toBeEnabled()
+  const next=await scanShown(dialog);if(next.kind!=='product_stock')throw Error()
+  expect(next.transferId).not.toBe(old.transferId);expect(next.payload.lots.map(lot=>lot.quantity)).toEqual([125])
+  // A concurrent external change must not let an already-rendered code debit
+  // an unavailable amount. Native IDB intentionally bypasses the reactive UI.
+  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+    const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error);open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('stockLots','readwrite'),rows=tx.objectStore('stockLots'),get=rows.getAll()
+      get.onsuccess=()=>{for(const row of get.result)rows.put({...row,remainingQty:1})}
+      tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+    }
+  }))
+  const commit=dialog.getByRole('button',{name:'Поделился',exact:true})
+  if(await commit.isEnabled()){
+    await commit.click();await expect(dialog.locator('p[role="alert"]').filter({hasText:/Товарная партия недоступна|Данные выбранных партий изменились/})).toBeVisible()
+  }else await expect(dialog.getByText('Укажите допустимое количество',{exact:true})).toBeVisible()
+  expect(await stock(page)).toBe(2)
+  await expect(dialog).toBeVisible()
 })
