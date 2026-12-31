@@ -28,7 +28,8 @@ test('catalogue changes selection before generating new card tree; rapid keyboar
   buttons[1]!.click()
  }))
  expect(observed).toBe(true)
- await expect(page.getByRole('list',{name:'Товары'})).toBeVisible()
+ await expect(page.getByRole('list',{name:'Товары'})).toBeAttached()
+ await expect(page.getByRole('list',{name:'Ингредиенты'})).toHaveCount(0)
  await expect(page.getByText('Добавьте свою первую товарную карточку.')).toBeVisible()
  await cat.getByRole('button',{name:/Товары/}).focus()
  await page.keyboard.press('Home');await page.keyboard.press('End');await page.keyboard.press('Home')
@@ -38,6 +39,27 @@ test('catalogue changes selection before generating new card tree; rapid keyboar
 })
 
 test('slow real IndexedDB analytics request leaves indicator responsive, latest wins; current failure rolls back, empty success does not',async({page})=>{
+ // Install before Dexie initializes, so native transaction creation is observed
+ // even if a library retains the original method. Capture actual transaction
+ // metadata, not the JS argument container or optional mode argument.
+ await page.addInitScript(()=>{
+  type Capture={arm:'none'|'obsolete'|'failure';trace:{stores:string[];mode:IDBTransactionMode}[];abort?:()=>void;failed?:boolean}
+  const control:Capture={arm:'none',trace:[]}
+  Object.assign(window,{analyticsNative:control})
+  const original=IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction=function(names,mode,options){
+   const tx=original.call(this,names,mode,options)
+   if(this.name!=='more-food'||control.arm==='none')return tx
+   const stores=Array.from(tx.objectStoreNames)
+   control.trace.push({stores,mode:tx.mode})
+   if(tx.mode==='readonly'&&stores.includes('mealPlans')&&stores.includes('cookingSeries')){
+    const arm=control.arm;control.arm='none'
+    if(arm==='obsolete')control.abort=()=>tx.abort()
+    else {control.failed=true;tx.abort()}
+   }
+   return tx
+  }
+ })
  await setup(page);await nav(page,'Графики').click()
  const period=group(page,'Период графиков'),summary=page.getByRole('region',{name:'Итоги КБЖУ'})
  await expect(summary).toBeVisible()
@@ -54,17 +76,7 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
    keep();tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
- await page.evaluate(()=>{
-  const original=IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction=function(names,mode,options){
-   const tx=original.call(this,names,mode,options)
-   if(Array.isArray(names)&&names.length===2&&names.includes('mealPlans')&&names.includes('cookingSeries')&&mode==='readonly'){
-    IDBDatabase.prototype.transaction=original
-    Object.assign(window,{abortObsoleteAnalyticsRead:()=>tx.abort()})
-   }
-   return tx
-  }
- })
+ await page.evaluate(()=>{(window as unknown as {analyticsNative:{arm:string}}).analyticsNative.arm='obsolete'})
  const frame=await period.evaluate(async el=>{
   const ink=el.querySelector<HTMLElement>('[data-segment-indicator]')!,buttons=el.querySelectorAll('button')
   const rect=()=>ink.getBoundingClientRect()
@@ -86,28 +98,23 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  await expect(summary).toHaveCount(0)
  await expect(page.getByText('Считаем графики…')).toBeVisible()
  await expect(period.locator('[data-segment-indicator]')).toBeVisible()
- await expect.poll(()=>page.evaluate(()=>typeof (window as unknown as {abortObsoleteAnalyticsRead?:()=>void}).abortObsoleteAnalyticsRead)).toBe('function')
+ await expect.poll(()=>page.evaluate(()=>{
+  const c=(window as unknown as {analyticsNative:{abort?:()=>void;trace:{stores:string[];mode:string}[]}}).analyticsNative
+  return typeof c.abort==='function'?'captured':JSON.stringify(c.trace)
+ })).toBe('captured')
  await period.getByRole('button',{name:'Неделя'}).focus()
  await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight')
  await expect(period.getByRole('button',{name:'90 дней'})).toBeFocused()
  await expect(period.getByRole('button',{name:'90 дней'})).toHaveAttribute('aria-pressed','true')
- await page.evaluate(()=>{const control=window as unknown as {abortObsoleteAnalyticsRead:()=>void;releaseAnalyticsRead:()=>void};control.abortObsoleteAnalyticsRead();control.releaseAnalyticsRead()})
+ await page.evaluate(()=>{const control=window as unknown as {analyticsNative:{abort:()=>void};releaseAnalyticsRead:()=>void};control.analyticsNative.abort();control.releaseAnalyticsRead()})
  await expect(summary.getByText('90 дн.',{exact:true})).toBeVisible()
  await expect(page.getByText('Пока нет данных')).toBeVisible()
  await expect(page.getByText('Не удалось загрузить записи рациона.')).toHaveCount(0)
- // Fail only the next two-store analytics transaction, leaving rollback reads
- // free to succeed. This is a real repository error, not test-only app behavior.
- await page.evaluate(()=>{
-  const original=IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction=function(names,mode,options){
-   if(Array.isArray(names)&&names.length===2&&names.includes('mealPlans')&&names.includes('cookingSeries')&&mode==='readonly'){
-    IDBDatabase.prototype.transaction=original
-    throw new DOMException('fixture read failure','UnknownError')
-   }
-   return original.call(this,names,mode,options)
-  }
- })
+ // Abort the next matching native readonly transaction; rollback reads
+ // remain free to succeed. Observe the actual transaction, not its call shape.
+ await page.evaluate(()=>{const c=(window as unknown as {analyticsNative:{arm:string;failed?:boolean}}).analyticsNative;c.arm='failure';c.failed=false})
  await period.getByRole('button',{name:'Неделя'}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {analyticsNative:{failed?:boolean}}).analyticsNative.failed)).toBe(true)
  await expect(period.getByRole('button',{name:'90 дней'})).toHaveAttribute('aria-pressed','true')
  await expect(page.getByText('Не удалось загрузить записи рациона.').first()).toBeVisible()
  await expect(summary.getByText('90 дн.',{exact:true})).toBeVisible()
