@@ -177,7 +177,8 @@ button:disabled { opacity: .6; }
 .cardHeader>.cardTitle{display:contents}
 .cardHeader>.cardTitle>h3{grid-column:2;grid-row:1;align-self:center}
 .cardHeader>.cardTitle>.badges{grid-column:2 / 4;grid-row:2}
-.recipeShare{grid-column:3;grid-row:1;align-self:start}
+.recipeShare{grid-column:3;grid-row:1;align-self:start;margin-block:calc(-1 * var(--space-1-5))}
+.cardHeader{row-gap:var(--space-1-5)}
 
 /* The entire ingredient row opens its existing editor; keep text/quantity
    aligned with the static fallback for unresolved historical references. */

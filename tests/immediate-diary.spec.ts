@@ -216,9 +216,10 @@ for(const theme of ['light','dark'] as const)test('undo exact milk-volume fact r
   const geometry=await undo.evaluate(button=>{
    const group=button.parentElement!,badge=group.firstElementChild!,header=group.parentElement!,card=header.parentElement!
    const b=button.getBoundingClientRect(),s=badge.getBoundingClientRect(),c=card.getBoundingClientRect()
-   return {target:b.width>=48&&b.height>=48,sideBySide:s.right<=b.left+1&&Math.abs((s.top+s.bottom-b.top-b.bottom)/2)<=1,inside:b.right<=c.right+1&&s.left>=c.left-1,headerContainsBadge:badge.textContent==='Выпито'&&header.tagName==='DIV',noOverflow:document.documentElement.scrollWidth<=innerWidth+1}
+   const icon=button.querySelector('svg')!.getBoundingClientRect(),meta=card.querySelector('[data-testid=meal-card-metadata]')!.getBoundingClientRect()
+   return {compactGlyph:icon.width<=20&&icon.height<=20,compactRow:parseFloat(getComputedStyle(button).marginBlockStart)<0&&parseFloat(getComputedStyle(button).marginBlockEnd)<0,nonoverlap:b.bottom<=meta.top+1&&b.top>=c.top-1,target:b.width>=48&&b.height>=48,sideBySide:s.right<=b.left+1&&Math.abs((s.top+s.bottom-b.top-b.bottom)/2)<=1,inside:b.right<=c.right+1&&s.left>=c.left-1,headerContainsBadge:badge.textContent==='Выпито'&&header.tagName==='DIV',noOverflow:document.documentElement.scrollWidth<=innerWidth+1}
   })
-  expect(geometry).toEqual({target:true,sideBySide:true,inside:true,headerContainsBadge:true,noOverflow:true})
+  expect(geometry).toEqual({compactGlyph:true,compactRow:true,nonoverlap:true,target:true,sideBySide:true,inside:true,headerContainsBadge:true,noOverflow:true})
  }
  await undo.click()
  await page.getByRole('dialog',{name:'Отменить запись в дневнике?'}).getByRole('button',{name:'Подтвердить отмену'}).click()

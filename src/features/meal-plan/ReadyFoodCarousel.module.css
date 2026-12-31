@@ -9,8 +9,9 @@
 /* A ready-card hold selects the card, not a native text range or callout. */
 .card{user-select:none;-webkit-touch-callout:none}
 .cardHeader{display:grid;grid-template-columns:minmax(0,1fr) var(--target);align-items:start;gap:var(--space-1);min-width:0}
-.card h3{font-size:var(--type-card-heading-size);line-height:var(--leading-heading);align-self:start;padding-block-start:var(--space-ready-title-center)}
-.share{justify-self:end}
+.card h3{font-size:var(--type-card-heading-size);line-height:var(--leading-heading);align-self:start;padding-block-start:max(0px,calc(var(--space-ready-title-center) - var(--space-1-5)))}
+.share{justify-self:end;margin-block:calc(-1 * var(--space-1-5))}
+.cardHeader{margin-block-end:var(--space-half)}
 .available{color:var(--on-surface-variant);font-size:var(--type-description-size);font-weight:var(--weight-emphasis)}
 .expiry{display:flex;gap:var(--space-2);align-items:center;color:var(--on-surface-variant);font-size:var(--type-description-size);min-width:0}
 .expiry>svg{flex:none}

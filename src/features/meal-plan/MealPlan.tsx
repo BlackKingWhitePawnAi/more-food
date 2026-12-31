@@ -54,7 +54,7 @@ function MealCardHeader({meal,today,onUndo,busy}:{meal:MealPlanRecord;today:stri
   const icon=meal.scannedConsumption||meal.directProduct||meal.fromOutsideStock?'products':category?recipeCategoryIcons[category]:meal.snapshot.restaurant?'lunch':'recipes'
   return <>
     <div className={styles.historyCardHeader}>
-      <strong className={styles.itemTitle}>{meal.snapshot.title}</strong>{onUndo?<div className={styles.historyStatusActions}><MealStatus meal={meal} today={today}/><IconButton icon="undo" label={meal.consumptionGroup?'Отменить группу':'Отменить запись'} disabled={busy} onClick={onUndo}/></div>:<MealStatus meal={meal} today={today}/>}
+      <strong className={styles.itemTitle}>{meal.snapshot.title}</strong>{onUndo?<div className={styles.historyStatusActions}><MealStatus meal={meal} today={today}/><IconButton density="card" icon="undo" label={meal.consumptionGroup?'Отменить группу':'Отменить запись'} disabled={busy} onClick={onUndo}/></div>:<MealStatus meal={meal} today={today}/>}
     </div>
     <small className={styles.historyCardMetadata} data-testid="meal-card-metadata"><Icon name={icon} size={20}/><span>{mealCardMetadata(meal)}</span></small>
     {meal.recurrence&&<small className={styles.muted}>Еженедельное повторение</small>}

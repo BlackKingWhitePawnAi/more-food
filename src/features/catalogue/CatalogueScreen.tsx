@@ -748,7 +748,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <>
         {contentView === 'ingredient' ? <>
         {!visibleIngredients.length && <p>Нет совпадений.</p>}
-        <ul className={styles.list} aria-label="Ингредиенты">{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+        <ul className={styles.list} aria-label="Ингредиенты">{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu cardTrigger label={'Действия ингредиента '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
           {icon:'edit',label:'Изменить',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
           {icon:'copy',label:'Копировать',onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
           {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
@@ -765,11 +765,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <ProductThumbnail photoId={item.photoId} repository={repository}/>
               <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
               <div className={styles.productHeadingActions}>
-                <IconButton icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
+                <IconButton density="card" icon="favorite" label={preferred?'Любимый ★':'Любимый ☆'} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen}
                   onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
-                <ActionMenu label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                <ActionMenu cardTrigger label={'Действия товара '+item.name} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
                   {icon:'edit',label:'Изменить',onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
                   {icon:'delete',label:'Удалить',danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
                 ]}/>
