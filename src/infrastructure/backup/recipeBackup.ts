@@ -169,24 +169,25 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
     const recipeIds = new Set(recipes.map(x => x.id))
     const recipeItems = rowsField(rawItems, 'recipeItems').map((x, i) => recipeItem(x, i, catalogue, recipeIds))
     requireUnique(recipeItems, x => x.id, 'recipeItems')
-    const orders = new Map<string, number[]>()
+    const rowsByRecipe = new Map<string, RecipeItemRecord[]>()
     for (const item of recipeItems) {
-      const values = orders.get(item.recipeId) ?? []
-      values.push(item.order)
-      orders.set(item.recipeId, values)
+      const values = rowsByRecipe.get(item.recipeId) ?? []
+      values.push(item)
+      rowsByRecipe.set(item.recipeId, values)
     }
+    const ingredientsById=new Set(catalogue.ingredients.map(row=>row.id))
+    const productsById=new Map(catalogue.products.map(row=>[row.id,row.ingredientId]))
     for (const recipe of recipes) {
-      const values = orders.get(recipe.id)
-      if (values?.sort((a, b) => a - b).some((order, i) => order !== i)) {
+      const rows=rowsByRecipe.get(recipe.id)??[]
+      if ((!includesIntents&&!rows.length)||rows.sort((a,b)=>a.order-b.order).some((row,i)=>row.order!==i)) {
         throw new BackupError('Рецепт ' + recipe.id + ': отсутствуют позиции или нарушен их порядок.')
       }
       const intents=recipe.ingredientIntents
-      const rows=recipeItems.filter(item=>item.recipeId===recipe.id)
       const invalid=recipeIntentError({...recipe,items:rows})
       if(invalid)throw new BackupError('Рецепт '+recipe.id+': '+invalid)
       for(const intent of intents??[]){
-        if(intent.ingredientId&&!catalogue.ingredients.some(item=>item.id===intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.')
-        if(intent.productId&&!catalogue.products.some(item=>item.id===intent.productId&&item.ingredientId===intent.ingredientId))throw new BackupError('Товар импорта не соответствует ингредиенту.')
+        if(intent.ingredientId&&!ingredientsById.has(intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.')
+        if(intent.productId&&productsById.get(intent.productId)!==intent.ingredientId)throw new BackupError('Товар импорта не соответствует ингредиенту.')
       }
     }
     return { ...catalogue, recipes, recipeItems }

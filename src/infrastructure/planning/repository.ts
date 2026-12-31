@@ -195,7 +195,7 @@ export class PlanningRepository {
       const stored=await this.recipesTable.get(input.recipe.id)
       if(!stored||!isHomeRecipe(stored)||input.recipe.updatedAt!==undefined&&input.recipe.updatedAt!==stored.updatedAt)throw new DiagnosticRejection('INVALID_RECIPE','Выберите актуальный сохранённый рецепт.')
       const itemRows=await this.recipeItemsTable.where('recipeId').equals(stored.id).sortBy('order')
-      if(!itemRows.length||!itemRows.every(isHomeRecipeItem))throw new DiagnosticRejection('INVALID_RECIPE','В домашнем рецепте нет ингредиентов.')
+      if(!itemRows.every(isHomeRecipeItem))throw new DiagnosticRejection('INVALID_RECIPE','В домашнем рецепте нет ингредиентов.')
       const current:ResolvedRecipe={...stored,items:itemRows.map(({recipeId,order,...item})=>{void recipeId;void order;return item})}
       const {ingredients,products}=await this.catalog(),now=this.clock()
       const series=validateCookingSeries({id:input.id,recipeId:stored.id,recipeRevision:stored.updatedAt,start:input.start,weekdays:days,cookServings:input.cookServings,eatServings:input.eatServings,
@@ -234,7 +234,7 @@ export class PlanningRepository {
       if(!stored||!isHomeRecipe(stored)) throw new DiagnosticRejection('INVALID_RECIPE','Выберите сохранённый домашний рецепт.')
       if(input.recipe.updatedAt!==undefined&&input.recipe.updatedAt!==stored.updatedAt)throw new DiagnosticRejection('CONFLICT','Рецепт изменён. Выберите обновлённый рецепт.')
       const itemRows=await this.recipeItemsTable.where('recipeId').equals(stored.id).sortBy('order')
-      if(!itemRows.length||!itemRows.every(isHomeRecipeItem))throw new DiagnosticRejection('INVALID_RECIPE','В домашнем рецепте нет ингредиентов.')
+      if(!itemRows.every(isHomeRecipeItem))throw new DiagnosticRejection('INVALID_RECIPE','В домашнем рецепте нет ингредиентов.')
       const current:ResolvedRecipe={...stored,items:itemRows.map(({recipeId,order,...item})=>{void recipeId;void order;return item})}
       const {ingredients,products}=await this.catalog();const snapshot=frozenSnapshot(current,ingredients,products)
       const template={recipeId:input.recipe.id,cookServings:input.cookServings,eatServings:input.eatServings,snapshot}

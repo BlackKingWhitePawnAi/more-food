@@ -33,7 +33,7 @@ export interface NutritionItem {
 export interface RecipeNutritionInput {
   servings: number | null
   items: readonly NutritionItem[]
-  ingredientIntents?: readonly {id:string;status:'resolved'|'kept_unresolved';provenance?:string;sourceQuantity?:{approximate:boolean}}[]
+  ingredientIntents?: readonly {id:string;status:'resolved'|'kept_unresolved';provenance?:string;sourceQuantity?:{approximate:boolean;kind?:string}}[]
   /** Actual cooked yield by mass, never inferred from raw ingredient weights. */
   cookedYield?: Quantity
 }
@@ -164,9 +164,12 @@ export function calculateNutrition(recipe: RecipeNutritionInput): Result<Nutriti
     if (!isQuantity(item.normalizedQty) || item.normalizedQty.milli <= 0) {
       return err('INVALID_QUANTITY', `Некорректное количество ингредиента: ${item.id}`)
     }
+    const before=NUTRIENT_KEYS.map(key=>whole[key].knownItems)
     accumulateItem(whole, item, warnings)
     const intent=recipe.ingredientIntents?.find(row=>row.id===item.id)
-    if(intent?.provenance==='estimate'||intent?.sourceQuantity?.approximate)for(const nutrient of NUTRIENT_KEYS)whole[nutrient].estimated||=whole[nutrient].knownItems>0
+    if(intent?.provenance==='estimate'||intent?.sourceQuantity?.approximate||intent?.sourceQuantity?.kind==='range')NUTRIENT_KEYS.forEach((nutrient,index)=>{
+      if(whole[nutrient].knownItems>before[index]!)whole[nutrient].estimated=true
+    })
   }
   for(const intent of recipe.ingredientIntents??[]){
     if(intent.status!=='kept_unresolved')continue
