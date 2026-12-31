@@ -193,8 +193,16 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
   }
  }
  const track=dash.getByTestId('day-macro-proteinG').locator('[aria-hidden="true"] > div')
- expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).not.toBe('0s')
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionProperty)).toContain('width')
+ expect(await track.evaluate(el=>{
+  const style=getComputedStyle(el),properties=style.transitionProperty.split(',').map(value=>value.trim()),durations=style.transitionDuration.split(',')
+  const index=properties.indexOf('width')
+  return index<0?0:parseFloat(durations[index%durations.length]!)
+ })).toBeGreaterThan(0)
  await page.emulateMedia({reducedMotion:'reduce'})
- expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s')
+ // The global reduced-motion token intentionally uses .01ms, but this track
+ // disables its transition entirely (no interpolating property).
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionProperty)).toBe('none')
+ expect(await track.evaluate(el=>parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.00001)
  expect(await records(page)).toEqual(initial)
 })
