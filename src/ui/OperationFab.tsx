@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,useState,type CSSProperties} from 'react'
+import {useEffect,useId,useLayoutEffect,useRef,useState,type CSSProperties} from 'react'
 import type {OperationLocation} from '../app/operations'
 import {useOperationSnapshot} from '../app/operations'
 import {hasPendingAppOperation} from '../app/updateGuard'
@@ -15,6 +15,17 @@ export function OperationFab({onResume,disabled}:{onResume:(section:OperationLoc
   const ask=useQuestion(),asking=useRef(false)
   const [offset,setOffset]=useState(0)
   const panelId=useId(),host=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null)
+  const hasItems=items.length>0
+  // Keep the last page controls reachable above the actual floating trigger.
+  // Measure only the collapsed button, not the transient expanded overlay.
+  useLayoutEffect(()=>{
+    const button=trigger.current,shell=host.current?.parentElement
+    if(!hasItems||!button||!shell)return
+    const measure=()=>shell.style.setProperty('--operation-fab-reserve',`calc(${Math.ceil(button.getBoundingClientRect().height)}px + var(--space-2))`)
+    const resize=new ResizeObserver(measure)
+    resize.observe(button);measure()
+    return ()=>{resize.disconnect();shell.style.removeProperty('--operation-fab-reserve')}
+  },[hasItems])
   useEffect(()=>{
     const viewport=window.visualViewport
     if(!viewport)return
