@@ -20,6 +20,7 @@ import {planning} from '../../infrastructure/planning/repository'
 import type {MealPlanRecord} from '../../infrastructure/planning/types'
 import {Badge,Button,Card, ExpansionItem } from '../../ui/components'
 import {DistributionChart,HeatmapChart,TrendChart,MultiTrendChart} from '../../ui/NutritionCharts'
+import {formatChartDateRange} from '../../ui/chartDate'
 import {RequiredText} from '../../ui/RequiredText'
 import {calendarSpan,fullCalendarDate} from '../planning/calendar'
 import {quantityText,useCurrentLocalDate} from '../planning/common'
@@ -36,11 +37,9 @@ const labels:Record<NutrientKey,{name:string;short:string;unit:string}>={
   carbsG:{name:'Углеводы',short:'У',unit:'г'},
 }
 const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1})
-const dateLabel=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
 const shortDate=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',timeZone:'UTC'})
-const periodText=(p:Period)=>dateLabel.format(new Date(p.start+'T00:00:00Z'))+' — '+dateLabel.format(new Date(p.end+'T00:00:00Z'))
+const periodText=(p:Period)=>formatChartDateRange(p.start,p.end)
 const dateShort=(day:string)=>shortDate.format(new Date(day+'T00:00:00Z'))
-const chartDate=(day:string,range:Period)=>range.start.slice(0,4)!==range.end.slice(0,4)?day.split('-').reverse().join('.'):dateShort(day)
 function getPreset(today:string,kind:Exclude<PeriodKind,'custom'>):Period{
   if(kind==='90')return presetPeriod(today,90)
   const {start,end}=calendarSpan(today,kind)
@@ -279,7 +278,7 @@ function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
           <HelpHeading title="Калории · план и факт">Дни без записей и неизвестное значение — не нулевые калории. Для точных значений отдельных дат используйте выбор даты или таблицу.</HelpHeading>
           <TrendChart key={range.start+range.end} title="Калории по дням" unit="ккал" mode="lines" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} points={analytics.days.map(d=>{
             const p=goals.days[d.date]!.target.kcal,a=keyPoint(d.actual,'kcal')
-            return {label:chartDate(d.date,range),planned:p,actual:a.value,actualPartial:a.partial,actualEstimated:a.estimated,actualEmpty:a.empty,actualEvents:a.events}
+            return {label:d.date,planned:p,actual:a.value,actualPartial:a.partial,actualEstimated:a.estimated,actualEmpty:a.empty,actualEvents:a.events}
           })} onSelect={index=>setDay(analytics.days[index]!.date)}/>
 
         </Card>
@@ -287,7 +286,7 @@ function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
           <HelpHeading title="Динамика КБЖУ">Среднее по дням с полными записанными значениями за последние 7 дней включительно. Пропуски не добавляют нули.</HelpHeading>
           <SegmentedControl label="Данные динамики" value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:'Факт'},{value:'planned',label:'План'}]}/>
           <SegmentedControl label="Режим динамики" value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:'По дням'},{value:'rolling',label:'Среднее 7 дней'}]}/>
-          {trendPending?<p role="status">Обновляем динамику…</p>:<MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={dataTrendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>chartDate(d.date,range))} series={NUTRIENT_KEYS.map(key=>({
+          {trendPending?<p role="status">Обновляем динамику…</p>:<MultiTrendChart key={range.start+range.end} title="КБЖУ по дням" missingValueLabel={dataTrendKind==='planned'?'Норма не задана':undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>d.date)} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:labels[key].unit==='ккал'?'ккал':'г',values:analytics.days.map(d=>{
               if(dataTrendKind==='planned')return {value:goals.days[d.date]![dataRolling?'rolling7':'target'][key]}
               const avg=d.rolling7.actual[key]

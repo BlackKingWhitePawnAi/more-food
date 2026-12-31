@@ -83,7 +83,7 @@ test('OpenLayers header map and local restaurant menu import, explicit intake no
  for(const key of ['stockLots','cookedBatches','stockOperations'])expect(voided[key]).toEqual(before[key])
  await nav(page).getByRole('button',{name:'Графики',exact:true}).click()
  const date=page.getByRole('region',{name:'Калории по дням',exact:true}).getByRole('combobox',{name:'Дата / период'})
- await date.selectOption({label:'28.12'})
+ await date.selectOption({label:'28 декабря'})
  await expect(day).toContainText('Записей в дневнике: 0')
  await expect(event).toContainText('Отменено')
  await expect(event).not.toContainText('Не все КБЖУ были доступны при записи.')
