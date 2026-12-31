@@ -395,6 +395,29 @@ test('long press selects multiple ready cards, group QR and intake use exact por
 })
 
 test('ready group dock coexists with real minimized operations and keyboard viewport without transparent interception',async({page,isMobile})=>{
+ // Dexie binds the native transaction method when opening the DB. Install
+ // before navigation; arm only the actual group write after setup.
+ await page.addInitScript(()=>{
+  const failure={armed:false,attempted:false,wrote:false,aborted:false}
+  Object.assign(window,{groupWriteFailure:failure})
+  let target:IDBTransaction|undefined
+  const original=IDBDatabase.prototype.transaction,put=IDBObjectStore.prototype.put
+  IDBDatabase.prototype.transaction=function(names,mode,options){
+   const tx=original.call(this,names,mode,options),stores=Array.from(tx.objectStoreNames)
+   if(failure.armed&&this.name==='more-food'&&tx.mode==='readwrite'&&stores.includes('mealPlans')&&stores.includes('cookedBatches')&&stores.includes('cookingSeries')){
+    failure.armed=false;failure.attempted=true;target=tx
+    tx.addEventListener('abort',()=>{failure.aborted=true},{once:true})
+   }
+   return tx
+  }
+  IDBObjectStore.prototype.put=function(...args:Parameters<IDBObjectStore['put']>){
+   const req=put.apply(this,args)
+   if(this.transaction===target&&this.name==='mealPlans'&&args[0]?.consumptionGroup){
+    req.addEventListener('success',()=>{failure.wrote=true;this.transaction.abort()},{once:true})
+   }
+   return req
+  }
+ })
  await setup(page,isMobile,false,true)
  await page.evaluate(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
  await page.reload()
@@ -434,18 +457,11 @@ test('ready group dock coexists with real minimized operations and keyboard view
  // A real failed group-write transaction leaves the selection and stock intact,
  // creating a persistent error Notify over the two independent FABs.
  const before=await data(page)
- await page.evaluate(()=>{
-  const original=IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction=function(names,mode,options){
-   if(Array.isArray(names)&&names.includes('mealPlans')&&names.includes('cookedBatches')&&names.includes('cookingSeries')&&mode==='readwrite'){
-    IDBDatabase.prototype.transaction=original
-    throw new Error('fixture group write failure')
-   }
-   return original.call(this,names,mode,options)
-  }
- })
+ const failureState=()=>page.evaluate(()=>(window as unknown as {groupWriteFailure:{armed:boolean;attempted:boolean;wrote:boolean;aborted:boolean}}).groupWriteFailure)
+ await page.evaluate(()=>{(window as unknown as {groupWriteFailure:{armed:boolean}}).groupWriteFailure.armed=true})
  await eat.click()
- const notice=page.locator('[data-notice-id]').filter({hasText:'fixture group write failure'})
+ await expect.poll(failureState).toEqual({armed:false,attempted:true,wrote:true,aborted:true})
+ const notice=page.locator('[data-notice-id]').filter({hasText:'Не удалось записать приём пищи.'})
  await expect(notice).toBeVisible()
  expect(await data(page)).toEqual(before)
  await expect(dock).toContainText('Выбрано: 1')
@@ -462,10 +478,15 @@ test('ready group dock coexists with real minimized operations and keyboard view
  const hub=page.getByRole('region',{name:'Незавершённые операции'})
  await expect(hub).toBeVisible();await expect(dock).not.toBeVisible()
  await expect.poll(async()=>Math.abs(stackedPadding-await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))-dockReserve)).toBeLessThanOrEqual(1)
- await notice.getByRole('button',{name:/Закрыть/}).click()
  await hub.getByRole('button',{name:'Скрыть список операций'}).click()
  await expect(dock).toBeVisible();await expect(dock).toContainText('Выбрано: 1')
  await expect.poll(async()=>Math.abs(await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))-stackedPadding)).toBeLessThanOrEqual(1)
+ // Error notices remain queued, including if another diagnostic incident has
+ // joined them. Open the stack using its own control if the error is hidden.
+ if(await notice.getAttribute('data-notice-visible')==='false')await page.getByRole('button',{name:/Показать ещё уведомления/}).click()
+ await expect(notice).toBeVisible()
+ await notice.getByRole('button',{name:'Закрыть уведомление'}).click()
+ await expect(notice).toHaveCount(0)
  await page.evaluate(()=>{const viewport=window.visualViewport!;Object.defineProperty(viewport,'height',{configurable:true,get:()=>340});viewport.dispatchEvent(new Event('resize'))})
  await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y>=0&&a.y+a.height<=b.y&&b.y+b.height<=341)}).toBe(true)
  await eat.focus();await expect(eat).toBeFocused()

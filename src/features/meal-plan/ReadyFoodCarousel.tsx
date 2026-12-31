@@ -10,6 +10,7 @@ import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
+import {DiagnosticRejection} from '../../infrastructure/diagnostics/journal'
 import {consumptionUndoAction,fmt} from '../planning/common'
 import {isDebitPending} from './readyFoodPending'
 import {useLongPressSelection} from './useLongPressSelection'
@@ -104,7 +105,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    const debits=saved.map(meal=>meal.id)
    pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
    notify('Съедено: '+fmt(lots.reduce((sum,l)=>sum+l.servings,0))+' порц.','success',consumptionUndoAction(saved[0]!.id,notify,notifyError))
-  }catch(error){notify(error instanceof Error?error.message:'Не удалось записать приём пищи.','error')}
+  }catch(error){notifyError(error instanceof DiagnosticRejection?error.message:'Не удалось записать приём пищи.',error)}
   finally{lock.current=false;setSaving(false)}
  }
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
