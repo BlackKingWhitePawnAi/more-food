@@ -37,7 +37,7 @@
   .macroLabel{grid-template-columns:minmax(0,1fr);gap:var(--space-half)}
   .macroLabel strong{text-align:start}
 }
-@media(max-width:599px){.dashboard{padding:var(--space-1-5);gap:var(--space-1-5)}}
+@media(max-width:599px){.dashboard{padding:var(--space-1);gap:var(--space-1)}}
 @container (min-width:36rem){
   .energy{grid-template-columns:minmax(0,1fr) var(--size-energy-ring-normal) minmax(0,1fr)}
   .energyCenter{min-height:var(--size-energy-ring-normal)}
