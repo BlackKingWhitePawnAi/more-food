@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useRef,useState} from 'react'
+import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {buildPeriodSummary,countWord,dayStatusLabels,reportAverage,reportDateLabel,reportFilename,reportKcal,reportPeriodLabel,reportTitle,type ReportBlocks,type ReportKind,type PeriodSummary} from '../../domain/analytics/periodSummary'
 import {reportRender} from '../../design/render-tokens'
@@ -64,24 +64,42 @@ function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks
 
 export function PeriodReport({onBack}:{onBack:()=>void}){
  const today=useCurrentLocalDate(),[kind,setKind]=useState<ReportKind>('week'),[anchor,setAnchor]=useState<string|null>(null)
+ const [revision,setRevision]=useState(0)
+ const [confirmed,setConfirmed]=useState<{revision:number;kind:ReportKind;anchor:string|null}|null>(null)
+ const [failure,setFailure]=useState<number|null>(null),notify=useNotify()
  const [blocks,setBlocks]=useState<ReportBlocks>({nutrition:true,actions:true}),[busy,setBusy]=useState(false)
+ const reportKind=useDeferredValue(kind),reportAnchor=useDeferredValue(anchor),reportBlocks=useDeferredValue(blocks)
+ const reportRevision=useDeferredValue(revision)
+ const pending=reportRevision!==revision||reportKind!==kind||reportAnchor!==anchor||reportBlocks!==blocks
+ const reportSelected=reportAnchor&&reportAnchor<today?reportAnchor:today
+ const reportSpan=calendarSpan(reportSelected,reportKind)
  const selected=anchor&&anchor<today?anchor:today
  const span=calendarSpan(selected,kind),current=calendarSpan(today,kind)
  const next=shiftCalendarDate(selected,kind,1),previous=shiftCalendarDate(selected,kind,-1)
  const meals=useLiveQuery(async()=>{try{return {value:await planning.meals()}}catch{return {error:true}}},[])
  const calculated=useMemo(()=>{
   if(!meals?.value)return undefined
-  try{return {value:buildPeriodSummary(meals.value,kind,span.start,span.end,today)}}catch{return {error:true}}
- },[meals,kind,span.start,span.end,today])
+  try{return {value:buildPeriodSummary(meals.value,reportKind,reportSpan.start,reportSpan.end,today)}}catch{return {error:true}}
+ },[meals,reportKind,reportSpan.start,reportSpan.end,today])
  const report=calculated?.value
+ const reportError=!pending&&Boolean(meals?.error||calculated?.error)
+ if(!pending&&report&&confirmed?.revision!==revision)setConfirmed({revision,kind,anchor})
+ if(reportError&&failure!==revision){
+  setFailure(revision)
+  if(confirmed&&(confirmed.kind!==kind||confirmed.anchor!==anchor)){
+   setKind(confirmed.kind);setAnchor(confirmed.anchor)
+  }
+ }
+ useEffect(()=>{if(failure!==null)notify('Не удалось рассчитать итоги периода.','error')},[failure,notify])
+ function chooseKind(next:ReportKind){if(next!==kind){setKind(next);setRevision(value=>value+1)}}
  function navigate(direction:-1|1){
   const date=direction===1?next:previous
-  setAnchor(calendarSpan(date,kind).start>=current.start?null:date)
+  setAnchor(calendarSpan(date,kind).start>=current.start?null:date);setRevision(value=>value+1)
  }
  return <section className={styles.screen} aria-label="Итоги периода">
   <Card className={styles.card}>
    <div className={styles.heading}><IconButton icon="back" label="Назад к графикам" autoFocus onClick={onBack} disabled={busy}/><h2>Итоги периода</h2></div>
-   <SegmentedControl label="Период итогов" value={kind} onChange={setKind} disabled={busy} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'}]}/>
+   <SegmentedControl label="Период итогов" value={kind} onChange={chooseKind} disabled={busy} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'}]}/>
    <div className={styles.navigation}>
     <IconButton icon="back" label="Предыдущий период" disabled={busy||previous===selected} onClick={()=>navigate(-1)}/>
     <div aria-live="polite"><strong>{reportPeriodLabel({start:span.start,through:today<span.end?today:span.end})}</strong>
@@ -92,9 +110,9 @@ export function PeriodReport({onBack}:{onBack:()=>void}){
     <label><input type="checkbox" checked={blocks.nutrition} disabled={busy} onChange={event=>setBlocks(old=>({...old,nutrition:event.target.checked}))}/>КБЖУ</label>
     <label><input type="checkbox" checked={blocks.actions} disabled={busy} onChange={event=>setBlocks(old=>({...old,actions:event.target.checked}))}/>Действия</label>
    </div>
-   {!meals&&<p role="status">Готовим итоги…</p>}
-   {(meals?.error||calculated?.error)&&<p role="alert">Не удалось рассчитать итоги периода.</p>}
-   {report&&<ReportPreview report={report} blocks={blocks} busy={busy} setBusy={setBusy}/>}
+   {(!meals||pending)&&<p role="status">Готовим итоги…</p>}
+   {reportError&&<p role="alert">Не удалось рассчитать итоги периода.</p>}
+   {!pending&&report&&<ReportPreview report={report} blocks={reportBlocks} busy={busy} setBusy={setBusy}/>}
   </Card>
  </section>
 }

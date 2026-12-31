@@ -215,3 +215,5 @@ button:disabled { opacity: .6; }
 
 /* The same compact paired controls as the ready-recipe library. */
 .searchBar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center;min-inline-size:0}
+
+.libraryContent:not([hidden]) { display:grid; gap:var(--space-3); min-width:0; }
