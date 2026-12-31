@@ -310,7 +310,7 @@ function AppShell() {
     operations.resume(id)
   }
   return (
-    <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
+    <div ref={shellRef} className={styles.shell} data-ready-fab-root data-map-open={mapOpen||undefined}>
       <a className={styles.skipLink} href="#main-content">Перейти к содержимому</a>
       <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>

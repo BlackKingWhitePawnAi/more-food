@@ -15,7 +15,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   await expect(actual).toHaveText('0')
   await expect(target).toHaveText('—')
   await expect(dashboard.getByRole('progressbar')).toHaveCount(0)
-  if(isMobile)expect((await dashboard.boundingBox())!.height).toBeLessThanOrEqual(420)
+  if(isMobile)expect((await dashboard.boundingBox())!.height).toBeLessThanOrEqual(300)
   await dashboard.getByRole('button',{name:'Задать цель'}).click()
   const settings=page.getByRole('dialog',{name:'Настройки'})
   await settings.getByRole('region',{name:'Нормы КБЖУ'}).getByRole('button',{name:'Задать вручную'}).click()
@@ -80,7 +80,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   await picker.getByRole('button',{name:'Предыдущий день'}).click();await expect(actual).toHaveText(/2\s?300/)
   expect(await persisted()).toEqual(beforeDateChange)
   if(isMobile){
-    expect((await dashboard.boundingBox())!.height).toBeLessThanOrEqual(420)
+    expect((await dashboard.boundingBox())!.height).toBeLessThanOrEqual(300)
     await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})
   }
   expect(await dashboard.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
