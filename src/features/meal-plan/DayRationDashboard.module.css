@@ -1,6 +1,7 @@
 .dashboard{position:relative;display:grid;gap:var(--space-1);padding:var(--space-2);min-width:0;container-type:inline-size}
-/* One shared number row, not three independently centered columns. */
-.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(var(--type-energy-caption-size),1fr) auto minmax(var(--type-energy-caption-size),1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
+/* Size the parent grid, not its subgrid: the latter cannot set the ring
+   track height. The compact ring needs no fictitious text to remain round. */
+.energy{display:grid;min-block-size:var(--size-energy-ring-dense);grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(var(--type-energy-caption-size),1fr) auto minmax(var(--type-energy-caption-size),1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
 /* The settings shortcut belongs under the target's own number, not in
    a fourth full-card row. Its touch target remains 48px. */
 .energy[data-goal-action]{grid-template-rows:minmax(var(--size-icon-large),auto) auto minmax(var(--layout-energy-caption-row),auto)}
@@ -29,7 +30,7 @@
 .track{height:var(--size-progress-dense);border-radius:var(--radius-full);background:var(--surface-container);overflow:hidden;min-width:0}
 .track>div{height:100%;background:var(--primary);border-radius:inherit}
 .macro[data-over] .track>div{background:var(--error)}
-.macro[data-over] small{color:var(--error)}
+.macro[data-over] small{color:var(--error);font-size:inherit;line-height:inherit}
 .srOnly{position:absolute;width:var(--size-sr-only);height:var(--size-sr-only);overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @container (min-width:36rem){
   .energy{grid-template-columns:1fr minmax(var(--size-scanner-viewport-reserve),var(--layout-energy-ring-wide)) 1fr;grid-template-rows:minmax(var(--type-energy-caption-size),1fr) auto minmax(var(--type-energy-caption-size),1fr)}
@@ -48,11 +49,11 @@
 .energy[data-extreme] .energyCenter{grid-column:1}
 .energy[data-extreme] .side[data-side=actual]{grid-column:1;grid-row:2/span 3}
 .energy[data-extreme] .side[data-side=target]{grid-column:1;grid-row:5/span 3}
-.energyCenter[data-long]{display:flex;flex-direction:column;align-items:center;justify-content:center}
-.energyCenter[data-long] .ring{position:static;width:min(100%,var(--size-energy-ring-compact));height:var(--size-energy-ring-compact)}
+.energyCenter[data-long]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1)}
+.energyCenter[data-long] .ring{position:static;flex:none;width:min(100%,var(--size-energy-ring-compact));height:var(--size-energy-ring-compact)}
 .energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:var(--space-half)}
 .energyCenter[data-long] .centerContent strong,.energyCenter[data-long] .centerContent small{grid-row:auto}
-@container (width < 20rem){.number{font-size:var(--type-energy-number-narrow-size)}}
+@container (width < 20rem){.number{font-size:var(--type-energy-number-narrow-size)}.marker{font-size:var(--type-caption-micro-size)}}
 @container (width < 15rem){
   .energy,.energy[data-goal-action]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
   .energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}

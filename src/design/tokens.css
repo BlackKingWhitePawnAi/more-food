@@ -112,7 +112,7 @@
   --size-chart-legend-limit: 4rem;
   --size-chart-axis-limit: 5em;
   --size-energy-ring-compact: 6rem;
-  --size-energy-ring-dense: 7rem;
+  --size-energy-ring-dense: 7.5rem;
   --size-energy-panel-compact: 8rem;
   --size-energy-ring-normal: 10rem;
   --size-energy-ring-large: 14rem;
@@ -300,7 +300,7 @@
   --type-chart-marker-size: .7em;
   --type-energy-caption-size: .72rem;
   --type-energy-number-size: 1rem;
-  --type-energy-number-narrow-size: .9rem;
+  --type-energy-number-narrow-size: .82rem;
   --type-energy-number-weight: var(--weight-display);
   --type-energy-action-size: .73rem;
   --type-energy-action-leading: 1.1;
