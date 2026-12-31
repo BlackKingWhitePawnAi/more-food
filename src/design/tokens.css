@@ -141,6 +141,12 @@
   --layout-energy-caption-row: 38px;
   --layout-energy-ring-wide: 148px;
   --layout-energy-number-row: 54px;
+  /* Intrinsic sizing samples include 14-digit daily amounts and two decimals.
+     They wrap using the same font and group opportunities as real numbers. */
+  --layout-ration-action-row: calc(var(--type-energy-action-size) * var(--type-energy-action-leading) * 2 + 2 * var(--space-1));
+  --layout-ration-numeral-sample: "98 765 432 101 234,56";
+  --layout-ration-macro-sample: "≈ ≥ 98 765 432 101 234,56 / 9 999,99 г ↑";
+  --layout-ration-date-sample: "30 сентября 2026";
   --layout-ready-card-max: 344px;
   --layout-ready-counter-min: 136px;
   --layout-planning-cell-min: 8.625rem;

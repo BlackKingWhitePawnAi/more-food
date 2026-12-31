@@ -194,7 +194,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       <Button icon="add" variant={composer==='cook'?'tonal':'primary'} data-testid="tour-plan-cook" aria-label="Запланировать приготовление" aria-expanded={composer==='cook'} onClick={event=>openComposer('cook',event.currentTarget)}>Готовить</Button>
       <Button icon={selected>today?'meal-plan':'recipes'} variant="secondary" data-testid="tour-plan-eat"
         aria-label={selected>today?'Запланировать съесть':'Добавить употребление'} aria-expanded={composer==='eat'||composer==='planEat'}
-        onClick={event=>openComposer(selected>today?'planEat':'eat',event.currentTarget)}>{selected>today?'Запланировать':'Съесть'}</Button>
+        onClick={event=>openComposer(selected>today?'planEat':'eat',event.currentTarget)}><span className={styles.composerDateLabel}><span>{selected>today?'Запланировать':'Съесть'}</span></span></Button>
     </div>
     <ReadyFoodCarousel batches={batches} meals={persistedMeals} today={today} active={sectionVisible&&selected===today} onEaten={()=>setSelected(today)} onShare={openBatchShare} onGroupShare={openGroupShare} shareBlocked={Boolean(shareTarget)||a.busy}/>
 

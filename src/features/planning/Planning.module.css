@@ -218,3 +218,8 @@ form.actions>label{flex:1 1 min(var(--layout-form-field-min),100%);min-width:0}
 .historyShortage .cookedGeneric,.historyCoverage .cookedGeneric{padding:var(--space-1) var(--space-1) 0}
 .historyShortage .cookedGenericRow+.cookedGenericRow,.historyCoverage .cookedGenericRow+.cookedGenericRow{border-top:var(--stroke-hairline) solid var(--card-outline)}
 .cookedCoveredLabel{grid-column:1/-1;color:var(--on-surface-variant);font-size:var(--type-badge-size);font-weight:var(--type-badge-weight);margin-block-start:var(--space-1)}
+
+/* Preserve the action row when a day changes from intake to future planning. */
+.composerDateLabel{display:grid;min-width:0;overflow-wrap:anywhere}
+.composerDateLabel::before,.composerDateLabel>span{grid-area:1/1;min-width:0}
+.composerDateLabel::before{content:"Запланировать";visibility:hidden;pointer-events:none}
