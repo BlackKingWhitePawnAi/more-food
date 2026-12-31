@@ -537,7 +537,7 @@ test('cache cleanup remains available after blocked location reset; pending clea
  await region.getByRole('button',{name:'Сбросить местоположение'}).click()
  await page.getByRole('dialog',{name:'Сбросить местоположение?'}).getByRole('button',{name:'Сбросить',exact:true}).click()
  await expect(page.getByRole('alert').filter({hasText:'Не удалось очистить кэш результатов поиска.'})).toBeVisible()
- await page.getByRole('button',{name:'Закрыть уведомление'}).click()
+ await page.getByRole('button',{name:'Закрыть уведомление',description:/Не удалось очистить кэш результатов поиска/}).click()
  await expect(region.getByRole('button',{name:'Сбросить местоположение'})).toHaveCount(0)
  const clear=region.getByRole('button',{name:'Очистить кэш поиска'})
  await expect(clear).toBeEnabled()
