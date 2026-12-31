@@ -21,7 +21,7 @@ const plainPrice = new RegExp('^(.+?)(?:\\s{2,}|\\s+)(\\d+[.,]\\d{2}(?:\\s*(?:�
 const explicitAmount = new RegExp('^(?:кол(?:ичество|[.\\- ]?во)?\\.?|qty)\\s*[:=]?\\s*' + quantity + '$', 'iu')
 const explicitUnit = new RegExp('^(?:ед\\.?\\s*(?:изм\\.?)?|единица(?: измерения)?|unit)\\s*[:=]?\\s*(' + rawUnit + ')$', 'iu')
 const fiscalHeaders = /^(?:кассовый чек|чек коррекции|кассир|зн\s*ккт|заводской|рег(?:истрационный|\.)\s*(?:№|номер)?\s*ккт|рн\s*ккт|фн(?=\s|:)|фд(?=\s|:)|фп(?:д)?(?=\s|:)|сайт|адрес|место расч[её]тов|смена|чек\s*№|покупатель|электронная почта|e-mail|телефон|наличными|безналичными|безналичный|наличные|оплата|сдача|ндс|сно|сумма без ндс|к оплате|спасибо за|https?:\/\/)/iu
-const excludedItem = /^(?:скидк[аи]|купон|бонус(?:ы|ная оплата)?|сервисный сбор|доставк[аи]|услуг[аи]|комисси[яи]|пакет(?:\s+(?:майка|пак,|полиэтилен\p{L}*|бумажн\p{L}*|фасовочн\p{L}*|платн\p{L}*))?(?=\s*\d|\s*$|\s+(?:майка|полиэтилен|бумажн|фасовочн|платн))|[−-]\s*скидк[аи])(?=\W|$)/iu
+const excludedItem = /^(?:скидк[аи]|купон|бонус(?:ы|ная оплата)?|сервисный сбор|доставк[аи]|услуг[аи]|комисси[яи]|пакет(?:[ -]+(?:майка|пак,|полиэтилен\p{L}*|бумажн\p{L}*|фасовочн\p{L}*|платн\p{L}*))?(?=\s*\d|\s*$|\s+(?:майка|полиэтилен|бумажн|фасовочн|платн))|[−-]\s*скидк[аи])(?=\W|$)/iu
 
 function visibleText(value: string): string {
   return value.normalize('NFKC').replace(/\r\n?/gu, '\n').replace(/[\u00a0\u202f]/gu, ' ')
@@ -72,6 +72,24 @@ function operationFromText(line: string): FiscalOperation | null {
   return /^приход(?=\s|:|$)/iu.test(text) ? 'sale' : null
 }
 
+const numberedName=/^\s*\d{1,4}[.)]\s+.*\p{L}/u
+const electronicHeader=/^(?:покупка\s+от|проверка чека|рнм(?=\s|:)|фпд(?=\s|:)|(?:[01]?\d|2[0-3]):[0-5]\d\b.*%\s*$|(?:ответить|переслать|важное|удалить|ещё)(?:\s+(?:ответить|переслать|важное|удалить|ещё))*\s*$)/iu
+
+/* Prefer numbered electronic-receipt structure only when the source proves
+ * it (multiple names followed by explicit quantity/unit arithmetic). Otherwise
+ * retain the permissive plain-text parser so ordinary receipts keep working. */
+function hasNumberedStructure(lines:readonly string[]):boolean{
+ let pairs=0
+ for(let i=0;i+1<lines.length;i++){
+   if(!numberedName.test(lines[i]!))continue
+   const details=itemDetails(lines[i+1]!,true)
+   if(details&&!details.rawName&&details.quantity&&details.unit&&++pairs>=2)return true
+ }
+ return false
+}
+function isExcludedReceiptItem(name:string):boolean{
+  return excludedItem.test(name)||/^пакет[-\s]+майка(?:\s|$)/iu.test(name)
+}
 function cleanedName(text: string) {
   return text.replace(/^\s*\d{1,4}[.)]\s+/u, '').trim()
 }
@@ -134,6 +152,7 @@ export function parseReceiptText(
   const lines = visibleText(text).split('\n').map(line => line.trim()).filter(Boolean)
   const warnings = new Set<string>()
   const items: ReceiptItem[] = []
+  const structured=hasNumberedStructure(lines)
   let pending: ReceiptItem | undefined
   let fiscal = explicitFiscal ?? null
   let merchant: string | null = null
@@ -143,17 +162,19 @@ export function parseReceiptText(
   let operation: NormalizedReceipt['operation'] = 'unknown'
   let itemSectionEnded = false
 
-  for (const line of lines) {
+  for (const [index,line] of lines.entries()) {
     const fiscalLine = parseFiscalQr(line)
     if (fiscalLine) {
       if (fiscal && !sameFiscalIdentity(fiscal,fiscalLine)) throw new Error('Реквизиты в тексте не совпадают с выбранным QR. Используйте именно этот чек.')
       fiscal ??= fiscalLine
+      if(structured)pending=undefined
       continue
     }
     if(/^(?:t|s|fn|i|fp|n)=/.test(line)&&line.includes('&fn='))throw new Error('Фискальные реквизиты в тексте повреждены.')
     const sign = operationFromText(line)
     if (sign) {
       if (operation === 'unknown' || operation === 'sale' && sign !== 'sale') operation = sign
+      if(structured)pending=undefined
       continue
     }
     const merchantLabel = /^(?:магазин|продавец|организация|merchant)\s*[:=]\s*(.+)$/iu.exec(line)
@@ -162,14 +183,16 @@ export function parseReceiptText(
       merchant ??= merchantLabel?.[1]?.trim() ?? line
       const innMatch = /инн\s*[:=]?\s*(\d{12}|\d{10})(?!\d)/iu.exec(line)
       if (innMatch) inn ??= innMatch[1]!
+      if(structured)pending=undefined
       continue
     }
     const innLabel = /^инн\s*[:=]?\s*(\d{12}|\d{10})(?!\d)/iu.exec(line)
-    if (innLabel) { inn ??= innLabel[1]!; continue }
+    if (innLabel) { inn ??= innLabel[1]!; if(structured)pending=undefined; continue }
     const day = dualDate(line)
     if (day && (/^дата(?:\/время|\s+и\s+время)?\s*[:=]?\s*\d/iu.test(line) ||
       !items.length && /^\d/u.test(line))) {
       date ??= day
+      if(structured)pending=undefined
       continue
     }
     const total = new RegExp('^(?:(?:итог(?:о)?|всего)(?: к оплате)?|к оплате|total)\\s*[:=]?\\s*(' + amount + ')\\s*$', 'iu').exec(line)
@@ -179,7 +202,9 @@ export function parseReceiptText(
       pending = undefined
       continue
     }
-    if (fiscalHeaders.test(line) || /^(?:наименование|товар)\s*[|;\t]?\s*(?:количество|кол[.-]?во|цена)/iu.test(line)) continue
+    if(/^проверка чека(?:\s|:|$)/iu.test(line)){itemSectionEnded=true;pending=undefined;continue}
+    if(electronicHeader.test(line)){if(structured)pending=undefined;continue}
+    if (fiscalHeaders.test(line) || /^(?:наименование|товар)\s*[|;\t]?\s*(?:количество|кол[.-]?во|цена)/iu.test(line)){if(structured)pending=undefined;continue}
     if (itemSectionEnded) continue
 
     const barcode = itemGTIN(line)
@@ -187,21 +212,49 @@ export function parseReceiptText(
       if (pending && barcode) { pending.gtin14 = barcode; pending.rawText += '\n' + line }
       continue
     }
-    const details = itemDetails(line, Boolean(pending))
-    if (details && !details.rawName && pending) {
-      Object.assign(pending, details)
-      pending.rawText += '\n' + line
-      continue
+    const details = itemDetails(line, Boolean(pending)||structured)
+    if (details && !details.rawName) {
+      // In a numbered receipt, never carry amounts across an intervening
+      // skipped line or overwrite a known conflicting amount. Preserve an
+      // orphan arithmetic row for explicit review instead.
+      const previous=pending
+      const conflict=previous&&structured&&(['quantity','unit','priceMinor','lineTotalMinor'] as const).some(key=>
+        details[key]!=null&&previous[key]!=null&&details[key]!==previous[key])
+      if(pending&&!conflict&&!(structured&&details.quantity!=null&&pending.quantity!=null)){
+        Object.assign(pending, structured?Object.fromEntries(Object.entries(details).filter(([,value])=>value!=null)):details)
+        pending.rawText += '\n' + line
+        continue
+      }
+      if(structured){
+        if(!items.length)continue
+        warnings.add('Обнаружена отдельная строка количества или цены. Сверьте позиции с чеком.')
+        pending={id:receiptLineId(items.length),rawName:'',rawText:line,gtin14:null,
+          quantity:details.quantity??null,unit:details.unit??null,priceMinor:details.priceMinor??null,
+          lineTotalMinor:details.lineTotalMinor??null,kind:'item',provenance}
+        items.push(pending)
+        continue
+      }
     }
     const name = details?.rawName ?? cleanedName(line)
-    if (!/\p{L}/u.test(name)) continue
+    if (!/\p{L}/u.test(name)){if(structured)pending=undefined;continue}
+    if(structured&&!numberedName.test(line)&&!(details?.rawName&&details.quantity&&details.unit)&&!isExcludedReceiptItem(name)){
+      // A lost item number is common in OCR. An adjacent explicit amount
+      // is evidence for a new candidate, never for the preceding item.
+      pending=undefined
+      const following=lines[index+1]===undefined?undefined:itemDetails(lines[index+1]!,true)
+      if(!following||following.rawName||!following.quantity||!following.unit){
+        warnings.add('Неподтверждённые служебные строки пропущены. Сверьте позиции с чеком.')
+        continue
+      }
+      warnings.add('Есть позиция без номера. Сверьте её с чеком.')
+    }
     const gtinText = /\s*(?:штрих\s*код|gtin|ean)\s*[:=]?\s*\d{8,14}\s*$/iu
     const rawName = barcode ? name.replace(gtinText, '').trim() || name : name
     pending = {
       id:receiptLineId(items.length), rawName, rawText:line, gtin14:barcode,
       quantity:details?.quantity ?? null, unit:details?.unit ?? null,
       priceMinor:details?.priceMinor ?? null, lineTotalMinor:details?.lineTotalMinor ?? null,
-      kind:excludedItem.test(rawName) ? 'excluded' : 'item', provenance,
+      kind:isExcludedReceiptItem(rawName) ? 'excluded' : 'item', provenance,
     }
     items.push(pending)
   }

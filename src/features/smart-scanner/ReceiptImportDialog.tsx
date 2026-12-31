@@ -12,6 +12,8 @@ import type { NormalizedReceipt, ReceiptItem } from '../../domain/receipt/types'
 import { convertQuantity } from '../../domain/quantities'
 import { catalogue } from '../../infrastructure/catalogue/repository'
 import { initialTransform, prepareLabelFrame } from '../../infrastructure/ocr/image-preparation'
+import {normalizeReceiptImage} from '../../infrastructure/ocr/receipt-image'
+import {readOcrLanguagePreference} from '../label-ocr/ocrLanguagePreference'
 import { receiptRepository } from '../../infrastructure/planning/receiptRepository'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { SearchSelect } from '../../ui/SearchSelect'
@@ -196,13 +198,15 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
         for (const file of files) {
           const frame=await prepareLabelFrame(file,initialTransform())
           if (abort.signal.aborted) return []
-          frames.push(frame.blob)
+          const normalized=await normalizeReceiptImage(frame.blob)
+          if(abort.signal.aborted)return []
+          frames.push(normalized)
         }
         if(abort.signal.aborted)return []
         setProgress({label:'Подготовка к распознаванию чека…'})
         return recognizeLabelImages(frames,message=>{
           if(activeRun.current===abort&&!abort.signal.aborted)setProgress(previous=>nextRecognitionProgress(previous??{label:'Подготовка к распознаванию чека…'},message,files.length))
-        },abort.signal,['rus','eng'])
+        },abort.signal,readOcrLanguagePreference())
       },{trace:diagnosticTrace,signal:abort.signal,engine:'tesseract'})
       if (abort.signal.aborted) return
       const recognized=result.filter(value=>value.trim()).join('\n')
