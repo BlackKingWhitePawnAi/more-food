@@ -169,7 +169,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
       <div className={styles.actions}>{[source.range.min,source.range.min/2+source.range.max/2,source.range.max].filter((v,i,a)=>a.indexOf(v)===i).map(value=><Button key={value} variant={Number(row.amount.replace(',','.'))===value?'tonal':'outlined'} onClick={()=>edit({amount:String(value),unit:source.unit??row.unit,crossCheckAccepted:!conflict||row.crossCheckAccepted,provenance:'estimate'})}>{value.toLocaleString('ru-RU')} {source.unit?allUnits[source.unit]:''}</Button>)}</div></>}
     {source.quantity?.kind==='to_taste'&&<Badge tone="info">Количество по вкусу</Badge>}
     {source.quantity?.kind==='unspecified'&&<p className={styles.warning}>В рецепте нет количества. Укажите его, если знаете.</p>}
-    {source.range&&row.amount&&row.unit===source.unit&&(Number(row.amount)>source.range.max||Number(row.amount)<source.range.min)&&<p className={styles.hint}>Количество изменено относительно рецепта.</p>}
+    {source.range&&row.amount&&row.unit===source.unit&&(Number(row.amount.replace(',','.'))>source.range.max||Number(row.amount.replace(',','.'))<source.range.min)&&<p className={styles.hint}>Количество изменено относительно рецепта.</p>}
     <div className={styles.rowGrid}>
       <FloatingLabel caption="Количество"><input id="import-amount" value={row.amount} onChange={event=>edit({amount:event.target.value,provenance:'user',conversionNote:undefined})} placeholder="Укажите значение" autoComplete="off"/></FloatingLabel>
       <FloatingLabel caption="Единица"><select id="import-unit" value={row.unit} onChange={event=>{const unit=event.target.value as RowState['unit'];edit({unit,amount:!row.unit||row.unit===unit?row.amount:'',provenance:'user',conversionNote:undefined,confirmPackageSizeCorrection:false})}}>
@@ -350,10 +350,9 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     setConfirmed(next)
     const pending=items.find(item=>!next[item.id])
     const following=items[index+1]
-    if(returnTo==='summary'&&!pending){transition('summary');return}
+    if(!pending){transition('summary');return}
     if(following&&(next[following.id]||following.id===pending?.id)){openIngredient(following.id);return}
-    if(pending){openIngredient(pending.id);return}
-    transition('summary')
+    openIngredient(pending.id)
   }
   async function save(){
     if(!draft||submitLock.current||checked!==items.length||!validateMeta())return
