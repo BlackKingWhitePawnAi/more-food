@@ -23,6 +23,9 @@
 .iconButton { flex:none; width:var(--target); padding:var(--space-1); }
 .iconButton .buttonContents { min-height:var(--size-control-paint); }
 .iconButton::before { inset:var(--space-1); }
+/* Card actions keep the full hit box; only the glyph and painted surface shrink. */
+.cardIconButton::before { inset:calc((var(--target) - var(--size-compact-chip)) / 2); }
+.cardIconButton .buttonContents svg { inline-size:var(--size-icon-dense); block-size:var(--size-icon-dense); }
 .card { min-width:0; border-radius:var(--radius-card); background:var(--surface); border:var(--stroke-hairline) solid transparent; padding:var(--space-3); }
 .elevatedCard { box-shadow:var(--card-elevation); }
 /* A modal is itself elevated. Cards nested in any card/modal stay flat,

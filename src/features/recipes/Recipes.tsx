@@ -446,7 +446,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
       {recipe.category&&<Badge>{recipeCategoryLabels[recipe.category]}</Badge>}
       <Badge>Порции: {numberFormat.format(recipe.servings)}</Badge><Badge>Ингредиенты: {recipe.items.length}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
-    </div></div><IconButton className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
+    </div></div><IconButton density="card" className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked} onClick={event=>share(event.currentTarget)}/></div>
     <ul className={styles.itemList}>
       {recipe.items.map(item => {
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
@@ -465,7 +465,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
-    <div className={styles.actions}><IconButton icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
+    <div className={styles.actions}><IconButton density="card" icon="edit" label="Редактировать рецепт" disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>Создать копию</Button><IconButton density="card" icon="delete" label="Удалить рецепт" disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label="Удаление рецепта" aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>Удалить рецепт?</h3><p>«{recipe.title}» будет удалён.</p>
       {error && <p className={styles.error}>{error}</p>}

@@ -8,7 +8,7 @@ export type MenuAction={label:string;icon:IconName;danger?:boolean;disabled?:boo
 /** An overflow action menu in the browser's top layer, like the shared
  * information popover. The stable trigger, not a disappearing menu item,
  * is the return-focus target for an editor or confirmation. */
-export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:string;actions:readonly MenuAction[];disabled?:boolean;textTrigger?:{icon:IconName;testId?:string}}){
+export function ActionMenu({label,actions,disabled=false,textTrigger,cardTrigger=false}:{label:string;actions:readonly MenuAction[];disabled?:boolean;textTrigger?:{icon:IconName;testId?:string};cardTrigger?:boolean}){
  const id=useId(),root=useRef<HTMLDivElement>(null),panel=useRef<HTMLDivElement>(null)
  const [open,setOpen]=useState(false)
  const last=useRef(false),positionMenu=useRef<()=>void>(()=>{})
@@ -111,7 +111,7 @@ export function ActionMenu({label,actions,disabled=false,textTrigger}:{label:str
  }
  const triggerProps={disabled,popoverTarget:id,'aria-haspopup':'menu' as const,'aria-expanded':open,'aria-controls':id,onKeyDown:triggerKey,onClick:triggerClick}
  return <div ref={root} className={styles.root} data-text-trigger={Boolean(textTrigger)||undefined}>
-  {textTrigger?<Button icon={textTrigger.icon} trailingIcon="chevron-down" data-testid={textTrigger.testId} {...triggerProps}>{label}</Button>:<IconButton icon="more-vertical" label={label} {...triggerProps}/> }
+  {textTrigger?<Button icon={textTrigger.icon} trailingIcon="chevron-down" data-testid={textTrigger.testId} {...triggerProps}>{label}</Button>:<IconButton density={cardTrigger?'card':'standard'} icon="more-vertical" label={label} {...triggerProps}/> }
   <div ref={panel} id={id} popover="auto" role="menu" aria-label={label} className={styles.panel} onKeyDown={menuKey} data-no-swipe>
    {actions.map(action=><button key={action.label} type="button" role="menuitem" tabIndex={-1} disabled={action.disabled} className={styles.item} data-danger={action.danger||undefined} onClick={()=>{
     const anchor=trigger()
