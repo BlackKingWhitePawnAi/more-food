@@ -14,7 +14,7 @@
 .navItem[aria-current="page"] { color:var(--on-primary-container); background:var(--primary-container); font-weight:var(--weight-heading); }
 .navItem[aria-current="page"] .navIcon { background:var(--primary); color:var(--on-primary); }
 .desktopSettings { margin-top:auto; }
-.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:var(--space-6); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
+.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:calc(var(--space-6) + var(--operation-fab-reserve,0px)); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
 .contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding:var(--space-4) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; background:var(--surface-container-low); box-shadow:var(--shadow-sheet); }
 .header { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); }
 .header>div { min-width:0; }
@@ -47,7 +47,7 @@
   .navigation { width:100%; }
   .navItem, .desktopSettings { flex-direction:column; justify-content:center; align-items:center; gap:var(--space-1); text-align:center; padding:var(--space-1-5) var(--space-half); font-size:var(--type-nav-rail-size); border-radius:var(--radius-control); width:100%; min-height:var(--size-nav-row); }
   .navIcon { flex:0 0 var(--size-control-content); width:var(--size-nav-icon-block); }
-  .main { --main-inline-start:var(--space-4); --main-bottom:var(--space-6); --main-gap:var(--space-4); padding-block-start:var(--space-6); }
+  .main { --main-inline-start:var(--space-4); --main-bottom:calc(var(--space-6) + var(--operation-fab-reserve,0px)); --main-gap:var(--space-4); padding-block-start:var(--space-6); }
 }
 @media (max-width:599px) {
   .shell { display:block; }
@@ -59,7 +59,7 @@
   .navItem[aria-current="page"] { background:transparent; }
   .brand,.desktopSettings { display:none; }
   .mobileSettings { display:inline-flex!important; align-items:center; justify-content:center; }
-  .main { --main-inline-start:max(var(--space-4),env(safe-area-inset-left)); --main-inline-end:max(var(--space-4),env(safe-area-inset-right)); --main-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom)); --main-gap:var(--space-3); min-height:100dvh; padding-block-start:max(var(--space-4),env(safe-area-inset-top)); }
+  .main { --main-inline-start:max(var(--space-4),env(safe-area-inset-left)); --main-inline-end:max(var(--space-4),env(safe-area-inset-right)); --main-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom) + var(--operation-fab-reserve,0px)); --main-gap:var(--space-3); min-height:100dvh; padding-block-start:max(var(--space-4),env(safe-area-inset-top)); }
   .contentSheet { padding-block-start:var(--space-4); }
   .emptyCard { min-height:var(--size-compact-panel); }
   .dialog { padding:var(--space-4); }
@@ -155,3 +155,7 @@
    leave enough map and sheet to scroll to rather than compressing them to
    nothing, even during a tour or its reserved dialog-return slot. */
 .shell[data-map-compact] .contentSheet:has(>[data-testid="page-onboarding"],>[data-testid="dismissed-tour-space"]) .mapScreenTransition:not([hidden]){min-height:max(var(--size-content-min),calc(var(--map-viewport-height,100dvh) - var(--size-panel-min)))}
+
+/* A floating operation trigger must not make the final page actions unreachable.
+   Keep the card layout unchanged; reserve scroll clearance only while it exists. */
+:global(html:not(:has(dialog:modal))) .shell:not([data-map-open=true]):has([data-operation-fab]) .main :is(button,input,select,textarea,a[href],summary,[tabindex],[role=button]){scroll-margin-block-end:max(var(--operation-fab-reserve,0px),var(--notice-page-bottom,0px))}
