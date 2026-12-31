@@ -39,7 +39,7 @@ for(const mode of ['light','dark'] as const)test('smart scanner capability cycle
   expect(longest).toBeLessThanOrEqual(wordBox!.width+1)
  }
  }
- await layout.evaluate(style=>style.remove())
+ await layout.evaluate(style=>style.parentNode?.removeChild(style))
  await page.addStyleTag({content:'html{font-size:200%}'})
  const colors=await track.locator('[data-capability]:not([data-repeat])').evaluateAll(words=>words.map(word=>getComputedStyle(word).color))
  expect(new Set(colors).size).toBe(4)
