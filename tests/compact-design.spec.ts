@@ -100,7 +100,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(summary).toContainText('Записей в дневнике: 1.')
  await capture('analytics')
  const energy=charts.getByRole('region',{name:'Энергия по дням'})
- await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15.03'});await capture('chart',energy)
+ await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15 марта'});await capture('chart',energy)
  if(isMobile){
   await page.setViewportSize({width:320,height:800})
   await page.addStyleTag({content:'html{font-size:200%}'})

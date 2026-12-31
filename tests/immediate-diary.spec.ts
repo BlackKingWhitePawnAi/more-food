@@ -113,7 +113,7 @@ test('add ready meal and restaurant as historical actual facts without raw or ho
  expect(final.stockLots).toEqual(before.stockLots);expect(final.stockOperations).toEqual(before.stockOperations);expect(final.cookedBatches).toEqual(ready.cookedBatches)
  await expect(page.getByTestId('daypart-day')).toContainText('Суп в кафе');await expect(page.getByTestId('day-kcal-actual')).toHaveText('280')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Графики',exact:true}).click()
- const date=page.getByRole('region',{name:'Калории по дням'}).getByRole('combobox',{name:'Дата / период'});await date.selectOption({label:'28.12'})
+ const date=page.getByRole('region',{name:'Калории по дням'}).getByRole('combobox',{name:'Дата / период'});await date.selectOption({label:'28 декабря'})
  await expect(page.getByRole('region',{name:'Подробности выбранного дня'})).toContainText('Записей в дневнике: 2')
  expect(await data(page)).toEqual(final)
 })
