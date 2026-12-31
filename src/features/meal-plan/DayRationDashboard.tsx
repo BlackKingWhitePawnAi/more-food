@@ -33,8 +33,7 @@ function progressAttributes(data:DayNutrientProgress,label:string,unit:string,ex
   return data.target!==null&&data.target>0?{role:'progressbar','aria-label':label,'aria-valuemin':0,'aria-valuemax':100,
     'aria-valuenow':data.ratio===null?undefined:data.ratio*100,'aria-valuetext':text}:{role:'group',"aria-label":label+': '+text}
 }
-// Each amount gets the same marker and numeral tracks. Use real group-break
-// opportunities only between localized digit groups; never hide or truncate.
+// Markers stay inline with the actual number; only unusually long values reflow.
 const breakable=(value:string)=>value.replace(/[\u00a0\u202f]/g,' ')
 function EnergyNumber({testId,text}:{testId:string;text:string}){
   const prefix=text.match(/^(?:[≈≥≤] )+/)?.[0]??''
@@ -49,17 +48,19 @@ function Energy({data,settingsReady,onOpenSettings,readState}:{data:DayNutrientP
   const centerDescription=readState!=='ready'||center.label==='ккал'?undefined:center.label+': '+center.number.replace(/^≤ /,'не более ').replace(/^≥ /,'не менее ').replace(/^≈ /,'около ')+' ккал'+(data.incomplete&&data.estimated?' (по оценочным данным)':'')
   const actual=actualText(data),target=data.target!==null&&data.target>0?fmt(data.target):'—'
   const showGoalAction=settingsReady&&!(data.target!==null&&data.target>0)&&onOpenSettings
-  return <div className={styles.energy} data-testid="day-energy">
+  const longest=Math.max(actual.length,center.number.length,target.length)
+  const wide=longest>16
+  return <div className={styles.energy} data-testid="day-energy" data-wide={wide||undefined} data-extreme={longest>20||undefined} data-goal-action={Boolean(showGoalAction)||undefined}>
     <div className={styles.side} data-side="actual"><span className={styles.caption}>Съедено</span><EnergyNumber testId="day-kcal-actual" text={actual}/><small>ккал</small></div>
-    <div className={styles.energyCenter} data-testid="day-energy-ring" data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал',centerDescription)}>
+    <div className={styles.energyCenter} data-testid="day-energy-ring" data-long={center.number.length>16||undefined} data-over={data.over||undefined} {...progressAttributes(data,'Калории','ккал',centerDescription)}>
       <svg viewBox="0 0 100 100" aria-hidden="true" className={styles.ring}>
         <circle cx="50" cy="50" r="44" fill="none" stroke="var(--surface-container)" strokeWidth="var(--stroke-ring)"/>
         {data.ratio!==null&&<circle cx="50" cy="50" r="44" fill="none" stroke="currentColor" strokeWidth="var(--stroke-ring)" strokeLinecap="round" pathLength="100"
           className={styles.ringProgress} strokeOpacity={data.ratio>0?1:0} strokeDasharray={String(data.ratio*100)+' 100'} transform="rotate(-90 50 50)"/>}
       </svg>
-      <div className={styles.centerContent}><span className={styles.caption}>{center.label==='ккал'?'Калории':center.label}</span><EnergyNumber testId="day-kcal-center" text={center.number}/><small>ккал</small></div>
+      <div className={styles.centerContent}><EnergyNumber testId="day-kcal-center" text={center.number}/><small>{center.label}</small></div>
     </div>
-    <div className={styles.side} data-side="target">{showGoalAction?<Button variant="text" className={styles.goalLink} onClick={showGoalAction}>Задать цель</Button>:<span className={styles.caption}>Цель</span>}<EnergyNumber testId="day-kcal-target" text={target}/><small>ккал</small></div>
+    <div className={styles.side} data-side="target"><span className={styles.caption}>Цель</span><EnergyNumber testId="day-kcal-target" text={target}/>{showGoalAction?<div className={styles.targetFooter}><small>ккал</small><Button variant="text" className={styles.goalLink} onClick={showGoalAction}>Задать цель</Button></div>:<small>ккал</small>}</div>
   </div>
 }
 

@@ -74,6 +74,21 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
   expect(geometry.diameter).toBeGreaterThanOrEqual(90)
   expect(geometry.left).toBeGreaterThanOrEqual(geometry.innerLeft-2)
   expect(geometry.right).toBeLessThanOrEqual(geometry.innerRight+2)
+  const quiet=await center.evaluate(el=>{
+   const ring=el.parentElement!.parentElement!.querySelector('svg')!.getBoundingClientRect(),diameter=Math.min(ring.width,ring.height)
+   const midX=ring.left+ring.width/2,midY=ring.top+ring.height/2,inside=diameter*.4
+   const rects=(node:Element)=>Array.from(node.querySelectorAll('span > span')).flatMap(span=>{const range=document.createRange();range.selectNodeContents(span);return Array.from(range.getClientRects())})
+   const marker=el.querySelector('span')!,range=document.createRange();range.selectNodeContents(marker)
+   const sign=range.getBoundingClientRect(),number=rects(el)[0]!
+   const label=el.parentElement!.querySelector('small')!,labelRange=document.createRange();labelRange.selectNodeContents(label)
+   const labelRect=labelRange.getBoundingClientRect()
+   return {signBottom:sign.bottom,numberBottom:number.bottom,labelBottom:labelRect.bottom,labelTop:labelRect.top,insideBottom:midY+inside,labelLeft:labelRect.left,labelRight:labelRect.right,insideLeft:midX-inside,insideRight:midX+inside}
+  })
+  expect(Math.abs(quiet.signBottom-quiet.numberBottom)).toBeLessThanOrEqual(6)
+  expect(quiet.labelTop).toBeGreaterThanOrEqual(quiet.numberBottom-2)
+  expect(quiet.labelBottom).toBeLessThanOrEqual(quiet.insideBottom+2)
+  expect(quiet.labelLeft).toBeGreaterThanOrEqual(quiet.insideLeft-2)
+  expect(quiet.labelRight).toBeLessThanOrEqual(quiet.insideRight+2)
   if(width===393)await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath(fontCase==='wide'?'energy-393-wide.png':'energy-393.png')})
  }
  await fontStyle?.evaluate(el=>{if(el instanceof Element)el.remove()})
@@ -104,7 +119,7 @@ test('day energy alignment keeps large values, unknowns, target action and dark 
  for(const fontCase of ['default','wide'] as const){
   const fontStyle=fontCase==='wide'?await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'}):undefined
   const missing=await contained(page);expect(Math.max(...missing.map(b=>b.firstY))-Math.min(...missing.map(b=>b.firstY))).toBeLessThanOrEqual(1)
-  expect((await page.getByTestId('day-ration-dashboard').boundingBox())!.height).toBeLessThanOrEqual(420)
+  expect((await page.getByTestId('day-ration-dashboard').boundingBox())!.height).toBeLessThanOrEqual(300)
   const action=(await goalAction.boundingBox())!;expect(action.width).toBeGreaterThanOrEqual(48);expect(action.height).toBeGreaterThanOrEqual(48)
   await fontStyle?.evaluate(el=>{if(el instanceof Element)el.remove()})
  }
