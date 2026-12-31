@@ -70,6 +70,9 @@ for(const theme of ['light','dark'] as const){
     await page.setViewportSize({width:780,height:360})
     await expect.poll(async()=>{const b=await host.boundingBox();return Boolean(b&&b.x>=0&&b.y>=0&&b.y+b.height<=360+1)}).toBe(true)
     await page.setViewportSize({width:430,height:1000})
+    // The active dialog scrollport must end above the notification band,
+    // including when the user scrolls its submit control into view.
+    await expect.poll(async()=>{const d=await dialog.boundingBox(),n=await host.boundingBox();return Boolean(d&&n&&d.y+d.height<=n.y+1)}).toBe(true)
     // Fix and save while all prior errors remain; no mandatory dismiss step.
     await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
     await dialog.getByLabel('Количество 1').fill('100')
@@ -80,6 +83,13 @@ for(const theme of ['light','dark'] as const){
     await expect(page.locator('[data-live-polite]')).toContainText('сохранён')
     await nav.getByRole('button',{name:'Продукты',exact:true}).click()
     await expect(host).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-notice-page-reserved','')
+    await expect.poll(()=>page.evaluate(()=>{
+      const main=document.querySelector('#main-content')!.getBoundingClientRect()
+      const notice=document.querySelector('[data-notification-host]')!.getBoundingClientRect()
+      const root=getComputedStyle(document.documentElement)
+      return notice.left>=main.left-1&&notice.right<=main.right+1&&parseFloat(root.getPropertyValue('--notice-page-extra'))>0
+    })).toBe(true)
     const navBounds=await nav.boundingBox(),stackBounds=await host.boundingBox()
     if(navBounds!.y>500)expect(stackBounds!.y+stackBounds!.height).toBeLessThan(navBounds!.y)
   })
