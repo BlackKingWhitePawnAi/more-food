@@ -1,4 +1,5 @@
 import {openPlannedEating} from './meal-action-helper'
+import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 import {discardChangedDraft} from './question-helper'
@@ -391,4 +392,79 @@ test('long press selects multiple ready cards, group QR and intake use exact por
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  expect((await data(page)).cookedBatches).toEqual(shared.cookedBatches)
  expect((await data(page)).mealPlans.filter(m=>m.consumptionVoidedAt)).toHaveLength(4)
+})
+
+test('ready group dock coexists with real minimized operations and keyboard viewport without transparent interception',async({page,isMobile})=>{
+ await setup(page,isMobile,false,true)
+ await page.evaluate(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'dark',start:'20:00',end:'07:00'})))
+ await page.reload()
+ await page.setViewportSize({width:320,height:850})
+ await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
+ await expect(page.locator('html')).toHaveAttribute('data-theme','dark')
+ const nav=page.getByRole('navigation',{name:'Основная навигация'})
+ await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
+ await openNewRecipe(page)
+ const draft=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+ await expect(draft).toBeVisible()
+ await draft.getByRole('button',{name:'Свернуть',exact:true}).click()
+ await expect(draft).not.toBeVisible()
+ const operation=page.getByRole('button',{name:'Незавершённые операции: 1'})
+ await expect(operation).toBeVisible()
+ await nav.getByRole('button',{name:'Рацион',exact:true}).click()
+ const first=page.getByTestId('ready-food-card').first(),dock=page.getByRole('group',{name:'Выбранные блюда'})
+ await first.focus();await page.keyboard.press('Enter')
+ await expect(dock).toBeVisible()
+ const eat=dock.getByRole('button',{name:'Съесть',exact:true}),share=dock.getByRole('button',{name:'Поделиться',exact:true})
+ await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y+a.height<=b.y)}).toBe(true)
+ expect(await dock.evaluate(el=>{
+  const root=el.closest('[data-ready-fab-root]')!
+  const probe=document.createElement('span');probe.style.backgroundColor='var(--primary)';probe.style.color='var(--on-primary)';root.append(probe)
+  const button=el.querySelector('[aria-label="Съесть"]')!
+  const matches=getComputedStyle(button,'::before').backgroundColor===getComputedStyle(probe).backgroundColor&&getComputedStyle(button).color===getComputedStyle(probe).color
+  probe.remove();return matches&&el.parentElement===root
+ })).toBe(true)
+ expect(await dock.evaluate(el=>{
+  const a=el.querySelector('[aria-label="Съесть"]')!.getBoundingClientRect(),b=el.querySelector('[aria-label="Поделиться"]')!.getBoundingClientRect()
+  const x=b.right-b.width/2,y=(a.top+b.bottom)/2
+  return !el.contains(document.elementFromPoint(x,y))
+ })).toBe(true)
+ // A real failed group-write transaction leaves the selection and stock intact,
+ // creating a persistent error Notify over the two independent FABs.
+ const before=await data(page)
+ await page.evaluate(()=>{
+  const original=IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction=function(names,mode,options){
+   if(Array.isArray(names)&&names.includes('mealPlans')&&names.includes('cookedBatches')&&names.includes('cookingSeries')&&mode==='readwrite'){
+    IDBDatabase.prototype.transaction=original
+    throw new Error('fixture group write failure')
+   }
+   return original.call(this,names,mode,options)
+  }
+ })
+ await eat.click()
+ const notice=page.locator('[data-notice-id]').filter({hasText:'fixture group write failure'})
+ await expect(notice).toBeVisible()
+ expect(await data(page)).toEqual(before)
+ await expect(dock).toContainText('Выбрано: 1')
+ await expect.poll(async()=>{const a=await notice.boundingBox(),b=await dock.boundingBox();return Boolean(a&&b&&a.y+a.height<=b.y)}).toBe(true)
+ const oldDock=(await dock.boundingBox())!.y
+ await operation.evaluate(el=>{el.style.minBlockSize='100px'})
+ await expect.poll(async()=>{const a=await notice.boundingBox(),b=await dock.boundingBox(),c=await operation.boundingBox();return Boolean(a&&b&&c&&b.y<oldDock&&a.y+a.height<=b.y&&b.y+b.height<=c.y)}).toBe(true)
+ await operation.evaluate(el=>{el.style.minBlockSize=''})
+ await operation.click()
+ const hub=page.getByRole('region',{name:'Незавершённые операции'})
+ await expect(hub).toBeVisible();await expect(dock).not.toBeVisible()
+ await notice.getByRole('button',{name:/Закрыть/}).click()
+ await hub.getByRole('button',{name:'Скрыть список операций'}).click()
+ await expect(dock).toBeVisible();await expect(dock).toContainText('Выбрано: 1')
+ await page.evaluate(()=>{const viewport=window.visualViewport!;Object.defineProperty(viewport,'height',{configurable:true,get:()=>340});viewport.dispatchEvent(new Event('resize'))})
+ await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y>=0&&a.y+a.height<=b.y&&b.y+b.height<=341)}).toBe(true)
+ await eat.focus();await expect(eat).toBeFocused()
+ await share.focus();await expect(share).toBeFocused()
+ await page.evaluate(()=>{const viewport=window.visualViewport!;Reflect.deleteProperty(viewport,'height');viewport.dispatchEvent(new Event('resize'))})
+ await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y+a.height<=b.y&&b.y>340)}).toBe(true)
+ await dock.getByRole('button',{name:'Снять выбор'}).click()
+ await expect(dock).toHaveCount(0);await expect(operation).toBeVisible()
+ await operation.click();await hub.getByRole('button',{name:'Продолжить'}).click()
+ await expect(draft).toBeVisible()
 })

@@ -85,6 +85,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     let pending=0
     const observed=new Set<Element>()
     const resize=new ResizeObserver(schedule)
+    const positionChanges=new MutationObserver(schedule)
     let reserved:HTMLDialogElement|null=null
     function clearReservation(){
       if(!reserved)return
@@ -112,12 +113,12 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         left=Math.max(left,bounds.left);width=Math.max(0,right-left)
       }
       if(inPage){
-        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger],[data-ready-group-fab]')){
-          if(!observed.has(item)){observed.add(item);resize.observe(item)}
+        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab],[data-ready-group-fab]')){
+          if(!observed.has(item)){observed.add(item);resize.observe(item);positionChanges.observe(item,{attributes:true,attributeFilter:['style','class','data-constrained']})}
           const box=item.getBoundingClientRect()
           // Desktop rail is full-height, not a bottom obstruction.
           const style=getComputedStyle(item)
-          const bottomControl=item.matches('[data-operation-fab-trigger],[data-ready-group-fab]')||style.position==='fixed'
+          const bottomControl=item.matches('[data-operation-fab],[data-ready-group-fab]')||style.position==='fixed'
           if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
@@ -161,7 +162,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     update()
     return ()=>{
       if(pending)cancelAnimationFrame(pending)
-      changes.disconnect();resize.disconnect();clearReservation();clearPageReservation()
+      changes.disconnect();positionChanges.disconnect();resize.disconnect();clearReservation();clearPageReservation()
       window.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)

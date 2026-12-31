@@ -55,17 +55,21 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
  if(!active&&Object.keys(selection).length)setSelection({})
  const selectedIds=Object.keys(selection),mode=selectedIds.length>0
  const [dockOffsets,setDockOffsets]=useState({keyboard:0,operation:0})
+ const dockRef=useRef<HTMLDivElement>(null)
  useEffect(()=>{
   if(!mode||!active)return
   const viewport=window.visualViewport
   let observed:HTMLElement|null=null
   const resize=new ResizeObserver(update)
+  const dock=dockRef.current
+  if(dock)resize.observe(dock)
   function update(){
    const trigger=document.querySelector<HTMLElement>('[data-operation-fab-trigger]')
    if(trigger!==observed){if(observed)resize.unobserve(observed);observed=trigger;if(trigger)resize.observe(trigger)}
    const keyboard=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0
    const operation=trigger?.getBoundingClientRect().height??0
    setDockOffsets(old=>old.keyboard===keyboard&&old.operation===operation?old:{keyboard,operation})
+   if(dock){const constrained=dock.scrollHeight>dock.clientHeight+1;const changed=constrained!==dock.hasAttribute('data-constrained');dock.toggleAttribute('data-constrained',constrained);dock.tabIndex=constrained?0:-1;if(changed&&constrained)dock.scrollTop=dock.scrollHeight}
   }
   const changes=new MutationObserver(update)
   changes.observe(document.body,{subtree:true,childList:true})
@@ -113,12 +117,12 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
  }
  // The action dock lives beside OperationFab, outside animated section transforms.
  // The selected rail continues to own all quantities and transaction guards.
- const groupDock=active&&mode?<div className={styles.groupDock} data-ready-group-fab data-no-swipe role="group" aria-label="Выбранные блюда" style={{'--fab-keyboard':dockOffsets.keyboard+'px','--fab-operation-height':dockOffsets.operation+'px'} as CSSProperties}>
+ const groupDock=active&&mode?<div className={styles.groupDock} ref={dockRef} data-ready-group-fab data-no-swipe role="group" aria-label="Выбранные блюда" style={{'--fab-keyboard':dockOffsets.keyboard+'px','--fab-operation-height':dockOffsets.operation+'px'} as CSSProperties}>
   <div className={styles.selectionBadge}><strong role="status">Выбрано: {selectedIds.length}</strong><IconButton icon="close" label="Снять выбор" disabled={busy} onClick={()=>setSelection({})}/></div>
   <IconButton className={styles.secondaryFab} icon="share" label="Поделиться" variant="tonal" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}/>
   <IconButton className={styles.primaryFab} icon="check" label="Съесть" variant="primary" disabled={!valid||busy||shareBlocked} onClick={()=>void eatGroup()}/>
  </div>:null
- const dockRoot=groupDock?document.getElementById('main-content')?.parentElement:null
+ const dockRoot=groupDock?document.querySelector<HTMLElement>('[data-ready-fab-root]'):null
  return <>{active&&(rows.length>0||mode)&&<section className={styles.shelf} aria-label="Готовая еда" data-no-swipe-start aria-busy={busy||undefined}>
   <h2>Готовая еда</h2>{mode&&(!valid?<p className={styles.selectionHint} role="alert">Количество изменилось, или партия закончилась/просрочена. Проверьте выбор.</p>:!qrValid&&<p className={styles.selectionHint} role="status">Для QR выберите целое количество порций.</p>)} <div className={styles.rail} role="region" aria-label="Готовые блюда" tabIndex={0}>
   {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked} selectionMode={mode} selected={selection[batch.id]} onToggle={qty=>toggle(batch.id,qty)} onQuantity={qty=>setSelection(old=>({...old,[batch.id]:qty}))}/>)}
