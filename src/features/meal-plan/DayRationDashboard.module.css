@@ -22,7 +22,6 @@
 .energyCenter[data-over]{color:var(--error)}
 .targetFooter{display:grid;justify-items:center;align-self:start;min-width:0;width:100%}
 .goalLink{justify-self:center;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:var(--type-energy-action-size) !important;line-height:var(--type-energy-action-leading) !important;padding:var(--space-1) !important}
-.macroPanel{display:grid;grid-template-columns:minmax(0,1fr) var(--target);align-items:center;gap:var(--space-1);min-width:0}
 .macros{display:grid;gap:var(--space-1);min-width:0}
 .macro{min-width:0;display:grid;gap:var(--space-optical-tight);font-size:var(--type-energy-macro-size);line-height:var(--leading-caption)}
 .macroLabel{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:end;gap:var(--space-1);min-width:0;overflow-wrap:anywhere}
@@ -60,8 +59,6 @@
   .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-normal));min-height:var(--size-energy-panel-compact);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
   .side{grid-row:2/span 3}
   .side[data-side=target]{grid-column:2}
-  .macroPanel{grid-template-columns:minmax(0,1fr)}
-  .macroPanel>button{justify-self:end}
 }
 
 .ringProgress{transition:stroke-dasharray var(--motion-progress) cubic-bezier(.2,.8,.2,1),stroke-opacity var(--motion-colour) ease}
