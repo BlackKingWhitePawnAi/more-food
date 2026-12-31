@@ -481,11 +481,21 @@ test('ready group dock coexists with real minimized operations and keyboard view
  await hub.getByRole('button',{name:'Скрыть список операций'}).click()
  await expect(dock).toBeVisible();await expect(dock).toContainText('Выбрано: 1')
  await expect.poll(async()=>Math.abs(await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))-stackedPadding)).toBeLessThanOrEqual(1)
- // Error notices remain queued, including if another diagnostic incident has
- // joined them. Open the stack using its own control if the error is hidden.
- if(await notice.getAttribute('data-notice-visible')==='false')await page.getByRole('button',{name:/Показать ещё уведомления/}).click()
- await expect(notice).toBeVisible()
- await notice.getByRole('button',{name:'Закрыть уведомление'}).click()
+ // The queue may change between reading visibility and clicking (the
+ // other notices have a countdown). Resolve the current accessible control
+ // on every action: either dismiss this visible error, or reveal its stack.
+ const reveal=page.locator('[data-notification-host]').filter({
+  has:notice.and(page.locator('[data-notice-visible=false]')),
+ }).getByRole('button',{name:/Показать ещё уведомления/})
+ const dismiss=notice.getByRole('button',{name:'Закрыть уведомление'})
+ const action=dismiss.or(reveal)
+ await expect(async()=>{
+  if(await notice.count()===0)return
+  // Bound each action to the retry budget so a transient detached
+  // control cannot consume the entire browser test timeout.
+  await action.click({timeout:1000})
+  expect(await notice.count()).toBe(0)
+ }).toPass({timeout:5000})
  await expect(notice).toHaveCount(0)
  await page.evaluate(()=>{const viewport=window.visualViewport!;Object.defineProperty(viewport,'height',{configurable:true,get:()=>340});viewport.dispatchEvent(new Event('resize'))})
  await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y>=0&&a.y+a.height<=b.y&&b.y+b.height<=341)}).toBe(true)
