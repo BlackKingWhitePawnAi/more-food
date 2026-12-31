@@ -23,7 +23,12 @@ async function outlined(locator:Locator){
   expect(await visualSurface(locator)).toEqual({shadow:'none',border:'1px',color:'rgb(213, 221, 206)'})
 }
 
-test('major day and recipe raised, nested meal and ingredient outlined, ancillary data flat',async({page,isMobile},info)=>{
+async function flat(locator:Locator){
+  await expect(locator).toBeVisible()
+  expect(await locator.evaluate(el=>{const style=getComputedStyle(el);return {shadow:style.boxShadow,borders:[style.borderTopWidth,style.borderRightWidth,style.borderBottomWidth,style.borderLeftWidth]}})).toEqual({shadow:'none',borders:['0px','0px','0px','0px']})
+}
+
+test('major day and recipe raised, nested groups outlined, planned ingredient rows flat',async({page,isMobile},info)=>{
   test.setTimeout(90000)
   const nav=page.getByRole('navigation',{name:'Основная навигация'})
   const go=(name:string)=>nav.getByRole('button',{name,exact:true}).click()
@@ -63,8 +68,9 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   const panel=meal.getByRole('region',{name:'Ингредиенты без выбранного товара'})
   await raised(day)
   await outlined(meal)
-  await outlined(panel)
-  // The third-level ingredient content stays plain, separated by a divider.
+  await flat(panel)
+  // The #221 planned meal owns the outlined surface; ingredient rows and their
+  // containing section are deliberately plain instead of nested panels.
   const ingredientPanel=panel.getByRole('button',{name:/Создать товар для/}).locator('..')
   expect((await visualSurface(ingredientPanel)).shadow).toBe('none')
   expect(await ingredientPanel.evaluate(el=>getComputedStyle(el).borderLeftWidth)).toBe('0px')
@@ -93,7 +99,7 @@ test('major day and recipe raised, nested meal and ingredient outlined, ancillar
   await page.addStyleTag({content:'html{font-size:200%}'})
   await raised(day)
   await outlined(meal)
-  await outlined(panel)
+  await flat(panel)
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
   expect(await meal.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
   await day.scrollIntoViewIfNeeded()

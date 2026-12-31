@@ -10,6 +10,8 @@ const unknowns:NutritionTotals={kcal:unknown,proteinG:unknown,fatG:unknown,carbs
 const row=(id:string,date:string,perServing:NutritionTotals):MealPlanRecord=>({id,date,actualDate:date,status:'cooked',recipeId:'summary-fixture',cookServings:0,eatServings:1,snapshot:{title:id,items:[],servings:1,perServing}})
 const rows=[
  row('Частичные КБЖУ',today,{kcal:known(731.945,true),proteinG:known(0),fatG:known(1.15),carbsG:unknown}),
+ row('Типичные дробные КБЖУ','2026-12-27',{kcal:known(453.57),proteinG:known(25.91,true),fatG:known(17.45),carbsG:known(49.21,true)}),
+ row('Неизвестное дополнение к дробным КБЖУ','2026-12-27',unknowns),
  row('Неизвестное дополнение',today,unknowns),
  row('Всё неизвестно',rest,unknowns),
  row('Выше цели',over,{kcal:known(3000.019),proteinG:known(150.129),fatG:known(90),carbsG:known(350)}),
@@ -72,7 +74,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText('≈ ≥ 731,94')
  // Monday training: (10*80+6.25*180-5*30+5)*1.725=3070.5.
  await expect(target).toHaveText(/3\s070,5/)
- await expect(center).toHaveText(/≤ 2\s338,56/)
+ await expect(center).toHaveText(/≤\u00a02\s338,56/)
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/известная часть: оценочный минимум 731,94 ккал.*данные неполные.*Осталось: не более 2\s338,56 ккал \(по оценочным данным\)/)
  await expect(macro('Белки')).toContainText('≥ 0')
  await expect(macro('Жиры')).toContainText('≥ 1,15')
@@ -100,11 +102,11 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await date.fill(rest)
  await expect(actual).toHaveText('—')
  await expect(target).toHaveText(/2\s447,5/)
- await expect(center).toHaveText(/≤ 2\s447,5/)
+ await expect(center).toHaveText(/≤\u00a02\s447,5/)
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/неизвестно.*данные неполные.*Осталось: не более 2\s447,5 ккал/)
  await expect(macro('Белки')).toContainText('—')
  await date.fill(over)
- await expect(actual).toHaveText(/≥ 3\s000,01/)
+ await expect(actual).toHaveText(/≥\u00a03\s000,01/)
  await expect(center).toHaveText('≥ 552,51')
  await expect(dash).toContainText('Сверх цели')
  await expect(dash).toContainText('избыток по известным данным')
@@ -124,7 +126,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await date.fill(long)
  await page.setViewportSize({width:320,height:844})
  await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
- await expect(actual).toHaveText(/≈ 98\s765\s432\s101\s234,56/)
+ await expect(actual).toHaveText(/≈\u00a098\s765\s432\s101\s234,56/)
  for(const label of ['Белки','Жиры','Углеводы'])await expect(macro(label)).toContainText(/98\s765\s432\s101\s234,56/)
  expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
@@ -149,13 +151,13 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
   return elements.map(el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]})
  })
  const cases=[
-  [empty,/^0$/],[today,/^≈ ≥ 731,94$/],[rest,/^—$/],[over,/^≥ 3\s000,01$/],
-  [zero,/^0$/],[complete,/^2\s500$/],[estimate,/^≈ 1\s340,32$/],[long,/^≈ 98\s765\s432\s101\s234,56$/],['2027-09-30',/^0$/]
+  [empty,/^0$/],['2026-12-27',/^≥\u00a0453,57$/],[today,/^≈ ≥\u00a0731,94$/],[rest,/^—$/],[over,/^≥\u00a03\s000,01$/],
+  [zero,/^0$/],[complete,/^2\s500$/],[estimate,/^≈\u00a01\s340,32$/],[long,/^≈\u00a098\s765\s432\s101\s234,56$/],['2027-09-30',/^0$/]
  ] as const
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
   await page.reload();await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
-  for(const width of isMobile?[320,393,430]:[1280,360])for(const scale of [100,200]){
+  for(const width of isMobile?[320,360,393,430]:[1280,360])for(const scale of [100,200]){
    await page.setViewportSize({width,height:844})
    await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
    await date.fill(empty);await date.blur();await expect(actual).toHaveText('0')
@@ -164,7 +166,26 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
     await date.fill(day);await date.blur();await expect(date).toHaveValue(day);await expect(actual).toHaveText(expected)
     await expect(dash.getByRole('progressbar',{name:'Калории',exact:true})).toHaveAttribute('aria-valuetext',/ккал/)
     const current=await boxes()
-    for(let i=0;i<current.length;i++)for(let j=0;j<4;j++)expect(Math.abs(current[i]![j]!-reference[i]![j]!),theme+' '+width+' '+scale+' '+day+' box '+i+' coordinate '+j).toBeLessThanOrEqual(1)
+    // Ordinary values share compact tracks. Extreme magnitudes and large
+    // accessibility fonts must reflow instead of inflating EVERY normal day.
+    if(scale===100&&day!==long){
+     for(let i=0;i<current.length;i++)for(let j=0;j<4;j++)expect(Math.abs(current[i]![j]!-reference[i]![j]!),theme+' '+width+' '+scale+' '+day+' box '+i+' coordinate '+j).toBeLessThanOrEqual(1)
+     if(width<=430){
+      expect(current[0]![3]).toBeLessThanOrEqual(300)
+      const gaps=await dash.evaluate(el=>{
+       const energy=el.querySelector('[data-testid="day-energy"]')!.getBoundingClientRect()
+       const macros=Array.from(el.querySelectorAll('[data-testid^="day-macro-"]'))
+       const metrics=macros.map(m=>{const box=m.getBoundingClientRect(),value=m.querySelector('strong')!.getBoundingClientRect(),bar=m.querySelector(':scope > [aria-hidden="true"]')!.getBoundingClientRect();return {height:box.height,top:box.top,bottom:box.bottom,valueBottom:value.bottom,barTop:bar.top}})
+       const date=el.querySelector('[aria-label="Выбор дня"]')!.getBoundingClientRect()
+       return {energyHeight:energy.height,energyToMacros:metrics[0]!.top-energy.bottom,macrosToCalendar:date.top-metrics.at(-1)!.bottom,metrics}
+      })
+      expect(gaps.energyHeight).toBeLessThanOrEqual(140)
+      expect(gaps.energyToMacros).toBeLessThanOrEqual(8)
+      expect(gaps.macrosToCalendar).toBeLessThanOrEqual(8)
+      for(const metric of gaps.metrics){expect(metric.height).toBeLessThanOrEqual(44);expect(metric.barTop-metric.valueBottom).toBeLessThanOrEqual(6);expect(metric.barTop-metric.valueBottom).toBeGreaterThanOrEqual(0)}
+      for(let i=1;i<gaps.metrics.length;i++)expect(gaps.metrics[i]!.top-gaps.metrics[i-1]!.bottom).toBeLessThanOrEqual(8)
+     }
+    }
     // Assert actual visible text, not just the box of its containing card.
     const overflow=await dash.evaluate(el=>{
      const card=el.getBoundingClientRect(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
@@ -193,8 +214,16 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
   }
  }
  const track=dash.getByTestId('day-macro-proteinG').locator('[aria-hidden="true"] > div')
- expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).not.toBe('0s')
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionProperty)).toContain('width')
+ expect(await track.evaluate(el=>{
+  const style=getComputedStyle(el),properties=style.transitionProperty.split(',').map(value=>value.trim()),durations=style.transitionDuration.split(',')
+  const index=properties.indexOf('width')
+  return index<0?0:parseFloat(durations[index%durations.length]!)
+ })).toBeGreaterThan(0)
  await page.emulateMedia({reducedMotion:'reduce'})
- expect(await track.evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s')
+ // The global reduced-motion token intentionally uses .01ms, but this track
+ // disables its transition entirely (no interpolating property).
+ expect(await track.evaluate(el=>getComputedStyle(el).transitionProperty)).toBe('none')
+ expect(await track.evaluate(el=>parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(.00001)
  expect(await records(page)).toEqual(initial)
 })

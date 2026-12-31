@@ -28,7 +28,8 @@ test('catalogue changes selection before generating new card tree; rapid keyboar
   buttons[1]!.click()
  }))
  expect(observed).toBe(true)
- await expect(page.getByRole('list',{name:'Товары'})).toBeVisible()
+ await expect(page.getByRole('list',{name:'Товары'})).toBeAttached()
+ await expect(page.getByRole('list',{name:'Ингредиенты'})).toHaveCount(0)
  await expect(page.getByText('Добавьте свою первую товарную карточку.')).toBeVisible()
  await cat.getByRole('button',{name:/Товары/}).focus()
  await page.keyboard.press('Home');await page.keyboard.press('End');await page.keyboard.press('Home')
@@ -37,7 +38,32 @@ test('catalogue changes selection before generating new card tree; rapid keyboar
  await expect(page.getByRole('list',{name:'Ингредиенты'})).toBeVisible()
 })
 
+async function captureAnalyticsTransactions(page:Page){
+ // Install before Dexie initializes, so native transaction creation is observed
+ // even if a library retains the original method. Capture actual transaction
+ // metadata, not the JS argument container or optional mode argument.
+ await page.addInitScript(()=>{
+  type Capture={arm:'none'|'obsolete'|'failure';trace:{stores:string[];mode:IDBTransactionMode}[];abort?:()=>void;failed?:boolean}
+  const control:Capture={arm:'none',trace:[]}
+  Object.assign(window,{analyticsNative:control})
+  const original=IDBDatabase.prototype.transaction
+  IDBDatabase.prototype.transaction=function(names,mode,options){
+   const tx=original.call(this,names,mode,options)
+   if(this.name!=='more-food'||control.arm==='none')return tx
+   const stores=Array.from(tx.objectStoreNames)
+   control.trace.push({stores,mode:tx.mode})
+   if(tx.mode==='readonly'&&stores.includes('mealPlans')&&stores.includes('cookingSeries')){
+    const arm=control.arm;control.arm='none'
+    if(arm==='obsolete')control.abort=()=>tx.abort()
+    else {control.failed=true;tx.abort()}
+   }
+   return tx
+  }
+ })
+}
+
 test('slow real IndexedDB analytics request leaves indicator responsive, latest wins; current failure rolls back, empty success does not',async({page})=>{
+ await captureAnalyticsTransactions(page)
  await setup(page);await nav(page,'Графики').click()
  const period=group(page,'Период графиков'),summary=page.getByRole('region',{name:'Итоги КБЖУ'})
  await expect(summary).toBeVisible()
@@ -54,17 +80,7 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
    keep();tx.oncomplete=()=>db.close();tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
- await page.evaluate(()=>{
-  const original=IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction=function(names,mode,options){
-   const tx=original.call(this,names,mode,options)
-   if(Array.isArray(names)&&names.length===2&&names.includes('mealPlans')&&names.includes('cookingSeries')&&mode==='readonly'){
-    IDBDatabase.prototype.transaction=original
-    Object.assign(window,{abortObsoleteAnalyticsRead:()=>tx.abort()})
-   }
-   return tx
-  }
- })
+ await page.evaluate(()=>{(window as unknown as {analyticsNative:{arm:string}}).analyticsNative.arm='obsolete'})
  const frame=await period.evaluate(async el=>{
   const ink=el.querySelector<HTMLElement>('[data-segment-indicator]')!,buttons=el.querySelectorAll('button')
   const rect=()=>ink.getBoundingClientRect()
@@ -86,28 +102,23 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  await expect(summary).toHaveCount(0)
  await expect(page.getByText('Считаем графики…')).toBeVisible()
  await expect(period.locator('[data-segment-indicator]')).toBeVisible()
- await expect.poll(()=>page.evaluate(()=>typeof (window as unknown as {abortObsoleteAnalyticsRead?:()=>void}).abortObsoleteAnalyticsRead)).toBe('function')
+ await expect.poll(()=>page.evaluate(()=>{
+  const c=(window as unknown as {analyticsNative:{abort?:()=>void;trace:{stores:string[];mode:string}[]}}).analyticsNative
+  return typeof c.abort==='function'?'captured':JSON.stringify(c.trace)
+ })).toBe('captured')
  await period.getByRole('button',{name:'Неделя'}).focus()
  await page.keyboard.press('ArrowRight');await page.keyboard.press('ArrowRight')
  await expect(period.getByRole('button',{name:'90 дней'})).toBeFocused()
  await expect(period.getByRole('button',{name:'90 дней'})).toHaveAttribute('aria-pressed','true')
- await page.evaluate(()=>{const control=window as unknown as {abortObsoleteAnalyticsRead:()=>void;releaseAnalyticsRead:()=>void};control.abortObsoleteAnalyticsRead();control.releaseAnalyticsRead()})
+ await page.evaluate(()=>{const control=window as unknown as {analyticsNative:{abort:()=>void};releaseAnalyticsRead:()=>void};control.analyticsNative.abort();control.releaseAnalyticsRead()})
  await expect(summary.getByText('90 дн.',{exact:true})).toBeVisible()
  await expect(page.getByText('Пока нет данных')).toBeVisible()
  await expect(page.getByText('Не удалось загрузить записи рациона.')).toHaveCount(0)
- // Fail only the next two-store analytics transaction, leaving rollback reads
- // free to succeed. This is a real repository error, not test-only app behavior.
- await page.evaluate(()=>{
-  const original=IDBDatabase.prototype.transaction
-  IDBDatabase.prototype.transaction=function(names,mode,options){
-   if(Array.isArray(names)&&names.length===2&&names.includes('mealPlans')&&names.includes('cookingSeries')&&mode==='readonly'){
-    IDBDatabase.prototype.transaction=original
-    throw new DOMException('fixture read failure','UnknownError')
-   }
-   return original.call(this,names,mode,options)
-  }
- })
+ // Abort the next matching native readonly transaction; rollback reads
+ // remain free to succeed. Observe the actual transaction, not its call shape.
+ await page.evaluate(()=>{const c=(window as unknown as {analyticsNative:{arm:string;failed?:boolean}}).analyticsNative;c.arm='failure';c.failed=false})
  await period.getByRole('button',{name:'Неделя'}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {analyticsNative:{failed?:boolean}}).analyticsNative.failed)).toBe(true)
  await expect(period.getByRole('button',{name:'90 дней'})).toHaveAttribute('aria-pressed','true')
  await expect(page.getByText('Не удалось загрузить записи рациона.').first()).toBeVisible()
  await expect(summary.getByText('90 дн.',{exact:true})).toBeVisible()
@@ -119,11 +130,40 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
 })
 
-test('period report rolls back only the failed requested calculation, retaining the successful weekly preview',async({page})=>{
+test('period report rolls back a failed requested read and rejects malformed data without exporting stale facts',async({page})=>{
+ await captureAnalyticsTransactions(page)
  await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
  await setup(page)
- // Corrupt synthetic historical fact belongs only to the month, outside the
- // selected week; the real aggregate must reject it rather than fake nutrition.
+ await nav(page,'Графики').click()
+ const charts=page.getByRole('region',{name:'Графики рациона'}),period=group(page,'Период графиков')
+ const week=period.getByRole('button',{name:'Неделя',exact:true})
+ await week.click()
+ const open=charts.getByTestId('open-period-report')
+ await expect(open).toBeEnabled()
+ await open.click()
+ const report=page.getByRole('region',{name:'Итоги периода',exact:true}),preview=report.getByTestId('period-report-preview')
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ const weeklySrc=await preview.getAttribute('src')
+ expect(decodeURIComponent(weeklySrc!.split(',')[1]!)).toContain('Итоги недели')
+ await expect(report.getByRole('button',{name:'Месяц',exact:true})).toHaveCount(0)
+ await report.getByRole('button',{name:'Назад к графикам'}).click()
+ await expect(open).toBeFocused()
+ // Abort precisely the next genuine analytics read; rollback must restore
+ // the successful selected period, and report bytes must match its preview.
+ await page.evaluate(()=>{const c=(window as unknown as {analyticsNative:{arm:string;failed?:boolean}}).analyticsNative;c.arm='failure';c.failed=false})
+ await period.getByRole('button',{name:'Месяц',exact:true}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {analyticsNative:{failed?:boolean}}).analyticsNative.failed)).toBe(true)
+ await expect(week).toHaveAttribute('aria-pressed','true')
+ await expect(page.getByText('Не удалось загрузить записи рациона.').first()).toBeVisible()
+ await expect(open).toBeEnabled()
+ await open.click()
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ await expect(preview).toHaveAttribute('src',weeklySrc!)
+ await report.getByRole('button',{name:'Назад к графикам'}).click()
+ await expect(open).toBeFocused()
+ // The repository reads every existing fact, and the aggregate validates
+ // all of them before filtering dates. Persistent corruption therefore also
+ // invalidates the rollback period; it must not enable an outdated export.
  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
   const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
   open.onsuccess=()=>{
@@ -132,15 +172,12 @@ test('period report rolls back only the failed requested calculation, retaining 
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
- await nav(page,'Графики').click()
- await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
- const report=page.getByRole('region',{name:'Итоги периода',exact:true}),week=report.getByRole('button',{name:'Неделя',exact:true})
- await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
- await report.getByRole('button',{name:'Месяц',exact:true}).click()
+ await period.getByRole('button',{name:'Месяц',exact:true}).click()
  await expect(week).toHaveAttribute('aria-pressed','true')
- await expect(page.getByText('Не удалось рассчитать итоги периода.').first()).toBeVisible()
- await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
- expect(decodeURIComponent((await report.getByTestId('period-report-preview').getAttribute('src'))!.split(',')[1]!)).toContain('Итоги недели')
+ await expect(page.getByText('Не удалось рассчитать выбранный период. Проверьте даты.').first()).toBeVisible()
+ await expect(open).toBeDisabled()
+ await expect(report).toHaveCount(0)
+ await expect(preview).toHaveCount(0)
 })
 
 test('theme is requested immediately and returns to confirmed preference on failed storage write',async({page})=>{
