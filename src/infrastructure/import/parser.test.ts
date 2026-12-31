@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CORPUS_CATALOG, RECIPE_CORPUS } from './corpus.fixture'
+import { CORPUS_CATALOG, RECIPE_CORPUS, PROMPT_COMPARISON_SOURCE } from './corpus.fixture'
 import { parseRecipeText, reviewImportedDraft, type ImportedRecipeReview } from './index'
 
 describe('manually labeled 30-recipe import corpus', () => {
@@ -195,4 +195,17 @@ describe('v2 local extraction metadata', () => {
     expect(draft.items[0]?.ingredientId).toBeUndefined()
     expect(draft.items[1]).toMatchObject({quantity:{kind:'unspecified',value:null},unit:'g',rawText:'Мука до 100 г',note:'Мука до 100 г'})
   })
+})
+
+
+it('local parser cross-check retains the same synthetic corpus used in the isolated prompt trial',()=>{
+  const draft=parseRecipeText(PROMPT_COMPARISON_SOURCE,CORPUS_CATALOG)
+  expect(draft.items).toHaveLength(11)
+  expect(draft.servings).toBeNull()
+  expect(draft.items.filter(row=>row.range).map(row=>[row.range!.min,row.range!.max])).toEqual([[580,585],[265,270],[65,70]])
+  expect(draft.items.filter(row=>row.quantity?.kind==='to_taste')).toHaveLength(1)
+  expect(draft.items.filter(row=>row.quantity?.approximate)).toHaveLength(1)
+  expect(draft.items.filter(row=>row.name===null)).toHaveLength(1)
+  expect(new Set(draft.items.map(row=>row.sourceLine+':'+row.componentIndex)).size).toBe(11)
+  expect(draft.instructions).toContain('Выход 12 булочек.')
 })

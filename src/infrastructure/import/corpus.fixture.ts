@@ -319,3 +319,6 @@ export const RECIPE_CORPUS: readonly LabeledRecipe[] = [
     items: [{ name: 'молоко 3,2%', amount: 500, unit: 'ml', match: 'unmatched', candidates: [], issues: ['unmatched-ingredient'] }, item('сахар', 2, 'g', 'sugar')],
   },
 ]
+
+/** Input shared by the two isolated prompt-comparison trials; synthetic, not model output. */
+export const PROMPT_COMPARISON_SOURCE = "Тестовые булочки с корицей\nТесто:\nПшеничная мука 580–585 г\nКефир 2,5% 265–270 мл\nЯйцо + желток 1 шт. + 1 шт.\nСахар 65–70 г\nДрожжи ½ ч. л.\nСоль по вкусу\nНачинка:\nКорица 1 1/2 ч. л.\nМасло или маргарин 40 г\nСахар 80 г\nДля смазывания:\nМолоко примерно 20 мл\nЗамесить тесто, оставить на 45 минут. Раскатать и распределить начинку, свернуть и нарезать. Смазать молоком. Выпекать при 180 °C 25 минут. Выход 12 булочек."
