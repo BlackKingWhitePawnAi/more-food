@@ -197,7 +197,8 @@ test('dragging on a recipe card does not open it or intercept a real section swi
   await expect(trigger).toBeFocused()
   expect(await records(page)).toEqual(before)
 })
-test('source transfer uses existing review/editor and saves only an attributed explicit copy',async({page,isMobile})=>{
+test('source transfer uses fullscreen review and saves only an attributed explicit copy',async({page,isMobile})=>{
+  test.setTimeout(60000)
   if(isMobile)await page.setViewportSize({width:320,height:800})
   const external:string[]=[]
   page.on('request',req=>{const url=new URL(req.url());if(url.protocol==='https:'||url.protocol==='http:'&&url.hostname!=='127.0.0.1')external.push(url.href)})

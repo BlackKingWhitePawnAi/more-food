@@ -28,8 +28,7 @@ test('AI JSON preview, explicit per-recipe save, source guard and smart filters'
  await replace.getByRole('button',{name:'Оставить прежний'}).click()
  await expect(input).toHaveValue(source)
  expect(await count(page)).toBe(0)
- await wizard.getByRole('button',{name:'Проверить JSON'}).click()
- await replace.getByRole('button',{name:'Заменить',exact:true}).click()
+ await wizard.getByRole('button',{name:'Вернуться к черновику'}).click();await expect(choose).toBeVisible()
  await choose.click()
  await expect(wizard.getByLabel('Название',{exact:true})).toHaveValue('Гречка из ИИ')
  await expect(wizard.getByLabel('Категория')).toHaveValue('lunch')
@@ -80,6 +79,8 @@ test('pasted escaped Markdown JSON previews missing quantities without writing r
  const input=wizard.getByLabel('JSON рецептов')
  const raw=JSON.stringify({schemaVersion:1,recipes:[{title:'Салат тест',servings:null,category:null,instructions:null,items:[{name:'Укроп',amount:null,unit:null,rawText:'укроп'}]}]})
  await input.fill(raw.slice(0,-1));await wizard.getByRole('button',{name:'Проверить JSON'}).click()
+ await expect(wizard.getByRole('alert')).toBeVisible()
+ await wizard.getByText('Подробности ошибки',{exact:true}).click()
  await expect(wizard.getByRole('alert')).toContainText('Не удалось прочитать JSON')
  await expect(page.locator('[data-notification-host]')).toContainText('Не удалось прочитать JSON')
  expect(await count(page)).toBe(0)
@@ -129,7 +130,8 @@ test('v2 file import preserves range, taste and culinary unit, no fabricated nor
  await confirmIngredient(wizard)
  await expect(wizard.getByRole('heading',{name:'Рецепт готов к сохранению'})).toBeVisible()
  await expect(wizard.getByText(/Порции неизвестны/)).toBeVisible()
- await expect(wizard.getByText(/КБЖУ и закупки неполные/)).toBeVisible()
+ await expect(wizard.getByText(/КБЖУ: неполные данные/)).toBeVisible()
+ await expect(wizard.getByText(/Закупки: 2 ингредиентов без расчёта/)).toBeVisible()
  expect(await records(page)).toEqual(before)
  await wizard.getByRole('button',{name:'Сохранить рецепт',exact:true}).click()
  const question=page.getByRole('dialog',{name:'Сохранить как есть?'})
@@ -146,13 +148,13 @@ test('v2 file import preserves range, taste and culinary unit, no fabricated nor
  await expect(card.getByText('Порции: Неизвестно',{exact:true})).toBeVisible()
  const after=await records(page)
  expect(after.recipes).toHaveLength(1)
- expect(after.recipes[0]).toMatchObject({title:'Частичный рецепт v2',servings:null,category:'breakfast',instructions:'Перемешать и приготовить.',ingredientIntents:[
+ expect(after.recipes![0]).toMatchObject({title:'Частичный рецепт v2',servings:null,category:'breakfast',instructions:'Перемешать и приготовить.',ingredientIntents:[
   {status:'resolved',rawText:'Гречка 580–585 г',sourceQuantity:{kind:'range',min:580,max:585},selectedAmount:'585',selectedUnit:'g',provenance:'estimate',section:'Основа'},
   {status:'kept_unresolved',rawText:'Соль по вкусу',sourceQuantity:{kind:'to_taste',value:null},section:'Основа'},
   {status:'kept_unresolved',rawText:'Корица ½ ч. л.',sourceQuantity:{kind:'exact',value:0.5},sourceUnit:'tsp',section:'Добавки'}
  ]})
  expect(after.recipeItems).toHaveLength(1)
- expect(after.recipeItems[0]).toMatchObject({normalizedQty:{milli:585000,unit:'g'}})
+ expect(after.recipeItems![0]).toMatchObject({normalizedQty:{milli:585000,unit:'g'}})
  for(const name of Object.keys(before).filter(key=>key!=='recipes'&&key!=='recipeItems'))expect(after[name]).toEqual(before[name])
  await page.reload()
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()

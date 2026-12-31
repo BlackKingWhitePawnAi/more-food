@@ -64,7 +64,9 @@ test('reparsing a recipe asks before replacing edited rows; refusal preserves re
  await raw.fill('Рис (3 порции)\nРис — 180 г');await review.getByRole('button',{name:'Распознать рецепт'}).click();const replacement=page.getByRole('dialog',{name:'Заменить черновик рецепта?'})
  await expect(replacement.getByRole('button',{name:'Оставить прежний'})).toBeFocused();await replacement.getByRole('button',{name:'Оставить прежний'}).click()
  await expect(raw).toHaveValue('Рис (3 порции)\nРис — 180 г');expect(await counts(page)).toEqual(before)
- // A failed replacement must preserve the edited draft, not just the source textbox.
+ await review.getByRole('button',{name:'Вернуться к черновику'}).click();await expect(title).toHaveValue('Моя проверенная версия')
+ await startIngredients(review);await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('120');expect(await counts(page)).toEqual(before)
+ await review.getByRole('button',{name:'Назад',exact:true}).click();await review.getByRole('button',{name:'Назад',exact:true}).click()
  await raw.fill('');await expect(review.getByRole('button',{name:'Распознать рецепт'})).toBeDisabled()
  await raw.fill('Рис (3 порции)\nРис — 180 г');await review.getByRole('button',{name:'Распознать рецепт'}).click();await replacement.getByRole('button',{name:'Заменить',exact:true}).click()
  await expect(title).toHaveValue('Рис');await startIngredients(review);await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('180');expect(await counts(page)).toEqual(before)
