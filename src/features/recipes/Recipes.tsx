@@ -39,6 +39,7 @@ import type { OffDraft } from '../../infrastructure/scanner/off'
 import { Icon, recipeCategoryIcons } from '../../app/Icon'
 import { Badge, Button, Chip, IconButton, ExpansionItem } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
+import {useQuestion} from '../../ui/QuestionDialog'
 const RestaurantRecipes=lazy(()=>import('../map/RestaurantRecipes').then(m=>({default:m.RestaurantRecipes})))
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 
@@ -288,6 +289,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const [saveFailure,setSaveFailure]=useState(false)
   const saving = useRef(false)
   const {notify,notifyError} = useReportNotify()
+  const ask=useQuestion()
   const savedRows = (initial??copyFrom)?.items ?? []
   const recipeOrigin=initial?.recipeOrigin??copyFrom?.recipeOrigin??imported?.recipeOrigin
   const draftIntents=intents.flatMap(intent=>{
@@ -297,6 +299,12 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
     return [updateResolvedIntent(intent,row)]
   })
   const unresolvedIntents=draftIntents.filter(intent=>intent.status==='kept_unresolved')
+  async function removeIngredient(rowId:string){
+    const intent=intents.find(value=>value.id===rowId)
+    if(!await ask({title:'Убрать ингредиент?',message:intent?.rawText??'Он больше не будет входить в состав рецепта.',confirmLabel:'Убрать',cancelLabel:'Оставить'}))return
+    setRows(current=>current.filter(item=>item.id!==rowId));setIntents(current=>current.filter(value=>value.id!==rowId))
+    if(intent)setInstructions(previous=>[previous,'Убрано при редактировании: '+intent.rawText].filter(Boolean).join('\n\n'))
+  }
   const draft: RecipeDraft = {
     id, title, servings: servings.trim()?positiveNumber(servings):null, items: rows,
     ...(draftIntents.length?{ingredientIntents:draftIntents}:{}),
@@ -364,13 +372,14 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       {unresolvedIntents.map(intent=><section key={intent.id} className={styles.row}>
         <Badge tone="info">Без расчёта</Badge><strong>{intent.name??intent.rawText}</strong><p data-selectable-text className={styles.hint}>{intent.rawText}</p>
         <Button variant="tonal" icon="edit" onClick={()=>setRows(current=>[...current,{id:intent.id,ingredientId:intent.ingredientId??'',productId:intent.productId,inputAmount:intent.selectedUnit&&Object.hasOwn(units,intent.selectedUnit)?intent.selectedAmount??'':'',inputUnit:intent.selectedUnit&&Object.hasOwn(units,intent.selectedUnit)?intent.selectedUnit as InputUnit:'g',rawText:intent.rawText}])}>Уточнить количество</Button>
+      <Button variant="text" icon="delete" onClick={()=>void removeIngredient(intent.id)}>Убрать из рецепта</Button>
       </section>)}
-      {rows.map((row, index) => <RecipeRow key={row.id} row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
+      {rows.map((row, index) => <div key={row.id}><RecipeRow row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
         refresh={refreshIds.includes(row.id)} preserveCopySnapshot={Boolean(copyFrom)} submitted={submitted}
         refreshPackage={() => setRefreshIds(ids => [...new Set([...ids, row.id])])}
         change={next => setRows(current => current.map(item => item.id === row.id ? next : item))}
-        remove={() => {setRows(current=>current.filter(item=>item.id!==row.id));setIntents(current=>current.filter(intent=>intent.id!==row.id||intent.status==='kept_unresolved'))}}
-      />)}
+        remove={()=>void removeIngredient(row.id)}
+      />{intents.some(intent=>intent.id===row.id&&intent.status==='kept_unresolved')&&<Button variant="text" icon="undo" onClick={()=>setRows(current=>current.filter(item=>item.id!==row.id))}>Вернуть без расчёта</Button>}</div>)}
       {rows.length===0&&unresolvedIntents.length===0&&!submitted&&<p className={styles.hint}>Добавьте хотя бы один ингредиент.</p>}
       <button type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0&&unresolvedIntents.length===0} aria-describedby={submitted&&rows.length===0&&unresolvedIntents.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>Добавить ингредиент</button>
       {submitted&&rows.length===0&&unresolvedIntents.length===0&&<small id="recipe-add-error" className="mf-field-error">Добавьте хотя бы один ингредиент.</small>}
@@ -459,6 +468,9 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
   const unresolved=recipe.ingredientIntents?.filter(intent=>intent.status==='kept_unresolved')??[]
   const operationBlock=recipeOperationBlockReason(recipe)
   const shareBlock=recipeShareBlockReason(recipe)
+  const byRow=new Map(recipe.items.map(item=>[item.id,item]))
+  const intentById=new Map((recipe.ingredientIntents??[]).map(intent=>[intent.id,intent]))
+  const orderedIds=[...(recipe.ingredientIntents??[]).map(intent=>intent.id),...recipe.items.filter(item=>!intentById.has(item.id)).map(item=>item.id)]
   const complete = nutrition.ok && NUTRIENT_KEYS.every(key => nutrition.value.whole[key].status === 'complete')
   return <article className={styles.card}>
     <div className={styles.cardHeader}><div className={styles.recipeEmblem}><Icon name={recipe.category ? recipeCategoryIcons[recipe.category] : "recipes"} size={24} /></div><div className={styles.cardTitle}><h3>{recipe.title}</h3><div className={styles.badges}>
@@ -467,7 +479,10 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{complete?'КБЖУ рассчитаны':'Неполные КБЖУ'}</Badge>
     </div></div><IconButton density="card" className={styles.recipeShare} icon="share" label="Поделиться" variant="tonal" disabled={blocked||Boolean(shareBlock)} title={shareBlock??'Поделиться'} onClick={event=>share(event.currentTarget)}/></div>
     <ul className={styles.itemList}>
-      {recipe.items.map(item => {
+      {orderedIds.map(id => {
+        const item=byRow.get(id),intent=intentById.get(id)
+        if(!item&&intent)return <li key={id}><span className={styles.itemText}><strong>{intent.name??intent.rawText}</strong><small>{intent.rawText}</small>{intent.selectedAmount!==undefined&&<small>{String(intent.selectedAmount)} {intent.selectedUnit??''}</small>}</span><Badge tone="info">Без расчёта</Badge></li>
+        if(!item)return null
         const ingredient = ingredients.find(({ id }) => id === item.ingredientId)
         const product = products.find(({ id }) => id === item.productId)
         const content=<><span className={styles.itemText}><strong>{ingredient?.name ?? 'Ингредиент не найден'}</strong>
@@ -479,8 +494,8 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
             onClick={event=>editIngredient(ingredient,event.currentTarget)}>{content}</button>:content}
         </li>
       })}
-      {unresolved.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??intent.rawText}</strong><small>{intent.rawText}</small>{intent.selectedAmount!==undefined&&<small>{String(intent.selectedAmount)} {intent.selectedUnit??''}</small>}</span><Badge tone="info">Без расчёта</Badge></li>)}
     </ul>
+    {Boolean(recipe.ingredientIntents?.length)&&<ExpansionItem heading="Данные из рецепта"><ul className={styles.itemList}>{recipe.ingredientIntents!.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??'Ингредиент'}</strong><small data-selectable-text>{intent.rawText}</small>{intent.section&&<small>{intent.section}</small>}{intent.note&&<small>{intent.note}</small>}{intent.selectedAmount!==undefined&&<small>Выбрано: {String(intent.selectedAmount)} {intent.selectedUnit??''}</small>}</span></li>)}</ul></ExpansionItem>}
     {operationBlock&&<p className={styles.hint}>{operationBlock}<Button variant="text" disabled={blocked} onClick={event=>edit(event.currentTarget)}>Уточнить рецепт</Button></p>}
     {recipe.instructions && <ExpansionItem heading={<>Приготовление</>}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}

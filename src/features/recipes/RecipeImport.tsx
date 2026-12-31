@@ -7,6 +7,7 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
 import { productSizeMatches } from '../../infrastructure/import/matching'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { calculateNutrition } from '../../domain/nutrition'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import {normalizeQuantity,isPositiveQuantityAmount,type InputUnit} from '../../domain/quantities'
 import { RECIPE_CATEGORIES, recipeCategoryLabels, type RecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
@@ -153,6 +154,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
       {source.section&&<small>{source.section}</small>}{source.note&&<small>{source.note}</small>}
     </div>
     {source.componentIndex!==undefined&&source.componentIndex>0&&<Badge tone="success">Отдельный компонент</Badge>}
+    {source.issues.some(issue=>issue.code==='ambiguous-amount')&&<p className={styles.warning}>В записи несколько чисел. Уточните количество или оставьте без расчёта.</p>}
     {source.issues.some(issue=>issue.code==='duplicate-source-fragment')&&<p className={styles.warning}>Похожая запись есть в рецепте. Оставьте её, если это отдельный ингредиент, или уберите как повтор.</p>}
     {row.mode==='removed'?<><Badge tone="info">Убрано из рецепта</Badge><p>{row.reason}</p><Button variant="tonal" icon="undo" onClick={()=>edit({mode:'calculate',reason:''})}>Вернуть ингредиент</Button></>:<>
     <SearchSelect id="import-ingredient" label="Ингредиент" value={row.ingredientId} options={ingredientOptions(ingredients,source.candidateIds)} placeholder="Найти в каталоге"
@@ -255,7 +257,11 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   const stage=['meta','ingredient','navigator','summary'].includes(screen)
   const canResume=Boolean(draft||entries.length>storedIndices.length)&&['source','text','json','file','link','ai'].includes(screen)
   useEffect(()=>onStageTitleChange(stage?'Проверка рецепта':screen==='ai'?'Импорт с ИИ':screen==='success'?'Импорт завершён':'Импорт рецепта'),[stage,screen,onStageTitleChange])
-  const progress=screen==='meta'?0:checked
+  const progress=checked
+  const removedCount=items.filter(item=>rows[item.id]?.mode==='removed').length
+  const summaryReview=screen==='summary'&&draft&&checked===items.length?reviewImportedDraft(draft,{recipeId,title,servings:servings.trim()?parsePositive(servings):null,category,instructions,rows:items.map(item=>decision(item,rows[item.id]!)).filter((item):item is ImportedRowDecision=>item!==null)},{ingredients,products}):undefined
+  const summaryNutrition=summaryReview?.ok?calculateNutrition(summaryReview.value):undefined
+  const missingNutrition=summaryNutrition?.ok?new Set(summaryNutrition.value.warnings.filter(warning=>warning.reason==='missing-data').map(warning=>warning.itemId)).size:unresolved.length
   function transition(next:Screen){setError('');setScreen(next)}
   function install(next:ImportedRecipeDraft){
     if(!next.items.length)throw new Error('Не удалось найти ингредиенты в рецепте.')
@@ -274,7 +280,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     try{const next=parseRecipeText(raw,{ingredients,products});install(next);setEntries([]);setStoredIndices([]);setSelected(null);lastSource.current='text';finish('success')}
     catch(e){finish('error','invalid');showError(e)}
   }
-  function showError(e:unknown){const message=e instanceof Error?e.message:'Не удалось прочитать рецепт.';setError(message);notify(message,'error')}
+  function showError(e:unknown){const message=e instanceof Error?e.message:'Не удалось прочитать рецепт.';setError(message);notify(['json','file','link'].includes(screen)?'Не удалось прочитать JSON. Откройте подробности.':message,'error')}
   function installEntries(next:AiRecipe[],origin:Screen){
     if(!next.length)throw new Error('В файле нет рецептов.')
     // Parse/convert before replacing the previous draft.
@@ -311,8 +317,9 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   async function chooseEntry(entry:AiRecipe,i:number){if(draft&&selected===i){transition('meta');return}if(draft&&!await replaceAllowed())return;try{install(aiRecipeImportDraft(entry,{ingredients,products}));setSelected(i)}catch(e){showError(e)}}
   function openIngredient(id:string){setActiveId(id);transition('ingredient')}
   function validateMeta(){
-    if(!title.trim()){showError(new Error('Укажите название рецепта.'));scope.current?.querySelector<HTMLInputElement>('#import-title')?.focus();return false}
-    if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){showError(new Error('Укажите положительное число порций или оставьте поле пустым.'));scope.current?.querySelector<HTMLInputElement>('#import-servings')?.focus();return false}
+    if(scope.current)clearFieldError(scope.current)
+    if(!title.trim()){const message='Укажите название рецепта.';showError(new Error(message));const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-title');if(panel&&target)markFieldError(panel,target,message);return false}
+    if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){const message='Укажите положительное число порций или оставьте поле пустым.';showError(new Error(message));const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-servings');if(panel&&target)markFieldError(panel,target,message);return false}
     return true
   }
   function nextMeta(){if(validateMeta()){if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')}}
@@ -374,8 +381,8 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     else if(screen==='select')transition(lastSource.current)
   }
   const headings:Record<Screen,string>={source:'Добавим рецепт',text:'Вставьте рецепт',ai:'Рецепт из фото',json:'Вставьте JSON',file:'Откройте файл',link:'Загрузите по ссылке',select:'Выберите рецепт',meta:'О рецепте',ingredient:active?sourceName(active):'Ингредиент',navigator:'Ингредиенты',summary:'Рецепт готов к сохранению',success:'Рецепт сохранён'}
-  const primary=screen==='text'?{label:'Распознать рецепт',act:()=>void parseText(),disabled:!raw.trim()}:screen==='json'?{label:'Проверить JSON',act:()=>void parseJson(),disabled:!json.trim()}:screen==='link'?{label:'Загрузить JSON',act:()=>void readLink(),disabled:!url.trim()}:screen==='meta'?{label:'К ингредиентам',act:nextMeta,disabled:false}:screen==='ingredient'?{label:checked===items.length||index===items.length-1?'К итогам':'Подтвердить и далее',act:nextIngredient,disabled:false}:screen==='summary'?{label:saving?'Сохранение…':'Сохранить рецепт',act:()=>void save(),disabled:checked!==items.length}:screen==='navigator'?{label:'Продолжить',act:()=>{if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')},disabled:false}:screen==='success'?{label:entries.length>storedIndices.length?'К рецептам':'Готово',act:()=>{if(entries.length>storedIndices.length){setSaved(null);transition('select')}else if(saved)onComplete(saved)},disabled:false}:null
-  return <div ref={scope} className={styles.wizard} data-testid="recipe-import-wizard" data-no-swipe data-validation-form aria-busy={busy||saving}>
+  const primary=screen==='text'?{label:'Распознать рецепт',act:()=>void parseText(),disabled:!raw.trim()}:screen==='json'?{label:'Проверить JSON',act:()=>void parseJson(),disabled:!json.trim()}:screen==='link'?{label:'Загрузить JSON',act:()=>void readLink(),disabled:!url.trim()}:screen==='meta'?{label:'К ингредиентам',act:nextMeta,disabled:false}:screen==='ingredient'?{label:items.every(item=>item.id===activeId||confirmed[item.id])?'К итогам':'Подтвердить и далее',act:nextIngredient,disabled:false}:screen==='summary'?{label:saving?'Сохранение…':'Сохранить рецепт',act:()=>void save(),disabled:checked!==items.length}:screen==='navigator'?{label:'Продолжить',act:()=>{if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')},disabled:false}:screen==='success'?{label:entries.length>storedIndices.length?'К рецептам':'Готово',act:()=>{if(entries.length>storedIndices.length){setSaved(null);transition('select')}else if(saved)onComplete(saved)},disabled:false}:null
+  return <div ref={scope} className={styles.wizard} data-testid="recipe-import-wizard" data-no-swipe data-validation-form aria-busy={busy||saving} onChange={event=>{if(event.target instanceof HTMLElement)clearFieldError(event.currentTarget,event.target)}}>
     {stage&&<button type="button" className={styles.progress} aria-label={'Проверено '+progress+' из '+items.length+'. Открыть список ингредиентов'} disabled={saving||screen==='meta'||screen==='navigator'} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');transition('navigator')}}>
       <span>{screen==='meta'?'О рецепте':screen==='ingredient'?'Ингредиент '+(index+1)+' из '+items.length+' · проверено '+checked:'Проверено '+checked+' из '+items.length}<small>{items.length?Math.round(progress/items.length*100):0}%</small></span>
       <progress aria-label="Прогресс проверки" value={progress} max={items.length||1}/>
@@ -397,8 +404,8 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
         <div className={styles.rowGrid}><FloatingLabel caption="Порции"><input id="import-servings" value={servings} onChange={event=>setServings(event.target.value)} inputMode="decimal" placeholder="Неизвестно"/></FloatingLabel><FloatingLabel caption="Категория"><select value={category??''} onChange={event=>setCategory((event.target.value||null) as RecipeCategory|null)}><option value="">Без категории</option>{RECIPE_CATEGORIES.map(value=><option value={value} key={value}>{recipeCategoryLabels[value]}</option>)}</select></FloatingLabel></div>
         <div className={styles.source}><strong>{items.length} ингредиентов</strong><p>Проверим каждый по очереди.</p></div>{originPreview}<ExpansionItem heading="Посмотреть текст рецепта"><p data-selectable-text className={styles.raw}>{draft?.rawText}</p></ExpansionItem></>}
       {screen==='ingredient'&&active&&rows[active.id]&&<IngredientStep key={active.id} source={active} row={rows[active.id]!} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} change={row=>editRow(active.id,row)}/>}
-      {(screen==='navigator'||screen==='summary')&&<><div className={styles.summaryCounts}><div className={styles.source}><strong>{checked}</strong><small>проверено</small></div><div className={styles.source}><strong>{unresolved.length}</strong><small>без расчёта</small></div></div><div className={styles.summaryList}>{items.map(item=><button type="button" className={styles.summaryItem} key={item.id} disabled={saving||screen==='navigator'&&!confirmed[item.id]&&item.id!==firstPending?.id} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');openIngredient(item.id)}}><Icon name={confirmed[item.id]&&rows[item.id]?.mode==='calculate'?'check':confirmed[item.id]&&rows[item.id]?.mode==='removed'?'delete':'info'}/><span>{sourceName(item)}</span><small>{rows[item.id]?.mode==='removed'?'Убрано':confirmed[item.id]?displayAmount(rows[item.id]!,item):'Не проверено'}</small></button>)}</div>
-        {screen==='summary'&&<>{originPreview}{unresolved.length>0&&<p className={styles.warning}>КБЖУ и закупки неполные: {unresolved.length} без расчёта.</p>}{!servings.trim()&&<p className={styles.warning}>Порции неизвестны; расчёт на порцию недоступен.</p>}<ExpansionItem heading="Приготовление"><FloatingLabel caption="Инструкция"><textarea rows={5} value={instructions} onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><Button variant="text" onClick={()=>transition('meta')}>Изменить данные рецепта</Button></>}</>}
+      {(screen==='navigator'||screen==='summary')&&<><div className={styles.summaryCounts}><div className={styles.source}><strong>{checked}</strong><small>проверено</small></div><div className={styles.source}><strong>{unresolved.length}</strong><small>без расчёта</small></div>{removedCount>0&&<div className={styles.source}><strong>{removedCount}</strong><small>убрано</small></div>}</div><div className={styles.summaryList}>{items.map(item=><button type="button" className={styles.summaryItem} key={item.id} disabled={saving||screen==='navigator'&&!confirmed[item.id]&&item.id!==firstPending?.id} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');openIngredient(item.id)}}><Icon name={confirmed[item.id]&&rows[item.id]?.mode==='calculate'?'check':confirmed[item.id]&&rows[item.id]?.mode==='removed'?'delete':'info'}/><span>{sourceName(item)}</span><small>{rows[item.id]?.mode==='removed'?'Убрано':confirmed[item.id]?displayAmount(rows[item.id]!,item):'Не проверено'}</small></button>)}</div>
+        {screen==='summary'&&<>{originPreview}{missingNutrition>0&&<p className={styles.warning}>КБЖУ: неполные данные у {missingNutrition} ингредиентов.</p>}{unresolved.length>0&&<p className={styles.warning}>Закупки: {unresolved.length} ингредиентов без расчёта.</p>}{!servings.trim()&&<p className={styles.warning}>Порции неизвестны; расчёт на порцию недоступен.</p>}<ExpansionItem heading="Приготовление"><FloatingLabel caption="Инструкция"><textarea rows={5} value={instructions} onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><Button variant="text" onClick={()=>transition('meta')}>Изменить данные рецепта</Button></>}</>}
       {screen==='success'&&saved&&<><Badge tone="success" icon="check">Сохранён</Badge><p>{saved.title} теперь в разделе «Мои рецепты».</p>{entries.length===storedIndices.length&&<Button variant="outlined" onClick={()=>onComplete(saved)}>Открыть рецепт</Button>}</>}
     </div>
     <footer className={styles.footer}>
