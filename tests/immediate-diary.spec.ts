@@ -191,7 +191,8 @@ test('actual draft keeps its civil date while future context is selected behind 
  expect(await data(page)).toEqual(before)
 })
 
-test('undo exact milk-volume fact restores stock and leaves reservation and audit history',async({page,isMobile})=>{
+for(const theme of ['light','dark'] as const)test('undo exact milk-volume fact restores stock and leaves reservation and audit history: '+theme,async({page,isMobile})=>{
+ await page.addInitScript(mode=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'})),theme)
  await setup(page,isMobile,true)
  await openPlannedEating(page)
  const plan=page.getByRole('dialog',{name:'Запланировать употребление',exact:true})
@@ -207,7 +208,19 @@ test('undo exact milk-volume fact restores stock and leaves reservation and audi
  await dialog.getByRole('button',{name:'Записать в дневник'}).click()
  await expect(dialog).toHaveCount(0);await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
  await page.reload();await expect(page.getByTestId('day-kcal-actual')).toHaveText('60,05')
- await page.getByRole('button',{name:'Отменить запись',exact:true}).click()
+ const undo=page.getByRole('button',{name:'Отменить запись',exact:true})
+ for(const width of [430,320]){
+  await page.setViewportSize({width,height:760})
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await expect(undo).toBeVisible()
+  const geometry=await undo.evaluate(button=>{
+   const group=button.parentElement!,badge=group.firstElementChild!,header=group.parentElement!,card=header.parentElement!
+   const b=button.getBoundingClientRect(),s=badge.getBoundingClientRect(),c=card.getBoundingClientRect()
+   return {target:b.width>=48&&b.height>=48,sideBySide:s.right<=b.left+1&&Math.abs((s.top+s.bottom-b.top-b.bottom)/2)<=1,inside:b.right<=c.right+1&&s.left>=c.left-1,headerContainsBadge:badge.textContent==='Выпито'&&header.tagName==='DIV',noOverflow:document.documentElement.scrollWidth<=innerWidth+1}
+  })
+  expect(geometry).toEqual({target:true,sideBySide:true,inside:true,headerContainsBadge:true,noOverflow:true})
+ }
+ await undo.click()
  await page.getByRole('dialog',{name:'Отменить запись в дневнике?'}).getByRole('button',{name:'Подтвердить отмену'}).click()
  await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  const after=await data(page)
