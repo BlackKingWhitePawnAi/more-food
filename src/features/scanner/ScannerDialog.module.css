@@ -158,3 +158,8 @@
  .capabilityWord[data-repeat]{display:none}
  .capabilityWord{white-space:normal;overflow-wrap:anywhere}
 }
+
+@media(max-width:430px){
+ .dialog:has(.capabilityHeader){padding-inline:var(--space-2)}
+ .dialog .capture:has(.capabilityHeader){padding-inline:var(--space-1)}
+}
