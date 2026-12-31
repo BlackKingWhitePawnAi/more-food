@@ -1,3 +1,4 @@
+import {buildPeriodSummary,type PeriodSummary} from '../../domain/analytics/periodSummary'
 import {PeriodReport} from './PeriodReport'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
@@ -189,15 +190,15 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 
 export function Analytics(){
   const active=useOperationVisibility()
-  const [report,setReport]=useState(false)
+  const [report,setReport]=useState<PeriodSummary|null>(null)
   const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
   useEffect(()=>{
     if(report){visited.current=true;return}
     if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
   },[report])
-  return <><div ref={charts} hidden={report}><AnalyticsCharts active={active&&!report} onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
+  return <><div ref={charts} hidden={Boolean(report)}><AnalyticsCharts active={active&&!report} onReport={setReport}/></div>{report&&<PeriodReport report={report} onBack={()=>setReport(null)}/>}</>
 }
-function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
+function AnalyticsCharts({onReport,active}:{onReport:(report:PeriodSummary)=>void;active:boolean}){
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
   const [period,setPeriod]=useState<PeriodKind>('month')
@@ -256,7 +257,7 @@ function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
     setCustom({...draft});setRequest(value=>value+1);setPeriodError('');setDay('')
   }
   return <section className={styles.screen} aria-label="Графики рациона">
-    <Button icon="share" variant="tonal" data-testid="open-period-report" onClick={onReport}>Итоги периода</Button>
+    <Button icon="share" variant="tonal" data-testid="open-period-report" disabled={!active||!analytics||!result?.meals} onClick={()=>{if(!result?.meals||!analytics)return;try{onReport(buildPeriodSummary(result.meals,period,range.start,range.end,today))}catch{notify('Не удалось рассчитать итоги периода.','error')}}}>Итоги периода</Button>
     <Card className={styles.card}>
       <HelpHeading title="Период">Факт из сохранённого дневника, план из текущих настроек КБЖУ. Норма не меняет историю употребления.</HelpHeading>
       <SegmentedControl testId="tour-analytics-period" label="Период графиков" value={period} onChange={choosePeriod} options={[{value:'week',label:'Неделя'},{value:'month',label:'Месяц'},{value:'90',label:'90 дней'},{value:'custom',label:'Свой период'}]}/>

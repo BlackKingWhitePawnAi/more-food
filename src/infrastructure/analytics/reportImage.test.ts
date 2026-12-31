@@ -7,6 +7,9 @@ describe('report rendering and native share contract',()=>{
   const svg=createReportSvg(report,{nutrition:true,actions:true})
   expect(svg).toContain('width="1080" height="1920"')
   expect(svg).toContain('More Food')
+  expect(svg).toContain('fill="#f3e7d0"')
+  expect(svg).toContain('url(#glass-shadow)')
+  expect(svg).toContain('stop-opacity=".72"')
   expect(svg).toContain('M17 29c0 12 7 19 15 19') // exact asset path
   expect(svg).toContain('Период ещё продолжается')
   expect(svg).toContain('Нет данных')
