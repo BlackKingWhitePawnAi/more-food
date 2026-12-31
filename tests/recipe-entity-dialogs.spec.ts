@@ -75,6 +75,7 @@ test('text import creates ingredient/product by explicit save while recipe remai
   await startIngredients(imported)
   const before=await savedRecords(page)
   await imported.getByRole('button',{name:'Создать ингредиент',exact:true}).click()
+  await expect(page.getByText('Новая карточка сохранится даже при отмене импорта.',{exact:true}).first()).toBeVisible()
   const ingredient=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
   await ingredient.getByLabel('Название',{exact:true}).fill('Редкий компонент')
   await ingredient.getByRole('button',{name:'Сохранить',exact:true}).click()

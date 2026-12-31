@@ -307,7 +307,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   }
   const draft: RecipeDraft = {
     id, title, servings: servings.trim()?positiveNumber(servings):null, items: rows,
-    ...(draftIntents.length?{ingredientIntents:draftIntents}:{}),
+    ...(sourceRecipe?.ingredientIntents!==undefined||draftIntents.length?{ingredientIntents:draftIntents}:{}),
     ...(category ? {category} : {}),
     ...(recipeOrigin ? {recipeOrigin} : {}),
     ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
