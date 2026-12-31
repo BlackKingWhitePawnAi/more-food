@@ -94,6 +94,13 @@ export function recipeShareBlockReason(recipe:RecipeIntentsInput):string|null {
   return recipeOperationBlockReason(recipe)
 }
 
+/** Old recipients lack this quantity-evidence estimate marker. Never offer
+ * a lossy legacy QR if dropping metadata changes the quantitative meaning. */
+export function recipeEvidenceLegacyBlockReason(intents: readonly Pick<RecipeIngredientIntent,'provenance'|'sourceQuantity'>[]):string|null {
+  return intents.some(item=>item.provenance==='estimate'||item.sourceQuantity.approximate||item.sourceQuantity.kind==='range')
+    ?'Есть оценочные количества. Для этого рецепта получателю нужно обновить приложение.':null
+}
+
 export function updateResolvedIntent(intent:RecipeIngredientIntent,row:RecipeItemDraft):RecipeIngredientIntent {
   const changed=intent.status!=='resolved'||intent.ingredientId!==row.ingredientId||intent.productId!==row.productId||intent.selectedAmount!==row.inputAmount||intent.selectedUnit!==row.inputUnit
   const { productId:_product, ...rest }=intent

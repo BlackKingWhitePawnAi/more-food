@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { validateIngredient, validateProduct } from '../../domain/catalogue/validation'
-import { resolveRecipe } from '../../domain/recipes'
+import { resolveRecipe, type RecipeIngredientIntent } from '../../domain/recipes'
+import { validateShareEnvelope as validateLegacyEnvelope } from '../../domain/sharing/schema-v0129.fixture'
+import { validateShareEnvelope } from '../../domain/sharing/schema'
+import { encodeTransfer, ShareAssembler, type TransferEnvelope } from '../../domain/sharing/codec'
 import { recipeEnvelope, stockEnvelope, transferDigest } from './snapshots'
 import { matchShareCatalog, ShareMatchConflict } from './matching'
 import type { StockLotRecord } from '../planning/types'
@@ -58,4 +61,51 @@ it('supports actual USDA seed civil retrieval dates and rejects forged provenanc
   const value=stockEnvelope(id,product.id,[{lot,units:1}],{ingredients:[seed],products:[product]},today)
   expect(value.payload.ingredients[0]?.retrievedAt).toBe('2026-12-27')
   expect(()=>stockEnvelope(id,product.id,[{lot,units:1}],{ingredients:[{...seed,sourceUrl:'javascript:alert(1)'}],products:[product]},today)).toThrow(/ссылка/)
+})
+
+async function assembleWith<T extends TransferEnvelope>(frames: readonly string[], validate:(value:unknown)=>T):Promise<T>{
+  const reader=new ShareAssembler(validate)
+  for(const frame of frames){const result=await reader.accept(frame);if(result.status==='complete')return result.envelope}
+  throw Error('QR not complete')
+}
+
+it('uses the exact published 0.12.9 validator in mixed-version MF1 transfers and only explicitly strips safe evidence',async()=>{
+  const row={id:'private-exact-row',ingredientId:ingredient.id,inputAmount:100,inputUnit:'g' as const}
+  const draft={id:'private-imported-recipe',title:'Точное блюдо',servings:2,instructions:'Смешать',items:[row]}
+  const context=new Map([[row.id,{ingredientId:ingredient.id,baseUnit:'g' as const}]])
+  const ordinary=resolveRecipe(draft,context)
+  if(!ordinary.ok)throw Error(ordinary.error.message)
+  const oldWire=recipeEnvelope(id,ordinary.value,catalogue)
+  // Old generator's format has no evidence key; encode with the frozen old
+  // validator as well as decode with it, not a simulated key check.
+  const oldFrames=await encodeTransfer(oldWire,validateLegacyEnvelope)
+  expect(await assembleWith(oldFrames,validateShareEnvelope)).toEqual(oldWire)
+  expect(await assembleWith(await encodeTransfer(oldWire,validateShareEnvelope),validateLegacyEnvelope)).toEqual(oldWire)
+  expect(recipeEnvelope(id,{...ordinary.value,ingredientIntents:[]},catalogue)).toEqual(oldWire)
+
+  const evidence:RecipeIngredientIntent={id:row.id,rawText:'Йогурт — 100 г',name:'Йогурт',sourceQuantity:{kind:'exact',value:100,min:null,max:null,approximate:false},sourceUnit:'g',unitText:'г',section:'Основа',note:'Охладить',sourceLine:1,componentIndex:0,status:'resolved',ingredientId:ingredient.id,selectedAmount:100,selectedUnit:'g',provenance:'source'}
+  const complete={...ordinary.value,ingredientIntents:[evidence]}
+  const full=recipeEnvelope(id,complete,catalogue)
+  if(full.kind!=='recipe')throw Error()
+  expect(full.payload.recipe.ingredientIntents).toMatchObject([{itemIndex:0,section:'Основа',note:'Охладить'}])
+  const fullFrames=await encodeTransfer(full,validateShareEnvelope)
+  expect(await assembleWith(fullFrames,validateShareEnvelope)).toEqual(full)
+  await expect(assembleWith(fullFrames,validateLegacyEnvelope)).rejects.toThrow(/Некорректные данные QR/)
+  const fallbackId={...id,transferId:'427e9ff3-ef23-4e4b-839a-51bc992984c3'}
+  const fallback=recipeEnvelope(fallbackId,complete,catalogue,true)
+  if(fallback.kind!=='recipe')throw Error()
+  expect(fallback.payload.recipe).not.toHaveProperty('ingredientIntents')
+  expect(fallback.payload.recipe).toMatchObject({title:draft.title,instructions:draft.instructions,servings:2,items:[{inputAmount:100,normalizedQty:{milli:100000,unit:'g'},rawText:evidence.rawText}]})
+  expect(complete.ingredientIntents).toEqual([evidence])
+  expect(await assembleWith(await encodeTransfer(fallback,validateShareEnvelope),validateLegacyEnvelope)).toEqual(fallback)
+  expect(()=>recipeEnvelope(fallbackId,ordinary.value,catalogue,true)).toThrow(/уже используется/)
+  for(const intent of [
+    {...evidence,provenance:'estimate' as const},
+    {...evidence,sourceQuantity:{...evidence.sourceQuantity,approximate:true}},
+    {...evidence,sourceQuantity:{kind:'range' as const,value:null,min:90,max:110,approximate:false}},
+  ]){
+    expect(()=>recipeEnvelope(fallbackId,{...complete,ingredientIntents:[intent]},catalogue,true)).toThrow(/оценочные количества/)
+  }
+  expect(()=>recipeEnvelope(fallbackId,{...complete,servings:null},catalogue,true)).toThrow(/порций/)
+  expect(()=>recipeEnvelope(fallbackId,{...complete,items:[],ingredientIntents:[{...evidence,status:'kept_unresolved'}]},catalogue,true)).toThrow(/Уточните количество/)
 })

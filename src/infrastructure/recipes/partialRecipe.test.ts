@@ -155,6 +155,43 @@ describe('partial recipe source intent',()=>{
     }finally{receiverDb.close();await Dexie.delete(receiverDb.name)}
   })
 
+  it('records explicit MF1 compatibility as a fresh immutable transfer, preserves source data and restores registry v16',async()=>{
+    const {sourceRangeText:_rangeText,...base}=range;void _rangeText
+    const exact:RecipeIngredientIntent={...base,rawText:'Мука 582,5 г',sourceAmountText:'582,5',sourceQuantity:{kind:'exact',value:582.5,min:null,max:null,approximate:false},provenance:'source'}
+    const saved=await repository.save({...draft,servings:2,items:draft.items.map(row=>({...row,rawText:exact.rawText})),ingredientIntents:[exact]})
+    const sender=new ShareRepository(db,()=>time,()=> '2026-12-31')
+    const fullId=crypto.randomUUID(),compatibleId=crypto.randomUUID()
+    const full=await sender.prepare({kind:'recipe',recipeId:saved.id},fullId)
+    const compatible=await sender.prepare({kind:'recipe',recipeId:saved.id,compatibleWithoutEvidence:true},compatibleId)
+    expect(full.id).not.toBe(compatible.id)
+    expect(full.envelope.kind).toBe('recipe')
+    if(full.envelope.kind!=='recipe'||compatible.envelope.kind!=='recipe')throw Error()
+    expect(full.envelope.payload.recipe.ingredientIntents).toMatchObject([{section:exact.section,sourceQuantity:exact.sourceQuantity}])
+    expect(compatible.envelope.payload.recipe).not.toHaveProperty('ingredientIntents')
+    expect(compatible.envelope.payload.recipe.instructions).toBe(saved.instructions)
+    expect(compatible.envelope.payload.recipe.items).toEqual(full.envelope.payload.recipe.items)
+    expect(await repository.get(saved.id)).toEqual(saved)
+    await expect(sender.prepare({kind:'recipe',recipeId:saved.id,compatibleWithoutEvidence:true},fullId)).rejects.toThrow(/уже использован/)
+    expect(await sender.prepare({kind:'recipe',recipeId:saved.id,compatibleWithoutEvidence:true},compatibleId)).toEqual(compatible)
+    expect(await db.stockOperations.count()).toBe(0)
+    const backup=await exportPlanningBackup(db,time)
+    expect(inspectPlanningBackup(backup).data.shareTransfers.find(row=>row.id===compatible.id)).toEqual(compatible)
+    const corrupt=JSON.parse(backup)
+    const evidenceTransfer=corrupt.tables.shareTransfers.find((row:{id:string})=>row.id===full.id)
+    evidenceTransfer.selection.compatibleWithoutEvidence=true
+    expect(()=>inspectPlanningBackup(JSON.stringify(corrupt))).toThrow(/режим совместимости/)
+    const corruptMode=JSON.parse(backup)
+    const selected=corruptMode.tables.shareTransfers.find((row:{id:string})=>row.id===compatible.id)
+    selected.selection.compatibleWithoutEvidence=false
+    expect(()=>inspectPlanningBackup(JSON.stringify(corruptMode))).toThrow(/режим совместимости/)
+    const restored=new MoreFoodDatabase('qr-mode-'+crypto.randomUUID())
+    try{
+      await restorePlanningBackup(restored,backup)
+      expect(await new ShareRepository(restored).get(compatible.id)).toEqual(compatible)
+      expect(await new RecipeRepository(restored).get(saved.id)).toEqual(saved)
+    }finally{restored.close();await Dexie.delete(restored.name)}
+  })
+
   it('requires explicit decisions, preserves literal source and does not force an unmatched ingredient into catalog',()=>{
     const source:ExtractedItem={id:'source',rawText:'Неизвестная приправа 1 ч. л.',span:{line:1,start:0,end:29},name:'Неизвестная приправа',brand:null,amount:1,amountText:'1',rawAmountText:'1',unit:'tsp',rawUnitText:'ч. л.',candidateIds:[],productCandidateIds:[],matchStatus:'unmatched',issues:[]}
     const imported:ImportedRecipeDraft={title:'Блюдо',servings:null,items:[source],instructions:'Смешать.',notes:'',issues:[],rawText:source.rawText,requiresReview:true}

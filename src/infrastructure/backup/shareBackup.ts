@@ -11,12 +11,13 @@ function count(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return fail('некорректное количество.')
   return value
 }
-function selection(input: unknown, envelope: ShareEnvelopeV1): OutgoingSelection {
+function selection(input: unknown, envelope: ShareEnvelopeV1,includesIntents:boolean): OutgoingSelection {
   const row = asObject(input, 'selection')
   if (row.kind !== envelope.kind) return fail('вид снимка не совпадает.')
   if (envelope.kind === 'recipe') {
-    exactKeys(row, ['kind', 'recipeId'], 'selection')
-    return { kind: 'recipe', recipeId: stringField(row.recipeId, 'recipeId', true) }
+    exactKeys(row, ['kind', 'recipeId',...(includesIntents?['compatibleWithoutEvidence']:[])], 'selection')
+    if(row.compatibleWithoutEvidence!==undefined&&(row.compatibleWithoutEvidence!==true||envelope.payload.recipe.ingredientIntents!==undefined))return fail('неверный режим совместимости рецепта.')
+    return { kind: 'recipe', recipeId: stringField(row.recipeId, 'recipeId', true),...(row.compatibleWithoutEvidence===true?{compatibleWithoutEvidence:true as const}:{}) }
   }
   if (envelope.kind === 'product_stock') {
     exactKeys(row, ['kind', 'productId', 'lots'], 'selection')
@@ -48,7 +49,7 @@ function refs(input: unknown, expected: readonly { ref: string }[]): [string, st
   if (list.length !== expected.length || expected.some(row => !list.some(([ref]) => ref === row.ref))) return fail('неполное сопоставление каталога.')
   return list
 }
-export function readShareTransfers(input: unknown): ShareTransferRecord[] {
+export function readShareTransfers(input: unknown,includesIntents=false): ShareTransferRecord[] {
   const records: ShareTransferRecord[] = rowsField(input, 'shareTransfers').map(value => {
     const row = asObject(value, 'shareTransfer'), id = stringField(row.id, 'transferId', true)
     let envelope: ShareEnvelopeV1
@@ -56,7 +57,7 @@ export function readShareTransfers(input: unknown): ShareTransferRecord[] {
     if (envelope.transferId !== id) return fail('идентификатор не соответствует снимку.')
     if (row.direction === 'outgoing') {
       exactKeys(row, ['id', 'direction', 'envelope', 'selection', 'status', 'committedAt'], 'outgoing')
-      const intent = selection(row.selection, envelope)
+      const intent = selection(row.selection, envelope,includesIntents)
       if (row.status !== 'prepared' && row.status !== 'committed') return fail('неизвестный статус.')
       const committedAt = row.committedAt === undefined ? undefined : isoTimestamp(row.committedAt, 'committedAt')
       if ((row.status === 'committed') !== (committedAt !== undefined) || (envelope.kind === 'recipe' && row.status !== 'committed')) return fail('неверный статус передачи.')
