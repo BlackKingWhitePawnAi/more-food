@@ -749,7 +749,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>Без данных OFF</Button>}
         </div>:null
 
-  return <dialog ref={dialog} className={styles.dialog} aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
+  return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
     if(event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}

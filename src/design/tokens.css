@@ -163,6 +163,14 @@
   --glass-hover-opacity: 6%;
   --glass-pressed-opacity: 8%;
   --glass-blur: 16px;
+  --glass-modal-blur: 8px;
+  /* At 98%, the unmodified primary ink remains >=4.59:1 even on a
+     container composited over black. The stronger action ink also covers
+     hover/pressed state layers on common text buttons. */
+  --glass-popup-opacity: 98%;
+  --glass-primary-text: #255f33;
+  --primary-text: var(--primary);
+  --glass-saturation: 115%;
   --shadow-glass: inset 0 1px 0 rgb(255 255 255 / 18%),var(--shadow-2);
   --notice-viewport-share: .45;
   --shadow-2: 0 3px 10px rgb(24 43 27 / 14%), 0 12px 28px rgb(24 43 27 / 15%);
@@ -365,6 +373,8 @@
 /* Dark Material 3 semantic roles. Keep More Food green and yellow; never invert media. */
 :root[data-theme="dark"] {
   --glass-surface-opacity:94%;
+  --glass-popup-opacity:var(--glass-surface-opacity);
+  --glass-primary-text:var(--primary);
   --primary:#a1d9a4;
   --on-primary:#12391d;
   --primary-container:#284d2d;
