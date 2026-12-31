@@ -33,8 +33,8 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
     const allocation=allocateCookingStock({meal,date:today,products:forecasts,stock:stock.filter(l=>!l.openedOn||l.openedOn<=today).map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),genericProductIds})
     if(allocation.ok)coverage=allocation.generic
   }catch{/* Never guess stock or quantity. */}
-  return <section className={styles.panel+' '+styles.cookStockPanel} aria-label="Ингредиенты без выбранного товара" data-no-swipe={busy||undefined}>
-    <div className={styles.headerRow}><h3>Ингредиенты</h3><div className={styles.headingGroup}><Badge>Без марки: {ids.length}</Badge><InfoBadgePopover label="Выбор товара" variant="question">Товар выбирать не обязательно. При готовке спишутся доступные запасы этого ингредиента «Без марки». Если запасов не хватит, остальное не спишется. КБЖУ по рецепту останутся прежними.</InfoBadgePopover></div></div>
+  return <section className={styles.cookStockPanel} aria-label="Ингредиенты без выбранного товара" data-no-swipe={busy||undefined}>
+    <div className={styles.cookIngredientHeading}><h3>Ингредиенты</h3><div className={styles.headingGroup}><Badge>Без марки: {ids.length}</Badge><InfoBadgePopover label="Выбор товара" variant="question">Товар выбирать не обязательно. При готовке спишутся доступные запасы этого ингредиента «Без марки». Если запасов не хватит, остальное не спишется. КБЖУ по рецепту останутся прежними.</InfoBadgePopover></div></div>
     {ids.map(id=>{
       const ingredient=ingredients.find(i=>i.id===id),name=ingredient?.name??id
       const options=products.filter(p=>p.ingredientId===id)
@@ -42,7 +42,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
       const qty=quantities.map(row=>quantityText(row.quantity,row.unit)).join(' + ')||'Количество не определено'
       const resolved=coverage.filter(row=>row.ingredientId===id)
       return <div className={styles.cookStockRow} key={id}>
-        <div className={styles.headerRow}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
+        <div className={styles.cookIngredientTitle}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
         <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={'Товар для '+name} visibleLabel="Товар" value="" disabled={busy}
           options={options.map(p=>({value:p.id,label:[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
           placeholder="Без марки" onChange={value=>{if(value)void onAssign(id,value)}}
@@ -88,7 +88,7 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
   let needs:ReturnType<typeof buildDemand>['demand']=[]
   try{needs=buildDemand({start:meal.date,end:meal.date,products:productForecasts(products,ingredients),stock:[],meals:[meal]}).demand}catch{/* Do not invent a suggested quantity. */}
   if(!needs.length)return null
-  return <section className={styles.panel+' '+styles.cookStockPanel} aria-label="Запасы для приготовления" data-no-swipe={busy||undefined}>
+  return <section className={styles.cookStockPanel} aria-label="Запасы для приготовления" data-no-swipe={busy||undefined}>
     <div className={styles.headerRow}><h3>Запасы для приготовления</h3><InfoBadgePopover label="Количество в запасах" variant="question">Свободный запас / нужно по рецепту. Зарезервированные и просроченные продукты не учитываются.</InfoBadgePopover></div>
     {needs.map(need=>{
       const product=products.find(item=>item.id===need.productId)

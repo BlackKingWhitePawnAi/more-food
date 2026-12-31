@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
@@ -80,11 +81,11 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await cook('Оставить в плане')
   const nutrition=await day.getByText(/^Факт:/).textContent()
   const before=await records(page) as Record<string,unknown[]>
-  await day.getByRole('listitem').filter({hasText:'Блюдо для пропуска'}).filter({has:page.getByRole('button',{name:'Съедено',exact:true})}).getByRole('button',{name:'Пропустить'}).click()
+  await selectPlannedAction(day.getByRole('listitem').filter({hasText:'Блюдо для пропуска'}).filter({has:page.getByRole('button',{name:'Съедено',exact:true})}),'Пропустить')
   await expect(day.getByText('Пропущенные (1)',{exact:true})).toBeVisible();await dismiss()
-  await day.getByRole('listitem').filter({hasText:'Пропустить готовку'}).getByRole('button',{name:'Пропустить'}).click()
+  await selectPlannedAction(day.getByRole('listitem').filter({hasText:'Пропустить готовку'}),'Пропустить')
   await expect(day.getByText('Пропущенные (2)',{exact:true})).toBeVisible();await dismiss()
-  await day.getByRole('listitem').filter({hasText:'Пропустить товар'}).getByRole('button',{name:'Пропустить'}).click()
+  await selectPlannedAction(day.getByRole('listitem').filter({hasText:'Пропустить товар'}),'Пропустить')
   await expect(day.getByText('Пропущенные (3)',{exact:true})).toBeVisible();await dismiss()
   const history=day.getByRole('list',{name:'Пропущенные события'}),toggle=day.locator('summary').filter({hasText:'Пропущенные ('})
   await expect(history).not.toBeVisible()
@@ -108,7 +109,7 @@ test('skipped cooking, dependent portion and stock event collapse without losing
   await expect(day.getByText('Пропущенные (3)',{exact:true})).toBeVisible();await expect(history).not.toBeVisible()
   expect(await records(page)).toEqual(skipped)
   await selected.fill(tomorrow);await direct('25','Пропустить завтра')
-  await day.getByRole('button',{name:'Пропустить'}).click()
+  await selectPlannedAction(day,'Пропустить')
   await expect(day.getByText('Все события этого дня пропущены.')).toBeVisible()
   await expect(day.getByText('Пропущенные (1)',{exact:true})).toBeVisible();await expect(history).not.toBeVisible()
   await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
