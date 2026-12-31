@@ -175,13 +175,14 @@ dialog:modal { overscroll-behavior:contain; }
    top-layer semantics remain on the popover itself. */
 :root [popover]::backdrop { background:transparent; }
 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
-  :root :is([popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
+  /* Match the solid fallback's specificity: :is() takes its most specific
+     argument, so a standalone dialog:modal rule cannot override that fallback. */
+  :root :is(dialog:modal,[popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
     background:color-mix(in srgb,var(--floating-glass-base,var(--surface)) var(--floating-glass-opacity,var(--glass-popup-opacity)),transparent);
+  }
+  :root :is([popover]:popover-open,[data-glass-surface]):not([data-glass-exempt]){
     -webkit-backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
     backdrop-filter:blur(var(--glass-blur)) saturate(var(--glass-saturation));
-  }
-  :root dialog:modal:not([data-glass-exempt]){
-    background:color-mix(in srgb,var(--floating-glass-base,var(--surface)) var(--glass-popup-opacity),transparent);
   }
   :root dialog:modal:not([data-glass-exempt])::backdrop{
     -webkit-backdrop-filter:blur(var(--glass-modal-blur));

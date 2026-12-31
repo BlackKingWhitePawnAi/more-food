@@ -15,13 +15,19 @@ export function useLongPressSelection(toggle:()=>void,selectionMode:boolean,disa
   suppress.current=false
   if(disabled||event.button!==0||interactive(event.target))return
   const {pointerId,clientX,clientY}=event
+  // A queued scroll event from revealing the card can arrive after pointerdown.
+  // Cancel only for actual movement of this card's scroll ancestors.
+  const scrollOrigins: {element:Element;x:number;y:number}[]=[]
+  for(let element:Element|null=event.currentTarget;element;element=element.parentElement)scrollOrigins.push({element,x:element.scrollLeft,y:element.scrollTop})
+  const scrollX=window.scrollX,scrollY=window.scrollY
   const end=()=>cancel()
   const moved=()=>{suppress.current=true;cancel()}
   const move=(e:globalThis.PointerEvent)=>{if(e.pointerId===pointerId&&Math.hypot(e.clientX-clientX,e.clientY-clientY)>MOVE_PX)moved()}
   const another=(e:globalThis.PointerEvent)=>{if(e.pointerId!==pointerId)moved()}
+  const scrolled=()=>{if(window.scrollX!==scrollX||window.scrollY!==scrollY||scrollOrigins.some(({element,x,y})=>element.scrollLeft!==x||element.scrollTop!==y))moved()}
   const timer=setTimeout(()=>{cancel();suppress.current=true;toggle()},PRESS_MS)
-  pending.current=()=>{clearTimeout(timer);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerdown',another,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',moved,true);window.removeEventListener('scroll',moved,true);window.removeEventListener('blur',moved)}
-  window.addEventListener('pointermove',move,true);window.addEventListener('pointerdown',another,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',moved,true);window.addEventListener('scroll',moved,true);window.addEventListener('blur',moved)
+  pending.current=()=>{clearTimeout(timer);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerdown',another,true);window.removeEventListener('pointerup',end,true);window.removeEventListener('pointercancel',moved,true);window.removeEventListener('scroll',scrolled,true);window.removeEventListener('blur',moved)}
+  window.addEventListener('pointermove',move,true);window.addEventListener('pointerdown',another,true);window.addEventListener('pointerup',end,true);window.addEventListener('pointercancel',moved,true);window.addEventListener('scroll',scrolled,true);window.addEventListener('blur',moved)
  }
  function onClick(event:MouseEvent<HTMLElement>){
   if(interactive(event.target))return

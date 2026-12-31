@@ -1,7 +1,7 @@
 import type { SectionId } from './navigation'
 import type { RecipeCategory } from '../domain/recipes'
 
-export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'minus' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'chevron-down' | 'repeat' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell' | 'share' | 'flash' | 'clock' | 'external-link' | 'more-vertical' | 'filter'
+export type IconName = SectionId | 'map' | 'back' | 'location' | 'favorite' | 'minimize' | 'operations' | 'settings' | 'brand' | 'close' | 'add' | 'minus' | 'check' | 'edit' | 'copy' | 'delete' | 'search' | 'info' | 'question' | 'error' | 'offline' | 'cloud-done' | 'download' | 'upload' | 'scanner' | 'camera' | 'chevron' | 'chevron-down' | 'repeat' | 'undo' | 'breakfast' | 'lunch' | 'dinner' | 'dessert' | 'snack' | 'sparkles' | 'bell' | 'share' | 'flash' | 'clock' | 'external-link' | 'more-vertical' | 'filter'
 
 export const recipeCategoryIcons: Record<RecipeCategory, IconName> = {
   breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack',
@@ -51,6 +51,7 @@ export function Icon({ name, size = 24 }: IconProps) {
     chevron: <path d="m9 5 7 7-7 7" />,
     filter: <><path d="M4 7h16M7 12h10M10 17h4"/><circle cx="8" cy="7" r="2"/><circle cx="16" cy="12" r="2"/></>,
     'chevron-down': <path d="m5 9 7 7 7-7" />,
+    undo: <path d="M4 10h10a6 6 0 0 1 0 12h-3M4 10l6-6m-6 6 6 6"/>,
     repeat: <><path d="M4 9h13l-3-3m3 3-3 3M20 15H7l3 3m-3-3 3-3" /></>,
     breakfast: <><path d="M5 15h14M3 19h18M7 15a5 5 0 0 1 10 0M12 3v3M4.2 7.2l2.2 2.2m13.4-2.2-2.2 2.2M2 13h3m14 0h3" /></>,
     lunch: <><path d="M3 12h18c0 4.5-3.2 8-9 8s-9-3.5-9-8ZM9 4c-2 2 2 3 0 5m6-5c-2 2 2 3 0 5M9 20h6" /></>,
