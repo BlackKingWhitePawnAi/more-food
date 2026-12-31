@@ -1,3 +1,4 @@
+import {openPlannedActions,selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
@@ -190,7 +191,14 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(competing).toHaveValue('')
  await expect(page.getByText('Продолжите свёрнутый черновик срока хранения в списке операций, чтобы изменить даты.')).toBeVisible()
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
- await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Пропустить',exact:true})).toBeEnabled()
+ const planned=page.getByRole('region',{name:'Блюда выбранной даты'})
+ // The final overflow action used to sit underneath the fixed FAB even at
+ // the bottom of the page. Verify the real measured scroll reserve first.
+ const actions=planned.getByRole('button',{name:'Действия события',exact:true})
+ await expect.poll(()=>actions.evaluate(()=>{const fab=document.querySelector('[data-operation-fab-trigger]')!;const main=document.querySelector('main')!;const reserve=parseFloat(getComputedStyle(main).paddingBottom);return reserve>=window.innerHeight-fab.getBoundingClientRect().top})).toBe(true)
+ const menu=await openPlannedActions(planned)
+ await expect(menu.getByRole('menuitem',{name:'Пропустить',exact:true})).toBeEnabled()
+ await page.keyboard.press('Escape')
  expect(await records(page)).toEqual(expiryBaseline)
  await nav(page,'Закупки').click()
  await openStockGroup(page);await page.getByRole('button',{name:'Коррекция остатка'}).click()
@@ -219,12 +227,12 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await dismiss(page);await nav(page,'Рацион').click()
  const day=page.getByRole('region',{name:'Блюда выбранной даты'})
  const cookRow=day.getByRole('listitem').filter({has:page.getByRole('button',{name:'Приготовлено',exact:true})})
- await cookRow.getByRole('button',{name:'Копировать'}).click()
+ await selectPlannedAction(cookRow,'Копировать')
  // The default is tomorrow; choose a different date to make this a genuinely changed draft.
  const copyDestination=new Date(Date.parse(today+'T00:00:00Z')+2*86400000).toISOString().slice(0,10)
  await page.getByLabel('Дата копии').fill(copyDestination)
  await page.getByRole('button',{name:'Свернуть',exact:true}).click()
- await cookRow.getByRole('button',{name:'Перенести'}).click()
+ await selectPlannedAction(cookRow,'Перенести')
  await expect(page.getByRole('form',{name:'Перенести событие'})).toHaveCount(0)
  await resume(page,1,'Копировать событие')
  await expect(page.getByLabel('Дата копии')).toHaveValue(copyDestination)

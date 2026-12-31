@@ -61,22 +61,28 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
   const viewport=window.visualViewport
   let observed:HTMLElement|null=null
   const resize=new ResizeObserver(update)
-  const dock=dockRef.current
+  const dock=dockRef.current,shell=dock?.closest<HTMLElement>('[data-ready-fab-root]')
   if(dock)resize.observe(dock)
+  // Add only the visible dock's own height; OperationFab reserves its trigger and gap separately.
+  function reserveDock(){
+   if(!shell||!dock)return
+   if(getComputedStyle(dock).visibility==='hidden'){shell.style.removeProperty('--ready-group-fab-reserve');return}
+   shell.style.setProperty('--ready-group-fab-reserve',`calc(${Math.ceil(dock.getBoundingClientRect().height)}px + var(--space-2))`)
+  }
   function update(){
    const trigger=document.querySelector<HTMLElement>('[data-operation-fab-trigger]')
    if(trigger!==observed){if(observed)resize.unobserve(observed);observed=trigger;if(trigger)resize.observe(trigger)}
    const keyboard=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0
    const operation=trigger?.getBoundingClientRect().height??0
    setDockOffsets(old=>old.keyboard===keyboard&&old.operation===operation?old:{keyboard,operation})
-   if(dock){const constrained=dock.scrollHeight>dock.clientHeight+1;const changed=constrained!==dock.hasAttribute('data-constrained');dock.toggleAttribute('data-constrained',constrained);dock.tabIndex=constrained?0:-1;if(changed&&constrained)dock.scrollTop=dock.scrollHeight}
+   if(dock){const constrained=dock.scrollHeight>dock.clientHeight+1;const changed=constrained!==dock.hasAttribute('data-constrained');dock.toggleAttribute('data-constrained',constrained);dock.tabIndex=constrained?0:-1;if(changed&&constrained)dock.scrollTop=dock.scrollHeight;reserveDock()}
   }
   const changes=new MutationObserver(update)
-  changes.observe(document.body,{subtree:true,childList:true})
+  changes.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-expanded','inert']})
   update()
   viewport?.addEventListener('resize',update);viewport?.addEventListener('scroll',update)
   window.addEventListener('resize',update)
-  return ()=>{resize.disconnect();changes.disconnect();viewport?.removeEventListener('resize',update);viewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update)}
+  return ()=>{resize.disconnect();changes.disconnect();shell?.style.removeProperty('--ready-group-fab-reserve');viewport?.removeEventListener('resize',update);viewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update)}
  },[mode,active])
  const chosen=selectedIds.map(id=>({batchId:id,servings:selection[id]!/1000}))
  const valid=mode&&chosen.every(lot=>{const row=rows.find(r=>r.batch.id===lot.batchId);return row&&lot.servings>0&&Math.round(lot.servings*1000)<=Math.round(row.free*1000)})

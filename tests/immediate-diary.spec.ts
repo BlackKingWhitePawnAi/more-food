@@ -416,6 +416,9 @@ test('ready group dock coexists with real minimized operations and keyboard view
  await expect(dock).toBeVisible()
  const eat=dock.getByRole('button',{name:'Съесть',exact:true}),share=dock.getByRole('button',{name:'Поделиться',exact:true})
  await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y+a.height<=b.y)}).toBe(true)
+ // The final page actions need scroll clearance for both fixed docks, not just OperationFab.
+ const main=page.locator('#main-content')
+ await expect.poll(()=>main.evaluate(el=>{const dock=document.querySelector('[data-ready-group-fab]')!;return parseFloat(getComputedStyle(el).paddingBlockEnd)>=innerHeight-dock.getBoundingClientRect().top})).toBe(true)
  expect(await dock.evaluate(el=>{
   const root=el.closest('[data-ready-fab-root]')!
   const probe=document.createElement('span');probe.style.backgroundColor='var(--primary)';probe.style.color='var(--on-primary)';root.append(probe)
@@ -448,15 +451,21 @@ test('ready group dock coexists with real minimized operations and keyboard view
  await expect(dock).toContainText('Выбрано: 1')
  await expect.poll(async()=>{const a=await notice.boundingBox(),b=await dock.boundingBox();return Boolean(a&&b&&a.y+a.height<=b.y)}).toBe(true)
  const oldDock=(await dock.boundingBox())!.y
+ const dockGeometryHeight=(await operation.boundingBox())!.height
  await operation.evaluate(el=>{el.style.minBlockSize='100px'})
  await expect.poll(async()=>{const a=await notice.boundingBox(),b=await dock.boundingBox(),c=await operation.boundingBox();return Boolean(a&&b&&c&&b.y<oldDock&&a.y+a.height<=b.y&&b.y+b.height<=c.y)}).toBe(true)
  await operation.evaluate(el=>{el.style.minBlockSize=''})
+ await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&Math.abs(b.height-dockGeometryHeight)<1&&a.y+a.height<=b.y)}).toBe(true)
+ const stackedPadding=await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))
+ const dockReserve=await dock.evaluate(el=>Math.ceil(el.getBoundingClientRect().height)+parseFloat(getComputedStyle(el).rowGap))
  await operation.click()
  const hub=page.getByRole('region',{name:'Незавершённые операции'})
  await expect(hub).toBeVisible();await expect(dock).not.toBeVisible()
+ await expect.poll(async()=>Math.abs(stackedPadding-await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))-dockReserve)).toBeLessThanOrEqual(1)
  await notice.getByRole('button',{name:/Закрыть/}).click()
  await hub.getByRole('button',{name:'Скрыть список операций'}).click()
  await expect(dock).toBeVisible();await expect(dock).toContainText('Выбрано: 1')
+ await expect.poll(async()=>Math.abs(await main.evaluate(el=>parseFloat(getComputedStyle(el).paddingBlockEnd))-stackedPadding)).toBeLessThanOrEqual(1)
  await page.evaluate(()=>{const viewport=window.visualViewport!;Object.defineProperty(viewport,'height',{configurable:true,get:()=>340});viewport.dispatchEvent(new Event('resize'))})
  await expect.poll(async()=>{const a=await dock.boundingBox(),b=await operation.boundingBox();return Boolean(a&&b&&a.y>=0&&a.y+a.height<=b.y&&b.y+b.height<=341)}).toBe(true)
  await eat.focus();await expect(eat).toBeFocused()

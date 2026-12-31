@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -228,7 +229,7 @@ test('analytics live updates from a real scheduled recipe and keeps skipped inte
   const completion=view.getByRole('region',{name:'Запланированные приёмы пищи'})
   await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('1')
   await go(page,'Рацион')
-  await page.getByRole('listitem').filter({has:page.getByRole('button',{name:'Съедено',exact:true})}).getByRole('button',{name:'Пропустить',exact:true}).click()
+  await selectPlannedAction(page.getByRole('listitem').filter({has:page.getByRole('button',{name:'Съедено',exact:true})}),'Пропустить')
   await dismiss();await go(page,'Графики')
   await expect(completion.getByText('Пропущено',{exact:true}).locator('..')).toContainText('1')
   await expect(completion.getByText('Ожидают',{exact:true}).locator('..')).toContainText('0')

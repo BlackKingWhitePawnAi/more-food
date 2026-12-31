@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
@@ -72,13 +73,21 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await expect(page.getByRole('button',{name:'Приготовлено',exact:true})).toBeVisible();await dismiss()
   const composer=groupFor(page.getByRole('button',{name:'Запланировать приготовление'}))
   const actions=groupFor(page.getByRole('button',{name:'Приготовлено',exact:true}))
+  await expect(actions.getByRole('button',{name:'Действия события',exact:true})).toBeVisible()
+  await expect(actions.getByRole('button')).toHaveCount(2)
+  const menuTrigger=actions.getByRole('button',{name:'Действия события',exact:true})
+  await menuTrigger.focus();await menuTrigger.press('ArrowDown')
+  const menu=actions.getByRole('menu',{name:'Действия события',exact:true})
+  await expect(menu.getByRole('menuitem')).toHaveText(['Пропустить','Перенести','Копировать'])
+  await expect(menu.getByRole('menuitem',{name:'Пропустить'})).toBeFocused()
+  await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(menuTrigger).toBeFocused()
   const calendar=page.getByTestId('day-ration-dashboard')
   const dateToolbar=page.getByRole('group',{name:'Выбор дня'})
   const selectedDay=page.getByRole('region',{name:'Блюда выбранной даты'})
   for(const width of widths)for(const scale of [100,200]){
     await setSize(width,scale)
     await groupMetrics(composer,'composer',width,scale)
-    await groupMetrics(actions,'meal-actions',width,scale)
+    await groupMetrics(actions,'meal-actions',width,scale,'button, :scope > div > button')
     const dashboardMetrics=()=>calendar.evaluate(el=>{
       const box=el.getBoundingClientRect()
       const targets=[...el.querySelectorAll('button,input')].map(node=>{const r=node.getBoundingClientRect();return {width:r.width,height:r.height,inside:r.left>=box.left-1&&r.right<=box.right+1}})
@@ -111,7 +120,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
     await calendar.screenshot({path:testInfo.outputPath('calendar-'+width+'-'+scale+'.png')})
   }
   await setSize(widths[0]!,100)
-  await page.getByRole('button',{name:'Копировать',exact:true}).click()
+  await selectPlannedAction(page,'Копировать')
   const copy=page.getByRole('form',{name:'Копировать событие'})
   const copyActions=groupFor(copy.getByRole('button',{name:'Создать копию'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(copyActions,'copy-actions',width,scale)}
