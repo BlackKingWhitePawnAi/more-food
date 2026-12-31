@@ -98,6 +98,9 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
  await expect(starter.getByRole('searchbox',{name:'Поиск готовых рецептов'})).toBeVisible()
  await starter.getByRole('searchbox').fill('карбонара')
  await expect(starter.getByRole('heading',{name:'Спагетти карбонара'})).toBeVisible()
+ const starterSearch=starter.getByRole('searchbox',{name:'Поиск готовых рецептов'})
+ await starter.getByRole('button',{name:'Очистить поиск',exact:true}).click();await expect(starterSearch).toHaveValue('');await expect(starterSearch).toBeFocused()
+ await expect(starter.getByRole('button',{name:'Очистить поиск',exact:true})).toHaveCount(0)
  await library.getByRole('button',{name:/Мои рецепты/}).click()
  await aligned(library)
  const shimmer=await ai.evaluate(el=>{
