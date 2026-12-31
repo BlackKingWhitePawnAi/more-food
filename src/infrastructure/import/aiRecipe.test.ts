@@ -1,4 +1,5 @@
 import {journal} from '../diagnostics/journal'
+import {OBSERVED_PROMPT_V1,OBSERVED_PROMPT_V2} from './corpus.fixture'
 import {describe,it,expect,vi,afterEach} from 'vitest'
 import {AI_RECIPE_PROMPT,AI_RECIPE_EXAMPLE_V1,AI_RECIPE_PROMPT_V2,AI_RECIPE_EXAMPLE_V2,aiRecipeImportDraft,fetchAiRecipeJson,parseAiRecipeJson,parsePastedAiRecipeJson,publicRecipeJsonUrl,MAX_AI_JSON_BYTES} from './aiRecipe'
 const source={schemaVersion:1,recipes:[{title:'Салат',servings:null,category:'lunch',instructions:null,items:[{name:'Масло',amount:1,unit:'tbsp',rawText:'1 ложка масла'},{name:'Соль',amount:null,unit:null,rawText:'Соль по вкусу'}]}]}
@@ -127,4 +128,29 @@ describe('v2 strict schema and local cross-check',()=>{
     expect(draft.items[0]).toMatchObject({section:'Тесто',note:'Просеять'})
     expect(draft.items[1]).toMatchObject({unit:'g',amount:1,quantityCrossCheck:{status:'conflict',structuredUnit:'g',extractedUnit:'ml'}})
   })
+})
+
+
+it('strictly reads both actual observed synthetic prompt trial outputs, and recovers v1 ranges',()=>{
+  const v1=parseAiRecipeJson(JSON.stringify(OBSERVED_PROMPT_V1))[0]!
+  const v2=parseAiRecipeJson(JSON.stringify(OBSERVED_PROMPT_V2))[0]!
+  expect(v1.items).toHaveLength(11)
+  expect(v2.items).toHaveLength(11)
+  expect(v1.servings).toBeNull()
+  expect(v2.servings).toBeNull()
+  expect(v1.instructions).toBe(v2.instructions)
+  const [legacy,modern]=[v1,v2].map(recipe=>aiRecipeImportDraft(recipe,{ingredients:[],products:[]}))
+  for(const result of [legacy!,modern!]){
+    expect(result.items.filter(row=>row.range).map(row=>[row.range!.min,row.range!.max])).toEqual([[580,585],[265,270],[65,70]])
+    expect(result.items[2]?.rawText).toBe(result.items[3]?.rawText)
+    expect(result.items[2]?.amount).toBe(1)
+    expect(result.items[3]?.amount).toBe(1)
+    expect(result.items[5]?.amountText).toBe('1/2')
+    expect(result.items[7]?.amountText).toBe('3/2')
+  }
+  expect(modern!.items.every(row=>!!row.section)).toBe(true)
+  expect(new Set(modern!.items.map(row=>row.sourceLine+':'+row.componentIndex)).size).toBe(11)
+  expect(modern!.items[6]?.quantity?.kind).toBe('to_taste')
+  expect(modern!.items[8]?.name).toBeNull()
+  expect(modern!.items[10]?.quantity?.approximate).toBe(true)
 })
