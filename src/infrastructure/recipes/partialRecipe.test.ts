@@ -7,6 +7,9 @@ import { CatalogueRepository, MoreFoodDatabase } from '../catalogue/repository'
 import { RecipeRepository } from './repository'
 import { PlanningRepository } from '../planning/repository'
 import { exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup } from '../backup/planningBackup'
+import { recipeBackupCodec,exportRecipeBackup,restoreRecipeBackup } from '../backup/recipeBackup'
+import { deserializeBackup,serializeBackup } from '../backup/format'
+import { isHomeRecipe,isHomeRecipeItem } from './types'
 import { recipeEnvelope } from '../sharing/snapshots'
 import { ShareRepository } from '../sharing/repository'
 import {validateShareEnvelope} from '../../domain/sharing/schema'
@@ -30,6 +33,26 @@ beforeEach(async()=>{
 afterEach(async()=>{db.close();await Dexie.delete(db.name)})
 
 describe('partial recipe source intent',()=>{
+  it('rejects incompatible standalone recipe backup v2 before producing a file, while full v16 and ordinary v2 still work',async()=>{
+    await repository.save(draft)
+    const full=await exportPlanningBackup(db,time)
+    await expect(exportRecipeBackup(db,time)).rejects.toThrow(/полную резервную копию v16/)
+    await expect(restoreRecipeBackup(db,full)).rejects.toThrow(/полную резервную копию v16/)
+    const snapshot=inspectPlanningBackup(full).data
+    const {ingredients,products,photos,catalogueMeta}=snapshot
+    const legacyData={ingredients,products,photos,catalogueMeta,recipes:snapshot.recipes.filter(isHomeRecipe),recipeItems:snapshot.recipeItems.filter(isHomeRecipeItem)}
+    await expect(recipeBackupCodec.encode(legacyData)).rejects.toThrow(/полную резервную копию v16/)
+    await expect(serializeBackup(recipeBackupCodec,legacyData,time)).rejects.toThrow(/полную резервную копию v16/)
+    expect(snapshot.recipes[0]).toMatchObject({servings:null,ingredientIntents:[range,taste]})
+    // Unknown portions and source evidence independently require the full format.
+    await expect(recipeBackupCodec.encode({...legacyData,recipes:legacyData.recipes.map(row=>({...row,ingredientIntents:undefined}))})).rejects.toThrow(/полную резервную копию v16/)
+    await expect(recipeBackupCodec.encode({...legacyData,recipes:legacyData.recipes.map(row=>({...row,servings:2}))})).rejects.toThrow(/полную резервную копию v16/)
+    const ordinary=await repository.save({id:'ordinary-v2',title:'Мука',servings:2,items:[{id:'ordinary-v2-row',ingredientId:'flour',inputAmount:100,inputUnit:'g'}]})
+    const next=inspectPlanningBackup(await exportPlanningBackup(db,time)).data
+    const oldCompatible={ingredients,products,photos,catalogueMeta,recipes:next.recipes.filter(isHomeRecipe).filter(row=>row.id===ordinary.id),recipeItems:next.recipeItems.filter(isHomeRecipeItem).filter(row=>row.recipeId===ordinary.id)}
+    expect(deserializeBackup(recipeBackupCodec,await serializeBackup(recipeBackupCodec,oldCompatible,time))).toEqual(oldCompatible)
+  })
+
   it('keeps exact range, chosen amount, source position and unresolved taste after save, copy and v16 backup',async()=>{
     const saved=await repository.save(draft)
     expect(saved.servings).toBeNull()

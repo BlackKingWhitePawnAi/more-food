@@ -152,6 +152,11 @@ function recipeItem(input: unknown, index: number, data: CatalogueBackupData, re
 export const recipeBackupCodec: BackupCodec<RecipeBackupData> = {
   version: 2,
   async encode(data) {
+    // A v2 export must never offer a file its strict reader cannot restore.
+    // Whole-app backup v16 has its own encoder and carries all source evidence.
+    if (data.recipes.some(row => row.servings === null || row.ingredientIntents !== undefined)) {
+      throw new BackupError('Рецепты с исходными сведениями или неизвестными порциями требуют полную резервную копию v16.')
+    }
     const { recipes, recipeItems, ...catalogue } = data
     const base = asObject(await catalogueBackupCodec.encode(catalogue), 'tables')
     return { ...base, recipes, recipeItems }
@@ -193,7 +198,19 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
     return { ...catalogue, recipes, recipeItems }
 }
 
-export const exportRecipeBackup = (db: MoreFoodDatabase, exportedAt?: string) =>
-  exportDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, exportedAt)
-export const restoreRecipeBackup = (db: MoreFoodDatabase, text: string) =>
-  restoreDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, text)
+/** Compatibility API for an actual recipe-only legacy database. The current
+ * application must use the full backup API; never offer a truncated export
+ * or destructive partial restore for a database with other tables. */
+function requireLegacyRecipeDatabase(db: MoreFoodDatabase): void {
+  if (db.tables.some(table => !(RECIPE_TABLES as readonly string[]).includes(table.name))) {
+    throw new BackupError('Используйте полную резервную копию v16 для этой базы.')
+  }
+}
+export const exportRecipeBackup = async (db: MoreFoodDatabase, exportedAt?: string) => {
+  requireLegacyRecipeDatabase(db)
+  return exportDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, exportedAt)
+}
+export const restoreRecipeBackup = async (db: MoreFoodDatabase, text: string) => {
+  requireLegacyRecipeDatabase(db)
+  return restoreDatabaseBackup(db, RECIPE_TABLES, recipeBackupCodec, text)
+}
