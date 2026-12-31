@@ -1,4 +1,4 @@
-import {selectPlannedAction} from './planned-meal-menu-helper'
+import {openPlannedActions,selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
@@ -191,8 +191,13 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(competing).toHaveValue('')
  await expect(page.getByText('Продолжите свёрнутый черновик срока хранения в списке операций, чтобы изменить даты.')).toBeVisible()
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
- await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Действия события',exact:true}).click()
- await expect(page.getByRole('menuitem',{name:'Пропустить',exact:true})).toBeEnabled()
+ const planned=page.getByRole('region',{name:'Блюда выбранной даты'})
+ // The final overflow action used to sit underneath the fixed FAB even at
+ // the bottom of the page. Verify the real measured scroll reserve first.
+ const actions=planned.getByRole('button',{name:'Действия события',exact:true})
+ await expect.poll(()=>actions.evaluate(()=>{const fab=document.querySelector('[data-operation-fab-trigger]')!;const main=document.querySelector('main')!;const reserve=parseFloat(getComputedStyle(main).paddingBottom);return reserve>=window.innerHeight-fab.getBoundingClientRect().top})).toBe(true)
+ const menu=await openPlannedActions(planned)
+ await expect(menu.getByRole('menuitem',{name:'Пропустить',exact:true})).toBeEnabled()
  await page.keyboard.press('Escape')
  expect(await records(page)).toEqual(expiryBaseline)
  await nav(page,'Закупки').click()

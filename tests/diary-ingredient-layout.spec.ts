@@ -41,14 +41,39 @@ test('cooked diary ingredient rows align names and coverage with one explanation
  const planned=page.getByRole('region',{name:'Ингредиенты без выбранного товара'})
  await expect(planned.getByText('0/10 г',{exact:true})).toBeVisible()
  await expect(planned.getByText('0/5 г',{exact:true})).toHaveCount(2)
+ // Supply actual synthetic canonical stock after verifying the missing state.
+ // The completed disclosure remains available only for fully covered cooking.
+ await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
+  const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
+  open.onsuccess=()=>{
+   const db=open.result,tx=db.transaction(['ingredients','products','stockLots','mealPlans'],'readwrite')
+   const plans=tx.objectStore('mealPlans').getAll()
+   plans.onsuccess=()=>{
+    const plan=plans.result.find(row=>row.snapshot.title==='Проверка строк ингредиентов')
+    if(!plan){tx.abort();return}
+    for(const item of plan.snapshot.items){
+     const read=tx.objectStore('ingredients').get(item.ingredientId)
+     read.onsuccess=()=>{
+      const ingredient=read.result,id='generic-ingredient:'+ingredient.id
+      tx.objectStore('products').put({id,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:'g',source:'manual',updatedAt:'2026-12-29T12:00:00Z'})
+      tx.objectStore('stockLots').add({id:'layout-stock-'+ingredient.id,productId:id,unit:'g',purchasedOn:'2026-12-29',initialQty:item.normalizedQty,remainingQty:item.normalizedQty,state:'active'})
+     }
+    }
+   }
+   tx.oncomplete=()=>{db.close();resolve()};tx.onabort=()=>{db.close();reject(tx.error??new Error('Stock fixture aborted'))};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+ await page.reload()
+ await expect(planned.getByText('10/10 г',{exact:true})).toBeVisible()
+ await expect(planned.getByText('5/5 г',{exact:true})).toHaveCount(2)
  await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
  const disclosure=page.getByTestId('cooked-ingredient-disclosure'),summary=page.getByTestId('cooked-ingredient-summary')
- await expect(disclosure.locator('summary')).toHaveText('Не хватило 3 ингредиентов')
+ await expect(disclosure.locator('summary')).toHaveText('Списание ингредиентов')
  await expect(summary).toBeHidden()
  if(isMobile)await disclosure.locator('summary').tap();else{await disclosure.locator('summary').focus();await page.keyboard.press('Enter')}
  await expect(summary).toBeVisible()
- await expect(summary.getByText('0/10 г',{exact:true})).toHaveCount(1)
- await expect(summary.getByText('0/5 г',{exact:true})).toHaveCount(2)
+ await expect(summary.getByText('10/10 г',{exact:true})).toHaveCount(1)
+ await expect(summary.getByText('5/5 г',{exact:true})).toHaveCount(2)
  const notices=page.getByRole('button',{name:'Закрыть уведомление'})
  while(await notices.first().isVisible())await notices.first().click()
  const baseline=await facts(page)
@@ -94,7 +119,7 @@ test('cooked diary ingredient rows align names and coverage with one explanation
  await page.reload()
  await expect(summary).toBeHidden()
  await disclosure.locator('summary').click()
- await expect(summary.getByText('0/10 г',{exact:true})).toBeVisible()
+ await expect(summary.getByText('10/10 г',{exact:true})).toBeVisible()
  expect(await facts(page)).toEqual(baseline)
 })
 
