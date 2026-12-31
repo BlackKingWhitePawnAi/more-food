@@ -81,7 +81,7 @@ async function createStock(page:Page){
   await openStockGroup(page,'QR запас');await expect(page.getByText('QR запас · 750 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
-  await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await dialog.getByRole('slider').fill('2');await expect(dialog.getByRole('textbox')).toHaveValue('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
   return {dialog,images:await frames(dialog)}
 }
 test('offline two profiles: actual screen QR via camera, explicit incoming stock and source debit, replay/self block',async({page,context,browser,isMobile})=>{
