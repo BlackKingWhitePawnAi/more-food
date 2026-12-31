@@ -1,4 +1,4 @@
-import {useEffect,useId,useRef,type ReactNode} from 'react'
+import {useEffect,useId,useLayoutEffect,useRef,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import {hasBusyAppOperation,hasPendingAppOperation} from '../app/updateGuard'
 import {OperationBoundary,useInlineOperation,type OperationDetails} from '../app/operations'
@@ -18,6 +18,8 @@ interface Props {
   initialFocusSelector?:string
   focusSelector?:string
   portal?:boolean
+  /** Multi-mode forms may occupy a stable viewport rather than resize to their contents. */
+  presentation?:'standard'|'fullscreen'
   closeLabel?:string
   beforeClose?:()=>boolean
   /** Explicit override for a mounted sub-stage; undefined uses control snapshot. */
@@ -27,7 +29,7 @@ interface Props {
 
 /** The caller owns form state; minimizing closes only native top layers. */
 export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallbackFocusRef,
-  initialFocusSelector,focusSelector,portal=true,closeLabel='Закрыть диалог',beforeClose,dirtyOnClose,operation}:Props){
+  initialFocusSelector,focusSelector,portal=true,presentation='standard',closeLabel='Закрыть диалог',beforeClose,dirtyOnClose,operation}:Props){
   const dialogRef=useRef<HTMLDialogElement>(null)
   const headingRef=useRef<HTMLHeadingElement>(null)
   const titleId=useId(),dialogId=titleId+"-dialog"
@@ -45,6 +47,29 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
       if(dialog&&!dialog.open){dialog.showModal();headingRef.current?.focus({preventScroll:true})}
     },
   })
+  // The visual viewport, unlike the layout viewport, shrinks and may pan
+  // when the mobile keyboard opens. Set measured geometry before painting;
+  // do not put it into React state or resize the dialog to a form's contents.
+  useLayoutEffect(()=>{
+    const dialog=dialogRef.current
+    if(presentation!=='fullscreen'||!registration.visible||!dialog)return
+    const viewport=window.visualViewport
+    const measure=()=>{
+      dialog.style.setProperty('--entity-viewport-left',(viewport?.offsetLeft??0)+'px')
+      dialog.style.setProperty('--entity-viewport-top',(viewport?.offsetTop??0)+'px')
+      dialog.style.setProperty('--entity-viewport-width',(viewport?.width??window.innerWidth)+'px')
+      dialog.style.setProperty('--entity-viewport-height',(viewport?.height??window.innerHeight)+'px')
+    }
+    measure()
+    window.addEventListener('resize',measure)
+    viewport?.addEventListener('resize',measure)
+    viewport?.addEventListener('scroll',measure)
+    return ()=>{
+      window.removeEventListener('resize',measure)
+      viewport?.removeEventListener('resize',measure)
+      viewport?.removeEventListener('scroll',measure)
+    }
+  },[presentation,registration.visible])
   useEffect(()=>{
     const dialog=dialogRef.current
     if(!dialog)return
@@ -94,16 +119,17 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
     if(hasPendingAppOperation()){notify('Дождитесь завершения сохранения.','info');return}
     registration.minimize()
   }
-  const element=<dialog id={dialogId} ref={dialogRef} className={styles.dialog} aria-labelledby={titleId}
+  // Render props receive close as an event handler; they never invoke it during render.
+  // eslint-disable-next-line react-hooks/refs
+  const content=registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close,next=>void closeTo(next)):children}</OperationBoundary>:typeof children==='function'?children(close,next=>void closeTo(next)):children
+  const element=<dialog id={dialogId} ref={dialogRef} className={presentation==='fullscreen'?`${styles.dialog} ${styles.fullscreen}`:styles.dialog} data-dialog-presentation={presentation} aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();event.stopPropagation();close()}} onSubmit={event=>event.stopPropagation()}>
     <header className={styles.header}><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
       <div className={styles.headerActions}>
         {registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={minimize}/>}
         <IconButton icon="close" label={closeLabel} onClick={close}/>
       </div></header>
-    {/* Render props receive close as an event handler; they never invoke it during render. */}
-    {/* eslint-disable-next-line react-hooks/refs */}
-    {registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close,next=>void closeTo(next)):children}</OperationBoundary>:typeof children==='function'?children(close,next=>void closeTo(next)):children}
+    {presentation==='fullscreen'?<div className={styles.fullscreenContent}>{content}</div>:content}
   </dialog>
   return portal?createPortal(element,document.body):element
 }
