@@ -22,6 +22,7 @@ const rows:MealPlanRecord[]=[
  {id:'history-outside',date:day,actualDate:day,actualTime:'18:15',status:'cooked',cookServings:0,eatServings:1,fromOutsideStock:true,snapshot:snapshot('Choco Cookies',[item(2,50000)])},
  {id:'history-drink',date:day,actualDate:day,actualTime:'08:30',status:'cooked',cookServings:0,eatServings:1,fromOutsideStock:true,snapshot:snapshot('Напиток тестовый',[{ingredientId:ingredients[2].id,normalizedQty:450000,normalizedUnit:'ml'}])},
  {...base,id:'history-planned',status:'planned',actualDate:undefined,cookServings:0,eatServings:2,snapshot:snapshot('План порций')},
+ {...base,id:'history-planned-cook',status:'planned',actualDate:undefined,cookServings:1,eatServings:0,snapshot:snapshot('Будущая готовка',[item(1,5000)])},
 ]
 const consumptionLine=(index:number,lotId:string,consumedQty:number)=>({lotId,productId:genericIngredientProductId(ingredients[index]!.id),unit:'g' as const,beforeQty:consumedQty,afterQty:0,consumedQty})
 const operations:StockOperationRecord[]=[
@@ -43,7 +44,7 @@ async function data(page:Page){
   }
  }))
 }
-test('compact diary history shows actual status plus one metadata row and only warns for untracked historic stock',async({page,isMobile},info)=>{
+test('compact diary history shows actual status plus one metadata row and hides historic shortages but retains actionable coverage',async({page,isMobile},info)=>{
  test.setTimeout(90000)
  await page.clock.setFixedTime(new Date(time))
  await page.addInitScript(()=>{localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]}));if(!localStorage.getItem('more-food:theme:v1'))localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))})
@@ -120,39 +121,26 @@ test('compact diary history shows actual status plus one metadata row and only w
  await expect(metadata('План порций')).toHaveText('Съесть: 2 порц.')
  await expect(history.getByTestId('daypart-morning')).toContainText('Бутерброд с рыбой')
  await expect(history.getByTestId('daypart-day')).toContainText('Индейка на гриле')
- const disclosure=partial.getByTestId('cooked-ingredient-disclosure'),summary=disclosure.locator('summary')
- await expect(summary).toHaveText('Не хватило 2 ингредиентов')
+ const disclosure=covered.getByTestId('cooked-ingredient-disclosure'),summary=disclosure.locator('summary')
+ await expect(summary).toHaveText('Списание ингредиентов')
  await expect(disclosure.getByTestId('cooked-ingredient-summary')).toBeHidden()
- await expect(covered.getByTestId('cooked-ingredient-disclosure').locator('summary')).toHaveText('Списание ингредиентов')
- await expect(covered.getByText(/Не хватило/)).toHaveCount(0)
- const fullShortage=untracked.getByTestId('cooked-ingredient-disclosure')
- await expect(fullShortage.locator('summary')).toHaveText('Не хватило 1 ингредиента')
- await fullShortage.locator('summary').click()
- await expect(fullShortage.getByText('0/2 г',{exact:true})).toBeVisible()
- await covered.getByTestId('cooked-ingredient-disclosure').locator('summary').click()
- await expect(covered.getByText('5/5 г',{exact:true})).toBeVisible()
+ await expect(partial.getByTestId('cooked-ingredient-disclosure')).toHaveCount(0)
+ await expect(untracked.getByTestId('cooked-ingredient-disclosure')).toHaveCount(0)
+ await expect(history.getByText(/Не хватило/)).toHaveCount(0)
+ const planned=card('Будущая готовка').getByRole('region',{name:'Ингредиенты без выбранного товара'})
+ await expect(planned.getByText('0/5 г',{exact:true})).toBeVisible()
  if(isMobile)await summary.tap();else{await summary.focus();await page.keyboard.press('Enter')}
- await expect(disclosure.getByText('0/10 г',{exact:true})).toBeVisible()
- await expect(disclosure.getByText('2/5 г',{exact:true})).toBeVisible()
  await expect(disclosure.getByText('5/5 г',{exact:true})).toBeVisible()
- await expect(disclosure.getByText('Списано полностью',{exact:true})).toBeVisible()
  await expect(disclosure.getByRole('button',{name:'Списание ингредиентов — пояснение'})).toBeVisible()
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>{localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'}))},theme)
   await page.reload()
   await expect(summary).toBeVisible()
   await summary.click()
-  // ExpansionItem's default green open style must not override the warning tone.
-  expect(await summary.evaluate(el=>{
-   const expected=document.createElement('span')
-   expected.style.backgroundColor='var(--secondary-container)'
-   expected.style.color='var(--on-secondary-container)'
-   el.append(expected)
-   const current=getComputedStyle(el),tokens=getComputedStyle(expected)
-   const matches=current.backgroundColor===tokens.backgroundColor&&current.color===tokens.color
-   expected.remove()
-   return matches
-  })).toBe(true)
+  await expect(partial.getByTestId('cooked-ingredient-disclosure')).toHaveCount(0)
+  await expect(untracked.getByTestId('cooked-ingredient-disclosure')).toHaveCount(0)
+  await expect(planned.getByText('0/5 г',{exact:true})).toBeVisible()
+  await expect(history.getByText(/Не хватило/)).toHaveCount(0)
   for(const width of isMobile?[393,360,320]:[1280,430,360,320])for(const scale of [100,200]){
    await page.setViewportSize({width,height:820})
    await page.locator('html').evaluate((el,scale)=>{el.style.fontSize=scale+'%'},scale)
