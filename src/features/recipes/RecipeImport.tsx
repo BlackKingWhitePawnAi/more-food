@@ -6,7 +6,7 @@ import { useOperationReport } from '../../app/operations'
 import {useQuestion} from '../../ui/QuestionDialog'
 import { previewCatalogueItem } from '../../infrastructure/recipes/resolve'
 import { productSizeMatches } from '../../infrastructure/import/matching'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import {normalizeQuantity,isPositiveQuantityAmount,type InputUnit} from '../../domain/quantities'
 import { RECIPE_CATEGORIES, recipeCategoryLabels, type RecipeCategory, type ResolvedRecipe } from '../../domain/recipes'
@@ -87,7 +87,7 @@ function gramsText(milli:number){const fraction=String(milli%1000).padStart(3,'0
 
 /** Explicit row-local measurement: never a new global catalogue coefficient.
  * The existing quantity domain handles exact fractions and milli rounding. */
-function PieceMassRemedy({amount,onApply}:{amount:string;onApply:(grams:string,note:string,estimated:boolean)=>void}){
+function PieceMassRemedy({amount,target='g',onApply}:{amount:string;target?:'g'|'ml';onApply:(value:string,note:string,estimated:boolean)=>void}){
   const [mode,setMode]=useState<'total'|'measured'|'estimated'>('total')
   const [mass,setMass]=useState('')
   const [error,setError]=useState('')
@@ -96,22 +96,22 @@ function PieceMassRemedy({amount,onApply}:{amount:string;onApply:(grams:string,n
   function apply(){
     const weight=parsePositive(mass)
     if(!Number.isFinite(weight)||weight<=0){const message='Укажите положительную массу в граммах.';setError(message);notify(message,'error');input.current?.focus({preventScroll:true});return}
-    const result=mode==='total'?normalizeQuantity({amount:mass,unit:'g'},{baseUnit:'g'}):normalizeQuantity({amount,unit:'pcs'},{baseUnit:'g',pieceWeightG:weight})
+    const result=mode==='total'?normalizeQuantity({amount:mass,unit:target},{baseUnit:target}):normalizeQuantity({amount,unit:'pcs'},{baseUnit:'g',pieceWeightG:weight})
     if(!result.ok||result.value.milli<=0){const message=result.ok?'Масса должна быть больше нуля.':result.error.message;setError(message);notify(message,'error');input.current?.focus({preventScroll:true});return}
     const grams=gramsText(result.value.milli)
-    const note=mode==='total'?'вес всего количества: '+grams+' г':
+    const note=mode==='total'?(target==='g'?'Вес':'Объём')+' всего количества: '+grams+' '+units[target]:
       amount+' шт. × '+mass.trim()+' г/шт. = '+grams+' г ('+(mode==='estimated'?'оценка по введённой массе':'измеренная масса одной штуки')+')'
     onApply(grams,note,mode==='estimated')
   }
-  return <section className={styles.massRemedy} aria-label={'Уточнение массы'}>
-    <p className={styles.hint}>Для перевода штук в граммы нужен вес съедобной части. Уточните массу только для этого рецепта; каталог не изменится.</p>
+  return <section className={styles.massRemedy} aria-label={target==='g'?'Уточнение массы':'Уточнение объёма'}>
+    <p className={styles.hint}>Уточните количество только для этого рецепта; каталог не изменится.</p>
     <FloatingLabel caption={<>Способ уточнения массы</>}><select value={mode} onChange={event=>{setMode(event.target.value as typeof mode);setMass('');setError('')}}>
-      <option value="total">Вес всего количества</option>{amount&&<><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option></>}
+      <option value="total">{target==='g'?'Вес всего количества':'Общий объём'}</option>{amount&&target==='g'&&<><option value="measured">Измеренный вес одной штуки</option><option value="estimated">Оценка веса одной штуки</option></>}
     </select></FloatingLabel>
-    <FloatingLabel caption={<>{mode==='total'?'Общая масса, г':'Вес одной штуки, г'}</>}><input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Введите массу" />
+    <FloatingLabel caption={<>{mode==='total'?(target==='g'?'Общая масса, г':'Общий объём, мл'):'Вес одной штуки, г'}</>}><input id={id} ref={input} value={mass} inputMode="decimal" aria-invalid={Boolean(error)} aria-describedby={error?errorId:undefined} onChange={event=>{setMass(event.target.value);setError('')}} placeholder="Укажите значение" />
       {error&&<small id={errorId} className="mf-field-error">{error}</small>}
     </FloatingLabel>
-    <Button variant="tonal" icon="check" onClick={apply}>Использовать этот вес</Button>
+    <Button variant="tonal" icon="check" onClick={apply}>{target==='g'?'Использовать этот вес':'Использовать этот объём'}</Button>
   </section>
 }
 
@@ -132,6 +132,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
   const product=products.find(item=>item.id===row.productId)
   const productOptions:SearchOption[]=[{value:'',label:'Без конкретного товара'},...products.filter(item=>ingredients.some(v=>v.id===item.ingredientId)).map(item=>({value:item.id,label:productLabel(item),keywords:[item.name,item.brand??'',item.gtin14??''],group:item.ingredientId===row.ingredientId?'Товары ингредиента':'Другие товары'}))]
   const preview=row.amount&&row.ingredientId&&quantitativeUnit(row.unit)?previewCatalogueItem({id:source.id,ingredientId:row.ingredientId,productId:row.productId||undefined,inputAmount:row.amount,inputUnit:row.unit},ingredients,products):undefined
+  const measureTarget=ingredient?.baseUnit==='ml'?'ml':'g'
   const mismatch=Boolean(packageMode&&product&&source.packageSize&&!productSizeMatches(product,source.packageSize))
   const conflict=source.quantityCrossCheck
   function edit(patch:Partial<RowState>){change({...row,...patch})}
@@ -140,7 +141,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
     if(!conflict)return
     const q=conflict[which]
     const unit=which==='structured'?conflict.structuredUnit:conflict.extractedUnit
-    edit({crossCheckAccepted:true,amount:q.kind==='exact'?String(q.value):q.kind==='range'?String(q.min!/2+q.max!/2):'',unit:unit??'',provenance:q.kind==='range'?'estimate':'source'})
+    edit({crossCheckAccepted:true,amount:q.kind==='exact'?(which==='extracted'?conflict.extractedAmountText??String(q.value):String(q.value)):q.kind==='range'?String(q.min!/2+q.max!/2):'',unit:unit??'',provenance:q.kind==='range'?'estimate':'source'})
   }
   async function remove(){
     const reason=removeReason==='Другое'?customReason.trim():removeReason
@@ -169,14 +170,14 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
     {source.range&&row.amount&&row.unit===source.unit&&(Number(row.amount)>source.range.max||Number(row.amount)<source.range.min)&&<p className={styles.hint}>Количество изменено относительно рецепта.</p>}
     <div className={styles.rowGrid}>
       <FloatingLabel caption="Количество"><input id="import-amount" value={row.amount} onChange={event=>edit({amount:event.target.value,provenance:'user',conversionNote:undefined})} placeholder="Укажите значение" autoComplete="off"/></FloatingLabel>
-      <FloatingLabel caption="Единица"><select id="import-unit" value={row.unit} onChange={event=>{const unit=event.target.value as RowState['unit'];edit({unit,amount:quantitativeUnit(row.unit)&&quantitativeUnit(unit)&&row.unit===unit?row.amount:'',provenance:'user',conversionNote:undefined,confirmPackageSizeCorrection:false})}}>
+      <FloatingLabel caption="Единица"><select id="import-unit" value={row.unit} onChange={event=>{const unit=event.target.value as RowState['unit'];edit({unit,amount:!row.unit||row.unit===unit?row.amount:'',provenance:'user',conversionNote:undefined,confirmPackageSizeCorrection:false})}}>
         <option value="">Выберите</option>{Object.entries(allUnits).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></FloatingLabel>
     </div>
     {preview?.ok&&<div className={styles.source}><Badge tone="success">Количество для расчётов</Badge><p>{preview.value.normalizedQty.milli/1000} {units[preview.value.normalizedQty.unit]}</p>
       {(row.unit!==preview.value.normalizedQty.unit)&&<small>Преобразовано по данным каталога.</small>}</div>}
     {!preview?.ok&&row.amount&&row.unit&&<p className={styles.warning}>{!quantitativeUnit(row.unit)?'Вес бытовой меры зависит от продукта. Можно сохранить меру без расчёта.':preview?.error.message??'Выберите ингредиент для расчёта.'}</p>}
-    {(row.unit==='pcs'&&ingredient?.baseUnit==='g'||row.unit&&row.unit!=='g'&&(!preview?.ok||measure))&&<Button variant="text" onClick={()=>setMeasure(value=>!value)}>{measure?'Скрыть уточнение':'Ввести вес целиком'}</Button>}
-    {measure&&<PieceMassRemedy amount={row.unit==='pcs'?row.amount:''} onApply={(grams,note,estimated)=>{edit({amount:grams,unit:'g',mode:'calculate',provenance:estimated?'estimate':'user',conversionNote:note,confirmPackageSizeCorrection:false});setMeasure(false)}}/>}
+    {(row.unit==='pcs'&&ingredient?.baseUnit==='g'||row.unit&&row.unit!==measureTarget&&(!preview?.ok||measure))&&<Button variant="text" onClick={()=>setMeasure(value=>!value)}>{measure?'Скрыть уточнение':measureTarget==='ml'?'Ввести объём целиком':'Ввести вес целиком'}</Button>}
+    {measure&&<PieceMassRemedy amount={row.unit==='pcs'?row.amount:''} target={measureTarget} onApply={(grams,note,estimated)=>{edit({amount:grams,unit:measureTarget,mode:'calculate',provenance:estimated?'estimate':'user',conversionNote:note,confirmPackageSizeCorrection:false});setMeasure(false)}}/>}
     {row.conversionNote&&<p className={styles.hint}>{row.conversionNote}</p>}
     {packageMode||showProduct?<SearchSelect id="import-product" label="Конкретная упаковка" required={packageMode&&row.mode==='calculate'} options={productOptions} value={row.productId} placeholder="Без конкретного товара"
       createLabel="Создать товар" onCreate={trigger=>{entityTrigger.current=trigger;setCreateEntity('product')}} onChange={id=>{const found=products.find(item=>item.id===id);if(found)selectProduct(found);else edit({productId:'',confirmPackageSizeCorrection:false})}}/>:
@@ -205,9 +206,9 @@ const methods:readonly {screen:Screen;title:string;description:string;icon:IconN
 ]
 
 /** One active step, ID-keyed decisions, no persistence before final save. */
-export function RecipeImport({ingredients,products,catalogueRepository=catalogue,initialDraft,initialMethod='source',onSave,onCommitted,onCancel,onDirtyChange,onComplete}:{
+export function RecipeImport({ingredients,products,catalogueRepository=catalogue,initialDraft,initialMethod='source',originPreview,onStageTitleChange,onSave,onCommitted,onCancel,onDirtyChange,onComplete}:{
   ingredients:readonly Ingredient[];products:readonly Product[];catalogueRepository?:CatalogueRepository
-  initialDraft?:ImportedRecipeDraft;initialMethod?:'source'|'ai'
+  initialDraft?:ImportedRecipeDraft;initialMethod?:'source'|'ai';originPreview?:ReactNode;onStageTitleChange:(title:string)=>void
   onSave:(recipe:ResolvedRecipe)=>Promise<StoredRecipe>;onCommitted:(recipe:StoredRecipe)=>void
   onCancel:()=>void;onDirtyChange:(dirty:boolean)=>void;onComplete:(recipe:StoredRecipe)=>void
 }){
@@ -252,6 +253,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   useEffect(()=>{heading.current?.focus({preventScroll:true});if(scroll.current)scroll.current.scrollTop=0},[screen,activeId])
   useOperationReport({label:title.trim()?'Импорт: '+title.trim().slice(0,100):'Импорт рецепта',dirty,status:saving||busy?'running':error?'error':draft?'ready':'draft'})
   const stage=['meta','ingredient','navigator','summary'].includes(screen)
+  useEffect(()=>onStageTitleChange(stage?'Проверка рецепта':screen==='ai'?'Импорт с ИИ':screen==='success'?'Импорт завершён':'Импорт рецепта'),[stage,screen,onStageTitleChange])
   const progress=screen==='meta'?0:checked
   function transition(next:Screen){setError('');setScreen(next)}
   function install(next:ImportedRecipeDraft){
@@ -312,7 +314,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){showError(new Error('Укажите положительное число порций или оставьте поле пустым.'));scope.current?.querySelector<HTMLInputElement>('#import-servings')?.focus();return false}
     return true
   }
-  function nextMeta(){if(validateMeta()){if(firstPending)openIngredient(firstPending.id);else if(items[0])openIngredient(items[0].id)}}
+  function nextMeta(){if(validateMeta()){if(firstPending)openIngredient(firstPending.id);else transition('summary')}}
   function editRow(id:string,row:RowState){setRows(previous=>({...previous,[id]:row}));setConfirmed(previous=>{const next={...previous};delete next[id];return next});setError('')}
   function nextIngredient(){
     if(!active)return
@@ -377,10 +379,10 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       <span>{screen==='meta'?'О рецепте':screen==='ingredient'?'Ингредиент '+(index+1)+' из '+items.length+' · проверено '+checked:'Проверено '+checked+' из '+items.length}<small>{items.length?Math.round(progress/items.length*100):0}%</small></span>
       <progress aria-label="Прогресс проверки" value={progress} max={items.length||1}/>
     </button>}
-    <div ref={scroll} className={styles.stepBody}>
+    <div ref={scroll} className={styles.stepBody} key={screen==='ingredient'?activeId:screen}>
       <h3 ref={heading} tabIndex={-1} className={styles.stepHeading}>{headings[screen]}</h3>
       {error&&<div className={styles.warning} role="alert"><strong>Не удалось продолжить</strong><p>{error}</p>{['json','file','link'].includes(screen)&&<Button variant="tonal" icon="copy" onClick={()=>void copy('Исправь JSON согласно контракту More Food. Ошибка: '+error+'\n'+AI_RECIPE_PROMPT,'Запрос на исправление скопирован.')}>Скопировать запрос на исправление</Button>}{draft&&<Button variant="text" onClick={()=>transition('meta')}>Вернуться к черновику</Button>}</div>}
-      {screen==='source'&&<><p>Выберите способ импорта. Рецепт можно проверить до сохранения.</p>{methods.map(method=><button type="button" key={method.screen} className={styles.method} onClick={()=>transition(method.screen)}><Icon name={method.icon}/><span><strong>{method.title}</strong><small>{method.description}</small></span><Icon name="chevron"/></button>)}</>}
+      {screen==='source'&&<><p>Выберите способ импорта. Рецепт можно проверить до сохранения.</p>{methods.map(method=><button type="button" key={method.screen} className={styles.method+(method.screen==='ai'?' '+styles.aiMethod:'')} onClick={()=>transition(method.screen)}><Icon name={method.icon}/><span><strong>{method.title}</strong><small>{method.description}</small></span><Icon name="chevron"/></button>)}</>}
       {screen==='text'&&<><FloatingLabel caption="Текст рецепта"><textarea rows={7} value={raw} onChange={event=>setRaw(event.target.value)} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'}/></FloatingLabel><Button variant="text" icon="copy" onClick={async()=>{try{setRaw(await navigator.clipboard.readText())}catch{notify('Вставьте текст вручную.','info')}}}>Вставить из буфера</Button></>}
       {screen==='ai'&&<><p>Скопируйте инструкцию и отправьте её вместе с рецептом в выбранную модель.</p><Button variant="tonal" icon="copy" onClick={()=>void copy(AI_RECIPE_PROMPT,'Инструкция скопирована.')}>Скопировать инструкцию</Button><ExpansionItem heading="Посмотреть инструкцию"><FloatingLabel caption="Промпт для ИИ"><textarea readOnly rows={7} value={AI_RECIPE_PROMPT}/></FloatingLabel></ExpansionItem>
         <Button variant="outlined" icon="upload" onClick={()=>transition('file')}>Открыть JSON-файл</Button><Button variant="outlined" onClick={()=>transition('json')}>Вставить JSON</Button><Button variant="outlined" icon="external-link" onClick={()=>transition('link')}>По публичной ссылке</Button><p className={styles.hint}>More Food не отправляет данные в ИИ автоматически.</p></>}
@@ -391,11 +393,11 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       {screen==='select'&&<>{entries.map((entry,i)=><article className={styles.method} key={i}><span><strong>{entry.title??'Рецепт без названия'}</strong><small>{entry.servings??'Неизвестно'} · {entry.items.length} ингредиентов</small></span>{storedIndices.includes(i)?<Badge tone="success">Сохранён</Badge>:<Button variant="outlined" onClick={()=>void chooseEntry(entry,i)}>Проверить</Button>}</article>)}</>}
       {screen==='meta'&&<><FloatingLabel caption={<RequiredText>Название</RequiredText>}><input id="import-title" required value={title} onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
         <div className={styles.rowGrid}><FloatingLabel caption="Порции"><input id="import-servings" value={servings} onChange={event=>setServings(event.target.value)} inputMode="decimal" placeholder="Неизвестно"/></FloatingLabel><FloatingLabel caption="Категория"><select value={category??''} onChange={event=>setCategory((event.target.value||null) as RecipeCategory|null)}><option value="">Без категории</option>{RECIPE_CATEGORIES.map(value=><option value={value} key={value}>{recipeCategoryLabels[value]}</option>)}</select></FloatingLabel></div>
-        <div className={styles.source}><strong>{items.length} ингредиентов</strong><p>Проверим каждый по очереди.</p></div><ExpansionItem heading="Посмотреть текст рецепта"><p data-selectable-text className={styles.raw}>{draft?.rawText}</p></ExpansionItem></>}
+        <div className={styles.source}><strong>{items.length} ингредиентов</strong><p>Проверим каждый по очереди.</p></div>{originPreview}<ExpansionItem heading="Посмотреть текст рецепта"><p data-selectable-text className={styles.raw}>{draft?.rawText}</p></ExpansionItem></>}
       {screen==='ingredient'&&active&&rows[active.id]&&<IngredientStep key={active.id} source={active} row={rows[active.id]!} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} change={row=>editRow(active.id,row)}/>}
       {(screen==='navigator'||screen==='summary')&&<><div className={styles.summaryCounts}><div className={styles.source}><strong>{checked}</strong><small>проверено</small></div><div className={styles.source}><strong>{unresolved.length}</strong><small>без расчёта</small></div></div><div className={styles.summaryList}>{items.map(item=><button type="button" className={styles.summaryItem} key={item.id} disabled={saving||screen==='navigator'&&!confirmed[item.id]&&item.id!==firstPending?.id} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');openIngredient(item.id)}}><Icon name={confirmed[item.id]&&rows[item.id]?.mode==='calculate'?'check':confirmed[item.id]&&rows[item.id]?.mode==='removed'?'delete':'info'}/><span>{sourceName(item)}</span><small>{rows[item.id]?.mode==='removed'?'Убрано':confirmed[item.id]?displayAmount(rows[item.id]!,item):'Не проверено'}</small></button>)}</div>
-        {screen==='summary'&&<>{unresolved.length>0&&<p className={styles.warning}>КБЖУ и закупки неполные: {unresolved.length} без расчёта.</p>}{!servings.trim()&&<p className={styles.warning}>Порции неизвестны; расчёт на порцию недоступен.</p>}<ExpansionItem heading="Приготовление"><FloatingLabel caption="Инструкция"><textarea rows={5} value={instructions} onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><Button variant="text" onClick={()=>transition('meta')}>Изменить данные рецепта</Button></>}</>}
-      {screen==='success'&&saved&&<><Badge tone="success" icon="check">Сохранён</Badge><p>{saved.title} теперь в разделе «Мои рецепты».</p><Button variant="outlined" onClick={()=>onComplete(saved)}>Открыть рецепт</Button></>}
+        {screen==='summary'&&<>{originPreview}{unresolved.length>0&&<p className={styles.warning}>КБЖУ и закупки неполные: {unresolved.length} без расчёта.</p>}{!servings.trim()&&<p className={styles.warning}>Порции неизвестны; расчёт на порцию недоступен.</p>}<ExpansionItem heading="Приготовление"><FloatingLabel caption="Инструкция"><textarea rows={5} value={instructions} onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><Button variant="text" onClick={()=>transition('meta')}>Изменить данные рецепта</Button></>}</>}
+      {screen==='success'&&saved&&<><Badge tone="success" icon="check">Сохранён</Badge><p>{saved.title} теперь в разделе «Мои рецепты».</p>{entries.length===storedIndices.length&&<Button variant="outlined" onClick={()=>onComplete(saved)}>Открыть рецепт</Button>}</>}
     </div>
     <footer className={styles.footer}>
       {screen!=='success'&&screen!=='source'&&<Button variant="outlined" icon="back" disabled={busy||saving} onClick={back}>Назад</Button>}

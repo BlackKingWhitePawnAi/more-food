@@ -310,7 +310,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const nutrition = resolved.ok ? calculateNutrition(resolved.value) : undefined
   // Keep validation explicit rather than relying on browser-specific required tooltips.
   const titleError = !title.trim() ? 'Укажите название рецепта.' : ''
-  const servingsError = draft.servings!==null&&(!Number.isFinite(draft.servings) || draft.servings <= 0) ? 'Укажите положительное число порций.' : ''
+  const servingsError = (draft.servings===null&&sourceRecipe?.servings!==null)||(draft.servings!==null&&(!Number.isFinite(draft.servings) || draft.servings <= 0)) ? 'Укажите положительное число порций.' : ''
   const yieldResult = draft.cookedYieldG === undefined ? undefined : normalizeQuantity({amount:draft.cookedYieldG,unit:'g'}, {baseUnit:'g'})
   const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? 'Укажите положительную допустимую массу готового блюда.' : ''
   const rowErrors = rows.flatMap((row, index) => {
@@ -350,7 +350,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       <legend className={styles.visuallyHidden}>Данные рецепта</legend>
       <div className={styles.metaGrid}>
         <FloatingLabel caption={<><RequiredText>Название рецепта</RequiredText></>}><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} onChange={event => setTitle(event.target.value)} required placeholder="Например, гречка с курицей" />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{titleError}</span>}</FloatingLabel>
-        <FloatingLabel caption={<>Порции</>}><input data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder="Неизвестно" />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</FloatingLabel>
+        <FloatingLabel caption={sourceRecipe?.servings===null?'Порции':<RequiredText>Порции</RequiredText>}><input required={sourceRecipe?.servings!==null} data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder="Неизвестно" />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</FloatingLabel>
         <FloatingLabel caption={<>Масса готового блюда, г (необязательно)</>}><input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{yieldError}</span>}</FloatingLabel>
       </div>
       <fieldset className={styles.categoryField}>
@@ -395,16 +395,17 @@ export function RecipeFormDialog({initial,copyFrom,imported,startWithImport=fals
 }){
   const importOpen=startWithImport||Boolean(initialImport)
   const committed=useRef<StoredRecipe|null>(null)
+  const [importTitle,setImportTitle]=useState(initialImport?'Проверка рецепта':initialMethod==='ai'?'Импорт с ИИ':'Импорт рецепта')
   const dirtyImport=useRef(Boolean(initialImport))
   const ingredients=useLiveQuery(()=>catalogueRepository.ingredients(),[catalogueRepository])
   const products=useLiveQuery(()=>catalogueRepository.products(),[catalogueRepository])
   const notify=useNotify()
-  const title=importOpen?(initialOrigin?'Проверка готового рецепта':'Импорт рецепта'):initial?'Редактировать рецепт':'Новый рецепт'
+  const title=importOpen?importTitle:initial?'Редактировать рецепт':'Новый рецепт'
   function finish(){if(committed.current)onSaved(committed.current);else onCancel()}
   return <EntityDialogShell title={title} onCancel={finish} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     presentation={importOpen?'fullscreen':'standard'} dirtyOnClose={importOpen?()=>dirtyImport.current:imported||copyFrom?true:undefined} closeLabel={importOpen?'Закрыть импорт рецепта':'Закрыть рецепт'}>
     {close=>!ingredients||!products?<p role="status">Загрузка каталога…</p>:importOpen?
-      <RecipeImport initialDraft={initialImport} initialMethod={initialMethod} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
+      <RecipeImport initialDraft={initialImport} initialMethod={initialMethod} originPreview={initialOrigin&&<RecipeOriginCredit origin={initialOrigin}/>} onStageTitleChange={setImportTitle} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository}
         onCancel={close} onDirtyChange={dirty=>{dirtyImport.current=dirty}} onCommitted={recipe=>{committed.current=recipe;notify('Рецепт «'+recipe.title+'» сохранён.')}}
         onSave={recipe=>{
           // Source IDs are stable throughout review, but persisted IDs must
@@ -601,7 +602,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       repository={repository} catalogueRepository={catalogueRepository}
       onCancel={()=>setForm(null)} onSaved={recipe=>{
         setLibraryTab('mine');setQuery('');if(recipeScope==='restaurant')setRecipeScope('home')
-        if(form.kind==='new'&&form.selectAfter||form.kind==='copy'){setCategories([]);setSmartFilters([]);setAwaitingSelection(recipe.id)}
+        if(form.kind==='new'&&form.selectAfter||form.kind==='copy'||form.kind==='import'||form.kind==='ai'){setCategories([]);setSmartFilters([]);setAwaitingSelection(recipe.id)}
         else {setSelectedId('');if(form.kind==='starter'){setCategories([]);setSmartFilters([])}}
         setForm(null);setNotice('Рецепт «'+recipe.title+'» сохранён.')
       }}/>}

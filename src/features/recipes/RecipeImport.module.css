@@ -36,3 +36,12 @@
 :global(dialog[data-dialog-presentation="fullscreen"][open]):has(.wizard) > div:has(> .wizard) { flex:1 1 auto; min-block-size:var(--target); display:flex; flex-direction:column; }
 .wizard { flex:1 1 auto; block-size:auto; }
 .stepBody { min-block-size:var(--target); }
+.progress progress { block-size:var(--size-progress-dense); }
+.aiMethod { color:var(--ai-action-on); background:var(--ai-action-gradient); background-size:200% 100%; animation:importShimmer var(--motion-ai-shimmer) ease-in-out infinite alternate; }
+.aiMethod :is(small,svg) { color:inherit; }
+@keyframes importShimmer { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+@media(prefers-reduced-motion:reduce) { .aiMethod { animation:none; background-position:50% 50%; } }
+
+.stepBody { animation:importStepAppear var(--motion-appear) ease-out; }
+@keyframes importStepAppear { from { opacity:0; transform:translateX(var(--space-2)); } to { opacity:1; transform:translateX(0); } }
+@media(prefers-reduced-motion:reduce) { .stepBody { animation:none; } }

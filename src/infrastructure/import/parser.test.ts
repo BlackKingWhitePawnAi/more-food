@@ -154,3 +154,45 @@ it('does not silently accept a comma-separated unresolved second item', () => {
   expect(result.items[0]?.issues).toEqual(expect.arrayContaining([expect.objectContaining({ code: 'ambiguous-amount', blocking: true })]))
   expect(result.items[0]?.qualifier).toContain('соль')
 })
+
+describe('v2 local extraction metadata', () => {
+  it('preserves ranges, sections, exact rational text, known household measures and category',()=>{
+    const raw='Рецепт: Булочки\nКатегория: десерт\nИнгредиенты:\nТесто:\nПшеничная мука 580–585 г\nКефир 2,5% 265–270 мл\nСахар примерно 65–70 г\nНачинка:\nКорица 1 1/2 ч. л.\nМасло ½ ст. л.\nСоль по вкусу\nЧеснок 2 зубчика\nПриготовление:\nВыпекать 20 минут при 180 °С.'
+    const draft=parseRecipeText(raw,CORPUS_CATALOG)
+    expect(draft.category).toBe('dessert')
+    expect(draft.items).toHaveLength(7)
+    expect(draft.items[0]).toMatchObject({section:'Тесто',quantity:{kind:'range',value:null,min:580,max:585},unit:'g'})
+    expect(draft.items[1]).toMatchObject({name:'кефир 2,5%',quantity:{kind:'range',min:265,max:270},unit:'ml'})
+    expect(draft.items[2]).toMatchObject({quantity:{kind:'range',min:65,max:70,approximate:true}})
+    expect(draft.items[3]).toMatchObject({section:'Начинка',amountText:'3/2',unit:'tsp',quantity:{kind:'exact',value:1.5}})
+    expect(draft.items[4]).toMatchObject({amountText:'1/2',unit:'tbsp'})
+    expect(draft.items[5]).toMatchObject({quantity:{kind:'to_taste',value:null},amount:null})
+    expect(draft.items[6]).toMatchObject({quantity:{kind:'exact',value:2},unit:'clove'})
+    expect(draft.instructions).toBe('Выпекать 20 минут при 180 °С.')
+    for(const row of draft.items)expect(raw.slice(row.span.start,row.span.end)).toBe(row.rawText)
+  })
+
+  it('splits explicitly paired egg and yolk into stable distinct rows, never deduplicates repeats',()=>{
+    const fragment='Яйцо + желток 1 шт. + 1 шт.'
+    const raw='Рецепт: Булочки\nИнгредиенты:\nТесто:\n'+fragment+'\nНачинка:\n'+fragment
+    const draft=parseRecipeText(raw,CORPUS_CATALOG)
+    expect(draft.items).toHaveLength(4)
+    expect(draft.items.map(row=>[row.name,row.amount,row.componentIndex])).toEqual([
+      ['яйцо',1,0],['желток',1,1],['яйцо',1,0],['желток',1,1],
+    ])
+    expect(draft.items.map(row=>row.section)).toEqual(['Тесто','Тесто','Начинка','Начинка'])
+    expect(new Set(draft.items.map(row=>row.id)).size).toBe(4)
+    expect(draft.items[0]?.sourceLine).toBe(draft.items[1]?.sourceLine)
+    expect(draft.items[1]?.ingredientId).not.toBe('egg')
+    expect(draft.items[2]?.issues.some(issue=>issue.code==='duplicate-source-fragment')).toBe(true)
+    expect(draft.items.every(row=>row.rawText===fragment&&raw.slice(row.span.start,row.span.end)===fragment)).toBe(true)
+  })
+
+  it('keeps alternatives and an open bound unresolved instead of inventing values',()=>{
+    const draft=parseRecipeText('Рецепт: Соус\nИнгредиенты:\nМасло или маргарин 100 г\nМука до 100 г',CORPUS_CATALOG)
+    expect(draft.items).toHaveLength(2)
+    expect(draft.items[0]).toMatchObject({name:null,quantity:{kind:'exact',value:100}})
+    expect(draft.items[0]?.ingredientId).toBeUndefined()
+    expect(draft.items[1]).toMatchObject({quantity:{kind:'unspecified',value:null},unit:'g',rawText:'Мука до 100 г',note:'Мука до 100 г'})
+  })
+})
