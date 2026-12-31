@@ -1,3 +1,4 @@
+import {openAiImport} from './recipe-import-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {readFile} from 'node:fs/promises'
 import {openCatalogueCreate} from './catalogue-header-helper'
@@ -123,9 +124,8 @@ for(const failure of ['rejection','http','timeout'] as const)test('public JSON n
  })
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
  await page.getByRole('button',{name:/^Мои рецепты/}).click()
- await page.getByRole('button',{name:'Импорт с ИИ'}).click()
- const importer=page.getByRole('dialog',{name:'Импорт рецептов с ИИ'})
- await importer.getByText('Загрузить по публичной HTTPS-ссылке',{exact:true}).click()
+ const importer=await openAiImport(page)
+ await importer.getByRole('button',{name:'По публичной ссылке'}).click()
  await importer.getByLabel('Публичная ссылка JSON').fill(secretUrl)
  const before=await actualData(page)
  await importer.getByRole('button',{name:'Загрузить JSON',exact:true}).click()

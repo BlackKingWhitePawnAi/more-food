@@ -1,3 +1,4 @@
+import {openTextImport,importShell} from './recipe-import-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {discardChangedDraft} from './question-helper'
 import { expect, test, type Page } from '@playwright/test'
@@ -160,15 +161,15 @@ test('swipe cannot discard meal, recipe/import or OCR dialog drafts',async({page
   await expectSection(page,'Закупки')
   await swipe(page,'left')
   await expectSection(page,'Рецепты')
-  await page.getByRole('button',{name:'Импорт из текста',exact:true}).click()
-  const text=page.getByLabel('Текст рецепта')
+  const importReview=await openTextImport(page)
+  const text=importReview.getByLabel('Текст рецепта')
   await text.fill('Черновик супа')
-  await page.getByRole('heading',{name:'Импорт рецепта из текста'}).click()
+  await importReview.getByRole('heading',{name:'Вставьте рецепт'}).click()
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'left')
   await expectSection(page,'Рецепты')
   await expect(text).toHaveValue('Черновик супа')
-  await page.getByRole('button',{name:'Отмена импорта'}).click();await discardChangedDraft(page)
+  await importShell(page).getByRole('button',{name:'Закрыть импорт рецепта'}).click();await discardChangedDraft(page)
   await page.evaluate(()=>window.scrollTo(0,0))
   await swipe(page,'left')
   await expectSection(page,'Продукты')

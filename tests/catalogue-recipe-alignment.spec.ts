@@ -1,3 +1,4 @@
+import {openTextImport,parseTextImport,startIngredients} from './recipe-import-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import { chooseIngredient, openIngredient } from './search-select-helper'
@@ -76,11 +77,11 @@ test('recipe, product, import grids align without broken metric words at phone s
   // Larger browser font preference: layout changes rather than clipping.
   await page.addStyleTag({content:'html{font-size:125%}'})
   for(const width of [320,393,430,1280])await resize(page,width)
-  await page.getByRole('button',{name:'Импорт из текста'}).click()
-  await page.getByLabel('Текст рецепта').fill('Рецепт с длинным названием (2 порции)\nГречка — 160 г\nСоль — по вкусу')
-  await page.getByRole('button',{name:'Распознать текст'}).click()
+  const wizard=await openTextImport(page)
+  await parseTextImport(wizard,'Рецепт с длинным названием (2 порции)\nГречка — 160 г\nСоль — по вкусу')
+  await startIngredients(wizard)
   for(const width of widths)await resize(page,width)
-  await expect(page.getByLabel('Количество строки 1')).toBeVisible()
+  await expect(page.getByLabel('Количество')).toBeVisible()
   await page.setViewportSize({width:393,height:900})
   await page.screenshot({path:testInfo.outputPath('long-import-393.png')})
 })
