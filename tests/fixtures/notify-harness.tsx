@@ -14,8 +14,9 @@ function Harness(){
     <Button onClick={()=>notify('D','error')}>Ещё уведомление</Button>
     <Button onClick={()=>{notify('A','error');notify('D','error');notify('D','error')}}>Повторить</Button>
     <Button onClick={()=>notify('Длинное сообщение '.repeat(24),'error')}>Длинное уведомление</Button>
-    <Button onClick={()=>notify('Сбой','error',{label:'Сообщить',onSelect:()=>notify('Отчёт открыт','info')})}>Ошибка с действием</Button>
-    <Button onClick={()=>notify('Технический сбой','error',{label:'Открыть отчёт',onSelect:()=>top.current?.showModal(),dismissOnSelect:true})}>Ошибка отчёта</Button>
+    <Button onClick={()=>notify('Сбой','error',{label:'Сообщить',icon:'edit',onSelect:()=>notify('Отчёт открыт','info')})}>Ошибка с действием</Button>
+    <Button onClick={()=>notify('Технический сбой','error',{label:'Открыть отчёт',icon:'edit',onSelect:()=>top.current?.showModal(),dismissOnSelect:true})}>Ошибка отчёта</Button>
+    <Button onClick={()=>notify('Съедено: 1 порц.','success',{label:'Отменить',icon:'undo',dismissOnSelect:true,onSelect:()=>notify('Запись отменена','info')})}>Употребить порцию</Button>
     <Button onClick={()=>notify('Успех','success')}>Показать успех</Button>
     <Button onClick={()=>notify('Информация','info')}>Показать информацию</Button>
     <Button onClick={()=>{notify('Первый сбой','error');notify('Второй сбой','error');notify('Третий сбой','error')}}>Три ошибки</Button>
