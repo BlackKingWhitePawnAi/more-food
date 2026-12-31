@@ -5,7 +5,8 @@ import { ShareDialog,type ShareTarget } from '../sharing/ShareDialog'
 import { oneStockUnit } from '../../infrastructure/sharing/snapshots'
 import { RequiredText } from '../../ui/RequiredText'
 import { markFieldError } from '../../ui/formValidation'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {useOperationVisibility} from '../../app/operations'
 import {trackAppOperation} from '../../app/updateGuard'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
@@ -65,6 +66,7 @@ function ShoppingPreferences({initial,close,blocked,pendingRef,onCommitted}:{ini
  </div>
 }
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
+  const sectionVisible=useOperationVisibility()
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
   const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false})
   const toggle=(id:keyof typeof expanded)=>setExpanded(old=>({...old,[id]:!old[id]}))
@@ -98,8 +100,22 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
 
   const horizonDays=settings?.horizonDays??7,meals=useLiveQuery(()=>planning.calendarMeals(today,addDays(today,horizonDays-1)),[today,horizonDays],[])
-  const forecast=useLiveQuery(async()=>{try{return {value:await planning.forecast(today,expectedExpiry),error:''}}catch(e){return {value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}},[today,expectedExpiry]),a=useAction()
-  const name=(id:string)=>products.find(p=>p.id===id)?.name??id
+  // Forecast does not back a suspended mutation draft. Stop observing its
+  // seven source tables when shopping is hidden; reopen with fresh reads.
+  // useLiveQuery can retain a prior result while dependencies change, so an
+  // activation generation identifies the only safe actionable forecast.
+  const [forecastActivation,setForecastActivation]=useState({visible:sectionVisible,generation:0})
+  const generation=forecastActivation.visible===sectionVisible?forecastActivation.generation:forecastActivation.generation+1
+  if(forecastActivation.visible!==sectionVisible)setForecastActivation({visible:sectionVisible,generation})
+  const loadedForecast=useLiveQuery(async()=>{
+    if(!sectionVisible)return undefined
+    const key={generation,today,expectedExpiry}
+    try{return {...key,value:await planning.forecast(today,expectedExpiry),error:''}}
+    catch(e){return {...key,value:undefined,error:e instanceof Error?e.message:'Расчёт недоступен.'}}
+  },[today,expectedExpiry,sectionVisible,generation])
+  const forecast=sectionVisible&&loadedForecast?.generation===generation&&loadedForecast.today===today&&loadedForecast.expectedExpiry===expectedExpiry?loadedForecast:undefined,a=useAction()
+  const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
+  const name=(id:string)=>productsById.get(id)?.name??id
   const adjustedLot=stock.find(l=>l.id===adjustId)
   function beginReceipt(draft:{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean},trigger:HTMLButtonElement){
     if(purchaseOpen){notify('Продолжите открытый черновик запаса через незавершённые операции.','info');return}
@@ -120,17 +136,27 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   }
   const overdue=meals.filter(m=>m.status==='planned'&&m.date<today)
   const genericNeeds=forecast?.value?.ingredientNetDemand??[]
+  // Date entry must not unmount a native editor while its new forecast is
+  // pending. Retain only the ingredient identities from this activation/day;
+  // never reuse its previous quantities, warnings or purchase actions.
+  const [expiryEditor,setExpiryEditor]=useState<{generation:number;today:string;ids:string[]}>({generation:-1,today:'',ids:[]})
+  const freshExpiryIds=forecast?.value?[...new Set(genericNeeds.map(row=>row.ingredientId))]:undefined
+  if(freshExpiryIds&&(expiryEditor.generation!==generation||expiryEditor.today!==today||freshExpiryIds.length!==expiryEditor.ids.length||freshExpiryIds.some((id,index)=>id!==expiryEditor.ids[index]))){
+    setExpiryEditor({generation,today,ids:freshExpiryIds})
+  }
+  const expiryEditorIds=sectionVisible?(freshExpiryIds??(expiryEditor.generation===generation&&expiryEditor.today===today?expiryEditor.ids:[])):[]
   const ingredientSuggestions=forecast?.value?.ingredientPurchaseSuggestions??[]
   const leftoverSuggestions=forecast?.value?.leftoverSuggestions??[]
-  const ingredientName=(id:string)=>ingredients.find(i=>i.id===id)?.name??id
-  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>meals.find(m=>m.id===id)?.snapshot.title).filter(Boolean))].join(', ')
+  const ingredientName=(id:string)=>ingredientsById.get(id)?.name??id
+  const mealsById=useMemo(()=>new Map(meals.map(m=>[m.id,m])),[meals])
+  const mealNames=(ids:readonly string[])=>[...new Set(ids.map(id=>mealsById.get(id)?.snapshot.title).filter(Boolean))].join(', ')
   const remainingWarnings=forecast?.value?.warnings.filter(w=>w.code!=='select-product')??[]
   const purchaseDates=[...new Set(forecast?.value?.purchases.map(p=>p.date)??[])]
   const homeLots=new Set(ops.filter(isExistingStockReceipt).map(o=>o.id))
   const activeStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!l.expiresOn||l.expiresOn>=today))
-  const {held}=directReservations(stock,meals),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
+  const {held}=useMemo(()=>directReservations(stock,meals),[stock,meals]),freeQty=(lot:typeof stock[number])=>lot.remainingQty-(held.get(lot.id)??0)
   const sharedLots=new Set(ops.filter(row=>row.kind==='share_in').flatMap(row=>row.lines.map(line=>line.lotId)))
-  function shareUnit(id:string){const product=products.find(row=>row.id===id),ingredient=ingredients.find(row=>row.id===product?.ingredientId);if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
+  function shareUnit(id:string){const product=productsById.get(id),ingredient=product?ingredientsById.get(product.ingredientId):undefined;if(!product||!ingredient)return;try{return {product,ingredient,qty:oneStockUnit(product,ingredient)}}catch{return {product,ingredient,qty:0}}}
   function openStockShare(id:string,selectedId:string,trigger:HTMLButtonElement){
     const unit=shareUnit(id);if(!unit)return
     const lots=activeStock.filter(row=>row.productId===id&&row.purchasedOn<=today&&(!row.openedOn||row.openedOn<=today)&&freeQty(row)>0)
@@ -146,8 +172,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
         {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{fmt(batch.remainingServings)} порц. · готовая партия</small></div>)}
       </>}
     </Card>}
-    <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={genericNeeds.length>0}>
-      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{genericNeeds.length>0&&<small>Докупить ингредиенты: {ingredientSuggestions.length}</small>}</div>
+    <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={expiryEditorIds.length>0}>
+      <div className={styles.metric} data-testid="shopping-plan-metric"><span className={styles.metricLabel}>План закупок</span><strong>{forecast?.value?.purchases.length??'—'}</strong><small>Дней покупки: {forecast?.value?purchaseDates.length:'—'}</small>{expiryEditorIds.length>0&&<small>Докупить ингредиенты: {forecast?.value?ingredientSuggestions.length:'—'}</small>}</div>
       <div className={styles.metric} data-testid="shopping-stock-metric"><span className={styles.metricLabel}>Запасы</span><strong>{activeStock.length}</strong><small>Партий без просрочки</small></div>
     </div>
 
@@ -161,13 +187,13 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       {settings&&<small className={styles.muted}>Период: {settings.horizonDays} дней · {settings.shoppingWeekdays.length?weekdays.filter(d=>settings.shoppingWeekdays.includes(d.id)).map(d=>d.label).join(", "):"Дни не выбраны"}</small>}
       {overdue.length>0&&<p role="status" className={styles.warning}>Есть {overdue.length} прошлых неподтверждённых событий. Перенесите или подтвердите их в «Рационе»; они не превращены в сегодняшние покупки.</p>}
       {forecast?.error&&<p role="alert" className={styles.error}>{forecast.error}</p>}
-      {genericNeeds.length>0&&<section className={styles.panel} aria-label="Ингредиенты без выбранного товара">
+      {expiryEditorIds.length>0&&<section className={styles.panel} aria-label="Ингредиенты без выбранного товара">
         <div className={styles.headerRow}><h3>Что нужно по рецептам</h3><InfoBadgePopover label="Без товара">Кнопка корзины сразу добавляет указанное количество в запасы как покупку без марки. Сначала учитываем запланированные блюда и то, что уже есть дома. Количество в рецепте не значит, что всё нужно покупать. Сам план не меняет запасы.</InfoBadgePopover></div>
         <ExpansionItem heading={<>Уточнить срок годности будущих покупок</>}><p className={styles.muted}>Укажите срок годности, если знаете его. Это поможет понять, можно ли купить всё за один раз. Запасы не изменятся.</p>
-          {[...new Set(genericNeeds.map(row=>row.ingredientId))].map(id=><FloatingLabel key={id} caption={<>{ingredientName(id)}</>}><input aria-label={'Ожидаемый срок годности — '+ingredientName(id)} type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
+          {expiryEditorIds.map(id=><FloatingLabel key={id} caption={<>{ingredientName(id)}</>}><input aria-label={'Ожидаемый срок годности — '+ingredientName(id)} type="date" value={expectedExpiry[id]??''} onChange={event=>{const value=event.target.value;setExpectedExpiry(previous=>Object.fromEntries([...Object.entries(previous).filter(([key])=>key!==id),...(value?[[id,value]]:[])]))}}/>
           </FloatingLabel>)}
         </ExpansionItem>
-        {ingredientSuggestions.length>0?<section className={styles.groupList} aria-label="Сколько докупить по ингредиентам"><h4>Сколько докупить</h4>
+        {genericNeeds.length>0&&<>{ingredientSuggestions.length>0?<section className={styles.groupList} aria-label="Сколько докупить по ингредиентам"><h4>Сколько докупить</h4>
           <ul className={styles.list}>{ingredientSuggestions.map(row=><li key={JSON.stringify([row.buyOn,row.ingredientId,row.unit,row.neededBy])}>
             <div className={styles.headerRow}><strong>{ingredientName(row.ingredientId)} · {quantityText(row.quantity,row.unit)}</strong><Badge tone="info">{row.evidence==='conditional'?(row.dates.length>1?'Если годен до '+displayDate(row.neededBy):'Срок неизвестен'):row.evidence==='insufficient-date'?'Нужна свежая покупка':row.evidence==='catalogue'?(row.dates.length>1?'Можно купить вместе по сроку хранения':'Срок по данным товара'):row.dates.length>1?'Можно купить вместе':'Срок известен'}</Badge></div>
             <small>{row.dates.length>1?'Дни приготовления: ': 'Нужно к: '}{row.dates.map(displayDate).join(', ')} · {mealNames(row.mealIds)}</small>
@@ -191,7 +217,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
               {row.additionalShort>0&&<IconButton icon="shopping" label={'Купить '+ingredientName(row.ingredientId)+' · '+quantityText(row.additionalShort,row.unit)} disabled={a.busy||quickBusy} onClick={()=>void buyIngredient(row)}/>}
             </div>
           </li>
-        })}</ul></ExpansionItem>
+        })}</ul></ExpansionItem></>}
       </section>}
       {leftoverSuggestions.length>0&&<section className={styles.panel} aria-label="Варианты с готовыми порциями"><h3>Можно использовать готовые порции</h3><p className={styles.muted}>Можно выбрать готовое блюдо вместо новой готовки. Пока план закупок не изменился.</p><ul className={styles.list}>{leftoverSuggestions.map(row=><li key={row.mealId}><strong>{mealNames([row.mealId])} · {fmt(row.servings)} порц.</strong><small>{displayDate(row.date)} · готовая партия годна до {displayDate(row.expiresOn)}</small></li>)}</ul></section>}
       {!forecast?<p>Расчёт…</p>:forecast.value&&<>{forecast.value.purchases.length===0?<p className={styles.emptyState}>{genericNeeds.length>0?'Выбранные товары докупать не нужно. Ингредиенты без товара показаны выше.':'Закупок в периоде нет. Проверьте неполные расчёты и предупреждения ниже.'}</p>:<div className={styles.groupList}>{purchaseDates.map(date=><section key={date} className={styles.day}><div className={styles.headerRow}><h3>{displayDate(date)}</h3><Badge tone="neutral" icon="shopping">Позиций: {forecast.value!.purchases.filter(p=>p.date===date).length}</Badge></div><ul className={styles.list}>{forecast.value!.purchases.filter(p=>p.date===date).map(p=><li key={`${p.date}:${p.productId}`}><strong className={styles.itemTitle}>{name(p.productId)}</strong><small>{p.packCount!==undefined?`${p.packCount} уп. · `:''}{quantityText(p.purchaseQty,p.unit)} · нужно {quantityText(p.neededQty,p.unit)} к {displayDate(p.neededBy)}</small><Button variant="tonal" icon="add" aria-label="Заполнить форму покупки" onClick={event=>beginReceipt({kind:'purchase',productId:p.productId,quantity:p.purchaseQty},event.currentTarget)}>Внести покупку</Button></li>)}</ul></section>)}</div>}
