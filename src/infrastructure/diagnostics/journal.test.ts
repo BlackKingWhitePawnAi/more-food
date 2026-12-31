@@ -156,6 +156,9 @@ describe('diagnostic journal v2',()=>{
    await expect(diagnose('recipes','save',()=>{throw secret})).rejects.toBe(secret)
    await expect(diagnose('ocr','recognize',()=>Promise.reject(abort))).rejects.toBe(abort)
    const finish=beginDiagnostic('scanner','camera',trace)
+   const elapsedAtInit=finish.elapsed()
+   expect(elapsedAtInit).toBeGreaterThanOrEqual(0)
+   expect(spy.mock.calls.filter(c=>c[5]?.trace?.spanId===finish.trace.spanId).map(c=>c[2])).toEqual(['started'])
    const child=beginDiagnostic('scanner','modelLoad',finish.trace)
    child('error','unavailable',{model:'union'});finish('cancelled','aborted',{reason:'userClosed'});finish('success')
    const terminal=spy.mock.calls.filter(c=>c[2]!=='started')
@@ -165,6 +168,7 @@ describe('diagnostic journal v2',()=>{
     expect(started).toBeDefined()
     expect(c[3]).toBeGreaterThanOrEqual(0)
    }
+   expect(terminal.find(c=>c[5]?.trace?.spanId===finish.trace.spanId)?.[3]).toBeGreaterThanOrEqual(elapsedAtInit)
    expect(terminal[0]![5]?.trace?.traceId).toBe(trace.traceId)
    expect(terminal[1]![5]?.trace?.traceId).not.toBe(trace.traceId)
    expect(journal.export().records.find(r=>r.spanId===child.trace.spanId)?.parentSpanId).toBe(finish.trace.spanId)

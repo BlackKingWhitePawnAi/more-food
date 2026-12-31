@@ -2,6 +2,7 @@ import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
 import { useOperationVisibility } from '../../app/operations'
 import { Button, ExpansionItem } from '../../ui/components'
+import {ImageCropDialog} from '../../ui/ImageCropDialog'
 import { PhotoInput } from '../../ui/PhotoInput'
 import {
   labelFrameGeometry, mapLabelSourcePointToFrame, maxLabelCropFraction, prepareLabelPreview,
@@ -26,7 +27,7 @@ interface CaptureProps {
   picture?: LabelPicture | null
   label: string
   disabled?: boolean
-  onSelect(file: File): void
+  onSelect(file: File, transform?: PictureTransform): void
   onTransform(transform: PictureTransform): void
   onRemove(): void
   cameraOpen: boolean
@@ -415,12 +416,15 @@ export function LabelPhotoCapture({
   picture, label, disabled = false, onSelect, onTransform, onRemove,
   cameraOpen, onCameraOpenChange, highlight,
 }: CaptureProps) {
-  function choose(file: File) {
+  const [cropFile,setCropFile]=useState<File>()
+  const visible=useOperationVisibility()
+  function choose(file: File, transform?: PictureTransform) {
     if (cameraOpen) onCameraOpenChange(false)
-    onSelect(file)
+    onSelect(file,transform)
   }
   return <div className={styles.group}>
-    <PhotoInput file={picture?.file} disabled={disabled} onSelect={choose} />
+    <PhotoInput file={picture?.file} disabled={disabled} onSelect={setCropFile} />
+    {visible&&cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>setCropFile(undefined)} onSelect={file=>{setCropFile(undefined);choose(file)}} onTransformSelect={(file,transform)=>{setCropFile(undefined);choose(file,transform)}}/>}
     {cameraOpen && !disabled
       ? <LiveLabelCamera onClose={() => onCameraOpenChange(false)} onPhoto={choose} />
       : <Button type="button" icon="camera" variant="tonal" disabled={disabled} onClick={() => onCameraOpenChange(true)}>Открыть камеру</Button>}

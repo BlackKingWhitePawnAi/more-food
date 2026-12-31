@@ -206,7 +206,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     } else setError('')
   }
 
-  async function choosePhoto(id: string, file: File) {
+  async function choosePhoto(id: string, file: File, transform=initialTransform()) {
     const request = Symbol()
     const finish=beginDiagnostic('ocr','readPhoto',diagnosticTrace)
     photoRequests.current.set(id, request)
@@ -223,7 +223,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
       pictureUrls.current.add(url)
-      invalidateFrame(id, { file, url, transform:initialTransform() });finish('success')
+      invalidateFrame(id, { file, url, transform });finish('success')
     } catch (e) {
       if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.')}
     } finally {
@@ -584,7 +584,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
             if (frame.parsed.trim()) reparse(next)
           }}>{frameKinds.map(kind => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></FloatingLabel>
           <LabelPhotoCapture picture={frame.picture} label={frame.label} disabled={busy}
-            onSelect={file => void choosePhoto(frame.id, file)}
+            onSelect={(file,transform) => void choosePhoto(frame.id, file,transform)}
             onTransform={transform => { if (frame.picture) invalidateFrame(frame.id, { ...frame.picture, transform }) }}
             onRemove={() => removePhoto(frame.id)} cameraOpen={cameraFrame === frame.id}
             onCameraOpenChange={open => setCameraFrame(current => open ? frame.id : current === frame.id ? undefined : current)}

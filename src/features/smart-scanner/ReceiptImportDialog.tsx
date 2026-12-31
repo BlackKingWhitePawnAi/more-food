@@ -20,6 +20,7 @@ import { SearchSelect } from '../../ui/SearchSelect'
 import { Button, ExpansionItem, IconButton } from '../../ui/components'
 import { useNotify } from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
+import {ImageCropDialog} from '../../ui/ImageCropDialog'
 import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { unitLabel, useAction, useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
@@ -51,6 +52,9 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   const [text,setText]=useState(''),[parsedText,setParsedText]=useState(''),[json,setJson]=useState(''),[parsedJson,setParsedJson]=useState('')
   const [unknownSale,setUnknownSale]=useState(false),[summaryChecked,setSummaryChecked]=useState(false)
   const [ocr,setOcr]=useState(false)
+  type CropQueue={files:File[];index:number;selected:File[];generation:number}
+  const [cropQueue,setCropQueue]=useState<CropQueue>()
+  const activeCrop=useRef<CropQueue|undefined>(undefined)
   const [progress,setProgress]=useState<RecognitionProgress>()
   const [overlap,setOverlap]=useState(false)
   const [saved,setSaved]=useState(false)
@@ -61,14 +65,17 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   const attemptedText=useRef(-1),pendingText=useRef(false)
   function beginMutation(){if(mutationLock.current)return false;mutationLock.current=true;setMutation(true);return true}
   function endMutation(){mutationLock.current=false;setMutation(false)}
-  const activeRun=useRef<AbortController | null>(null),fileGeneration=useRef(0)
+  const activeRun=useRef<AbortController | null>(null),fileGeneration=useRef(0),chooserGeneration=useRef(-1)
   const fileInput=useRef<HTMLInputElement>(null),jsonInput=useRef<HTMLInputElement>(null)
   const sourceInput=useRef<HTMLTextAreaElement>(null),screen=useRef<HTMLDivElement>(null),pastePending=useRef(false)
-  useEffect(()=>()=>{activeRun.current?.abort();activeRun.current=null;fileGeneration.current++},[])
+  useEffect(()=>()=>{activeRun.current?.abort();activeRun.current=null;activeCrop.current=undefined;fileGeneration.current++},[])
   useEffect(()=>{
     const dialog=screen.current?.closest('dialog')
     if(!dialog)return
-    const observer=new MutationObserver(()=>setSuspended(!dialog.open))
+    const observer=new MutationObserver(()=>{
+      setSuspended(!dialog.open)
+      if(!dialog.open&&activeCrop.current){activeCrop.current=undefined;setCropQueue(undefined);fileGeneration.current++}
+    })
     observer.observe(dialog,{attributes:true,attributeFilter:['open']})
     return ()=>observer.disconnect()
   },[])
@@ -84,11 +91,11 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   const imported=useLiveQuery(()=>receiptRepository.importedLines(receiptId),[receiptId],[])
   const already=new Set(imported.map(record=>record.itemId))
   const visibleItems=receipt.items.filter(item=>!removedIds.includes(item.id))
-  const dirty=Boolean(text.trim()||json.trim()||receipt.items.length||ocr||sourceError)
+  const dirty=Boolean(text.trim()||json.trim()||receipt.items.length||ocr||sourceError||cropQueue)
   const staleText=text!==parsedText
   const staleJson=json!==parsedJson
   const unresolvedSource=staleText||staleJson||Boolean(sourceError)
-  const busy=ocr||action.busy||mutation
+  const busy=ocr||action.busy||mutation||Boolean(cropQueue)
   const summaryMismatch=receipt.warnings.some(w=>/отличается от.*QR/.test(w))
   function update(itemId:string,change:Row) {
     setSaved(false)
@@ -123,7 +130,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   // Only an actual edit/paste triggers parsing. A changed source with reviewed
   // rows or deleted candidates needs consent; the prior draft stays intact.
   const autoParse=useEffectEvent(async(value:string,generation:number)=>{
-    if(generation!==fileGeneration.current||ocr||action.busy||suspended||value===parsedText||!pendingText.current||attemptedText.current===generation||!screen.current?.closest('dialog')?.open||!beginMutation())return
+    if(generation!==fileGeneration.current||activeCrop.current||ocr||action.busy||suspended||value===parsedText||!pendingText.current||attemptedText.current===generation||!screen.current?.closest('dialog')?.open||!beginMutation())return
     attemptedText.current=generation;pendingText.current=false
     try{
       const next=parseText(value,'text')
@@ -184,11 +191,14 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     update(id,{enabled:true})
   }
 
-  async function recognize(files:File[]) {
-    if (!files.length || busy || activeRun.current || !beginMutation()) return
-    try{if(!await confirmReplace())return}finally{endMutation()}
+  async function recognize(files:File[],generation:number) {
+    // The last crop selection has already acquired the mutation lock. Keep it
+    // through confirmation, and only hand off to the OCR run for this source.
     const abort=new AbortController()
-    activeRun.current=abort
+    try{
+      if(generation!==fileGeneration.current||!screen.current?.closest('dialog')?.open||!await confirmReplace()||generation!==fileGeneration.current||!screen.current?.closest('dialog')?.open)return
+      activeRun.current=abort
+    }finally{endMutation()}
     setOcr(true)
     setProgress({label:'Подготовка фото чека…'})
     try {
@@ -208,7 +218,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           if(activeRun.current===abort&&!abort.signal.aborted)setProgress(previous=>nextRecognitionProgress(previous??{label:'Подготовка к распознаванию чека…'},message,files.length))
         },abort.signal,readOcrLanguagePreference())
       },{trace:diagnosticTrace,signal:abort.signal,engine:'tesseract'})
-      if (abort.signal.aborted) return
+      if (abort.signal.aborted||generation!==fileGeneration.current) return
       const recognized=result.filter(value=>value.trim()).join('\n')
       if (!recognized) throw new Error('Текст чека не распознан. Попробуйте новый кадр или введите позиции.')
       acceptText(recognized,parseText(recognized,'ocr'))
@@ -222,7 +232,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   }
 
   function save() {
-    if(busy||mutationLock.current||activeRun.current||unresolvedSource)return
+    if(busy||mutationLock.current||activeCrop.current||activeRun.current||unresolvedSource)return
     const selected=visibleItems.filter(item=>rows[item.id]?.enabled&&!already.has(item.id))
     if (!selected.length) { action.fail('Выберите позиции для покупки.'); return }
     void action.run(async()=>{
@@ -289,12 +299,14 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       {(!fiscal||fiscal.operation==='sale')&&<>
         <FloatingLabel caption={<>Текст электронного чека</>}><textarea ref={sourceInput} rows={5} value={text} disabled={busy} onPaste={()=>{pastePending.current=true}} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=true;setText(event.target.value)}} /></FloatingLabel>
         <div className={styles.actions}>
-          <Button icon="camera" variant="tonal" disabled={busy} onClick={()=>fileInput.current?.click()}>Распознать фото чека</Button>
+          <Button icon="camera" variant="tonal" disabled={busy} onClick={()=>{if(mutationLock.current||activeCrop.current||activeRun.current||action.busy)return;chooserGeneration.current=fileGeneration.current;fileInput.current?.click()}}>Распознать фото чека</Button>
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
             const files=Array.from(event.currentTarget.files??[])
             event.currentTarget.value=''
             if(files.length>6){notify('Загрузите до шести снимков.','error');return}
-            void recognize(files)
+            if(!files.length||chooserGeneration.current!==fileGeneration.current||mutationLock.current||activeRun.current||activeCrop.current||action.busy||!screen.current?.closest('dialog')?.open)return
+            const queue={files,index:0,selected:[],generation:++fileGeneration.current}
+            activeCrop.current=queue;setCropQueue(queue)
           }} />
           <Button variant="text" disabled={busy||unresolvedSource} onClick={addItem}>Ввести позицию вручную</Button>
           {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>Отменить OCR</Button>}
@@ -359,6 +371,18 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       {!supported&&!fiscal&&<p>Этот вид расчёта не создаёт приход товаров. Проверьте исходный чек.</p>}
       {action.error&&<p className={styles.error}>{action.error}</p>}
       <Button variant="text" disabled={action.busy} onClick={close}>Вернуться к сканеру</Button>
+      {cropQueue&&<ImageCropDialog key={cropQueue.index} file={cropQueue.files[cropQueue.index]!} onCancel={()=>{
+        if(activeCrop.current!==cropQueue||mutationLock.current||cropQueue.generation!==fileGeneration.current||!screen.current?.closest('dialog')?.open)return
+        activeCrop.current=undefined;setCropQueue(undefined)
+      }} onSelect={file=>{
+        if(activeCrop.current!==cropQueue||mutationLock.current||activeRun.current||action.busy||cropQueue.generation!==fileGeneration.current||!screen.current?.closest('dialog')?.open)return
+        const selected=[...cropQueue.selected,file],index=cropQueue.index+1
+        if(index<cropQueue.files.length){const queue={...cropQueue,index,selected};activeCrop.current=queue;setCropQueue(queue)}
+        else if(beginMutation()){
+          activeCrop.current=undefined;setCropQueue(undefined)
+          requestAnimationFrame(()=>void recognize(selected,cropQueue.generation))
+        }
+      }}/>}
       {createItem&&<ProductFormDialog portal title="Новый товар" ingredients={ingredients}
         initialName={rows[createItem.id]?.name??createItem.rawName} lookupLocal={gtin=>catalogue.findByBarcode(gtin)}
         cancel={()=>{setCreateItem(undefined);endMutation()}} save={async(draft,photo)=>{
