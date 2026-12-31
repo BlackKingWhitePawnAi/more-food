@@ -1,6 +1,6 @@
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { InputUnit } from '../../domain/quantities'
-import type { RecipeCategory } from '../../domain/recipes'
+import type { RecipeCategory, RecipeIntentProvenance } from '../../domain/recipes'
 
 export interface CatalogIndex {
   ingredients: readonly Ingredient[]
@@ -105,17 +105,20 @@ export interface ImportedRecipeDraft {
   requiresReview: true
 }
 
-/** Every row must be confirmed or explicitly excluded in the review UI. */
+/** Every row must have an explicit resolved, kept-unresolved or removal decision. */
 export type ImportedRowDecision =
-  | { rowId: string; confirmed: true; excluded: true; reason: string }
+  | { rowId: string; confirmed: true; excluded: true; keptUnresolved?:false; reason: string }
+  | {rowId:string;confirmed:true;excluded?:false;keptUnresolved:true;ingredientId?:string;productId?:string;amount?:number|string;unit?:ImportedUnit;provenance?:RecipeIntentProvenance}
   | {
     rowId: string
     confirmed: true
     excluded?: false
+    keptUnresolved?:false
     ingredientId: string
     productId?: string
     amount: number | string
     unit: InputUnit
+    provenance?:RecipeIntentProvenance
     /** Explicitly accept a package size that differs from one stated in the source. */
     confirmPackageSizeCorrection?: true
   }
@@ -123,7 +126,8 @@ export type ImportedRowDecision =
 export interface ImportedRecipeReview {
   recipeId: string
   title: string
-  servings: number
+  servings: number|null
+  category?:RecipeCategory|null
   instructions?: string
   rows: readonly ImportedRowDecision[]
 }

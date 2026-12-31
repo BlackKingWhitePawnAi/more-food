@@ -20,7 +20,7 @@ import type {
   StockOperationRecord, PlanningSettingsRecord, JournalLine,
 } from '../planning/types'
 import { catalogueBackupCodec } from './catalogueBackup'
-import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readPositive, readRecipeCategory } from './recipeBackup'
+import { type RecipeBackupData, RECIPE_TABLES, recipeBackupCodec, readRecipeBackup, readPositive, readRecipeCategory } from './recipeBackup'
 import { exportDatabaseBackup, assertDatabaseTables } from './databaseBackup'
 import {readNotificationBackup,mergeRestoredNotifications,type NotificationBackupData} from './notificationBackup'
 import {backupAfterExport,defaultBackupSchedule,defaultNotificationSettings,type NotificationRecord} from '../../domain/notifications'
@@ -644,13 +644,13 @@ export const legacyPlanningBackupCodec: BackupCodec<PlanningBackupData> = {
   decode: input => readPlanningTables(input,true),
 }
 
-function readPlanningTables(input: unknown, includesReceipts: boolean,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false): PlanningBackupData {
+function readPlanningTables(input: unknown, includesReceipts: boolean,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false,includesIntents=false): PlanningBackupData {
   const row = asObject(input, 'tables')
   exactKeys(row, includesSeries ? [...PLANNING_TABLES_V4,'cookingSeries'] : includesReceipts ? PLANNING_TABLES_V4 : PLANNING_TABLES_V3, 'tables')
   const { mealPlans: rawMeals, cookedBatches: rawBatches, stockLots: rawStock,
     stockOperations: rawOperations, settings: rawSettings, receiptImports: rawReceiptImports,
     receiptAliases: rawReceiptAliases,cookingSeries:rawSeries, ...base } = row
-  const data = recipeBackupCodec.decode(base)
+  const data = readRecipeBackup(base,includesIntents)
   const mealPlans = rowsField(rawMeals, 'mealPlans').map((x, i) => mealRow(x, i, data,shares!==undefined,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption,includesActualTime,includesUndo,includesGroup))
   requireUnique(mealPlans, x => x.id, 'mealPlans')
   const groups=new Map<string,MealPlanRecord[]>()
@@ -733,7 +733,7 @@ export const legacyPlanningBackupV5Codec:BackupCodec<MapBackupData>={
  async encode(data){const {ingredients,products,photos,catalogueMeta,cookingSeries:_series,...rest}=data;void _series;return {...asObject(await catalogueBackupCodec.encode({ingredients,products,photos,catalogueMeta}),'tables'),...rest}},
  decode:input=>readMapTables(input)
 }
-function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false):MapBackupData{
+function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSeries=false,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false,includesIntents=false):MapBackupData{
   const r=asObject(input,'tables');exactKeys(r,includesSeries?[...MAP_TABLES_V5,'cookingSeries']:MAP_TABLES_V5,'tables')
   const {venues:vr,menuImports:ir,recipes:rr,recipeItems:ri,mealPlans:mr,...legacy}=r
   const venues=rowsField(vr,'venues').map(v=>checked(()=>validateVenueRecord(v as VenueRecord)))
@@ -742,7 +742,7 @@ function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSerie
   for(const x of rowsField(rr,'recipes')){const row=asObject(x,'recipes');if(row.sourceKind==='restaurant')restaurants.push(checked(()=>validateRestaurantRecord(x as RestaurantRecipeRecord)));else homeRecipes.push(row)}
   for(const x of rowsField(ri,'recipeItems')){const row=asObject(x,'recipeItems');if(row.sourceKind==='restaurant')items.push(checked(()=>validateRestaurantItemRecord(x as RestaurantRecipeItemRecord)));else homeItems.push(row)}
   for(const x of rowsField(mr,'mealPlans')){const row=asObject(x,'mealPlans');if(row.restaurant!==undefined)restaurantMeals.push(row);else homeMeals.push(row)}
-  const base=readPlanningTables({...legacy,recipes:homeRecipes,recipeItems:homeItems,mealPlans:homeMeals},true,shares,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption,includesActualTime,includesUndo,includesGroup)
+  const base=readPlanningTables({...legacy,recipes:homeRecipes,recipeItems:homeItems,mealPlans:homeMeals},true,shares,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption,includesActualTime,includesUndo,includesGroup,includesIntents)
   const recipes=[...base.recipes,...restaurants],recipeItems=[...base.recipeItems,...items]
   requireUnique(recipes,x=>x.id,'recipes');requireUnique(recipeItems,x=>x.id,'recipeItems');requireUnique(restaurants,x=>JSON.stringify([x.venueId,menuIdentity(x)]),'menu identity')
   const byId=new Map(restaurants.map(x=>[x.id,x]))
@@ -766,16 +766,16 @@ function readMapTables(input:unknown,shares?:ShareTransferRecord[],includesSerie
   }
   return {...base,recipes,recipeItems,mealPlans,venues,menuImports}
 }
-function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?SHARE_TABLES_V8:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption,includesActualTime,includesUndo,includesGroup),shareTransfers}}
+function readShareTables(input:unknown,includesSeries:boolean,includesCorrection=false,includesImmediate=false,includesExpiryHistory=false,includesScannedConsumption=false,includesActualTime=false,includesUndo=false,includesGroup=false,includesIntents=false):ShareBackupData{const row=asObject(input,'tables');exactKeys(row,includesSeries?SHARE_TABLES_V8:SHARE_TABLES_V6,'tables');const {shareTransfers:raw,...base}=row;const shareTransfers=readShareTransfers(raw);if(!includesIntents&&shareTransfers.some(entry=>entry.envelope.kind==='recipe'&&entry.envelope.payload.recipe.ingredientIntents!==undefined))throw new BackupError('Исходные сведения QR требуют резервную копию v16.');return {...readMapTables(base,shareTransfers,includesSeries,includesCorrection,includesImmediate,includesExpiryHistory,includesScannedConsumption,includesActualTime,includesUndo,includesGroup,includesIntents),shareTransfers}}
 const legacyPlanningBackupV8Codec:BackupCodec<ShareBackupData>={
  version:8,
  async encode(data){const {shareTransfers,cookingSeries,...base}=data;return {...asObject(await legacyPlanningBackupV5Codec.encode({...base,cookingSeries:[]}), 'tables'),shareTransfers,cookingSeries}},
  decode:input=>readShareTables(input,true,true)
 }
 export const planningBackupCodec:BackupCodec<NotificationPlanningBackupData>={
- version:15,
+ version:16,
  async encode(data){const {notifications,notificationSettings,...base}=data;return {...asObject(await legacyPlanningBackupV8Codec.encode(base),'tables'),notifications,notificationSettings}},
- decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}
+ decode(input){const row=asObject(input,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {...readShareTables(base,true,true,true,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}
 }
 export const exportPlanningBackup=(db:Dexie,exportedAt?:string,includeExportReminder=false)=>diagnose('settings','exportBackup',()=>{
  // A delivered file contains its own creation date. This is a pure
@@ -803,7 +803,8 @@ export function inspectPlanningBackup(text:string):PlanningBackupPreview{
  else if(schemaVersion===12){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings})}}}
  else if(schemaVersion===13){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true,false),...readNotificationBackup({notifications,notificationSettings},true)}}}
  else if(schemaVersion===14){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}}
- else if(schemaVersion===15)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
+ else if(schemaVersion===15){const row=asObject(tables,'tables');exactKeys(row,ALL_BACKUP_TABLES,'tables');const {notifications,notificationSettings,...base}=row;return {sourceVersion:schemaVersion,exportedAt,data:{...readShareTables(base,true,true,true,true,true,true,true,true),...readNotificationBackup({notifications,notificationSettings},true)}}}
+ else if(schemaVersion===16)return {sourceVersion:schemaVersion,exportedAt,data:planningBackupCodec.decode(tables)}
  else throw new BackupError('Версия резервной копии не поддерживается.')
  return {sourceVersion:schemaVersion,exportedAt,data:{...data,notifications:[],notificationSettings:[]}}
 }

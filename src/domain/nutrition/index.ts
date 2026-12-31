@@ -31,8 +31,9 @@ export interface NutritionItem {
 }
 
 export interface RecipeNutritionInput {
-  servings: number
+  servings: number | null
   items: readonly NutritionItem[]
+  ingredientIntents?: readonly {id:string;status:'resolved'|'kept_unresolved';provenance?:string;sourceQuantity?:{approximate:boolean;kind?:string}}[]
   /** Actual cooked yield by mass, never inferred from raw ingredient weights. */
   cookedYield?: Quantity
 }
@@ -154,7 +155,7 @@ function scaleTotals(totals: NutritionTotals, factor: number): Result<NutritionT
 
 /** Missing fields fall through independently; an explicitly known zero is never replaced. */
 export function calculateNutrition(recipe: RecipeNutritionInput): Result<NutritionResult> {
-  if (!Number.isFinite(recipe.servings) || recipe.servings <= 0) {
+  if (recipe.servings!==null&&(!Number.isFinite(recipe.servings) || recipe.servings <= 0)) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
   }
   const whole = emptyTotals()
@@ -163,9 +164,21 @@ export function calculateNutrition(recipe: RecipeNutritionInput): Result<Nutriti
     if (!isQuantity(item.normalizedQty) || item.normalizedQty.milli <= 0) {
       return err('INVALID_QUANTITY', `Некорректное количество ингредиента: ${item.id}`)
     }
+    const before=NUTRIENT_KEYS.map(key=>whole[key].knownItems)
     accumulateItem(whole, item, warnings)
+    const intent=recipe.ingredientIntents?.find(row=>row.id===item.id)
+    if(intent?.provenance==='estimate'||intent?.sourceQuantity?.approximate||intent?.sourceQuantity?.kind==='range')NUTRIENT_KEYS.forEach((nutrient,index)=>{
+      if(whole[nutrient].knownItems>before[index]!)whole[nutrient].estimated=true
+    })
   }
-  const perServing = scaleTotals(whole, 1 / recipe.servings)
+  for(const intent of recipe.ingredientIntents??[]){
+    if(intent.status!=='kept_unresolved')continue
+    for(const nutrient of NUTRIENT_KEYS){whole[nutrient].missingItems++;setStatus(whole[nutrient]);warnings.push({itemId:intent.id,nutrient,reason:'missing-data'})}
+  }
+  // Unknown servings do not make the whole-recipe subtotal unknowable.
+  // A per-serving result without a denominator has no known contribution.
+  const perServing = recipe.servings===null?ok(emptyTotals()):scaleTotals(whole, 1 / recipe.servings)
+  if(recipe.servings===null&&perServing.ok)for(const nutrient of NUTRIENT_KEYS)perServing.value[nutrient].missingItems=recipe.items.length+(recipe.ingredientIntents?.filter(row=>row.status==='kept_unresolved').length??0)
   if (!perServing.ok) return perServing
   let per100gCooked: NutritionTotals | undefined
   if (recipe.cookedYield !== undefined) {

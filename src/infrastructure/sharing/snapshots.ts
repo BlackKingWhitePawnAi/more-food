@@ -1,6 +1,6 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import {cloneRecipeOrigin} from '../../domain/recipes/origin'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import { recipeShareBlockReason, type ResolvedRecipe } from '../../domain/recipes'
 import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
 import { ShareError, isTransferId } from '../../domain/sharing/codec'
@@ -73,12 +73,18 @@ export interface ShareContext { ingredients: readonly Ingredient[]; products: re
 export interface ShareIdentity { transferId: string; createdAt: string }
 const envelope = ({ transferId, createdAt }: ShareIdentity) => ({ schemaVersion: 1 as const, transferId, createdAt })
 export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext): ShareEnvelopeV1 {
+  const blocked=recipeShareBlockReason(recipe)
+  if(blocked||recipe.servings===null)return fail(blocked??'Уточните количество порций.')
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const dto: ShareRecipe = { title: recipe.title, servings: recipe.servings,
     ...(recipe.instructions === undefined ? {} : { instructions: recipe.instructions }),
     ...(recipe.cookedYield === undefined ? {} : { cookedYield: { ...recipe.cookedYield } }),
     ...(recipe.category === undefined ? {} : { category: recipe.category }),
     ...(recipe.recipeOrigin===undefined?{}:{recipeOrigin:cloneRecipeOrigin(recipe.recipeOrigin)}),
+    ...(recipe.ingredientIntents===undefined?{}:{ingredientIntents:recipe.ingredientIntents.map(({id,ingredientId,productId,status,...fields})=>{
+      void ingredientId;void productId;void status
+      return {...structuredClone(fields),itemIndex:recipe.items.findIndex(item=>item.id===id)}
+    })}),
     items: recipe.items.map(item => ({
       ingredientRef: catalog.ingredient(item.ingredientId),
       ...(item.productId === undefined ? {} : { productRef: catalog.product(item.productId) }),
