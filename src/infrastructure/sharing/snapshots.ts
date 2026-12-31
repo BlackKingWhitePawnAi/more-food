@@ -1,6 +1,6 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import {cloneRecipeOrigin} from '../../domain/recipes/origin'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import { recipeShareBlockReason, type ResolvedRecipe } from '../../domain/recipes'
 import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
 import { ShareError, isTransferId } from '../../domain/sharing/codec'
@@ -73,6 +73,8 @@ export interface ShareContext { ingredients: readonly Ingredient[]; products: re
 export interface ShareIdentity { transferId: string; createdAt: string }
 const envelope = ({ transferId, createdAt }: ShareIdentity) => ({ schemaVersion: 1 as const, transferId, createdAt })
 export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext): ShareEnvelopeV1 {
+  const blocked=recipeShareBlockReason(recipe)
+  if(blocked||recipe.servings===null)return fail(blocked??'Уточните количество порций.')
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const dto: ShareRecipe = { title: recipe.title, servings: recipe.servings,
     ...(recipe.instructions === undefined ? {} : { instructions: recipe.instructions }),

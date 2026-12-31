@@ -67,8 +67,9 @@ export class RecipeRepository {
             throw new RecipeError('Нельзя изменять исходный источник рецепта.')
           const sourceDraft=existing?.recipeOrigin?{...draft,recipeOrigin:existing.recipeOrigin}:draft
           const oldRows = await this.db.recipeItems.where('recipeId').equals(draft.id).toArray()
-          const ingredientIds = [...new Set(draft.items.map(item => item.ingredientId))]
-          const productIds = [...new Set(draft.items.flatMap(item => item.productId ? [item.productId] : []))]
+          if(existing?.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при редактировании.')
+          const ingredientIds = [...new Set([...draft.items.map(item => item.ingredientId),...(draft.ingredientIntents??[]).flatMap(item=>item.ingredientId?[item.ingredientId]:[])])]
+          const productIds = [...new Set([...draft.items,...draft.ingredientIntents??[]].flatMap(item => item.productId ? [item.productId] : []))]
           const ingredients = (await this.db.ingredients.bulkGet(ingredientIds)).filter(item => item !== undefined)
           const products = (await this.db.products.bulkGet(productIds)).filter(item => item !== undefined)
           const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.filter(isHomeRecipeItem).map(itemFromRecord), {...options,preserveCopySnapshot:false})
@@ -109,13 +110,15 @@ export class RecipeRepository {
         const canonical=(v:unknown)=>JSON.stringify(v,(_key,x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x)
         if(canonical(assembleRecipe(source,storedRows))!==canonical(expected))throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.')
         const oldRows=storedRows.map(itemFromRecord)
-        const ingredients=(await this.db.ingredients.bulkGet([...new Set(draft.items.map(item=>item.ingredientId))])).filter(i=>i!==undefined)
-        const products=(await this.db.products.bulkGet([...new Set(draft.items.flatMap(item=>item.productId?[item.productId]:[]))])).filter(i=>i!==undefined)
+        if(source.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при копировании.')
+        const ingredients=(await this.db.ingredients.bulkGet([...new Set([...draft.items.map(item=>item.ingredientId),...(draft.ingredientIntents??[]).flatMap(item=>item.ingredientId?[item.ingredientId]:[])])])).filter(i=>i!==undefined)
+        const products=(await this.db.products.bulkGet([...new Set([...draft.items,...draft.ingredientIntents??[]].flatMap(item=>item.productId?[item.productId]:[]))])).filter(i=>i!==undefined)
         const resolved=resolveCatalogueRecipe({...draft,id:sourceId,recipeOrigin:source.recipeOrigin},ingredients,products,oldRows,{...options,preserveCopySnapshot:true})
         if(!resolved.ok)throw new RecipeError(resolved.error.message)
-        const {items,...base}=resolved.value,id=crypto.randomUUID(),timestamp=this.clock()
-        const copied=items.map(item=>({...structuredClone(item),id:crypto.randomUUID()}))
-        const record:RecipeRecord={...base,id,createdAt:timestamp,updatedAt:timestamp}
+        const {items,ingredientIntents,...base}=resolved.value,id=crypto.randomUUID(),timestamp=this.clock()
+        const idMap=new Map([...items,...ingredientIntents??[]].map(item=>[item.id,crypto.randomUUID()]))
+        const copied=items.map(item=>({...structuredClone(item),id:idMap.get(item.id)!}))
+        const record:RecipeRecord={...base,id,createdAt:timestamp,updatedAt:timestamp,...(ingredientIntents===undefined?{}:{ingredientIntents:ingredientIntents.map(item=>({...structuredClone(item),id:idMap.get(item.id)!}))})}
         await this.db.recipes.add(record)
         await this.db.recipeItems.bulkAdd(copied.map((item,order)=>({...item,recipeId:id,order})))
         return {...record,items:copied}

@@ -69,6 +69,10 @@ export function resolveCatalogueRecipe(
   savedRows: readonly ResolvedRecipeItem[] = [],
   options: RecipeSaveOptions = {},
 ): Result<ResolvedRecipe> {
+  for(const intent of draft.ingredientIntents??[]){
+    if(intent.ingredientId&&!ingredients.some(row=>row.id===intent.ingredientId))return err('INVALID_RECIPE','Связанный ингредиент не найден.')
+    if(intent.productId&&!products.some(row=>row.id===intent.productId&&row.ingredientId===intent.ingredientId))return err('INVALID_RECIPE','Связанный товар не соответствует ингредиенту.')
+  }
   const contexts = new Map<string, RecipeItemContext>()
   const items: RecipeItemDraft[] = []
   for (const [index, row] of draft.items.entries()) {
