@@ -375,7 +375,8 @@
   --motion-celebration: 800ms;
   --motion-scan: 2.4s;
   --motion-scanner-capabilities:12s;
-  --scanner-capability-slot:calc(var(--type-title-compact-size) * var(--leading-heading));
+  --type-scanner-capability-size:var(--type-card-heading-size);
+  --scanner-capability-slot:calc(var(--type-scanner-capability-size) * var(--leading-heading));
   --scanner-capability-receipt:#8b5100;
   --scanner-capability-food:var(--primary);
   --scanner-capability-barcode:#1768a5;
