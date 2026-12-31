@@ -21,6 +21,7 @@ import { Badge, Button as M3Button, Card, IconButton, ExpansionItem } from '../.
 import { useInlineOperation } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
 import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {ImageCropDialog} from '../../ui/ImageCropDialog'
 
 function Button({ variant = 'primary', className = '', ...props }: ComponentProps<typeof M3Button>) {
@@ -114,6 +115,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   const stopFrames = useRef<(() => void) | null>(null)
   const photoInput = useRef<HTMLInputElement>(null)
   const [cropFile,setCropFile]=useState<File>()
+  const [pageHidden,setPageHidden]=useState(()=>document.hidden)
   const cropOpen=useRef(false)
   const [ownTrace]=useState(createDiagnosticTrace),trace=diagnosticTrace??ownTrace
   const sessionDiagnostic=useRef<ReturnType<typeof beginDiagnostic<'scanner'>>|undefined>(undefined)
@@ -721,9 +723,9 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     onResume:resumeRegistered,
   })
   const initialVisible=useRef(registration.visible)
-  const onVisibilityChange=useEffectEvent(()=>{if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
-  const onPageHide=useEffectEvent(()=>pauseScanner())
-  const onPageShow=useEffectEvent(()=>{if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onVisibilityChange=useEffectEvent(()=>{setPageHidden(document.hidden);if(document.hidden)pauseScanner();else if(shown.current&&dialog.current?.open)void startCamera(undefined,true,true)})
+  const onPageHide=useEffectEvent(()=>{setPageHidden(true);pauseScanner()})
+  const onPageShow=useEffectEvent(()=>{setPageHidden(document.hidden);if(shown.current&&!document.hidden&&dialog.current?.open)void startCamera(undefined,true,true)})
   const startInitialCamera=useEffectEvent(()=>{
     if(!initialCameraPending.current)return
     initialCameraPending.current=false
@@ -767,14 +769,36 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>Без данных OFF</Button>}
         </div>:null
 
+  function closeScannerPopover(){
+    // Close the disclosure first, not its containing modal or camera session.
+    const element=dialog.current
+    const popover=element?.querySelector<HTMLElement>('[popover]:popover-open')
+    if(!element||!popover)return false
+    popover.hidePopover()
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button[popovertarget]')).find(button=>button.getAttribute('popovertarget')===popover.id)?.focus({preventScroll:true})
+    return true
+  }
+
   return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?'Сканер':'Сканировать товар'} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
-    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
-  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
+    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return}void close()}
+  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?'Сканер':'Сканер товара'}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label="Свернуть" onClick={registration.minimize}/>}<IconButton className={styles.iconAction} icon="close" label="Закрыть сканер" onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
-    {smart?.onUnknownAction&&<p className={styles.hint}>В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</p>}
+    {smart&&<div className={styles.capabilityHeader} data-scanner-capabilities data-motion-active={registration.visible&&!pageHidden&&!cropFile}>
+      <div className={styles.capabilityVisual}>
+        <span className={styles.srStatus}>Сканируйте: чеки, еду, штрих-код и QR-код.</span>
+        <span aria-hidden="true" className={styles.capabilityTitle}>Сканируйте</span>
+        <div aria-hidden="true" className={styles.capabilityWindow} data-testid="scanner-capability-window">
+          <div className={styles.capabilityTrack} data-testid="scanner-capability-track">
+            {(['Чеки','Еду','Штрих-код','QR-код','Чеки'] as const).map((word,index)=>
+              <span key={index} className={styles.capabilityWord} data-capability={(['receipt','food','barcode','qr','receipt'] as const)[index]} data-repeat={index===4||undefined}>{word}</span>)}
+          </div>
+        </div>
+      </div>
+      {smart.onUnknownAction&&<InfoBadgePopover variant="question" label="Приватность сканера">В Open Food Facts отправляем только штрихкод, если товара нет. Фото и маркировка не передаются.</InfoBadgePopover>}
+    </div>}
     <div className={styles.previewFrame} hidden={camera==='off'} data-testid="scanner-preview" data-zoomable={Boolean(zoom)} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd} onLostPointerCapture={pointerEnd} data-scanning={camera==='active'&&recognizing}>
       <video ref={video} className={styles.video} playsInline muted autoPlay aria-label="Изображение с камеры" />
       {camera==='active'&&<div ref={reticle} className={styles.reticle} aria-hidden="true" data-testid="scanner-reticle">{recognizing&&<span className={styles.scanLine} data-testid="scanner-scan-line"/>}</div>}
@@ -784,7 +808,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </div>
     <div className={styles.captureToolbar}>
       {camera==='active'&&recognizing&&<span role="status" className={styles.srStatus}>Поиск кода</span>}
-      {camera==='off'&&!document.hidden&&registration.visible&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>Включить камеру</Button>}
+      {camera==='off'&&!pageHidden&&registration.visible&&<Button icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>Включить камеру</Button>}
       {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>Сканировать ещё</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
