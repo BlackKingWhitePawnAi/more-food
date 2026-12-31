@@ -81,6 +81,10 @@ export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, 
     ...(recipe.cookedYield === undefined ? {} : { cookedYield: { ...recipe.cookedYield } }),
     ...(recipe.category === undefined ? {} : { category: recipe.category }),
     ...(recipe.recipeOrigin===undefined?{}:{recipeOrigin:cloneRecipeOrigin(recipe.recipeOrigin)}),
+    ...(recipe.ingredientIntents===undefined?{}:{ingredientIntents:recipe.ingredientIntents.map(({id,ingredientId,productId,status,...fields})=>{
+      void ingredientId;void productId;void status
+      return {...structuredClone(fields),itemIndex:recipe.items.findIndex(item=>item.id===id)}
+    })}),
     items: recipe.items.map(item => ({
       ingredientRef: catalog.ingredient(item.ingredientId),
       ...(item.productId === undefined ? {} : { productRef: catalog.product(item.productId) }),

@@ -91,7 +91,7 @@ export function recipeOperationBlockReason(recipe:RecipeIntentsInput):string|nul
 }
 
 export function recipeShareBlockReason(recipe:RecipeIntentsInput):string|null {
-  return recipeOperationBlockReason(recipe)??(recipe.ingredientIntents?.length?'QR пока не поддерживает сохранение сведений об импорте. Поделитесь рецептом другим способом.':null)
+  return recipeOperationBlockReason(recipe)
 }
 
 export function updateResolvedIntent(intent:RecipeIngredientIntent,row:RecipeItemDraft):RecipeIngredientIntent {

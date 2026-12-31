@@ -8,6 +8,8 @@ import { RecipeRepository } from './repository'
 import { PlanningRepository } from '../planning/repository'
 import { exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup } from '../backup/planningBackup'
 import { recipeEnvelope } from '../sharing/snapshots'
+import { ShareRepository } from '../sharing/repository'
+import {validateShareEnvelope} from '../../domain/sharing/schema'
 import { reviewImportedDraft } from '../import/review'
 import type { ImportedRecipeDraft,ExtractedItem } from '../import/types'
 
@@ -88,7 +90,7 @@ describe('partial recipe source intent',()=>{
     const row={id:taste.id,ingredientId:'salt',inputAmount:3,inputUnit:'g' as const}
     const fixed=await repository.save({...draft,servings:2,items:[...draft.items,row],ingredientIntents:[range,updateResolvedIntent(taste,row)]})
     expect(recipeOperationBlockReason(fixed)).toBeNull()
-    expect(recipeShareBlockReason(fixed)).toContain('QR')
+    expect(recipeShareBlockReason(fixed)).toBeNull()
     const [plan]=await planning.scheduleCooking({id:'cook',date:'2026-12-31',recipe:fixed,cookServings:2,eatServings:0})
     expect(plan?.snapshot.items.map(x=>x.normalizedQty)).toEqual([582500,3000])
     expect(await db.stockOperations.count()).toBe(0)
@@ -96,6 +98,38 @@ describe('partial recipe source intent',()=>{
     await repository.save({...draft,servings:2,ingredientIntents:[range,taste]})
     expect(await db.mealPlans.get('cook')).toEqual(before)
     expect(inspectPlanningBackup(await exportPlanningBackup(db,time)).data.mealPlans[0]).toEqual(before)
+  })
+
+  it('shares fully resolved source evidence without local IDs and restores it on the receiver; tampering fails closed',async()=>{
+    const recipe=await repository.save({...draft,servings:2,ingredientIntents:[range]})
+    const sender=new ShareRepository(db,()=>time,()=> '2026-12-31')
+    const record=await sender.prepare({kind:'recipe',recipeId:recipe.id})
+    expect(record.envelope.kind).toBe('recipe')
+    if(record.envelope.kind!=='recipe')throw Error('recipe expected')
+    const wire=record.envelope.payload.recipe.ingredientIntents!
+    expect(wire).toHaveLength(1)
+    expect(wire[0]).toMatchObject({itemIndex:0,sourceQuantity:range.sourceQuantity,sourceRangeText:range.sourceRangeText,section:'Тесто',selectedAmount:582.5})
+    expect(wire[0]).not.toHaveProperty('id')
+    expect(wire[0]).not.toHaveProperty('ingredientId')
+    for(const change of [{itemIndex:2},{selectedAmount:1},{id:'foreign-db-id'}]){
+      const bad=structuredClone(record.envelope)
+      Object.assign(bad.payload.recipe.ingredientIntents![0]!,change)
+      expect(()=>validateShareEnvelope(bad)).toThrow()
+    }
+    expect(()=>validateShareEnvelope({...record.envelope,payload:{...record.envelope.payload,recipe:{...record.envelope.payload.recipe,ingredientIntents:[...wire,...wire]}}})).toThrow()
+    const receiverDb=new MoreFoodDatabase('qr-partial-'+crypto.randomUUID())
+    try{
+      const receiver=new ShareRepository(receiverDb,()=>time,()=> '2026-12-31')
+      const result=await receiver.import(record.envelope)
+      const imported=(await new RecipeRepository(receiverDb).get(result.record.resultIds[0]!))!
+      expect(imported.ingredientIntents?.[0]).toMatchObject({sourceQuantity:range.sourceQuantity,sourceRangeText:range.sourceRangeText,id:imported.items[0]?.id,ingredientId:imported.items[0]?.ingredientId})
+      expect(imported.items[0]?.id).not.toBe(recipe.items[0]?.id)
+      expect(calculateNutrition(imported)).toEqual(calculateNutrition(recipe))
+      expect((await receiver.import(record.envelope)).alreadyImported).toBe(true)
+      expect(await receiverDb.stockOperations.count()).toBe(0)
+      expect(await receiverDb.mealPlans.count()).toBe(0)
+      expect(inspectPlanningBackup(await exportPlanningBackup(receiverDb,time)).data.recipes[0]?.id).toBe(imported.id)
+    }finally{receiverDb.close();await Dexie.delete(receiverDb.name)}
   })
 
   it('requires explicit decisions, preserves literal source and does not force an unmatched ingredient into catalog',()=>{
