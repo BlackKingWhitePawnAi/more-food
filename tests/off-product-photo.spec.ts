@@ -248,6 +248,7 @@ test('OCR review does not replace selected OFF image without explicit photo choi
   await review.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
   await (await picker).setFiles({name:'label.png',mimeType:'image/png',buffer:imageBytes})
   await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()
+  await expect(review.getByRole('group',{name:'Лицевая сторона',exact:true}).getByRole('img')).toBeVisible()
   await review.getByLabel('Текст лицевой стороны').fill('Наименование: Фото тест OFF\nМасса нетто: 500 г')
   await review.getByRole('button',{name:'Извлечь поля из текста'}).click()
   await review.getByLabel(/Я проверил название/).check()

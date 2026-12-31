@@ -21,6 +21,7 @@ async function selectPhoto(page:Page,dialog:Locator,bytes:Buffer){
   const picker=page.waitForEvent('filechooser')
   await dialog.getByRole('group',{name:'Лицевая сторона',exact:true}).getByRole('button',{name:'Выбрать файл'}).click()
   await (await picker).setFiles({name:'synthetic-mixed-label.png',mimeType:'image/png',buffer:bytes})
+  await page.getByRole('dialog',{name:'Обрезать фото',exact:true}).getByRole('button',{name:'Без обрезки',exact:true}).click()
   await expect(dialog.getByRole('group',{name:'Лицевая сторона',exact:true}).getByRole('img')).toBeVisible()
 }
 async function choosePaddle(dialog:Locator){
