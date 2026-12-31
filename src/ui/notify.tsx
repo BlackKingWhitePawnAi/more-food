@@ -112,12 +112,12 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         left=Math.max(left,bounds.left);width=Math.max(0,right-left)
       }
       if(inPage){
-        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger]')){
+        for(const item of document.querySelectorAll<HTMLElement>('aside:has(nav[aria-label="Основная навигация"]),[data-operation-fab-trigger],[data-ready-group-fab]')){
           if(!observed.has(item)){observed.add(item);resize.observe(item)}
           const box=item.getBoundingClientRect()
           // Desktop rail is full-height, not a bottom obstruction.
           const style=getComputedStyle(item)
-          const bottomControl=item.matches('[data-operation-fab-trigger]')||style.position==='fixed'
+          const bottomControl=item.matches('[data-operation-fab-trigger],[data-ready-group-fab]')||style.position==='fixed'
           if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
@@ -152,7 +152,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
-    changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open']})
+    changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open','aria-expanded']})
     resize.observe(document.documentElement)
     resize.observe(node)
     window.addEventListener('resize',schedule)

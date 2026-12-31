@@ -32,7 +32,16 @@
 
 .card[data-selected="true"]{background:var(--secondary-container);color:var(--on-secondary-container);border-color:var(--primary)}
 .card:focus-visible{outline:var(--stroke-focus) solid var(--focus);outline-offset:calc(-1 * var(--stroke-focus))}
-.groupActions{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2)}
-.groupActions p{grid-column:1/-1;margin:0;color:var(--on-surface-variant);font-size:var(--type-description-size)}
+.selectionHint{margin:0;color:var(--on-surface-variant);font-size:var(--type-description-size)}
+.groupDock{--group-bottom:max(var(--space-4),env(safe-area-inset-bottom));position:fixed;z-index:24;inset-inline-end:max(var(--space-3),env(safe-area-inset-right));bottom:calc(var(--group-bottom) + var(--fab-keyboard,0px) + var(--fab-operation-height,0px));display:grid;justify-items:end;gap:var(--space-2);max-inline-size:calc(100vw - var(--size-icon-large));max-block-size:calc(100dvh - var(--group-bottom) - var(--fab-keyboard,0px) - var(--fab-operation-height,0px));overflow:auto;overscroll-behavior:contain;padding:var(--space-1);animation:groupAppear var(--motion-appear) ease-out}
+:global(body:has([data-operation-fab-trigger])) .groupDock{bottom:calc(var(--group-bottom) + var(--fab-keyboard,0px) + var(--fab-operation-height,0px) + var(--space-2))}
+:global(body:has([data-operation-fab-trigger][aria-expanded=true])) .groupDock,:global(body:has([data-section="meal-plan"][inert])) .groupDock{visibility:hidden}
+.selectionBadge{display:flex;align-items:center;gap:var(--space-1);padding-inline-start:var(--space-3);border-radius:var(--radius-card);background:var(--surface-container);color:var(--on-surface);box-shadow:var(--shadow-2);font-size:var(--type-description-size);overflow-wrap:anywhere}
+.groupDock .primaryFab,.groupDock .secondaryFab{border-radius:var(--radius-card);box-shadow:var(--shadow-2)}
+.groupDock .primaryFab::before,.groupDock .secondaryFab::before{inset:0;border-radius:inherit}
+.groupDock .primaryFab{min-inline-size:var(--size-fab);min-block-size:var(--size-fab)}
+@keyframes groupAppear{from{opacity:0;transform:translateY(var(--space-2))}to{opacity:1;transform:none}}
+@media(max-width:599px){.groupDock{--group-bottom:calc(var(--mobile-nav-clearance) + env(safe-area-inset-bottom))}}
+@media(prefers-reduced-motion:reduce){.groupDock{animation:none}}
 
 .controls[data-selecting=true]{grid-template-columns:minmax(0,1fr)}
