@@ -1,3 +1,4 @@
+import {importWizard,importShell,startIngredients,confirmIngredient,removeIngredient,saveImport} from './recipe-import-helper'
 import {expect,test,type Page} from '@playwright/test'
 import {chooseIngredient} from './search-select-helper'
 const openRecipes=async(page:Page)=>{await page.goto('./');await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()}
@@ -207,28 +208,32 @@ test('source transfer uses existing review/editor and saves only an attributed e
   await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
   await shelf.getByRole('button',{name:'Открыть рецепт Спагетти карбонара'}).click()
   await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Проверить исходные меры'}).click()
-  const review=page.getByRole('dialog',{name:'Проверка готового рецепта'})
-  await expect(review.getByLabel('Название из подборки')).toHaveValue('Спагетти карбонара')
-  await expect(review.getByLabel('Количество строки 7')).toHaveValue('')
-  await expect(review.getByText(/Соль для воды — по вкусу/)).toBeVisible()
+  const review=importWizard(page)
+  await expect(review.getByLabel('Название',{exact:true})).toHaveValue('Спагетти карбонара')
+  await expect(review.getByText(/Справочное КБЖУ источника/)).toContainText('690')
   expect(await records(page)).toEqual(before)
   // Existing dialog's discard decision preserves the review on refusal.
-  await review.getByRole('button',{name:'Закрыть импорт рецепта'}).click()
+  await importShell(page).getByRole('button',{name:'Закрыть импорт рецепта'}).click()
   await page.getByRole('dialog',{name:'Закрыть без сохранения?'}).getByRole('button',{name:'Продолжить редактирование'}).click()
-  await expect(review.getByLabel('Количество строки 7')).toHaveValue('')
-  await chooseIngredient(review,'Ингредиент строки 1','Макароны сухие')
+  await expect(review.getByLabel('Название',{exact:true})).toHaveValue('Спагетти карбонара')
+  await review.getByLabel('Название',{exact:true}).fill('Моя версия карбонары')
+  await startIngredients(review)
+  await chooseIngredient(review,'Ингредиент','Макароны сухие')
+  await confirmIngredient(review)
   for(let index=2;index<=7;index++){
-    await review.getByRole('checkbox',{name:'Исключить строку '+index+' из количественного рецепта'}).check()
-    await review.getByLabel('Причина исключения '+index).fill('Не использую в этой версии')
+    if(index===7){
+      await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('')
+      await expect(review.getByText(/Соль для воды — по вкусу/)).toBeVisible()
+    }
+    await removeIngredient(page,review,'Другое','Не использую в этой версии')
+    await confirmIngredient(review)
   }
-  await review.getByRole('button',{name:'Перенести в форму рецепта'}).click()
-  const form=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
-  await expect(form.getByText(/Справочное КБЖУ источника/)).toContainText('690')
-  await expect(form.getByLabel('Приготовление (необязательно)')).toHaveValue(/Соль для воды — по вкусу/)
+  await expect(review.getByText(/Справочное КБЖУ источника/)).toContainText('690')
+  await review.getByText('Приготовление',{exact:true}).click()
+  await expect(review.getByLabel('Инструкция')).toHaveValue(/./)
   expect(await records(page)).toEqual(before)
-  await form.getByLabel('Название рецепта').fill('Моя версия карбонары')
-  if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});expect(await form.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
-  await form.getByRole('button',{name:'Сохранить рецепт'}).click()
+  if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});expect(await review.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)}
+  await saveImport(review)
   await expect(page.getByRole('heading',{name:'Моя версия карбонары'})).toBeVisible()
   const after=await records(page);expect(after.recipes).toHaveLength(1)
   expect(after.recipes[0]).toMatchObject({title:'Моя версия карбонары',recipeOrigin:{kind:'starter',sourceId:'unitools:spaghetti-carbonara',license:'CC BY-SA 4.0',attribution:'UniTools — theunitools.com',originNutrition:{kcal:690,estimated:true}}})
