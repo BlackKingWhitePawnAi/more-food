@@ -160,6 +160,13 @@
 }
 
 @media(max-width:430px){
- .dialog:has(.capabilityHeader){padding-inline:var(--space-2)}
+ /* Recover the outer gutters for both intrinsic word widths and the
+    privacy target, including classic scrollbars, without shrinking text. */
+ .dialog:has(.capabilityHeader){
+   width:calc(100% - var(--space-2));max-width:calc(100% - var(--space-2));
+   padding-inline:var(--space-1);
+ }
  .dialog .capture:has(.capabilityHeader){padding-inline:var(--space-1)}
+ .capabilityHeader{margin-inline:calc(-1 * var(--space-1))}
+
 }
