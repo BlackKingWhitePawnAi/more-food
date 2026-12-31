@@ -253,6 +253,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   useEffect(()=>{heading.current?.focus({preventScroll:true});if(scroll.current)scroll.current.scrollTop=0},[screen,activeId])
   useOperationReport({label:title.trim()?'Импорт: '+title.trim().slice(0,100):'Импорт рецепта',dirty,status:saving||busy?'running':error?'error':draft?'ready':'draft'})
   const stage=['meta','ingredient','navigator','summary'].includes(screen)
+  const canResume=Boolean(draft||entries.length>storedIndices.length)&&['source','text','json','file','link','ai'].includes(screen)
   useEffect(()=>onStageTitleChange(stage?'Проверка рецепта':screen==='ai'?'Импорт с ИИ':screen==='success'?'Импорт завершён':'Импорт рецепта'),[stage,screen,onStageTitleChange])
   const progress=screen==='meta'?0:checked
   function transition(next:Screen){setError('');setScreen(next)}
@@ -314,7 +315,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){showError(new Error('Укажите положительное число порций или оставьте поле пустым.'));scope.current?.querySelector<HTMLInputElement>('#import-servings')?.focus();return false}
     return true
   }
-  function nextMeta(){if(validateMeta()){if(firstPending)openIngredient(firstPending.id);else transition('summary')}}
+  function nextMeta(){if(validateMeta()){if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')}}
   function editRow(id:string,row:RowState){setRows(previous=>({...previous,[id]:row}));setConfirmed(previous=>{const next={...previous};delete next[id];return next});setError('')}
   function nextIngredient(){
     if(!active)return
@@ -368,7 +369,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     if(screen==='ingredient'){setReturnTo('ingredient');if(index>0)openIngredient(items[index-1]!.id);else transition('meta')}
     else if(screen==='summary'){setReturnTo('ingredient');if(items.length)openIngredient(items.at(-1)!.id)}
     else if(screen==='navigator')transition(returnTo)
-    else if(screen==='meta'){transition(entries.length>1?'select':lastSource.current)}
+    else if(screen==='meta'){if(originPreview){onCancel();return}transition(entries.length>1?'select':lastSource.current)}
     else if(screen==='json'||screen==='file'||screen==='link'||screen==='ai'||screen==='text')transition('source')
     else if(screen==='select')transition(lastSource.current)
   }
@@ -381,7 +382,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     </button>}
     <div ref={scroll} className={styles.stepBody} key={screen==='ingredient'?activeId:screen}>
       <h3 ref={heading} tabIndex={-1} className={styles.stepHeading}>{headings[screen]}</h3>
-      {error&&<div className={styles.warning} role="alert"><strong>Не удалось продолжить</strong><p>{error}</p>{['json','file','link'].includes(screen)&&<Button variant="tonal" icon="copy" onClick={()=>void copy('Исправь JSON согласно контракту More Food. Ошибка: '+error+'\n'+AI_RECIPE_PROMPT,'Запрос на исправление скопирован.')}>Скопировать запрос на исправление</Button>}{draft&&<Button variant="text" onClick={()=>transition('meta')}>Вернуться к черновику</Button>}</div>}
+      {error&&<div className={styles.warning} role="alert"><strong>Не удалось продолжить</strong>{['json','file','link'].includes(screen)?<><p>Проверьте формат файла или попробуйте другой способ.</p><ExpansionItem heading="Подробности ошибки"><p data-selectable-text>{error}</p></ExpansionItem></>:<p>{error}</p>}{['json','file','link'].includes(screen)&&<Button variant="tonal" icon="copy" onClick={()=>void copy('Исправь JSON согласно контракту More Food. Ошибка: '+error+'\n'+AI_RECIPE_PROMPT,'Запрос на исправление скопирован.')}>Скопировать запрос на исправление</Button>}{(draft||entries.length>storedIndices.length)&&<Button variant="text" onClick={()=>transition(draft?'meta':'select')}>Вернуться к черновику</Button>}</div>}
       {screen==='source'&&<><p>Выберите способ импорта. Рецепт можно проверить до сохранения.</p>{methods.map(method=><button type="button" key={method.screen} className={styles.method+(method.screen==='ai'?' '+styles.aiMethod:'')} onClick={()=>transition(method.screen)}><Icon name={method.icon}/><span><strong>{method.title}</strong><small>{method.description}</small></span><Icon name="chevron"/></button>)}</>}
       {screen==='text'&&<><FloatingLabel caption="Текст рецепта"><textarea rows={7} value={raw} onChange={event=>setRaw(event.target.value)} placeholder={'Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу'}/></FloatingLabel><Button variant="text" icon="copy" onClick={async()=>{try{setRaw(await navigator.clipboard.readText())}catch{notify('Вставьте текст вручную.','info')}}}>Вставить из буфера</Button></>}
       {screen==='ai'&&<><p>Скопируйте инструкцию и отправьте её вместе с рецептом в выбранную модель.</p><Button variant="tonal" icon="copy" onClick={()=>void copy(AI_RECIPE_PROMPT,'Инструкция скопирована.')}>Скопировать инструкцию</Button><ExpansionItem heading="Посмотреть инструкцию"><FloatingLabel caption="Промпт для ИИ"><textarea readOnly rows={7} value={AI_RECIPE_PROMPT}/></FloatingLabel></ExpansionItem>
@@ -389,6 +390,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       {screen==='json'&&<FloatingLabel caption="JSON рецептов"><textarea rows={7} spellCheck={false} value={json} onChange={event=>setJson(event.target.value)} placeholder='{"schemaVersion":2,"recipes":[...]}'/></FloatingLabel>}
       {screen==='file'&&<label className={styles.file}>Открыть JSON-файл<input type="file" accept=".json,application/json" disabled={busy} onChange={event=>{void readFile(event.target.files?.[0]);event.target.value=''}}/></label>}
       {screen==='link'&&<><p className={styles.hint}>Ссылка должна быть публичной, HTTPS, без входа и перенаправлений. Не публикуйте личные данные.</p><FloatingLabel caption="Публичная ссылка JSON"><input type="url" value={url} disabled={busy} onChange={event=>setUrl(event.target.value)} placeholder="https://…/recipes.json"/></FloatingLabel></>}
+      {canResume&&!busy&&!error&&<Button variant="text" onClick={()=>transition(draft?'meta':'select')}>Вернуться к черновику</Button>}
       {busy&&<><progress aria-label="Загрузка рецепта"/><Button variant="outlined" onClick={cancelLoad}>Отменить загрузку</Button></>}
       {screen==='select'&&<>{entries.map((entry,i)=><article className={styles.method} key={i}><span><strong>{entry.title??'Рецепт без названия'}</strong><small>{entry.servings??'Неизвестно'} · {entry.items.length} ингредиентов</small></span>{storedIndices.includes(i)?<Badge tone="success">Сохранён</Badge>:<Button variant="outlined" onClick={()=>void chooseEntry(entry,i)}>Проверить</Button>}</article>)}</>}
       {screen==='meta'&&<><FloatingLabel caption={<RequiredText>Название</RequiredText>}><input id="import-title" required value={title} onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
