@@ -29,9 +29,13 @@
 .actions>button{flex:1 1 max-content;min-width:0}
 .section button{padding-block:var(--space-2);max-width:100%;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:break-word}
 .section button>span{min-width:0}
-.section :is(p,small,label){overflow-wrap:break-word}
+.section :is(p,small,label){overflow-wrap:anywhere}
 .section p{text-wrap:pretty}
-.confirm{align-items:flex-start;padding-block:var(--space-3)}
+.fileLabel{grid-template-columns:minmax(0,1fr);min-inline-size:0}
+/* At large text sizes the checkbox caption needs a shrinkable second
+ * track. Anonymous flex text otherwise retains its longest word width. */
+.confirm{display:grid;grid-template-columns:auto minmax(0,1fr);min-inline-size:0;align-items:start;padding-block:var(--space-3)}
+.confirm>span{min-inline-size:0;overflow-wrap:anywhere}
 .confirm input{margin:0;align-self:flex-start}
 @media(max-width:430px){
   .section,.preview{padding:var(--space-3)}
