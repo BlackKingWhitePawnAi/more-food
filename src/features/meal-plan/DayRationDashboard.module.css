@@ -10,13 +10,12 @@
 .side .caption{align-self:end;text-align:center}
 .side small,.centerContent small{align-self:start}
 .caption,.side small,.centerContent small{color:var(--on-surface-variant);font-size:var(--type-energy-caption-size);line-height:var(--leading-heading)}
-.number{font-size:var(--type-energy-number-size);font-weight:var(--type-energy-number-weight);line-height:var(--leading-tight);align-self:start;width:100%;text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;white-space:nowrap}
+.number{font-size:var(--type-energy-number-size);font-weight:var(--type-energy-number-weight);line-height:var(--leading-tight);align-self:start;width:100%;text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;white-space:normal}
 .marker{font-size:var(--type-energy-caption-size);white-space:nowrap}
 .digits{display:inline}
-.energy[data-wide] .number,.energy[data-extreme] .number{white-space:normal}
 .energyCenter{grid-column:2;position:relative;isolation:isolate;min-height:var(--size-energy-ring-dense);color:var(--primary)}
 .ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.centerContent{position:relative;z-index:1;display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;text-align:center;min-width:0;width:90%;color:var(--on-surface)}
+.centerContent{position:relative;z-index:1;display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;text-align:center;min-width:0;width:min(80%,calc(var(--size-energy-ring-dense) * .8));color:var(--on-surface)}
 .centerContent strong{grid-row:2}
 .centerContent small{grid-row:3;overflow-wrap:anywhere;text-align:center}
 .energyCenter[data-over]{color:var(--error)}
@@ -42,6 +41,7 @@
    retaining a shared number row for the two side values. */
 .energy[data-wide]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
 .energy[data-wide] .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-large));min-height:var(--size-energy-ring-normal);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
+.energy[data-wide] .centerContent{width:80%}
 .energy[data-wide] .side{grid-row:2/span 3}
 .energy[data-wide] .side[data-side=target]{grid-column:2}
 .energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}
@@ -52,7 +52,6 @@
 .energyCenter[data-long] .ring{position:static;width:min(100%,var(--size-energy-ring-compact));height:var(--size-energy-ring-compact)}
 .energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:var(--space-half)}
 .energyCenter[data-long] .centerContent strong,.energyCenter[data-long] .centerContent small{grid-row:auto}
-.energyCenter[data-long] .number{white-space:normal}
 @container (width < 20rem){.number{font-size:var(--type-energy-number-narrow-size)}}
 @container (width < 15rem){
   .energy,.energy[data-goal-action]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
@@ -60,7 +59,6 @@
   .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-normal));min-height:var(--size-energy-panel-compact);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
   .side{grid-row:2/span 3}
   .side[data-side=target]{grid-column:2}
-  .number{white-space:normal}
   .macroPanel{grid-template-columns:minmax(0,1fr)}
   .macroPanel>button{justify-self:end}
 }

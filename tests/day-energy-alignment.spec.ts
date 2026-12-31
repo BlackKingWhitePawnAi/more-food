@@ -37,8 +37,40 @@ async function positions(page:Page){
   return {firstY:first.y,firstHeight:first.height,left:box.left,right:box.right,top:box.top,bottom:box.bottom,cardLeft:card.left,cardRight:card.right,cardBottom:card.bottom}
  }),numbers)
 }
+async function assertTextContainment(page:Page){
+ const errors=await page.evaluate(ids=>{
+  const tolerance=1,errors:string[]=[],all:DOMRect[][]=[]
+  for(const id of ids){
+   const number=document.querySelector<HTMLElement>('[data-testid="'+id+'"]')!,column=number.closest<HTMLElement>('[data-side], [data-testid="day-energy-ring"]')!,bounds=column.getBoundingClientRect(),box=number.getBoundingClientRect(),walker=document.createTreeWalker(number,NodeFilter.SHOW_TEXT),rects:DOMRect[]=[]
+   let node:Node|null
+   while((node=walker.nextNode())){
+    const range=document.createRange();range.selectNodeContents(node)
+    for(const rect of range.getClientRects())if(rect.width>0){
+     rects.push(rect)
+     if(rect.left<bounds.left-tolerance||rect.right>bounds.right+tolerance||rect.top<bounds.top-tolerance||rect.bottom>bounds.bottom+tolerance)errors.push(id+' outside column')
+     if(rect.left<box.left-tolerance||rect.right>box.right+tolerance)errors.push(id+' outside number box')
+    }
+   }
+   if(id==='day-kcal-center'){
+    const svg=column.querySelector('svg')!,ring=svg.getBoundingClientRect(),diameter=Math.min(ring.width,ring.height),midX=ring.left+ring.width/2,midY=ring.top+ring.height/2,inside=diameter*.4
+    for(const rect of rects){
+     if(getComputedStyle(svg).position==='static'){
+      if(rect.top<ring.bottom-tolerance)errors.push(id+' overlaps separate ring')
+     }else if(rect.left<midX-inside-2||rect.right>midX+inside+2||rect.top<midY-inside-2||rect.bottom>midY+inside+2)errors.push(id+' marker or digits outside ring')
+    }
+   }
+   all.push(rects)
+  }
+  for(let i=0;i<all.length;i++)for(let j=i+1;j<all.length;j++)for(const a of all[i]!)for(const b of all[j]!){
+   if(Math.min(a.right,b.right)-Math.max(a.left,b.left)>tolerance&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>tolerance)errors.push(ids[i]+' overlaps '+ids[j])
+  }
+  return errors
+ },numbers)
+ expect(errors).toEqual([])
+}
 async function contained(page:Page){
  const p=await positions(page)
+ await assertTextContainment(page)
  for(const box of p){expect(box.left).toBeGreaterThanOrEqual(box.cardLeft);expect(box.right).toBeLessThanOrEqual(box.cardRight);expect(box.bottom).toBeLessThanOrEqual(box.cardBottom)}
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy()
  return p
@@ -53,7 +85,7 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  await expect(actual).toHaveText(/≈ ≥ 731,94/)
  await expect(center).toHaveText(/≤ 1\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
- const widths=isMobile?[360,393,430]:[1280,393]
+ const widths=isMobile?[320,360,393,430]:[1280,393]
  // CI's Linux system font has wider Cyrillic and tabular numeral metrics
  // than some local Chromium builds. Preserve every geometric assertion.
  for(const fontCase of ['default','wide'] as const){
@@ -133,4 +165,28 @@ test('day energy alignment keeps large values, unknowns, target action and dark 
  await expect(page.getByTestId(numbers[0]!)).toHaveText('—')
  await expect(page.getByTestId(numbers[1]!)).toHaveText(/≤ 2\s402,81/)
  await contained(page)
+})
+
+
+test('medium calorie amounts reflow without any peer or ring text overlap on a 320px phone',async({page})=>{
+ await page.clock.setFixedTime(new Date(date+'T12:00:00Z'))
+ await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
+ await page.setViewportSize({width:320,height:844})
+ await page.goto('./');await expect(page.getByTestId(numbers[0]!)).toHaveText('0')
+ const cases=[
+  {actual:12345.67,target:2402.81,actualText:/≈ ≥ 12\s345,67/,centerText:/≥ 9\s942,86/,targetText:/2\s402,81/},
+  {actual:731.94,target:12345.67,actualText:/≈ ≥ 731,94/,centerText:/≤ 11\s613,73/,targetText:/12\s345,67/},
+  {actual:1234567.75,target:123456.5,actualText:/≈ ≥ 1\s234\s567,75/,centerText:/≥ 1\s111\s111,25/,targetText:/123\s456,5/}
+ ] as const
+ for(const item of cases){
+  await seed(page,[row('known',{...known,known:item.actual}),row('unknown',unknown)],item.target)
+  await expect(page.getByTestId(numbers[0]!)).toHaveText(item.actualText)
+  await expect(page.getByTestId(numbers[1]!)).toHaveText(item.centerText)
+  await expect(page.getByTestId(numbers[2]!)).toHaveText(item.targetText)
+  for(const fontCase of ['default','wide'] as const){
+   const style=fontCase==='wide'?await page.addStyleTag({content:'[data-testid="day-ration-dashboard"]{font-family:"DejaVu Sans",system-ui,sans-serif}'}):undefined
+   await contained(page)
+   await style?.evaluate(el=>{if(el instanceof Element)el.remove()})
+  }
+ }
 })
