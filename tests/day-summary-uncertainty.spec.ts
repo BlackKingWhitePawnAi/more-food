@@ -74,7 +74,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText('≈ ≥ 731,94')
  // Monday training: (10*80+6.25*180-5*30+5)*1.725=3070.5.
  await expect(target).toHaveText(/3\s070,5/)
- await expect(center).toHaveText(/≤ 2\s338,56/)
+ await expect(center).toHaveText(/≤\u00a02\s338,56/)
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/известная часть: оценочный минимум 731,94 ккал.*данные неполные.*Осталось: не более 2\s338,56 ккал \(по оценочным данным\)/)
  await expect(macro('Белки')).toContainText('≥ 0')
  await expect(macro('Жиры')).toContainText('≥ 1,15')
@@ -102,11 +102,11 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await date.fill(rest)
  await expect(actual).toHaveText('—')
  await expect(target).toHaveText(/2\s447,5/)
- await expect(center).toHaveText(/≤ 2\s447,5/)
+ await expect(center).toHaveText(/≤\u00a02\s447,5/)
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/неизвестно.*данные неполные.*Осталось: не более 2\s447,5 ккал/)
  await expect(macro('Белки')).toContainText('—')
  await date.fill(over)
- await expect(actual).toHaveText(/≥ 3\s000,01/)
+ await expect(actual).toHaveText(/≥\u00a03\s000,01/)
  await expect(center).toHaveText('≥ 552,51')
  await expect(dash).toContainText('Сверх цели')
  await expect(dash).toContainText('избыток по известным данным')
@@ -126,7 +126,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await date.fill(long)
  await page.setViewportSize({width:320,height:844})
  await page.locator('html').evaluate(el=>{el.style.fontSize='200%'})
- await expect(actual).toHaveText(/≈ 98\s765\s432\s101\s234,56/)
+ await expect(actual).toHaveText(/≈\u00a098\s765\s432\s101\s234,56/)
  for(const label of ['Белки','Жиры','Углеводы'])await expect(macro(label)).toContainText(/98\s765\s432\s101\s234,56/)
  expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
@@ -151,8 +151,8 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
   return elements.map(el=>{const r=el.getBoundingClientRect();return [r.x+scrollX,r.y+scrollY,r.width,r.height]})
  })
  const cases=[
-  [empty,/^0$/],['2026-12-27',/^≥ 453,57$/],[today,/^≈ ≥ 731,94$/],[rest,/^—$/],[over,/^≥ 3\s000,01$/],
-  [zero,/^0$/],[complete,/^2\s500$/],[estimate,/^≈ 1\s340,32$/],[long,/^≈ 98\s765\s432\s101\s234,56$/],['2027-09-30',/^0$/]
+  [empty,/^0$/],['2026-12-27',/^≥\u00a0453,57$/],[today,/^≈ ≥\u00a0731,94$/],[rest,/^—$/],[over,/^≥\u00a03\s000,01$/],
+  [zero,/^0$/],[complete,/^2\s500$/],[estimate,/^≈\u00a01\s340,32$/],[long,/^≈\u00a098\s765\s432\s101\s234,56$/],['2027-09-30',/^0$/]
  ] as const
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)

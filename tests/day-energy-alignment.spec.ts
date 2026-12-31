@@ -1,3 +1,5 @@
+// The marker-to-number separator is deliberately NBSP: assert it exactly,
+// while keeping all numeric, accessibility and geometry assertions intact.
 import {test,expect,type Page} from '@playwright/test'
 import type {MealPlanRecord,PlanSnapshot,PlanningSettingsRecord} from '../src/infrastructure/planning/types'
 import type {NutrientTotal} from '../src/domain/nutrition'
@@ -82,8 +84,8 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  await page.goto('./');await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
  await seed(page,[row('known',known),row('unknown',unknown)],2402.81)
  const actual=page.getByTestId(numbers[0]!),center=page.getByTestId(numbers[1]!),goal=page.getByTestId(numbers[2]!)
- await expect(actual).toHaveText(/≈ ≥ 731,94/)
- await expect(center).toHaveText(/≤ 1\s670,87/)
+ await expect(actual).toHaveText(/≈ ≥\u00a0731,94/)
+ await expect(center).toHaveText(/≤\u00a01\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
  const widths=isMobile?[320,360,393,430]:[1280,393]
  // CI's Linux system font has wider Cyrillic and tabular numeral metrics
@@ -130,8 +132,8 @@ test('day energy numbers share one text baseline in standard layouts and reflow 
  const p=await contained(page)
  expect(Math.abs(p[0]!.firstY-p[2]!.firstY)).toBeLessThanOrEqual(1)
  expect(p[1]!.firstY).toBeLessThan(p[0]!.firstY)
- await expect(actual).toHaveText(/≈ ≥ 731,94/)
- await expect(center).toHaveText(/≤ 1\s670,87/)
+ await expect(actual).toHaveText(/≈ ≥\u00a0731,94/)
+ await expect(center).toHaveText(/≤\u00a01\s670,87/)
  await expect(goal).toHaveText(/2\s402,81/)
  await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath('energy-320-large.png'),style:'a[href="#main-content"]{visibility:hidden}'})
 })
@@ -157,13 +159,13 @@ test('day energy alignment keeps large values, unknowns, target action and dark 
  }
  await page.setViewportSize({width:393,height:844})
  await seed(page,[row('large',{...known,known:98765432101234.56})],2402.81)
- await expect(page.getByTestId(numbers[0]!)).toHaveText(/≈ 98\s765\s432\s101\s234,56/)
+ await expect(page.getByTestId(numbers[0]!)).toHaveText(/≈\u00a098\s765\s432\s101\s234,56/)
  await expect(page.getByText('Сверх цели',{exact:true})).toBeVisible()
  await contained(page)
  await page.getByTestId('day-ration-dashboard').screenshot({path:info.outputPath('energy-large-dark.png')})
  await seed(page,[row('only-unknown',unknown)],2402.81)
  await expect(page.getByTestId(numbers[0]!)).toHaveText('—')
- await expect(page.getByTestId(numbers[1]!)).toHaveText(/≤ 2\s402,81/)
+ await expect(page.getByTestId(numbers[1]!)).toHaveText(/≤\u00a02\s402,81/)
  await contained(page)
 })
 
@@ -174,9 +176,9 @@ test('medium calorie amounts reflow without any peer or ring text overlap on a 3
  await page.setViewportSize({width:320,height:844})
  await page.goto('./');await expect(page.getByTestId(numbers[0]!)).toHaveText('0')
  const cases=[
-  {actual:12345.67,target:2402.81,actualText:/≈ ≥ 12\s345,67/,centerText:/≥ 9\s942,86/,targetText:/2\s402,81/},
-  {actual:731.94,target:12345.67,actualText:/≈ ≥ 731,94/,centerText:/≤ 11\s613,73/,targetText:/12\s345,67/},
-  {actual:1234567.75,target:123456.5,actualText:/≈ ≥ 1\s234\s567,75/,centerText:/≥ 1\s111\s111,25/,targetText:/123\s456,5/}
+  {actual:12345.67,target:2402.81,actualText:/≈ ≥\u00a012\s345,67/,centerText:/≥\u00a09\s942,86/,targetText:/2\s402,81/},
+  {actual:731.94,target:12345.67,actualText:/≈ ≥\u00a0731,94/,centerText:/≤\u00a011\s613,73/,targetText:/12\s345,67/},
+  {actual:1234567.75,target:123456.5,actualText:/≈ ≥\u00a01\s234\s567,75/,centerText:/≥\u00a01\s111\s111,25/,targetText:/123\s456,5/}
  ] as const
  for(const item of cases){
   await seed(page,[row('known',{...known,known:item.actual}),row('unknown',unknown)],item.target)
