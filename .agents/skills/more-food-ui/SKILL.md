@@ -132,3 +132,5 @@ description: Разработка и проверка интерфейса More 
 ### Основная навигация: отдельный срочный commit
 
 Вкладка, aria-current и заголовок не ждут монтирования нового экрана, чтений Dexie или вычислений. Устаревший экран скрывается до pending/reveal; следующий navigation intent отменяет старый reveal. Не размонтировать visited tree с FAB drafts и operation registration; explicit resume существующей операции требует commit до native top layer. Стабилизировать props границ, не запускать тяжёлые read-only queries скрытого экрана без нужды; сохранить draft/data guards. Проверять hosted synthetic fixture по порядку selected → pending → reveal, counts и rapid navigation, а не по нестабильному времени в CI; не выдавать Chromium за OnePlus. [Аудит источников](../../../docs/navigation-performance.md).
+
+- Notify #215: короткое сообщение, статус, семантическая IconButton действия и отдельное закрытие в одном ряду; доступное имя/title, ≥48px, undo не равен dismiss. Длинный текст переносится без обрезки; при недостаточной ширине текст под иконками, доступна прокрутка. Сохранять независимые таймеры и резерв модального viewport.

@@ -13,7 +13,7 @@ export const unitLabel=(unit:string)=>({g:'г',ml:'мл',pcs:'шт.'}[unit]??uni
 export const quantityText=(qty:number,unit:string)=>`${fmt(qty/1000)} ${unitLabel(unit)}`
 export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new Error('Введите неотрицательное количество (до трёх знаков после запятой).');return Math.round(n*1000)}
 export function consumptionUndoAction(id:string,notify:(message:string,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:string,error:unknown)=>void):NoticeAction{
- return {label:'Отменить',actionKey:id,dismissOnSelect:true,onSelect:async()=>{
+ return {label:'Отменить',icon:'undo',actionKey:id,dismissOnSelect:true,onSelect:async()=>{
   try{await trackAppOperation(()=>planning.voidConsumption(id));notify('Употребление отменено.','success')}
   catch(error){notifyError(error instanceof Error?error.message:'Не удалось отменить употребление.',error);return false as const}
  }}

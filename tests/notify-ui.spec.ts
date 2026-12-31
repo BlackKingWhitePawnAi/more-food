@@ -249,3 +249,36 @@ test('opt-in action closes only its originating card and does not obstruct a new
   await expect(dialog).toBeHidden()
   await expect(visibleCards(page)).toHaveText(['D'])
 })
+
+for(const theme of ['light','dark'] as const){
+  test(`compact ${theme} notice keeps undo and close in one row with full accessible names`,async({page})=>{
+    await page.setViewportSize({width:320,height:900})
+    await page.goto(base+'/tests/fixtures/notify-harness.html')
+    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme},theme)
+    await page.getByRole('button',{name:'Употребить порцию'}).click()
+    const notice=visibleCards(page).filter({hasText:'Съедено: 1 порц.'})
+    const undo=notice.getByRole('button',{name:'Отменить',exact:true})
+    const close=notice.getByRole('button',{name:'Закрыть уведомление',exact:true})
+    await expect(undo).toHaveAttribute('title','Отменить')
+    await expect(undo).toHaveAccessibleDescription('Съедено: 1 порц.')
+    await expect(undo).toHaveText('')
+    await expect(undo.locator('svg')).toHaveCount(1)
+    await expect.poll(async()=>notice.evaluate(card=>{
+      const message=card.querySelector<HTMLElement>('[id]')!,buttons=Array.from(card.querySelectorAll('button'))
+      const m=message.getBoundingClientRect(),a=buttons[0]!.getBoundingClientRect(),c=buttons[1]!.getBoundingClientRect()
+      return card.getBoundingClientRect().height<=60&&Math.abs((m.top+m.bottom)-(a.top+a.bottom))<=2&&Math.abs(a.top-c.top)<=1&&m.right<=a.left&&a.right<=c.left&&a.width>=48&&a.height>=48&&c.width>=48&&c.height>=48
+    })).toBe(true)
+    await close.click()
+    await expect(page.locator('[data-live-polite]')).not.toContainText('Запись отменена')
+    await page.getByRole('button',{name:'Употребить порцию'}).click()
+    await undo.click()
+    await expect(notice).toHaveCount(0)
+    await expect(page.locator('[data-live-polite]')).toContainText('Запись отменена')
+    await page.addStyleTag({content:'html{font-size:200%}'})
+    await page.getByRole('button',{name:'Длинное уведомление'}).click()
+    const error=visibleCards(page).filter({hasText:'Длинное сообщение'})
+    await expect(error).toContainText('Длинное сообщение '.repeat(24).trim())
+    await expect(error.getByRole('button',{name:'Закрыть уведомление'})).toHaveAccessibleDescription('Длинное сообщение '.repeat(24).trim())
+    expect(await error.evaluate(card=>{const message=card.querySelector<HTMLElement>('[id]')!;return message.scrollHeight<=message.clientHeight+1&&message.scrollWidth<=message.clientWidth+1})).toBe(true)
+  })
+}
