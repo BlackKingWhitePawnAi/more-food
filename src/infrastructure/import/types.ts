@@ -1,12 +1,13 @@
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { InputUnit } from '../../domain/quantities'
+import type { RecipeCategory } from '../../domain/recipes'
 
 export interface CatalogIndex {
   ingredients: readonly Ingredient[]
   products: readonly Product[]
 }
 
-export type ImportedUnit = InputUnit | 'tbsp' | 'tsp' | 'glass' | 'unknown'
+export type ImportedUnit = InputUnit | 'tbsp' | 'tsp' | 'glass' | 'pinch' | 'clove' | 'slice' | 'sprig' | 'other' | 'unknown'
 export type MatchStatus = 'exact' | 'suggested' | 'ambiguous' | 'unmatched'
 export type ImportIssueCode =
   | 'missing-title' | 'missing-servings' | 'invalid-servings' | 'missing-items'
@@ -15,7 +16,7 @@ export type ImportIssueCode =
   | 'unmatched-ingredient' | 'suggested-ingredient' | 'ambiguous-ingredient'
   | 'unmatched-brand' | 'ambiguous-product' | 'package-selection-required'
   | 'package-size-conflict' | 'conversion-required' | 'optional-quantity'
-  | 'ambiguous-amount'
+  | 'ambiguous-amount' | 'duplicate-source-fragment' | 'quantity-conflict' | 'quantity-recovered'
 
 export interface ImportIssue {
   code: ImportIssueCode
@@ -43,6 +44,24 @@ export interface ImportedPackageSize {
   unit: 'g' | 'kg' | 'ml' | 'l' | 'pcs'
 }
 
+/** Canonical quantity metadata; selected/normalized amounts belong to review. */
+export interface ExtractedQuantity {
+  kind: 'exact' | 'range' | 'to_taste' | 'unspecified'
+  value: number | null
+  min: number | null
+  max: number | null
+  approximate: boolean
+}
+export interface QuantityCrossCheck {
+  status: 'recovered' | 'conflict'
+  structured: ExtractedQuantity
+  extracted: ExtractedQuantity
+  structuredUnit: ImportedUnit | null
+  extractedUnit: ImportedUnit | null
+  extractedAmountText?: string | null
+  extractedRange?: AmountRange
+}
+
 export interface ExtractedItem {
   id: string
   rawText: string
@@ -55,6 +74,12 @@ export interface ExtractedItem {
   amountText: string | null
   rawAmountText: string | null
   range?: AmountRange
+  quantity?: ExtractedQuantity
+  quantityCrossCheck?: QuantityCrossCheck
+  section?: string | null
+  note?: string | null
+  sourceLine?: number
+  componentIndex?: number
   unit: ImportedUnit | null
   rawUnitText: string | null
   packageSize?: ImportedPackageSize
@@ -70,6 +95,7 @@ export interface ExtractedItem {
 
 export interface ImportedRecipeDraft {
   title: string | null
+  category?: RecipeCategory | null
   servings: number | null
   items: ExtractedItem[]
   instructions: string

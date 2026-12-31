@@ -216,7 +216,7 @@ export const RECIPE_CORPUS: readonly LabeledRecipe[] = [
     id: '16-unknown-unit',
     text: 'Луковый суп (3 порции)\nЛук — 2 ковша\nЧеснок — 1 зубчик',
     title: 'Луковый суп', servings: 3,
-    items: [item('лук', 2, 'unknown', 'onion', ['unknown-unit']), item('чеснок', 1, 'unknown', 'garlic', ['unknown-unit'])],
+    items: [item('лук', 2, 'unknown', 'onion', ['unknown-unit']), item('чеснок', 1, 'clove', 'garlic', ['unknown-unit'])],
   },
   {
     id: '17-missing-amount',
@@ -225,7 +225,7 @@ export const RECIPE_CORPUS: readonly LabeledRecipe[] = [
     items: [
       item('макароны', 100, 'g', 'pasta'),
       item('сыр', null, null, 'cheese', ['missing-amount']),
-      { ...item('соль', null, null, 'salt', ['missing-amount', 'optional-quantity']), qualifier: 'щепотка' },
+      { ...item('соль', null, 'pinch', 'salt', ['missing-amount', 'optional-quantity']), qualifier: 'щепотка' },
     ],
     issues: ['missing-servings'],
   },
@@ -316,6 +316,6 @@ export const RECIPE_CORPUS: readonly LabeledRecipe[] = [
     id: '30-double-amount',
     text: 'Молочный десерт (2 порции)\nМолоко — 3,2% 500 мл\nСахар — 2 г',
     title: 'Молочный десерт', servings: 2,
-    items: [item('молоко', 3.2, 'percent', 'milk', ['ambiguous-amount', 'package-selection-required']), item('сахар', 2, 'g', 'sugar')],
+    items: [{ name: 'молоко 3,2%', amount: 500, unit: 'ml', match: 'unmatched', candidates: [], issues: ['unmatched-ingredient'] }, item('сахар', 2, 'g', 'sugar')],
   },
 ]
