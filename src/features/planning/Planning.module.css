@@ -238,12 +238,27 @@ form.actions>label{flex:1 1 min(var(--layout-form-field-min),100%);min-width:0}
 .plannedActions>button{min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere}
 .plannedActions>div{justify-self:end}
 
-/* Same compact receipt geometry across both stock sources. Auto-fit keeps
-   two readable columns when possible; large text reflows without clipping.
-   Start-align fields so a hint below one does not stretch its neighbour. */
+/* Compact stock-source form: stable segment tracks and shared rows for
+   floating captions, real input borders, optional hints and validation.
+   Reserve a little more width for the quantity+unit caption, but only use
+   two columns when the native date mask still has readable room. */
+.receiptForm{container-type:inline-size}
 .receiptSource{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--space-2);align-items:center;min-width:0}
 .receiptSource>[data-segmented-control]{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(var(--layout-option-min),100%),1fr))}
-.receiptGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(var(--layout-planning-cell-min),100%),1fr));gap:var(--space-2);align-items:start;min-width:0}
+/* The indicator and semantic colors communicate selection. Keep glyph
+   metrics identical so a long translated label cannot wrap only in one mode. */
+.receiptSource>[data-segmented-control]>button{font-weight:var(--weight-label)}
+.receiptGrid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);align-items:start;min-width:0}
 .receiptGrid>label{align-content:start}
+@container (min-width:18.75rem){
+ .receiptGrid{grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr)}
+ /* A wrapped caption must not shift its input below the neighbouring date.
+    Four shared rows fit caption, input, optional visible hint, field error;
+    empty rows collapse. The spacing is between groups, not empty hint rows. */
+ @supports(grid-template-rows:subgrid){
+  .receiptGrid{column-gap:var(--space-2);row-gap:0;align-items:stretch}
+  .receiptGrid>label{grid-row:span 4;grid-template-rows:subgrid;row-gap:0;margin-block-end:var(--space-1)}
+ }
+}
 .receiptActions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(var(--layout-action-basis),100%),1fr));gap:var(--space-2);align-items:stretch;min-width:0}
 .receiptActions>button{max-width:100%;min-width:0}

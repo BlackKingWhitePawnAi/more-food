@@ -42,6 +42,11 @@ async function seed(page:Page,locale:Locale,theme:Theme){
  }),productName)
  await page.reload()
  await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+ // Exercise the wider Linux system fallback in addition to the default font.
+ if(theme==='dark'){
+  await page.evaluate(()=>document.documentElement.style.setProperty('--font-family-system','DejaVu Sans, sans-serif'))
+  await expect.poll(()=>page.locator('html').evaluate(el=>getComputedStyle(el).fontFamily)).toContain('DejaVu Sans')
+ }
  const s=localeText[locale]
  await page.getByRole('navigation',{name:s.nav}).getByRole('button',{name:s.shopping,exact:true}).click()
 }
@@ -70,11 +75,29 @@ function checkedBox(geometry:Geometry,key:string):Box{
  if(!box||box.length!==4||!box.every(Number.isFinite))throw new Error('Missing or invalid receipt geometry: '+key)
  return box
 }
-function maximumDelta(before:Geometry,after:Geometry){
- return Math.max(...Object.keys(before).flatMap(key=>{
-  const [left,top,width,height]=checkedBox(before,key),[nextLeft,nextTop,nextWidth,nextHeight]=checkedBox(after,key)
-  return [Math.abs(left-nextLeft),Math.abs(top-nextTop),Math.abs(width-nextWidth),Math.abs(height-nextHeight)]
- }))
+const axes=['left','top','width','height'] as const
+function geometryDrift(before:Geometry,after:Geometry,tolerance=1){
+ return Object.keys(before).flatMap(anchor=>{
+  const old=checkedBox(before,anchor),next=checkedBox(after,anchor)
+  return axes.map((axis,index)=>({anchor,axis,delta:next[index]!-old[index]!})).filter(change=>Math.abs(change.delta)>tolerance)
+ })
+}
+async function settleAfterResize(dialog:Locator,width:number,scale:number){
+ // Resize/large-text changes are not source switches. Wait for the requested
+ // viewport, actual font metrics and consecutive stable frames before taking
+ // a baseline. Then compare the two modes with the same strict one-pixel rule.
+ await dialog.evaluate(async()=>{await document.fonts.ready})
+ await expect.poll(()=>dialog.evaluate(()=>({width:innerWidth,font:parseFloat(getComputedStyle(document.documentElement).fontSize)})),{message:`viewport ${width}px, ${scale}%`}).toEqual({width,font:16*scale/100})
+ let last:Geometry|undefined,stable=0
+ await expect.poll(async()=>{
+  const current=await geometry(dialog)
+  stable=last&&geometryDrift(last,current,.05).length===0?stable+1:0
+  last=current
+  return stable
+ },{intervals:[50,50,100],message:`settled baseline ${width}px, ${scale}%`}).toBeGreaterThanOrEqual(2)
+}
+async function expectSameGeometry(dialog:Locator,baseline:Geometry,phase:string){
+ await expect.poll(async()=>geometryDrift(baseline,await geometry(dialog)),{message:phase}).toEqual([])
 }
 async function assertLayout(dialog:Locator,width:number,scale:number){
  const g=await geometry(dialog)
@@ -90,11 +113,11 @@ async function assertLayout(dialog:Locator,width:number,scale:number){
  const sideBySide=q[0]+q[2]<=date[0]+1
  if(width>=375&&scale===100)expect(sideBySide).toBe(true)
  if(sideBySide){
-  expect(Math.abs(q[1]-date[1])).toBeLessThanOrEqual(1)
-  expect(Math.abs(q[3]-date[3])).toBeLessThanOrEqual(1)
+  expect(Math.abs(q[1]-date[1]),`quantity/date top ${width}px, ${scale}%: ${JSON.stringify({q,date})}`).toBeLessThanOrEqual(1)
+  expect(Math.abs(q[3]-date[3]),`quantity/date height ${width}px, ${scale}%: ${JSON.stringify({q,date})}`).toBeLessThanOrEqual(1)
  }else expect(q[1]+q[3]).toBeLessThanOrEqual(date[1]+1)
  expect(source[0]).toBeGreaterThanOrEqual(0)
- expect(Math.abs(submit[2]-cancel[2])).toBeLessThanOrEqual(1)
+ expect(Math.abs(submit[2]-cancel[2]),`action widths ${width}px, ${scale}%`).toBeLessThanOrEqual(1)
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
  return g
 }
@@ -124,19 +147,22 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
   await expect(date).toHaveAccessibleName(s.homeDate);await expect(submit).toHaveAccessibleName(s.homeSubmit)
   await expect(date.locator('..').locator('[data-mf-floating-caption]')).toContainText(s.date)
   await expect(submit).toHaveText(s.submit)
-  await expect.poll(async()=>maximumDelta(capture,await assertLayout(dialog,width,scale))).toBeLessThanOrEqual(1)
+  await expectSameGeometry(dialog,capture,`empty home ${locale}/${theme} ${width}px ${scale}%`)
+  await assertLayout(dialog,width,scale)
   // The selected view changes immediately, including keyboard selection.
   await home.press('Home');await expect(purchase).toHaveAttribute('aria-pressed','true')
-  await expect.poll(async()=>maximumDelta(capture,await geometry(dialog))).toBeLessThanOrEqual(1)
+  await expectSameGeometry(dialog,capture,`keyboard purchase ${locale}/${theme} ${width}px ${scale}%`)
  }
  // Check real dialog top/height, header, switch, fields and CTA in both modes,
  // all normal mobile widths and adaptive large-text extremes, not only root overflow.
  for(const [width,scale] of [[320,100],[375,100],[430,100],[320,200],[430,200]] as const){
   await page.setViewportSize({width,height:800})
   await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',scale)
+  await settleAfterResize(dialog,width,scale)
   await compare(width,scale)
  }
  await page.setViewportSize({width:375,height:800});await page.evaluate(()=>document.documentElement.style.fontSize='100%')
+ await settleAfterResize(dialog,375,100)
  await dialog.getByRole('button',{name:s.help,exact:true}).click()
  await expect(dialog.getByRole('note',{name:s.help})).toBeVisible()
  await page.keyboard.press('Escape');await expect(dialog.getByRole('note',{name:s.help})).not.toBeVisible()
@@ -145,11 +171,13 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
  await expect(qty).toHaveValue('500');await expect(expiry).toHaveValue('2026-12-31')
  const automatic=await assertLayout(dialog,375,100)
  await home.click();await expect(qty).toHaveValue('');await expect(expiry).toHaveValue('')
- await expect.poll(async()=>maximumDelta(automatic,await assertLayout(dialog,375,100))).toBeLessThanOrEqual(1)
+ await expectSameGeometry(dialog,automatic,`automatic purchase to home ${locale}/${theme} 375px`)
+ await assertLayout(dialog,375,100)
  await qty.fill('125');await date.fill('2026-12-28');await expiry.fill('2026-12-30')
  const explicit=await assertLayout(dialog,375,100)
  await purchase.click();await expect(qty).toHaveValue('125');await expect(date).toHaveValue('2026-12-28');await expect(expiry).toHaveValue('2026-12-30')
- await expect.poll(async()=>maximumDelta(explicit,await assertLayout(dialog,375,100))).toBeLessThanOrEqual(1)
+ await expectSameGeometry(dialog,explicit,`explicit home to purchase ${locale}/${theme} 375px`)
+ await assertLayout(dialog,375,100)
  expect(await records(page)).toEqual(before)
  await field('cancel').and(dialog.getByRole('button',{name:s.cancel,exact:true})).click()
  const question=page.getByRole('dialog',{name:s.discardTitle,exact:true})
