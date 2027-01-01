@@ -35,6 +35,7 @@ test('English production: create ready batch inside consumption, discard via men
  const before=await state(page)
  await eat.getByRole('button',{name:'Create prepared batch'}).click()
  const create=page.getByRole('dialog',{name:'Add prepared batch'})
+ await expect(create.getByText('Confirm cooking that has already taken place: recipe ingredients will be deducted from available stock. Consumption is recorded separately.',{exact:true})).toBeVisible()
  await create.getByRole('button',{name:'Cancel',exact:true}).click()
  await expect(create).toHaveCount(0);expect(await state(page)).toEqual(before)
  await expect(eat.getByLabel('Servings',{exact:true})).toHaveValue('2')
