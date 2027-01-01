@@ -1,9 +1,10 @@
 /** Runtime-neutral contract for a future verified local translation engine.
  * Never pass user content or raw diagnostic records through this helper. */
+export const protectionRevision='mf-protection-v4'
 const reserved=/⟦MF_\d+⟧/gu
-// Protect placeholders, URLs, inline markup, and quantities from translation.
+// Protect placeholders, URLs, inline markup, versions, technical codes and quantities from translation.
 // Longest specific alternatives first, so digits inside URLs remain together.
-const protectedTokens=/https?:\/\/[^\s<>"']+|\{[A-Za-z][A-Za-z0-9]*\}|<\/?[A-Za-z][^<>]*>|\b[A-Z][A-Z0-9_-]{1,}\b|\b\d+(?:[.,]\d+)?(?:\s?(?:kcal|kg|g|ml|L|%))?(?![\p{L}\d])/gu
+const protectedTokens=/[Hh][Tt][Tt][Pp][Ss]?:\/\/[^\s<>"']+|(?:[+\-−≤≥≈~<>]=?\s*)?\{[A-Za-z][A-Za-z0-9]*\}|<\/?[A-Za-z][^<>]*>|\b[A-Z][A-Z0-9_-]{1,}\b|\b[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*\b|(?:[≤≥≈~<>]=?\s*)?(?:[+\-−]\s*)?\p{Nd}+(?:[.,٫٬]\p{Nd}+)*(?:\s*(?:\/|[-–—−×])\s*\p{Nd}+(?:[.,٫٬]\p{Nd}+)*)?(?:\s?(?:kcal|kg|g|ml|L|%))?/gu
 export interface ProtectedMessage{
   readonly input:string
   readonly tokens:readonly string[]
@@ -19,7 +20,13 @@ export function protectMessage(message:string):ProtectedMessage{
 export function restoreMessage(protectedMessage:ProtectedMessage,result:string):string|undefined{
   if(!result.trim()||result.length>16000||/[<>]/u.test(result)||/\{[A-Za-z][A-Za-z0-9]*\}/u.test(result))return
   const freeText=result.replace(reserved,'')
-  if(/https?:\/\/|\d/u.test(freeText))return
+  if(/https?:\/\//iu.test(freeText)||/\p{Nd}|\b[A-Z][A-Z0-9_-]{1,}\b/u.test(freeText))return
+  // A model may not prepend a new sign/comparator to an existing quantity
+  // or parameter marker. The source sign/approximation belongs to the marker.
+  for(const match of result.matchAll(/[+\-−≤≥≈~]=?\s*⟦MF_(\d+)⟧/gu)){
+    const token=protectedMessage.tokens[Number(match[1])]
+    if(token&&/[\p{Nd}\{]/u.test(token))return
+  }
   const seen=new Set<number>()
   const markupOrder:number[]=[]
   let invalid=false

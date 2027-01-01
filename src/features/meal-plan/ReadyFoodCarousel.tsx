@@ -14,7 +14,6 @@ import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
-import {DiagnosticRejection} from '../../infrastructure/diagnostics/journal'
 import {consumptionUndoAction} from '../planning/common'
 import {isDebitPending} from './readyFoodPending'
 import {useLongPressSelection} from './useLongPressSelection'
@@ -106,7 +105,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    const debits=saved.map(meal=>meal.id)
    pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
    notify(message('readyFood.recorded',{count:lots.reduce((sum,l)=>sum+l.servings,0)}),'success',consumptionUndoAction(saved[0]!.id,notify,notifyError))
-  }catch(error){notifyError(planningFailureMessage(error)??(error instanceof DiagnosticRejection?error.message:message('readyFood.recordFailed')),error)}
+  }catch(error){notifyError(planningFailureMessage(error)??message('readyFood.recordFailed'),error)}
   finally{lock.current=false;setSaving(false)}
  }
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
@@ -120,7 +119,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    onEaten();notify(message('readyFood.recorded',{count:qty}),'success',consumptionUndoAction(id,notify,notifyError))
    clearTimeout(timer.current);setCelebration({id:++sequence.current,x,y});timer.current=setTimeout(()=>setCelebration(undefined),850)
    return true
-  }catch(error){notifyError(planningFailureMessage(error)??(error instanceof DiagnosticRejection?error.message:message('readyFood.recordFailed')),error);return false}
+  }catch(error){notifyError(planningFailureMessage(error)??message('readyFood.recordFailed'),error);return false}
   finally{lock.current=false;setSaving(false)}
  }
  // The action dock lives beside OperationFab, outside animated section transforms.

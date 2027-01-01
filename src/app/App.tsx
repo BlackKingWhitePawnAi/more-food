@@ -244,14 +244,14 @@ function AppShell() {
   const clearNotificationFilter=useCallback(()=>setNotificationFilter(undefined),[])
   const [revision, setRevision] = useState(0)
   const [backupSession, setBackupSession] = useState(0)
-  const [database, setDatabase] = useState<{ ready: boolean; error?: string; failed?:boolean }>({ ready: false })
+  const [database, setDatabase] = useState<{ ready: boolean; failed?:boolean }>({ ready: false })
   useEffect(() => {
     let stopped = false
     void catalogue.initialize().then(async () => {
       const eligible=await freshTourEligible(catalogue.db)
       if(!stopped){try{initializePageTour(window.localStorage,eligible)}catch{/* storage disabled */}setDatabase({ready:true})}
-    }).catch((error: unknown) => {
-      if (!stopped) setDatabase({ ready: false, failed:true, error: error instanceof Error ? error.message : undefined })
+    }).catch(() => {
+      if (!stopped) setDatabase({ ready: false, failed:true })
     })
     return () => { stopped = true }
   }, [])
@@ -380,7 +380,7 @@ function AppShell() {
               </OperationScope>
             </div>
           })}
-        </> : <p role={database.failed ? 'alert' : 'status'}>{database.failed?(database.error??t('shell.loadFailed')):t('shell.loadingData')}</p>}
+        </> : <p role={database.failed ? 'alert' : 'status'}>{database.failed?t('shell.loadFailed'):t('shell.loadingData')}</p>}
         {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}><MapScreen key={revision} active={mapOpen} onShopping={navigateShopping}/></Suspense></OperationScope></div>}
         </div>
       </main>

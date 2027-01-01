@@ -1,0 +1,14 @@
+{
+  "status": "private-experiment-only",
+  "locale": "uk",
+  "runtime": {"package":"@browsermt/bergamot-translator","version":"0.4.9","sourceCommit":"8cc5d0495479c9ec56eafafd6bcd7fb5b929ca98","tarball":"https://registry.npmjs.org/@browsermt/bergamot-translator/-/bergamot-translator-0.4.9.tgz","integrity":"sha512-bNuuCwM/JnsIYQCKXcYKFT4Qc5vLMoB8Nbvz8ReIgs7xzebK8Sa+R8iEK8mLvNBe/WaZ6zrPaUQilLsRT/ea8Q==","license":"MPL-2.0"},
+  "model": {"version":"mozilla-docmt-vocab_a2OVwdI-Sg-SBZ_0Joqb0w","license":"MPL-2.0","base":"https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/models/en-uk/docmt-vocab_a2OVwdI-Sg-SBZ_0Joqb0w/exported/"},
+  "files": {
+    "translator-worker.js":{"bytes":17191,"sha256":"90257af9ee0758983501bdce77ca7ec168cd7360d4689298c20a81b0251d6b62"},
+    "bergamot-translator-worker.js":{"bytes":80474,"sha256":"748b2418418a2ffc6e70721aeb10098d8e6fb589ea156b91f4ae8bc3490d8f7a"},
+    "bergamot-translator-worker.wasm":{"bytes":5174294,"sha256":"95a2b58dd6773bf1b3f345d71f9149928b9f75f4ec9c9064c0b3e42c298671b2"},
+    "model.enuk.intgemm.alphas.bin.gz":{"bytes":22864374,"sha256":"a832a434ce97764c285dd9f7c193d0c283b80a61bf93fbafdcb8a6bd02273e12","generation":"1763760360087155","rawBytes":31561787,"rawSha256":"ed8bb4a811e1c45a259e91052080d25e5c8b4e2df0e59cb1521c04a57855ef97"},
+    "lex.50.50.enuk.s2t.bin.gz":{"bytes":1564122,"sha256":"0c368488f43c5165c341b5112a02e42a1fabcc7bd0103d56262da025a9b3196f","generation":"1763760355186204","rawBytes":3054364,"rawSha256":"dbfd4f8dc95da9c575164f7fc95ef00a2fb5f7d9f51b656559f99eeebdb57c87"},
+    "vocab.enuk.spm.gz":{"bytes":436850,"sha256":"3e8e291d2c09f9ef98bace26e8092269807bbdad69f367d9a11b5c7c2cc009bb","generation":"1763760354873671","rawBytes":922077,"rawSha256":"4dd6a91feff71e745395dcc0d52f885848ca0d843d5f70628ca51b3be1b70b45"}
+  }
+}

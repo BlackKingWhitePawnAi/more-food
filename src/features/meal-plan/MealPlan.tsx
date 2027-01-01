@@ -1,4 +1,4 @@
-import {planningFailureField} from '../../infrastructure/planning/failures'
+import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import type {Translate} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {useLocale} from '../../i18n/react'
@@ -129,7 +129,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       const preview=await planning.previewDisableCookingSeries(id)
       if(!await ask({title:describeMessage('meal.stopTitle'),message:describeMessage('meal.stopMessage',{date:displayDate(preview.disabledFrom),skip:preview.cancelIds.length,keep:preview.retainedIds.length}),confirmLabel:describeMessage('meal.stopConfirm')}))return
       await a.run(()=>planning.disableCookingSeries(id,preview),describeMessage('meal.stopDone'))
-    }catch(error){notify(planningFailureMessage(error)??(error instanceof Error?error.message:describeMessage('meal.stopFailed')),'error')}
+    }catch(error){notify(planningFailureMessage(error)??describeMessage('meal.stopFailed'),'error')}
     finally{stopLock.current=false;setStopBusy(false)}
   }
   const {claims,held}=directReservations(stock,persistedMeals)
@@ -234,7 +234,7 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
     {receipt&&<StockReceiptDialog initialKind="home" initialProductId={receipt.productId} fixedProduct hintQuantity={receipt.quantity} returnFocusRef={receiptTrigger} onCancel={()=>setReceipt(undefined)} onSaved={()=>setReceipt(undefined)}/>}
     {productCreate&&<ProductFormDialog portal title={t('meal.createCookingProduct')} returnFocusRef={productTrigger} initialIngredientId={productCreate.ingredient.id} initialName={productCreate.ingredient.name} ingredients={[productCreate.ingredient]} allowIngredientCreate={false} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setProductCreate(undefined)}
       save={async(draft,photo)=>{
-        if(draft.ingredientId!==productCreate.ingredient.id)throw new Error(t('meal.selectCookingIngredient'))
+        if(draft.ingredientId!==productCreate.ingredient.id)throw new PlanningDetailError(t('meal.selectCookingIngredient'),describeMessage('meal.selectCookingIngredient'))
         const saved=await catalogue.saveProduct(draft,photo),mealId=productCreate.mealId,ingredientId=productCreate.ingredient.id
         setProductCreate(undefined);notify(describeMessage('meal.productCreated'),'success')
         await assign(mealId,ingredientId,saved.id)

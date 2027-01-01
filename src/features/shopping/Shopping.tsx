@@ -1,5 +1,5 @@
 import {productPresentation} from '../../i18n/content/products'
-import {planningFailureField} from '../../infrastructure/planning/failures'
+import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import {message,renderMessage} from '../../i18n/message'
 import {planningFailureMessage} from '../../i18n/planningFailure'
@@ -124,7 +124,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
     if(!sectionVisible)return undefined
     const key={generation,today,expectedExpiry}
     try{return {...key,value:await planning.forecast(today,expectedExpiry),error:''}}
-    catch(e){return {...key,value:undefined,error:planningFailureMessage(e)??(e instanceof Error?e.message:message('shopping.forecastError'))}}
+    catch(e){return {...key,value:undefined,error:planningFailureMessage(e)??message('shopping.forecastError')}}
   },[today,expectedExpiry,sectionVisible,generation])
   const forecast=sectionVisible&&loadedForecast?.generation===generation&&loadedForecast.today===today&&loadedForecast.expectedExpiry===expectedExpiry?loadedForecast:undefined,a=useAction()
   const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
@@ -248,8 +248,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
     {adjustId&&<EntityDialogShell title={t('shopping.adjust')} returnFocusRef={adjustTrigger} operation={{status:a.busy?'running':'draft'}} onCancel={()=>{setAdjustId('');setAdjustQty('');setNote('')}}>{close=><form className={styles.screen} noValidate onChange={e=>a.refresh(e.currentTarget,e.target,purchaseNames)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget;if(!a.validate(form,purchaseNames))return
       let remainingQty:number
-      try{remainingQty=amountInput(adjustQty);if(!adjustedLot||adjustedLot.state!=='active')throw new Error(t('shopping.lotUnavailable'));if(remainingQty>adjustedLot.initialQty)throw new Error(t('shopping.aboveInitial'))}
-      catch(error){a.fail(planningFailureMessage(error)??(error instanceof Error?error.message:message('shopping.checkRemainder')),form,form.elements.namedItem('remaining') as HTMLElement);return}
+      try{remainingQty=amountInput(adjustQty);if(!adjustedLot||adjustedLot.state!=='active')throw new PlanningDetailError(t('shopping.lotUnavailable'),message('shopping.lotUnavailable'));if(remainingQty>adjustedLot.initialQty)throw new PlanningDetailError(t('shopping.aboveInitial'),message('shopping.aboveInitial'))}
+      catch(error){a.fail(planningFailureMessage(error)??message('shopping.checkRemainder'),form,form.elements.namedItem('remaining') as HTMLElement);return}
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},t('shopping.adjusted'),(message,error,legacyText)=>{if(planningFailureField(error)==='remaining'||/остаток|количество/i.test(legacyText??message))return stockFieldError(form,message,'remaining')})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>{t('shopping.newRemainder')}</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>{t('shopping.reason')}</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label={t('shopping.saveAdjustment')}>{t('shopping.save')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}>
       <SectionExpansionItem title={t('shopping.stockHistory')} heading={<><Icon name="recipes"/><span>{t('shopping.stockHistory')}</span><Badge><span data-testid="stock-journal-count">{fmt(historyRows.length)}</span></Badge></>} description={t('shopping.operationCount',{count:historyRows.length})} open={expanded.history} onToggle={()=>toggle('history')}>

@@ -1,3 +1,5 @@
+import {savedStarterPresentation} from '../../../i18n/content/savedStarter'
+import {productPresentation} from '../../../i18n/content/products'
 import {useLocale} from '../../../i18n/react'
 import {ingredientPresentation} from '../../../i18n/content/ingredients'
 import {visionCandidateName} from '../../../i18n/content/vision'
@@ -14,13 +16,18 @@ import {Badge,Button,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
 import {visionStatusMessage,visionSourceKey,type FoodVisionController} from './useFoodVision'
 
-type Reference={id:string;name:string;kind:'product'|'ingredient'|'recipe'|'prepared';product?:Product;ingredient?:Ingredient;names:string[]}
+type Reference={id:string;name:string;kind:'product'|'ingredient'|'recipe'|'prepared';product?:Product;ingredient?:Ingredient;linkedIngredient?:Ingredient;translatedName?:string;names:readonly string[]}
 async function localReferences():Promise<Reference[]>{
  const [products,ingredients,storedRecipes,batches]=await Promise.all([catalogue.products(),catalogue.ingredients(),recipes.list(),planning.batches()])
+ const ingredientById=new Map(ingredients.map(ingredient=>[ingredient.id,ingredient]))
+ const recipeReferences=await Promise.all(storedRecipes.map(async r=>{
+  const presentation=await savedStarterPresentation(r)
+  return {id:r.id,name:r.title,kind:'recipe' as const,translatedName:presentation?.title,names:presentation?.searchFields??[r.title]}
+ }))
  return [
   ...batches.filter(b=>b.remainingServings>0).map(b=>({id:b.id,name:b.snapshot.title,kind:'prepared' as const,names:[b.snapshot.title]})),
-  ...products.map(p=>({id:p.id,name:p.name,kind:'product' as const,names:[p.name],product:p})),
-  ...storedRecipes.map(r=>({id:r.id,name:r.title,kind:'recipe' as const,names:[r.title]})),
+  ...products.map(p=>({id:p.id,name:p.name,kind:'product' as const,names:productPresentation(p,ingredientById.get(p.ingredientId),'en').searchFields,product:p,linkedIngredient:ingredientById.get(p.ingredientId)})),
+  ...recipeReferences,
   ...ingredients.map(i=>({id:i.id,name:i.name,kind:'ingredient' as const,ingredient:i,names:[...ingredientPresentation(i,'en').searchFields]})),
  ]
 }
@@ -81,7 +88,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
  const candidateNames=(c:typeof candidates[number])=>[c.id,c.label,visionCandidateName(c,'en')].map(normalizeSearch)
  const related=search.trim()?candidates.filter(c=>candidateNames(c).includes(query)).flatMap(candidateNames):[]
  const options=refs.filter(r=>query?r.names.some(n=>[query,...related].some(term=>normalizeSearch(n).includes(term))):candidates.some(c=>r.names.some(n=>candidateNames(c).includes(normalizeSearch(n))))).slice(0,12)
- const referenceName=(r:Reference)=>r.ingredient?ingredientPresentation(r.ingredient,locale).name:r.name
+ const referenceName=(r:Reference)=>r.product?productPresentation(r.product,r.linkedIngredient,locale).name:r.ingredient?ingredientPresentation(r.ingredient,locale).name:locale==='en'?r.translatedName??r.name:r.name
  function choose(text:string){setSearch(text);setSelected(undefined)}
  return <section className={styles.foodPopup} id={id} aria-labelledby={titleId} data-testid="food-candidates-popup">
   <header className={styles.foodPopupHeader}>

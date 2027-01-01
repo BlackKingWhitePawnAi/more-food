@@ -25,4 +25,15 @@ describe('QR failure presentation',()=>{
   expect(renderMessage(createTranslator('ru'),descriptor)).toBe('Ошибка передачи MoreFood: Некорректные данные QR: версия или ID')
  })
 
+ it('does not expose arbitrary QR encoder detail even from a legacy typed error',()=>{
+  const error=new ShareError('Не удалось сформировать QR: private content',{reason:'qrGeneration',field:'private content'})
+  expect(error.message).toContain('private content')
+  const raw=shareFailureMessage(error)!
+  const scan=shareFailureMessage(error,'scan')!
+  expect(raw).toEqual({key:'share.failure.raw.qrGenerationSafe'})
+  expect(scan).toEqual({key:'share.failure.scan.qrGenerationSafe'})
+  expect(renderMessage(createTranslator('en'),raw)).toBe('Could not generate QR.')
+  expect(renderMessage(createTranslator('ru'),scan)).toBe('Ошибка передачи MoreFood: Не удалось сформировать QR.')
+ })
+
 })

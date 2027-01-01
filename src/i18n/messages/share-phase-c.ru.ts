@@ -178,7 +178,9 @@ export const sharePhaseCRu = {
   "share.failure.raw.field.carbsG": "Некорректные данные QR: углеводы",
   "share.failure.scan.field.carbsG": "Ошибка передачи MoreFood: Некорректные данные QR: углеводы",
   "share.failure.raw.field.gtin": "Некорректные данные QR: GTIN",
-  "share.failure.scan.field.gtin": "Ошибка передачи MoreFood: Некорректные данные QR: GTIN"
+  "share.failure.scan.field.gtin": "Ошибка передачи MoreFood: Некорректные данные QR: GTIN",
+  "share.failure.raw.qrGenerationSafe": "Не удалось сформировать QR.",
+  "share.failure.scan.qrGenerationSafe": "Ошибка передачи MoreFood: Не удалось сформировать QR."
 } as const
 export const legacyShareFields = {
   "unit": "единица",

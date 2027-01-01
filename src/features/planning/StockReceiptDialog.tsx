@@ -1,7 +1,7 @@
 import {productPresentation} from '../../i18n/content/products'
 import {quantityFailureMessage} from '../../i18n/quantityFailure'
 import {planningFailureMessage} from '../../i18n/planningFailure'
-import {planningFailureField} from '../../infrastructure/planning/failures'
+import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
 import {message,type MessageInput} from '../../i18n/message'
@@ -62,7 +62,7 @@ const legacyMessages=new Map<string,typeof legacyKeys[number]>(legacyKeys.map(ke
 function describeStockError(error:unknown):MessageInput{
   if(!(error instanceof Error))return message('notice.saveFailed')
   const key=legacyMessages.get(error.message)
-  return key?message(key):error.message
+  return key?message(key):message('stockReceipt.checkQuantity')
 }
 export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
@@ -133,12 +133,12 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
       let quantity:number
       try{
         if(quantityMode==='package'){
-          if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new Error(t('stockReceipt.wholePackages'))
+          if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new PlanningDetailError(t('stockReceipt.wholePackages'),message('stockReceipt.wholePackages'))
           const result=normalizeQuantity({amount:quantityValue,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
           if(!result.ok){a.fail(quantityFailureMessage(result.error)??describeStockError(new Error(result.error.message)),form,form.elements.namedItem('quantity') as HTMLElement);return}
           quantity=result.value.milli
         }else quantity=amountInput(quantityValue)
-        if(quantity<=0)throw new Error(t('scanEat.positiveQuantity'))
+        if(quantity<=0)throw new PlanningDetailError(t('scanEat.positiveQuantity'),message('scanEat.positiveQuantity'))
       }
       catch(error){a.fail(planningFailureMessage(error)??(error instanceof Error?describeStockError(error):message('stockReceipt.checkQuantity')),form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{

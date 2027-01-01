@@ -91,20 +91,17 @@ const legacyReceiptKeys=[
 ] as const
 const legacyT=createTranslator('ru')
 const legacyReceiptMessages=new Map<string,typeof legacyReceiptKeys[number]>(legacyReceiptKeys.map(key=>[legacyT(key),key] as const))
-const jsonMarker='\u0000',jsonPattern=legacyT('receipt.jsonPath',{path:jsonMarker}).split(jsonMarker)
 class ReceiptSourceError extends Error {
   constructor(readonly description:MessageInput){super(typeof description==='string'?description:description.key)}
 }
-function describeReceiptMessage(text:string):MessageInput {
+function describeReceiptMessage(text:string):MessageInput|undefined {
   const key=legacyReceiptMessages.get(text)
   if(key)return message(key)
   if(text===legacyT('receipt.jsonInvalidStructure'))return message('receipt.jsonInvalidStructure')
-  const [prefix,suffix]=jsonPattern
-  if(prefix&&suffix&&text.startsWith(prefix)&&text.endsWith(suffix)&&text.length>prefix.length+suffix.length)return message('receipt.jsonPath',{path:text.slice(prefix.length,-suffix.length)})
-  return text
+  return undefined
 }
 function describeReceiptError(error:unknown):MessageInput{
- return error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):message('notice.saveFailed'))
+ return error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):undefined)??message('notice.saveFailed')
 }
 const emptyReceipt = (fiscal?: FiscalIdentity): NormalizedReceipt => ({
   id:fiscal ? fiscalReceiptId(fiscal) : '', fiscal:fiscal ?? null, merchant:null, inn:null, date:fiscal?.date ?? null,
@@ -200,7 +197,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     fileGeneration.current++;pendingText.current=false;setText(parsedText);setJson(parsedJson);setSourceError('')
   }
   function reportSourceError(error:unknown,fallback:MessageInput){
-    const description=error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):fallback)
+    const description=error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):undefined)??fallback
     setSourceError(description);notify(description,'error')
   }
   // Only an actual edit/paste triggers parsing. A changed source with reviewed
@@ -409,7 +406,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           <FloatingLabel caption={t('receipt.merchant')}><input disabled={busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></FloatingLabel>
           <FloatingLabel caption={t('receipt.merchantInn')}><input disabled={busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></FloatingLabel>
         </div>}
-        {receipt.warnings.map(warning=><p key={warning}>{renderMessage(t,describeReceiptMessage(warning))}</p>)}
+        {receipt.warnings.map(warning=><p key={warning}>{renderMessage(t,describeReceiptMessage(warning)??warning)}</p>)}
         {summaryMismatch&&<label className={receiptStyles.check}><input type="checkbox" disabled={busy} checked={summaryChecked} onChange={event=>setSummaryChecked(event.target.checked)}/> {t('receipt.confirmSummary')}</label>}
         {visibleItems.length===0&&removedIds.length>0&&<p role="status">{t('receipt.allRemoved')}</p>}
         {visibleItems.map(item=>{

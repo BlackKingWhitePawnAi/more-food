@@ -1,3 +1,4 @@
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
 import {message} from '../../i18n/message'
@@ -36,7 +37,7 @@ export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disab
       notify(message('expiry.updated'),'success')
     }catch(error){
       restore(field)
-      notifyError(error instanceof Error?error.message:message('expiry.saveFailed'),error)
+      notifyError(planningFailureMessage(error)??message('expiry.saveFailed'),error)
     }finally{restore(field);pending.current=undefined;lock.current=false;setBusy(false)}
   }
   return <FloatingLabel caption={t('expiry.goodUntil')}><input ref={input} name="batchExpiry" id={'batch-expiry-'+batch.id}

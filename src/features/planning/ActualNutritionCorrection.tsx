@@ -1,3 +1,4 @@
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useRef,useState} from 'react'
 import {useLocale} from '../../i18n/react'
 import type {Translate} from '../../i18n/types'
@@ -41,7 +42,7 @@ export function ActualNutritionCorrectionAction({meal,disabled=false}:{meal:Meal
     try{
       const result=await planning.previewNutritionCorrection(meal.id)
       if(generation===loadGeneration.current)setPreview(result)
-    }catch(e){if(generation===loadGeneration.current)setLoadError(e instanceof Error?e.message:message('correction.loadFailed'))}
+    }catch(e){if(generation===loadGeneration.current)setLoadError(planningFailureMessage(e)??message('correction.loadFailed'))}
     finally{if(generation===loadGeneration.current)setLoading(false)}
   }
   if(!eligible&&!applied&&!open)return null

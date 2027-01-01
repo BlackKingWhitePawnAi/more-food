@@ -1,3 +1,6 @@
+import {starterFailureMessage} from '../../i18n/starterFailure'
+import {displayedStarterRecipe} from '../../i18n/content/savedStarter'
+import {useSavedStarterPresentations} from '../recipes/useSavedStarterPresentations'
 import {planningFailureField} from '../../infrastructure/planning/failures'
 import {createTranslator} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
@@ -31,8 +34,9 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  const {t,locale}=useLocale()
  const legacyT=createTranslator('ru')
   const names={date:legacyT('directMeal.dateField'),cookServings:legacyT('planCooking.servingsField'),repeatEnd:legacyT('planCooking.repeatEndField')}
- const a=useAction(),liveList=useLiveQuery(()=>recipes.list(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
+ const a=useAction(error=>starterFailureMessage(error)??describeMessage('notice.saveFailed')),liveList=useLiveQuery(()=>recipes.list(),[],[]),ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
  const ready=useReadyStarterCatalog()
+ const starterPresentations=useSavedStarterPresentations(liveList)
  const today=useCurrentLocalDate(),[requestId]=useState(()=>crypto.randomUUID())
  const [indefinite,setIndefinite]=useState(false)
  const [created,setCreated]=useState<StoredRecipe>()
@@ -46,7 +50,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  const selectedReady=ready.data?.source.recipes.find(r=>'ready:'+r.slug===recipeId)
  const selectedCategory=recipe?.category??(selectedReady&&isRecipeCategory(selectedReady.category)?selectedReady.category:undefined)
  const ingredientMap=new Map(ingredients.map(i=>[i.id,i]))
- const options=[...list.map(r=>({value:r.id,label:r.title,keywords:[...r.items.flatMap(item=>{const i=ingredientMap.get(item.ingredientId);return i?ingredientPresentation(i,locale).searchFields:[]}),...(r.category?[t(`recipe.category.${r.category}`)]:[]),t('planCooking.myRecipes')],group:r.category?t(`recipe.category.${r.category}`):t('planCooking.myRecipes')})),
+ const options=[...list.map(r=>({value:r.id,label:displayedStarterRecipe(r,starterPresentations.get(r),locale).title,keywords:[r.title,...(starterPresentations.get(r)?.searchFields??[]),...r.items.flatMap(item=>{const i=ingredientMap.get(item.ingredientId);return i?ingredientPresentation(i,locale).searchFields:[]}),...(r.category?[t(`recipe.category.${r.category}`)]:[]),t('planCooking.myRecipes')],group:r.category?t(`recipe.category.${r.category}`):t('planCooking.myRecipes')})),
   ...(ready.data?.source.recipes??[]).map(r=>({value:'ready:'+r.slug,label:r.name[locale],keywords:[r.name.ru,r.name.en,r.nativeName??'',...r.ingredients.flatMap(item=>[item.name.ru,item.name.en]),t('starter.title')],group:t('starter.title')}))]
  function choose(id:string,servings:number|null){
   const target=document.getElementById(recipeControl)

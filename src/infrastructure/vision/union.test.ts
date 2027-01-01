@@ -86,7 +86,7 @@ describe('Scanner-lifetime dual-model engine',()=>{
     expect(await session.run(frames())).toEqual(result)
     expect(m.stats()).toEqual({workers:2,maxActive:1})
     expect(progress).toHaveBeenCalledWith({mode:'products',message:'Загрузка',done:1,total:1})
-    expect(progress).toHaveBeenCalledWith({mode:'dishes',message:'Распознавание еды'})
+    expect(progress).toHaveBeenCalledWith({mode:'dishes',message:'Распознавание еды',reason:'recognizing'})
     session.close()
     expect(m.events.slice(-2)).toEqual(['close:products','close:dishes'])
     await expect(session.run(frames())).rejects.toMatchObject({name:'AbortError'})

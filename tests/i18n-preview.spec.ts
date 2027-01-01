@@ -94,6 +94,7 @@ test.describe('responsive locale preview',()=>{
   await expect(page.getByTestId('day-kcal-actual')).toBeVisible({timeout:30_000})
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Recipes',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Recipes',level:1,exact:true})).toBeVisible()
+  await page.addStyleTag({content:'nav[data-testid=main-navigation]{font-family:"DejaVu Sans","Noto Sans",Ubuntu,sans-serif}'})
   await page.evaluate(()=>{
    Object.defineProperty(navigator,'languages',{configurable:true,get:()=>['ru-RU','en-US']})
    window.dispatchEvent(new Event('languagechange'))
@@ -116,7 +117,7 @@ test.describe('responsive locale preview',()=>{
      const navigation=page.getByRole('navigation',{name:'Main navigation'})
      const bounds=await navigation.evaluate(nav=>{
       const viewport=document.documentElement.clientWidth
-      return {fits:document.documentElement.scrollWidth<=viewport+1,buttons:[...nav.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect();return r.left>=-1&&r.right<=viewport+1&&r.width>0})}
+      return {fits:document.documentElement.scrollWidth<=viewport+1,buttons:[...nav.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect(),label=button.lastElementChild!,range=document.createRange();range.selectNodeContents(label);const text=range.getBoundingClientRect();return r.left>=-1&&r.right<=viewport+1&&r.width>=48&&r.height>=48&&text.left>=r.left-.5&&text.right<=r.right+.5})}
      })
      expect(bounds,`${theme} ${width}px ${scale}% navigation`).toEqual({fits:true,buttons:true})
     }

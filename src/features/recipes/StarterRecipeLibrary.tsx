@@ -1,3 +1,6 @@
+import {starterFailureMessage} from '../../i18n/starterFailure'
+import {recipeFailureMessage} from './recipeMessages'
+import {message} from '../../i18n/message'
 import {buildReadyIngredientVocabulary} from '../../i18n/content/ingredients'
 import {useLocale} from '../../i18n/react'
 import {formatNumber} from '../../i18n/translate'
@@ -37,7 +40,7 @@ function Attribution(){
 }
 export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onChoose:(template:StarterRecipeTemplate,trigger:HTMLButtonElement|null)=>void;onSaveReady:(selection:ReadyStarterSelection)=>Promise<void>;blocked?:boolean}){
   const {locale,t}=useLocale()
-  const ready=useReadyStarterCatalog(),catalog=ready.data?.source,error=ready.error,a=useAction()
+  const ready=useReadyStarterCatalog(),catalog=ready.data?.source,error=ready.error,a=useAction(error=>starterFailureMessage(error)??recipeFailureMessage(error,message('notice.saveFailed')))
   const isRussian=locale==='ru'
   const vocabulary=useMemo(()=>ready.data?buildReadyIngredientVocabulary(ready.data.source,ready.data.normalized):undefined,[ready.data])
   const [sort,setSort]=useState<RecipeSort>('source')

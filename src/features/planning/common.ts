@@ -23,7 +23,7 @@ export function amountInput(raw:string):number {const n=Number(raw.replace(',','
 export function consumptionUndoAction(id:string,notify:(message:MessageInput,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:MessageInput,error:unknown)=>void):NoticeAction{
  return {label:describeMessage('notice.undo'),icon:'undo',actionKey:id,dismissOnSelect:true,onSelect:async()=>{
   try{await trackAppOperation(()=>planning.voidConsumption(id));notify(describeMessage('meal.consumptionCancelled'),'success')}
-  catch(error){notifyError(planningFailureMessage(error)??catalogueFailureMessage(error)??receiptFailureMessage(error)??(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed')),error);return false as const}
+  catch(error){notifyError(planningFailureMessage(error)??catalogueFailureMessage(error)??receiptFailureMessage(error)??describeMessage('notice.undoConsumptionFailed'),error);return false as const}
  }}
 }
 export function useAction(describeError?:(error:unknown)=>MessageInput) {
@@ -34,7 +34,7 @@ export function useAction(describeError?:(error:unknown)=>MessageInput) {
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??legacyText??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
+    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:MessageInput,scope?:HTMLElement,target?:HTMLElement)=>{

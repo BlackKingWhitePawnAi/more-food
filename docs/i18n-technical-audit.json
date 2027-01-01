@@ -1154,6 +1154,48 @@
       "reason": "Legacy provider disabled reason stored as configuration; ReceiptImportDialog checks available and displays receipt.providerUnavailable, not this raw string. Exact candidate: Электронный запрос пока недоступен: доступ и условия провайдера не подтверждены. Используйте текст, фото или JSON.."
     },
     {
+      "path": "src/domain/recipe-templates/index.ts",
+      "fingerprint": "deec088b9204931622e6e956",
+      "count": 1,
+      "reason": "Canonical source schema validation diagnostic retained for exact parser tests; the ready catalogue loader projects a localized failure status."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "3e0d79d504aea97f52d939e5",
+      "count": 2,
+      "reason": "Canonical normalization compares original Russian spelling and yo/e aliases as source data, independent of UI locale."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "3e36663e257253e43a760dc8",
+      "count": 1,
+      "reason": "Russian unit vocabulary for canonical source compatibility; ready-recipe UI explicitly selects unit display by locale."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "6daf9d7b3898687676f4d6b3",
+      "count": 1,
+      "reason": "Russian unit vocabulary for canonical source compatibility; ready-recipe UI explicitly selects unit display by locale."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "aa34f4514594f588087bc218",
+      "count": 2,
+      "reason": "Canonical normalization compares original Russian spelling and yo/e aliases as source data, independent of UI locale."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "ae9ec75e184fb9452b357fae",
+      "count": 1,
+      "reason": "Canonical normalized catalogue validation diagnostic; loader UI uses localized failure status."
+    },
+    {
+      "path": "src/domain/recipe-templates/normalized.ts",
+      "fingerprint": "c2f505ada4e3eaa41cd8ef33",
+      "count": 1,
+      "reason": "Russian unit vocabulary for canonical source compatibility; ready-recipe UI explicitly selects unit display by locale."
+    },
+    {
       "path": "src/domain/recipes/catalogue-adapter.ts",
       "fingerprint": "34a7afc7bf432284e40d024c",
       "count": 1,
@@ -11000,6 +11042,264 @@
       "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Проверьте товар и единицу количества.."
     },
     {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "003ce7370c8459ff5bda4984",
+      "count": 1,
+      "reason": "Legacy ImportIssue diagnostic string paired with stable issue code; import wizard renders the code and source evidence separately."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "0e1c9e05750cb3d598398be6",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "26172a08610499b41854506f",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "2981eaff638d53b13e68704d",
+      "count": 1,
+      "reason": "Legacy ImportIssue diagnostic string paired with stable issue code; import wizard renders the code and source evidence separately."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "3dbf481b9144d2db77ca60a2",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "3e36663e257253e43a760dc8",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "4277d308a778e5bf7df6047c",
+      "count": 1,
+      "reason": "Legacy ImportIssue diagnostic string paired with stable issue code; import wizard renders the code and source evidence separately."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "58117439a6a906cc0654424f",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "6cc4d1d7644a75fdf0219ad9",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "6daf9d7b3898687676f4d6b3",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "7b524e602071738ae2fcebce",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "8032aa23768f8c6a6fe077fc",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "833d733c129409c02067a62a",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "83f30591b5839261277c423b",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "8f77300970fe4b6f0733ad26",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "90f492e818cc2ba347da2e42",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "9ec99cf1ba91ccb3f0fdc0c5",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "b27733d70a6b76f2df46e001",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "b9573fe556f16518e6ba3c5d",
+      "count": 1,
+      "reason": "Legacy ImportIssue diagnostic string paired with stable issue code; import wizard renders the code and source evidence separately."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "c2f505ada4e3eaa41cd8ef33",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "c6caf70692cc3ef0f93f5643",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "c853b886d1612fb211d4fb5c",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "d44a2c7a758852ab0611e9ec",
+      "count": 1,
+      "reason": "Legacy ImportIssue diagnostic string paired with stable issue code; import wizard renders the code and source evidence separately."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "e703517e379ebb2c22364005",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "ee07e92c984912cb33ef1b2d",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/importDraft.ts",
+      "fingerprint": "f5316eb0c87c1e28d67e098c",
+      "count": 1,
+      "reason": "Canonical original recipe-import evidence, including Russian source unit and note labels, immutable in the draft/wire; source content is not UI copy."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/load.ts",
+      "fingerprint": "0b49833dcc4927b0afc1c376",
+      "count": 2,
+      "reason": "Verified resource-loader diagnostic kept for exact integrity/network behavior; UI uses localized starter load failure rather than showing source exception text."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/load.ts",
+      "fingerprint": "2c56b7334716b3c7102f5c30",
+      "count": 1,
+      "reason": "Verified resource-loader diagnostic kept for exact integrity/network behavior; UI uses localized starter load failure rather than showing source exception text."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/load.ts",
+      "fingerprint": "916601c751f51a158673b6cc",
+      "count": 1,
+      "reason": "Verified resource-loader diagnostic kept for exact integrity/network behavior; UI uses localized starter load failure rather than showing source exception text."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/load.ts",
+      "fingerprint": "acb62116209ae66f32b3c2b1",
+      "count": 1,
+      "reason": "Verified resource-loader diagnostic kept for exact integrity/network behavior; UI uses localized starter load failure rather than showing source exception text."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "1363affc35f745e99b0a9008",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "312785d3768f6adf0d822f51",
+      "count": 1,
+      "reason": "Original transaction diagnostic carried by stable StarterMaterializationFailure reason, translated by starterFailureMessage."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "4e4d967326becee0f5277852",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "685f9061a5d88160237845d9",
+      "count": 1,
+      "reason": "Original transaction diagnostic carried by stable StarterMaterializationFailure reason, translated by starterFailureMessage."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "7b524e602071738ae2fcebce",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "a54db2ad3e4630517addb352",
+      "count": 1,
+      "reason": "Legacy canonical source-row label helper not consumed by UI; current starter card renders locale-aware units and notes."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "acdb1f32d01a6f102ec7da40",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "c0a61c01dfff82753a8cf106",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "c690f01f8e38442e0046de4c",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "e55949fd42a2b6c068a1355b",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "e703517e379ebb2c22364005",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "ecd414045c413e7575248538",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
+      "path": "src/infrastructure/recipe-templates/repository.ts",
+      "fingerprint": "ee07e92c984912cb33ef1b2d",
+      "count": 1,
+      "reason": "Canonical Russian materialization evidence: retained byte-exact for sameDraft, backups, QR and source signature; pristine EN display is separately SHA-verified."
+    },
+    {
       "path": "src/infrastructure/recipes/repository.ts",
       "fingerprint": "15d8c028de28cdeb48bc461f",
       "count": 1,
@@ -11393,7 +11693,7 @@
       "path": "src/infrastructure/sharing/qrWriter.ts",
       "fingerprint": "010f59af3641f9feb4eb3294",
       "count": 1,
-      "reason": "qrWriter.ts:16 typed ShareError qrGeneration retains original Error.message for transport/validation regression compatibility. Both QR dialog and scanner render shareFailureMessage raw/scan descriptor; no payload format changed."
+      "reason": "qrWriter original encoder diagnostic retained only in Error.message; qrGenerationSafe raw/scan descriptor is parameterless and explicitly ignores any legacy private field. Both QR dialog and scanner use safe localized presentation; wire unchanged."
     },
     {
       "path": "src/infrastructure/sharing/repository.ts",

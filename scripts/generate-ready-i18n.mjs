@@ -60,6 +60,8 @@ function instructions(template,notes,lang){
  (notes.length?'\n\nCheck during preparation (not included in shopping or nutrition calculations):\n'+notes.map(n=>'• '+n).join('\n'):'')
 }
 const savedRecipes=[]
+const permittedDefinitions=normalized.ingredients.map(definition=>[definition.id,definition.preferredId??null])
+const permittedIndex=new Map(permittedDefinitions.map(([id],index)=>[id,index]))
 for(const template of source.recipes){
  const normalizedRecipe=recipes.get(template.slug),sourceRows=[],permitted=[],ruNotes=[],enNotes=[]
  for(const row of normalizedRecipe.rows){
@@ -69,15 +71,15 @@ for(const template of source.recipes){
   const marker=row.kind==='estimatedMass'?'≈ '+row.milli/1000+' г (USDA FDC '+row.weight.fdcId+', мера '+row.weight.portionId+')':
     row.kind==='estimatedVolume'?'≈ '+row.milli/1000+' мл (мерная ложка NIST)':row.kind==='count'?'Количество в штуках; масса не уточнена':undefined
   sourceRows.push([row.row,row.milli/1000,definition.unit,raw(item,'ru')+(marker?' → '+marker:'')])
-  permitted.push([row.row,definition.id,definition.preferredId??null])
+  permitted.push([row.row,permittedIndex.get(definition.id)])
  }
  const n=template.nutritionPerServing
  const category=['breakfast','lunch','dinner','dessert','snack'].includes(template.category)?template.category:null
- const evidence=[template.name.ru.trim(),template.baseServings,instructions(template,ruNotes,'ru').trim(),category,[n.calories,n.protein,n.fat,n.carbs],sourceRows]
+ const evidence=[template.name.ru.trim(),template.baseServings,instructions(template,ruNotes,'ru'),category,[n.calories,n.protein,n.fat,n.carbs],sourceRows]
  const hash=sha(JSON.stringify(evidence))
  savedRecipes.push([template.slug,hash,template.name.en,template.nativeName,instructions(template,enNotes,'en').trim(),permitted])
 }
-const projection={format:'more-food.saved-starter-presentation.v1',license:source.source.license,source:source.source.homepage,sourceSha256:sha(sourceBytes),normalizedSha256:sha(normalizedBytes),recipes:savedRecipes}
+const projection={format:'more-food.saved-starter-presentation.v1',license:source.source.license,source:source.source.homepage,sourceSha256:sha(sourceBytes),normalizedSha256:sha(normalizedBytes),definitions:permittedDefinitions,recipes:savedRecipes}
 const projectionText=JSON.stringify(projection)+'\n',projectionTarget=join(root,'src/i18n/content/saved-starter-presentation.json')
 if(process.argv.includes('--check')){
  if(readFileSync(projectionTarget,'utf8')!==projectionText)throw Error('Saved starter projection stale; regenerate and review source changes.')

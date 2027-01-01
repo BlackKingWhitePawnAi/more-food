@@ -1,3 +1,4 @@
+import {starterIntegrationEn} from './messages/starter-integration.en'
 import {nutritionDomainEn} from './messages/nutrition-domain.en'
 import {sharePhaseCEn} from './messages/share-phase-c.en'
 import {catalogueErrorsEn} from './messages/catalogue-errors.en'
@@ -22,6 +23,7 @@ export const en={
  ...catalogueErrorsEn,
  ...sharePhaseCEn,
  ...nutritionDomainEn,
+ ...starterIntegrationEn,
  ...recipeIntegrationEn,
  ...mealIntegrationEn,
  ...backupIntegrationEn,

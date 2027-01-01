@@ -178,5 +178,7 @@ export const sharePhaseCEn = {
   "share.failure.raw.field.carbsG": "Invalid QR data: carbohydrates",
   "share.failure.scan.field.carbsG": "MoreFood transfer error: Invalid QR data: carbohydrates",
   "share.failure.raw.field.gtin": "Invalid QR data: GTIN",
-  "share.failure.scan.field.gtin": "MoreFood transfer error: Invalid QR data: GTIN"
+  "share.failure.scan.field.gtin": "MoreFood transfer error: Invalid QR data: GTIN",
+  "share.failure.raw.qrGenerationSafe": "Could not generate QR.",
+  "share.failure.scan.qrGenerationSafe": "MoreFood transfer error: Could not generate QR."
 } as const

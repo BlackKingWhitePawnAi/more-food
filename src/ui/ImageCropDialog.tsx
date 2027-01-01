@@ -1,5 +1,5 @@
 import {message,renderMessage,type MessageInput} from '../i18n/message'
-import {ocrMessage} from '../i18n/ocrMessage'
+import {ocrFailureMessage} from '../i18n/ocrMessage'
 import {useEffect,useRef,useState,type PointerEvent} from 'react'
 import {useLocale} from '../i18n/react'
 import {EntityDialogShell} from './EntityDialogShell'
@@ -31,7 +31,7 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
    if(controller.signal.aborted){if(result.url!==url)URL.revokeObjectURL(result.url);return}
    ownedPreview=result.url!==url?result.url:''
    setPreview(result.url)
-  },reason=>{if(!controller.signal.aborted)setError(reason instanceof Error?ocrMessage(reason.message):message('crop.openFailed'))})
+  },reason=>{if(!controller.signal.aborted)setError(ocrFailureMessage(reason,message('crop.openFailed')))})
   return ()=>{live.current=false;controller.abort();URL.revokeObjectURL(url);if(ownedPreview)URL.revokeObjectURL(ownedPreview);sourceUrl.current=''}
  },[file])
  function point(event:PointerEvent<HTMLDivElement>):CropPoint{
@@ -81,7 +81,7 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
    if(!live.current)return
    const cropped=new File([frame.blob],file.name.replace(/\.[^.]+$/u,'')+(frame.blob.type==='image/jpeg'?'.jpg':'.png'),{type:frame.blob.type})
    onSelect(cropped)
-  }catch(reason){if(live.current)setError(reason instanceof Error?ocrMessage(reason.message):message('crop.failed'))}
+  }catch(reason){if(live.current)setError(ocrFailureMessage(reason,message('crop.failed')))}
   finally{processing.current=false;if(live.current)setBusy(false)}
  }
  const selected=cropTransform(rect,rotation).crop

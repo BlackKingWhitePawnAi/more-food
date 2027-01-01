@@ -6,6 +6,7 @@ export function shareFailureMessage(error:unknown,context:ShareFailureContext='r
  const details=error instanceof ShareError?error.details:undefined
  if(!details)return undefined
  if(details.reason==='invalidField'&&details.fieldCode)return message(`share.failure.${context}.field.${details.fieldCode}`)
- if(details.reason==='invalidField'||details.reason==='qrGeneration')return message(`share.failure.${context}.${details.reason}`,{field:details.field??'—'})
+ if(details.reason==='qrGeneration')return message(`share.failure.${context}.qrGenerationSafe`)
+ if(details.reason==='invalidField')return message(`share.failure.${context}.${details.reason}`,{field:details.field??'—'})
  return message(`share.failure.${context}.${details.reason}`)
 }

@@ -1,4 +1,4 @@
-import {protectMessage,restoreMessage} from './protection'
+import {protectMessage,restoreMessage,protectionRevision} from './protection'
 import {en} from '../en'
 import type {MessageKey,MessageValue} from '../types'
 
@@ -33,7 +33,7 @@ export async function prepareVerifiedDictionary(pack:VerifiedPack,engine:Transla
   async function translate(source:string):Promise<string|undefined>{
     abort(signal)
     const protectedMessage=protectMessage(source)
-    const hash=await digest(source);abort(signal)
+    const hash=await digest(protectionRevision+'\u0000'+source);abort(signal)
     const key=JSON.stringify([pack.locale,pack.modelVersion,pack.tokenizerVersion,pack.assetDigest,hash])
     // Cache stores only validated transport output, which is validated again
     // on read. A corrupted entry must not become trusted presentation.
