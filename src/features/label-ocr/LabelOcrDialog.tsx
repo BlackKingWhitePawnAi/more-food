@@ -1,3 +1,6 @@
+import {ocrFailureMessage,labelIssueMessage} from '../../i18n/ocrMessage'
+import {useLocale} from '../../i18n/react'
+import {message,renderMessage,type MessageDescriptor,type MessageInput} from '../../i18n/message'
 import {beginDiagnostic,errorCode,type DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect, useId, useRef, useState, type FormEvent, type ComponentProps } from 'react'
@@ -13,14 +16,14 @@ import { Button as M3Button, Card, ExpansionItem } from '../../ui/components'
 import { nextRecognitionProgress, preparingPhotos, type RecognitionProgress } from './recognitionProgress'
 import { clearFieldError, markFieldError, focusField } from '../../ui/formValidation'
 import { RequiredText, RequiredMark } from '../../ui/RequiredText'
-import { readReviewForm, reviewText, type ReviewErrors } from './reviewForm'
+import { readReviewFormDescriptors, reviewText, type ReviewErrorDescriptors } from './reviewForm'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { OcrLanguagePicker } from './OcrLanguagePicker'
 import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLanguagePreference'
 import { LabelPhotoCapture } from './LabelPhotoCapture'
 import { useOperationReport, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
-import {discardDraftQuestion,useQuestion} from '../../ui/QuestionDialog'
+import {useQuestion} from '../../ui/QuestionDialog'
 import {
   groupForControl, manualProductFields, nutritionValues, packageValues, readGroup, reviewValues,
   type Evidence, type ReviewControl, type ReviewGroup, type ReviewSelections, type ReviewValues,
@@ -44,8 +47,8 @@ type PreparedFrame = Awaited<ReturnType<typeof prepareLabelFrame>>
 type FrameDiagnostics = Pick<PreparedFrame, 'geometry' | 'quality'> & { preparationMs: number }
 interface Frame {
   id: string
-  label: string
-  textLabel: string
+  label: MessageDescriptor
+  textLabel: MessageDescriptor
   kind: LabelFrame['kind']
   picture?: Picture
   raw: string
@@ -58,19 +61,11 @@ function populatedFrame(frame:Frame):boolean {
   return Boolean(frame.picture||frame.raw.trim()||frame.parsed.trim()||frame.result)
 }
 const initialFrames = (): Frame[] => [
-  { id: 'front', label: 'Лицевая сторона', textLabel: 'Текст лицевой стороны', kind: 'front', raw: '', parsed: '' },
-  { id: 'back', label: 'Оборотная сторона', textLabel: 'Текст оборотной стороны', kind: 'other', raw: '', parsed: '' },
+  { id: 'front', label: message('ocr.front'), textLabel: message('ocr.frontText'), kind: 'front', raw: '', parsed: '' },
+  { id: 'back', label: message('ocr.back'), textLabel: message('ocr.backText'), kind: 'other', raw: '', parsed: '' },
 ]
-const frameKinds = [
-  { value: 'front', label: 'Лицевая сторона' }, { value: 'nutrition', label: 'КБЖУ' },
-  { value: 'composition', label: 'Состав' }, { value: 'other', label: 'Другое' },
-] as const
-const nutrientLabels = { kcal:'Энергия, ккал', proteinG:'Белки, г', fatG:'Жиры, г', carbsG:'Углеводы, г' } as const
-const nutrientKeys = Object.keys(nutrientLabels) as Array<keyof typeof nutrientLabels>
-const unitText = { g:'г', ml:'мл', pcs:'шт.' }
-const basisText = { per100g:'На 100 г', per100ml:'На 100 мл', perServing:'На порцию' }
-const fieldLabels = { name:'Название', brand:'Бренд', package:'Нетто', composition:'Состав' }
-const candidateGroups = Object.keys(fieldLabels) as Array<keyof typeof fieldLabels>
+const nutrientKeys = ['kcal','proteinG','fatG','carbsG'] as const
+const candidateGroups = ['name','brand','package','composition'] as const
 const maxFrames = 6
 
 interface ReviewOption {
@@ -94,6 +89,13 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   existing?: { name: string; qty: string; unit: LabelUnit }
   requireNet?: boolean
 }) {
+  const {t}=useLocale()
+  const frameKinds=[{value:'front',label:t('ocr.front')},{value:'nutrition',label:t('ocr.nutrition')},{value:'composition',label:t('ocr.composition')},{value:'other',label:t('ocr.other')}] as const
+  const nutrientLabels={kcal:t('ocr.energy'),proteinG:t('recipe.nutrition.proteinG'),fatG:t('recipe.nutrition.fatG'),carbsG:t('recipe.nutrition.carbsG')}
+  const unitText={g:t('recipe.unit.g'),ml:t('recipe.unit.ml'),pcs:t('recipe.unit.pcs')}
+  const basisText={per100g:t('ocr.basis100g'),per100ml:t('ocr.basis100ml'),perServing:t('ocr.basisServing')}
+  const fieldLabels={name:t('ocr.fieldName'),brand:t('ocr.brand'),package:t('ocr.net'),composition:t('ocr.composition')}
+  const frameLabel=(frame:Frame)=>renderMessage(t,frame.label)
   const notify = useNotify(),ask=useQuestion()
   const closing=useRef(false),mounted=useRef(true)
   const scopeId = useId()
@@ -112,9 +114,10 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const [draft, setDraft] = useState<LabelDraft>(() => parseLabel(''))
   const [selections, setSelections] = useState<ReviewSelections>({})
   const [revision, setRevision] = useState(0)
-  const [error, setErrorState] = useState('')
+  const [error, setErrorState] = useState<MessageInput>('')
   const [announcedError, setAnnouncedError] = useState(false)
-  const [validationWarnings, setValidationWarnings] = useState<string[]>([])
+  const [validationWarnings, setValidationWarnings] = useState<ReviewedLabel['warnings']>([])
+  const [validationWarningCodes,setValidationWarningCodes]=useState<ReviewedLabel['warningCodes']>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RecognitionProgress>()
   const [rawEdited, setRawEdited] = useState(false)
@@ -137,7 +140,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const needsServing = hasNutrition && values.basis === 'perServing'
 
   useOperationReport({
-    label:'Распознавание этикетки', status:busy?'running':error?'error':hasText?'ready':'draft',
+    label:t('ocr.title'), status:busy?'running':error?'error':hasText?'ready':'draft',
     progress:busy?progress?.fraction:undefined, dirty:true,
   })
   useEffect(() => onDraftChange?.(hasUserEdits), [hasUserEdits, onDraftChange])
@@ -154,8 +157,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }, [])
 
-  function setError(message: string) { setAnnouncedError(false); setErrorState(message) }
-  function reportAsyncError(message: string) {
+  function setError(message: MessageInput) { setAnnouncedError(false); setErrorState(message) }
+  function reportAsyncError(message: MessageInput) {
     const announce = visible() && !document.hidden
     setAnnouncedError(announce)
     setErrorState(message)
@@ -202,7 +205,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     setHighlight(current => current?.frameId === id ? undefined : current)
     if (previous.parsed.trim()) {
       reparse(next)
-      setError(previous.rawManual ? 'Кадр изменён. Ручной текст доступен для проверки.' : 'Кадр изменён. Распознайте его заново или заполните поля вручную.')
+      setError(previous.rawManual ? message('ocr.changedManual') : message('ocr.changed'))
     } else setError('')
   }
 
@@ -218,14 +221,14 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       const previous = currentFrames.current.find(frame => frame.id === id)
       if (!previous) return
       if (populatedFrame(previous)) {
-        if (!visible() || document.hidden || !await ask({title:'Заменить кадр?',message:'Прежнее фото и распознанные данные кадра будут заменены. Ручной текст и правки полей сохранятся.',confirmLabel:'Заменить кадр',cancelLabel:'Оставить прежний'})) return
+        if (!visible() || document.hidden || !await ask({title:message('ocr.replaceQuestion'),message:message('ocr.replaceMessage'),confirmLabel:message('ocr.replaceConfirm'),cancelLabel:message('ocr.replaceCancel')})) return
       }
       if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
       pictureUrls.current.add(url)
       invalidateFrame(id, { file, url, transform });finish('success')
     } catch (e) {
-      if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(e instanceof Error ? e.message : 'Фото не удалось прочитать.')}
+      if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(ocrFailureMessage(e,message('ocr.readFailed')))}
     } finally {
       finish('cancelled','aborted')
       if (photoRequests.current.get(id) === request) photoRequests.current.delete(id)
@@ -240,7 +243,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function removePhoto(id: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current)return
-    if(populatedFrame(previous)&&!await ask({title:'Убрать кадр?',message:'Фото и распознанные данные кадра будут удалены. Ручной текст и правки полей останутся.',confirmLabel:'Убрать кадр',cancelLabel:'Оставить фото'}))return
+    if(populatedFrame(previous)&&!await ask({title:message('ocr.removeQuestion'),message:message('ocr.removeMessage'),confirmLabel:message('ocr.removeConfirm'),cancelLabel:message('ocr.removeCancel')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     removePhotoUnchecked(id)
   }
@@ -248,7 +251,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function removeFrame(id: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current)return
-    if(populatedFrame(previous)&&!await ask({title:'Удалить слот фото?',message:'Фото, текст и распознанные данные этого слота будут удалены. Ручные правки полей останутся.',confirmLabel:'Удалить слот',cancelLabel:'Оставить слот'}))return
+    if(populatedFrame(previous)&&!await ask({title:message('ocr.deleteSlotQuestion'),message:message('ocr.deleteSlotMessage'),confirmLabel:message('ocr.deleteSlot'),cancelLabel:message('ocr.keepSlot')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     removePhotoUnchecked(id)
     storeFrames(currentFrames.current.filter(frame => frame.id !== id))
@@ -259,7 +262,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     if (currentFrames.current.length >= maxFrames) return
     const number = nextFrameNumber.current++
     storeFrames([...currentFrames.current, {
-      id:'frame-' + number, label:'Фото ' + number, textLabel:'Текст кадра ' + number, kind:'other', raw:'', parsed:'',
+      id:'frame-' + number, label:message('ocr.frameNumber',{count:number}), textLabel:message('ocr.frameText',{count:number}), kind:'other', raw:'', parsed:'',
     }])
   }
 
@@ -274,7 +277,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     setCameraFrame(undefined)
     setBusy(true)
     setError('')
-    setProgress(preparingPhotos())
+    setProgress(preparingPhotos(t))
     const isCurrent = () => controller.current === abort && !abort.signal.aborted
     const startedImages: FrameDiagnostics[] = []
     const received = new Set<number>()
@@ -311,17 +314,17 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           images.push(blob)
         }
         return recognizeLabelImages(images, message => {
-          if (isCurrent()) setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(), message, chosen.length))
+          if (isCurrent()) setProgress(previous => nextRecognitionProgress(previous ?? preparingPhotos(t), message, chosen.length,t))
         }, abort.signal, languages, {
           onImage:applyResult,engine,
           regions:chosen.map(({ picture }) => Boolean(target && Object.values(picture.transform.crop).some(value => value > 0))),
         })
       },{trace:diagnosticTrace,signal:abort.signal,engine})
       if (!isCurrent()) return
-      if (!texts.some(value => value.trim())) reportAsyncError('Текст не распознан. Измените кадрирование, переснимите фото или введите текст.')
-      else if (visible() && !document.hidden) notify('Текст распознан. Проверьте черновик по этикетке.')
+      if (!texts.some(value => value.trim())) reportAsyncError(message('ocr.noText'))
+      else if (visible() && !document.hidden) notify(message('ocr.recognized'))
     } catch (e) {
-      if (isCurrent()) reportAsyncError(e instanceof Error ? e.message : 'Распознавание недоступно. Введите текст вручную.')
+      if (isCurrent()) reportAsyncError(ocrFailureMessage(e,message('ocr.recognitionFailed')))
     } finally {
       if (controller.current === abort) {
         controller.current = null
@@ -334,7 +337,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   function stopRecognition() {
     controller.current?.abort()
     setProgress(undefined)
-    setError('Распознавание отменено. Можно заполнить поля вручную.')
+    setError(message('ocr.cancelled'))
   }
 
   function resetConfirmation(form: HTMLFormElement) {
@@ -365,7 +368,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function replaceRawWithRecognition(id: string, text: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current||previous.result?.text!==text)return
-    if(previous.rawManual&&previous.raw!==text&&!await ask({title:'Заменить ручной текст?',message:'Ручной текст этого кадра будет заменён результатом OCR. Правки полей останутся.',confirmLabel:'Заменить текст',cancelLabel:'Оставить ручной текст'}))return
+    if(previous.rawManual&&previous.raw!==text&&!await ask({title:message('ocr.replaceTextQuestion'),message:message('ocr.replaceTextMessage'),confirmLabel:message('ocr.replaceText'),cancelLabel:message('ocr.keepText')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     const next = updateFrame(id, frame => ({ ...frame, raw:text, parsed:text, rawManual:false }))
     reparse(next)
@@ -374,11 +377,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function cancel() {
     if(closing.current)return
     closing.current=true
-    try {if(hasUserEdits&&!await ask(discardDraftQuestion))return;onCancel()}
+    try {if(hasUserEdits&&!await ask({title:message('ocr.discardTitle'),message:message('ocr.discardMessage'),confirmLabel:message('ocr.discardConfirm'),cancelLabel:message('ocr.discardStay')}))return;onCancel()}
     finally{closing.current=false}
   }
 
-  function showErrors(form: HTMLFormElement, errors: ReviewErrors) {
+  function showErrors(form: HTMLFormElement, errors: ReviewErrorDescriptors) {
     let first: HTMLElement | undefined
     for (const [key,message] of Object.entries(errors)) {
       const group = form.querySelector<HTMLElement>(`[data-choice-name="${CSS.escape(key)}"]`)
@@ -389,7 +392,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       first ??= target
     }
     if (first) focusField(first)
-    notify(Object.values(errors)[0] ?? 'Проверьте выделенные поля.','error')
+    notify(Object.values(errors)[0] ?? message('ocr.checkFields'),'error')
   }
 
   function confirm(event: FormEvent<HTMLFormElement>) {
@@ -402,12 +405,12 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     const rawFront = currentFrames.current[0]?.raw ?? ''
     const rawBack = currentFrames.current.slice(1).map(frame => frame.raw.trim()).filter(Boolean).join('\n\n')
     try {
-      const { updated, errors } = readReviewForm(data,{ ...draft, rawFront, rawBack },requireNet)
+      const { updated, errors } = readReviewFormDescriptors(data,{ ...draft, rawFront, rawBack },requireNet)
       if (Object.keys(errors).length) { showErrors(form, errors); return }
       const reviewed = validateReviewedLabel(updated,requireNet)
       if (reviewed.warnings.length && !data.has('acceptWarnings')) {
-        setValidationWarnings(reviewed.warnings)
-        requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:'Подтвердите необычные значения по этикетке.' }) })
+        setValidationWarnings(reviewed.warnings);setValidationWarningCodes(reviewed.warningCodes)
+        requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:message('ocr.acceptWarningsError') }) })
         return
       }
       const primary = reviewText(data, 'primary')
@@ -419,7 +422,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         ...(reviewed.nutrition && preparation ? { nutritionPreparation:preparation } : {}),
         ...(primaryPhoto ? { primaryPhoto } : {}),
       })
-    } catch (e) { notify(e instanceof Error ? e.message : 'Проверьте черновик.','error') }
+    } catch (e) { notify(ocrFailureMessage(e,message('ocr.checkDraft')),'error') }
   }
 
   function optionsFor(group: ReviewGroup): ReviewOption[] {
@@ -427,9 +430,9 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       id:option.id,
       preparation:option.preparation,
       label:[
-        option.basis ? basisText[option.basis] : 'База не определена',
+        option.basis ? basisText[option.basis] : t('ocr.undefinedBasis'),
         option.basis === 'perServing' && option.serving ? option.serving.value + ' ' + unitText[option.serving.unit] : '',
-        option.preparation === 'dry' ? 'В сухом виде' : option.preparation === 'prepared' ? 'В готовом виде' : '',
+        option.preparation === 'dry' ? t('ocr.dry') : option.preparation === 'prepared' ? t('ocr.prepared') : '',
         ...nutrientKeys.flatMap(key => option.nutrients[key] === null ? [] : [nutrientLabels[key] + ' ' + option.nutrients[key]]),
       ].filter(Boolean).join(' · '),
       values:nutritionValues(option.basis, option.serving, option.nutrients),
@@ -484,7 +487,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     const options = optionsFor(group)
     const selection = selections[group]
     if (!options.length && !selection) return null
-    const field = group === 'nutrition' ? 'КБЖУ' : fieldLabels[group]
+    const field = group === 'nutrition' ? t('ocr.nutrition') : fieldLabels[group]
     const grouped = new Map<string, ReviewOption[]>()
     for (const option of options) {
       const key = JSON.stringify([Object.values(option.values).map(comparableValue), option.preparation])
@@ -497,24 +500,24 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       const frame = frames.find(item => item.id === evidence.photoId)
       const polygon = photoPolygon(evidence)
       return <>
-        <p>{frame?.result ? 'Фото: ' + frame.label : frame ? 'Текст: ' + frame.label : 'Кадр удалён'}{evidence.derived ? ' · вычислено' : ''}</p>
+        <p>{frame?.result ? t('ocr.sourcePhoto',{label:frameLabel(frame)}) : frame ? t('ocr.sourceText',{label:frameLabel(frame)}) : t('ocr.deletedFrame')}{evidence.derived ? t('ocr.derived') : ''}</p>
         <p className={styles.sourceText}>{evidence.rawText}</p>
-        {polygon.length > 0 && <Button variant="text" onClick={() => showSource(evidence, polygon)}>Показать на фото</Button>}
+        {polygon.length > 0 && <Button variant="text" onClick={() => showSource(evidence, polygon)}>{t('ocr.showPhoto')}</Button>}
       </>
     }
-    return <ExpansionItem key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? 'Варианты КБЖУ' : 'Источник КБЖУ') : field + (offersChoice ? ' · есть варианты' : ' · источник')}</>}>
-      <div role="group" aria-label={group === 'nutrition' ? 'Варианты КБЖУ' : 'Варианты для поля ' + field}>
+    return <ExpansionItem key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? t('ocr.nutritionOptions') : t('ocr.nutritionSource')) : t(offersChoice?'ocr.fieldOptions':'ocr.fieldSource',{field})}</>}>
+      <div role="group" aria-label={group === 'nutrition' ? t('ocr.nutritionOptions') : t('ocr.fieldOptionsAria',{field})}>
         {selection && <div>
-          <p>Текущее значение{selection.manual.length ? ' · ручная правка' : ' · подтверждено'}</p>
+          <p>{t(selection.manual.length?'ocr.currentManual':'ocr.currentConfirmed')}</p>
           {offersChoice && <p>{group === 'nutrition'
             ? [
               basisText[values.basis as keyof typeof basisText],
               ...nutrientKeys.flatMap(key => values[key] ? [nutrientLabels[key] + ' ' + values[key]] : []),
             ].filter(Boolean).join(' · ')
             : group === 'package' ? values['нетто'] + ' ' + unitText[values.netUnit as keyof typeof unitText]
-              : values[group] || 'Пусто'}</p>}
+              : values[group] || t('ocr.empty')}</p>}
           {selection.evidence && (!frames.find(frame => frame.id === selection.evidence?.photoId)?.parsed ||
-            (selection.evidence.blockIds.length > 0 && !photoPolygon(selection.evidence).length)) && <p>Исходный участок изменён или удалён.</p>}
+            (selection.evidence.blockIds.length > 0 && !photoPolygon(selection.evidence).length)) && <p>{t('ocr.sourceGone')}</p>}
           {selection.evidence && !options.some(option => optionMatches(option, selection.values)) && renderEvidence(selection.evidence)}
         </div>}
         {[...grouped].map(([key, matching]) => {
@@ -523,7 +526,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
             {offersChoice && <p>{option.label}</p>}
             {matching.map((item, index) => <div key={item.evidence.photoId + '-' + index}>{renderEvidence(item.evidence)}</div>)}
             {offersChoice && <Button variant="tonal" disabled={optionMatches(option, values) && option.preparation === selection?.preparation} onClick={() => chooseOption(group, option)}>
-              {'Выбрать: ' + option.label}
+              {t('ocr.chooseOption',{label:option.label})}
             </Button>}
           </div>
         })}
@@ -563,7 +566,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         } }
       })
     }
-    const { errors } = readReviewForm(data, draft, requireNet)
+    const { errors } = readReviewFormDescriptors(data, draft, requireNet)
     for (const marked of form.querySelectorAll<HTMLElement>('[data-mf-invalid]')) {
       const key = marked.dataset.choiceName ?? marked.getAttribute('name') ?? ''
       if (key === 'acceptWarnings' && target instanceof HTMLInputElement && target.name === 'acceptWarnings' && !target.checked) continue
@@ -572,98 +575,98 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     }
   }
 
-  return <section className={styles.dialog} aria-label="Распознавание этикетки" data-no-swipe data-draft-ignore data-ocr-draft data-draft-dirty={hasUserEdits||undefined}>
-    <Card className={styles.step}><div className={styles.stepTitle}><h3>Фото этикетки</h3></div>
-      <p>Снимите или загрузите этикетку. Можно добавить несколько кадров. Фото и текст остаются на устройстве.</p>
+  return <section className={styles.dialog} aria-label={t('ocr.title')} data-no-swipe data-draft-ignore data-ocr-draft data-draft-dirty={hasUserEdits||undefined}>
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>{t('ocr.photoTitle')}</h3></div>
+      <p>{t('ocr.photoHelp')}</p>
       <div className={styles.pictures}>
         {frames.map(frame => <fieldset id={scopeId + frame.id} key={frame.id} tabIndex={-1} disabled={busy}>
-          <legend>{frame.label}</legend>
-          <FloatingLabel caption={<>Тип кадра</>}><select value={frame.kind} onChange={event => {
+          <legend>{frameLabel(frame)}</legend>
+          <FloatingLabel caption={<>{t('ocr.frameType')}</>}><select value={frame.kind} onChange={event => {
             const kind = event.currentTarget.value as Frame['kind']
             const next = updateFrame(frame.id, previous => ({ ...previous, kind }))
             if (frame.parsed.trim()) reparse(next)
           }}>{frameKinds.map(kind => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></FloatingLabel>
-          <LabelPhotoCapture picture={frame.picture} label={frame.label} disabled={busy}
+          <LabelPhotoCapture picture={frame.picture} label={frameLabel(frame)} disabled={busy}
             onSelect={(file,transform) => void choosePhoto(frame.id, file,transform)}
             onTransform={transform => { if (frame.picture) invalidateFrame(frame.id, { ...frame.picture, transform }) }}
             onRemove={() => removePhoto(frame.id)} cameraOpen={cameraFrame === frame.id}
             onCameraOpenChange={open => setCameraFrame(current => open ? frame.id : current === frame.id ? undefined : current)}
             highlight={highlight?.frameId === frame.id ? highlight.polygon : undefined} />
-          {frame.picture && <Button variant="secondary" onClick={() => void recognize(frame.id)}>Распознать участок</Button>}
-          {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>Удалить слот фото</Button>}
+          {frame.picture && <Button variant="secondary" onClick={() => void recognize(frame.id)}>{t('ocr.recognizeRegion')}</Button>}
+          {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>{t('ocr.deletePhotoSlot')}</Button>}
         </fieldset>)}
       </div>
-      <ChoiceGroup className={styles.choiceGroup} label="Движок OCR" name={scopeId+'-engine'} value={engine} disabled={busy}
-        options={[{value:'tesseract',label:'Tesseract (по умолчанию)'},{value:'paddle',label:'PaddleOCR (экспериментальный)'}]}
+      <ChoiceGroup className={styles.choiceGroup} label={t('ocr.engine')} name={scopeId+'-engine'} value={engine} disabled={busy}
+        options={[{value:'tesseract',label:t('ocr.defaultEngine')},{value:'paddle',label:t('ocr.experimentalEngine')}]}
         onChange={value=>setEngine(value==='paddle'?'paddle':'tesseract')}/>
-      {engine==='paddle'&&<p className={styles.hint}>Кириллица и английский. При первом запуске нужны модели и WASM (около 49 МБ). Распознавание выполняется на устройстве; результат необходимо проверить. Автоматического переключения движка нет.</p>}
+      {engine==='paddle'&&<p className={styles.hint}>{t('ocr.paddleHelp')}</p>}
       {engine==='tesseract'&&<OcrLanguagePicker languages={languages} disabled={busy} onChange={next => {
         setLanguages(next)
         saveOcrLanguagePreference(next)
       }} />}
       <div className={styles.actions}>
-        <Button variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>Добавить фото</Button>
-        <Button icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>Распознать текст</Button>
-        {busy && <Button icon="close" variant="tonal" aria-label="Отменить распознавание" onClick={stopRecognition}>Отменить</Button>}
+        <Button variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>{t('ocr.addPhoto')}</Button>
+        <Button icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>{t('ocr.recognizeText')}</Button>
+        {busy && <Button icon="close" variant="tonal" aria-label={t('ocr.stopAria')} onClick={stopRecognition}>{t('ocr.stop')}</Button>}
       </div>
       {progress && <div className={styles.progressPanel}>
-        <div className={styles.progressHeading}><span role="status">{progress.label}</span>{progress.fraction !== undefined && <span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
-        <progress aria-label="Ход распознавания" max={1} value={progress.fraction} />
+        <div className={styles.progressHeading}><span role="status">{renderMessage(t,progress.labelMessage??progress.label)}</span>{progress.fraction !== undefined && <span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
+        <progress aria-label={t('ocr.progressAria')} max={1} value={progress.fraction} />
       </div>}
-      {error && <p data-testid="ocr-error" role={announcedError ? undefined : 'status'} className={styles.photoMessage}>{error}</p>}
-      {frames.some(frame => frame.diagnostics && frame.result) && <ExpansionItem heading={<>Диагностика распознавания</>}>
+      {error && <p data-testid="ocr-error" role={announcedError ? undefined : 'status'} className={styles.photoMessage}>{renderMessage(t,error)}</p>}
+      {frames.some(frame => frame.diagnostics && frame.result) && <ExpansionItem heading={<>{t('ocr.diagnostics')}</>}>
         {frames.map(frame => frame.diagnostics && frame.result && <div key={frame.id} className={styles.diagnostics}>
-          <p>{frame.label} · {frame.result.engine==='paddle'?'PaddleOCR':'Tesseract'} {frame.result.engineVersion} · WASM</p>
-          <p>Модели {frame.result.modelVersion} · подготовка {Math.round(frame.diagnostics.preparationMs)} мс · запуск {Math.round(frame.result.initializationMs)} мс · распознавание {Math.round(frame.result.elapsedMs)} мс</p>
-          <p>Исходник {frame.diagnostics.geometry.sourceWidth} × {frame.diagnostics.geometry.sourceHeight} · область {Math.round(frame.diagnostics.geometry.roi.width)} × {Math.round(frame.diagnostics.geometry.roi.height)} · вход OCR {frame.diagnostics.geometry.frameWidth} × {frame.diagnostics.geometry.frameHeight} пикс.</p>
-          {frame.diagnostics.quality && <p>Яркость {Math.round(frame.diagnostics.quality.meanBrightness)} из 255 · оценка резкости {Math.round(frame.diagnostics.quality.sharpness)}</p>}
+          <p>{frameLabel(frame)} · {frame.result.engine==='paddle'?'PaddleOCR':'Tesseract'} {frame.result.engineVersion} · WASM</p>
+          <p>{t('ocr.diagnostics.models',{version:frame.result.modelVersion,prep:Math.round(frame.diagnostics.preparationMs),start:Math.round(frame.result.initializationMs),elapsed:Math.round(frame.result.elapsedMs)})}</p>
+          <p>{t('ocr.diagnostics.dimensions',{sw:frame.diagnostics.geometry.sourceWidth,sh:frame.diagnostics.geometry.sourceHeight,rw:Math.round(frame.diagnostics.geometry.roi.width),rh:Math.round(frame.diagnostics.geometry.roi.height),fw:frame.diagnostics.geometry.frameWidth,fh:frame.diagnostics.geometry.frameHeight})}</p>
+          {frame.diagnostics.quality && <p>{t('ocr.diagnostics.quality',{brightness:Math.round(frame.diagnostics.quality.meanBrightness),sharpness:Math.round(frame.diagnostics.quality.sharpness)})}</p>}
         </div>)}
       </ExpansionItem>}
     </Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><h3>Распознанный текст / ручной ввод</h3></div>
-      <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>Распознанный текст / ручной ввод</legend>
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>{t('ocr.manualInput')}</h3></div>
+      <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>{t('ocr.manualInput')}</legend>
         {frames.map(frame => <div key={frame.id}>
-          <FloatingLabel caption={<>{frame.textLabel}</>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
-          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem heading={<>Текст нового распознавания</>}>
+          <FloatingLabel caption={<>{renderMessage(t,frame.textLabel)}</>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
+          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem heading={<>{t('ocr.newText')}</>}>
             <p className={styles.sourceText}>{frame.result.text}</p>
-            <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>Заменить ручной текст результатом OCR</Button>
+            <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>{t('ocr.replaceByOCR')}</Button>
           </ExpansionItem>}
         </div>)}
-        <Button icon="edit" variant="secondary" onClick={extract}>Извлечь поля из текста</Button>
-        {rawDirty && <p role="status">Текст изменён. Проверьте поля вручную или извлеките новые варианты.</p>}
-        {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{issue}</li>)}</ul>}
+        <Button icon="edit" variant="secondary" onClick={extract}>{t('ocr.extract')}</Button>
+        {rawDirty && <p role="status">{t('ocr.rawDirty')}</p>}
+        {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{renderMessage(t,labelIssueMessage(draft.issueCodes?.[index],issue))}</li>)}</ul>}
       </fieldset>
     </Card>
-    <Card className={styles.step}><div className={styles.stepTitle}><h3>Данные товара</h3></div>
+    <Card className={styles.step}><div className={styles.stepTitle}><h3>{t('ocr.productData')}</h3></div>
       <form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={updateReview}>
-        <fieldset disabled={busy} className={styles.plainFields}><legend>Проверьте черновик по этикетке</legend>
+        <fieldset disabled={busy} className={styles.plainFields}><legend>{t('ocr.reviewDraft')}</legend>
           <div className={styles.grid}>
-            <FloatingLabel caption={<><RequiredText>Название товара</RequiredText></>}><input name="name" required defaultValue={values.name} /></FloatingLabel>
-            <FloatingLabel caption={<>Бренд</>}><input name="brand" defaultValue={values.brand} /></FloatingLabel>
-            <FloatingLabel caption={<>{requireNet ? <RequiredText>Нетто</RequiredText> : 'Нетто'}</>}><input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
-            <ChoiceGroup className={styles.choiceGroup} label="Единица нетто" name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'},{value:'pcs',label:'шт.'}]} />
+            <FloatingLabel caption={<><RequiredText>{t('ocr.productName')}</RequiredText></>}><input name="name" required defaultValue={values.name} /></FloatingLabel>
+            <FloatingLabel caption={<>{t('ocr.brand')}</>}><input name="brand" defaultValue={values.brand} /></FloatingLabel>
+            <FloatingLabel caption={<>{requireNet ? <RequiredText>{t('ocr.net')}</RequiredText> : t('ocr.net')}</>}><input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
+            <ChoiceGroup className={styles.choiceGroup} label={t('ocr.netUnit')} name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')},{value:'pcs',label:t('recipe.unit.pcs')}]} />
           </div>
           {(!draft.name && existing?.name && !selections.name || !draft.net && existingNet && !selections.package) &&
-            <p>Поля без распознанного значения заполнены из текущей карточки.</p>}
-          <FloatingLabel caption={<>Состав</>}><textarea name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
+            <p>{t('ocr.existingFields')}</p>}
+          <FloatingLabel caption={<>{t('ocr.composition')}</>}><textarea name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
           {candidateGroups.map(renderSources)}
-          <ChoiceGroup className={styles.choiceGroup} label="База КБЖУ" name="basis" required={hasNutrition}
-            defaultValue={values.basis} options={[{value:'',label:'Не определена'},{value:'per100g',label:'На 100 г'},{value:'per100ml',label:'На 100 мл'},{value:'perServing',label:'На порцию'}]} />
+          <ChoiceGroup className={styles.choiceGroup} label={t('ocr.basis')} name="basis" required={hasNutrition}
+            defaultValue={values.basis} options={[{value:'',label:t('ocr.basisUndefined')},{value:'per100g',label:t('ocr.basis100g')},{value:'per100ml',label:t('ocr.basis100ml')},{value:'perServing',label:t('ocr.basisServing')}]} />
           <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} inputMode="decimal" defaultValue={values[key]} /></FloatingLabel>)}</div>
           <div className={styles.grid}>
-            <FloatingLabel caption={<>{needsServing ? <RequiredText>Если на порцию: размер порции</RequiredText> : 'Если на порцию: размер порции'}</>}><input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
+            <FloatingLabel caption={<>{needsServing ? <RequiredText>{t('ocr.servingSize')}</RequiredText> : t('ocr.servingSize')}</>}><input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
             </FloatingLabel>
-            <ChoiceGroup className={styles.choiceGroup} label="Единица порции" name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:'г'},{value:'ml',label:'мл'}]} />
+            <ChoiceGroup className={styles.choiceGroup} label={t('ocr.servingUnit')} name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')}]} />
           </div>
           {renderSources('nutrition')}
-          <ChoiceGroup className={styles.choiceGroup} label="Фото для сохранения (одно, оригинал)" name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
-            options={[{ value:'none',label:'Не сохранять фото' }, ...selectedPhotos.map(frame => ({ value:frame.id,label:frame.label }))]} />
-          <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми. <RequiredMark/></span></label>
-          {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
-            <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>Подтверждаю необычные значения по этикетке. <RequiredMark/></span></label></>}
+          <ChoiceGroup className={styles.choiceGroup} label={t('ocr.primaryPhoto')} name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
+            options={[{ value:'none',label:t('ocr.skipPhoto') }, ...selectedPhotos.map(frame => ({ value:frame.id,label:frameLabel(frame) }))]} />
+          <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>{t('ocr.confirmReview')} <RequiredMark/></span></label>
+          {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map((warning,index) => <li key={warning}>{renderMessage(t,labelIssueMessage(validationWarningCodes?.[index],warning))}</li>)}</ul>
+            <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>{t('ocr.confirmWarnings')} <RequiredMark/></span></label></>}
         </fieldset>
-        <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>Подтвердить и открыть карточку товара</Button><Button variant="text" onClick={cancel}>Отмена</Button></div>
-        <p>В карточке товара можно исправить данные и выбрать ингредиент перед сохранением.</p>
+        <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>{t('ocr.apply')}</Button><Button variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
+        <p>{t('ocr.applyHelp')}</p>
       </form>
     </Card>
   </section>

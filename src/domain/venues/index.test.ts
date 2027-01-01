@@ -1,6 +1,8 @@
+import {createTranslator} from '../../i18n/translate'
+import {renderMessage} from '../../i18n/message'
 import {describe,it,expect} from 'vitest'
 import type {Ingredient} from '../catalogue/types'
-import {calculateRestaurantNutrition,resolveRestaurantItem,validateRestaurantItem,validateRestaurantDraft,validateVenueDraft,menuIdentity,matchMenuNutrition,type RestaurantRecipeDraft} from './index'
+import {calculateRestaurantNutrition,resolveRestaurantItem,validateRestaurantItem,validateRestaurantDraft,validateVenueDraft,VenueValidationError,menuIdentity,matchMenuNutrition,type RestaurantRecipeDraft} from './index'
 const ingredient=(id:string,kcal:number,proteinG:number,fatG:number,carbsG:number):Ingredient=>({id,name:id,nameNormalized:id,aliases:[],baseUnit:'g',source:'manual',preferredProductId:'never-use',defaultNutrition:{basis:'per100g',kcal,proteinG,fatG,carbsG}})
 const fixtures=[[ingredient('курица',165,31,3.6,0),100000],[ingredient('рис',130,2.7,.3,28),120000],[ingredient('овощи',20,1,.2,4),65000],[ingredient('масло',900,0,100,0),15000]] as const
 const items=fixtures.map(([i,milli])=>resolveRestaurantItem({id:i.id,ingredientId:i.id,ingredientName:i.name,amount:{milli,unit:'g'},ingredientSource:'printed',amountSource:'estimated'},i))
@@ -39,4 +41,12 @@ describe('restaurant domain',()=>{
   expect(menuIdentity({...draft,title:' БОУЛ '})).toBe(menuIdentity(draft))
   expect(()=>validateVenueDraft({id:'v',name:'Кафе',kind:'cafe',source:'manual',favorite:false,lat:NaN,lng:0})).toThrow()
  })
+})
+
+it('keeps validation stable and provides a typed translated explanation',()=>{
+ try{validateVenueDraft({id:'v',name:'',kind:'cafe',source:'manual',favorite:false,lat:0,lng:0});throw new Error('expected refusal')}catch(error){
+  expect(error).toBeInstanceOf(VenueValidationError)
+  expect(error).toMatchObject({name:'ValidationError',message:'Название: некорректный текст.'})
+  expect(renderMessage(createTranslator('en'),(error as VenueValidationError).description)).toBe('Name: invalid text.')
+ }
 })

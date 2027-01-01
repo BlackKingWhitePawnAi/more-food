@@ -1,3 +1,4 @@
+import {PhotoFailure} from '../ocr/photoFailure'
 import { inspectLabelPhoto } from '../ocr/image-preparation'
 import { scannerResultKey,type ScannerDetection } from './classification'
 import type { ScannerDecoder } from './live-decoder'
@@ -48,7 +49,7 @@ export async function readScannerPhoto(file: File): Promise<ImageData> {
     image.src = url
     await image.decode()
     const context = canvas.getContext('2d', { willReadFrequently:true })
-    if (!context || !image.naturalWidth || !image.naturalHeight) throw new Error('Не удалось открыть фото.')
+    if (!context || !image.naturalWidth || !image.naturalHeight) throw new PhotoFailure('imageRead','Не удалось открыть фото.')
     return drawPixels(context, image, fullArea(image.naturalWidth,image.naturalHeight), 2400)
   } finally {
     canvas.width = canvas.height = 0

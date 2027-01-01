@@ -5,8 +5,11 @@ import { resolveCatalogueRecipe, type RecipeSaveOptions } from './resolve'
 import {isHomeRecipe,isHomeRecipeItem,type RecipeItemRecord,type RecipeRecord,type StoredRecipe,type AnyStoredRecipe} from './types'
 import {RestaurantRecipeRepository} from '../venues/repository'
 
+import type {DomainError} from '../../domain/quantities/result'
+
+export type RecipeFailureKind='restaurantReplace'|'originChange'|'editIntent'|'saveConflict'|'copyChanged'|'copyOrigin'|'copyIntent'|'copyConflict'|'usedSeries'|'restaurantDelete'|'usedPlan'
 export class RecipeError extends Error {
-  constructor(message: string) {
+  constructor(message: string,readonly reason?:RecipeFailureKind,readonly domain?:DomainError) {
     super(message)
     this.name = 'RecipeError'
   }
@@ -59,21 +62,21 @@ export class RecipeRepository {
       return await diagnoseTransaction(trace,()=>this.db.transaction(
         'rw', [this.db.recipes, this.db.recipeItems, this.db.ingredients, this.db.products], async () => {
           const existing = await this.db.recipes.get(draft.id)
-          if(existing&&!isHomeRecipe(existing))throw new RecipeError('Ресторанное блюдо нельзя заменить домашним.')
+          if(existing&&!isHomeRecipe(existing))throw new RecipeError('Ресторанное блюдо нельзя заменить домашним.','restaurantReplace')
           // Imported attribution is immutable. An ordinary edit may omit it,
           // but cannot detach or substitute the licensed source.
           if(draft.recipeOrigin!==undefined&&(!isRecipeOrigin(draft.recipeOrigin)
             ||(existing&&(!existing.recipeOrigin||!isRecipeOrigin(existing.recipeOrigin)||!sameRecipeOrigin(existing.recipeOrigin,draft.recipeOrigin)))))
-            throw new RecipeError('Нельзя изменять исходный источник рецепта.')
+            throw new RecipeError('Нельзя изменять исходный источник рецепта.','originChange')
           const sourceDraft=existing?.recipeOrigin?{...draft,recipeOrigin:existing.recipeOrigin}:draft
           const oldRows = await this.db.recipeItems.where('recipeId').equals(draft.id).toArray()
-          if(existing?.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при редактировании.')
+          if(existing?.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при редактировании.','editIntent')
           const ingredientIds = [...new Set([...draft.items.map(item => item.ingredientId),...(draft.ingredientIntents??[]).flatMap(item=>item.ingredientId?[item.ingredientId]:[])])]
           const productIds = [...new Set([...draft.items,...draft.ingredientIntents??[]].flatMap(item => item.productId ? [item.productId] : []))]
           const ingredients = (await this.db.ingredients.bulkGet(ingredientIds)).filter(item => item !== undefined)
           const products = (await this.db.products.bulkGet(productIds)).filter(item => item !== undefined)
           const resolved = resolveCatalogueRecipe(sourceDraft, ingredients, products, oldRows.filter(isHomeRecipeItem).map(itemFromRecord), {...options,preserveCopySnapshot:false})
-          if (!resolved.ok) throw new RecipeError(resolved.error.message)
+          if (!resolved.ok) throw new RecipeError(resolved.error.message,undefined,resolved.error)
           const { items, ...base } = resolved.value
           const timestamp = this.clock()
           const record: RecipeRecord = { ...base, createdAt: existing?.createdAt ?? timestamp, updatedAt: timestamp }
@@ -90,7 +93,7 @@ export class RecipeRepository {
       ))
     } catch (error) {
       if (error instanceof Error && (error.name === 'ConstraintError' || error.name === 'BulkError')) {
-        throw new RecipeError('Не удалось сохранить рецепт: конфликт идентификаторов строк.')
+        throw new RecipeError('Не удалось сохранить рецепт: конфликт идентификаторов строк.','saveConflict')
       }
       throw error
     }
@@ -103,18 +106,18 @@ export class RecipeRepository {
     try{
       return await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.db.recipes,this.db.recipeItems,this.db.ingredients,this.db.products],async()=>{
         const source=await this.db.recipes.get(sourceId)
-        if(!source||!isHomeRecipe(source)||source.updatedAt!==expected.updatedAt)throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.')
+        if(!source||!isHomeRecipe(source)||source.updatedAt!==expected.updatedAt)throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.','copyChanged')
         if(draft.recipeOrigin!==undefined&&(!source.recipeOrigin||!isRecipeOrigin(draft.recipeOrigin)||!sameRecipeOrigin(source.recipeOrigin,draft.recipeOrigin)))
-          throw new RecipeError('Нельзя менять источник копии рецепта.')
+          throw new RecipeError('Нельзя менять источник копии рецепта.','copyOrigin')
         const storedRows=(await this.db.recipeItems.where('recipeId').equals(sourceId).sortBy('order')).filter(isHomeRecipeItem)
         const canonical=(v:unknown)=>JSON.stringify(v,(_key,x:unknown)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort(([a],[b])=>a<b?-1:a>b?1:0)):x)
-        if(canonical(assembleRecipe(source,storedRows))!==canonical(expected))throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.')
+        if(canonical(assembleRecipe(source,storedRows))!==canonical(expected))throw new RecipeError('Исходный рецепт изменился. Откройте копию заново.','copyChanged')
         const oldRows=storedRows.map(itemFromRecord)
-        if(source.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при копировании.')
+        if(source.ingredientIntents?.length&&draft.ingredientIntents===undefined)throw new RecipeError('Сохраните сведения об импортированных ингредиентах при копировании.','copyIntent')
         const ingredients=(await this.db.ingredients.bulkGet([...new Set([...draft.items.map(item=>item.ingredientId),...(draft.ingredientIntents??[]).flatMap(item=>item.ingredientId?[item.ingredientId]:[])])])).filter(i=>i!==undefined)
         const products=(await this.db.products.bulkGet([...new Set([...draft.items,...draft.ingredientIntents??[]].flatMap(item=>item.productId?[item.productId]:[]))])).filter(i=>i!==undefined)
         const resolved=resolveCatalogueRecipe({...draft,id:sourceId,recipeOrigin:source.recipeOrigin},ingredients,products,oldRows,{...options,preserveCopySnapshot:true})
-        if(!resolved.ok)throw new RecipeError(resolved.error.message)
+        if(!resolved.ok)throw new RecipeError(resolved.error.message,undefined,resolved.error)
         const {items,ingredientIntents,...base}=resolved.value,id=crypto.randomUUID(),timestamp=this.clock()
         const idMap=new Map([...items,...ingredientIntents??[]].map(item=>[item.id,crypto.randomUUID()]))
         const copied=items.map(item=>({...structuredClone(item),id:idMap.get(item.id)!}))
@@ -124,18 +127,18 @@ export class RecipeRepository {
         return {...record,items:copied}
       }))
     }catch(error){
-      if(error instanceof Error&&(error.name==='ConstraintError'||error.name==='BulkError'))throw new RecipeError('Не удалось создать копию: конфликт идентификаторов.')
+      if(error instanceof Error&&(error.name==='ConstraintError'||error.name==='BulkError'))throw new RecipeError('Не удалось создать копию: конфликт идентификаторов.','copyConflict')
       throw error
     }
   })}
 
   delete(id: string): Promise<void> {return diagnoseMutation('recipes','delete',(_setContext,trace)=>{
     return diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
-      if(await this.db.cookingSeries.where('recipeId').equals(id).count())throw new RecipeError('Рецепт используется в серии приготовлений.')
+      if(await this.db.cookingSeries.where('recipeId').equals(id).count())throw new RecipeError('Рецепт используется в серии приготовлений.','usedSeries')
       const record=await this.db.recipes.get(id)
-      if(record&&!isHomeRecipe(record))throw new RecipeError('Ресторанное блюдо можно архивировать, а не удалять.')
+      if(record&&!isHomeRecipe(record))throw new RecipeError('Ресторанное блюдо можно архивировать, а не удалять.','restaurantDelete')
       if (await this.db.mealPlans.where('recipeId').equals(id).count() || await this.db.cookedBatches.where('recipeId').equals(id).count()) {
-        throw new RecipeError('Рецепт используется в календаре или истории приготовлений.')
+        throw new RecipeError('Рецепт используется в календаре или истории приготовлений.','usedPlan')
       }
       await this.db.recipeItems.where('recipeId').equals(id).delete()
       await this.db.recipes.delete(id)

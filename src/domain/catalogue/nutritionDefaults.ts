@@ -40,11 +40,22 @@ export function productNutritionDisplay(actual: Nutrition|undefined,reference: N
 
 /** A mismatch alone does not invalidate a source; warn only when the
  * actual consumption unit cannot be converted with known coefficients. */
-export function nutritionBasisHint(basis:Nutrition['basis'],ingredient:Ingredient|undefined):string|undefined{
+const nutritionBasisHintText={
+  ml:'Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.',
+  g:'Для расчёта в г укажите КБЖУ на 100 г или подтверждённую плотность.',
+} as const
+export type NutritionBasisHintCode=keyof typeof nutritionBasisHintText|'pcsWeight'|'pcsDensity'
+export function nutritionBasisHintCode(basis:Nutrition['basis'],ingredient:Ingredient|undefined):NutritionBasisHintCode|undefined{
   if(!ingredient)return undefined
   const unit=ingredient.baseUnit,target=basis==='per100g'?'g':'ml'
   if(quantityInUnit({milli:1000,unit},target,{densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG}).ok)return undefined
-  if(unit==='ml')return 'Для расчёта в мл укажите КБЖУ на 100 мл или подтверждённую плотность.'
-  if(unit==='g')return 'Для расчёта в г укажите КБЖУ на 100 г или подтверждённую плотность.'
-  return 'Для расчёта в штуках укажите подтверждённый вес штуки'+(target==='ml'?' и плотность.':'.')
+  if(unit==='ml')return 'ml'
+  if(unit==='g')return 'g'
+  return target==='ml'?'pcsDensity':'pcsWeight'
+}
+export function nutritionBasisHint(basis:Nutrition['basis'],ingredient:Ingredient|undefined):string|undefined{
+  const code=nutritionBasisHintCode(basis,ingredient)
+  if(code===undefined)return undefined
+  if(code==='pcsWeight'||code==='pcsDensity')return 'Для расчёта в штуках укажите подтверждённый вес штуки'+(code==='pcsDensity'?' и плотность.':'.')
+  return nutritionBasisHintText[code]
 }

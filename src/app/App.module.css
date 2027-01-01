@@ -1,21 +1,21 @@
 .shell { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:var(--layout-sidebar-width) minmax(0,1fr); background:var(--primary-container); }
-.skipLink { position:fixed; z-index:70; left:1rem; top:0; transform:translateY(-100%); max-width:calc(100vw - var(--size-viewport-relative-gutter)); background:var(--surface); color:var(--on-surface); padding:var(--space-3) var(--space-4); border-radius:var(--radius-card); }
-.skipLink:focus { top:1rem; transform:none; }
-.sidebar { position:sticky; inset-block-start:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:var(--space-6) var(--space-3); background:var(--surface-container); border-right:var(--stroke-hairline) solid var(--outline-variant); }
+.skipLink { position:fixed; z-index:70; inset-inline-start:var(--space-4); top:0; transform:translateY(-100%); max-width:calc(100vw - var(--size-viewport-relative-gutter)); background:var(--surface); color:var(--on-surface); padding:var(--space-3) var(--space-4); border-radius:var(--radius-card); }
+.skipLink:focus { top:var(--space-4); transform:none; }
+.sidebar { position:sticky; inset-block-start:0; height:100vh; height:100dvh; display:flex; flex-direction:column; padding:var(--space-6) var(--space-3); background:var(--surface-container); border-inline-end:var(--stroke-hairline) solid var(--outline-variant); }
 .brand { display:flex; gap:var(--space-3); align-items:center; padding:0 var(--space-2); margin-bottom:var(--space-6); }
 .brandIcon { display:grid; place-items:center; width:var(--target); height:var(--target); flex:0 0 var(--target); border-radius:var(--radius-card); color:var(--on-secondary); background:var(--secondary); }
 .brand strong { display:block; font-size:var(--type-title-compact-size); letter-spacing:var(--tracking-display); }
 .brand small { display:block; font-size:var(--type-caption-size); color:var(--on-surface-variant); line-height:var(--leading-description); }
 .navigation { display:grid; gap:var(--space-2); }
-.navItem, .desktopSettings { display:flex; align-items:center; gap:var(--space-3); color:var(--on-surface-variant); padding:var(--space-2) var(--space-2-5); background:transparent; border:0; font-size:var(--type-nav-size); font-weight:var(--weight-label); border-radius:var(--radius-control); text-align:left; min-height:var(--target); min-width:0; }
+.navItem, .desktopSettings { display:flex; align-items:center; gap:var(--space-3); color:var(--on-surface-variant); padding:var(--space-2) var(--space-2-5); background:transparent; border:0; font-size:var(--type-nav-size); font-weight:var(--weight-label); border-radius:var(--radius-control); text-align:start; min-height:var(--target); min-width:0; }
 .navItem:hover, .desktopSettings:hover { background:var(--surface); }
 .navIcon { display:grid; place-items:center; flex:0 0 var(--size-control-paint); height:var(--size-control-content); border-radius:var(--radius-control); transition:background-color var(--motion-quick) ease; }
 .navLabel { min-width:0; overflow-wrap:anywhere; }
 .navItem[aria-current="page"] { color:var(--on-primary-container); background:var(--primary-container); font-weight:var(--weight-heading); }
 .navItem[aria-current="page"] .navIcon { background:var(--primary); color:var(--on-primary); }
 .desktopSettings { margin-top:auto; }
-.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:calc(var(--space-6) + var(--operation-fab-reserve,0px) + var(--ready-group-fab-reserve,0px)); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding:var(--space-6) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
-.contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding:var(--space-4) var(--main-inline-end) var(--main-bottom) var(--main-inline-start); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; background:var(--surface-container-low); box-shadow:var(--shadow-sheet); }
+.main { --main-inline-start:var(--space-main-inline); --main-inline-end:var(--main-inline-start); --main-bottom:calc(var(--space-6) + var(--operation-fab-reserve,0px) + var(--ready-group-fab-reserve,0px)); --main-gap:var(--space-4); min-width:0; width:100%; max-width:var(--size-content-max); padding-block:var(--space-6) var(--main-bottom); padding-inline:var(--main-inline-start) var(--main-inline-end); margin:0 auto; display:flex; flex-direction:column; gap:var(--main-gap); }
+.contentSheet { display:flex; flex-direction:column; flex:1; gap:var(--main-gap); min-width:0; margin-inline-start:calc(-1 * var(--main-inline-start)); margin-inline-end:calc(-1 * var(--main-inline-end)); margin-block-end:calc(-1 * var(--main-bottom)); padding-block:var(--space-4) var(--main-bottom); padding-inline:var(--main-inline-start) var(--main-inline-end); border-radius:var(--radius-sheet) var(--radius-sheet) 0 0; background:var(--surface-container-low); box-shadow:var(--shadow-sheet); }
 .header { display:flex; justify-content:space-between; align-items:center; gap:var(--space-3); }
 .header>div { min-width:0; }
 .headerActions { display:flex; align-items:center; gap:var(--space-2); flex-wrap:wrap; flex-shrink:0; }
@@ -52,10 +52,10 @@
 @media (max-width:599px) {
   .shell { display:block; }
   .sidebar { position:fixed; container-type:inline-size; inset:auto 0 0; height:auto; z-index:10; padding:var(--space-1-5) max(var(--space-half),env(safe-area-inset-right)) max(var(--space-1-5),env(safe-area-inset-bottom)) max(var(--space-half),env(safe-area-inset-left)); border:0; border-top:var(--stroke-hairline) solid var(--outline-variant); box-shadow:var(--shadow-mobile-nav); }
-  .navigation { grid-template-columns:repeat(5,minmax(max-content,1fr)); gap:var(--space-rule); }
+  .navigation { grid-template-columns:repeat(5,minmax(min-content,1fr)); gap:var(--space-rule); }
   .navItem { flex-direction:column; justify-content:flex-start; align-items:center; gap:var(--space-1); padding:var(--space-1) 0; min-height:var(--size-nav-row); min-inline-size:var(--target); font-size:var(--type-nav-mobile-size); line-height:var(--leading-tight); text-align:center; border-radius:var(--radius-control); }
   .navIcon { flex:0 0 var(--size-control-content); width:100%; max-width:var(--size-nav-row); min-width:0; }
-  .navLabel { width:auto; white-space:nowrap; overflow-wrap:normal; text-wrap:nowrap; }
+  .navLabel { width:auto; max-inline-size:100%; white-space:normal; overflow-wrap:break-word; text-wrap:balance; }
   .navItem[aria-current="page"] { background:transparent; }
   .brand,.desktopSettings { display:none; }
   .mobileSettings { display:inline-flex!important; align-items:center; justify-content:center; }
@@ -89,15 +89,17 @@
   .header h1 { font-size:var(--type-page-title-min-size); }
 }
 /* Use five tabs on one line at ordinary phone sizes. With enlarged
-   text and insufficient inline space, keep readable labels in a 3+2 grid. */
+   text and insufficient inline space, keep readable labels in a 3+2 grid.
+   Min-content tracks permit multi-word locale labels to wrap at word boundaries,
+   while a single-word label keeps its intact minimum width. */
 @media(max-width:599px) {
   @container (max-width:18.5rem) {
-    .navigation { grid-template-columns:repeat(6,minmax(max-content,1fr)); }
+    .navigation { grid-template-columns:repeat(6,minmax(min-content,1fr)); }
     .navItem { grid-column:span 2; }
     .navItem:nth-last-child(-n+2) { grid-column:span 3; }
   }
   @container (max-width:8rem) {
-    .navigation { grid-template-columns:repeat(2,minmax(max-content,1fr)); }
+    .navigation { grid-template-columns:repeat(2,minmax(min-content,1fr)); }
     .navItem,.navItem:nth-last-child(-n+2) { grid-column:auto; }
     .navItem:last-child { grid-column:1/-1; }
   }
@@ -159,3 +161,15 @@
 /* Keep final page actions reachable above the measured operation trigger and
    visible group dock, without changing card geometry or modal/map scrolling. */
 :global(html:not(:has(dialog:modal))) .shell:not([data-map-open=true]):has([data-operation-fab],[data-ready-group-fab]) .main :is(button,input,select,textarea,a[href],summary,[tabindex],[role=button]){scroll-margin-block-end:max(calc(var(--operation-fab-reserve,0px) + var(--ready-group-fab-reserve,0px)),var(--notice-page-bottom,0px))}
+
+@media(max-width:599px){
+ :global([dir=rtl]) .main{--main-inline-start:max(var(--space-4),env(safe-area-inset-right));--main-inline-end:max(var(--space-4),env(safe-area-inset-left));}
+}
+@media(max-width:340px){
+ :global([dir=rtl]) .main{--main-inline-start:max(var(--space-3),env(safe-area-inset-right));--main-inline-end:max(var(--space-3),env(safe-area-inset-left));}
+}
+
+/* App controls follow the explicit document direction, not the language tag.
+   Avoid :dir() here: the production CSS compiler lowers it to :lang() heuristics.
+   Only semantic back arrows mirror; chevron/brand glyphs are unchanged. */
+:global(html[dir=rtl] svg[data-directional-icon=back]){transform:scaleX(-1)}

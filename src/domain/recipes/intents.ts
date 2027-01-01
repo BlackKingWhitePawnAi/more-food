@@ -81,13 +81,25 @@ export function recipeIntentError(recipe:RecipeIntentsInput):string|null {
   return null
 }
 
-export function recipeOperationBlockReason(recipe:RecipeIntentsInput):string|null {
+export type RecipeOperationBlock = {code:'invalid';diagnostic:string}|{code:'servings'}|{code:'ingredients';names:string[]}
+
+export function recipeOperationBlock(recipe:RecipeIntentsInput):RecipeOperationBlock|null {
   const invalid=recipeIntentError(recipe)
-  if(invalid)return invalid
-  if(recipe.servings===null||!Number.isFinite(recipe.servings)||recipe.servings<=0)return 'Уточните количество порций в рецепте.'
+  if(invalid)return {code:'invalid',diagnostic:invalid}
+  if(recipe.servings===null||!Number.isFinite(recipe.servings)||recipe.servings<=0)return {code:'servings'}
   const unresolved=recipe.ingredientIntents?.filter(item=>item.status==='kept_unresolved')??[]
-  if(unresolved.length)return 'Уточните количество ингредиентов перед планированием или приготовлением: '+unresolved.map(row=>row.name??row.rawText).join(', ')
+  if(unresolved.length)return {code:'ingredients',names:unresolved.map(row=>row.name??row.rawText)}
   return null
+}
+
+export function recipeOperationBlockReason(recipe:RecipeIntentsInput):string|null {
+  const block=recipeOperationBlock(recipe)
+  if(!block)return null
+  switch(block.code){
+    case 'invalid':return block.diagnostic
+    case 'servings':return 'Уточните количество порций в рецепте.'
+    case 'ingredients':return 'Уточните количество ингредиентов перед планированием или приготовлением: '+block.names.join(', ')
+  }
 }
 
 export function recipeShareBlockReason(recipe:RecipeIntentsInput):string|null {
@@ -96,8 +108,11 @@ export function recipeShareBlockReason(recipe:RecipeIntentsInput):string|null {
 
 /** Old recipients lack this quantity-evidence estimate marker. Never offer
  * a lossy legacy QR if dropping metadata changes the quantitative meaning. */
-export function recipeEvidenceLegacyBlockReason(intents: readonly Pick<RecipeIngredientIntent,'provenance'|'sourceQuantity'>[]):string|null {
+export function recipeEvidenceLegacyBlocked(intents: readonly Pick<RecipeIngredientIntent,'provenance'|'sourceQuantity'>[]):boolean {
   return intents.some(item=>item.provenance==='estimate'||item.sourceQuantity.approximate||item.sourceQuantity.kind==='range')
+}
+export function recipeEvidenceLegacyBlockReason(intents: readonly Pick<RecipeIngredientIntent,'provenance'|'sourceQuantity'>[]):string|null {
+  return recipeEvidenceLegacyBlocked(intents)
     ?'Есть оценочные количества. Для этого рецепта получателю нужно обновить приложение.':null
 }
 

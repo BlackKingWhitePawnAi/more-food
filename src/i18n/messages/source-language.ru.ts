@@ -1,0 +1,20 @@
+export const sourceLanguageRu = {
+  "sourceLanguage.heading": "Язык исходного текста",
+  "sourceLanguage.unknown": "Не указан",
+  "sourceLanguage.annotated": "Указан",
+  "sourceLanguage.help": "Отметьте язык исходного текста, если он известен. Если текст изменится, выберите язык снова.",
+  "sourceLanguage.field": "Язык: {field}",
+  "sourceLanguage.badge": "Оригинал: {language}",
+  "sourceLanguage.saveFailed": "Запись сохранена, но указанный язык оригинала сохранить не удалось.",
+  "sourceLanguage.showOriginal": "Показать оригинал",
+  "sourceLanguage.showTranslation": "Показать перевод",
+  "sourceLanguage.archiveTitle": "Языки оригиналов",
+  "sourceLanguage.archiveHelp": "Отдельный необязательный файл содержит идентификаторы записей, контрольные суммы исходных текстов и выбранные языки, но не сами тексты. Храните его конфиденциально. Импорт добавляет новые пометки и сохраняет конфликтующие текущие значения.",
+  "sourceLanguage.archiveDownload": "Скачать пометки",
+  "sourceLanguage.archiveImport": "Загрузить пометки",
+  "sourceLanguage.archiveFailed": "Не удалось выполнить операцию с языковыми пометками.",
+  "sourceLanguage.archiveDownloaded": "Файл языковых пометок создан.",
+  "sourceLanguage.archiveTooLarge": "Файл языковых пометок слишком большой.",
+  "sourceLanguage.archiveInvalid": "Языковые пометки не загружены. Проверьте файл или свободное место.",
+  "sourceLanguage.archiveImported": "Добавлено: {added}; без изменений: {unchanged}; сохранено конфликтов: {conflicts}."
+} as const

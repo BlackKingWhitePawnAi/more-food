@@ -16,8 +16,13 @@ function sourceQuantity(row:ExtractedItem):RecipeSourceQuantity {
  * Only explicit per-row decisions are accepted; excluded rows must have a reason.
  * This function returns a recipe with explicit retained intent, never writes storage.
  */
+export interface ExcludedNotePresentation {
+  row:(rawText:string,reason:string)=>string
+  section:(rows:string)=>string
+}
+const legacyExcludedNotes:ExcludedNotePresentation={row:(rawText,reason)=>`- ${rawText} (причина: ${reason})`,section:rows=>`Не участвует в расчёте закупок:\n${rows}`}
 export function reviewImportedDraft(
-  draft: ImportedRecipeDraft, review: ImportedRecipeReview, catalog: CatalogIndex,
+  draft: ImportedRecipeDraft, review: ImportedRecipeReview, catalog: CatalogIndex,notes:ExcludedNotePresentation=legacyExcludedNotes,
 ): Result<ResolvedRecipe> {
   const decisions = new Map(review.rows.map(row => [row.rowId, row]))
   if (decisions.size !== review.rows.length || decisions.size !== draft.items.length) {
@@ -38,7 +43,7 @@ export function reviewImportedDraft(
       // Excluded items are no longer quantitative inputs, but they may still
       // be important culinary instructions. Retain the source and user reason
       // as editable notes, never as a consumed ingredient.
-      excludedNotes.push(`- ${source.rawText.trim()} (причина: ${reason.replace(/\s+/g, ' ')})`)
+      excludedNotes.push(notes.row(source.rawText.trim(),reason.replace(/\s+/g,' ')))
       continue
     }
     const ingredient = catalog.ingredients.find(candidate => candidate.id === decision.ingredientId)
@@ -83,7 +88,7 @@ export function reviewImportedDraft(
   const sourceInstructions = review.instructions ?? [draft.instructions, draft.notes].filter(Boolean).join('\n\n')
   const instructions = [
     sourceInstructions.trim(),
-    excludedNotes.length > 0 ? `Не участвует в расчёте закупок:\n${excludedNotes.join('\n')}` : '',
+    excludedNotes.length > 0 ? notes.section(excludedNotes.join('\n')) : '',
   ].filter(Boolean).join('\n\n')
   const category=review.category===undefined?draft.category:review.category
   return resolveRecipe({

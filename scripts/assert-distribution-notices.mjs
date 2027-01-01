@@ -37,6 +37,7 @@ for (const name of ['LICENSE', 'USDA-SEED.md']) {
 }
 await nonempty(join(dist, 'THIRD_PARTY_LICENSES.md'))
 await same('public/licenses/index.html', 'licenses/index.html')
+await same('public/licenses/en.html', 'licenses/en.html')
 const materialIcons=['NOTICE.md','Apache-2.0.txt','settings-outlined-24px.svg']
 for(const name of materialIcons) await same('public/licenses/material-icons/'+name,'licenses/material-icons/'+name)
 for(const [name,expected] of Object.entries({
@@ -93,8 +94,11 @@ if (readers.length !== 1 || digest(await nonempty(join(dist, 'assets', readers[0
 const writers = (await readdir(join(dist,'assets'))).filter(name=>/^zxing_writer-.*\.wasm$/.test(name))
 if(writers.length!==1||digest(await nonempty(join(dist,'assets',writers[0])))!=='360244f0ae18bbdb285f89f76e93ae4cc9c1983c1accec73e2b2bbea59a4486c')throw new Error('ZXing writer asset missing or hash mismatch.')
 const index = (await nonempty(join(dist, 'licenses/index.html'))).toString()
+const englishIndex=(await nonempty(join(dist,'licenses/en.html'))).toString()
+const hrefs=html=>[...html.matchAll(/href="([^"]+)"/g)].map(([,href])=>href)
+if(JSON.stringify(hrefs(index))!==JSON.stringify(hrefs(englishIndex)))throw new Error('Localized license index links differ from original')
 const jpeg = 'This software is based in part on the work of the Independent JPEG Group.'
-if (!index.includes(jpeg) || !(await nonempty(join(dist, 'ocr/licenses/OCR-NOTICES.md'))).toString().includes(jpeg)) {
+if (!index.includes(jpeg) || !englishIndex.includes(jpeg) || !(await nonempty(join(dist, 'ocr/licenses/OCR-NOTICES.md'))).toString().includes(jpeg)) {
   throw new Error('Required Independent JPEG Group attribution is missing.')
 }
 const destinations = new Set()

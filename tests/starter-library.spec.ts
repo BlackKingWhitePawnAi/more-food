@@ -307,7 +307,11 @@ test('recipe sorting orders each nutrient and title without writing data, catalo
    await sort.selectOption(key+':'+direction)
    const values=await cards.evaluateAll((nodes,label)=>nodes.map(el=>{
     const metric=[...el.querySelectorAll('small')].find(x=>x.textContent===label)?.parentElement
-    return Number(metric?.querySelector('strong')?.textContent)
+    // Cards render using Intl.NumberFormat('ru'); accept only an entire
+    // nonnegative localized number (including optional space grouping).
+    const text=metric?.querySelector('strong')?.textContent?.trim()??''
+    if(!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:,\d+)?$/.test(text))return NaN
+    return Number(text.replace(/[ \u00a0\u202f]/g,'').replace(',','.'))
    }),label)
    expect(values.length).toBe(24);expect(values.every(Number.isFinite)).toBe(true)
    expect(values.every((v,i)=>i===0||(direction==='asc'?v>=values[i-1]!:v<=values[i-1]!))).toBe(true)

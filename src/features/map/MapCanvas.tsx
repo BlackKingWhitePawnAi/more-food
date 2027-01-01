@@ -1,3 +1,4 @@
+import {useLocale} from '../../i18n/react'
 import {useEffect,useLayoutEffect,useRef,useState,type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import Map from 'ol/Map.js'
@@ -25,6 +26,7 @@ function measure(instance:Map){
 }
 const glyph={grocery:'🛒',cafe:'☕',restaurant:'🍴',fastFood:'🍔',other:'🍽'}
 export default function MapCanvas(props:Props){
+ const {t}=useLocale()
  const host=useRef<HTMLDivElement>(null),map=useRef<Map|null>(null),overlays=useRef(new globalThis.Map<string,Overlay>()),latest=useRef(props),initial=useRef(props.initial)
  const [popupHost]=useState(()=>{const element=document.createElement('div');element.className=styles.popupHost!;return element})
  const popupOverlay=useRef<Overlay|null>(null)
@@ -132,7 +134,7 @@ export default function MapCanvas(props:Props){
   for(const m of props.markers){
    let overlay=entries.get(m.id)
    if(!overlay){
-    const button=document.createElement('button');button.type='button';button.className=styles.marker!
+    const button=document.createElement('button');button.type='button';button.className=styles.marker!;button.dataset.mapMarker=''
     button.addEventListener('click',()=>latest.current.onSelect(m.id))
     overlay=new Overlay({element:button,positioning:'center-center',stopEvent:true})
     entries.set(m.id,overlay);instance.addOverlay(overlay)
@@ -140,12 +142,12 @@ export default function MapCanvas(props:Props){
    const button=overlay.getElement() as HTMLButtonElement
    const count=m.count,known=count&&count.all>0
    button.textContent=glyph[m.kind]+(count?known?' '+count.match+(count.unknown?' + ?':''):' ?':m.hasMenu?' ●':'')
-   button.setAttribute('aria-label','Метка '+m.name+(count?known?': подходит '+count.match+', неизвестно '+count.unknown:': нет данных меню':m.hasMenu?': с меню':''))
+   button.setAttribute('aria-label',count?known?t('map.markerMatch',{name:m.name,match:count.match,unknown:count.unknown}):t('map.markerNoMenu',{name:m.name}):m.hasMenu?t('map.markerMenu',{name:m.name}):t('map.marker',{name:m.name}))
    button.setAttribute('aria-pressed',String(m.selected))
    button.dataset.match=count?(known&&count.match>0?'yes':known&&count.unknown===0?'zero':'unknown'):'none'
    overlay.setPosition(fromLonLat([m.lng,m.lat]))
   }
- },[props.markers])
+ },[props.markers,t])
  // Publish the applied viewport and bounds before clearing the request;
  // moveend can arrive later (or be absent for an unchanged programmatic view).
  useEffect(()=>{const instance=map.current,p=props.request;if(!p||!instance)return;const view=instance.getView();view.setCenter(fromLonLat([p.point.lng,p.point.lat]));view.setZoom(p.zoom);const measured=measure(instance);latest.current.onRequestApplied(measured?.view??p,measured?.bounds)},[props.request])
@@ -158,5 +160,5 @@ export default function MapCanvas(props:Props){
   const observer=new ResizeObserver(fit);observer.observe(popupHost);fit()
   return ()=>observer.disconnect()
  },[selectedId,selectedLat,selectedLng,popupHost])
- return <><div ref={host} className={styles.canvas} tabIndex={0} aria-label="Интерактивная карта" role="region" data-no-swipe/>{createPortal(props.popup,popupHost)}</>
+ return <><div ref={host} className={styles.canvas} tabIndex={0} aria-label={t('map.interactive')} role="region" data-no-swipe/>{createPortal(props.popup,popupHost)}</>
 }

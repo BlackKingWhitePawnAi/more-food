@@ -1,7 +1,7 @@
 import {journal} from '../diagnostics/journal'
 import 'fake-indexeddb/auto'
 import {describe,it,expect,vi} from 'vitest'
-import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,matchesVenueCandidate,DexieVenueCache,type VenueCache,type VenueCacheEntry} from './overpass'
+import {canSearch,distanceKm,parseOverpass,OverpassProvider,buildOverpassQuery,VenueSearchInputError,matchesVenueCandidate,DexieVenueCache,type VenueCache,type VenueCacheEntry} from './overpass'
 const bounds={south:56.834,west:60.6,north:56.837,east:60.607},time='2026-12-27T10:00:00.000Z'
 const elements=[{type:'node',id:1,lat:56.835,lon:60.603,tags:{name:'Кафе',amenity:'cafe'}},{type:'way',id:1,center:{lat:56.835,lon:60.603},tags:{name:'<img>',shop:'supermarket'}},{type:'node',id:2,lat:900,lon:0,tags:{name:'invalid',amenity:'cafe'}}]
 const ok=()=>new Response(JSON.stringify({elements}))
@@ -211,4 +211,11 @@ describe('nearby cache and independent outage fallback',()=>{
    expect(fn).toHaveBeenCalledTimes(3)
   }finally{cache.close()}
  })
+})
+
+it('preserves typed input reasons without parsing localized message text',()=>{
+ try{buildOverpassQuery(bounds,{query:'a'});throw new Error('expected validation')}catch(error){
+  expect(error).toBeInstanceOf(VenueSearchInputError)
+  expect(error).toMatchObject({reason:'searchNameLength',message:'Укажите от 2 до 80 символов названия.'})
+ }
 })

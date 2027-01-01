@@ -1,3 +1,4 @@
+import {displayedStarterRecipe,savedStarterPresentation} from '../../i18n/content/savedStarter'
 import 'fake-indexeddb/auto'
 import {afterEach,beforeEach,describe,it,expect} from 'vitest'
 import {readFileSync} from 'node:fs'
@@ -35,6 +36,33 @@ describe('ready starter materialization and cooking',()=>{
    expect(await db.stockLots.count()).toBe(0)
    expect(await db.stockOperations.count()).toBe(0)
    expect(await db.products.count()).toBe(0)
+ })
+ it('projects only pristine saved source evidence in English without changing records',async()=>{
+   const first=await repo.save(selection)
+   const before=structuredClone(first)
+   const presentation=await savedStarterPresentation(first)
+   expect(presentation?.title).toBe(template.name.en)
+   expect(presentation?.instructions).toContain(template.steps[0]!.text.en)
+   expect(presentation?.instructions).toContain('CC BY-SA 4.0')
+   expect(displayedStarterRecipe(first,presentation,'ru')).toEqual({title:first.title,instructions:first.instructions})
+   expect(displayedStarterRecipe(first,presentation,'en').title).toBe(template.name.en)
+   expect(presentation?.searchFields).toEqual(expect.arrayContaining([template.name.en,template.name.ru]))
+   expect(first.id).toBe('starter-recipe:'+template.slug)
+   const edits=[
+     {...first,title:'My edited recipe'},
+     {...first,instructions:first.instructions+'\nExtra step'},
+     {...first,servings:first.servings!+1},
+     {...first,items:first.items.map((item,index)=>index===0?{...item,inputAmount:Number(item.inputAmount)+1,normalizedQty:{...item.normalizedQty,milli:item.normalizedQty.milli+1000}}:item)},
+     {...first,items:first.items.map((item,index)=>index===0?{...item,ingredientId:'different-ingredient'}:item)},
+     {...first,items:first.items.map((item,index)=>index===0?{...item,rawText:item.rawText+'!'}:item)},
+     {...first,id:'manual-copy'},
+   ]
+   for(const edited of edits){
+     expect(await savedStarterPresentation(edited)).toBeUndefined()
+     expect(displayedStarterRecipe(edited,undefined,'en').title).toBe(edited.title)
+   }
+   expect(await new RecipeRepository(db).get(first.id)).toEqual(before)
+   expect(await db.recipes.count()).toBe(1)
  })
  it('rolls back every write on invalid planning and schedules bounded and unbounded recurrence atomically',async()=>{
    const before=await db.ingredients.count()

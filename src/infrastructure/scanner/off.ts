@@ -1,7 +1,7 @@
 import {beginDiagnostic,type DiagnosticTrace,type DiagnosticContext} from '../diagnostics/journal'
 import type { Nutrition, Provenance } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl, normalizeGTIN, normalizeSearch, toMilliQuantity } from '../../domain/catalogue/validation'
-import { mapOffNutrition, type OffNutritionValues } from './offNutrition'
+import { mapOffNutrition, type OffNutritionValues, type OffIssues } from './offNutrition'
 
 const ORIGIN='https://world.openfoodfacts.org'
 export const OFF_API_VERSION='v3.6'
@@ -33,8 +33,10 @@ export interface OffDraft {
   /** Human-readable fields to complete/verify on the local form. */
   missing:string[]
   ambiguous:string[]
+  issues?:OffIssues
 }
-type OffFailure={status:'not_found'|'unavailable'|'invalid_response'|'invalid_gtin'|'cancelled';reason:string;retryAfterSeconds?:number}
+export type OffFailureCode='invalidResponse'|'notFound'|'cancelled'|'invalidGtin'|'gtinLength'|'offline'|'busy'|'retry'|'timeoutRetry'|'rateLimit'|'unavailable'|'timeout'|'network'|'mismatch'
+export type OffFailure={status:'not_found'|'unavailable'|'invalid_response'|'invalid_gtin'|'cancelled';reason:string;reasonCode?:OffFailureCode;retryAfterSeconds?:number}
 export type OffLookupResult={status:'found';draft:OffDraft}|OffFailure
 type Dict=Record<string,unknown>
 const record=(value:unknown):Dict|undefined=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Dict:undefined
@@ -48,9 +50,9 @@ const validCode=(value:unknown):string|undefined=>{
   if(typeof value!=='string'||!/^\d+$/.test(value))return undefined
   try{return normalizeGTIN(value)}catch{return undefined}
 }
-const invalidResponse=():OffFailure=>({status:'invalid_response',reason:'Open Food Facts вернул непонятный или несовместимый ответ. Проверьте этикетку вручную.'})
-const notFound=():OffFailure=>({status:'not_found',reason:'Товар не найден в Open Food Facts. Можно заполнить карточку вручную.'})
-const cancelled=():OffFailure=>({status:'cancelled',reason:'Поиск отменён.'})
+const invalidResponse=():OffFailure=>({status:'invalid_response',reasonCode:'invalidResponse',reason:'Open Food Facts вернул непонятный или несовместимый ответ. Проверьте этикетку вручную.'})
+const notFound=():OffFailure=>({status:'not_found',reasonCode:'notFound',reason:'Товар не найден в Open Food Facts. Можно заполнить карточку вручную.'})
+const cancelled=():OffFailure=>({status:'cancelled',reasonCode:'cancelled',reason:'Поиск отменён.'})
 
 /** OFF uses 8, 13 or 14 digits after normalizing leading zeroes. Keep the local
  * 14-digit GTIN for comparisons; use the documented OFF spelling in the URL. */
@@ -79,18 +81,18 @@ function textQuantity(value:string):Package|undefined{
   const m=/^(?:(\d+)\s*[xх×*]\s*)?(\d+(?:[.,]\d+)?)\s*([\p{L}]+)\s*℮?$/iu.exec(value)
   return m?unitQuantity(m[2],m[3],m[1]?Number(m[1]):1):undefined
 }
-function packageFields(product:Dict,missing:string[],ambiguous:string[]):Package|undefined{
+function packageFields(product:Dict,missing:string[],ambiguous:string[],issues:OffIssues):Package|undefined{
   const hasPair=product.product_quantity!==undefined&&product.product_quantity!==null&&product.product_quantity!==''
     ||product.product_quantity_unit!==undefined&&product.product_quantity_unit!==null&&product.product_quantity_unit!==''
   const pair=unitQuantity(product.product_quantity,product.product_quantity_unit)
   const text=string(product.quantity)
   const fromText=text?textQuantity(text):undefined
   if((hasPair&&!pair)||(text&&!fromText)||(pair&&fromText&&(pair.packageUnit!==fromText.packageUnit||pair.packageQty!==fromText.packageQty))){
-    ambiguous.push('Фасовка: размер или единица требуют проверки по упаковке.')
+    ambiguous.push('Фасовка: размер или единица требуют проверки по упаковке.');issues.ambiguous.push('package')
     return undefined
   }
   const result=pair??fromText
-  if(!result)missing.push('Размер и единица упаковки')
+  if(!result){missing.push('Размер и единица упаковки');issues.missing.push('package')}
   return result
 }
 function preferredText(product:Dict,keys:string[],max:number,requireName=false):string|undefined{
@@ -103,7 +105,7 @@ function preferredText(product:Dict,keys:string[],max:number,requireName=false):
 /** Pure mapper: accept v3 read responses only, not a guessed remote model. */
 export function mapOffProduct(body:unknown,gtin14:string,retrievedAt:string):OffLookupResult{
   const expected=validCode(gtin14)
-  if(!expected)return {status:'invalid_gtin',reason:'Проверьте штрихкод GTIN.'}
+  if(!expected)return {status:'invalid_gtin',reasonCode:'invalidGtin',reason:'Проверьте штрихкод GTIN.'}
   const envelope=record(body)
   if(!envelope)return invalidResponse()
   const product=record(envelope.product),result=record(envelope.result)
@@ -112,20 +114,20 @@ export function mapOffProduct(body:unknown,gtin14:string,retrievedAt:string):Off
   if((envelope.status!=='success'&&envelope.status!=='success_with_warnings')||!product||validCode(product.code)!==expected
     ||(envelope.code!==undefined&&validCode(envelope.code)!==expected))return invalidResponse()
 
-  const missing:string[]=[],ambiguous:string[]=[]
+  const missing:string[]=[],ambiguous:string[]=[],issues:OffIssues={missing:[],ambiguous:[]}
   const name=preferredText(product,['product_name_ru','product_name_en','product_name'],300,true)
   const brand=preferredText(product,['brands'],300)
   const composition=preferredText(product,['ingredients_text_ru','ingredients_text_en','ingredients_text'],10000)
-  if(!name)missing.push('Название')
-  if(!brand)missing.push('Бренд')
-  if(!composition)missing.push('Состав')
-  const pkg=packageFields(product,missing,ambiguous)
-  const nutrition=mapOffNutrition(product,pkg?.packageUnit,missing,ambiguous)
+  if(!name){missing.push('Название');issues.missing.push('name')}
+  if(!brand){missing.push('Бренд');issues.missing.push('brand')}
+  if(!composition){missing.push('Состав');issues.missing.push('composition')}
+  const pkg=packageFields(product,missing,ambiguous,issues)
+  const nutrition=mapOffNutrition(product,pkg?.packageUnit,missing,ambiguous,issues)
   const code=product.code as string
   const imageUrl=[product.image_front_url,product.image_url].find((url):url is string=>isSafeOffImageUrl(url,code))
   return {status:'found',draft:{gtin14:expected,
     ...(name?{name}:{}),...(brand?{brand}:{}),...(composition?{composition}:{}),
-    ...pkg,...nutrition,...(imageUrl?{imageUrl}:{}),missing,ambiguous,
+    ...pkg,...nutrition,...(imageUrl?{imageUrl}:{}),missing,ambiguous,issues,
     provenance:{source:'off',sourceId:code,sourceUrl:ORIGIN+'/product/'+code,retrievedAt,license:OFF_LICENSE},
   }}
 }
@@ -159,14 +161,14 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
   let nextRequestAt=0,active=false
   async function lookup(code:string,{signal}: {signal?:AbortSignal}={},report:(context:DiagnosticContext)=>void):Promise<OffLookupResult>{
     let gtin14:string
-    try{gtin14=normalizeGTIN(code)}catch{return {status:'invalid_gtin',reason:'Введите корректный GTIN из 8, 12, 13 или 14 цифр.'}}
+    try{gtin14=normalizeGTIN(code)}catch{return {status:'invalid_gtin',reasonCode:'gtinLength',reason:'Введите корректный GTIN из 8, 12, 13 или 14 цифр.'}}
     if(signal?.aborted)return cancelled()
-    if(!isOnline()){report({network:'offline'});return {status:'unavailable',reason:'Нет подключения к интернету. Можно заполнить карточку вручную.'}}
-    if(active){report({outcome:'blocked'});return {status:'unavailable',reason:'Поиск уже выполняется. Дождитесь результата.'}}
+    if(!isOnline()){report({network:'offline'});return {status:'unavailable',reasonCode:'offline',reason:'Нет подключения к интернету. Можно заполнить карточку вручную.'}}
+    if(active){report({outcome:'blocked'});return {status:'unavailable',reasonCode:'busy',reason:'Поиск уже выполняется. Дождитесь результата.'}}
     const started=now()
     if(started<nextRequestAt){
       const retryAfterSeconds=Math.ceil((nextRequestAt-started)/1000);report({retryAfterSeconds})
-      return {status:'unavailable',reason:'Повторите поиск немного позже или заполните карточку вручную.',retryAfterSeconds}
+      return {status:'unavailable',reasonCode:'retry',reason:'Повторите поиск немного позже или заполните карточку вручную.',retryAfterSeconds}
     }
     active=true;nextRequestAt=started+REQUEST_INTERVAL
     const controller=new AbortController()
@@ -182,7 +184,7 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
       })
       report({method:'GET',endpoint:'off-product',httpStatus:response.status,network:'online'})
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reasonCode:'timeoutRetry',reason:'Время ожидания Open Food Facts истекло. Заполните карточку вручную или повторите позже.'}}
       if(response.redirected||response.type==='opaque'||response.type==='opaqueredirect')return invalidResponse()
       if(response.status===404)return notFound()
       if(response.status===429||response.status===503){
@@ -190,9 +192,9 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
         const raw=header&&/^\d+$/.test(header)?Number(header):header?Math.ceil((Date.parse(header)-now())/1000):NaN
         const delay=Number.isSafeInteger(raw)&&raw>0?Math.max(5,raw):60
         nextRequestAt=Math.max(nextRequestAt,now()+delay*1000)
-        return {status:'unavailable',reason:'Open Food Facts временно ограничил запросы. Повторите позже или заполните карточку вручную.',retryAfterSeconds:delay}
+        return {status:'unavailable',reasonCode:'rateLimit',reason:'Open Food Facts временно ограничил запросы. Повторите позже или заполните карточку вручную.',retryAfterSeconds:delay}
       }
-      if(!response.ok)return {status:'unavailable',reason:'Open Food Facts временно недоступен. Можно заполнить карточку вручную.'}
+      if(!response.ok)return {status:'unavailable',reasonCode:'unavailable',reason:'Open Food Facts временно недоступен. Можно заполнить карточку вручную.'}
       if(response.status!==200)return invalidResponse()
       let body:unknown
       try{body=await readJson(response)}catch{
@@ -200,12 +202,12 @@ export function createOffClient({fetcher=(...args)=>fetch(...args),now=Date.now,
         return invalidResponse()
       }
       if(signal?.aborted)return cancelled()
-      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reason:'Время ожидания Open Food Facts истекло.'}}
+      if(controller.signal.aborted){report({network:'timeout'});return {status:'unavailable',reasonCode:'timeout',reason:'Время ожидания Open Food Facts истекло.'}}
       return mapOffProduct(body,gtin14,new Date(now()).toISOString())
     }catch{
       report({method:'GET',endpoint:'off-product',network:controller.signal.aborted&&!signal?.aborted?'timeout':'error'})
       if(signal?.aborted)return cancelled()
-      return {status:'unavailable',reason:controller.signal.aborted?'Время ожидания Open Food Facts истекло.':'Не удалось связаться с Open Food Facts. Можно заполнить карточку вручную.'}
+      return {status:'unavailable',reasonCode:controller.signal.aborted?'timeout':'network',reason:controller.signal.aborted?'Время ожидания Open Food Facts истекло.':'Не удалось связаться с Open Food Facts. Можно заполнить карточку вручную.'}
     }finally{
       clearTimeout(timeout);signal?.removeEventListener('abort',abort);active=false
     }

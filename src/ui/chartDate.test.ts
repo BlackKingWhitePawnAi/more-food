@@ -10,6 +10,12 @@ describe('civil chart date presentation',()=>{
   expect(chartSpansYears(['2026-12-29','2027-01-03'])).toBe(true)
   expect(formatChartDateRange('2026-12-29','2027-01-03')).toBe('29 декабря 2026 — 3 января 2027')
  })
+ it('localizes English chart labels without changing canonical dates or compact tables',()=>{
+  expect(formatChartDate('2027-01-03',false,'en')).toBe('January 3')
+  expect(formatChartDate('2027-01-03',true,'en')).toBe('January 3, 2027')
+  expect(formatChartDateRange('2026-12-29','2027-01-03','en')).toBe('December 29, 2026 — January 3, 2027')
+  expect(formatTableDate('2027-01-03')).toBe('03.01.27')
+ })
  it('does not reparse invalid, partial or non-daily category labels',()=>{
   for(const label of ['2026-02-30','2026-12','Неделя 1','01.01']){
    expect(formatChartDate(label)).toBe(label)

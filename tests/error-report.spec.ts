@@ -54,7 +54,7 @@ test('global technical notify opens exact private incident; offline TXT, explici
  await expect(modal(page)).toBeVisible()
  await expect(action(page)).toHaveCount(0)
  await expect(modal(page)).toContainText('Неожиданная ошибка')
- await expect(modal(page)).toContainText('2026-12-30T10:00:00')
+ await expect(modal(page)).toContainText('30.12.2026, 10:00:00')
  await modal(page).getByText('Посмотреть отчёт',{exact:true}).click()
  const preview=modal(page).getByLabel('Содержимое TXT-отчёта')
  await expect(preview).toContainText('uncaughtError')

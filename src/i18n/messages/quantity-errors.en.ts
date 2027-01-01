@@ -1,0 +1,20 @@
+export const quantityErrorsEn = {
+  "quantity.failure.numberOrFraction": "Enter a number or fraction.",
+  "quantity.failure.nonnegative": "Enter a finite, non-negative quantity.",
+  "quantity.failure.amount": "Invalid quantity.",
+  "quantity.failure.denominator": "The denominator must be greater than zero.",
+  "quantity.failure.missingDensity": "Enter the density (g/ml).",
+  "quantity.failure.missingPieceWeight": "Enter the edible weight per item (g/item).",
+  "quantity.failure.invalidDensity": "Density must be finite and positive.",
+  "quantity.failure.invalidPieceWeight": "Edible weight per item must be finite and positive.",
+  "quantity.failure.unknownUnit": "Unknown unit.",
+  "quantity.failure.unknownBaseUnit": "Unknown base unit.",
+  "quantity.failure.unknownQuantityUnit": "Unknown quantity unit.",
+  "quantity.failure.safeRange": "Quantity exceeds the safe range.",
+  "quantity.failure.precision": "Quantity is below the supported precision (0.001 unit).",
+  "quantity.failure.choosePackage": "Choose a product and its package.",
+  "quantity.failure.packageSize": "Package size must be positive and within the safe range.",
+  "quantity.failure.storedQuantity": "Invalid stored quantity.",
+  "quantity.failure.calculationRange": "Quantity exceeds the calculation range.",
+  "quantity.failure.servings": "Servings must be finite and positive."
+} as const

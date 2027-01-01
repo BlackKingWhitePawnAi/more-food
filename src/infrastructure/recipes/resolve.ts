@@ -1,7 +1,7 @@
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import { normalizeRecipeItem, resolveRecipe, type RecipeDraft, type RecipeItemDraft, type RecipeItemContext, type ResolvedRecipeItem, type ResolvedRecipe } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
-import { err, ok, type Result } from '../../domain/quantities/result'
+import { recipeErr, ok, type Result } from '../../domain/quantities/result'
 
 export interface RecipeSaveOptions {
   /** Explicitly use the current size of selected packages for these saved rows. */
@@ -25,9 +25,9 @@ export function prepareCatalogueItem(
   options: RecipeSaveOptions = {},
 ) {
   const ingredient = ingredients.find(({ id }) => id === row.ingredientId)
-  if (!ingredient) return err('INVALID_RECIPE', 'Выберите ингредиент из каталога.')
+  if (!ingredient) return recipeErr('Выберите ингредиент из каталога.','chooseIngredient')
   const product = row.productId ? products.find(({ id }) => id === row.productId) : undefined
-  if (row.productId && !product) return err('INVALID_RECIPE', 'Выбранный товар не найден в каталоге.')
+  if (row.productId && !product) return recipeErr('Выбранный товар не найден в каталоге.','missingProduct')
   const context = recipeItemContext(ingredient, product)
   if (!context.ok) return context
   const previous = savedRows.find(item =>
@@ -70,16 +70,22 @@ export function resolveCatalogueRecipe(
   options: RecipeSaveOptions = {},
 ): Result<ResolvedRecipe> {
   for(const intent of draft.ingredientIntents??[]){
-    if(intent.ingredientId&&!ingredients.some(row=>row.id===intent.ingredientId))return err('INVALID_RECIPE','Связанный ингредиент не найден.')
-    if(intent.productId&&!products.some(row=>row.id===intent.productId&&row.ingredientId===intent.ingredientId))return err('INVALID_RECIPE','Связанный товар не соответствует ингредиенту.')
+    if(intent.ingredientId&&!ingredients.some(row=>row.id===intent.ingredientId))return recipeErr('Связанный ингредиент не найден.','missingLinkedIngredient')
+    if(intent.productId&&!products.some(row=>row.id===intent.productId&&row.ingredientId===intent.ingredientId))return recipeErr('Связанный товар не соответствует ингредиенту.','incompatibleLinkedProduct')
   }
   const contexts = new Map<string, RecipeItemContext>()
   const items: RecipeItemDraft[] = []
   for (const [index, row] of draft.items.entries()) {
     const prepared = prepareCatalogueItem(row, ingredients, products, savedRows, options)
-    if (!prepared.ok) return err(prepared.error.code, `Позиция ${index + 1}: ${prepared.error.message}`)
+    if (!prepared.ok) {
+      const diagnosticMessage=`Позиция ${index + 1}: ${prepared.error.message}`
+      return {ok:false,error:{...prepared.error,message:diagnosticMessage}}
+    }
     const resolved = normalizeRecipeItem(prepared.value.draft, prepared.value.context)
-    if (!resolved.ok) return err(resolved.error.code, `Позиция ${index + 1}: ${resolved.error.message}`)
+    if (!resolved.ok) {
+      const diagnosticMessage=`Позиция ${index + 1}: ${resolved.error.message}`
+      return {ok:false,error:{...resolved.error,message:diagnosticMessage}}
+    }
     contexts.set(row.id, prepared.value.context)
     items.push(prepared.value.draft)
   }

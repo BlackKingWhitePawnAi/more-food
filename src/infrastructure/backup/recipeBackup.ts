@@ -25,14 +25,14 @@ export function readQuantity(input: unknown, path: string, allowZero = false): Q
   const unit = row.unit
   if (!Number.isSafeInteger(milli) || milli < 0 || (!allowZero && milli === 0) ||
       (unit !== 'g' && unit !== 'ml' && unit !== 'pcs')) {
-    throw new BackupError(path + ': некорректное количество.')
+    throw new BackupError(path + ': некорректное количество.',{kind:'quantity',path})
   }
   return { milli, unit }
 }
 
 export function readPositive(value: unknown, path: string): number {
   const amount = finiteNumber(value, path)
-  if (amount <= 0) throw new BackupError(path + ': требуется положительное число.')
+  if (amount <= 0) throw new BackupError(path + ': требуется положительное число.',{kind:'positiveNumber',path})
   return amount
 }
 
@@ -49,7 +49,7 @@ export function readPackageBasis(input: unknown, path: string): PackageBasis {
   exactKeys(row, ['productId', 'quantity'], path)
   const quantity = readQuantity(row.quantity, path + '.quantity')
   if (quantity.unit === 'pcs' && quantity.milli % 1000 !== 0) {
-    throw new BackupError(path + ': фасовка в штуках должна быть целой.')
+    throw new BackupError(path + ': фасовка в штуках должна быть целой.',{kind:'wholePackage',path})
   }
   return { productId: stringField(row.productId, path + '.productId', true), quantity }
 }
@@ -66,13 +66,13 @@ export function readNutritionSources(input: unknown, path: string): NutritionSou
 
 export function readCookedYield(input: unknown, path: string): Quantity {
   const quantity = readQuantity(input, path)
-  if (quantity.unit !== 'g') throw new BackupError(path + ': масса готового блюда указывается в граммах.')
+  if (quantity.unit !== 'g') throw new BackupError(path + ': масса готового блюда указывается в граммах.',{kind:'cookedWeight',path})
   return quantity
 }
 
 export function readRecipeCategory(value: unknown, path: string): { category?: RecipeCategory } {
   if (value === undefined) return {}
-  if (!isRecipeCategory(value)) throw new BackupError(path + ': неизвестная категория рецепта.')
+  if (!isRecipeCategory(value)) throw new BackupError(path + ': неизвестная категория рецепта.',{kind:'recipeCategory',path})
   return { category: value }
 }
 
@@ -81,12 +81,12 @@ function recipeRow(input: unknown, index: number, includesIntents:boolean): Reci
   const row = asObject(input, path)
   exactKeys(row, ['id', 'title', 'servings', 'instructions', 'cookedYield', 'category', 'recipeOrigin', 'createdAt', 'updatedAt',...(includesIntents?['ingredientIntents']:[])], path)
   const title = stringField(row.title, path + '.title', true)
-  if (title !== title.trim()) throw new BackupError(path + ': лишние пробелы в названии.')
-  if(row.recipeOrigin!==undefined&&!isRecipeOrigin(row.recipeOrigin))throw new BackupError(path+'.recipeOrigin: некорректный источник рецепта.')
+  if (title !== title.trim()) throw new BackupError(path + ': лишние пробелы в названии.',{kind:'titleSpaces',path})
+  if(row.recipeOrigin!==undefined&&!isRecipeOrigin(row.recipeOrigin))throw new BackupError(path+'.recipeOrigin: некорректный источник рецепта.',{kind:'recipeOrigin',path:path+'.recipeOrigin'})
   let ingredientIntents:RecipeIngredientIntent[]|undefined
   if(includesIntents&&row.ingredientIntents!==undefined){
     const intents=rowsField(row.ingredientIntents,path+'.ingredientIntents')
-    if(intents.length>100||!intents.every(isRecipeIngredientIntent))throw new BackupError(path+': неверные сведения об ингредиентах.')
+    if(intents.length>100||!intents.every(isRecipeIngredientIntent))throw new BackupError(path+': неверные сведения об ингредиентах.',{kind:'ingredientEvidenceInvalid',path:path})
     ingredientIntents=structuredClone(intents)
   }
   return {
@@ -106,28 +106,28 @@ function recipeItem(input: unknown, index: number, data: CatalogueBackupData, re
   exactKeys(row, ['id', 'recipeId', 'order', 'ingredientId', 'productId', 'inputAmount', 'inputUnit', 'normalizedQty',
     'packageBasis', 'rawText', 'conversionFactors', 'nutritionSources'], path)
   const recipeId = stringField(row.recipeId, path + '.recipeId', true)
-  if (!recipeIds.has(recipeId)) throw new BackupError(path + ': рецепт не найден.')
+  if (!recipeIds.has(recipeId)) throw new BackupError(path + ': рецепт не найден.',{kind:'recipeMissing',path})
   const ingredientId = stringField(row.ingredientId, path + '.ingredientId', true)
   const ingredient = data.ingredients.find(x => x.id === ingredientId)
-  if (!ingredient) throw new BackupError(path + ': ингредиент не найден.')
+  if (!ingredient) throw new BackupError(path + ': ингредиент не найден.',{kind:'ingredientMissing',path})
   const productId = row.productId === undefined ? undefined : stringField(row.productId, path + '.productId', true)
   if (productId && !data.products.some(x => x.id === productId && x.ingredientId === ingredientId)) {
-    throw new BackupError(path + ': товар не найден или не относится к ингредиенту.')
+    throw new BackupError(path + ': товар не найден или не относится к ингредиенту.',{kind:'productIngredient',path})
   }
   const inputUnit = row.inputUnit
   if (typeof inputUnit !== 'string' || !INPUT_UNITS.includes(inputUnit as InputUnit)) {
-    throw new BackupError(path + ': неизвестная единица ввода.')
+    throw new BackupError(path + ': неизвестная единица ввода.',{kind:'inputUnit',path})
   }
   const amount = row.inputAmount
   const inputAmount = typeof amount === 'number' ? finiteNumber(amount, path + '.inputAmount') :
     stringField(amount, path + '.inputAmount', true)
   const normalizedQty = readQuantity(row.normalizedQty, path + '.normalizedQty')
-  if (normalizedQty.unit !== ingredient.baseUnit) throw new BackupError(path + ': базовая единица не соответствует ингредиенту.')
+  if (normalizedQty.unit !== ingredient.baseUnit) throw new BackupError(path + ': базовая единица не соответствует ингредиенту.',{kind:'baseUnit',path})
   const conversionFactors = readFactors(row.conversionFactors, path + '.conversionFactors')
   const packageBasis = row.packageBasis === undefined ? undefined : readPackageBasis(row.packageBasis, path + '.packageBasis')
   const isPackage = inputUnit === 'package' || inputUnit === 'percent'
   if (isPackage ? (!productId || !packageBasis || packageBasis.productId !== productId) : packageBasis !== undefined) {
-    throw new BackupError(path + ': неверная ссылка на сохранённую фасовку.')
+    throw new BackupError(path + ': неверная ссылка на сохранённую фасовку.',{kind:'savedPackagingRef',path})
   }
   // Recompute from the saved factors and package snapshot, not mutable today’s catalog.
   const recomputed = normalizeQuantity(
@@ -135,10 +135,10 @@ function recipeItem(input: unknown, index: number, data: CatalogueBackupData, re
     { baseUnit: ingredient.baseUnit, ...conversionFactors, ...(packageBasis ? { packageBasis } : {}) },
   )
   if (!recomputed.ok || recomputed.value.milli !== normalizedQty.milli || recomputed.value.unit !== normalizedQty.unit) {
-    throw new BackupError(path + ': сохранённое количество не соответствует вводу.')
+    throw new BackupError(path + ': сохранённое количество не соответствует вводу.',{kind:'savedAmount',path})
   }
   const order = finiteNumber(row.order, path + '.order')
-  if (!Number.isSafeInteger(order) || order < 0) throw new BackupError(path + ': неверный порядок позиции.')
+  if (!Number.isSafeInteger(order) || order < 0) throw new BackupError(path + ': неверный порядок позиции.',{kind:'itemOrder',path})
   return {
     id: stringField(row.id, path + '.id', true), recipeId, order, ingredientId, inputAmount,
     inputUnit: inputUnit as InputUnit, normalizedQty, conversionFactors,
@@ -155,7 +155,7 @@ export const recipeBackupCodec: BackupCodec<RecipeBackupData> = {
     // A v2 export must never offer a file its strict reader cannot restore.
     // Whole-app backup v16 has its own encoder and carries all source evidence.
     if (data.recipes.some(row => row.servings === null || row.ingredientIntents !== undefined)) {
-      throw new BackupError('Рецепты с исходными сведениями или неизвестными порциями требуют полную резервную копию v16.')
+      throw new BackupError('Рецепты с исходными сведениями или неизвестными порциями требуют полную резервную копию v16.',{kind:'recipeEvidenceRequiresV16'})
     }
     const { recipes, recipeItems, ...catalogue } = data
     const base = asObject(await catalogueBackupCodec.encode(catalogue), 'tables')
@@ -185,14 +185,14 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
     for (const recipe of recipes) {
       const rows=rowsByRecipe.get(recipe.id)??[]
       if ((!includesIntents&&!rows.length)||rows.sort((a,b)=>a.order-b.order).some((row,i)=>row.order!==i)) {
-        throw new BackupError('Рецепт ' + recipe.id + ': отсутствуют позиции или нарушен их порядок.')
+        throw new BackupError('Рецепт ' + recipe.id + ': отсутствуют позиции или нарушен их порядок.',{kind:'recipeItemOrder',path:recipe.id})
       }
       const intents=recipe.ingredientIntents
       const invalid=recipeIntentError({...recipe,items:rows})
-      if(invalid)throw new BackupError('Рецепт '+recipe.id+': '+invalid)
+      if(invalid)throw new BackupError('Рецепт '+recipe.id+': '+invalid,{kind:'recipeEvidenceValidation',path:recipe.id})
       for(const intent of intents??[]){
-        if(intent.ingredientId&&!ingredientsById.has(intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.')
-        if(intent.productId&&productsById.get(intent.productId)!==intent.ingredientId)throw new BackupError('Товар импорта не соответствует ингредиенту.')
+        if(intent.ingredientId&&!ingredientsById.has(intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.',{kind:'importIngredientMissing'})
+        if(intent.productId&&productsById.get(intent.productId)!==intent.ingredientId)throw new BackupError('Товар импорта не соответствует ингредиенту.',{kind:'importProductMismatch'})
       }
     }
     return { ...catalogue, recipes, recipeItems }
@@ -203,7 +203,7 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
  * or destructive partial restore for a database with other tables. */
 function requireLegacyRecipeDatabase(db: MoreFoodDatabase): void {
   if (db.tables.some(table => !(RECIPE_TABLES as readonly string[]).includes(table.name))) {
-    throw new BackupError('Используйте полную резервную копию v16 для этой базы.')
+    throw new BackupError('Используйте полную резервную копию v16 для этой базы.',{kind:'fullBackupRequired'})
   }
 }
 export const exportRecipeBackup = async (db: MoreFoodDatabase, exportedAt?: string) => {

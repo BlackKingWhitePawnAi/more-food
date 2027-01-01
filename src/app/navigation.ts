@@ -1,9 +1,9 @@
 export const sections = [
-  { id: 'meal-plan', label: 'Рацион', subtitle: 'Календарь приготовления и питание' },
-  { id: 'shopping', label: 'Закупки', subtitle: 'План покупок и потребность в продуктах' },
-  { id: 'recipes', label: 'Рецепты', subtitle: 'Ваши блюда и размеры порций' },
-  { id: 'products', label: 'Продукты', subtitle: 'Ингредиенты и товары' },
-  { id: 'analytics', label: 'Графики', subtitle: 'КБЖУ, динамика питания и выполнение плана' },
+  { id: 'meal-plan', labelKey: 'nav.mealPlan', subtitleKey: 'nav.mealPlanSubtitle' },
+  { id: 'shopping', labelKey: 'nav.shopping', subtitleKey: 'nav.shoppingSubtitle' },
+  { id: 'recipes', labelKey: 'nav.recipes', subtitleKey: 'nav.recipesSubtitle' },
+  { id: 'products', labelKey: 'nav.products', subtitleKey: 'nav.productsSubtitle' },
+  { id: 'analytics', labelKey: 'nav.analytics', subtitleKey: 'nav.analyticsSubtitle' },
 ] as const
 
 export type SectionId = (typeof sections)[number]['id']

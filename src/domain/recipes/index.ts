@@ -11,7 +11,7 @@ import {
 import { err, ok, type Result } from '../quantities/result'
 import type { NutritionItem, NutritionSources } from '../nutrition'
 import {recipeIntentError,recipeOperationBlockReason,type RecipeIngredientIntent} from './intents'
-export {recipeIntentError,recipeOperationBlockReason,recipeShareBlockReason,recipeEvidenceLegacyBlockReason,isRecipeIngredientIntent,updateResolvedIntent,type RecipeIngredientIntent,type RecipeIntentProvenance,type RecipeSourceQuantity} from './intents'
+export {recipeOperationBlock,recipeEvidenceLegacyBlocked,type RecipeOperationBlock,recipeIntentError,recipeOperationBlockReason,recipeShareBlockReason,recipeEvidenceLegacyBlockReason,isRecipeIngredientIntent,updateResolvedIntent,type RecipeIngredientIntent,type RecipeIntentProvenance,type RecipeSourceQuantity} from './intents'
 import { cloneRecipeOrigin,isRecipeOrigin,type RecipeOrigin } from './origin'
 export { cloneRecipeOrigin,isRecipeOrigin,sameRecipeOrigin,STARTER_RECIPE_REVISION,STARTER_RECIPE_SOURCE_URL,STARTER_RECIPE_LICENSE,STARTER_RECIPE_ATTRIBUTION,type RecipeOrigin } from './origin'
 

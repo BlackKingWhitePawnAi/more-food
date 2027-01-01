@@ -50,3 +50,13 @@ describe('ration event summaries',()=>{
     expect(mealSummary({...row,restaurant:{...row.restaurant,voidedAt:'2026-12-29T12:00:00Z'}})).toBe('Отменено: 2 порц.')
   })
 })
+
+describe('locale-aware history projection',()=>{
+ it('formats stored quantities and category without changing original facts',()=>{
+  const row={...recipe,status:'cooked' as const,slot:'Обед',snapshot:{...snapshot,category:'lunch' as const}}
+  expect(mealCardMetadata(row,'en')).toBe('Lunch · 4 servings · Consumed: 2 servings')
+  expect(mealCardMetadata(row,'ru')).toBe('Обед · 4 порц. · Съедено: 2 порц.')
+  expect(row.slot).toBe('Обед')
+  expect(row.eatServings).toBe(2)
+ })
+})

@@ -1,0 +1,20 @@
+export const sourceLanguageEn = {
+  "sourceLanguage.heading": "Original text language",
+  "sourceLanguage.unknown": "Not specified",
+  "sourceLanguage.annotated": "Specified",
+  "sourceLanguage.help": "Mark the language of the original text, if known. If the text changes, select again.",
+  "sourceLanguage.field": "{field} language",
+  "sourceLanguage.badge": "Original: {language}",
+  "sourceLanguage.saveFailed": "Saved the entry, but could not save its original-language annotation.",
+  "sourceLanguage.showOriginal": "Show original",
+  "sourceLanguage.showTranslation": "Show translation",
+  "sourceLanguage.archiveTitle": "Original language annotations",
+  "sourceLanguage.archiveHelp": "A separate optional file containing record identifiers, source-text hashes and chosen languages, not the text itself. Treat it as private. Import only adds new annotations and keeps conflicting choices.",
+  "sourceLanguage.archiveDownload": "Download annotations",
+  "sourceLanguage.archiveImport": "Import annotations",
+  "sourceLanguage.archiveFailed": "Could not complete the language annotations operation.",
+  "sourceLanguage.archiveDownloaded": "Language annotations file created.",
+  "sourceLanguage.archiveTooLarge": "The language annotations file is too large.",
+  "sourceLanguage.archiveInvalid": "Language annotations were not imported. Check the file or available storage.",
+  "sourceLanguage.archiveImported": "Added: {added}; unchanged: {unchanged}; conflicts kept: {conflicts}."
+} as const

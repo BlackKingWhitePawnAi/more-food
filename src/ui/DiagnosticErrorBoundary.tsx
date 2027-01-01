@@ -1,8 +1,14 @@
+import {useLocale} from '../i18n/react'
 import {Component,type ReactNode} from 'react'
 import {EmergencyErrorReportDialog} from '../features/diagnostics/ErrorReportDialog'
 import styles from './DiagnosticErrorBoundary.module.css'
 import {Button} from './components'
 import {captureDiagnosticError,type IncidentRef} from '../infrastructure/diagnostics/journal'
+
+function Failure({incident,reportOpen,openReport,closeReport}:{incident?:IncidentRef;reportOpen:boolean;openReport:()=>void;closeReport:()=>void}){
+ const {t}=useLocale()
+ return <main role="alert" className={styles.fallback}><h1>{t('shell.boundaryTitle')}</h1><p>{t('shell.boundaryMessage')}</p><Button onClick={()=>window.location.reload()}>{t('shell.reload')}</Button><Button variant="outlined" onClick={openReport}>{t('diagnostics.reportError')}</Button>{reportOpen&&<EmergencyErrorReportDialog incident={incident} onClose={closeReport}/>}</main>
+}
 
 /** React catches render failures separately from the window error listener.
  * Report a closed error code, never messages, component stacks or props. */
@@ -10,5 +16,5 @@ export class DiagnosticErrorBoundary extends Component<{children:ReactNode},{fai
  state:{failed:boolean;incident?:IncidentRef;reportOpen:boolean}={failed:false,reportOpen:false}
  static getDerivedStateFromError(){return {failed:true}}
  componentDidCatch(error:Error){this.setState({incident:captureDiagnosticError('boundaryError',error)})}
- render(){return this.state.failed?<main role="alert" className={styles.fallback}><h1>Не удалось открыть приложение</h1><p>Перезагрузите приложение и попробуйте снова.</p><Button onClick={()=>window.location.reload()}>Перезагрузить</Button><Button variant="outlined" onClick={()=>this.setState({reportOpen:true})}>Сообщить об ошибке</Button>{this.state.reportOpen&&<EmergencyErrorReportDialog incident={this.state.incident} onClose={()=>this.setState({reportOpen:false})}/>}</main>:this.props.children}
+ render(){return this.state.failed?<Failure incident={this.state.incident} reportOpen={this.state.reportOpen} openReport={()=>this.setState({reportOpen:true})} closeReport={()=>this.setState({reportOpen:false})}/>:this.props.children}
 }

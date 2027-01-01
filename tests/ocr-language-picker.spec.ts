@@ -1,3 +1,4 @@
+import {assertRussianOcrUi,useRussianOcrUi} from './ocr-ui-language-helper'
 import { expect, test, type Page, type Locator } from '@playwright/test'
 
 const key='more-food:ocr-languages:v1'
@@ -47,7 +48,9 @@ test.describe('language selection and preference',()=>{
       body:"self.onmessage=()=>self.postMessage({kind:'progress',status:'loading language traineddata',progress:.5,imageIndex:0,imageCount:1})"
     }))
     if(isMobile)await page.setViewportSize({width:320,height:850})
+    await useRussianOcrUi(page)
     let dialog=await openOcr(page)
+    await assertRussianOcrUi(page,'uk-UA')
     if(isMobile)await page.addStyleTag({content:'html{font-size:200%}'})
     await expect(primary(dialog)).toHaveValue(/Украинский · українська/)
     await expect(secondary(dialog)).toHaveAttribute('placeholder','Не добавлять')
@@ -98,6 +101,7 @@ test.describe('language selection and preference',()=>{
     expect(box.validTargets).toBe(true)
     await dialog.getByRole('group',{name:'Языки распознавания'}).screenshot({path:testInfo.outputPath('selected-languages.png')})
     await page.reload()
+    await assertRussianOcrUi(page,'uk-UA')
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
     await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
     dialog=page.getByRole('region',{name:'Распознавание этикетки'})

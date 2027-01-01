@@ -1,5 +1,7 @@
 import {createDiagnosticTrace,journal,type DiagnosticContext} from '../../infrastructure/diagnostics/journal'
 import { useState } from 'react'
+import {useLocale} from '../../i18n/react'
+import {message} from '../../i18n/message'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import type { FiscalIdentity } from '../../domain/receipt/fiscal'
@@ -27,6 +29,7 @@ type Stage =
 export function SmartScannerFlow({ onClose, trigger }: {
   onClose: () => void; trigger: { readonly current: HTMLElement | null }
 }) {
+  const {t}=useLocale()
   const [trace,setTrace]=useState(createDiagnosticTrace)
   function selected(intent:DiagnosticContext['intent']){journal.record('scanner','actionSelected','success',undefined,undefined,{trace,context:{intent}})}
   function completed(intent:DiagnosticContext['intent']){journal.record('scanner','actionCompleted','success',undefined,undefined,{trace,context:{intent,outcome:'committed'}})}
@@ -58,7 +61,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       onReceipt:fiscal => {selected('receipt');setStage({ kind:'receipt', fiscal })},
     }} />
 
-  if (stage.kind === 'edit') return <ProductFormDialog diagnosticTrace={trace} portal title={stage.product ? 'Карточка товара' : 'Новый товар'}
+  if (stage.kind === 'edit') return <ProductFormDialog diagnosticTrace={trace} portal title={t(stage.product?'vision.productCard':'catalogue.newProduct')}
     initial={stage.product} initialGtin={stage.gtin} initialOffDraft={stage.offDraft} startWithLabel={stage.label}
     ingredients={ingredients} lookupLocal={gtin => catalogue.findByBarcode(gtin)}
     cancel={() => {cancelled(stage.intent??(stage.product?'edit':'create'));recognizeAgain(stage.product,stage.gtin,stage.offDraft)}} save={async (draft, photo) => {
@@ -67,7 +70,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       const linked=stage.intent==='buy'||stage.intent==='eat'?await catalogue.db.ingredients.get(draft.ingredientId):undefined
       const product = await catalogue.saveProduct(draft, photo,trace)
       if(stage.intent!=='buy'&&stage.intent!=='eat')completed(stage.product?'edit':'create')
-      notify('Товар сохранён.')
+      notify(message('catalogue.productSaved'))
       if((stage.intent==='buy'||stage.intent==='eat')&&product.gtin14===stage.gtin)setStage({kind:stage.intent,product,ingredient:linked})
       else recognizeAgain(product)
     }} />
@@ -81,5 +84,5 @@ export function SmartScannerFlow({ onClose, trigger }: {
   const ingredient = ingredients.find(item => item.id === stage.product.ingredientId)??stage.ingredient
   return ingredient
     ? <EatScannedProduct diagnosticTrace={trace} product={stage.product} ingredient={ingredient} onDone={()=>{completed('eat');close()}} onCancel={()=>{cancelled('eat');recognizeAgain(stage.product)}} />
-    : <EntityDialogShell title="Употребить сейчас" onCancel={()=>recognizeAgain(stage.product)}><p role="status">Ингредиент товара не найден. Проверьте карточку товара.</p><Button onClick={()=>setStage({kind:'edit',product:stage.product})}>Открыть карточку товара</Button></EntityDialogShell>
+    : <EntityDialogShell title={t('scanEat.consumeNow')} onCancel={()=>recognizeAgain(stage.product)}><p role="status">{t('vision.missingIngredient')}</p><Button onClick={()=>setStage({kind:'edit',product:stage.product})}>{t('vision.openProductCard')}</Button></EntityDialogShell>
 }

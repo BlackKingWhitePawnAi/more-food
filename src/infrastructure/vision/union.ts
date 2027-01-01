@@ -1,10 +1,11 @@
+import {VisionFailure,VisionAbort,visionFailureCode,type VisionFailureCode} from './failures'
 import {beginDiagnostic,errorCode,journal,type DiagnosticTrace} from '../diagnostics/journal'
 import type {VisionMode,VisionProgress} from './model'
 import {candidatesFromDetections,candidatesFromLogits,type FoodCandidate} from './labels'
 
 export const unionModes=['products','dishes'] as const satisfies readonly VisionMode[]
 export type UnionFoodCandidate={id:string;label:string;sources:VisionMode[]}
-export type UnionModelStatus={state:'ready';message?:never}|{state:'error';message:string}
+export type UnionModelStatus={state:'ready';message?:never;reason?:never}|{state:'error';message:string;reason?:VisionFailureCode}
 export type UnionVisionStatus=Record<VisionMode,UnionModelStatus>
 export type UnionVisionProgress=VisionProgress&{mode:VisionMode}
 export type UnionVisionResult={
@@ -52,12 +53,12 @@ const defaults:UnionVisionDependencies={
   download:async(signal,report,mode,trace)=>(await import('./model')).downloadModel(signal,report,mode,false,trace),
   client:async(signal,report,trace)=>(await import('./client')).createVisionClient(signal,report,trace),
 }
-const cancelled=()=>new DOMException('Отменено','AbortError')
+const cancelled=()=>new VisionAbort('cancelled','Отменено','AbortError')
 const initialStatus=():UnionVisionStatus=>({
-  products:{state:'error',message:'Модель не загружена.'},
+  products:{state:'error',message:'Модель не загружена.',reason:'modelNotLoaded'},
   dishes:{state:'error',message:'Модель не загружена.'},
 })
-const failure=(error:unknown)=>error instanceof Error?error.message:'Не удалось открыть модель.'
+const failure=(error:unknown):UnionModelStatus=>{const reason=visionFailureCode(error);return {state:'error',message:error instanceof Error?error.message:'Не удалось открыть модель.',...(reason?{reason}:{})}}
 
 /** One scanner-lifetime union session. Workers are initialized and run
  * sequentially (never parallel), kept warm across frames, and terminated on
@@ -111,7 +112,7 @@ export async function createUnionVisionSession(
 
   async function exclusive<T>(operation:()=>Promise<T>):Promise<T>{
     assertActive()
-    if(busy)throw Error('Распознавание уже выполняется.')
+    if(busy)throw new VisionFailure('alreadyRecognizing','Распознавание уже выполняется.')
     busy=true
     try{return await operation()}finally{busy=false}
   }
@@ -136,7 +137,7 @@ export async function createUnionVisionSession(
       diagnostic?.(controller.signal.aborted?'cancelled':'error',errorCode(error),{model:mode,backend:'wasm',cache:'unknown',modelsReady:0,modelsFailed:1},undefined,undefined,error)
       client?.close()
       assertActive()
-      status[mode]={state:'error',message:failure(error)}
+      status[mode]=failure(error)
     }
   }
   async function retryFailed(){
@@ -155,7 +156,7 @@ export async function createUnionVisionSession(
         if(!client)continue
         const started=performance.now()
         try{
-          withMode(mode)({message:'Распознавание еды'})
+          withMode(mode)({message:'Распознавание еды',reason:'recognizing'})
           // Transfer a compact independent buffer so the caller may safely
           // retain both prepared images without worker detachment.
           const raw=await client.run(inputs[mode].data.slice().buffer)
@@ -168,7 +169,7 @@ export async function createUnionVisionSession(
           assertActive()
           if(diagnosticTrace)journal.record('scanner','modelInferenceFailed','error',performance.now()-started,errorCode(error),{trace:diagnosticTrace,context:{model:mode,inferenceMs:performance.now()-started,outcome:'failed'}})
           collectMetric(mode,started)
-          status[mode]={state:'error',message:failure(error)}
+          status[mode]=failure(error)
         }
       }
       assertActive()

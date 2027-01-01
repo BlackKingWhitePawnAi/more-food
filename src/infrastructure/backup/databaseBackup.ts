@@ -1,3 +1,4 @@
+import type {LocalePreference} from '../../i18n/locale'
 import type Dexie from 'dexie'
 import { BackupError, type BackupCodec, serializeBackup, deserializeBackup } from './format'
 
@@ -9,12 +10,12 @@ export function assertDatabaseTables<T extends TableRows<T>>(db: Dexie, tableNam
   const actual = db.tables.map(table => table.name).sort()
   const expected = [...tableNames].sort()
   if (actual.length !== expected.length || actual.some((name, i) => name !== expected[i])) {
-    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.')
+    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.',{kind:'databaseSchemaChanged'})
   }
 }
 
 export async function exportDatabaseBackup<T extends TableRows<T>>(
-  db: Dexie, tableNames: readonly TableName<T>[], codec: BackupCodec<T>, exportedAt?: string,
+  db: Dexie, tableNames: readonly TableName<T>[], codec: BackupCodec<T>, exportedAt?: string,localePreference?:LocalePreference,
 ): Promise<string> {
   assertDatabaseTables(db, tableNames)
   const tables = tableNames.map(name => db.table(name))
@@ -24,7 +25,7 @@ export async function exportDatabaseBackup<T extends TableRows<T>>(
     return Object.fromEntries(tableNames.map((name, i) => [name, data[i]])) as T
   })
   // File/Blob serialization is outside the IDB transaction; the snapshot is stable.
-  return serializeBackup(codec, snapshot, exportedAt)
+  return serializeBackup(codec, snapshot, exportedAt,localePreference)
 }
 
 export async function restoreDatabaseBackup<T extends TableRows<T>>(

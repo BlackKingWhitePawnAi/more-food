@@ -11,6 +11,10 @@ import {RecipeRepository} from '../recipes/repository'
 import type {StoredRecipe} from '../recipes/types'
 import {starterUnitLabels} from './importDraft'
 
+export class StarterMaterializationFailure extends Error {
+ constructor(readonly reason:'ingredientId'|'recipeId',message:string){super(message);this.name='StarterMaterializationFailure'}
+}
+
 export interface ReadyStarterSelection{
  template:StarterRecipeTemplate
  normalized:NormalizedStarterCatalog
@@ -68,7 +72,7 @@ export class ReadyStarterRepository{
     await this.db.ingredients.add(next)
     return next
   }
-  throw new Error('Не удалось выбрать свободный идентификатор ингредиента готового рецепта.')
+  throw new StarterMaterializationFailure('ingredientId','Не удалось выбрать свободный идентификатор ингредиента готового рецепта.')
  }
  private async materialize({template,normalized}:ReadyStarterSelection):Promise<StoredRecipe>{
    const origin=starterRecipeOrigin(template),items:RecipeItemDraft[]=[],notes:string[]=[]
@@ -102,7 +106,7 @@ export class ReadyStarterRepository{
      }
      return this.recipes.save(draft)
    }
-   throw new Error('Не удалось сохранить готовый рецепт без перезаписи личных рецептов.')
+   throw new StarterMaterializationFailure('recipeId','Не удалось сохранить готовый рецепт без перезаписи личных рецептов.')
  }
  private writeTables(){
    return [this.db.ingredients,this.db.products,this.db.recipes,this.db.recipeItems,this.db.mealPlans,this.db.cookingSeries]

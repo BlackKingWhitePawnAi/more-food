@@ -1,6 +1,10 @@
+import {createTranslator} from '../i18n/translate'
+import {localizedValue,messageWith,renderMessage,type MessageInput,type MessageDescriptor} from '../i18n/message'
+import type {BuiltInLocale} from '../i18n/locale'
+import type {MessageKey,TranslationArgs} from '../i18n/types'
 import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-type Mark = { id:string; message:HTMLElement; previousInvalid:string|null }
+type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string>;descriptor?:MessageDescriptor }
 const marks = new WeakMap<HTMLElement,Mark>()
 let nextMessage=0
 
@@ -38,7 +42,7 @@ export function clearFieldError(scope:HTMLElement,target?:HTMLElement):void {
 
 /** Mark a particular native control or explicit custom group. Inline text
  * is not a second live alert; the owning submit emits one notify message. */
-export function markFieldError(scope:HTMLElement,target:HTMLElement,message:string,
+export function markFieldError(scope:HTMLElement,target:HTMLElement,message:MessageInput,
   {focus=true,container}:{focus?:boolean;container?:HTMLElement}={}):void {
   if(!scope.contains(target))return
   removeMark(target)
@@ -47,8 +51,8 @@ export function markFieldError(scope:HTMLElement,target:HTMLElement,message:stri
   inline.id=id
   inline.className='mf-field-error'
   inline.dataset.mfValidationMessage=''
-  inline.textContent=message
-  const mark={id,message:inline,previousInvalid:target.getAttribute('aria-invalid')}
+  inline.textContent=renderMessage(createTranslator(documentLocale()),message)
+  const mark:Mark={id,message:inline,previousInvalid:target.getAttribute('aria-invalid'),...(typeof message==='string'?{}:{descriptor:message})}
   marks.set(target,mark)
   const described=new Set((target.getAttribute('aria-describedby')??'').split(/\s+/).filter(Boolean))
   described.add(id)
@@ -85,46 +89,88 @@ function nameOf(control:NativeControl,names:Record<string,string>):string {
   const label=referenced||control.getAttribute('aria-label')||clean(control.labels?.[0])
   return label?.replace(/\s*\*\s*$/,'').trim()??''
 }
-function issue(control:NativeControl,names:Record<string,string>):string|undefined {
+function documentLocale():BuiltInLocale{return document.documentElement.lang==='en'?'en':'ru'}
+type PlainMessageKey={ [K in MessageKey]:TranslationArgs<K> extends []?K:never }[MessageKey]
+type FieldLabelKeys=Readonly<Record<string,PlainMessageKey>>
+type NativeValidationOptions={names?:Record<string,string>;focus?:boolean;labelKeys?:FieldLabelKeys}
+type NativeIssueKey='validation.invalidValue'|'validation.confirm'|'validation.required'|'validation.range'|'validation.precision'|'validation.check'
+function issueKey(control:NativeControl):NativeIssueKey|undefined {
   if(!control.willValidate)return
   const emptyText=control.required&&!control.matches('input[type=checkbox],input[type=radio],input[type=file]')&&!control.value.trim()
   if(control.validity.valid&&!emptyText)return
-  const label=nameOf(control,names)
-  const field=names[control.name]??(label?'поле «'+label+'»':'поле')
   const v=control.validity
-  if(v.badInput||v.typeMismatch)return 'Введите корректное значение: '+field+'.'
-  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?'Подтвердите '+(names[control.name]??'обязательное поле')+'.':'Заполните '+field+'.'
-  if(v.rangeUnderflow||v.rangeOverflow)return 'Проверьте допустимый диапазон: '+field+'.'
-  if(v.stepMismatch)return 'Проверьте точность числа: '+field+'.'
-  return 'Проверьте '+field+'.'
+  if(v.badInput||v.typeMismatch)return 'validation.invalidValue'
+  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?'validation.confirm':'validation.required'
+  if(v.rangeUnderflow||v.rangeOverflow)return 'validation.range'
+  if(v.stepMismatch)return 'validation.precision'
+  return 'validation.check'
+}
+function issueField(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale,key:NativeIssueKey,sourceLocale:BuiltInLocale,labelKey?:PlainMessageKey):string{
+  const t=createTranslator(locale)
+  // Russian overrides use grammatical fragments. For an already queued toast,
+  // an unknown opposite-language accessible label cannot safely be inferred;
+  // use the localized generic field instead. The live inline mark still
+  // reads the actual current label after the locale's React commit.
+  const localNames=locale==='ru'?names:{}
+  const named=localNames[control.name]
+  if(key==='validation.confirm')return named??t('validation.requiredField')
+  const label=locale===sourceLocale?nameOf(control,localNames):labelKey?t(labelKey):''
+  return named??(label?t('validation.fieldNamed',{label}):t('validation.field'))
+}
+function issue(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale):string|undefined {
+  const key=issueKey(control)
+  return key?createTranslator(locale)(key,{field:issueField(control,names,locale,key,locale)}):undefined
+}
+function issueDescription(control:NativeControl,names:Record<string,string>,sourceLocale:BuiltInLocale,labelKeys:FieldLabelKeys):MessageDescriptor|undefined{
+  const key=issueKey(control)
+  return key?messageWith(key,{field:localizedValue((_t,locale)=>issueField(control,names,locale,key,sourceLocale,labelKeys[control.name]))}):undefined
 }
 
+/** A locale switch updates only our previous native field markers after the
+ * React commit. Do not revalidate unrelated controls or move focus. */
+export function refreshNativeValidationLanguage(locale:BuiltInLocale):void{
+  for(const field of document.querySelectorAll<HTMLElement>('[data-mf-invalid]')){
+    const mark=marks.get(field)
+    if(mark?.descriptor){mark.message.textContent=renderMessage(createTranslator(locale),mark.descriptor);continue}
+    if(!mark?.nativeNames||!isNative(field))continue
+    const message=issue(field,mark.nativeNames,locale)
+    if(message)mark.message.textContent=message
+    else removeMark(field)
+  }
+}
 /** Validate all native fields in document order, only on explicit submit.
  * Owning forms still validate domain invariants and custom selectors. */
-export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true}:{names?:Record<string,string>;focus?:boolean}={}):string|undefined {
+export function validateRequiredFieldsMessage(form:HTMLFormElement,{names={},focus=true,labelKeys={}}:NativeValidationOptions={}):MessageDescriptor|undefined {
   clearFieldError(form)
-  let first:{control:NativeControl;message:string}|undefined
+  const locale=documentLocale(),t=createTranslator(locale)
+  let first:{control:NativeControl;description:MessageDescriptor}|undefined
   const radioNames=new Set<string>()
   for(const control of form.querySelectorAll<NativeControl>('input,select,textarea')){
-    const message=issue(control,names)
-    if(!message)continue
+    const description=issueDescription(control,names,locale,labelKeys)
+    if(!description)continue
     if(control.matches('input[type=radio]')&&control.name){
       if(radioNames.has(control.name))continue
       radioNames.add(control.name)
     }
-    markFieldError(form,control,message,{focus:false})
-    first??={control,message}
+    markFieldError(form,control,renderMessage(t,description),{focus:false})
+    const mark=marks.get(control);if(mark)mark.nativeNames={...names}
+    first??={control,description}
   }
   if(first){journal.record('ui','validation','rejected',undefined,'invalid');if(focus)focusField(first.control)}
-  return first?.message
+  return first?.description
+}
+/** Compatibility helper for code that only needs the current rendered text. */
+export function validateRequiredFields(form:HTMLFormElement,options?:NativeValidationOptions):string|undefined{
+  const description=validateRequiredFieldsMessage(form,options)
+  return description&&renderMessage(createTranslator(documentLocale()),description)
 }
 
 /** A previously marked native field remains highlighted while still invalid.
  * Do not mark pristine unrelated controls during ordinary typing. */
 export function refreshFieldError(scope:HTMLElement,target:HTMLElement,names:Record<string,string>={}):void {
   if(marks.has(target)&&isNative(target)){
-    const message=issue(target,names)
-    if(message){markFieldError(scope,target,message,{focus:false});return}
+    const message=issue(target,names,documentLocale())
+    if(message){markFieldError(scope,target,message,{focus:false});const mark=marks.get(target);if(mark)mark.nativeNames={...names};return}
   }
   clearFieldError(scope,target)
 }

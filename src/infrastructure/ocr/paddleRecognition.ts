@@ -1,11 +1,12 @@
+import {RecognitionFailure,RecognitionAbort} from './recognitionFailure'
 import type {OcrBlock,RecognitionMessage,RecognizedImage} from './recognition-types'
 import manifest from './paddle-manifest.json'
 
 type Progress=Extract<RecognitionMessage,{kind:'progress'}>
 type WorkerResponse={kind:'worker-transport-response';requestId:number;status:'success';payload:unknown}|{kind:'worker-transport-response';requestId:number;status:'error';error:unknown}
 interface PaddleResult {items:{text:string;poly?:[number,number][];score?:number}[];runtime?:{detProvider?:string;recProvider?:string}}
-const cancelled=()=>new DOMException('Распознавание отменено.','AbortError')
-const failed=()=>new Error('PaddleOCR не смог распознать текст. Проверьте подключение или выберите Tesseract вручную.')
+const cancelled=()=>new RecognitionAbort('cancelled','Распознавание отменено.','AbortError')
+const failed=()=>new RecognitionFailure('paddleFailed','PaddleOCR не смог распознать текст. Проверьте подключение или выберите Tesseract вручную.')
 function block(item:PaddleResult['items'][number],index:number):OcrBlock{
   const polygon=Array.isArray(item.poly)&&item.poly.length>=3&&item.poly.every(point=>Array.isArray(point)&&point.length===2&&point.every(Number.isFinite))
     ?item.poly.map(([x,y])=>({x,y})):undefined
@@ -16,7 +17,7 @@ function block(item:PaddleResult['items'][number],index:number):OcrBlock{
  * main-thread OpenCV/ORT modules; no second engine or automatic fallback. */
 export async function recognizePaddleImages(images:Blob[],onProgress:(progress:Progress)=>void,signal?:AbortSignal,
   onImage?:(image:RecognizedImage)=>void):Promise<string[]>{
-  if(images.length<1||images.length>6||images.some(image=>image.size<=0||image.size>10*1024*1024))throw new Error('Выберите от одного до шести изображений размером до 10 МБ.')
+  if(images.length<1||images.length>6||images.some(image=>image.size<=0||image.size>10*1024*1024))throw new RecognitionFailure('imageCount','Выберите от одного до шести изображений размером до 10 МБ.')
   if(signal?.aborted)throw cancelled()
   if(typeof Worker!=='function'||typeof createImageBitmap!=='function')throw failed()
   const base=new URL(import.meta.env.BASE_URL+'ocr/paddle/',document.baseURI)
@@ -36,7 +37,7 @@ export async function recognizePaddleImages(images:Blob[],onProgress:(progress:P
     pending?.reject(error);pending=undefined
   }
   const abort=()=>stop(cancelled())
-  const timer=window.setTimeout(()=>stop(new DOMException('Время ожидания PaddleOCR истекло. Попробуйте меньший кадр или другой движок.','TimeoutError')),120000)
+  const timer=window.setTimeout(()=>stop(new RecognitionAbort('paddleTimeout','Время ожидания PaddleOCR истекло. Попробуйте меньший кадр или другой движок.','TimeoutError')),120000)
   signal?.addEventListener('abort',abort,{once:true})
   worker.onerror=worker.onmessageerror=()=>stop(failed())
   worker.onmessage=({data}:MessageEvent<{kind:string;wasmModuleUrl?:string}|WorkerResponse>)=>{

@@ -1,9 +1,7 @@
 {
   "id": "./",
-  "name": "More Food — рацион и закупки",
+  "name": "More Food",
   "short_name": "More Food",
-  "description": "Локальное планирование питания и закупок",
-  "lang": "ru",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -1,3 +1,5 @@
+import {planningFailureMessage} from '../../i18n/planningFailure'
+import {message,type MessageInput} from '../../i18n/message'
 import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react'
 import {journal,type IncidentRef} from '../../infrastructure/diagnostics/journal'
 import {useNotify,type NoticeAction} from '../../ui/notify'
@@ -11,7 +13,7 @@ const Context=createContext<ReportControls|null>(null)
 export function useErrorReport(){return useContext(Context)}
 export function useReportNotify(){
  const notify=useNotify(),report=useErrorReport()
- const notifyError=useCallback((message:string,error:unknown)=>{const action=report?.actionForError(error);notify(message,'error',action)},[notify,report])
+ const notifyError=useCallback((message:MessageInput,error:unknown)=>{const action=report?.actionForError(error);notify(planningFailureMessage(error)??message,'error',action)},[notify,report])
  const claimError=useCallback((error:unknown)=>{report?.actionForError(error)},[report])
  return {notify,notifyError,claimError}
 }
@@ -21,7 +23,7 @@ export function ErrorReportProvider({children}:{children:ReactNode}){
  const seen=useRef(new Set<string>()),claimed=useRef(new Set<string>()),lastNotice=useRef(-Infinity)
  const openManual=useCallback(()=>setRequest(old=>old??{}),[])
  const openIncident=useCallback((incident:IncidentRef)=>setRequest(old=>old??{incident}),[])
- const action=useCallback((ref:IncidentRef):NoticeAction=>({label:'Сообщить об ошибке',icon:'edit',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
+ const action=useCallback((ref:IncidentRef):NoticeAction=>({label:message('diagnostics.reportError'),icon:'edit',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
  const actionForError=useCallback((error:unknown)=>{
   const ref=journal.incidentForError(error)
   if(!ref)return
@@ -42,7 +44,7 @@ export function ErrorReportProvider({children}:{children:ReactNode}){
     seen.current.add(ref.id);while(seen.current.size>64)seen.current.delete(seen.current.values().next().value!)
     if(claimed.current.has(ref.id)||Date.now()-lastNotice.current<3000)return
     lastNotice.current=Date.now()
-    notify('Произошла техническая ошибка.','error',action(ref))
+    notify(message('diagnostics.technicalError'),'error',action(ref))
    },0)
    timers.add(timer)
   }
