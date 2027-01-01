@@ -14,7 +14,7 @@ import {ActionMenu} from '../../ui/ActionMenu'
 import {SearchField} from '../../ui/SearchField'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { hasBusyAppOperation, trackAppOperation } from '../../app/updateGuard'
-import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
+import { clearFieldError, focusField, markFieldError, refreshFieldError, validateRequiredFieldsMessage } from '../../ui/formValidation'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { RequiredText } from '../../ui/RequiredText'
 import { createPortal } from 'react-dom'
@@ -118,7 +118,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
     event.preventDefault();event.stopPropagation()
     if (saving.current) return
     const form=event.currentTarget
-    const invalid=validateRequiredFields(form,{names:fieldNames})
+    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'catalogue.name',unit:'catalogue.baseUnit',density:'catalogue.density',weight:'catalogue.pieceWeight'}})
     if(invalid){notify(invalid,'error');return}
     saving.current=true
     setBusy(true)
@@ -371,7 +371,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     if(saving.current||labelOpen||barcodeOpen||ingredientOpen)return
     if(hasBusyAppOperation(event.currentTarget)){notify(message('catalogue.waitOperation'),'info');return}
     const form=event.currentTarget
-    const invalid=validateRequiredFields(form,{names:fieldNames,focus:Boolean(ingredient)})
+    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'catalogue.name',ingredientId:'catalogue.ingredient',qty:'catalogue.packageSize',unit:'catalogue.packageUnit',shelfLife:'catalogue.shelfLife'},focus:Boolean(ingredient)})
     if(!ingredient){
       const errorMessage=message('catalogue.chooseIngredientError')
       setValidationError(true)

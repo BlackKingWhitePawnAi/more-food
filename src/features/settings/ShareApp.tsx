@@ -1,4 +1,5 @@
 import {useLocale} from '../../i18n/react'
+import {message} from '../../i18n/message'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
 import {useRef,useState} from 'react'
 import {Button,Field} from '../../ui/components'
@@ -28,10 +29,10 @@ export function ShareApp(){
    }
    try{
     await navigator.clipboard.writeText(PUBLIC_APP_URL)
-    finish('success');notify(t('share.copied'))
+    finish('success');notify(message('share.copied'))
    }catch{
     finish('error','unavailable');setManual(true)
-    notify(t('share.manual'),'info')
+    notify(message('share.manual'),'info')
    }
   }finally{
    pending.current=false;setBusy(false)

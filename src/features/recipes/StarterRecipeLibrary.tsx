@@ -140,7 +140,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
         <ol data-selectable-text className={styles.steps}>{selected.steps.map((step,index)=><li key={index}>{step.text[locale]}{step.minutes!==null&&<small>{t('starter.minutes',{count:step.minutes})}</small>}</li>)}</ol>
         <p>{t('starter.note')}</p>
         {a.error&&<p role="alert">{a.error}</p>}
-        <Button icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},t('starter.saved'))}>{t('starter.save')}</Button>
+        <Button icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},message('starter.saved'))}>{t('starter.save')}</Button>
         <Button variant="text" disabled={blocked||a.busy} onClick={()=>{const template=selected;setSelected(undefined);onChoose(template,trigger.current)}}>{t('starter.originalMeasures')}</Button>
       </article>
     </EntityDialogShell>}

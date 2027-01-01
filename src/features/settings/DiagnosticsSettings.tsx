@@ -34,7 +34,7 @@ export function DiagnosticsSettings(){
   finally{anchor?.remove();if(href){const url=href;setTimeout(()=>URL.revokeObjectURL(url),60_000)}}
  }
  async function clear(){
-  if(!await ask({title:t('diagnostics.clearQuestion'),message:t('diagnostics.clearMessage'),confirmLabel:t('common.clear'),cancelLabel:t('common.cancel')}))return
+  if(!await ask({title:message('diagnostics.clearQuestion'),message:message('diagnostics.clearMessage'),confirmLabel:message('common.clear'),cancelLabel:message('common.cancel')}))return
   setLastCount(undefined)
   if(journal.clear()){setIncidents([]);notify(message('diagnostics.cleared'))}
   else notify(message('diagnostics.clearFailed'),'error')

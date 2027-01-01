@@ -3,7 +3,7 @@ import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
 import type {BaseUnit} from '../../domain/quantities'
-import {message as describeMessage} from '../../i18n/message'
+import {message as describeMessage,type MessageInput} from '../../i18n/message'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {ProductNutritionPreview} from '../planning/ProductNutritionPreview'
 import { useId, useRef, useState } from 'react'
@@ -18,12 +18,12 @@ import {useNotify} from '../../ui/notify'
 import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { RequiredText } from '../../ui/RequiredText'
-import { clearFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
+import { clearFieldError, refreshFieldError, validateRequiredFieldsMessage } from '../../ui/formValidation'
 import { amountInput,useCurrentLocalDate,displayDate as formatPlanningDate,unitLabel as planningUnitLabel,quantityText as formatPlanningQuantity } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
 type RunAction=(action:()=>Promise<unknown>,message?:import('../../i18n/message').MessageInput,onFailure?:(message:string)=>boolean|void,undoId?:string)=>Promise<void>
-type FailAction=(message:string,scope?:HTMLElement,target?:HTMLElement)=>void
+type FailAction=(message:MessageInput,scope?:HTMLElement,target?:HTMLElement)=>void
 export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSaved}:{
   actual:boolean;date:string;selected:string;busy:boolean;run:RunAction;fail:FailAction;
   onDate:(date:string)=>void;onSaved:(date:string)=>void
@@ -57,13 +57,13 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     event.preventDefault()
     if(busy)return
     const form=event.currentTarget
-    const invalid=validateRequiredFields(form,{names,focus:Boolean(current)})
-    if(!current){fail(t('directMeal.lotRequired'),form,document.getElementById(lotControlId)??undefined);return}
+    const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(current)})
+    if(!current){fail(describeMessage('directMeal.lotRequired'),form,document.getElementById(lotControlId)??undefined);return}
     if(invalid){fail(invalid);return}
     let quantity:number
     try{quantity=amountInput(amount)}
-    catch{fail(t('directMeal.amountFormat'),form,amountRef.current??undefined);return}
-    if(quantity<=0||quantity>current.availableQty){fail(t('directMeal.quantityInvalid'),form,amountRef.current??undefined);return}
+    catch{fail(describeMessage('directMeal.amountFormat'),form,amountRef.current??undefined);return}
+    if(quantity<=0||quantity>current.availableQty){fail(describeMessage('directMeal.quantityInvalid'),form,amountRef.current??undefined);return}
     void run(async()=>{
       const input={id,lotId:current.lot.id,date,quantity,unit:current.lot.unit,slot:slot.trim()||undefined}
       if(actual)await planning.recordStockEating({...input,actualTime:actualTime.time||undefined});else await planning.scheduleDirectEating(input)

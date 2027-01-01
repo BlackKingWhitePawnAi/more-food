@@ -55,14 +55,14 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
  return <EntityDialogShell presentation="fullscreen" title={actual?t('meal.addConsumption'):t('planEating.title')} closeLabel={t('planEating.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
  {(close,closeTo)=><><div className={styles.screen}>{actual&&<Button variant="text" icon="meal-plan" disabled={a.busy} onClick={()=>closeTo(onSwitchPlan)}>{t('meal.planEatAria')}</Button>}<SegmentedControl label={t('planEating.source')} disabled={a.busy} value={requestedSource} onChange={value=>{setRequestedSource(value);startTransition(()=>onSource(value))}} options={[{value:'batch',label:t('planEating.batchSource')},{value:'stock',label:t('planEating.stockSource')},{value:'restaurant',label:t('recipe.restaurant')}]}/>{sourcePending&&<p role="status">{t('planEating.sourcePending')}</p>}<div hidden={sourcePending} inert={sourcePending}>{source==='batch'?<form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
    e.preventDefault();if(a.busy)return;const form=e.currentTarget
-   if(!current){validateRequiredFields(form,{names,focus:false});a.fail(t('planEating.batchRequired'),form,document.getElementById(controlId)??undefined);return}
+   if(!current){validateRequiredFields(form,{names,focus:false});a.fail(describeMessage('planEating.batchRequired'),form,document.getElementById(controlId)??undefined);return}
    if(!a.validate(form,names))return
-   if(Math.round(Number(count)*1000)>current.available){a.fail(t('planEating.insufficient'),form,form.elements.namedItem('eatCount') as HTMLElement);return}
-   void a.run(async()=>{if(actual)await planning.eatCookedBatchNow({id,batchId,date,servings:Number(count),actualTime:actualTime.time||null});else await planning.scheduleEating({id,batchId,date,servings:Number(count),cookOnly:true});onSaved(date)},actual?describeMessage('directMeal.savedActual'):describeMessage('planEating.savedPlan'),(message,error,legacyText)=>{
+   if(Math.round(Number(count)*1000)>current.available){a.fail(describeMessage('planEating.insufficient'),form,form.elements.namedItem('eatCount') as HTMLElement);return}
+   void a.run(async()=>{if(actual)await planning.eatCookedBatchNow({id,batchId,date,servings:Number(count),actualTime:actualTime.time||null});else await planning.scheduleEating({id,batchId,date,servings:Number(count),cookOnly:true});onSaved(date)},actual?describeMessage('directMeal.savedActual'):describeMessage('planEating.savedPlan'),(message,error,legacyText,description)=>{
      const reason=planningFailureField(error),source=legacyText??message
      const name=reason==='servings'||/порци/i.test(source)?'eatCount':reason==='date'||/дата/i.test(source)?'eatDate':undefined
      const target=name?form.elements.namedItem(name):document.getElementById(controlId)
-     if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
+     if(target instanceof HTMLElement){markFieldError(form,target,description??message);return true}
    },actual?id:undefined)
  }}>
    <p className={styles.muted}>{t('planEating.noDoubleDebit')}</p>

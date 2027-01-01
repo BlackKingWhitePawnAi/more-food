@@ -78,7 +78,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
          setQuantity(previousAmount===undefined?'':String(previousAmount/1000))
          setQuantityNote(previousAmount===undefined?{kind:'reset',previous:quantity}:{kind:'preserve'})
        }
-       setProduct(saved);setEditing(false);notify(t('scanEat.productSaved'))
+       setProduct(saved);setEditing(false);notify(describeMessage('scanEat.productSaved'))
      }}/>}</>}
   </EntityDialogShell>
 }

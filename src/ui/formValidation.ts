@@ -1,6 +1,7 @@
 import {createTranslator} from '../i18n/translate'
-import {renderMessage,type MessageInput,type MessageDescriptor} from '../i18n/message'
+import {localizedValue,messageWith,renderMessage,type MessageInput,type MessageDescriptor} from '../i18n/message'
 import type {BuiltInLocale} from '../i18n/locale'
+import type {MessageKey,TranslationArgs} from '../i18n/types'
 import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string>;descriptor?:MessageDescriptor }
@@ -89,22 +90,40 @@ function nameOf(control:NativeControl,names:Record<string,string>):string {
   return label?.replace(/\s*\*\s*$/,'').trim()??''
 }
 function documentLocale():BuiltInLocale{return document.documentElement.lang==='en'?'en':'ru'}
-function issue(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale):string|undefined {
+type PlainMessageKey={ [K in MessageKey]:TranslationArgs<K> extends []?K:never }[MessageKey]
+type FieldLabelKeys=Readonly<Record<string,PlainMessageKey>>
+type NativeValidationOptions={names?:Record<string,string>;focus?:boolean;labelKeys?:FieldLabelKeys}
+type NativeIssueKey='validation.invalidValue'|'validation.confirm'|'validation.required'|'validation.range'|'validation.precision'|'validation.check'
+function issueKey(control:NativeControl):NativeIssueKey|undefined {
   if(!control.willValidate)return
   const emptyText=control.required&&!control.matches('input[type=checkbox],input[type=radio],input[type=file]')&&!control.value.trim()
   if(control.validity.valid&&!emptyText)return
-  const t=createTranslator(locale)
-  // Legacy explicit names are Russian accusative fragments. In English use
-  // the actual accessible label, never a guessed translation of raw names.
-  const localNames=locale==='ru'?names:{}
-  const label=nameOf(control,localNames)
-  const field=localNames[control.name]??(label?t('validation.fieldNamed',{label}):t('validation.field'))
   const v=control.validity
-  if(v.badInput||v.typeMismatch)return t('validation.invalidValue',{field})
-  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?t('validation.confirm',{field:localNames[control.name]??t('validation.requiredField')}):t('validation.required',{field})
-  if(v.rangeUnderflow||v.rangeOverflow)return t('validation.range',{field})
-  if(v.stepMismatch)return t('validation.precision',{field})
-  return t('validation.check',{field})
+  if(v.badInput||v.typeMismatch)return 'validation.invalidValue'
+  if(v.valueMissing||emptyText)return control.matches('input[type=checkbox],input[type=radio]')?'validation.confirm':'validation.required'
+  if(v.rangeUnderflow||v.rangeOverflow)return 'validation.range'
+  if(v.stepMismatch)return 'validation.precision'
+  return 'validation.check'
+}
+function issueField(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale,key:NativeIssueKey,sourceLocale:BuiltInLocale,labelKey?:PlainMessageKey):string{
+  const t=createTranslator(locale)
+  // Russian overrides use grammatical fragments. For an already queued toast,
+  // an unknown opposite-language accessible label cannot safely be inferred;
+  // use the localized generic field instead. The live inline mark still
+  // reads the actual current label after the locale's React commit.
+  const localNames=locale==='ru'?names:{}
+  const named=localNames[control.name]
+  if(key==='validation.confirm')return named??t('validation.requiredField')
+  const label=locale===sourceLocale?nameOf(control,localNames):labelKey?t(labelKey):''
+  return named??(label?t('validation.fieldNamed',{label}):t('validation.field'))
+}
+function issue(control:NativeControl,names:Record<string,string>,locale:BuiltInLocale):string|undefined {
+  const key=issueKey(control)
+  return key?createTranslator(locale)(key,{field:issueField(control,names,locale,key,locale)}):undefined
+}
+function issueDescription(control:NativeControl,names:Record<string,string>,sourceLocale:BuiltInLocale,labelKeys:FieldLabelKeys):MessageDescriptor|undefined{
+  const key=issueKey(control)
+  return key?messageWith(key,{field:localizedValue((_t,locale)=>issueField(control,names,locale,key,sourceLocale,labelKeys[control.name]))}):undefined
 }
 
 /** A locale switch updates only our previous native field markers after the
@@ -121,23 +140,29 @@ export function refreshNativeValidationLanguage(locale:BuiltInLocale):void{
 }
 /** Validate all native fields in document order, only on explicit submit.
  * Owning forms still validate domain invariants and custom selectors. */
-export function validateRequiredFields(form:HTMLFormElement,{names={},focus=true}:{names?:Record<string,string>;focus?:boolean}={}):string|undefined {
+export function validateRequiredFieldsMessage(form:HTMLFormElement,{names={},focus=true,labelKeys={}}:NativeValidationOptions={}):MessageDescriptor|undefined {
   clearFieldError(form)
-  let first:{control:NativeControl;message:string}|undefined
+  const locale=documentLocale(),t=createTranslator(locale)
+  let first:{control:NativeControl;description:MessageDescriptor}|undefined
   const radioNames=new Set<string>()
   for(const control of form.querySelectorAll<NativeControl>('input,select,textarea')){
-    const message=issue(control,names,documentLocale())
-    if(!message)continue
+    const description=issueDescription(control,names,locale,labelKeys)
+    if(!description)continue
     if(control.matches('input[type=radio]')&&control.name){
       if(radioNames.has(control.name))continue
       radioNames.add(control.name)
     }
-    markFieldError(form,control,message,{focus:false})
+    markFieldError(form,control,renderMessage(t,description),{focus:false})
     const mark=marks.get(control);if(mark)mark.nativeNames={...names}
-    first??={control,message}
+    first??={control,description}
   }
   if(first){journal.record('ui','validation','rejected',undefined,'invalid');if(focus)focusField(first.control)}
-  return first?.message
+  return first?.description
+}
+/** Compatibility helper for code that only needs the current rendered text. */
+export function validateRequiredFields(form:HTMLFormElement,options?:NativeValidationOptions):string|undefined{
+  const description=validateRequiredFieldsMessage(form,options)
+  return description&&renderMessage(createTranslator(documentLocale()),description)
 }
 
 /** A previously marked native field remains highlighted while still invalid.

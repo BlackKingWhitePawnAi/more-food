@@ -455,7 +455,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
       const reason = t('scanner.offFailed')
       setOffResult({status:'unavailable',reason,reasonCode:'unavailable'})
-      notifyVisible(reason,'error')
+      notifyVisible(describeMessage('scanner.offFailed'),'error')
     } finally {
       if (offController.current === controller) {
         offController.current = null
@@ -504,7 +504,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }
   async function cancelPartialShare(){
     if(!hasPartial.current)return
-    if(await ask({title:t('scanner.cancelQrQuestion'),message:t('scanner.cancelQrMessage'),confirmLabel:t('scanner.interrupt'),cancelLabel:t('scanner.continueScan')})){begin();resumeFrames(generation.current)}
+    if(await ask({title:describeMessage('scanner.cancelQrQuestion'),message:describeMessage('scanner.cancelQrMessage'),confirmLabel:describeMessage('scanner.interrupt'),cancelLabel:describeMessage('scanner.continueScan')})){begin();resumeFrames(generation.current)}
   }
 
   async function startCamera(requestedId?: string,preserveShare=hasPartial.current,keepResult=false) {

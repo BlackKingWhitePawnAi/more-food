@@ -7,7 +7,7 @@ import {message as describeMessage,renderMessage,type MessageInput} from '../../
 import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
 import {journal} from '../../infrastructure/diagnostics/journal'
-import { markFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
+import { markFieldError, refreshFieldError, validateRequiredFieldsMessage } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState } from 'react'
 import { localToday,planning } from '../../infrastructure/planning/repository'
@@ -30,11 +30,11 @@ export function useAction(describeError?:(error:unknown)=>MessageInput) {
   const {t}=useLocale()
   const [busy,setBusy]=useState(false),[errorDescription,setError]=useState<MessageInput>('')
   const {notify,notifyError}=useReportNotify(),lock=useRef(false)
-  const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string,error?:unknown,legacyText?:string)=>boolean|void,undoId?:string)=>{
+  const run=async(action:()=>Promise<unknown>,message:MessageInput=describeMessage('notice.saved'),onFailure?:(message:string,error?:unknown,legacyText?:string,description?:MessageInput)=>boolean|void,undoId?:string)=>{
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
+    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText,description)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:MessageInput,scope?:HTMLElement,target?:HTMLElement)=>{
@@ -43,7 +43,7 @@ export function useAction(describeError?:(error:unknown)=>MessageInput) {
     notify(message,'error')
   }
   const validate=(form:HTMLFormElement,names:Record<string,string>={})=>{
-    const message=validateRequiredFields(form,{names})
+    const message=validateRequiredFieldsMessage(form,{names})
     if(message){fail(message);return false}
     return true
   }

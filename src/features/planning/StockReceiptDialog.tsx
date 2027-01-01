@@ -21,7 +21,7 @@ import {normalizeQuantity} from '../../domain/quantities'
 import {Button} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/formValidation'
+import {clearFieldError,markFieldError,validateRequiredFieldsMessage} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {amountInput,useAction,useCurrentLocalDate} from './common'
 import {onePurchaseUnit} from './receiptQuantity'
@@ -127,8 +127,8 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   return <EntityDialogShell title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
-      const invalid=validateRequiredFields(form,{names,focus:Boolean(product&&ingredient)})
-      if(!product||!ingredient){a.fail(t('stockReceipt.chooseProduct'),form,document.getElementById(controlId)??undefined);return}
+      const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(product&&ingredient)})
+      if(!product||!ingredient){a.fail(message('stockReceipt.chooseProduct'),form,document.getElementById(controlId)??undefined);return}
       if(invalid){a.fail(invalid);return}
       let quantity:number
       try{
@@ -147,13 +147,13 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         // Never report a failed save merely because a subsequent read fails.
         const lotId=kind==='purchase'?await planning.purchase(receipt,diagnosticTrace):await planning.addExistingStock(receipt,diagnosticTrace)
         onSaved(lotId)
-      },kind==='purchase'?message('scanEat.purchaseAdded'):message('stockReceipt.homeAdded'),(message,error,legacyText)=>{
+      },kind==='purchase'?message('scanEat.purchaseAdded'):message('stockReceipt.homeAdded'),(message,error,legacyText,description)=>{
         const reason=planningFailureField(error),source=legacyText??message
         const field=reason==='expiry'||[t('stockReceipt.errorExpiryHome'),t('stockReceipt.errorExpiryPurchase')].includes(message)||/срок/i.test(source)?'expires':
           reason==='date'||[t('stockReceipt.errorFutureHome'),t('stockReceipt.errorFuturePurchase'),t('stockReceipt.errorDate')].includes(message)||/дат|будущ/i.test(source)?'purchased':
           reason==='quantity'||message===t('scanEat.positiveQuantity')||/количество/i.test(source)?'quantity':undefined
         const target=field?form.elements.namedItem(field):undefined
-        if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
+        if(target instanceof HTMLElement){markFieldError(form,target,description??message);return true}
       })
     }}>
       {allowKindChange&&<SegmentedControl label={t('stockReceipt.source')} disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:t('stockReceipt.purchase')},{value:'home',label:t('stockReceipt.home')}]}/>}

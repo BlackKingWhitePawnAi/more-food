@@ -13,7 +13,7 @@ import {useLocale} from '../../i18n/react'
 import {formatNumber} from '../../i18n/translate'
 import type {Translate,MessageKey} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
-import {message,renderMessage,type MessageInput,type MessageDescriptor} from '../../i18n/message'
+import {message,messageWith,renderMessage,type MessageInput,type MessageDescriptor} from '../../i18n/message'
 import {aiImportError} from './importMessages'
 import {recipeDomainMessage,recipeFailureMessage} from './recipeMessages'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionTotals } from '../../domain/nutrition'
@@ -210,7 +210,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
   async function remove(){
     const reason=removeReason==='reasonOther'?customReason.trim():t(`recipeIntegration.${removeReason}`)
     if(!reason){notify(message('recipeIntegration.reasonRequired'),'error');return}
-    if(await ask({title:t('recipeIntegration.removeRecipeQuestion'),message:source.rawText,confirmLabel:t('recipeIntegration.remove'),cancelLabel:t('recipeIntegration.keep')}))edit({mode:'removed',reason})
+    if(await ask({title:message('recipeIntegration.removeRecipeQuestion'),message:source.rawText,confirmLabel:message('recipeIntegration.remove'),cancelLabel:message('recipeIntegration.keep')}))edit({mode:'removed',reason})
   }
   return <section className={styles.stepFields} aria-label={t('recipeIntegration.reviewIngredient')}>
     <div className={styles.source}><small>{t('recipeIntegration.inRecipe')}</small><p data-selectable-text className={styles.raw}>{source.rawText}</p>
@@ -343,7 +343,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     setConfirmed({});setActiveId('');setSaved(null);setReturnTo('ingredient');transition('meta')
   }
   async function replaceAllowed(){
-    return !draft&&entries.length===storedIndices.length||await ask({title:t('importText.replaceTitle'),message:t('recipeIntegration.replaceAfterSuccess'),confirmLabel:t('recipeIntegration.replace'),cancelLabel:t('importText.keep')})
+    return !draft&&entries.length===storedIndices.length||await ask({title:message('importText.replaceTitle'),message:message('recipeIntegration.replaceAfterSuccess'),confirmLabel:message('recipeIntegration.replace'),cancelLabel:message('importText.keep')})
   }
   function cancelLoad(){generation.current++;controller.current?.abort();controller.current=null;setBusy(false)}
   async function parseText(){
@@ -392,8 +392,8 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   function openIngredient(id:string){setActiveId(id);transition('ingredient')}
   function validateMeta(){
     if(scope.current)clearFieldError(scope.current)
-    if(!title.trim()){const issue=message('importText.enterTitle');reportError(issue);const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-title');if(panel&&target)markFieldError(panel,target,renderMessage(t,issue));return false}
-    if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){const issue=message('recipeIntegration.servingsOptionalError');reportError(issue);const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-servings');if(panel&&target)markFieldError(panel,target,renderMessage(t,issue));return false}
+    if(!title.trim()){const issue=message('importText.enterTitle');reportError(issue);const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-title');if(panel&&target)markFieldError(panel,target,issue);return false}
+    if(servings.trim()&&(!Number.isFinite(parsePositive(servings))||parsePositive(servings)<=0)){const issue=message('recipeIntegration.servingsOptionalError');reportError(issue);const panel=scope.current,target=panel?.querySelector<HTMLElement>('#import-servings');if(panel&&target)markFieldError(panel,target,issue);return false}
     return true
   }
   function nextMeta(){if(validateMeta()){if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')}}
@@ -418,7 +418,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     const panel=scope.current
     if(panel)clearFieldError(panel)
     function invalid(issue:MessageInput,id:string){
-      reportError(issue);const target=panel?.querySelector<HTMLElement>('#'+id);if(panel&&target)markFieldError(panel,target,renderMessage(t,issue))
+      reportError(issue);const target=panel?.querySelector<HTMLElement>('#'+id);if(panel&&target)markFieldError(panel,target,issue)
     }
     if(!d){invalid(message(!row.crossCheckAccepted?'recipeIntegration.chooseRightAmount':'recipeIntegration.amountUnitRequired'),!row.ingredientId?'import-ingredient':'import-amount');return}
     if(row.mode==='calculate'){
@@ -450,7 +450,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     if(!reviewed.ok){reportError(domainImportError(reviewed.error));return}
     submitLock.current=true
     try{
-      if((unresolved.length>0||!servings.trim())&&!await ask({title:t('recipeIntegration.partialSave'),message:t('recipeIntegration.partialSaveMessage',{count:unresolved.length,servingNotice:!servings.trim()?t('recipeIntegration.partialServingNotice'):''}),confirmLabel:t('recipe.form.save'),cancelLabel:t('recipeIntegration.backToRefinement')}))return
+      if((unresolved.length>0||!servings.trim())&&!await ask({title:message('recipeIntegration.partialSave'),message:messageWith('recipeIntegration.partialSaveMessage',{count:unresolved.length,servingNotice:!servings.trim()?message('recipeIntegration.partialServingNotice'):''}),confirmLabel:message('recipe.form.save'),cancelLabel:message('recipeIntegration.backToRefinement')}))return
       setSaving(true);setError(null)
       const stored=await trackAppOperation(async()=>{
         const recipe=await onSave(reviewed.value)

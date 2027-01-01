@@ -60,16 +60,16 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  return <EntityDialogShell title={forBatch?t('planCooking.titleBatch'):t('planCooking.title')} closeLabel={t('planCooking.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
  {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
   e.preventDefault();const form=e.currentTarget
-  if(!recipe&&!selectedReady){validateRequiredFields(form,{names,focus:false});a.fail(t('planCooking.recipeRequired'),form,document.getElementById(recipeControl)??undefined);return}
+  if(!recipe&&!selectedReady){validateRequiredFields(form,{names,focus:false});a.fail(describeMessage('planCooking.recipeRequired'),form,document.getElementById(recipeControl)??undefined);return}
   if(blocked){a.fail(blockedMessage??describeMessage('recipeIntegration.blockInvalid'),form,document.getElementById(recipeControl)??undefined);return}
   if(!a.validate(form,names))return
-  if(repeat&&!repeatDays.length){a.fail(t('planCooking.daysRequired'),form,document.getElementById(daysId)??undefined);return}
-  if(repeat&&indefinite&&date<today){a.fail(t('planCooking.indefiniteDate'),form,form.elements.namedItem('date') as HTMLElement);return}
+  if(repeat&&!repeatDays.length){a.fail(describeMessage('planCooking.daysRequired'),form,document.getElementById(daysId)??undefined);return}
+  if(repeat&&indefinite&&date<today){a.fail(describeMessage('planCooking.indefiniteDate'),form,form.elements.namedItem('date') as HTMLElement);return}
   let firstSeriesDate:string|undefined
   if(repeat&&indefinite){
     try{for(let offset=0;offset<7;offset++){const day=addDays(date,offset);if(repeatDays.includes(weekday(day))){firstSeriesDate=day;break}}}
-    catch{a.fail(t('planCooking.invalidStart'),form,form.elements.namedItem('date') as HTMLElement);return}
-    if(!firstSeriesDate){a.fail(t('planCooking.noMatchingDates'));return}
+    catch{a.fail(describeMessage('planCooking.invalidStart'),form,form.elements.namedItem('date') as HTMLElement);return}
+    if(!firstSeriesDate){a.fail(describeMessage('planCooking.noMatchingDates'));return}
   }
   void a.run(async()=>{
     if(repeat&&indefinite){
@@ -83,11 +83,11 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
       const rows=selectedReady&&ready.data?await readyStarterRecipes.schedule({template:selectedReady,normalized:ready.data.normalized},input):await planning.scheduleCooking({...input,recipe:recipe!})
       onSaved(rows)
     }
-  },repeat&&indefinite?describeMessage('planCooking.seriesSaved'):describeMessage('planCooking.saved'),(message,error,legacyText)=>{
+  },repeat&&indefinite?describeMessage('planCooking.seriesSaved'):describeMessage('planCooking.saved'),(message,error,legacyText,description)=>{
     const reason=planningFailureField(error),source=legacyText??message
     const field=reason==='repeat'||/повторени|подходящих дат/i.test(source)?'repeatEnd':reason==='servings'||/порци/i.test(source)?'cookServings':reason==='date'||/дат/i.test(source)?'date':undefined
     const target=field?form.elements.namedItem(field):undefined
-    if(target instanceof HTMLElement){markFieldError(form,target,message);return true}
+    if(target instanceof HTMLElement){markFieldError(form,target,description??message);return true}
   })
  }}>
   {!options.length&&!ready.error&&<p>{t('planCooking.chooseOrCreate')}</p>}

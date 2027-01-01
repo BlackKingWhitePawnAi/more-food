@@ -16,7 +16,7 @@ import { Button as M3Button, Card, ExpansionItem } from '../../ui/components'
 import { nextRecognitionProgress, preparingPhotos, type RecognitionProgress } from './recognitionProgress'
 import { clearFieldError, markFieldError, focusField } from '../../ui/formValidation'
 import { RequiredText, RequiredMark } from '../../ui/RequiredText'
-import { readReviewForm, reviewText, type ReviewErrors } from './reviewForm'
+import { readReviewFormDescriptors, reviewText, type ReviewErrorDescriptors } from './reviewForm'
 import { ChoiceGroup } from '../../ui/ChoiceGroup'
 import { OcrLanguagePicker } from './OcrLanguagePicker'
 import { readOcrLanguagePreference, saveOcrLanguagePreference } from './ocrLanguagePreference'
@@ -221,7 +221,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       const previous = currentFrames.current.find(frame => frame.id === id)
       if (!previous) return
       if (populatedFrame(previous)) {
-        if (!visible() || document.hidden || !await ask({title:t('ocr.replaceQuestion'),message:t('ocr.replaceMessage'),confirmLabel:t('ocr.replaceConfirm'),cancelLabel:t('ocr.replaceCancel')})) return
+        if (!visible() || document.hidden || !await ask({title:message('ocr.replaceQuestion'),message:message('ocr.replaceMessage'),confirmLabel:message('ocr.replaceConfirm'),cancelLabel:message('ocr.replaceCancel')})) return
       }
       if (!mounted.current || photoRequests.current.get(id) !== request || controller.current || currentFrames.current.find(frame => frame.id === id) !== previous) return
       const url = URL.createObjectURL(file)
@@ -243,7 +243,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function removePhoto(id: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current)return
-    if(populatedFrame(previous)&&!await ask({title:t('ocr.removeQuestion'),message:t('ocr.removeMessage'),confirmLabel:t('ocr.removeConfirm'),cancelLabel:t('ocr.removeCancel')}))return
+    if(populatedFrame(previous)&&!await ask({title:message('ocr.removeQuestion'),message:message('ocr.removeMessage'),confirmLabel:message('ocr.removeConfirm'),cancelLabel:message('ocr.removeCancel')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     removePhotoUnchecked(id)
   }
@@ -251,7 +251,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function removeFrame(id: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current)return
-    if(populatedFrame(previous)&&!await ask({title:t('ocr.deleteSlotQuestion'),message:t('ocr.deleteSlotMessage'),confirmLabel:t('ocr.deleteSlot'),cancelLabel:t('ocr.keepSlot')}))return
+    if(populatedFrame(previous)&&!await ask({title:message('ocr.deleteSlotQuestion'),message:message('ocr.deleteSlotMessage'),confirmLabel:message('ocr.deleteSlot'),cancelLabel:message('ocr.keepSlot')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     removePhotoUnchecked(id)
     storeFrames(currentFrames.current.filter(frame => frame.id !== id))
@@ -368,7 +368,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function replaceRawWithRecognition(id: string, text: string) {
     const previous=currentFrames.current.find(frame=>frame.id===id)
     if(!previous||controller.current||previous.result?.text!==text)return
-    if(previous.rawManual&&previous.raw!==text&&!await ask({title:t('ocr.replaceTextQuestion'),message:t('ocr.replaceTextMessage'),confirmLabel:t('ocr.replaceText'),cancelLabel:t('ocr.keepText')}))return
+    if(previous.rawManual&&previous.raw!==text&&!await ask({title:message('ocr.replaceTextQuestion'),message:message('ocr.replaceTextMessage'),confirmLabel:message('ocr.replaceText'),cancelLabel:message('ocr.keepText')}))return
     if(!mounted.current||!visible()||controller.current||currentFrames.current.find(frame=>frame.id===id)!==previous)return
     const next = updateFrame(id, frame => ({ ...frame, raw:text, parsed:text, rawManual:false }))
     reparse(next)
@@ -377,11 +377,11 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   async function cancel() {
     if(closing.current)return
     closing.current=true
-    try {if(hasUserEdits&&!await ask({title:t('ocr.discardTitle'),message:t('ocr.discardMessage'),confirmLabel:t('ocr.discardConfirm'),cancelLabel:t('ocr.discardStay')}))return;onCancel()}
+    try {if(hasUserEdits&&!await ask({title:message('ocr.discardTitle'),message:message('ocr.discardMessage'),confirmLabel:message('ocr.discardConfirm'),cancelLabel:message('ocr.discardStay')}))return;onCancel()}
     finally{closing.current=false}
   }
 
-  function showErrors(form: HTMLFormElement, errors: ReviewErrors) {
+  function showErrors(form: HTMLFormElement, errors: ReviewErrorDescriptors) {
     let first: HTMLElement | undefined
     for (const [key,message] of Object.entries(errors)) {
       const group = form.querySelector<HTMLElement>(`[data-choice-name="${CSS.escape(key)}"]`)
@@ -392,7 +392,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       first ??= target
     }
     if (first) focusField(first)
-    notify(Object.values(errors)[0] ?? t('ocr.checkFields'),'error')
+    notify(Object.values(errors)[0] ?? message('ocr.checkFields'),'error')
   }
 
   function confirm(event: FormEvent<HTMLFormElement>) {
@@ -405,12 +405,12 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     const rawFront = currentFrames.current[0]?.raw ?? ''
     const rawBack = currentFrames.current.slice(1).map(frame => frame.raw.trim()).filter(Boolean).join('\n\n')
     try {
-      const { updated, errors } = readReviewForm(data,{ ...draft, rawFront, rawBack },requireNet,t)
+      const { updated, errors } = readReviewFormDescriptors(data,{ ...draft, rawFront, rawBack },requireNet)
       if (Object.keys(errors).length) { showErrors(form, errors); return }
       const reviewed = validateReviewedLabel(updated,requireNet)
       if (reviewed.warnings.length && !data.has('acceptWarnings')) {
         setValidationWarnings(reviewed.warnings);setValidationWarningCodes(reviewed.warningCodes)
-        requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:t('ocr.acceptWarningsError') }) })
+        requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:message('ocr.acceptWarningsError') }) })
         return
       }
       const primary = reviewText(data, 'primary')
@@ -566,7 +566,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         } }
       })
     }
-    const { errors } = readReviewForm(data, draft, requireNet,t)
+    const { errors } = readReviewFormDescriptors(data, draft, requireNet)
     for (const marked of form.querySelectorAll<HTMLElement>('[data-mf-invalid]')) {
       const key = marked.dataset.choiceName ?? marked.getAttribute('name') ?? ''
       if (key === 'acceptWarnings' && target instanceof HTMLInputElement && target.name === 'acceptWarnings' && !target.checked) continue

@@ -3,7 +3,7 @@ import {productPresentation} from '../../i18n/content/products'
 import {receiptFailureMessage} from '../../i18n/receiptFailure'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
-import {message,renderMessage,type MessageInput} from '../../i18n/message'
+import {message,messageWith,renderMessage,type MessageInput} from '../../i18n/message'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useEffect,useEffectEvent,useMemo, useRef, useState } from 'react'
@@ -201,7 +201,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     setSourceError('')
     if(next.date)setDate(next.date)
   }
-  async function confirmReplace(){return !receipt.items.length||await ask({title:t('receipt.replaceTitle'),message:t('receipt.replaceMessage'),confirmLabel:t('receipt.replaceConfirm'),cancelLabel:t('receipt.keepItems')})}
+  async function confirmReplace(){return !receipt.items.length||await ask({title:message('receipt.replaceTitle'),message:message('receipt.replaceMessage'),confirmLabel:message('receipt.replaceConfirm'),cancelLabel:message('receipt.keepItems')})}
   function parseText(value:string, provenance:'text'|'ocr') {
     if(!value.trim())throw new ReceiptSourceError(message('receipt.emptyText'))
     const next=parseReceiptText(value,{fiscal,provenance})
@@ -242,7 +242,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   async function removeItem(item:ReceiptItem){
     if(busy||already.has(item.id)||!beginMutation())return
     try{
-      if(!await ask({title:t('receipt.removeTitle'),message:t('receipt.removeMessage'),confirmLabel:t('receipt.remove'),cancelLabel:t('receipt.keep')}))return
+      if(!await ask({title:message('receipt.removeTitle'),message:message('receipt.removeMessage'),confirmLabel:message('receipt.remove'),cancelLabel:message('receipt.keep')}))return
       setRemovedIds(previous=>previous.includes(item.id)?previous:[...previous,item.id])
       update(item.id,{enabled:false})
       requestAnimationFrame(()=>{
@@ -330,7 +330,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   function save() {
     if(busy||mutationLock.current||activeCrop.current||activeRun.current||unresolvedSource)return
     const selected=visibleItems.filter(item=>rows[item.id]?.enabled&&!already.has(item.id))
-    if (!selected.length) { action.fail(t('receipt.chooseItems')); return }
+    if (!selected.length) { action.fail(message('receipt.chooseItems')); return }
     setSaveError(undefined)
     void action.run(async()=>{
       if(unresolvedSource)failSave(message('receipt.sourceChanged'))
@@ -361,7 +361,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           fromUnit=sourceUnit==='kg'?'g':sourceUnit==='l'?'ml':sourceUnit as 'g'|'ml'|'pcs'
         }
         const converted=convertQuantity({milli,unit:fromUnit},ingredient.baseUnit,ingredient)
-        if (!converted.ok) failSave(message('receipt.quantityInUnit',{name,unit:t(`recipe.unit.${ingredient.baseUnit}`)}))
+        if (!converted.ok) failSave(messageWith('receipt.quantityInUnit',{name,unit:message(`recipe.unit.${ingredient.baseUnit}`)}))
         const reviewedItem:ReceiptItem={...item,rawName:name,rawText:item.rawText||name,
           kind:row.food?'item':item.kind}
         reviewed.set(item.id,reviewedItem)

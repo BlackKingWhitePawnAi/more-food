@@ -7,7 +7,7 @@ import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {createTranslator,formatNumber} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
-import {message,renderMessage} from '../../i18n/message'
+import {message,messageWith,renderMessage,type MessageInput} from '../../i18n/message'
 import {recipeDomainMessage,recipeFailureMessage} from './recipeMessages'
 import type {Translate} from '../../i18n/types'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
@@ -60,8 +60,8 @@ function formatQuantity(quantity: Quantity,locale:BuiltInLocale): string {
   const t=createTranslator(locale)
   return t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${quantity.unit}`)})
 }
-function errorMessage(error: unknown,t:Translate): string {
-  return renderMessage(t,recipeFailureMessage(error,message('recipeIntegration.saveFailed')))
+function errorMessage(error: unknown): MessageInput {
+  return recipeFailureMessage(error,message('recipeIntegration.saveFailed'))
 }
 function productLabel(product: Product,locale:BuiltInLocale,ingredient?:Ingredient): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
@@ -119,7 +119,7 @@ function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId
     lookupLocal={code=>repository.findByBarcode(code)} save={async(draft,photo)=>{
       const ingredient=(await repository.ingredients()).find(item=>item.id===draft.ingredientId)
       const product=await repository.saveProduct(draft,photo)
-      onSelect(product,ingredient);notify(t('recipe.dialog.productSaved'))
+      onSelect(product,ingredient);notify(message('recipe.dialog.productSaved'))
     }} cancel={onClose}/>
 }
 
@@ -317,7 +317,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const unresolvedIntents=draftIntents.filter(intent=>intent.status==='kept_unresolved')
   async function removeIngredient(rowId:string){
     const intent=intents.find(value=>value.id===rowId)
-    if(!await ask({title:t('recipeIntegration.removeIngredient'),message:intent?.rawText??t('recipeIntegration.removeIngredientHint'),confirmLabel:t('recipeIntegration.remove'),cancelLabel:t('recipeIntegration.keep')}))return
+    if(!await ask({title:message('recipeIntegration.removeIngredient'),message:intent?.rawText??message('recipeIntegration.removeIngredientHint'),confirmLabel:message('recipeIntegration.remove'),cancelLabel:message('recipeIntegration.keep')}))return
     setRows(current=>current.filter(item=>item.id!==rowId));setIntents(current=>current.filter(value=>value.id!==rowId))
     if(intent)setInstructions(previous=>[previous,t('recipeIntegration.removedEdit',{source:intent.rawText})].filter(Boolean).join('\n\n'))
   }
@@ -333,17 +333,17 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const resolved = resolveCatalogueRecipe(draft, ingredients, products, savedRows, options)
   const nutrition = resolved.ok ? calculateNutrition(resolved.value) : undefined
   // Keep validation explicit rather than relying on browser-specific required tooltips.
-  const titleError = !title.trim() ? t('recipe.form.titleError') : ''
-  const servingsError = (draft.servings===null&&sourceRecipe?.servings!==null)||(draft.servings!==null&&(!Number.isFinite(draft.servings) || draft.servings <= 0)) ? t('recipe.form.servingsError') : ''
+  const titleError = !title.trim() ? message('recipe.form.titleError') : ''
+  const servingsError = (draft.servings===null&&sourceRecipe?.servings!==null)||(draft.servings!==null&&(!Number.isFinite(draft.servings) || draft.servings <= 0)) ? message('recipe.form.servingsError') : ''
   const yieldResult = draft.cookedYieldG === undefined ? undefined : normalizeQuantity({amount:draft.cookedYieldG,unit:'g'}, {baseUnit:'g'})
-  const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? t('recipe.form.yieldError') : ''
+  const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? message('recipe.form.yieldError') : ''
   const rowErrors = rows.flatMap((row, index) => {
     const result = previewCatalogueItem(row, ingredients, products, savedRows, options)
-    return result.ok ? [] : [{ row, index, message: renderMessage(t,recipeDomainMessage(result.error)), code:result.error.code }]
+    return result.ok ? [] : [{ row, index, message: recipeDomainMessage(result.error), code:result.error.code }]
   })
-  const validationError = titleError || servingsError || yieldError || (!rows.length&&!unresolvedIntents.length ? t('recipe.form.addRequired') : '') ||
-    (rowErrors[0] ? t('recipe.form.position',{count:rowErrors[0].index+1,message:rowErrors[0].message}) : '') ||
-    (resolved.ok ? '' : renderMessage(t,recipeDomainMessage(resolved.error)))
+  const validationError = titleError || servingsError || yieldError || (!rows.length&&!unresolvedIntents.length ? message('recipe.form.addRequired') : '') ||
+    (rowErrors[0] ? messageWith('recipe.form.position',{count:rowErrors[0].index+1,message:rowErrors[0].message}) : '') ||
+    (resolved.ok ? '' : recipeDomainMessage(resolved.error))
   useOperationReport({
     label:title.trim()?t('recipe.form.operation',{name:title.trim().slice(0,100)}):t(initial?'recipe.form.editing':'recipe.dialog.new'),
     dirty:true,status:busy?'running':saveFailure||submitted&&validationError?'error':!validationError?'ready':'draft',
@@ -359,7 +359,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       const target = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-recipe-field]')].find(element => element.dataset.recipeField === field)
         ?? event.currentTarget.querySelector<HTMLElement>('#'+CSS.escape(field || 'missing-field'))
       if (target) focusField(target)
-      notify(t('recipe.form.failed',{message:validationError}),'error');return
+      notify(messageWith('recipe.form.failed',{message:validationError}),'error');return
     }
     saving.current = true
     setBusy(true)
@@ -370,16 +370,16 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
         return stored
       })
       onSaved(saved)
-    } catch (e) { setSaveFailure(true);const message=errorMessage(e,t);notifyError(t('recipe.form.failed',{message}),e) }
+    } catch (e) { setSaveFailure(true);notifyError(messageWith('recipe.form.failed',{message:errorMessage(e)}),e) }
     finally { saving.current=false; setBusy(false) }
   }
   return <form className={`${styles.form} ${styles.dialogForm}`} onSubmit={submit} onChange={()=>{if(saveFailure)setSaveFailure(false)}} noValidate aria-busy={busy}>
     <fieldset className={styles.fields} disabled={busy}>
       <legend className={styles.visuallyHidden}>{t('recipe.form.data')}</legend>
       <div className={styles.metaGrid}>
-        <FloatingLabel caption={<><RequiredText>{t('recipe.form.name')}</RequiredText></>}><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event => setTitle(event.target.value)} required placeholder={t('recipe.form.nameHint')} />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{titleError}</span>}</FloatingLabel>
-        <FloatingLabel caption={sourceRecipe?.servings===null?t('recipe.form.servings'):<RequiredText>{t('recipe.form.servings')}</RequiredText>}><input required={sourceRecipe?.servings!==null} data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')} />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{servingsError}</span>}</FloatingLabel>
-        <FloatingLabel caption={<>{t('recipe.form.yield')}</>}><input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{yieldError}</span>}</FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('recipe.form.name')}</RequiredText></>}><input data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event => setTitle(event.target.value)} required placeholder={t('recipe.form.nameHint')} />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{renderMessage(t,titleError)}</span>}</FloatingLabel>
+        <FloatingLabel caption={sourceRecipe?.servings===null?t('recipe.form.servings'):<RequiredText>{t('recipe.form.servings')}</RequiredText>}><input required={sourceRecipe?.servings!==null} data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')} />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{renderMessage(t,servingsError)}</span>}</FloatingLabel>
+        <FloatingLabel caption={<>{t('recipe.form.yield')}</>}><input data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{renderMessage(t,yieldError)}</span>}</FloatingLabel>
       </div>
       <fieldset className={styles.categoryField}>
         <legend>{t('recipe.form.category')}</legend>
@@ -448,7 +448,7 @@ export function RecipeFormDialog({initial,copyFrom,imported,startWithImport=fals
         }} onComplete={recipe=>onSaved(recipe)}/>:
       <RecipeForm initial={initial} copyFrom={copyFrom} imported={imported} ingredients={ingredients} products={products}
         repository={repository} catalogueRepository={catalogueRepository} onFinish={close}
-        onSaved={recipe=>{notify(t('recipe.saved',{name:recipe.title}));onSaved(recipe)}}/>}
+        onSaved={recipe=>{notify(message('recipe.saved',{name:recipe.title}));onSaved(recipe)}}/>}
   </EntityDialogShell>
 }
 
@@ -496,13 +496,13 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
     trigger.current?.focus()
   }
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<MessageInput>('')
   const nutrition = calculateNutrition(recipe)
   async function deleteRecipe() {
     setBusy(true)
     setError('')
-    try { await trackAppOperation(async()=>{await remove();await Promise.all([originalTextStorage.clear({kind:'recipe',id:recipe.id,field:'title'}),originalTextStorage.clear({kind:'recipe',id:recipe.id,field:'instructions'})])});confirmation.current?.close();onDeleted();notify(t('recipe.card.deleted')) }
-    catch (e) { const message=errorMessage(e,t);setError(message);notifyError(message,e);setBusy(false) }
+    try { await trackAppOperation(async()=>{await remove();await Promise.all([originalTextStorage.clear({kind:'recipe',id:recipe.id,field:'title'}),originalTextStorage.clear({kind:'recipe',id:recipe.id,field:'instructions'})])});confirmation.current?.close();onDeleted();notify(message('recipe.card.deleted')) }
+    catch (e) { const failure=errorMessage(e);setError(failure);notifyError(failure,e);setBusy(false) }
   }
   const unresolved=recipe.ingredientIntents?.filter(intent=>intent.status==='kept_unresolved')??[]
   const block=recipeOperationBlock(recipe)
@@ -543,11 +543,11 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
     {displayed.instructions && <ExpansionItem heading={<>{t('recipe.card.instructions')}{instructionLanguage&&instructionLanguage!==titleLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(instructionLanguage)})}</Badge>}</>}><p lang={translated?'en':instructionLanguage} dir="auto" data-selectable-text className={styles.instructions}>{displayed.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{renderMessage(t,recipeDomainMessage(nutrition.error))}</p>}
-    {error && !confirm && <p className={styles.error}>{error}</p>}
+    {error && !confirm && <p className={styles.error}>{renderMessage(t,error)}</p>}
     <div className={styles.actions}><IconButton density="card" icon="edit" label={t('recipe.card.edit')} disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>{t('recipe.card.copy')}</Button><IconButton density="card" icon="delete" label={t('recipe.card.delete')} disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label={t('recipe.card.deleteTitle')} aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>{t('recipe.card.deleteQuestion')}</h3><p>{t('recipe.card.deleteMessage',{name:displayed.title})}</p>
-      {error && <p className={styles.error}>{error}</p>}
+      {error && <p className={styles.error}>{renderMessage(t,error)}</p>}
       <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>{t('recipe.card.deleteConfirm')}</Button>
       <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>{t('common.cancel')}</Button></div></div></dialog>}
   </article>
@@ -574,7 +574,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   const heading=useRef<HTMLHeadingElement>(null)
   const formTrigger=useRef<HTMLButtonElement|null>(null)
   const [awaitingSelection,setAwaitingSelection]=useState<string>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState<MessageInput>('')
   const notify=useNotify()
   const ingredients = useLiveQuery(() => catalogueRepository.ingredients(), [catalogueRepository])
   const products = useLiveQuery(() => catalogueRepository.products(), [catalogueRepository])
@@ -582,9 +582,9 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   const starterPresentations=useSavedStarterPresentations(saved)
   useEffect(() => {
     let active = true
-    catalogueRepository.initialize().catch(e => { if (active) setError(errorMessage(e,t)) })
+    catalogueRepository.initialize().catch(e => { if (active) setError(errorMessage(e)) })
     return () => { active = false }
-  }, [catalogueRepository,t])
+  }, [catalogueRepository])
   // A search is a local lookup; only an explicit option chooses a card.
   // If a selected recipe is deleted or disappears on a restore, show all.
   if(saved&&selectedId&&!saved.some(recipe=>recipe.id===selectedId))setSelectedId('')
@@ -609,9 +609,9 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
   }),dataSort,recipe=>{const n=calculateNutrition(recipe);return {title:displayedStarterRecipe(recipe,starterPresentations.get(recipe),locale).title,perServing:n.ok?n.value.perServing:undefined}},locale)
   },[saved,ingredients,query,activeId,dataCategories,dataSmartFilters,dataSort,locale,t,starterPresentations])
   const openForm=useCallback((next:NonNullable<FormState>,trigger:HTMLButtonElement|null)=>{
-    if(form){notify(t('recipe.draftInfo'),'info');return}
+    if(form){notify(message('recipe.draftInfo'),'info');return}
     formTrigger.current=trigger;setNotice('');setForm(next)
-  },[form,notify,t,setNotice])
+  },[form,notify,setNotice])
   const blocked=!ingredients||!products||!saved||Boolean(form)
   const chooseLibrary=(tab:'mine'|'starter')=>{setLibraryTab(tab);if(recipeScope==='restaurant')setRecipeScope('all')}
   const cards=useMemo(()=>!ingredients||!products||!saved?<p role="status">{t('recipe.loading')}</p>:contentTab==='starter'?null:saved.length?
@@ -634,7 +634,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       </div><p className={styles.count} aria-live="polite">{filtersPending?t('common.updatingList'):t('recipe.count',{count:visible.length})}</p></section>}
     {filtersPending&&<p role="status">{t('common.updatingList')}</p>}
     <div hidden={filtersPending} inert={filtersPending}>{cards}</div>
-    </div><Suspense fallback={<p role="status">{t('recipe.loadingRestaurant')}</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify(t('recipe.continueDraft'),'info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,activeId,query,sort,categories,smartFilters,visible,onHighlightMap,notify,filtersPending,cards,t,locale,starterPresentations,setLibraryTab,setQuery,setCategories,setSmartFilters,setAwaitingSelection,setNotice,setSelectedId,setSort,setRecipeScope])
+    </div><Suspense fallback={<p role="status">{t('recipe.loadingRestaurant')}</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify(message('recipe.continueDraft'),'info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,activeId,query,sort,categories,smartFilters,visible,onHighlightMap,notify,filtersPending,cards,t,locale,starterPresentations,setLibraryTab,setQuery,setCategories,setSmartFilters,setAwaitingSelection,setNotice,setSelectedId,setSort,setRecipeScope])
   return <section className={styles.screen} aria-label={t('recipe.title')}>
     <header className={styles.toolbar}><h2 ref={heading} tabIndex={-1}>{t('recipe.title')}</h2>
       <div className={styles.toolbarActions} data-testid="recipe-header-actions">
@@ -649,7 +649,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {saved&&<SegmentedControl label={t('recipe.libraryTab')} value={activeTab} onChange={chooseLibrary} options={[{value:'mine',label:t('recipe.mine',{count:saved.length})},{value:'starter',label:t('recipe.starter'),testId:'tour-recipes-library'}]}/>}
     <SegmentedControl label={t('recipe.scope')} value={recipeScope} onChange={setRecipeScope} options={[{value:'all',label:t('recipe.all')},{value:'home',label:t('recipe.home')},{value:'restaurant',label:t('recipe.restaurant')}]}/>
     {form&&<p className={styles.hint}>{t('recipe.draftHint')}</p>}
-    {error && <p role="alert" className={styles.error}>{error}</p>}
+    {error && <p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
     {notice && <p className={styles.savedNotice}>{t('recipe.saved',{name:notice})}</p>}
     {(scopePending||tabPending)&&<p role="status">{t('common.openingSection')}</p>}
     <div className={styles.libraryContent} hidden={scopePending||tabPending} inert={scopePending||tabPending} aria-busy={scopePending||tabPending}>{library}</div>

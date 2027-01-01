@@ -28,7 +28,36 @@ export function scanSource(name,text){
   const line=source.getLineAndCharacterOfPosition(node.getStart(source)).line+1
   found.push({kind,value:normalized,line,fingerprint:createHash('sha256').update(kind+'\0'+normalized).digest('hex').slice(0,24)})
  }
+ // A translated string is fine for immediate rendering, but a captured
+ // notification/question/action must retain its semantic descriptor. This
+ // deliberately detects direct calls only; data-flow review remains required.
+ function unwrap(node){while(node&&ts.isParenthesizedExpression(node))node=node.expression;return node}
+ function translatedCapture(node,kind){
+  node=unwrap(node);if(!node)return
+  if(ts.isConditionalExpression(node)){translatedCapture(node.whenTrue,kind);translatedCapture(node.whenFalse,kind);return}
+  if(ts.isBinaryExpression(node)&&(node.operatorToken.kind===ts.SyntaxKind.BarBarToken||node.operatorToken.kind===ts.SyntaxKind.QuestionQuestionToken)){
+   translatedCapture(node.left,kind);translatedCapture(node.right,kind);return
+  }
+  if(ts.isCallExpression(node)&&ts.isIdentifier(node.expression)&&['t','renderMessage'].includes(node.expression.text))add(node,'captured-translation:'+kind,node.getText(source))
+ }
+ function capturedQuestion(node){
+  node=unwrap(node);if(!node)return
+  if(ts.isConditionalExpression(node)){capturedQuestion(node.whenTrue);capturedQuestion(node.whenFalse);return}
+  if(ts.isObjectLiteralExpression(node))for(const property of node.properties){
+   if(!ts.isPropertyAssignment(property))continue
+   const name=property.name.getText(source).replace(/^['"]|['"]$/g,'')
+   if(['title','message','confirmLabel','cancelLabel'].includes(name))translatedCapture(property.initializer,'ask.'+name)
+  }
+ }
+ function inspectCapture(node){
+  const expression=node.expression
+  const name=ts.isIdentifier(expression)?expression.text:ts.isPropertyAccessExpression(expression)?expression.name.text:undefined
+  if(['notify','notifyError','fail'].includes(name))translatedCapture(node.arguments[0],name)
+  else if(name==='run')translatedCapture(node.arguments[1],name)
+  else if(name==='ask')capturedQuestion(node.arguments[0])
+ }
  function inspect(node){
+  if(ts.isCallExpression(node))inspectCapture(node)
   if(ts.isJsxText(node)){add(node,'jsx',node.getText(source))}
   else if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)||ts.isTemplateHead(node)||ts.isTemplateMiddle(node)||ts.isTemplateTail(node)){
    const parent=node.parent

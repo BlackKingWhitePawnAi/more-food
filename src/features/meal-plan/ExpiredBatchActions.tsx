@@ -24,10 +24,10 @@ export function ExpiredBatchActions({batch,meals,today}:{batch:CookedBatchRecord
     try{
       const id=crypto.randomUUID()
       if(kind==='eat'){
-        if(!await ask({title:t('expiry.eatTitle'),message:t('expiry.eatQuestion',{count:quantity}),confirmLabel:t('expiry.eatConfirm')}))return
+        if(!await ask({title:message('expiry.eatTitle'),message:message('expiry.eatQuestion',{count:quantity}),confirmLabel:message('expiry.eatConfirm')}))return
         await a.run(()=>planning.eatCookedBatchNow({id,batchId:batch.id,servings:quantity,date:today,confirmedExpiredOn:expiry}),message('expiry.eatRecorded'),undefined,id)
       }else{
-        if(!await ask({title:t('expiry.discardTitle'),message:t('expiry.discardQuestion',{count:batch.remainingServings}),confirmLabel:t('expiry.discard')}))return
+        if(!await ask({title:message('expiry.discardTitle'),message:message('expiry.discardQuestion',{count:batch.remainingServings}),confirmLabel:message('expiry.discard')}))return
         await a.run(()=>planning.discardExpiredBatch({id,batchId:batch.id,servings:batch.remainingServings,confirmedExpiredOn:expiry}),message('expiry.discarded'))
       }
     }finally{lock.current=false;setPending(false)}

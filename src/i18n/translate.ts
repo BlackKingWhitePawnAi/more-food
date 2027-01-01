@@ -3,10 +3,12 @@ import {ru} from './ru'
 import type {BuiltInLocale} from './locale'
 import type {MessageKey,MessageValue,Translate,TranslationArgs} from './types'
 export const dictionaries={en,ru} as const
+const translatorLocales=new WeakMap<Translate,BuiltInLocale>()
+export const translatorLocale=(t:Translate):BuiltInLocale=>translatorLocales.get(t)??'ru'
 export function createTranslator(locale:BuiltInLocale):Translate{
  const dictionary:Record<MessageKey,MessageValue>=dictionaries[locale]
  const rules=new Intl.PluralRules(locale),numbers=new Intl.NumberFormat(locale)
- return function translate<K extends MessageKey>(key:K,...args:TranslationArgs<K>):string{
+ const translate:Translate=function translate<K extends MessageKey>(key:K,...args:TranslationArgs<K>):string{
   const params=(args[0]??{}) as Record<string,string|number>
   // Bundled dictionaries are checked for parity/parameters; no model/network fallback for built-ins.
   const entry=dictionary[key]??en[key]
@@ -17,6 +19,8 @@ export function createTranslator(locale:BuiltInLocale):Translate{
    return typeof value==='number'?numbers.format(value):String(value)
   })
  }
+ translatorLocales.set(translate,locale)
+ return translate
 }
 export function formatCivilDate(locale:BuiltInLocale,iso:string,options:Intl.DateTimeFormatOptions={}):string{
  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))throw new RangeError('Expected ISO civil date')

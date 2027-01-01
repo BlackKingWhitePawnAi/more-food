@@ -25,3 +25,8 @@ test('technical audit is exact, reasoned and rejects stale/duplicate counts',asy
  assert.throws(()=>subtractTechnical(actual,{version:1,entries:[entry,entry]}),/Duplicate/)
  assert.throws(()=>subtractTechnical(actual,{version:1,entries:[{...entry,reason:'x'}]}),/Invalid/)
 })
+
+test('rejects direct captured translations in queued notices, questions and async actions but allows live rendering',()=>{
+ const result=scanSource('x.tsx',`notify(t('a.key'),'error'); notifyError(renderMessage(t,reason),error); a.fail(t('b.key')); a.run(save,t('c.key')); ask(flag?{title:t('d.key'),message:message('e.key') }:{title:message('f.key'),confirmLabel:t('g.key')}); notify(message('h.key')); ask({title:messageWith('i.key',{value:message('j.key')})}); const x=<p>{t('k.key')}</p>`)
+ assert.deepEqual(result.map(x=>x.kind),['captured-translation:notify','captured-translation:notifyError','captured-translation:fail','captured-translation:run','captured-translation:ask.title','captured-translation:ask.confirmLabel'])
+})

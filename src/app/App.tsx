@@ -1,5 +1,6 @@
 import {OriginalLanguageBackupSettings} from '../features/settings/OriginalLanguageBackupSettings'
 import {useLocale} from '../i18n/react'
+import {message} from '../i18n/message'
 import {LanguageSettings} from '../features/settings/LanguageSettings'
 import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
 import {APP_VERSION} from './appVersion'
@@ -133,9 +134,9 @@ function AppShell() {
   },[operations,pwa.updating])
   const openMap=useCallback(()=>{
     if(mapOpen||pwa.updating)return
-    if(hasBusyAppOperation()){notify(t('shell.waitOperation'),'info');return}
+    if(hasBusyAppOperation()){notify(message('shell.waitOperation'),'info');return}
     setTour(null);setTourSpace(null);operations.suspendSection(activeSection);returnScroll.current=window.scrollY;setMapVisited(true);setMapOpen(true);window.scrollTo(0,0)
-  },[mapOpen,pwa.updating,notify,operations,activeSection,t])
+  },[mapOpen,pwa.updating,notify,operations,activeSection])
   const navigate=useCallback((next:SectionId,swiped=false,immediate=false)=>{
     if(pwa.updating)return
     const current=latestNavigation.current
@@ -143,7 +144,7 @@ function AppShell() {
       if(immediate)dispatchNavigation({type:'reveal',intent:current.intent})
       return
     }
-    if(hasBusyAppOperation()){notify(t('shell.waitBeforeNavigation'),'info');return}
+    if(hasBusyAppOperation()){notify(message('shell.waitBeforeNavigation'),'info');return}
     if(mapOpen){if(next===current.id){closeMap();if(immediate)dispatchNavigation({type:'reveal',intent:current.intent});return}operations.suspendSection('map');setMapOpen(false)}
     else operations.suspendSection(current.id)
     setTour(null);setTourSpace(null)
@@ -153,7 +154,7 @@ function AppShell() {
     dispatchNavigation({type:'select',selection,immediate})
     window.scrollTo(0,0)
     if(swiped)mainRef.current?.focus({preventScroll:true})
-  },[mapOpen,closeMap,pwa.updating,notify,operations,t])
+  },[mapOpen,closeMap,pwa.updating,notify,operations])
   const navigateShopping=useCallback(()=>navigate('shopping'),[navigate])
   // Publish the tab/heading and hide the old panel in the urgent commit.
   // Wait for a paint opportunity before mounting/revealing the heavy tree.
@@ -171,7 +172,7 @@ function AppShell() {
     return pwa.updating||backupBusy||scannerOpening.current||Boolean(scannerSection)||operations.hasUnfinished()||hasBusyAppOperation()||Boolean(document.querySelector('dialog[open]'))
   }
   function startTour(trigger:HTMLElement|null){
-    if(tourBlocked()){notify(t('shell.finishOpen'),'info');return}
+    if(tourBlocked()){notify(message('shell.finishOpen'),'info');return}
     try{restartPageTour(window.localStorage,tourPage)}catch{/* explicit replay remains available */}
     setTourSpace(null);setTour({page:tourPage,returnFocus:trigger,auto:false,instance:++tourInstance.current})
   }
@@ -235,10 +236,10 @@ function AppShell() {
     return()=>cancelAnimationFrame(frame)
   },[tour,scannerSection,pwa.updating,unfinished,backupBusy,dismissTour])
   const openSettings=useCallback((event:React.MouseEvent<HTMLButtonElement>)=>{
-    if(hasBusyAppOperation()){notify(t('shell.waitCurrent'),'info');return}
+    if(hasBusyAppOperation()){notify(message('shell.waitCurrent'),'info');return}
     settingsTrigger.current=event.currentTarget
     settingsDialog.current?.showModal()
-  },[notify,t])
+  },[notify])
   const openNutritionSettings=useCallback((event:React.MouseEvent<HTMLButtonElement>)=>{
     openSettings(event)
     if(settingsDialog.current?.open)requestAnimationFrame(()=>settingsDialog.current?.querySelector('[data-testid="nutrition-settings-panel"]')?.scrollIntoView({block:'nearest'}))
@@ -266,7 +267,7 @@ function AppShell() {
   },[database.ready,tourPage,sectionPending,mapOpen])
   useLocalNotifications(database.ready,backupBusy||pwa.updating)
   const notificationOpen=useEffectEvent((route:NotificationRoute)=>{
-    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify(t('shell.openNotificationAfter'),'info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()||document.querySelector('dialog[open]')){notify(message('shell.openNotificationAfter'),'info');return}
     if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
     else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
@@ -292,11 +293,11 @@ function AppShell() {
     return()=>{stopped=true;cancelAnimationFrame(frame);navigator.serviceWorker?.removeEventListener('message',receive)}
   },[database.ready])
   const openNotification=useCallback((route:NotificationRoute)=>{
-    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify(t('shell.finishCurrent'),'info');return}
+    if(!database.ready||pwa.updating||scannerOpening.current||hasBusyAppOperation()){notify(message('shell.finishCurrent'),'info');return}
     if(route.type==='backup_reminder'){settingsDialog.current?.showModal();requestAnimationFrame(()=>settingsDialog.current?.querySelector('#backup-heading')?.scrollIntoView({block:'start'}))}
     else if(route.type==='calorie_deficit'){setSelectedDate(route.date);navigate('meal-plan')}
     else {setNotificationFilter(route);navigate('shopping')}
-  },[database.ready,pwa.updating,notify,navigate,t])
+  },[database.ready,pwa.updating,notify,navigate])
   useEffect(()=>{
     const main=mainRef.current
     if(!main||!database.ready||pwa.updating||mapOpen)return
@@ -308,7 +309,7 @@ function AppShell() {
   useEffect(()=>setDiagnosticRoute(mapOpen?'map':activeSection),[mapOpen,activeSection])
   const sectionLabel=t(mapOpen?'nav.map':getSection(activeSection).labelKey)
   function resume(sectionId:OperationLocation,id:string){
-    if(hasBusyAppOperation()||pwa.updating){notify(t('shell.waitCurrent'),"info");return}
+    if(hasBusyAppOperation()||pwa.updating){notify(message('shell.waitCurrent'),"info");return}
     // Commit the active section before opening native top layers; do not queue
     // a stale resume behind a second navigation event.
     flushSync(()=>sectionId==='map'?openMap():navigate(sectionId,false,true))
