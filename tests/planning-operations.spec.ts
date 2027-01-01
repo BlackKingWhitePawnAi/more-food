@@ -1,4 +1,4 @@
-import {selectPlannedAction} from './planned-meal-menu-helper'
+import {openPlannedActions,selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openStockGroup} from './stock-group-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
@@ -191,8 +191,13 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(competing).toHaveValue('')
  await expect(page.getByText('Продолжите свёрнутый черновик срока хранения в списке операций, чтобы изменить даты.')).toBeVisible()
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Приготовлено',exact:true})).toBeEnabled()
- await page.getByRole('region',{name:'Блюда выбранной даты'}).getByRole('button',{name:'Действия события',exact:true}).click()
- await expect(page.getByRole('menuitem',{name:'Пропустить',exact:true})).toBeEnabled()
+ const planned=page.getByRole('region',{name:'Блюда выбранной даты'})
+ // The final overflow action used to sit underneath the fixed FAB even at
+ // the bottom of the page. Verify the real measured scroll reserve first.
+ const actions=planned.getByRole('button',{name:'Действия события',exact:true})
+ await expect.poll(()=>actions.evaluate(()=>{const fab=document.querySelector('[data-operation-fab-trigger]')!;const main=document.querySelector('main')!;const reserve=parseFloat(getComputedStyle(main).paddingBottom);return reserve>=window.innerHeight-fab.getBoundingClientRect().top})).toBe(true)
+ const menu=await openPlannedActions(planned)
+ await expect(menu.getByRole('menuitem',{name:'Пропустить',exact:true})).toBeEnabled()
  await page.keyboard.press('Escape')
  expect(await records(page)).toEqual(expiryBaseline)
  await nav(page,'Закупки').click()
@@ -233,4 +238,93 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await expect(page.getByLabel('Дата копии')).toHaveValue(copyDestination)
  await page.getByRole('form',{name:'Копировать событие'}).getByRole('button',{name:'Отмена'}).click();await discardChangedDraft(page)
  expect((await records(page)).mealPlans).toEqual(adjusted.mealPlans)
+})
+
+
+test('consumption composer fills one stable viewport across all source switches',async({page,isMobile})=>{
+ await page.setViewportSize(isMobile?{width:320,height:760}:{width:1100,height:760})
+ await page.goto('./')
+ const trigger=page.getByTestId('tour-plan-eat')
+ await expect(trigger).toHaveAttribute('aria-label','Добавить употребление')
+ await trigger.click()
+ const dialog=page.getByRole('dialog',{name:'Добавить употребление',exact:true})
+ await expect(dialog).toBeVisible()
+ await expect(dialog).toHaveAttribute('data-dialog-presentation','fullscreen')
+ const tabs=dialog.getByRole('group',{name:'Источник употребления',exact:true})
+ const geometry=()=>dialog.evaluate(el=>{
+  const rect=(node:Element)=>{const {x,y,width,height}=node.getBoundingClientRect();return [x,y,width,height]}
+  return {bounds:rect(el),heading:rect(el.querySelector('header')!),tabs:rect(el.querySelector('[aria-label="Источник употребления"]')!),
+   viewport:[visualViewport?.offsetLeft??0,visualViewport?.offsetTop??0,visualViewport?.width??innerWidth,visualViewport?.height??innerHeight],
+   overflow:el.scrollWidth-el.clientWidth}
+ })
+ const baseline=await records(page)
+ await expect(dialog.getByRole('combobox',{name:'Партия',exact:true})).toBeVisible()
+ const initial=await geometry()
+ initial.bounds.forEach((value,i)=>expect(Math.abs(value-initial.viewport[i]!)).toBeLessThanOrEqual(1))
+ expect(initial.overflow).toBeLessThanOrEqual(1)
+ for(const [choice,field] of [['Товар из запасов','Партия товара'],['Рестораны','Ресторанное блюдо'],['Готовое блюдо','Партия']] as const){
+  await tabs.getByRole('button',{name:choice,exact:true}).click()
+  await expect(tabs.getByRole('button',{name:choice,exact:true})).toHaveAttribute('aria-pressed','true')
+  await expect(dialog.getByRole('combobox',{name:field,exact:true})).toBeVisible()
+  const current=await geometry()
+  for(const key of ['bounds','heading','tabs'] as const)current[key].forEach((value,i)=>expect(Math.abs(value-initial[key][i]!)).toBeLessThanOrEqual(1))
+  expect(current.overflow).toBeLessThanOrEqual(1)
+ }
+ // Keyboard uses the same urgent source switch. Rapid navigation must
+ // converge on the last selected source and keep the same dialog geometry.
+ const first=tabs.getByRole('button',{name:'Готовое блюдо'})
+ await first.focus()
+ await page.keyboard.press('End')
+ await page.keyboard.press('Home')
+ await expect(first).toHaveAttribute('aria-pressed','true')
+ await expect(dialog.getByRole('combobox',{name:'Партия',exact:true})).toBeVisible()
+ const final=await geometry()
+ for(const key of ['bounds','heading','tabs'] as const)final[key].forEach((value,i)=>expect(Math.abs(value-initial[key][i]!)).toBeLessThanOrEqual(1))
+ const after=await records(page)
+ for(const key of ['mealPlans','stockLots','stockOperations'] as const)expect(after[key]).toEqual(baseline[key])
+})
+
+test('fullscreen consumption stays reachable on a short visual viewport and survives FAB with its draft',async({page})=>{
+ await page.setViewportSize({width:320,height:760})
+ await page.goto('./')
+ await page.addStyleTag({content:'html{font-size:200%}'})
+ await page.getByTestId('tour-plan-eat').click()
+ const dialog=page.getByRole('dialog',{name:'Добавить употребление',exact:true})
+ await expect(dialog).toBeVisible()
+ await dialog.getByRole('button',{name:'Рестораны',exact:true}).click()
+ const count=dialog.getByLabel('Порций',{exact:true})
+ await count.fill('2')
+ // Simulate keyboard shrink/pan while the layout viewport remains unchanged.
+ // These are measured visualViewport inputs, not an emulation of physical IME.
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Object.defineProperties(viewport,{offsetTop:{configurable:true,value:36},height:{configurable:true,value:390}})
+  viewport.dispatchEvent(new Event('resize'))
+  viewport.dispatchEvent(new Event('scroll'))
+ })
+ await expect.poll(()=>dialog.evaluate(el=>{const r=el.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})).toEqual([36,390])
+ const submit=dialog.getByRole('button',{name:'Записать в дневник',exact:true})
+ await submit.scrollIntoViewIfNeeded()
+ await expect.poll(()=>dialog.evaluate(el=>el.scrollTop)).toBeGreaterThan(0)
+ expect(await dialog.evaluate(el=>{
+  const r=el.getBoundingClientRect(),b=Array.from(el.querySelectorAll('button')).find(b=>b.textContent?.includes('Записать в дневник'))!.getBoundingClientRect()
+  return b.top>=r.top-1&&b.bottom<=r.bottom+1&&el.scrollWidth<=el.clientWidth+1
+ })).toBe(true)
+ expect(await page.evaluate(()=>getComputedStyle(document.documentElement).overflowY)).toBe('hidden')
+ await page.evaluate(()=>{
+  const viewport=window.visualViewport!
+  Reflect.deleteProperty(viewport,'offsetTop');Reflect.deleteProperty(viewport,'height')
+  viewport.dispatchEvent(new Event('resize'))
+  viewport.dispatchEvent(new Event('scroll'))
+ })
+ await dialog.getByRole('button',{name:'Свернуть',exact:true}).click()
+ await expect(dialog).toBeHidden()
+ await expect.poll(()=>page.evaluate(()=>getComputedStyle(document.documentElement).overflowY)).not.toBe('hidden')
+ await resume(page,1,'Добавить употребление')
+ await expect(dialog).toBeVisible()
+ await expect(count).toHaveValue('2')
+ await expect(dialog.getByRole('button',{name:'Рестораны',exact:true})).toHaveAttribute('aria-pressed','true')
+ await dialog.getByRole('button',{name:'Закрыть форму употребления'}).click()
+ await discardChangedDraft(page)
+ await expect(dialog).toHaveCount(0)
 })
