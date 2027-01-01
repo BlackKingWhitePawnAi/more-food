@@ -63,7 +63,6 @@ jobs:
         with:
           path: dist
   i18n-preview:
-    if: github.event_name == 'pull_request'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -76,15 +75,13 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Build isolated language preview (never deploy)
-        env:
-          VITE_I18N_PREVIEW: 'true'
+      - name: Build production language configuration (isolated, never deploy)
         run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npx playwright test --config playwright.i18n.config.ts
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
+    needs: [verify, i18n-preview]
     runs-on: ubuntu-latest
     permissions:
       pages: write

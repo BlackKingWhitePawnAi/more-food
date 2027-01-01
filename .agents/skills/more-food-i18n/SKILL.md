@@ -5,7 +5,7 @@ description: Локализация More Food — канонический Engli
 
 # Интернационализация
 
-Прочитать docs/i18n-inventory.md, docs/content-i18n-inventory.md (при наличии) и design.md. Открытый #178 — поэтапный PR: не включать реальный язык и не публиковать неполный интерфейс. Preview-only явно отмечен VITE_I18N_PREVIEW=true; I18N_RELEASE_READY=false, release guard блокирует незакрытый аудит.
+Прочитать docs/i18n-inventory.md, docs/content-i18n-inventory.md (при наличии) и design.md. Открытый #178 — поэтапная задача. Владелец согласовал 0.14.0 только для редакторских EN/RU; I18N_RELEASE_READY=true, production и выделенный языковой CI используют одну конфигурацию без preview-флага. Дополнительные машинные языки не рекламировать до отдельной приёмки. Release guard блокирует незакрытый AST-аудит.
 
 - Стабильные семантические keys, первоисточник en, отдельно выверенный ru, типизированные параметры, plural Intl, одинаковые ключи/params, никаких составных предложений из переводных фрагментов. useLocale() → locale/t/preference/changePreference. Не remount-ить приложение или форму. Системный порядок BCP47/manual override; fallback English, storage failure явно сообщать; режим отдельно от model/cache. html lang/dir и RTL. Не использовать геолокацию.
 - Поэкранные fragments и общий t. Для ошибок, notify, вопросов/истории хранить code/key+params; не переводить raw диагностические идентификаторы и пользовательский текст. Stable test ID вместо локализованного aria-label. Intl dates/numbers/units only display; ISO и calculation/storage unaffected.

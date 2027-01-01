@@ -5,9 +5,9 @@ export const localeStorageKey='more-food:locale:v1'
 export const defaultLocalePreference:LocalePreference={version:1,mode:'system'}
 export const builtInLocales=['en','ru'] as const
 export const languageNames:Record<BuiltInLocale,string>={en:'English',ru:'Русский'}
-/** Stage gate: switch on only after the complete screen/content/legal audit. */
-export const I18N_RELEASE_READY=false
-export const i18nPreviewEnabled=I18N_RELEASE_READY||import.meta.env.VITE_I18N_PREVIEW==='true'
+/** Owner-approved bundled EN/RU stage; machine-language readiness is independent. */
+export const I18N_RELEASE_READY=true
+export const i18nPreviewEnabled=I18N_RELEASE_READY
 
 export function canonicalLocale(value:unknown):string|undefined{
  if(typeof value!=='string'||!value||value.length>128)return undefined

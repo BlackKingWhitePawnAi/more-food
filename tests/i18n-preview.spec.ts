@@ -37,6 +37,9 @@ test.describe('English system preview',()=>{
   await expect(page.getByTestId('day-kcal-actual')).toBeVisible({timeout:30_000})
   const dialog=await settings(page,'en')
   await expect(dialog.getByRole('heading',{name:'App language'})).toBeVisible()
+  const language=dialog.getByRole('region',{name:'App language'})
+  await expect(language.getByRole('button')).toHaveCount(3)
+  await expect(language.getByText(/preview/i)).toHaveCount(0)
   await expect(dialog.getByRole('link',{name:'Licences and sources'})).toHaveAttribute('href',/licenses\/en\.html$/)
   const before=await records(page)
   await dialog.getByRole('button',{name:'Русский',exact:true}).click()
@@ -86,6 +89,22 @@ test.describe('Russian system preview',()=>{
   await dialog.getByRole('button',{name:'System default',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('lang','ru')
   await expect(page.locator('html')).toHaveAttribute('dir','ltr')
+ })
+})
+
+test.describe('Unsupported system locale in production',()=>{
+ test.use({locale:'uk-UA'})
+ test('English is used without exposing unsupported machine languages',async({page})=>{
+  await prepare(page);await page.goto('./')
+  await expect(page.locator('html')).toHaveAttribute('lang','en')
+  await expect(page.locator('html')).toHaveAttribute('dir','ltr')
+  const dialog=await settings(page,'en')
+  const language=dialog.getByRole('region',{name:'App language'})
+  await expect(language.getByRole('button')).toHaveCount(3)
+  await expect(language.getByRole('button',{name:'System default'})).toBeVisible()
+  await expect(language.getByRole('button',{name:'English',exact:true})).toBeVisible()
+  await expect(language.getByRole('button',{name:'Русский',exact:true})).toBeVisible()
+  await expect(language.getByText(/preview/i)).toHaveCount(0)
  })
 })
 
