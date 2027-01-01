@@ -169,5 +169,7 @@
  :global([dir=rtl]) .main{--main-inline-start:max(var(--space-3),env(safe-area-inset-right));--main-inline-end:max(var(--space-3),env(safe-area-inset-left));}
 }
 
-/* Only the semantic back arrow mirrors. Chevron/brand glyphs are unchanged. */
-:global(svg[data-directional-icon=back]:dir(rtl)){transform:scaleX(-1)}
+/* App controls follow the explicit document direction, not the language tag.
+   Avoid :dir() here: the production CSS compiler lowers it to :lang() heuristics.
+   Only semantic back arrows mirror; chevron/brand glyphs are unchanged. */
+:global(html[dir=rtl] svg[data-directional-icon=back]){transform:scaleX(-1)}

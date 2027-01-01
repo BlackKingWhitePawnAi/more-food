@@ -101,7 +101,11 @@ test('synthetic RTL direction renders built-in English UI without advertising an
   await map.click()
   const back=page.getByRole('button',{name:'Back to section',exact:true})
   await expect(back).toBeVisible()
-  const matrix=await back.locator('svg[data-directional-icon=back]').evaluate(icon=>{
+  await expect(page.locator('html')).toHaveAttribute('dir',direction)
+  await expect(page.locator('html')).toHaveAttribute('lang','en')
+  const arrow=back.locator('svg[data-directional-icon=back]')
+  await expect(arrow).toHaveCSS('direction',direction)
+  const matrix=await arrow.evaluate(icon=>{
    const transform=getComputedStyle(icon).transform
    return transform==='none'?1:new DOMMatrix(transform).a
   })
