@@ -1,4 +1,4 @@
-import {VisionFailure} from './failures'
+import {VisionFailure} from './pureFailures'
 /** Shortest edge 256, centre crop 224, retaining aspect ratio. Canvas
  * interpolation is a browser approximation to the training resize. */
 export function foodPixels(source:CanvasImageSource,width:number,height:number):ImageData{

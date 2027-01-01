@@ -1,4 +1,4 @@
-import {VisionFailure} from './failures'
+import {VisionFailure} from './pureFailures'
 /** Food-101 alphabetical torchvision target order. Display translations are
  * descriptive only, never evidence that a local recipe or ingredient matches. */
 export const foodLabels = [
