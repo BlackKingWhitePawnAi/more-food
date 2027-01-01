@@ -349,7 +349,7 @@ export class PlanningRepository {
         if(!participants.some(m=>m.id===id)||participants.some(m=>!validServings(m.eatServings)||m.recipeId!==batch.recipeId))return fail()
         const transferred=(await shares.toArray()).flatMap(t=>t.direction==='outgoing'&&t.status==='committed'&&t.selection.kind==='cooked_batch'?t.selection.lots.filter(l=>l.batchId===batch.id):[])
         if(transferred.some(l=>!Number.isSafeInteger(l.portions)||l.portions<=0))return fail()
-        const used=participants.reduce((n,m)=>n+BigInt(servingMilli(m.eatServings)),0n)+transferred.reduce((n,l)=>n+BigInt(l.portions)*1000n,0n)
+        const used=participants.reduce((n,m)=>n+BigInt(servingMilli(m.eatServings)),0n)+transferred.reduce((n,l)=>n+BigInt(l.portions)*1000n,0n)+(batch.disposals??[]).reduce((n,d)=>n+BigInt(servingMilli(d.servings)),0n)
         const remain=servingMilli(batch.remainingServings),restore=servingMilli(meal.eatServings)
         if(BigInt(servingMilli(batch.producedServings))-used!==BigInt(remain))return fail()
         await this.batchesTable.update(batch.id,{remainingServings:(remain+restore)/1000})
@@ -592,6 +592,45 @@ export class PlanningRepository {
       return rows
     }))
   })}
+  /** Atomic cook-only creation, with no provisional event left on failure. */
+  async recordCookingNow(input:{id:string;recipe:ResolvedRecipe & {updatedAt?:string};date:string;cookServings:number;expiresOn?:string}):Promise<MealPlanRecord>{return diagnoseMutation('planning','recordCookingNow',async(_setContext,trace)=>{
+    dateCheck(input.date)
+    if(!input.id||!validServings(input.cookServings)||input.date>this.today())throw new DiagnosticRejection('INVALID_DATE','Укажите дату и количество приготовления.')
+    return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable,this.stockTable,this.operationsTable,this.productsTable,this.ingredientsTable,this.recipesTable,this.recipeItemsTable,this.cookingSeriesTable],async()=>{
+      const prior=await this.mealsTable.get(input.id)
+      if(prior){
+        const batch=await this.batchesTable.get(input.id)
+        if(prior.status!=='cooked'||prior.cookServings!==input.cookServings||prior.eatServings!==0||prior.actualDate!==input.date||prior.recipeId!==input.recipe.id||!batch||batch.expiresOn!==input.expiresOn)throw new DiagnosticRejection('CONFLICT','Приготовление уже записано с другими данными.')
+        return prior
+      }
+      await this.scheduleCooking({...input,eatServings:0})
+      await this.markCooked(input.id,input.date,input.expiresOn,true)
+      const saved=await this.mealsTable.get(input.id)
+      if(!saved||saved.status!=='cooked')throw new DiagnosticRejection('INVALID_STATE','Приготовление не подтверждено.')
+      return saved
+    }))
+  })}
+  /** Dispose a confirmed quantity of free ready food; never generate intake or debit ingredients. */
+  async discardCookedBatch(input:{id:string;batchId:string;servings:number;confirmedExpiredOn?:string}):Promise<void>{return diagnoseMutation('planning','discardCookedBatch',async(_setContext,trace)=>{
+    const date=this.today();dateCheck(date)
+    if(!input.id||!validServings(input.servings))throw new DiagnosticRejection('invalid','Укажите доступное количество порций.')
+    if(input.confirmedExpiredOn!==undefined)dateCheck(input.confirmedExpiredOn)
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.mealsTable,this.batchesTable],async()=>{
+      const batch=await this.batchesTable.get(input.batchId)
+      if(!batch)throw new DiagnosticRejection('NOT_FOUND','Готовая партия не найдена.')
+      const prior=(batch.disposals??[]).find(d=>d.id===input.id)
+      if(prior){if(prior.servings!==input.servings||prior.expiredOn!==input.confirmedExpiredOn)throw new DiagnosticRejection('CONFLICT','Запись списания уже существует.');return}
+      if((await this.batchesTable.toArray()).some(b=>b.discarded?.id===input.id||b.disposals?.some(d=>d.id===input.id)))throw new DiagnosticRejection('CONFLICT','Ключ списания уже существует.')
+      if(batch.discarded||batch.cookedDate>date)throw new DiagnosticRejection('INVALID_STATE','Готовая партия недоступна.')
+      const expired=batch.expiresOn&&batch.expiresOn<date?batch.expiresOn:undefined
+      if(expired!==input.confirmedExpiredOn)throw new DiagnosticRejection('CONFLICT','Срок партии изменился или требуется предупреждение о просрочке.')
+      const remaining=servingMilli(batch.remainingServings),used=servingMilli(input.servings)
+      const reserved=(await this.mealsTable.where('batchId').equals(batch.id).toArray()).filter(m=>m.status==='planned'&&m.cookServings===0).reduce((n,m)=>n+BigInt(servingMilli(m.eatServings)),0n)
+      if(BigInt(used)>BigInt(remaining)-reserved)throw new DiagnosticRejection('INSUFFICIENT_STOCK','Свободных порций не хватает. Проверьте остаток.')
+      const occurredAt=this.clock();timestamp(occurredAt)
+      await this.batchesTable.update(batch.id,{remainingServings:(remaining-used)/1000,disposals:[...(batch.disposals??[]),{id:input.id,date,occurredAt,servings:input.servings,...(expired?{expiredOn:expired}:{})}]})
+    }))
+  })}
   /** Explicit disposal of the entire expired remainder; never create an intake event. */
   async discardExpiredBatch(input:{id:string;batchId:string;servings:number;confirmedExpiredOn:string}):Promise<void>{return diagnoseMutation('planning','discardExpiredBatch',async(_setContext,trace)=>{
     const date=this.today();dateCheck(date);dateCheck(input.confirmedExpiredOn)
@@ -601,6 +640,7 @@ export class PlanningRepository {
       if(!batch)throw new DiagnosticRejection('NOT_FOUND','Готовая партия не найдена.')
       const prior=batch.discarded
       if(prior?.id===input.id){if(prior.servings!==input.servings||prior.expiresOn!==input.confirmedExpiredOn)throw new DiagnosticRejection('CONFLICT','Запись списания уже существует.');return}
+      if((await this.batchesTable.toArray()).some(b=>b.disposals?.some(d=>d.id===input.id)))throw new DiagnosticRejection('CONFLICT','Ключ списания уже существует.')
       if(batch.expiresOn!==input.confirmedExpiredOn||batch.expiresOn>=date||batch.remainingServings!==input.servings||prior)throw new DiagnosticRejection('CONFLICT','Остаток или срок партии изменился.')
       const uses=await this.mealsTable.where('batchId').equals(batch.id).toArray()
       if(uses.some(m=>m.status==='planned'&&m.cookServings===0&&m.eatServings>0))throw new DiagnosticRejection('INVALID_STATE','Сначала пропустите запланированные употребления этой партии.')

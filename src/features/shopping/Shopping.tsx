@@ -1,3 +1,6 @@
+import {ReadyStock,ReadyStockAmountDialog,type ReadyStockAction} from './ReadyStock'
+import type {CookedBatchRecord} from '../../infrastructure/planning/types'
+import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
 import {forecastNeedBadge,forecastNeedDetails} from './forecastCopy'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -68,7 +71,7 @@ function ShoppingPreferences({initial,close,blocked,pendingRef,onCommitted}:{ini
 export function Shopping({notificationFilter,onClearNotificationFilter}:{notificationFilter?:NotificationRoute;onClearNotificationFilter?:()=>void}={}){
   const sectionVisible=useOperationVisibility()
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
-  const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false})
+  const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false,ready:notificationFilter?.type==='expiring_today'})
   const toggle=(id:keyof typeof expanded)=>setExpanded(old=>({...old,[id]:!old[id]}))
   const [historyDate,setHistoryDate]=useState<string>()
   const selectedHistoryDate=historyDate??today
@@ -85,11 +88,15 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   // publishes it; discard the bridge as soon as the actual record updates.
   if(confirmedShopping&&confirmedShopping.before!==settings)setConfirmedShopping(undefined)
   const notice=useLiveQuery(async()=>notificationFilter?await notifications.db.notifications.get(notificationFilter.id):undefined,[notificationFilter?.id])
-  const expiringBatches=useLiveQuery(()=>planning.batches(),[],[])
+  const {batches:readyBatches,meals:readyMeals}=useLiveQuery(()=>planning.readyFoodState(),[],{batches:[],meals:[]})
+  const [readyAction,setReadyAction]=useState<{batchId:string;kind:ReadyStockAction}>(),readyTrigger=useRef<HTMLButtonElement|null>(null)
   const expiryFilter=notificationFilter?.type==='expiring_today'?notificationFilter.date:undefined
   const [lastFilterId,setLastFilterId]=useState(notificationFilter?.id)
-  if(lastFilterId!==notificationFilter?.id){setLastFilterId(notificationFilter?.id);if(notificationFilter)setExpanded(old=>({...old,[notificationFilter.type==='expiring_today'?'stock':'plan']:true}))}
-  const historyRows=operationsForDay(ops,selectedHistoryDate),historyLimit=latestHistoryDay(ops,today)
+  if(lastFilterId!==notificationFilter?.id){setLastFilterId(notificationFilter?.id);if(notificationFilter)setExpanded(old=>({...old,[notificationFilter.type==='expiring_today'?'stock':'plan']:true,...(notificationFilter.type==='expiring_today'?{ready:true}:{})}))}
+  const disposalRows=readyBatches.flatMap(batch=>batch.disposals?.map(row=>({...row,title:batch.snapshot.title}))??[])
+  const historyRows=operationsForDay(ops,selectedHistoryDate),disposalHistory=operationsForDay(disposalRows,selectedHistoryDate)
+  const historyCount=historyRows.length+disposalHistory.length,historyLimit=latestHistoryDay([...ops,...disposalRows],today)
+  const visibleReady=readyBatches.filter(batch=>batch.remainingServings>0&&(!expiryFilter||batch.expiresOn===expiryFilter))
   function selectHistoryDate(date:string){if(isLocalDate(date)&&date<=historyLimit)setHistoryDate(date===today?undefined:date)}
   const visibleStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!expiryFilter||l.expiresOn===expiryFilter))
   const stockGroups=new Map<string,{lots:typeof visibleStock;totals:Map<string,number>}>()
@@ -164,12 +171,17 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       .map(row=>({id:row.id,label:'Партия от '+displayDate(row.purchasedOn),max:unit.qty?Math.floor(freeQty(row)/unit.qty):0,maxQuantity:freeQty(row),expiresOn:row.expiresOn}))
     shareTrigger.current=trigger;setShareTarget({kind:'product_stock',productId:id,title:unit.product.name,lots,selectedId,unitLabel:unit.product.purchaseMode==='packaged'?'уп.':'шт.',baseQty:unit.qty,baseUnit:unit.ingredient.baseUnit})
   }
+  function openReadyShare(batch:CookedBatchRecord,trigger:HTMLButtonElement){
+    const lots=readyBatches.filter(row=>row.id===batch.id||row.recipeId===batch.recipeId&&freeCookedServings(row,readyMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
+      .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.cookedDate.localeCompare(b.cookedDate)||a.id.localeCompare(b.id))
+      .map(row=>({id:row.id,label:'Партия от '+displayDate(row.cookedDate),max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,readyMeals)):0,expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:1})
+  }
   return <section className={styles.screen} aria-label="Закупки и запасы" aria-busy={a.busy}>
     {notificationFilter&&<Card className={styles.card} aria-label="Фильтр уведомления">
       <div className={styles.headerRow}><h2>{notificationFilter.type==='expiring_today'?'Срок годности':'Потребность в продуктах'} · {notificationFilter.date.split('-').reverse().join('.')}</h2><Button variant="text" onClick={onClearNotificationFilter}>Сбросить фильтр</Button></div>
       {notificationFilter.type==='shopping_needed'&&notice?.payload.type==='shopping_needed'?<><p className={styles.muted}>Сохранённая потребность на дату уведомления</p><ul className={styles.list}>{notice.payload.items.map(item=><li key={item.kind+item.id}><strong>{item.name}</strong><small>{quantityText(item.quantity,item.unit)}</small></li>)}</ul></>:notificationFilter.type==='shopping_needed'?<p>Запись недоступна. Текущий план ниже.</p>:<>
         <p>Партии с остатком и указанной датой годности показаны ниже.</p>
-        {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{fmt(batch.remainingServings)} порц. · готовая партия</small></div>)}
       </>}
     </Card>}
     <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={expiryEditorIds.length>0}>
@@ -231,6 +243,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
     {a.error&&<p className={styles.error}>{a.error}</p>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}><SectionExpansionItem title="В наличии" heading={<><Icon name="products"/><span>В наличии</span><Badge>{visibleStock.length}</Badge></>} description={'Партий: '+fmt(visibleStock.length)} open={expanded.stock} onToggle={()=>toggle('stock')}>{visibleStock.length===0?<p className={styles.emptyState}>{expiryFilter?'Нет партий с остатком на эту дату.':'Запас пуст. Подтвердите первую покупку.'}</p>:<div className={styles.groupList}>{[...stockGroups].map(([id,group])=><ExpansionItem key={id} className={styles.day} data-testid="stock-product-group" open={Boolean(expiryFilter)} heading={<span className={styles.stockGroupHeading}><span className={styles.stockGroupName} role="heading" aria-level={3}>{name(id)}</span><span className={styles.stockGroupTotals}>{[...group.totals].map(([unit,qty])=><Badge key={unit} aria-label={'Всего '+quantityText(qty,unit)}>{quantityText(qty,unit)}</Badge>)}</span></span>}><ul className={styles.list}>{group.lots.map(l=><li key={l.id}><div className={styles.headerRow}><div className={styles.headingGroup}>{(!l.expiresOn||l.expiresOn>=today)&&l.purchasedOn<=today&&(!l.openedOn||l.openedOn<=today)&&freeQty(l)>0&&shareUnit(l.productId)&&<IconButton density="card" icon="share" label="Поделиться" disabled={a.busy||Boolean(shareTarget)} onClick={event=>openStockShare(l.productId,l.id,event.currentTarget)}/>}<strong className={styles.itemTitle}>{name(l.productId)} · {quantityText(l.remainingQty,l.unit)}</strong></div><Badge tone={l.state==='discarded'?'neutral':l.expiresOn&&l.expiresOn<today?'error':l.remainingQty>0?'success':'neutral'} icon={l.state==='discarded'?'close':l.expiresOn&&l.expiresOn<today?'error':'products'}>{l.state==='discarded'?'Списано':l.expiresOn&&l.expiresOn<today?'Просрочено':l.remainingQty>0?'В запасе':'Исчерпано'}</Badge></div><small>{sharedLots.has(l.id)?'Получено через QR · исходная покупка':homeLots.has(l.id)?'Добавлено':'Куплено'} {displayDate(l.purchasedOn)} · {l.expiresOn?`годен до ${displayDate(l.expiresOn)}`:'срок не указан'}{l.state==='discarded'?' · списано':l.expiresOn&&l.expiresOn<today?' · просрочено':''}</small>{l.state==='active'&&<div className={styles.actions}><Button icon="edit" variant="tonal" disabled={a.busy} onClick={event=>beginAdjustment(l.id,l.remainingQty,event.currentTarget)} aria-label="Коррекция остатка">Коррекция</Button><Button variant="text" icon="delete" disabled={a.busy||adjustId===l.id} onClick={async()=>{if(await ask({title:'Списать остаток партии?',message:quantityText(l.remainingQty,l.unit)+' будет списано; история сохранится.',confirmLabel:'Списать',cancelLabel:'Оставить запас'}))void a.run(()=>planning.adjust({key:crypto.randomUUID(),lotId:l.id,remainingQty:0,discard:true}),'Партия списана.')}} aria-label="Списать остаток">Списать</Button></div>}
 </li>)}</ul></ExpansionItem>)}</div>}</SectionExpansionItem></Card>
+    <ReadyStock batches={visibleReady} meals={readyMeals} today={today} expanded={expanded.ready} onToggle={()=>toggle('ready')} blocked={a.busy||Boolean(shareTarget)||Boolean(readyAction)} onAction={(batch,kind,trigger)=>{readyTrigger.current=trigger;setReadyAction({batchId:batch.id,kind})}} onShare={openReadyShare}/>
+    {readyAction&&<ReadyStockAmountDialog batch={readyBatches.find(batch=>batch.id===readyAction.batchId)} meals={readyMeals} today={today} kind={readyAction.kind} returnFocusRef={readyTrigger} onDone={()=>setReadyAction(undefined)}/>}
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
     {adjustId&&<EntityDialogShell title="Коррекция остатка" returnFocusRef={adjustTrigger} operation={{status:a.busy?'running':'draft'}} onCancel={()=>{setAdjustId('');setAdjustQty('');setNote('')}}>{close=><form className={styles.screen} noValidate onChange={e=>a.refresh(e.currentTarget,e.target,purchaseNames)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget;if(!a.validate(form,purchaseNames))return
@@ -239,10 +253,10 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       catch(error){a.fail(error instanceof Error?error.message:'Проверьте остаток.',form,form.elements.namedItem('remaining') as HTMLElement);return}
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},'Остаток откорректирован.',message=>{if(/остаток|количество/i.test(message))return stockFieldError(form,message,'remaining')})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>Новый остаток</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>Причина</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label="Сохранить коррекцию остатка">Сохранить</Button><Button variant="text" onClick={close}>Отмена</Button></div></form>}</EntityDialogShell>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}>
-      <SectionExpansionItem title="История запасов" heading={<><Icon name="recipes"/><span>История запасов</span><Badge><span data-testid="stock-journal-count">{fmt(historyRows.length)}</span></Badge></>} description={'Операций за выбранный день: '+fmt(historyRows.length)} open={expanded.history} onToggle={()=>toggle('history')}>
+      <SectionExpansionItem title="История запасов" heading={<><Icon name="recipes"/><span>История запасов</span><Badge><span data-testid="stock-journal-count">{fmt(historyCount)}</span></Badge></>} description={'Операций за выбранный день: '+fmt(historyCount)} open={expanded.history} onToggle={()=>toggle('history')}>
       <DateNavigation selected={selectedHistoryDate} today={today} latest={historyLimit} onChange={selectHistoryDate} compact groupLabel="Выбор дня истории" previousLabel="Предыдущий день истории" nextLabel="Следующий день истории" dateLabel="Дата истории запасов" titleTestId="history-date-title"/>
       {selectedHistoryDate!==today&&<Button variant="text" onClick={()=>setHistoryDate(undefined)}>Сегодня</Button>}
-      {historyRows.length===0?<p className={styles.emptyState}>Нет операций за выбранный день.</p>:<ul className={styles.list}>{historyRows.map(o=>{
+      {historyCount===0?<p className={styles.emptyState}>Нет операций за выбранный день.</p>:<ul className={styles.list}>{historyRows.map(o=>{
         const reason=reversalReason(o,ops,stock)
         return <li key={o.id}>
           <div className={styles.journalHeader}><strong>{operationLabel(o)} · {new Date(o.occurredAt).toLocaleString('ru-RU')}</strong>{o.kind!=='reversal'&&reason&&<InfoBadgePopover variant="question" label="Почему нельзя отменить операцию">{reason}</InfoBadgePopover>}</div>
@@ -250,7 +264,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
           {o.note&&!(isExistingStockReceipt(o)&&o.note==='Запас дома')&&<small>{o.note}</small>}
           {o.kind!=='reversal'&&!reason&&<Button variant="text" icon="repeat" disabled={a.busy} onClick={async()=>{if(await ask({title:'Отменить ошибочную операцию?',message:'Будет добавлена новая обратная запись; история сохранится.',confirmLabel:'Отменить операцию',cancelLabel:'Оставить операцию'}))void a.run(()=>planning.reverseOperation({key:crypto.randomUUID(),operationId:o.id}),'Обратная операция записана.') }}>Отменить операцию</Button>}
         </li>
-      })}</ul>}
+      })}{disposalHistory.map(row=><li key={'ready-discard:'+row.id}><strong>Списано готовое блюдо · {new Date(row.occurredAt).toLocaleString('ru-RU')}</strong><small>{row.title}: {fmt(row.servings)} порций</small></li>)}</ul>}
       </SectionExpansionItem>
     </Card>
   </section>

@@ -59,16 +59,16 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
    <p className={styles.muted}>Сырьё не списывается повторно.</p>
    <SearchSelect id={controlId} label="Партия" required value={batchId} options={options} placeholder="Выберите партию" disabled={a.busy} onChange={choose}
      error={batchId&&!current?'Выбранная партия больше недоступна.':undefined}
-     onCreate={actual?undefined:trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel="Запланировать приготовление партии"/>
+     onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel={actual?"Создать готовую партию":"Запланировать приготовление партии"}/>
    <div className={styles.grid}><FloatingLabel caption={<><RequiredText>Дата</RequiredText></>}><input name="eatDate" required type="date" max={actual?today:undefined} disabled={a.busy} value={date} onChange={e=>{setDate(e.target.value);actualTime.forDate(e.target.value,today);choose('')}}/></FloatingLabel><FloatingLabel caption={<><RequiredText>Порций</RequiredText></>}><input name="eatCount" required type="number" min="0.001" step="0.001" disabled={a.busy} value={count} onChange={e=>setCount(e.target.value)}/></FloatingLabel></div>
    {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={a.busy}/>}
    {actual&&!options.length&&<p className={styles.muted}>Нет свободных готовых порций на выбранную дату. Просроченные партии доступны в разделе управления партиями.</p>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
    <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">{actual?'Записать в дневник':'Запланировать употребление'}</Button><Button variant="text" disabled={a.busy} onClick={close}>Отмена</Button></div>
- </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div></div>{creating&&<PlannedCookingDialog forBatch initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
+ </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div></div>{creating&&<PlannedCookingDialog forBatch actualBatch={actual} initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
    setCreating(false)
    void (async()=>{try{
-     const eligible=availableBatches(await planning.meals(),await planning.batches(),date).find(b=>rows.some(r=>r.id===b.value)&&b.available>=Math.round(Number(count)*1000))
+     const eligible=availableBatches(await planning.meals(),await planning.batches(),date,actual).find(b=>rows.some(r=>r.id===b.value)&&(actual||b.available>=Math.round(Number(count)*1000)))
      if(eligible)choose(eligible.value);else notify('Приготовление сохранено, но свободных порций на выбранную дату недостаточно.','info')
    }catch{notify('Приготовление сохранено. Выберите партию из списка.','info')}})()
  }}/>}</>}

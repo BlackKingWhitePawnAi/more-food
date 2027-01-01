@@ -72,7 +72,7 @@ describe('partial recipe source intent',()=>{
     expect(copied.ingredientIntents?.[1]).toMatchObject({rawText:taste.rawText,status:'kept_unresolved',ingredientId:'salt'})
     expect(await repository.get(id)).toEqual(saved)
     const serialized=await exportPlanningBackup(db,time)
-    expect(inspectPlanningBackup(serialized).sourceVersion).toBe(16)
+    expect(inspectPlanningBackup(serialized).sourceVersion).toBe(18)
     const target=new MoreFoodDatabase('restored-'+crypto.randomUUID())
     try{await restorePlanningBackup(target,serialized);expect(await new RecipeRepository(target).get(id)).toEqual(saved)}finally{target.close();await Dexie.delete(target.name)}
     // Legacy formats must not accept fields they cannot faithfully represent.
