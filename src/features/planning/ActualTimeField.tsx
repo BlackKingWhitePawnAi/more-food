@@ -12,5 +12,5 @@ export function useActualTime(initialDate:string,today:string){
 }
 export function ActualTimeField({time,onTime,busy}:{time:string;onTime:(time:string)=>void;busy:boolean}){
   const {t}=useLocale()
-  return <FloatingLabel caption={t('scanEat.time')}><input name="actualTime" type="time" aria-label={t('scanEat.time')} value={time} disabled={busy} onChange={event=>onTime(event.target.value)}/></FloatingLabel>
+  return <FloatingLabel caption={t('scanEat.time')}><input data-testid="meal.actual.time" name="actualTime" type="time" aria-label={t('scanEat.time')} value={time} disabled={busy} onChange={event=>onTime(event.target.value)}/></FloatingLabel>
 }

@@ -865,8 +865,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         <p className={styles.detailText}>{t('scanner.composition',{value:candidate.product.composition??t('scanner.notSpecified')})}</p>
         <SourcePreview provenance={candidate.product} />
         {smart?<div className={styles.controls}>
-          <Button icon="check" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onBuy(candidate.product!)}}>{t('scanner.bought')}</Button>
-          <Button icon="meal-plan" variant="secondary" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onEat(candidate.product!)}}>{smart.ingredientUnit?.(candidate.product)==='ml'?t('scanEat.drinkNow'):smart.ingredientUnit?.(candidate.product)===undefined?t('scanEat.consumeNow'):t('scanEat.eatNow')}</Button>
+          <Button data-testid="scanner.known.buy" icon="check" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onBuy(candidate.product!)}}>{t('scanner.bought')}</Button>
+          <Button data-testid="scanner.known.eatAction" icon="meal-plan" variant="secondary" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onEat(candidate.product!)}}>{smart.ingredientUnit?.(candidate.product)==='ml'?t('scanEat.drinkNow'):smart.ingredientUnit?.(candidate.product)===undefined?t('scanEat.consumeNow'):t('scanEat.eatNow')}</Button>
         </div>:<Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>{t('scanner.selectFound')}</Button>}
         {onSupplementLabel && needsLabel(candidate.product) && <Button icon="camera" variant="tonal" onClick={() => {
           cancelOperation()

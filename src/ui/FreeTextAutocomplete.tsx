@@ -7,8 +7,8 @@ import styles from './SearchSelect.module.css'
 
 /** Editable text (not an ID selector). Only explicit list selection replaces
  * the draft; typing remains valid even when there are no matching options. */
-export function FreeTextAutocomplete({label,name,value,onChange,options,describedBy,hint,disabled=false}:{
-  label:string;name:string;value:string;onChange:(value:string)=>void;options:readonly string[]
+export function FreeTextAutocomplete({label,name,value,onChange,options,describedBy,hint,disabled=false,testId}:{
+  testId?:string;label:string;name:string;value:string;onChange:(value:string)=>void;options:readonly string[]
   describedBy?:string;hint?:ReactNode;disabled?:boolean
 }){
   const {t}=useLocale()
@@ -63,7 +63,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
     if(!(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget)))close()
   }}>
     <div className={styles.freeTextRow}><FloatingLabel caption={label}>
-      <input ref={input} name={name} aria-label={label} role="combobox" aria-autocomplete="list"
+      <input ref={input} data-testid={testId} name={name} aria-label={label} role="combobox" aria-autocomplete="list"
         aria-expanded={expanded} aria-controls={expanded?listId:undefined} aria-activedescendant={activeId}
         aria-describedby={describedBy} autoComplete="off" value={value} disabled={disabled}
         onFocus={show} onClick={()=>{if(!open)show()}}

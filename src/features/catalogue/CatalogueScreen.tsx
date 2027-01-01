@@ -90,7 +90,7 @@ function refreshCatalogueError(form:HTMLFormElement,target:EventTarget) {
 function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutrition }) {
   const {t}=useLocale()
   return <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
-    <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select name="basis" defaultValue={nutrition.basis}>
+    <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select data-testid="catalogue.ingredient.basis" name="basis" defaultValue={nutrition.basis}>
       <option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option>
     </select></FloatingLabel>
     <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
@@ -152,13 +152,13 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} data-draft-dirty={sourceLanguage.dirty||undefined} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
     {!hideTitle&&<h3>{initial ? t('catalogue.editIngredient') : copy ? t('catalogue.copyIngredient') : t('catalogue.newIngredient')}</h3>}
     {copy && <p className={styles.note}>{t('catalogue.copyNote')}</p>}
-    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input data-testid="catalogue.ingredient.name" ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
     <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
       <FloatingLabel caption={<>{t('catalogue.category')}</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
-      <FloatingLabel caption={<>{initial?t('catalogue.baseUnit'):<RequiredText>{t('catalogue.baseUnit')}</RequiredText>}</>}><select name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
-      <FloatingLabel caption={<>{t('catalogue.density')}</>}><input name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
-      <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{initial?t('catalogue.baseUnit'):<RequiredText>{t('catalogue.baseUnit')}</RequiredText>}</>}><select data-testid="catalogue.ingredient.unit" name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.density')}</>}><input data-testid="catalogue.ingredient.density" name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input data-testid="catalogue.ingredient.pieceWeight" name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
     <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('catalogue.name'),text:originalName.trim()}]} disabled={busy}/>
@@ -465,17 +465,17 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       <SearchSelect testId="catalogue.product.ingredient" label={t('catalogue.ingredient')} id={ingredientControlId} name="ingredientId" required
         value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients,undefined,locale)}
         placeholder={t('catalogue.chooseIngredient')} error={validationError?t('catalogue.chooseIngredientError'):undefined}
-        createLabel={t('catalogue.createIngredient')} onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
+        createLabel={t('catalogue.createIngredient')} createTestId="catalogue.product.createIngredient" onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
-        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input name="name" lang={sourceLanguage.language('name',values.name.trim())} dir="auto" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
-        <FreeTextAutocomplete label={t('catalogue.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
+        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input data-testid="catalogue.product.name" name="name" lang={sourceLanguage.language('name',values.name.trim())} dir="auto" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
+        <FreeTextAutocomplete testId="catalogue.product.brand" label={t('catalogue.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
           onChange={brand=>update('brand',brand,'brand')} hint={sourceHint('brand')} disabled={busy}/>
         <div className={styles.sourceNotice} role="group" aria-label={t('catalogue.barcodeOptional')}>
           <span>{values.gtin?t('catalogue.barcodeValue',{code:displayGTIN(values.gtin)}):t('catalogue.barcodeMissing')}</span>
           <input type="hidden" name="gtin" value={values.gtin}/>
           <div className={styles.actions}>
-            <Button data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?t('catalogue.rescan'):t('catalogue.scanBarcode')}</Button>
+            <Button data-testid="catalogue.product.barcode" data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?t('catalogue.rescan'):t('catalogue.scanBarcode')}</Button>
             {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
           </div>
         </div>
@@ -487,10 +487,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
             aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><RequiredText>{t('catalogue.confirmGtin')}</RequiredText></label>
         </div>}
         <FloatingLabel caption={<><RequiredText>{t('catalogue.purchaseMode')}</RequiredText></>}><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">{t('catalogue.packaged')}</option><option value="loose">{t('catalogue.loose')}</option></select></FloatingLabel>
-        {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>{t('catalogue.packageSize')}</RequiredText></>}><input name="qty" aria-label={t('catalogue.packageSize')} aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
-          <FloatingLabel caption={<><RequiredText>{t('catalogue.packageUnit')}</RequiredText></>}><select name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
+        {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>{t('catalogue.packageSize')}</RequiredText></>}><input data-testid="catalogue.product.packageQty" name="qty" aria-label={t('catalogue.packageSize')} aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
+          <FloatingLabel caption={<><RequiredText>{t('catalogue.packageUnit')}</RequiredText></>}><select data-testid="catalogue.product.packageUnit" name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
           <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
-        <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
+        <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input data-testid="catalogue.product.shelfLife" name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
       <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       <OriginalLanguageEditor controller={sourceLanguage} fields={[
@@ -534,7 +534,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       </section>}
       <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
         {inheritedFields.size>0&&<p className={styles.note}>{t('catalogue.inheritedNutritionHelp')}</p>}
-        <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select name="basis" aria-label={t('catalogue.basis')} aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option></select>{sourceHint('basis')}</FloatingLabel>
+        <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select data-testid="catalogue.product.basis" name="basis" aria-label={t('catalogue.basis')} aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option></select>{sourceHint('basis')}</FloatingLabel>
         {basisHint&&<p className={styles.note}>{t(`catalogue.basisHint.${basisHint}`)}</p>}
         <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
@@ -803,9 +803,9 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <>
         {contentView === 'ingredient' ? <>
         {!visibleIngredients.length && <p>{t('catalogue.noMatches')}</p>}
-        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu cardTrigger label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-          {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
-          {icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients,suffix=>suffix===1?t('catalogue.copyName',{name:ingredientPresentation(item,locale).name}):t('catalogue.copyNameNumber',{name:ingredientPresentation(item,locale).name,suffix}))})}},
+        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu testId="catalogue.ingredient.actions" cardTrigger label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+          {testId:'catalogue.ingredient.edit',icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
+          {testId:'catalogue.ingredient.copy',icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients,suffix=>suffix===1?t('catalogue.copyName',{name:ingredientPresentation(item,locale).name}):t('catalogue.copyNameNumber',{name:ingredientPresentation(item,locale).name,suffix}))})}},
           {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:ingredientPresentation(item,locale).name})}},
         ]}/>}/>)}</ul>
         </> : <>
@@ -825,8 +825,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen}
                   onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
-                <ActionMenu cardTrigger label={t('catalogue.productActions',{name:displayName})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
-                  {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
+                <ActionMenu testId="catalogue.product.actions" cardTrigger label={t('catalogue.productActions',{name:displayName})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                  {testId:'catalogue.product.edit',icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
                   {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:displayName})}},
                 ]}/>
               </div>
