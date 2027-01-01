@@ -47,42 +47,54 @@ async function seed(page:Page,locale:Locale,theme:Theme){
 }
 
 const anchors=['source','purchase','home','product','create-product','quantity','date','expiry','submit','cancel']
-async function geometry(dialog:Locator):Promise<Record<string,number[]>>{
+type Box=[left:number,top:number,width:number,height:number]
+type Geometry=Record<string,Box>
+async function geometry(dialog:Locator):Promise<Geometry>{
  return dialog.evaluate((el,keys)=>{
   const d=el as HTMLDialogElement;d.scrollTop=0
-  const frame=d.getBoundingClientRect(),rect=(node:Element)=>{
+  const frame=d.getBoundingClientRect(),rect=(node:Element|null):Box=>{
+   if(!node)throw new Error('Missing receipt geometry anchor')
    const b=node.getBoundingClientRect()
    return [b.left-frame.left,b.top-frame.top+d.scrollTop,b.width,b.height]
   }
+  const frameBox:Box=[frame.left,frame.top,frame.width,frame.height]
   return {
-   frame:[frame.left,frame.top,frame.width,frame.height],
-   header:rect(d.querySelector('header')!),
-   ...Object.fromEntries(keys.map(key=>[key,rect(d.querySelector('[data-testid="stock-receipt-'+key+'"]')!)])),
+   frame:frameBox,
+   header:rect(d.querySelector('header')),
+   ...Object.fromEntries(keys.map(key=>[key,rect(d.querySelector('[data-testid="stock-receipt-'+key+'"]'))])),
   }
  },anchors)
 }
-function maximumDelta(before:Record<string,number[]>,after:Record<string,number[]>){
- return Math.max(...Object.keys(before).flatMap(key=>before[key]!.map((value,index)=>Math.abs(value-after[key]![index]!))))
+function checkedBox(geometry:Geometry,key:string):Box{
+ const box=geometry[key]
+ if(!box||box.length!==4||!box.every(Number.isFinite))throw new Error('Missing or invalid receipt geometry: '+key)
+ return box
+}
+function maximumDelta(before:Geometry,after:Geometry){
+ return Math.max(...Object.keys(before).flatMap(key=>{
+  const [left,top,width,height]=checkedBox(before,key),[nextLeft,nextTop,nextWidth,nextHeight]=checkedBox(after,key)
+  return [Math.abs(left-nextLeft),Math.abs(top-nextTop),Math.abs(width-nextWidth),Math.abs(height-nextHeight)]
+ }))
 }
 async function assertLayout(dialog:Locator,width:number,scale:number){
  const g=await geometry(dialog)
- const q=g.quantity!,date=g.date!,source=g.source!,submit=g.submit!,cancel=g.cancel!
+ const q=checkedBox(g,'quantity'),date=checkedBox(g,'date'),source=checkedBox(g,'source'),submit=checkedBox(g,'submit'),cancel=checkedBox(g,'cancel'),frame=checkedBox(g,'frame')
  for(const key of ['purchase','home','product','create-product','quantity','date','expiry','submit','cancel']){
-  const box=g[key]!
+  const box=checkedBox(g,key)
   expect(box[2],key+' width').toBeGreaterThanOrEqual(48)
   expect(box[3],key+' height').toBeGreaterThanOrEqual(48)
-  expect(box[0]+box[2],key+' right edge').toBeLessThanOrEqual(g.frame![2]!+1)
+  expect(box[0]+box[2],key+' right edge').toBeLessThanOrEqual(frame[2]+1)
  }
  // The fields must really share aligned outlined borders when in one row.
  // At 320px / 200% typography a single readable column is deliberate.
- const sideBySide=q[0]!+q[2]!<=date[0]!+1
+ const sideBySide=q[0]+q[2]<=date[0]+1
  if(width>=375&&scale===100)expect(sideBySide).toBe(true)
  if(sideBySide){
-  expect(Math.abs(q[1]!-date[1]!)).toBeLessThanOrEqual(1)
-  expect(Math.abs(q[3]!-date[3]!)).toBeLessThanOrEqual(1)
- }else expect(q[1]!+q[3]!).toBeLessThanOrEqual(date[1]!+1)
- expect(source[0]!).toBeGreaterThanOrEqual(0)
- expect(Math.abs(submit[2]!-cancel[2]!)).toBeLessThanOrEqual(1)
+  expect(Math.abs(q[1]-date[1])).toBeLessThanOrEqual(1)
+  expect(Math.abs(q[3]-date[3])).toBeLessThanOrEqual(1)
+ }else expect(q[1]+q[3]).toBeLessThanOrEqual(date[1]+1)
+ expect(source[0]).toBeGreaterThanOrEqual(0)
+ expect(Math.abs(submit[2]-cancel[2])).toBeLessThanOrEqual(1)
  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
  return g
 }
