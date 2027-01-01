@@ -2451,6 +2451,8 @@ export const en={
  "restaurant.positiveAmount":"Quantity must be positive.",
  "restaurant.chooseBasis":"Choose the menu nutrition basis.",
  "restaurant.nutrientValue":"{name}: {value}",
+ "restaurant.createDish":"Add restaurant dish",
+ "restaurant.chooseVenue":"Choose a venue for the dish.",
  "restaurant.dishSaved":"Dish saved.",
  "restaurant.checkDish":"Check the dish.",
  "restaurant.checkComposition":"Check the ingredients.",

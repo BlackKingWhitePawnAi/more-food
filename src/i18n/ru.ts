@@ -2453,6 +2453,8 @@ export const ru={
  "restaurant.positiveAmount":"Количество должно быть положительным.",
  "restaurant.chooseBasis":"Выберите базу КБЖУ меню.",
  "restaurant.nutrientValue":"{name}: {value}",
+ "restaurant.createDish":"Добавить ресторанное блюдо",
+ "restaurant.chooseVenue":"Выберите заведение для блюда.",
  "restaurant.dishSaved":"Блюдо сохранено.",
  "restaurant.checkDish":"Проверьте блюдо.",
  "restaurant.checkComposition":"Проверьте состав.",
