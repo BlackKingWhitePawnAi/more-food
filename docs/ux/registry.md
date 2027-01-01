@@ -36,7 +36,7 @@
 | catalogue.list.search | catalogue.list.search | SearchField | src/features/catalogue/CatalogueScreen.tsx | catalogue.search | Фильтрует каталог | Один видимый контрол |
 | catalogue.list.tabs | tour-products-tabs | SegmentedControl | src/features/catalogue/CatalogueScreen.tsx | catalogue.view, catalogue.ingredientCount, catalogue.productCount | Переключает ингредиенты/товары | Один видимый контрол |
 | catalogue.product.actions | catalogue.product.actions | ActionMenu | src/features/catalogue/CatalogueScreen.tsx | catalogue.productActions | Меню редактирования, удаления | Повторяемая карточка товара |
-| catalogue.product.barcode | catalogue.product.barcode | Button | src/features/catalogue/CatalogueScreen.tsx | catalogue.rescan, catalogue.scanBarcode | Открывает scanner.dialog для считывания штрихкода камеры | Видимое поле открытой формы |
+| catalogue.product.barcode | catalogue.product.barcode | Button | src/features/catalogue/CatalogueScreen.tsx | catalogue.rescan, catalogue.scanBarcode | Открывает scanner.dialog.root для считывания штрихкода камеры | Видимое поле открытой формы |
 | catalogue.product.basis | catalogue.product.basis | Select | src/features/catalogue/CatalogueScreen.tsx | catalogue.basis | База КБЖУ товара после согласованных проверок | Видимое поле открытой формы |
 | catalogue.product.brand | catalogue.product.brand | Combobox | src/features/catalogue/CatalogueScreen.tsx | catalogue.brand | Свободный бренд и подсказки из каталога | Видимое поле открытой формы |
 | catalogue.product.createIngredient | catalogue.product.createIngredient | IconButton | src/features/catalogue/CatalogueScreen.tsx | catalogue.createIngredient | Открывает catalogue.ingredient.editor и выбирает созданный ингредиент | Плюс рядом с видимым полем |
