@@ -1,4 +1,11 @@
 export const recipeIntegrationRu = {
+  "recipeIntegration.pasteJSON": "Вставить JSON",
+  "recipeIntegration.validation.chooseIngredient": "Выберите ингредиент из каталога.",
+  "recipeIntegration.validation.missingProduct": "Выбранный товар не найден в каталоге.",
+  "recipeIntegration.validation.productMismatch": "Товар относится к другому ингредиенту.",
+  "recipeIntegration.validation.missingLinkedIngredient": "Связанный ингредиент не найден.",
+  "recipeIntegration.validation.incompatibleLinkedProduct": "Связанный товар не соответствует ингредиенту.",
+
   "recipeIntegration.copyTitle": "{name} (копия)",
   "recipeIntegration.removeIngredient": "Убрать ингредиент?",
   "recipeIntegration.removeIngredientHint": "Он больше не будет входить в состав рецепта.",

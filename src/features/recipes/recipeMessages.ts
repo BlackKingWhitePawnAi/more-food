@@ -4,7 +4,7 @@ import {message,type MessageInput} from '../../i18n/message'
 import type {DomainError} from '../../domain/quantities/result'
 
 export function recipeDomainMessage(error:DomainError):MessageInput {
-  return quantityFailureMessage(error)??message(`recipeIntegration.error.${error.code}`)
+  return error.recipeReason?message(`recipeIntegration.validation.${error.recipeReason}`):quantityFailureMessage(error)??message(`recipeIntegration.error.${error.code}`)
 }
 export function recipeFailureMessage(error:unknown,fallback:MessageInput):MessageInput {
   if(!(error instanceof RecipeError))return fallback

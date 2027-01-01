@@ -1,6 +1,6 @@
 import type { Ingredient, Product } from '../catalogue/types'
 import { isQuantity } from '../quantities'
-import { err, ok, type Result } from '../quantities/result'
+import { err, recipeErr, ok, type Result } from '../quantities/result'
 import type { RecipeItemContext } from './index'
 
 /**
@@ -13,7 +13,7 @@ export function recipeItemContext(
   product?: Product,
 ): Result<RecipeItemContext> {
   if (product !== undefined && product.ingredientId !== ingredient.id) {
-    return err('INVALID_RECIPE', 'Товар относится к другому ингредиенту')
+    return recipeErr('Товар относится к другому ингредиенту','productMismatch')
   }
   const context: RecipeItemContext = {
     ingredientId: ingredient.id,

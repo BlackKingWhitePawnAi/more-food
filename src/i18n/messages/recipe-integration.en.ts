@@ -1,4 +1,11 @@
 export const recipeIntegrationEn = {
+  "recipeIntegration.pasteJSON": "Paste JSON",
+  "recipeIntegration.validation.chooseIngredient": "Choose an ingredient from the catalogue.",
+  "recipeIntegration.validation.missingProduct": "The selected product was not found in the catalogue.",
+  "recipeIntegration.validation.productMismatch": "The product belongs to a different ingredient.",
+  "recipeIntegration.validation.missingLinkedIngredient": "The linked ingredient was not found.",
+  "recipeIntegration.validation.incompatibleLinkedProduct": "The linked product does not match the ingredient.",
+
   "recipeIntegration.copyTitle": "{name} (copy)",
   "recipeIntegration.removeIngredient": "Remove ingredient?",
   "recipeIntegration.removeIngredientHint": "It will no longer be part of the recipe.",

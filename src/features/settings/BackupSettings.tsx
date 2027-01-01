@@ -1,6 +1,7 @@
 import {downloadJsonFile} from '../../ui/downloadJson'
 import type {MessageKey} from '../../i18n/types'
 import {useLocale} from '../../i18n/react'
+import {formatBackupScheduleDateTime} from '../../i18n/backupSchedule'
 import {backupFailureMessage} from '../../i18n/backupFailure'
 import {notificationFailureMessage} from '../../i18n/notificationFailure'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
@@ -192,7 +193,7 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
    {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
    <Button variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
    {!remindersEnabled&&schedule.enabled&&<small>{t('backup.schedule.remindersDisabled')}</small>}
-   <p>{t('backup.schedule.next',{when:schedule.enabled&&schedule.nextDate?new Date(schedule.nextDate+'T'+schedule.time+':00Z').toLocaleString(locale,{timeZone:'UTC',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):t('backup.schedule.disabled')})}</p>
+   <p>{t('backup.schedule.next',{when:schedule.enabled&&schedule.nextDate?formatBackupScheduleDateTime(locale,schedule.nextDate,schedule.time):t('backup.schedule.disabled')})}</p>
    <p>{t('backup.schedule.last',{when:schedule.lastExportAt?new Date(schedule.lastExportAt).toLocaleString(locale):t('backup.schedule.never')})}</p>
    <small>{t('backup.schedule.hint')}</small>
  </section>
