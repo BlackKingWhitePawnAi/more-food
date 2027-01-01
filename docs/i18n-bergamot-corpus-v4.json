@@ -1,0 +1,741 @@
+{
+  "browser": "158.0.8127.0",
+  "dictionaryCommit": "53ee2a3e5bcff85eabf500fc6f3b41588ecd316d",
+  "protection": "mf-protection-v4",
+  "cold": {
+    "assetsMs": 270.90000000037253,
+    "initMs": 34,
+    "loadMs": 106.70000000111759
+  },
+  "allSequentialMs": 3017.9332409989,
+  "peakProcessTreeApprox": {
+    "rssBytes": 793858048,
+    "pssBytes": 583762944,
+    "samples": 33
+  },
+  "offlineRequests": 0,
+  "external": [],
+  "errors": [],
+  "rows": [
+    {
+      "key": "nav.mealPlan",
+      "ms": 453.5,
+      "source": "Meal plan",
+      "protected": "Meal plan",
+      "raw": "План харчування",
+      "restored": "План харчування"
+    },
+    {
+      "key": "nav.shopping",
+      "ms": 6.400000000372529,
+      "source": "Shopping",
+      "protected": "Shopping",
+      "raw": "Шопінг",
+      "restored": "Шопінг"
+    },
+    {
+      "key": "nav.recipes",
+      "ms": 5.800000000745058,
+      "source": "Recipes",
+      "protected": "Recipes",
+      "raw": "Рецепти",
+      "restored": "Рецепти"
+    },
+    {
+      "key": "nav.products",
+      "ms": 4.299999998882413,
+      "source": "Products",
+      "protected": "Products",
+      "raw": "Продукти",
+      "restored": "Продукти"
+    },
+    {
+      "key": "nav.analytics",
+      "ms": 12.300000000745058,
+      "source": "Charts",
+      "protected": "Charts",
+      "raw": "Діаграми",
+      "restored": "Діаграми"
+    },
+    {
+      "key": "nav.settings",
+      "ms": 4.799999998882413,
+      "source": "Settings",
+      "protected": "Settings",
+      "raw": "Налаштування",
+      "restored": "Налаштування"
+    },
+    {
+      "key": "starter.calories",
+      "ms": 7.399999998509884,
+      "source": "Calories",
+      "protected": "Calories",
+      "raw": "Калорійні",
+      "restored": "Калорійні"
+    },
+    {
+      "key": "starter.protein",
+      "ms": 6.5,
+      "source": "Protein",
+      "protected": "Protein",
+      "raw": "Протеїн",
+      "restored": "Протеїн"
+    },
+    {
+      "key": "starter.fat",
+      "ms": 6.099999999627471,
+      "source": "Fat",
+      "protected": "Fat",
+      "raw": "Жир",
+      "restored": "Жир"
+    },
+    {
+      "key": "starter.carbs",
+      "ms": 6.799999998882413,
+      "source": "Carbohydrates",
+      "protected": "Carbohydrates",
+      "raw": "вуглеводи",
+      "restored": "вуглеводи"
+    },
+    {
+      "key": "starter.nutritionAria",
+      "ms": 17.40000000037253,
+      "source": "Reference nutrition per serving (estimate)",
+      "protected": "Reference nutrition per serving (estimate)",
+      "raw": "Довідкова їжа на порцію (оціночна)",
+      "restored": "Довідкова їжа на порцію (оціночна)"
+    },
+    {
+      "key": "starter.filter.protein",
+      "ms": 21.200000001117587,
+      "source": "Protein ≥25 g",
+      "protected": "Protein ⟦MF_0⟧",
+      "raw": "Білки ⟦MF_0⟧",
+      "restored": "Білки ≥25 g"
+    },
+    {
+      "key": "starter.clarifySource",
+      "ms": 38.30000000074506,
+      "source": "{amount} {unit} · check package or recipe",
+      "protected": "⟦MF_0⟧ ⟦MF_1⟧ · check package or recipe",
+      "raw": "⟦MF_0⟧ ⟦MF_1⟧ · чек пакет або рецепт",
+      "restored": "{amount} {unit} · чек пакет або рецепт"
+    },
+    {
+      "key": "starter.note",
+      "ms": 52.29999999888241,
+      "source": "Quantities marked ≈ are estimates. Ingredients without exact quantities remain in the instructions and are excluded from shopping calculations. Source nutrition is for reference.",
+      "protected": "Quantities marked ≈ are estimates. Ingredients without exact quantities remain in the instructions and are excluded from shopping calculations. Source nutrition is for reference.",
+      "raw": "Кількість позначених ≈ є оцінками. Інгредієнти без точних величин залишаються в інструкції і виключаються з розрахунків покупок. Джерело харчування для довідки.",
+      "restored": "Кількість позначених ≈ є оцінками. Інгредієнти без точних величин залишаються в інструкції і виключаються з розрахунків покупок. Джерело харчування для довідки."
+    },
+    {
+      "key": "ration.estimatedMinimum",
+      "ms": 24.90000000037253,
+      "source": "known portion: estimated minimum {value}",
+      "protected": "known portion: estimated minimum ⟦MF_0⟧",
+      "raw": "відома частина: приблизний мінімум ⟦MF_0⟧",
+      "restored": "відома частина: приблизний мінімум {value}"
+    },
+    {
+      "key": "ration.knownMinimum",
+      "ms": 25.5,
+      "source": "known portion: at least {value}",
+      "protected": "known portion: at least ⟦MF_0⟧",
+      "raw": "відома частина: принаймні ⟦MF_0⟧",
+      "restored": "відома частина: принаймні {value}"
+    },
+    {
+      "key": "ration.progressNoGoal",
+      "ms": 36,
+      "source": "{actual} {unit} / no goal set",
+      "protected": "⟦MF_0⟧ ⟦MF_1⟧ / no goal set",
+      "raw": "⟦MF_0⟧ ⟦MF_1⟧ / без поставленого м'яча",
+      "restored": "{actual} {unit} / без поставленого м'яча"
+    },
+    {
+      "key": "ration.progressWithGoal",
+      "ms": 55.09999999962747,
+      "source": "{actual} {unit} / {target} {unit}",
+      "protected": "⟦MF_0⟧ ⟦MF_1⟧ / ⟦MF_2⟧ ⟦MF_3⟧",
+      "raw": "⟦MF_0⟧ ⟦MF_1⟧ / ⟦МФ_2⟧ ⟦МФ_3⟧",
+      "restored": null
+    },
+    {
+      "key": "ration.knownLegend",
+      "ms": 10.300000000745058,
+      "source": "≥ — known portion",
+      "protected": "≥ — known portion",
+      "raw": "≥ — відома частина",
+      "restored": "≥ — відома частина"
+    },
+    {
+      "key": "ration.remainingEstimated",
+      "ms": 12.099999999627471,
+      "source": "remainder based on estimated data",
+      "protected": "remainder based on estimated data",
+      "raw": "Залишиться на основі передбачуваних даних",
+      "restored": "Залишиться на основі передбачуваних даних"
+    },
+    {
+      "key": "shopping.stock",
+      "ms": 4.400000000372529,
+      "source": "Stock",
+      "protected": "Stock",
+      "raw": "Акції",
+      "restored": "Акції"
+    },
+    {
+      "key": "shopping.unexpiredLots",
+      "ms": 10.199999999254942,
+      "source": "Unexpired lots",
+      "protected": "Unexpired lots",
+      "raw": "Несподівані лота",
+      "restored": "Несподівані лота"
+    },
+    {
+      "key": "shopping.planHint",
+      "ms": 28.5,
+      "source": "The shopping plan does not change stock. Record purchases when you buy products.",
+      "protected": "The shopping plan does not change stock. Record purchases when you buy products.",
+      "raw": "План покупок не змінює запас. Зафіксуйте покупки, коли ви купуєте продукти.",
+      "restored": "План покупок не змінює запас. Зафіксуйте покупки, коли ви купуєте продукти."
+    },
+    {
+      "key": "shopping.clarifyExpiryHint",
+      "ms": 33.59999999962747,
+      "source": "Enter the expiry date if you know it. This helps decide whether everything can be bought at once. Stock will not change.",
+      "protected": "Enter the expiry date if you know it. This helps decide whether everything can be bought at once. Stock will not change.",
+      "raw": "Введіть термін дії, якщо ви це знаєте. Це допомагає вирішити, чи можна все купити відразу. Акції не зміняться.",
+      "restored": "Введіть термін дії, якщо ви це знаєте. Це допомагає вирішити, чи можна все купити відразу. Акції не зміняться."
+    },
+    {
+      "key": "shopping.expectedExpiry",
+      "ms": 25.90000000037253,
+      "source": "Expected expiry date — {name}",
+      "protected": "Expected expiry date — ⟦MF_0⟧",
+      "raw": "Очікувана термін дії — ⟦MF_0⟧",
+      "restored": "Очікувана термін дії — {name}"
+    },
+    {
+      "key": "shopping.unknownExpiry",
+      "ms": 9.200000001117587,
+      "source": "Expiry unknown",
+      "protected": "Expiry unknown",
+      "raw": "Експіріон невідомий",
+      "restored": "Експіріон невідомий"
+    },
+    {
+      "key": "shopping.expired",
+      "ms": 8.300000000745058,
+      "source": "Expired",
+      "protected": "Expired",
+      "raw": "Коптання",
+      "restored": "Коптання"
+    },
+    {
+      "key": "shopping.quantityShort",
+      "ms": 19.59999999962747,
+      "source": "Not enough in the selected lot. Check stock or change the plan.",
+      "protected": "Not enough in the selected lot. Check stock or change the plan.",
+      "raw": "Недостатньо в обраному лоті. Перевірте запас або змініть план.",
+      "restored": "Недостатньо в обраному лоті. Перевірте запас або змініть план."
+    },
+    {
+      "key": "shopping.discardQuestion",
+      "ms": 9.099999999627471,
+      "source": "Discard the remaining lot?",
+      "protected": "Discard the remaining lot?",
+      "raw": "Відкинь решту партії?",
+      "restored": "Відкинь решту партії?"
+    },
+    {
+      "key": "shopping.discardMessage",
+      "ms": 27.40000000037253,
+      "source": "{quantity} will be discarded; history will be retained.",
+      "protected": "⟦MF_0⟧ will be discarded; history will be retained.",
+      "raw": "⟦MF_0⟧ буде відкинути; історія буде збережена.",
+      "restored": "{quantity} буде відкинути; історія буде збережена."
+    },
+    {
+      "key": "shopping.lotDiscarded",
+      "ms": 8.799999998882413,
+      "source": "Lot discarded.",
+      "protected": "Lot discarded.",
+      "raw": "Лоті відкинули.",
+      "restored": "Лоті відкинули."
+    },
+    {
+      "key": "shopping.saveAdjustment",
+      "ms": 7,
+      "source": "Save stock adjustment",
+      "protected": "Save stock adjustment",
+      "raw": "Збережіть коригування запасок",
+      "restored": "Збережіть коригування запасок"
+    },
+    {
+      "key": "shopping.cannotUndo",
+      "ms": 10.599999999627471,
+      "source": "Why the operation cannot be reversed",
+      "protected": "Why the operation cannot be reversed",
+      "raw": "Чому операція не може бути скасована",
+      "restored": "Чому операція не може бути скасована"
+    },
+    {
+      "key": "shopping.warning.unknown-shelf-life",
+      "ms": 18.800000000745058,
+      "source": "Shelf life unknown; check freshness if purchasing early.",
+      "protected": "Shelf life unknown; check freshness if purchasing early.",
+      "raw": "Термін придатності невідомий; перевірте свіжість, якщо покупка рано.",
+      "restored": "Термін придатності невідомий; перевірте свіжість, якщо покупка рано."
+    },
+    {
+      "key": "shopping.warning.expired-stock",
+      "ms": 16.09999999962747,
+      "source": "Expired. This stock is not counted.",
+      "protected": "Expired. This stock is not counted.",
+      "raw": "Експірована. Ця акція не враховується.",
+      "restored": "Експірована. Ця акція не враховується."
+    },
+    {
+      "key": "shopping.warning.expiry-shortage",
+      "ms": 29.699999999254942,
+      "source": "The product will not keep until the required date. Buy closer to cooking.",
+      "protected": "The product will not keep until the required date. Buy closer to cooking.",
+      "raw": "Продукт не буде зберігатися до необхідної дати. Купуйте ближче до приготування їжі.",
+      "restored": "Продукт не буде зберігатися до необхідної дати. Купуйте ближче до приготування їжі."
+    },
+    {
+      "key": "shopping.buyUnknown",
+      "ms": 23.5,
+      "source": "Buy by {needed}; shelf life is unknown.",
+      "protected": "Buy by ⟦MF_0⟧; shelf life is unknown.",
+      "raw": "Купуйте ⟦MF_0⟧; термін придатності невідомий.",
+      "restored": "Купуйте {needed}; термін придатності невідомий."
+    },
+    {
+      "key": "shopping.readyExpiry",
+      "ms": 40.90000000037253,
+      "source": "{date} · prepared batch expires {expiry}",
+      "protected": "⟦MF_0⟧ · prepared batch expires ⟦MF_1⟧",
+      "raw": "⟦MF_0⟧ · термін дії підготовленого пакета закінчується ⟦MF_1⟧",
+      "restored": "{date} · термін дії підготовленого пакета закінчується {expiry}"
+    },
+    {
+      "key": "analytics.actual",
+      "ms": 4.800000000745058,
+      "source": "Actual",
+      "protected": "Actual",
+      "raw": "Актуально",
+      "restored": "Актуально"
+    },
+    {
+      "key": "analytics.planned",
+      "ms": 3.400000000372529,
+      "source": "Plan",
+      "protected": "Plan",
+      "raw": "План",
+      "restored": "План"
+    },
+    {
+      "key": "analytics.unknownCaloriesHelp",
+      "ms": 44.30000000074506,
+      "source": "Consumption is recorded. Calories are unknown, so there is no numeric point; the entry is marked with ?.",
+      "protected": "Consumption is recorded. Calories are unknown, so there is no numeric point; the entry is marked with ?.",
+      "raw": "Зафіксоване споживання. Калорії невідомі, тому немає числової точки; запис позначений ?.",
+      "restored": "Зафіксоване споживання. Калорії невідомі, тому немає числової точки; запис позначений ?."
+    },
+    {
+      "key": "analytics.unknownNotZero",
+      "ms": 13.5,
+      "source": "An unknown amount is not shown as zero.",
+      "protected": "An unknown amount is not shown as zero.",
+      "raw": "Невідома сума не відображається як нульова.",
+      "restored": "Невідома сума не відображається як нульова."
+    },
+    {
+      "key": "analytics.caloriesHelp",
+      "ms": 39.09999999962747,
+      "source": "Days without records and unknown values are not zero calories. Use the date selector or table for precise daily values.",
+      "protected": "Days without records and unknown values are not zero calories. Use the date selector or table for precise daily values.",
+      "raw": "Дні без записів і невідомих значень не є нульовими калоріями. Використовуйте селектор дат або таблицю для точних щоденних значень.",
+      "restored": "Дні без записів і невідомих значень не є нульовими калоріями. Використовуйте селектор дат або таблицю для точних щоденних значень."
+    },
+    {
+      "key": "analytics.periodNutritionHelp",
+      "ms": 81.70000000111759,
+      "source": "Actual is what is recorded in the journal for a particular day. Plan is the currently saved nutrition targets from the calculator or manual settings, including workout days. Historical comparisons use the current target. Prepared but unconsumed food is not included in nutrition.",
+      "protected": "Actual is what is recorded in the journal for a particular day. Plan is the currently saved nutrition targets from the calculator or manual settings, including workout days. Historical comparisons use the current target. Prepared but unconsumed food is not included in nutrition.",
+      "raw": "Актуально те, що записується в журнал для конкретного дня. План - це в даний час збережені цілі харчування з калькулятора або ручних налаштувань, включаючи дні тренування. Історичні порівняння використовують поточну мету. Готова, але неспоживана їжа не входить в харчування.",
+      "restored": "Актуально те, що записується в журнал для конкретного дня. План - це в даний час збережені цілі харчування з калькулятора або ручних налаштувань, включаючи дні тренування. Історичні порівняння використовують поточну мету. Готова, але неспоживана їжа не входить в харчування."
+    },
+    {
+      "key": "analytics.estimatedDays",
+      "ms": 21.299999998882413,
+      "source": "Estimated days: {count}",
+      "protected": "Estimated days: ⟦MF_0⟧",
+      "raw": "Орієнтовні дні: ⟦MF_0⟧",
+      "restored": "Орієнтовні дні: {count}"
+    },
+    {
+      "key": "analytics.planFactValues",
+      "ms": 75.80000000074506,
+      "source": "Plan: {plan} {unit} · actual: {actual} {unit}",
+      "protected": "Plan: ⟦MF_0⟧ ⟦MF_1⟧ · actual: ⟦MF_2⟧ ⟦MF_3⟧",
+      "raw": "План: ⟦MF_0⟧ ⟦MF_1⟧ · фактичний: ⟦MF_2⟧ ⟦MF_3⟧",
+      "restored": "План: {plan} {unit} · фактичний: {actual} {unit}"
+    },
+    {
+      "key": "recipe.nutrition.whole",
+      "ms": 8.400000000372529,
+      "source": "Nutrition for the whole dish",
+      "protected": "Nutrition for the whole dish",
+      "raw": "Харчування для всієї страви",
+      "restored": "Харчування для всієї страви"
+    },
+    {
+      "key": "recipe.nutrition.serving",
+      "ms": 7.300000000745058,
+      "source": "Nutrition per serving",
+      "protected": "Nutrition per serving",
+      "raw": "Харчування на порцію",
+      "restored": "Харчування на порцію"
+    },
+    {
+      "key": "recipe.nutrition.per100",
+      "ms": 20.90000000037253,
+      "source": "Nutrition per 100 g cooked dish",
+      "protected": "Nutrition per ⟦MF_0⟧ cooked dish",
+      "raw": "Харчування за ⟦MF_0⟧ приготована страва",
+      "restored": "Харчування за 100 g приготована страва"
+    },
+    {
+      "key": "recipe.nutrition.warning",
+      "ms": 22.300000000745058,
+      "source": "Nutrition cannot be calculated for some ingredients. Unknown values are not treated as zero.",
+      "protected": "Nutrition cannot be calculated for some ingredients. Unknown values are not treated as zero.",
+      "raw": "Харчування не може бути розраховане на деякі інгредієнти. Невідомі значення не розглядаються як нульові.",
+      "restored": "Харчування не може бути розраховане на деякі інгредієнти. Невідомі значення не розглядаються як нульові."
+    },
+    {
+      "key": "recipe.card.deleteMessage",
+      "ms": 21.40000000037253,
+      "source": "“{name}” will be deleted.",
+      "protected": "“⟦MF_0⟧” will be deleted.",
+      "raw": "“⟦MF_0⟧” буде видалено.",
+      "restored": "“{name}” буде видалено."
+    },
+    {
+      "key": "recipe.form.yieldError",
+      "ms": 12.699999999254942,
+      "source": "Enter a valid positive cooked dish weight.",
+      "protected": "Enter a valid positive cooked dish weight.",
+      "raw": "Введіть справедливу позитивну вагу приготованої страви.",
+      "restored": "Введіть справедливу позитивну вагу приготованої страви."
+    },
+    {
+      "key": "nutrition.domain.ingredientQuantity",
+      "ms": 22.40000000037253,
+      "source": "Invalid ingredient quantity: {id}",
+      "protected": "Invalid ingredient quantity: ⟦MF_0⟧",
+      "raw": "Некоренальна кількість інгредієнтів: ⟦MF_0⟧",
+      "restored": "Некоренальна кількість інгредієнтів: {id}"
+    },
+    {
+      "key": "nutrition.domain.eatServings",
+      "ms": 15,
+      "source": "Number of consumed servings must be nonnegative",
+      "protected": "Number of consumed servings must be nonnegative",
+      "raw": "Кількість вжитих порцій повинна бути ненегативно",
+      "restored": "Кількість вжитих порцій повинна бути ненегативно"
+    },
+    {
+      "key": "nutrition.targets.manual",
+      "ms": 21,
+      "source": "Enter finite positive calories and nonnegative macronutrients.",
+      "protected": "Enter finite positive calories and nonnegative macronutrients.",
+      "raw": "Введіть скінченні позитивні калорії та ненегативні макроелементи.",
+      "restored": "Введіть скінченні позитивні калорії та ненегативні макроелементи."
+    },
+    {
+      "key": "cooking.stock.incomplete",
+      "ms": 17.399999998509884,
+      "source": "The recipe lacks data needed to deduct products from stock.",
+      "protected": "The recipe lacks data needed to deduct products from stock.",
+      "raw": "Рецепту не вистачає даних, необхідних для відрахування продуктів з запасів.",
+      "restored": "Рецепту не вистачає даних, необхідних для відрахування продуктів з запасів."
+    },
+    {
+      "key": "cooking.stock.changed",
+      "ms": 12.099999999627471,
+      "source": "Stock has changed. Check the quantity.",
+      "protected": "Stock has changed. Check the quantity.",
+      "raw": "Запаси змінилися. Перевірте кількість.",
+      "restored": "Запаси змінилися. Перевірте кількість."
+    },
+    {
+      "key": "backup.warning",
+      "ms": 47.100000001490116,
+      "source": "Restoring replaces current data, including photos. Notification history is merged to avoid repeat reminders. System notifications must be enabled again. Download a backup first.",
+      "protected": "Restoring replaces current data, including photos. Notification history is merged to avoid repeat reminders. System notifications must be enabled again. Download a backup first.",
+      "raw": "Відновлення замінює поточні дані, включаючи фотографії. Історія повідомлень об'єднується, щоб уникнути повторних нагадувань. Системні сповіщення повинні бути ввімкнені знову. Спочатку завантажте резервну копію.",
+      "restored": "Відновлення замінює поточні дані, включаючи фотографії. Історія повідомлень об'єднується, щоб уникнути повторних нагадувань. Системні сповіщення повинні бути ввімкнені знову. Спочатку завантажте резервну копію."
+    },
+    {
+      "key": "backup.privacy",
+      "ms": 43.19999999925494,
+      "source": "The backup is not sent to the internet. It contains your recipes, stock and photos; keep it in a safe place.",
+      "protected": "The backup is not sent to the internet. It contains your recipes, stock and photos; keep it in a safe place.",
+      "raw": "Резервне копіювання не відправляється в інтернет. Він містить ваші рецепти, запаси та фотографії; зберігайте його в безпечному місці.",
+      "restored": "Резервне копіювання не відправляється в інтернет. Він містить ваші рецепти, запаси та фотографії; зберігайте його в безпечному місці."
+    },
+    {
+      "key": "backup.restoreFailed",
+      "ms": 28.09999999962747,
+      "source": "Restore unsuccessful: {error} Previous data preserved.",
+      "protected": "Restore unsuccessful: ⟦MF_0⟧ Previous data preserved.",
+      "raw": "Відновити невдалі: ⟦MF_0⟧ Попередні дані збереглися.",
+      "restored": "Відновити невдалі: {error} Попередні дані збереглися."
+    },
+    {
+      "key": "backup.tooLarge",
+      "ms": 32.19999999925494,
+      "source": "The backup exceeds 100 MB.",
+      "protected": "The backup exceeds ⟦MF_0⟧ ⟦MF_1⟧.",
+      "raw": "Резервне копіювання перевищує ⟦MF_0⟧ ⟦MF_1⟧.",
+      "restored": "Резервне копіювання перевищує 100 MB."
+    },
+    {
+      "key": "norm.medicalWarning",
+      "ms": 65.09999999962747,
+      "source": "Estimate for adults aged 19–78, not a medical prescription. Do not use during pregnancy, breastfeeding or therapeutic nutrition. In those cases discuss the target with a professional and set it manually.",
+      "protected": "Estimate for adults aged ⟦MF_0⟧, not a medical prescription. Do not use during pregnancy, breastfeeding or therapeutic nutrition. In those cases discuss the target with a professional and set it manually.",
+      "raw": "Оцінка для дорослих у віці ⟦MF_0⟧, а не медичний рецепт. Не застосовувати під час вагітності, грудного вигодовування або лікувального харчування. У цих випадках обговоріть мету з професіоналом і встановіть її вручну.",
+      "restored": "Оцінка для дорослих у віці 19–78, а не медичний рецепт. Не застосовувати під час вагітності, грудного вигодовування або лікувального харчування. У цих випадках обговоріть мету з професіоналом і встановіть її вручну."
+    },
+    {
+      "key": "norm.calculatorLimits",
+      "ms": 214.90000000037253,
+      "source": "Calculator limits: ages 19–78, height 100–250 cm, weight up to 350 kg. For weight loss BMI must be at least 18.5. The 1200 kcal threshold is a technical limit, not a universally safe target. If estimated protein is below 0.8 g/kg, individual review is needed. Results are displayed rounded and saved before rounding.",
+      "protected": "Calculator limits: ages ⟦MF_0⟧, height ⟦MF_1⟧ cm, weight up to ⟦MF_2⟧. For weight loss ⟦MF_3⟧ must be at least ⟦MF_4⟧. The ⟦MF_5⟧ threshold is a technical limit, not a universally safe target. If estimated protein is below ⟦MF_6⟧/kg, individual review is needed. Results are displayed rounded and saved before rounding.",
+      "raw": "Ліміти калькулятора: вік ⟦MF_0⟧, зріст ⟦MF_1⟧ см, вага до ⟦MF_2⟧. Для схуднення ⟦MF_3⟧ має бути не менше ⟦MF_4⟧. Поріг ⟦MF_5⟧ є технічним лімітом, а не універсально безпечною метою. Якщо орієнтовний білок нижче ⟦MF_6⟧/kg, потрібен індивідуальний огляд. Результати відображаються округлими та збереженими перед округленням.",
+      "restored": "Ліміти калькулятора: вік 19–78, зріст 100–250 см, вага до 350 kg. Для схуднення BMI має бути не менше 18.5. Поріг 1200 kcal є технічним лімітом, а не універсально безпечною метою. Якщо орієнтовний білок нижче 0.8 g/kg, потрібен індивідуальний огляд. Результати відображаються округлими та збереженими перед округленням."
+    },
+    {
+      "key": "norm.macroFormula",
+      "ms": 146.59999999962747,
+      "source": "Energy distribution: protein {protein}%, fat {fat}%, carbohydrates {carbs}%. Conversion to grams: 4, 9 and 4 kcal per gram respectively. This is one option within AMDR ranges, not an individual prescription.",
+      "protected": "Energy distribution: protein ⟦MF_0⟧%, fat ⟦MF_1⟧%, carbohydrates ⟦MF_2⟧%. Conversion to grams: ⟦MF_3⟧, ⟦MF_4⟧ and ⟦MF_5⟧ per gram respectively. This is one option within ⟦MF_6⟧ ranges, not an individual prescription.",
+      "raw": "Розподіл енергії: білковий ⟦МФ_0⟧%, жир ⟦МФ_1⟧%, вуглеводи ⟦МФ_2⟧%. Перетворення в грами: ⟦MF_3⟧, ⟦MF_4⟧ і ⟦MF_5⟧ на грам відповідно. Це один варіант в межах ⟦MF_6⟧ діапазонів, а не індивідуальний рецепт.",
+      "restored": null
+    },
+    {
+      "key": "pwa.errorPeers",
+      "ms": 48.79999999888241,
+      "source": "Open More Food windows and tabs: {count}. Save changes in the other windows and close them, then retry the update.",
+      "protected": "Open More Food windows and tabs: ⟦MF_0⟧. Save changes in the other windows and close them, then retry the update.",
+      "raw": "Відкрийте більше Фуд-вікна та вкладки: ⟦MF_0⟧. Збережіть зміни в інших вікнах і закрийте їх, а потім повторіть спробу оновлення.",
+      "restored": "Відкрийте більше Фуд-вікна та вкладки: {count}. Збережіть зміни в інших вікнах і закрийте їх, а потім повторіть спробу оновлення."
+    },
+    {
+      "key": "settings.offlineDescription",
+      "ms": 40.399999998509884,
+      "source": "Catalogue, recipes, meal plan, shopping, charts and backups. Internet may be needed for the first barcode scan or label recognition, and after updates.",
+      "protected": "Catalogue, recipes, meal plan, shopping, charts and backups. Internet may be needed for the first barcode scan or label recognition, and after updates.",
+      "raw": "Каталог, рецепти, план харчування, покупки, діаграми та резервні копії. Інтернет може знадобитися для першого сканування штрих-коду або розпізнавання етикеток, а також після оновлень.",
+      "restored": "Каталог, рецепти, план харчування, покупки, діаграми та резервні копії. Інтернет може знадобитися для першого сканування штрих-коду або розпізнавання етикеток, а також після оновлень."
+    },
+    {
+      "key": "share.failure.raw.field.quantity",
+      "ms": 21.40000000037253,
+      "source": "Invalid QR data: quantity",
+      "protected": "Invalid ⟦MF_0⟧ data: quantity",
+      "raw": "Недійсні ⟦MF_0⟧ дані: кількість",
+      "restored": "Недійсні QR дані: кількість"
+    },
+    {
+      "key": "share.failure.scan.field.nutritionBasis",
+      "ms": 30.5,
+      "source": "MoreFood transfer error: Invalid QR data: nutrition basis",
+      "protected": "MoreFood transfer error: Invalid ⟦MF_0⟧ data: nutrition basis",
+      "raw": "MoreПомилка передачі їжі: Недійсні ⟦MF_0⟧ дані: харчування",
+      "restored": "MoreПомилка передачі їжі: Недійсні QR дані: харчування"
+    },
+    {
+      "key": "shopping.servingShort.one",
+      "ms": 17.09999999962747,
+      "source": "{count} serving",
+      "protected": "⟦MF_0⟧ serving",
+      "raw": "⟦MF_0⟧ подача",
+      "restored": "{count} подача"
+    },
+    {
+      "key": "shopping.servingShort.other",
+      "ms": 16,
+      "source": "{count} servings",
+      "protected": "⟦MF_0⟧ servings",
+      "raw": "⟦MF_0⟧ порції",
+      "restored": "{count} порції"
+    },
+    {
+      "key": "expiry.eatQuestion.one",
+      "ms": 58.899999998509884,
+      "source": "The expiry date passed. We do not recommend eating this food. Record {count} serving only if you already ate them?",
+      "protected": "The expiry date passed. We do not recommend eating this food. Record ⟦MF_0⟧ serving only if you already ate them?",
+      "raw": "Термін дії минув. Ми не рекомендуємо їсти цю їжу. Запис ⟦MF_0⟧ обслуговування тільки в тому випадку, якщо ви вже з'їли їх?",
+      "restored": "Термін дії минув. Ми не рекомендуємо їсти цю їжу. Запис {count} обслуговування тільки в тому випадку, якщо ви вже з'їли їх?"
+    },
+    {
+      "key": "expiry.eatQuestion.other",
+      "ms": 60.70000000111759,
+      "source": "The expiry date passed. We do not recommend eating this food. Record {count} servings only if you already ate them?",
+      "protected": "The expiry date passed. We do not recommend eating this food. Record ⟦MF_0⟧ servings only if you already ate them?",
+      "raw": "Термін дії минув. Ми не рекомендуємо їсти цю їжу. Запис ⟦MF_0⟧ порції тільки в тому випадку, якщо ви вже з'їли їх?",
+      "restored": "Термін дії минув. Ми не рекомендуємо їсти цю їжу. Запис {count} порції тільки в тому випадку, якщо ви вже з'їли їх?"
+    },
+    {
+      "key": "expiry.discardQuestion.one",
+      "ms": 28.700000001117587,
+      "source": "{count} serving will be discarded without a food diary entry.",
+      "protected": "⟦MF_0⟧ serving will be discarded without a food diary entry.",
+      "raw": "⟦MF_0⟧ подача буде викинутий без входу в щоденник харчування.",
+      "restored": "{count} подача буде викинутий без входу в щоденник харчування."
+    },
+    {
+      "key": "expiry.discardQuestion.other",
+      "ms": 29.5,
+      "source": "{count} servings will be discarded without a food diary entry.",
+      "protected": "⟦MF_0⟧ servings will be discarded without a food diary entry.",
+      "raw": "⟦MF_0⟧ порції будуть викинуті без входу в щоденник харчування.",
+      "restored": "{count} порції будуть викинуті без входу в щоденник харчування."
+    },
+    {
+      "key": "qr.totalServings.one",
+      "ms": 21.59999999962747,
+      "source": "Total: {count} serving of prepared food",
+      "protected": "Total: ⟦MF_0⟧ serving of prepared food",
+      "raw": "Всього: ⟦MF_0⟧ порція готової їжі",
+      "restored": "Всього: {count} порція готової їжі"
+    },
+    {
+      "key": "qr.totalServings.other",
+      "ms": 20.699999999254942,
+      "source": "Total: {count} servings of prepared food",
+      "protected": "Total: ⟦MF_0⟧ servings of prepared food",
+      "raw": "Всього: ⟦MF_0⟧ порції готової їжі",
+      "restored": "Всього: {count} порції готової їжі"
+    },
+    {
+      "key": "diagnostics.lastCount.one",
+      "ms": 19.100000001490116,
+      "source": "Last export: {count} event.",
+      "protected": "Last export: ⟦MF_0⟧ event.",
+      "raw": "Останній експорт: ⟦MF_0⟧ подія.",
+      "restored": "Останній експорт: {count} подія."
+    },
+    {
+      "key": "diagnostics.lastCount.other",
+      "ms": 20.300000000745058,
+      "source": "Last export: {count} events.",
+      "protected": "Last export: ⟦MF_0⟧ events.",
+      "raw": "Останній експорт: ⟦MF_0⟧ події.",
+      "restored": "Останній експорт: {count} події."
+    },
+    {
+      "key": "synthetic.78",
+      "ms": 17.90000000037253,
+      "source": "Remaining: −250 g",
+      "protected": "Remaining: ⟦MF_0⟧",
+      "raw": "Залишається: ⟦MF_0⟧",
+      "restored": "Залишається: −250 g"
+    },
+    {
+      "key": "synthetic.79",
+      "ms": 16.90000000037253,
+      "source": "Difference: +12.5 kcal",
+      "protected": "Difference: ⟦MF_0⟧",
+      "raw": "Різниця: ⟦MF_0⟧",
+      "restored": "Різниця: +12.5 kcal"
+    },
+    {
+      "key": "synthetic.80",
+      "ms": 16.199999999254942,
+      "source": "Goal ≥1200 kcal",
+      "protected": "Goal ⟦MF_0⟧",
+      "raw": "Мета ⟦MF_0⟧",
+      "restored": "Мета ≥1200 kcal"
+    },
+    {
+      "key": "synthetic.81",
+      "ms": 19.5,
+      "source": "Recommended range: 100–250 cm",
+      "protected": "Recommended range: ⟦MF_0⟧ cm",
+      "raw": "Рекомендований діапазон: ⟦MF_0⟧ см",
+      "restored": "Рекомендований діапазон: 100–250 см"
+    },
+    {
+      "key": "synthetic.82",
+      "ms": 17.5,
+      "source": "Change by −{amount}",
+      "protected": "Change by ⟦MF_0⟧",
+      "raw": "Зміна на ⟦MF_0⟧",
+      "restored": "Зміна на −{amount}"
+    },
+    {
+      "key": "synthetic.83",
+      "ms": 20.600000001490116,
+      "source": "At most ≤{count} portions",
+      "protected": "At most ⟦MF_0⟧ portions",
+      "raw": "Найбільше ⟦MF_0⟧ порцій",
+      "restored": "Найбільше ≤{count} порцій"
+    },
+    {
+      "key": "synthetic.84",
+      "ms": 17,
+      "source": "Estimated ≈ 30 g",
+      "protected": "Estimated ⟦MF_0⟧",
+      "raw": "Оцінок ⟦MF_0⟧",
+      "restored": "Оцінок ≈ 30 g"
+    },
+    {
+      "key": "synthetic.85",
+      "ms": 40.5,
+      "source": "Version 0.13.0; GTIN14 QR",
+      "protected": "Version ⟦MF_0⟧; ⟦MF_1⟧ ⟦MF_2⟧",
+      "raw": "Версія ⟦MF_0⟧; ⟦MF_1⟧ ⟦MF_2⟧",
+      "restored": "Версія 0.13.0; GTIN14 QR"
+    },
+    {
+      "key": "synthetic.86",
+      "ms": 33.09999999962747,
+      "source": "Use B12 and 100 ml.",
+      "protected": "Use ⟦MF_0⟧ and ⟦MF_1⟧.",
+      "raw": "Використовуйте ⟦MF_0⟧ і ⟦MF_1⟧.",
+      "restored": "Використовуйте B12 і 100 ml."
+    },
+    {
+      "key": "synthetic.87",
+      "ms": 18.5,
+      "source": "Available: 2 × 500 g",
+      "protected": "Available: ⟦MF_0⟧",
+      "raw": "Доступно: ⟦MF_0⟧",
+      "restored": "Доступно: 2 × 500 g"
+    },
+    {
+      "key": "synthetic.88",
+      "ms": 7.799999998882413,
+      "source": "Food expires tomorrow",
+      "protected": "Food expires tomorrow",
+      "raw": "Їжа закінчується завтра",
+      "restored": "Їжа закінчується завтра"
+    },
+    {
+      "key": "synthetic.89",
+      "ms": 18.800000000745058,
+      "source": "Amount: 100 g",
+      "protected": "Amount: ⟦MF_0⟧",
+      "raw": "Сума: ⟦MF_0⟧",
+      "restored": "Сума: 100 g"
+    }
+  ]
+}
