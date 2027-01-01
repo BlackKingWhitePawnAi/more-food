@@ -238,8 +238,8 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false)}}>
     <span className={styles.icon}><Icon name={notice.tone==='success'?'check':notice.tone==='error'?'error':'info'} size={22}/></span>
     <div id={messageId} className={styles.message} aria-hidden="true">{renderMessage(t,notice.message)}</div>
-    {notice.action&&<IconButton icon={notice.action.icon??'chevron'} label={renderMessage(t,notice.action.label)} aria-describedby={messageId} className={styles.action} disabled={actionPending} aria-busy={actionPending||undefined} onClick={()=>void selectAction()}/>}
-    <IconButton icon="close" label={t('notice.close')} aria-describedby={messageId} className={styles.dismiss} onClick={close}/>
+    {notice.action&&<IconButton data-testid="shared.notice.action" icon={notice.action.icon??'chevron'} label={renderMessage(t,notice.action.label)} aria-describedby={messageId} className={styles.action} disabled={actionPending} aria-busy={actionPending||undefined} onClick={()=>void selectAction()}/>}
+    <IconButton data-testid="shared.notice.close" icon="close" label={t('notice.close')} aria-describedby={messageId} className={styles.dismiss} onClick={close}/>
   </div>
 }
 

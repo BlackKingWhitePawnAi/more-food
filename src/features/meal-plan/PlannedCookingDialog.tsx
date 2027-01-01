@@ -57,7 +57,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,actualBatch=fal
   if(target&&formRef.current)clearFieldError(formRef.current,target)
   if(id!==recipeId){setRecipeId(id);if(!cookEdited)setCook(servings===null?'':String(servings))}
  }
- return <EntityDialogShell title={actualBatch?t('readyStock.createTitle'):forBatch?t('planCooking.titleBatch'):t('planCooking.title')} closeLabel={t('planCooking.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+ return <EntityDialogShell testId="meal.cooking.dialog" title={actualBatch?t('readyStock.createTitle'):forBatch?t('planCooking.titleBatch'):t('planCooking.title')} closeLabel={t('planCooking.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
  {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
   e.preventDefault();const form=e.currentTarget
   if(!recipe&&!selectedReady){validateRequiredFields(form,{names,focus:false});a.fail(describeMessage('planCooking.recipeRequired'),form,document.getElementById(recipeControl)??undefined);return}
@@ -95,8 +95,8 @@ export function PlannedCookingDialog({initialDate,forBatch=false,actualBatch=fal
   })
  }}>
   {!options.length&&!ready.error&&<p>{t('planCooking.chooseOrCreate')}</p>}
-  <SearchSelect id={recipeControl} label={t('planCooking.recipe')} placeholder={t('planCooking.chooseRecipe')} required options={options} value={recipeId} disabled={a.busy}
-   error={recipeId&&!recipe&&!selectedReady?t('planCooking.recipeGone'):undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings);else{const starter=ready.data?.source.recipes.find(r=>'ready:'+r.slug===id);if(starter)choose(id,starter.baseServings)}}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel={t('planCooking.createRecipe')}/>
+  <SearchSelect testId="meal.cooking.recipe" id={recipeControl} label={t('planCooking.recipe')} placeholder={t('planCooking.chooseRecipe')} required options={options} value={recipeId} disabled={a.busy}
+   error={recipeId&&!recipe&&!selectedReady?t('planCooking.recipeGone'):undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings);else{const starter=ready.data?.source.recipes.find(r=>'ready:'+r.slug===id);if(starter)choose(id,starter.baseServings)}}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel={t('planCooking.createRecipe')} createTestId="meal.cooking.createRecipe"/>
   {blocked&&recipe&&<div className={styles.actions}><small>{renderMessage(t,blockedMessage??describeMessage('recipeIntegration.blockInvalid'))}</small><Button variant="text" onClick={event=>{createTrigger.current=event.currentTarget;setRefining(recipe)}}>{t('meal.refineRecipe')}</Button></div>}
   {selectedCategory&&<Badge icon={recipeCategoryIcons[selectedCategory]}>{t(`recipe.category.${selectedCategory}`)}</Badge>}
   {ready.error?<div className={styles.actions}><small>{t('planCooking.starterFailed')}</small><Button variant="text" icon="repeat" onClick={ready.retry}>{t('planCooking.retry')}</Button></div>:!ready.data?<small role="status">{t('planCooking.loading')}</small>:null}

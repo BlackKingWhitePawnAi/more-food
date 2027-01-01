@@ -10,8 +10,8 @@ async function prepare(page:Page,mode:'system'|'manual'='system',locale='en'){
 }
 async function settings(page:Page,language:'en'|'ru'){
  const label=language==='en'?'Settings':'Настройки'
- await page.getByRole('button',{name:label,exact:true}).filter({visible:true}).click()
- return page.getByRole('dialog',{name:label,exact:true})
+ await page.getByTestId('tour-settings').and(page.getByRole('button',{name:label,exact:true})).filter({visible:true}).click()
+ return page.getByTestId('settings.dialog.root').and(page.getByRole('dialog',{name:label,exact:true}))
 }
 async function records(page:Page){
  return page.evaluate(()=>new Promise<Record<string,unknown[]>>((resolve,reject)=>{
@@ -38,13 +38,14 @@ test.describe('English system preview',()=>{
   const dialog=await settings(page,'en')
   await expect(dialog.getByRole('heading',{name:'App language'})).toBeVisible()
   const language=dialog.getByRole('region',{name:'App language'})
+  await expect(language.getByTestId('settings.language.choose').and(language.getByRole('group',{name:'Choose language'}))).toBeVisible()
   await expect(language.getByRole('button')).toHaveCount(3)
   await expect(language.getByText(/preview/i)).toHaveCount(0)
   await expect(dialog.getByRole('link',{name:'Licences and sources'})).toHaveAttribute('href',/licenses\/en\.html$/)
   const before=await records(page)
   await dialog.getByRole('button',{name:'Русский',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('lang','ru')
-  await expect(page.getByRole('dialog',{name:'Настройки'})).toBeVisible()
+  await expect(page.getByTestId('settings.dialog.root').and(page.getByRole('dialog',{name:'Настройки'}))).toBeVisible()
   await expect(page).toHaveTitle('More Food — рацион и закупки')
   expect(await records(page)).toEqual(before)
   await page.getByRole('dialog',{name:'Настройки'}).getByRole('button',{name:'Закрыть настройки'}).click()
@@ -62,8 +63,8 @@ test.describe('English system preview',()=>{
   await page.goto('./')
   await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Recipes',exact:true}).click()
   await page.getByTestId('tour-recipes-new').click()
-  await page.getByRole('menu',{name:'Add',exact:true}).getByRole('menuitem',{name:'Add recipe'}).click()
-  const draft=page.getByRole('dialog',{name:'New recipe',exact:true})
+  await page.getByRole('menu',{name:'Add',exact:true}).getByTestId('recipes.list.new').and(page.getByRole('menu',{name:'Add',exact:true}).getByRole('menuitem',{name:'Add recipe'})).click()
+  const draft=page.getByTestId('recipes.editor.dialog').and(page.getByRole('dialog',{name:'New recipe',exact:true}))
   await draft.getByLabel('Recipe name').fill('Original пользовательский draft')
   await draft.getByLabel('Servings').fill('3')
   const before=await records(page)
@@ -72,7 +73,7 @@ test.describe('English system preview',()=>{
   const other=await settings(second,'en')
   await other.getByRole('button',{name:'Русский',exact:true}).click()
   await expect(page.locator('html')).toHaveAttribute('lang','ru')
-  const translated=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
+  const translated=page.getByTestId('recipes.editor.dialog').and(page.getByRole('dialog',{name:'Новый рецепт',exact:true}))
   await expect(translated.getByLabel('Название рецепта')).toHaveValue('Original пользовательский draft')
   await expect(translated.getByLabel('Порции')).toHaveValue('3')
   expect(await records(page)).toEqual(before)
@@ -100,6 +101,7 @@ test.describe('Unsupported system locale in production',()=>{
   await expect(page.locator('html')).toHaveAttribute('dir','ltr')
   const dialog=await settings(page,'en')
   const language=dialog.getByRole('region',{name:'App language'})
+  await expect(language.getByTestId('settings.language.choose').and(language.getByRole('group',{name:'Choose language'}))).toBeVisible()
   await expect(language.getByRole('button')).toHaveCount(3)
   await expect(language.getByRole('button',{name:'System default'})).toBeVisible()
   await expect(language.getByRole('button',{name:'English',exact:true})).toBeVisible()
@@ -129,7 +131,7 @@ test.describe('responsive locale preview',()=>{
   await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Close settings'}).click()
   for(const theme of ['Light','Dark'] as const){
    const dialog=await settings(page,'en')
-   await dialog.getByRole('group',{name:'Theme mode'}).getByRole('button',{name:theme,exact:true}).click()
+   await dialog.getByTestId('settings.theme.choose').and(dialog.getByRole('group',{name:'Theme mode'})).getByRole('button',{name:theme,exact:true}).click()
    await expect(page.locator('html')).toHaveAttribute('data-theme',theme.toLowerCase())
    await dialog.getByRole('button',{name:'Close settings'}).click()
    for(const width of [320,360,393,430]){

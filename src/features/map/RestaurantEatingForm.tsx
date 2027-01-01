@@ -44,7 +44,7 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
   <FloatingLabel caption={<>{t('restaurant.optionalSlot')}</>}><input value={slot} onChange={e=>setSlot(e.target.value)}/></FloatingLabel>
   {mode==='weight'&&valid&&<small>{t('restaurant.portionEquivalent',{count:scaled})}</small>}{n&&valid&&scaled>0&&<p role="status">{restaurantNutritionSummary(n,t,locale,scaled)}</p>}
   {n&&NUTRIENT_KEYS.some(k=>n.perServing[k].status!=='complete')&&<small>{t('restaurant.partialNutrition')}</small>}
-  <div className={styles.actions}><Button type="submit" disabled={a.busy||!recipe||!valid||scaled<=0}>{fixedActual===true?t('restaurant.record'):actual?t(recipe?.portion?.unit==='ml'?'scanner.drink':'meal.eat'):t('restaurant.addPlan')}</Button><Button variant="text" onClick={onCancel}>{t('common.cancel')}</Button></div>
+  <div className={styles.actions}><Button data-testid="meal.restaurant.submit" type="submit" disabled={a.busy||!recipe||!valid||scaled<=0}>{fixedActual===true?t('restaurant.record'):actual?t(recipe?.portion?.unit==='ml'?'scanner.drink':'meal.eat'):t('restaurant.addPlan')}</Button><Button variant="text" onClick={onCancel}>{t('common.cancel')}</Button></div>
  </form>{editor&&<RestaurantRecipeDialog venue={editor.venue} returnFocusRef={dishPlus} onCancel={()=>setEditor(undefined)} onSaved={saved=>{
    // The explicit quantity in the parent survives creation. A weight from a
    // different measurement basis cannot be reused as a serving count.
@@ -55,5 +55,5 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
 }
 export function RestaurantEatingDialog({recipe,actual,onCancel,onSaved}:{recipe:StoredRestaurantRecipe;actual:boolean;onCancel:()=>void;onSaved:(date:string)=>void}){
  const {t}=useLocale()
- return <EntityDialogShell title={t('restaurant.eatingTitle')} onCancel={onCancel}>{close=><RestaurantEatingForm initialRecipe={recipe} initialDate={localToday()} initialActual={actual} onCancel={close} onSaved={onSaved}/>}</EntityDialogShell>
+ return <EntityDialogShell testId="restaurant.eating.dialog" title={t('restaurant.eatingTitle')} onCancel={onCancel}>{close=><RestaurantEatingForm initialRecipe={recipe} initialDate={localToday()} initialActual={actual} onCancel={close} onSaved={onSaved}/>}</EntityDialogShell>
 }

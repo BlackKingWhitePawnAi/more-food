@@ -24,16 +24,16 @@ export function ReadyStock({batches,meals,today,expanded,onToggle,onAction,onSha
  const {t,locale}=useLocale()
  const total=batches.reduce((sum,batch)=>sum+Math.round(batch.remainingServings*1000),0)/1000
  return <Card className={styles.card+' '+styles.shoppingDisclosure}>
-  <SectionExpansionItem title={t('readyStock.title')} description={t('readyStock.servings',{count:total})} heading={<><Icon name="meal-plan"/><span>{t('readyStock.title')}</span><Badge>{t('readyStock.servings',{count:total})}</Badge></>} open={expanded} onToggle={onToggle}>
+  <SectionExpansionItem headerTestId="shopping.ready.toggle" title={t('readyStock.title')} description={t('readyStock.servings',{count:total})} heading={<><Icon name="meal-plan"/><span>{t('readyStock.title')}</span><Badge>{t('readyStock.servings',{count:total})}</Badge></>} open={expanded} onToggle={onToggle}>
    {!batches.length?<p className={styles.emptyState}>{t('readyStock.empty')}</p>:<ul className={styles.list}>
     {batches.map(batch=>{
      const free=freeCookedServings(batch,meals),expired=Boolean(batch.expiresOn&&batch.expiresOn<today)
      return <li key={batch.id} className={styles.historyCard} data-testid="ready-stock-card">
       <div className={styles.historyCardHeader}><strong className={styles.itemTitle}>{batch.snapshot.title}</strong>
-       <ActionMenu label={t('readyStock.actions',{name:batch.snapshot.title})} cardTrigger disabled={blocked} actions={[
-        {label:t('shopping.discard'),icon:'delete',danger:true,disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'discard',trigger)},
-        {label:t('readyStock.eat'),icon:'check',disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'eat',trigger)},
-        {label:t('shopping.share'),icon:'share',disabled:expired||free<1||batch.cookedDate>today,onSelect:trigger=>onShare(batch,trigger)}
+       <ActionMenu testId="shopping.ready.actions" label={t('readyStock.actions',{name:batch.snapshot.title})} cardTrigger disabled={blocked} actions={[
+        {testId:'shopping.ready.discard',label:t('shopping.discard'),icon:'delete',danger:true,disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'discard',trigger)},
+        {testId:'shopping.ready.eat',label:t('readyStock.eat'),icon:'check',disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'eat',trigger)},
+        {testId:'shopping.ready.share',label:t('shopping.share'),icon:'share',disabled:expired||free<1||batch.cookedDate>today,onSelect:trigger=>onShare(batch,trigger)}
        ]}/>
       </div>
       <div className={styles.categoryRow}><Badge tone="success">{t('readyStock.servings',{count:batch.remainingServings})}</Badge><Badge icon="meal-plan" title={t('readyStock.cookedDate')}>{displayDate(batch.cookedDate,locale)}</Badge><Badge tone={expired?'error':batch.expiresOn?'success':'neutral'}>{batch.expiresOn?t('readyStock.until',{date:displayDate(batch.expiresOn,locale)}):t('readyStock.noExpiry')}</Badge>{expired&&<Badge tone="error">{t('readyStock.expired')}</Badge>}{free<batch.remainingServings&&<Badge>{t('readyStock.free',{quantity:fmt(free,locale)})}</Badge>}</div>
@@ -67,7 +67,7 @@ export function ReadyStockAmountDialog({batch,meals,kind,today,returnFocusRef,on
    }
   }finally{lock.current=false;setConfirming(false)}
  }
- return <EntityDialogShell title={t(kind==='discard'?'readyStock.discardTitle':'readyStock.eatTitle')} returnFocusRef={returnFocusRef} onCancel={onDone} operation={{status:busy?'running':'draft'}}>
+ return <EntityDialogShell testId="shopping.ready.amount" title={t(kind==='discard'?'readyStock.discardTitle':'readyStock.eatTitle')} returnFocusRef={returnFocusRef} onCancel={onDone} operation={{status:busy?'running':'draft'}}>
   {close=><form className={styles.screen} onSubmit={event=>{event.preventDefault();void commit()}}>
    {batch&&<strong>{batch.snapshot.title}</strong>}
    <Badge>{t('readyStock.free',{quantity:fmt(free/1000,locale)})}</Badge>

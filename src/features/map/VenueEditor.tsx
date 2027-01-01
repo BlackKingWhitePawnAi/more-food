@@ -29,7 +29,7 @@ export function VenueEditor({draft,editing,onSaved,onCancel,restaurantOnly=false
   const {address:old,...base}=draft;void old
   void a.run(async()=>{const saved=await venues.save({...base,name,kind,lat,lng,...(address?{address}:{})});if(!await annotateSavedVenue({id:base.id,name},saved,source.save))notify(describeMessage('sourceLanguage.saveFailed'),'error');onSaved(saved)},describeMessage('map.saved'))
  }
- return <EntityDialogShell title={editing?t('map.editVenue'):t('map.addVenue')} onCancel={onCancel} returnFocusRef={returnFocusRef} dirtyOnClose={source.dirty?true:undefined} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.form} onSubmit={submit} noValidate>
+ return <EntityDialogShell testId="map.venue.editor" title={editing?t('map.editVenue'):t('map.addVenue')} onCancel={onCancel} returnFocusRef={returnFocusRef} dirtyOnClose={source.dirty?true:undefined} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.form} onSubmit={submit} noValidate>
   <FloatingLabel caption={<><RequiredText>{t('map.name')}</RequiredText></>}><input required name="name" value={nameText} onChange={e=>setNameText(e.target.value)} lang={source.language('name',nameText.trim())} dir="auto"/></FloatingLabel>
   <OriginalLanguageEditor controller={source} fields={[{field:'name',label:t('map.name'),text:nameText.trim()}]} disabled={a.busy}/>
   <FloatingLabel caption={<><RequiredText>{t('map.kind')}</RequiredText></>}><select name="kind" required defaultValue={draft.kind??''}><option value="">{t('map.chooseKind')}</option>{VENUE_KINDS.filter(k=>!restaurantOnly||k!=='grocery').map(k=><option key={k} value={k}>{t(`map.kind.${k}`)}</option>)}</select></FloatingLabel>
@@ -37,5 +37,5 @@ export function VenueEditor({draft,editing,onSaved,onCancel,restaurantOnly=false
   <div className={styles.coords}><FloatingLabel caption={<><RequiredText>{t('map.latitude')}</RequiredText></>}><input required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></FloatingLabel><FloatingLabel caption={<><RequiredText>{t('map.longitude')}</RequiredText></>}><input required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></FloatingLabel></div>
   {(draft.source==='osm'||tileProvenance(draft))&&<small>{tileProvenance(draft)?t('map.osmTileSource'):t('map.osmSource')}</small>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
-  <div className={styles.actions}><Button disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
+  <div className={styles.actions}><Button data-testid="map.venue.save" disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
 }

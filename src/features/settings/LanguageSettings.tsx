@@ -16,7 +16,7 @@ export function LanguageSettings(){
  }
  return <Card variant="outlined" className={styles.card} aria-label={t('language.title')}>
   <h3>{t('language.title')}</h3>
-  <SegmentedControl label={t('language.choose')} value={choice} options={[{value:'system',label:t('language.system')},...builtInLocales.map(id=>({value:id,label:languageNames[id]}))]} onChange={choose}/>
+  <SegmentedControl testId="settings.language.choose" label={t('language.choose')} value={choice} options={[{value:'system',label:t('language.system')},...builtInLocales.map(id=>({value:id,label:languageNames[id]}))]} onChange={choose}/>
   <small aria-live="polite">{t('language.resolved',{language:languageNames[locale]})}</small>
   {preference.mode==='manual'&&!builtInLocales.some(value=>value===preference.locale)&&<small role="status">{t('language.unavailable')}</small>}
   {!I18N_RELEASE_READY&&<small>{t('language.preview')}</small>}

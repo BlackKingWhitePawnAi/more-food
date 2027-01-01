@@ -13,6 +13,7 @@ import styles from './EntityDialogShell.module.css'
 type FocusRef={readonly current:HTMLElement|null}
 interface Props {
   title:string
+  testId?:string
   onCancel:()=>void
   children:ReactNode|((close:()=>void,closeTo:(next:()=>void)=>void)=>ReactNode)
   returnFocusRef?:FocusRef
@@ -30,7 +31,7 @@ interface Props {
 }
 
 /** The caller owns form state; minimizing closes only native top layers. */
-export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallbackFocusRef,
+export function EntityDialogShell({title,testId,onCancel,children,returnFocusRef,fallbackFocusRef,
   initialFocusSelector,focusSelector,portal=true,presentation='standard',closeLabel,beforeClose,dirtyOnClose,operation}:Props){
   const {t}=useLocale()
   const dialogRef=useRef<HTMLDialogElement>(null)
@@ -125,7 +126,7 @@ export function EntityDialogShell({title,onCancel,children,returnFocusRef,fallba
   // Render props receive close as an event handler; they never invoke it during render.
   // eslint-disable-next-line react-hooks/refs
   const content=registration.managed?<OperationBoundary id={registration.id}>{typeof children==='function'?children(close,next=>void closeTo(next)):children}</OperationBoundary>:typeof children==='function'?children(close,next=>void closeTo(next)):children
-  const element=<dialog id={dialogId} ref={dialogRef} className={presentation==='fullscreen'?`${styles.dialog} ${styles.fullscreen}`:styles.dialog} data-dialog-presentation={presentation} aria-labelledby={titleId}
+  const element=<dialog data-testid={testId} id={dialogId} ref={dialogRef} className={presentation==='fullscreen'?`${styles.dialog} ${styles.fullscreen}`:styles.dialog} data-dialog-presentation={presentation} aria-labelledby={titleId}
     onCancel={event=>{event.preventDefault();event.stopPropagation();close()}} onSubmit={event=>event.stopPropagation()}>
     <header className={styles.header}><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
       <div className={styles.headerActions}>

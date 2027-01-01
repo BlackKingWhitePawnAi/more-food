@@ -56,7 +56,7 @@ function ErrorReportContent({incident,onClose}:{incident?:IncidentRef;onClose:()
 }
 export function ErrorReportDialog({incident,onClose}:{incident?:IncidentRef;onClose:()=>void}){
  const {t}=useLocale()
- return <EntityDialogShell title={t('diagnostics.reportError')} onCancel={onClose} dirtyOnClose={false} operation={{enabled:false}}><ErrorReportContent incident={incident} onClose={onClose}/></EntityDialogShell>
+ return <EntityDialogShell testId="settings.diagnostics.dialog" title={t('diagnostics.reportError')} onCancel={onClose} dirtyOnClose={false} operation={{enabled:false}}><ErrorReportContent incident={incident} onClose={onClose}/></EntityDialogShell>
 }
 /** Native emergency dialog: no App, Question, Notify or Operation provider. */
 export function EmergencyErrorReportDialog({incident,onClose}:{incident?:IncidentRef;onClose:()=>void}){

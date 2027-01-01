@@ -299,8 +299,8 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
         </Card>
         <Card className={styles.card} aria-label={t('analytics.trends')}>
           <HelpHeading title={t('analytics.trends')}>{t('analytics.trendHelp')}</HelpHeading>
-          <SegmentedControl label={t('analytics.trendData')} value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:t('analytics.actual')},{value:'planned',label:t('analytics.planned')}]}/>
-          <SegmentedControl label={t('analytics.trendMode')} value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:t('analytics.daily')},{value:'rolling',label:t('analytics.rolling')}]}/>
+          <SegmentedControl testId="analytics.trend.data" label={t('analytics.trendData')} value={trendKind} onChange={setTrendKind} options={[{value:'actual',label:t('analytics.actual')},{value:'planned',label:t('analytics.planned')}]}/>
+          <SegmentedControl testId="analytics.trend.mode" label={t('analytics.trendMode')} value={rolling?'rolling':'daily'} onChange={value=>setRolling(value==='rolling')} options={[{value:'daily',label:t('analytics.daily')},{value:'rolling',label:t('analytics.rolling')}]}/>
           {trendPending?<p role="status">{t('analytics.trendPending')}</p>:<MultiTrendChart key={range.start+range.end} title={t('analytics.nutritionDaily')} missingValueLabel={dataTrendKind==='planned'?t('analytics.noTarget'):undefined} selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} onSelect={index=>setDay(analytics.days[index]!.date)} dates={analytics.days.map(d=>d.date)} series={NUTRIENT_KEYS.map(key=>({
             id:key,label:labels[key].name,unit:key==='kcal'?'ккал' as const:'г' as const,displayUnit:labels[key].unit,values:analytics.days.map(d=>{
               if(dataTrendKind==='planned')return {value:goals.days[d.date]![dataRolling?'rolling7':'target'][key]}

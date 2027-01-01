@@ -518,9 +518,9 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       {screen==='success'&&saved&&<><Badge tone="success" icon="check">{t('importAi.saved')}</Badge><p>{t('recipeIntegration.savedInLibrary',{name:saved.title})}</p>{entries.length===storedIndices.length&&<Button variant="outlined" onClick={()=>onComplete(saved)}>{t('recipeIntegration.openRecipe')}</Button>}</>}
     </div>
     <footer className={styles.footer}>
-      {screen!=='success'&&screen!=='source'&&<Button variant="outlined" icon="back" disabled={busy||saving} onClick={back}>{t('recipeIntegration.back')}</Button>}
+      {screen!=='success'&&screen!=='source'&&<Button data-testid="recipes.import.back" variant="outlined" icon="back" disabled={busy||saving} onClick={back}>{t('recipeIntegration.back')}</Button>}
       {screen==='source'&&<Button variant="outlined" onClick={onCancel}>{t('common.cancel')}</Button>}
-      {primaryLabel&&<Button disabled={primaryDisabled||busy||saving} onClick={runPrimary}>{primaryLabel}</Button>}
+      {primaryLabel&&<Button data-testid="recipes.import.next" disabled={primaryDisabled||busy||saving} onClick={runPrimary}>{primaryLabel}</Button>}
     </footer>
   </div>
 }

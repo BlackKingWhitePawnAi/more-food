@@ -85,7 +85,7 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
   finally{processing.current=false;if(live.current)setBusy(false)}
  }
  const selected=cropTransform(rect,rotation).crop
- return <EntityDialogShell title={t('crop.title')} onCancel={cancel} dirtyOnClose={false} operation={{enabled:false}}>
+ return <EntityDialogShell testId="shared.image.crop" title={t('crop.title')} onCancel={cancel} dirtyOnClose={false} operation={{enabled:false}}>
   <div className={styles.body} aria-busy={busy}>
    {preview?<div className={styles.preview}><div className={styles.area} data-testid="image-crop-area" onPointerDown={down} onPointerMove={move} onPointerUp={e=>up(e)} onPointerCancel={e=>up(e,true)} onLostPointerCapture={e=>up(e,true)}>
      <img src={preview} alt={t('crop.alt')} draggable={false}/>

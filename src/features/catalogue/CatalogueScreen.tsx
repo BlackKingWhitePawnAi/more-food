@@ -162,7 +162,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
     <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('catalogue.name'),text:originalName.trim()}]} disabled={busy}/>
-    <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+    <div className={styles.actions}><Button data-testid="catalogue.ingredient.save" disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -174,7 +174,7 @@ export function IngredientFormDialog({title,repository=catalogue,initial,copy,on
 }){
   const {t}=useLocale()
   const notify=useNotify()
-  return <EntityDialogShell title={title??(initial?t('catalogue.editIngredient'):copy?t('catalogue.copyIngredient'):t('catalogue.newIngredient'))}
+  return <EntityDialogShell testId="catalogue.ingredient.editor" title={title??(initial?t('catalogue.editIngredient'):copy?t('catalogue.copyIngredient'):t('catalogue.newIngredient'))}
     onCancel={cancel} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef} portal={portal}
     initialFocusSelector="input[name=name]" closeLabel={t('catalogue.closeIngredient')}>
     {close=><div className={styles.dialogBody}><IngredientForm hideTitle initial={initial} copy={copy}
@@ -462,7 +462,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         </section>
       })}
       {photoNote.length>0&&<p className={styles.note}>{photoNote.map(note=>renderMessage(t,note)).join(' ')}</p>}
-      <SearchSelect label={t('catalogue.ingredient')} id={ingredientControlId} name="ingredientId" required
+      <SearchSelect testId="catalogue.product.ingredient" label={t('catalogue.ingredient')} id={ingredientControlId} name="ingredientId" required
         value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients,undefined,locale)}
         placeholder={t('catalogue.chooseIngredient')} error={validationError?t('catalogue.chooseIngredientError'):undefined}
         createLabel={t('catalogue.createIngredient')} onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
@@ -538,7 +538,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         {basisHint&&<p className={styles.note}>{t(`catalogue.basisHint.${basisHint}`)}</p>}
         <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
-      <div className={styles.actions}><Button type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+      <div className={styles.actions}><Button data-testid="catalogue.product.save" type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
@@ -559,7 +559,7 @@ export function ProductFormDialog({title,portal=false,returnFocusRef,fallbackFoc
   const labelDirty=useRef(false)
   const [focusSelector,setFocusSelector]=useState<string>()
   function changeLabel(open:boolean){labelDirty.current=false;setLabelOpen(open);setFocusSelector(open?'header h2':'[data-open-label]')}
-  return <EntityDialogShell title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
+  return <EntityDialogShell testId="catalogue.product.editor" title={title} portal={portal} returnFocusRef={returnFocusRef} fallbackFocusRef={fallbackFocusRef}
     initialFocusSelector={!props.startWithLabel&&props.initial?'input[name=name]':'header h2'}
     focusSelector={focusSelector} closeLabel={labelOpen?t('catalogue.closeOcr'):t('catalogue.closeProduct')}
     dirtyOnClose={dialog=>labelOpen?labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]')):!props.initial&&(props.initialLabel||props.initialOffDraft)?true:undefined}
@@ -848,15 +848,15 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
   return <section className={styles.screen} aria-label={t('catalogue.screen')} aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
       <div className={styles.introHeading}><h2>{t('catalogue.title')}</h2><InfoBadgePopover variant="question" label={t('catalogue.ingredientsProducts')}>{t('catalogue.intro')}</InfoBadgePopover></div>
-      <SearchField label={t('catalogue.search')} hint={t('catalogue.searchHint')} value={query} onChange={setQuery} inputRef={catalogueSearch}/>
+      <SearchField testId="catalogue.list.search" label={t('catalogue.search')} hint={t('catalogue.searchHint')} value={query} onChange={setQuery} inputRef={catalogueSearch}/>
       <SegmentedControl label={t('catalogue.view')} testId="tour-products-tabs" value={view} onChange={setView} options={[{value:'ingredient',label:t('catalogue.ingredientCount',{value:ingredients?visibleIngredients.length:'—'})},{value:'product',label:t('catalogue.productCount',{value:products?visibleProducts.length:'—'})}]}/>
       <div className={styles.toolbarActions} data-testid="catalogue-actions">
         <ActionMenu label={t('catalogue.add')} textTrigger={{icon:'add',testId:'tour-products-add'}} disabled={!ready||!ingredients||!products||Boolean(form)||labelOpen||scannerOpen} actions={[
-          {icon:'brand',label:t('catalogue.addIngredient'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},
-          {icon:'products',label:t('catalogue.addProduct'),disabled:!ingredients,onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product'})}},
+          {testId:'catalogue.list.ingredient',icon:'brand',label:t('catalogue.addIngredient'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient'})}},
+          {testId:'catalogue.list.product',icon:'products',label:t('catalogue.addProduct'),disabled:!ingredients,onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product'})}},
         ]}/>
-        <Button variant="outlined" icon="scanner" aria-label={t('catalogue.scanProduct')} disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('catalogue.scan')}</Button>
-        <Button variant="outlined" icon="camera" aria-label={t('catalogue.recognizeLabel')} disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>{t('catalogue.label')}</Button>
+        <Button data-testid="catalogue.list.scanner" variant="outlined" icon="scanner" aria-label={t('catalogue.scanProduct')} disabled={!ready || !ingredients || Boolean(form) || labelOpen || scannerOpen} onClick={event=>{productTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('catalogue.scan')}</Button>
+        <Button data-testid="catalogue.list.label" variant="outlined" icon="camera" aria-label={t('catalogue.recognizeLabel')} disabled={!ready || !ingredients || scannerOpen || Boolean(form) || labelOpen} onClick={event=>{productTrigger.current=event.currentTarget;setLabelOpen(true)}}>{t('catalogue.label')}</Button>
       </div>
     </div>
     {error && <p role={ready?undefined:"alert"} className={styles.error}>{renderMessage(t,error)}</p>}
@@ -877,7 +877,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         setView('product');setQuery('');setForm(null);notify(message('catalogue.productSaved'))
       }} cancel={()=>setForm(null)} />}
     {historyOffer&&!form&&<ProductHistoryCorrectionDialog repository={historyOffer.repository} productId={historyOffer.productId} title={historyOffer.title} initial={historyOffer.rows} onCancel={()=>setHistoryOffer(null)} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}/>}
-    {labelOpen && <EntityDialogShell title={t('catalogue.ocrTitle')} portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
+    {labelOpen && <EntityDialogShell testId="catalogue.label.dialog" title={t('catalogue.ocrTitle')} portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}
       dirtyOnClose={dialog=>labelDirty.current||Boolean(dialog.querySelector('[data-ocr-draft][data-draft-dirty="true"]'))} onCancel={()=>setLabelOpen(false)} closeLabel={t('catalogue.closeOcr')}>
       <Suspense fallback={<p role="status">{t('catalogue.openingOcr')}</p>}>
         <LabelOcrDialog onApply={label=>{setLabelOpen(false);setForm({kind:'product',initialLabel:label})}} onCancel={()=>setLabelOpen(false)} onDraftChange={dirty=>{labelDirty.current=dirty}}/>

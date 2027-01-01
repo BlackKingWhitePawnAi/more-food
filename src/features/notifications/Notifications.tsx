@@ -45,9 +45,9 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
    <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread}):t('notifications.title')} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
    {unread>0&&<span className={styles.counter} aria-hidden="true">{unread>99?'99+':unread}</span>}
   </div>
-  <dialog ref={dialog} className={styles.dialog} aria-label={t('notifications.center')} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>
-   <header className={styles.header}><h2>{t('notifications.title')}</h2><IconButton icon="close" label={t('notifications.close')} disabled={busy} onClick={close}/></header>
-   <Button variant="tonal" icon="check" disabled={!unread||busy} onClick={()=>void readAll()}>{t('notifications.readAll')}</Button>
+  <dialog data-testid="notifications.dialog.root" ref={dialog} className={styles.dialog} aria-label={t('notifications.center')} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>
+   <header className={styles.header}><h2>{t('notifications.title')}</h2><IconButton data-testid="notifications.dialog.close" icon="close" label={t('notifications.close')} disabled={busy} onClick={close}/></header>
+   <Button data-testid="notifications.dialog.readAll" variant="tonal" icon="check" disabled={!unread||busy} onClick={()=>void readAll()}>{t('notifications.readAll')}</Button>
    {!history.length?<p className={styles.empty}>{t('notifications.empty')}</p>:dates.map(date=><section key={date} className={styles.group} aria-label={formatDate(date)}>
     <h3>{formatDate(date)}</h3>
     <ul className={styles.list}>{history.filter(row=>row.localDate===date).map(row=><li key={row.id}>
@@ -171,7 +171,7 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
    <label className={styles.check}><input type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{t(`notifications.label.${type}`)}</label>
    <label className={styles.timeField}><span aria-hidden="true" className={styles.timeLabel}>{t('notifications.time')}</span><input type="time" aria-label={t('notifications.timeFor',{name:t(`notifications.label.${type}`).toLocaleLowerCase(locale)})} required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
   </div>)}
-  <Button variant="tonal" disabled={busy} onClick={()=>void save()}>{t('notifications.saveReminders')}</Button>
+  <Button data-testid="settings.notifications.save" variant="tonal" disabled={busy} onClick={()=>void save()}>{t('notifications.saveReminders')}</Button>
   <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?t('notifications.systemOn'):t('notifications.onlyInApp')}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?t('notifications.disableSystem'):t('notifications.allowSystem')}</Button></div>
   <p className={styles.hint}>{t('notifications.closedHint')}</p>
   {firstBackup?.deliveryStatus==='uncertain'&&<p className={styles.hint}>{t('notifications.backupUncertain')}</p>}

@@ -74,7 +74,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     {date&&date!==selected&&<div className={styles.warning}><p>{t('directMeal.otherDate',{date:displayDate(date)})}</p><Button variant="tonal" disabled={busy||actual&&selected>today} onClick={()=>changeDate(selected)}>{t('directMeal.dateChange')}</Button></div>}
     <FloatingLabel caption={<><RequiredText>{t('directMeal.date')}</RequiredText></>}><input name="date" required type="date" max={actual?today:undefined} disabled={busy} value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={busy}/>}
-    <SearchSelect id={lotControlId} label={t('directMeal.lot')} required value={lotId} options={choices} disabled={busy}
+    <SearchSelect testId="meal.stock.lot" id={lotControlId} label={t('directMeal.lot')} required value={lotId} options={choices} disabled={busy}
       placeholder={t('directMeal.chooseLot')} error={lotId&&!current?t('directMeal.lotGone'):undefined}
       onChange={id=>{clearLotError();setLotId(id);setAmount('')}} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel={t('directMeal.addLot')}/>
     {loading?<p role="status">{t('directMeal.checking')}</p>:!choices.length&&<p className={styles.muted}>{t('directMeal.empty')}</p>}
@@ -84,7 +84,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
       <FloatingLabel caption={<>{t('directMeal.slot')}</>}><input disabled={busy} value={slot} onChange={event=>setSlot(event.target.value)}/></FloatingLabel>
     </div>
     {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit} onEdit={busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(current)}}/>}
-    <Button icon="add" type="submit" disabled={busy||loading}>{actual?t('directMeal.record'):t('directMeal.schedule')}</Button>
+    <Button data-testid="meal.stock.submit" icon="add" type="submit" disabled={busy||loading}>{actual?t('directMeal.record'):t('directMeal.schedule')}</Button>
   </form>{create&&<StockReceiptDialog allowKindChange returnFocusRef={createTrigger} onCancel={()=>setCreate(false)} onSaved={lotId=>{
     setCreate(false)
     void (async()=>{try{

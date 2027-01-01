@@ -57,8 +57,8 @@ function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks
   {failed===src&&<><p role="alert">{t('report.imageFailed')}</p><Button variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>{t('report.retryPreview')}</Button></>}
   <ReportDescription report={report} blocks={blocks}/>
   <div className={styles.buttons}>
-   <Button icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('report.share')}</Button>
-   <Button icon="download" variant="outlined" disabled={!ready||busy} onClick={()=>void output(false)}>{t('report.saveImage')}</Button>
+   <Button data-testid="analytics.report.share" icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('report.share')}</Button>
+   <Button data-testid="analytics.report.save" icon="download" variant="outlined" disabled={!ready||busy} onClick={()=>void output(false)}>{t('report.saveImage')}</Button>
   </div>
  </>
 }
@@ -67,9 +67,9 @@ const blocks:ReportBlocks={nutrition:true,actions:true}
 export function PeriodReport({report,onBack}:{report:PeriodSummary;onBack:()=>void}){
  const {t}=useLocale()
  const [busy,setBusy]=useState(false)
- return <section className={styles.screen} aria-label={t('report.periodTitle')}>
+ return <section data-testid="analytics.report.screen" className={styles.screen} aria-label={t('report.periodTitle')}>
   <Card className={styles.card}>
-   <div className={styles.heading}><IconButton icon="back" label={t('report.backCharts')} autoFocus onClick={onBack} disabled={busy}/><h2>{t('report.periodTitle')}</h2></div>
+   <div className={styles.heading}><IconButton data-testid="analytics.report.back" icon="back" label={t('report.backCharts')} autoFocus onClick={onBack} disabled={busy}/><h2>{t('report.periodTitle')}</h2></div>
    <ReportPreview report={report} blocks={blocks} busy={busy} setBusy={setBusy}/>
   </Card>
  </section>
