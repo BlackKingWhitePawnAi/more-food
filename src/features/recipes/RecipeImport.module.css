@@ -1,11 +1,11 @@
 
 .wizard { display:flex; flex-direction:column; min-inline-size:0; min-block-size:0; block-size:100%; gap:var(--space-2); }
-.stepBody { display:grid; align-content:start; gap:var(--space-2); min-inline-size:0; min-block-size:0; flex:1 1 auto; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.stepBody { display:grid; grid-template-columns:minmax(0,1fr); align-content:start; gap:var(--space-2); min-inline-size:0; min-block-size:0; flex:1 1 auto; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
 .stepBody p,.stepFields p { margin:0; overflow-wrap:anywhere; }
 .stepHeading { margin:0; font-size:var(--type-dialog-title-size); font-weight:var(--weight-action); overflow-wrap:anywhere; }
 .stepHeading:focus:not(:focus-visible) { outline:none; }
-.stepFields,.summaryList,.options { display:grid; gap:var(--space-2); min-inline-size:0; }
-.progress { display:grid; gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border:0; background:transparent; color:var(--on-surface-variant); text-align:start; font-size:var(--type-label-size); }
+.stepFields,.summaryList,.options { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; }
+.progress { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border:0; background:transparent; color:var(--on-surface-variant); text-align:start; font-size:var(--type-label-size); }
 .progress span { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:var(--space-1); }
 .progress progress,.stepBody progress { width:100%; accent-color:var(--primary); }
 .footer { display:flex; flex-wrap:wrap; gap:var(--space-2); padding-block:var(--space-2); border-block-start:var(--stroke-hairline) solid var(--line); flex:0 0 auto; background:var(--surface); }
@@ -15,7 +15,7 @@
 .method small,.source small { display:block; color:var(--on-surface-variant); font-size:var(--type-description-size); }
 .summaryItem small { max-inline-size:45%; overflow-wrap:anywhere; color:var(--on-surface-variant); font-size:var(--type-description-size); }
 .method svg,.summaryItem svg { flex:none; color:var(--primary); }
-.source,.warning { display:grid; gap:var(--space-1); min-inline-size:0; border-radius:var(--radius-card); padding:var(--space-2); background:var(--surface-container); color:var(--on-surface); overflow-wrap:anywhere; }
+.source,.warning { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; border-radius:var(--radius-card); padding:var(--space-2); background:var(--surface-container); color:var(--on-surface); overflow-wrap:anywhere; }
 .warning { background:var(--secondary-container); color:var(--on-secondary-container); font-size:var(--type-description-size); }
 .source strong { font-weight:var(--weight-action); }
 .summaryCounts,.rowGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-generic-cell-min)),1fr)); gap:var(--space-2); min-inline-size:0; }
@@ -24,8 +24,8 @@
 .check input { width:var(--size-icon); height:var(--size-icon); flex:none; accent-color:var(--accent); }
 .raw { white-space:pre-wrap; overflow-wrap:anywhere; }
 .match,.hint { color:var(--on-surface-variant); font-size:var(--type-description-size); overflow-wrap:anywhere; }
-.massRemedy { display:grid; gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); border:var(--stroke-hairline) solid var(--line); }
-.file { display:grid; gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border:var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); }
+.massRemedy { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); border:var(--stroke-hairline) solid var(--line); }
+.file { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border:var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); }
 .file input { max-inline-size:100%; }
 .wizard :is(input:not([type="checkbox"]),select,textarea){min-inline-size:0;width:100%; color:var(--on-surface);font:inherit;}
 
@@ -42,8 +42,11 @@
 @keyframes importShimmer { from { background-position:0% 50%; } to { background-position:100% 50%; } }
 @media(prefers-reduced-motion:reduce) { .aiMethod { animation:none; background-position:50% 50%; } }
 
+/* Animate the content without translating the scrollport itself outside
+   the wizard. A positive inline transform expands its parent's scrollWidth
+   during the transition, even when all controls fit at rest. */
 .stepBody { animation:importStepAppear var(--motion-appear) ease-out; }
-@keyframes importStepAppear { from { opacity:0; transform:translateX(var(--space-2)); } to { opacity:1; transform:translateX(0); } }
+@keyframes importStepAppear { from { opacity:0; } to { opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .stepBody { animation:none; } }
 
 .nutritionGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin:0; min-inline-size:0; }

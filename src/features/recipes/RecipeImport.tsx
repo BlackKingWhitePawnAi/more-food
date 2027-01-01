@@ -374,7 +374,20 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     return true
   }
   function nextMeta(){if(validateMeta()){if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')}}
-  function editRow(id:string,row:RowState){setRows(previous=>({...previous,[id]:row}));setConfirmed(previous=>{const next={...previous};delete next[id];return next});setError('')}
+  function editRow(id:string,row:RowState){
+    // Range chips, measured-mass remedies and other programmatic edits do
+    // not dispatch a native input change. Clear only helper-owned errors for
+    // quantity controls when the updated decision actually resolves.
+    const panel=scope.current
+    if(panel&&row.mode==='calculate'&&row.crossCheckAccepted&&row.ingredientId&&row.amount.trim()&&quantitativeUnit(row.unit)){
+      const result=previewCatalogueItem({id,ingredientId:row.ingredientId,productId:row.productId||undefined,inputAmount:row.amount,inputUnit:row.unit},ingredients,products)
+      if(result.ok)for(const field of ['import-amount','import-unit']){
+        const target=panel.querySelector<HTMLElement>('#'+field)
+        if(target)clearFieldError(panel,target)
+      }
+    }
+    setRows(previous=>({...previous,[id]:row}));setConfirmed(previous=>{const next={...previous};delete next[id];return next});setError('')
+  }
   function nextIngredient(){
     if(!active)return
     const row=rows[active.id]!
@@ -455,7 +468,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       <span>{screen==='meta'?'О рецепте':screen==='ingredient'?'Ингредиент '+(index+1)+' из '+items.length+' · проверено '+checked:'Проверено '+checked+' из '+items.length}<small>{items.length?Math.round(progress/items.length*100):0}%</small></span>
       <progress aria-label="Прогресс проверки" value={progress} max={items.length||1}/>
     </button>}
-    <div ref={scroll} className={styles.stepBody} key={screen==='ingredient'?activeId:screen}>
+    <div ref={scroll} className={styles.stepBody} data-testid="recipe-import-step-body" key={screen==='ingredient'?activeId:screen}>
       <h3 ref={heading} tabIndex={-1} className={styles.stepHeading}>{headings[screen]}</h3>
       {error&&<div className={styles.warning} role="alert"><strong>Не удалось продолжить</strong>{['json','file','link'].includes(screen)?<><p>Проверьте формат файла или попробуйте другой способ.</p><ExpansionItem heading="Подробности ошибки"><p data-selectable-text>{error}</p></ExpansionItem></>:<p>{error}</p>}{['json','file','link'].includes(screen)&&<Button variant="tonal" icon="copy" onClick={()=>void copy('Исправь JSON согласно контракту More Food. Ошибка: '+error+'\n'+AI_RECIPE_PROMPT,'Запрос на исправление скопирован.')}>Скопировать запрос на исправление</Button>}{(draft||entries.length>storedIndices.length)&&<Button variant="text" onClick={()=>transition(draft?'meta':'select')}>Вернуться к черновику</Button>}</div>}
       {screen==='source'&&<><p>Выберите способ импорта. Рецепт можно проверить до сохранения.</p>{methods.map(method=><button type="button" key={method.screen} className={styles.method+(method.screen==='ai'?' '+styles.aiMethod:'')} onClick={()=>transition(method.screen)}><Icon name={method.icon}/><span><strong>{method.title}</strong><small>{method.description}</small></span><Icon name="chevron"/></button>)}</>}
