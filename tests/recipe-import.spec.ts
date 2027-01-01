@@ -240,7 +240,16 @@ test('one step, stable fullscreen bounds, no overflow at 320–430px and 200% te
     const size=await page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:innerWidth,mainScroll:document.querySelector('main')!.scrollWidth,mainClient:document.querySelector('main')!.clientWidth}))
     expect(size.document).toBeLessThanOrEqual(size.viewport+1)
     expect(size.mainScroll).toBeLessThanOrEqual(size.mainClient+1)
-    expect(await wizard.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
+    const stepBody=wizard.getByTestId('recipe-import-step-body')
+    const overflow=await stepBody.evaluate(el=>{
+      const rect=el.getBoundingClientRect()
+      return {client:el.clientWidth,scroll:el.scrollWidth,offending:Array.from(el.querySelectorAll('*')).flatMap(child=>{
+        const box=child.getBoundingClientRect()
+        return box.width>0&&(box.right>rect.right+1||box.left<rect.left-1)?[{tag:child.tagName,testId:child.getAttribute('data-testid'),left:box.left,right:box.right}]:[]
+      })}
+    })
+    expect(await wizard.evaluate(el=>el.scrollWidth<=el.clientWidth+1),JSON.stringify(overflow)).toBe(true)
+    expect(overflow.scroll,JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.client+1)
     await expect(wizard.getByRole('region',{name:'Проверка ингредиента'})).toHaveCount(1)
     await expect(wizard.getByLabel('Количество',{exact:true})).toHaveCount(1)
     await expect(wizard.getByRole('checkbox',{name:/Подтверждаю данные/})).toHaveCount(0)
