@@ -1,3 +1,4 @@
+import {assertRussianOcrUi,useRussianOcrUi} from './ocr-ui-language-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
@@ -18,6 +19,7 @@ async function counts(page:Page){
 }
 test.describe('OCR retained while minimized',()=>{
   test.use({locale:'en-US',serviceWorkers:'block'})
+  test.beforeEach(async({page})=>useRussianOcrUi(page))
   test('real recognition finishes hidden with no unrelated notification, then resumes editable draft',async({page,context})=>{
     test.setTimeout(150000)
     let arrived!:()=>void,release!:()=>void
@@ -25,7 +27,7 @@ test.describe('OCR retained while minimized',()=>{
     const urls:string[]=[]
     context.on('request',request=>urls.push(request.url()))
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.continue().catch(()=>{})})
-    await page.goto('./');await navigate(page,'Продукты')
+    await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
     const screen=page.getByRole('region',{name:'Каталог продуктов'})
     await screen.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
     const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
@@ -83,7 +85,7 @@ test.describe('OCR retained while minimized',()=>{
     let arrived!:()=>void,release!:()=>void
     const requested=new Promise<void>(resolve=>arrived=resolve),gate=new Promise<void>(resolve=>release=resolve)
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.abort().catch(()=>{})})
-    await page.goto('./');await navigate(page,'Продукты')
+    await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
     await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
     const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
     const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})

@@ -1,9 +1,12 @@
+import {assertRussianOcrUi,useRussianOcrUi} from './ocr-ui-language-helper'
 import {expect,test,type Page} from '@playwright/test'
 
-async function openOcr(page:Page){
+async function openOcr(page:Page,browserLocale:string){
+  await useRussianOcrUi(page)
   const nested=new URL(test.info().project.use.baseURL!)
   nested.port=String(Number(nested.port)+1);nested.pathname='/more-food/'
   await page.goto(nested.href)
+  await assertRussianOcrUi(page,browserLocale)
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
   await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
@@ -29,7 +32,7 @@ for(const fixture of [
       test.setTimeout(180000)
       const requests:{url:string;serviceWorker:boolean}[]=[]
       context.on('request',request=>requests.push({url:request.url(),serviceWorker:Boolean(request.serviceWorker())}))
-      const dialog=await openOcr(page)
+      const dialog=await openOcr(page,fixture.locale)
       await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
       expect(requests.filter(request=>request.url.includes('/ocr/lang/'))).toHaveLength(0)
       const bytes=await syntheticLabel(page,fixture.lines)
@@ -70,7 +73,7 @@ test.describe('verified OCR without a controlling service worker',()=>{
       calls++
       await route.fulfill({status:200,contentType:'application/gzip',body:Buffer.from('wrong model content')})
     })
-    const dialog=await openOcr(page)
+    const dialog=await openOcr(page,'uk-UA')
     const bytes=await syntheticLabel(page,['МОЛОКО','МАСА 500 Г'])
     const picker=page.waitForEvent('filechooser')
     await dialog.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()
@@ -93,7 +96,7 @@ test.describe('corrupt model cache recovery',()=>{
     test.setTimeout(180000)
     const requests:{url:string;serviceWorker:boolean}[]=[]
     context.on('request',request=>requests.push({url:request.url(),serviceWorker:Boolean(request.serviceWorker())}))
-    const dialog=await openOcr(page)
+    const dialog=await openOcr(page,'uk-UA')
     await expect(page.getByTestId('pwa-status')).toContainText('Офлайн-доступ готов',{timeout:30000})
     const bytes=await syntheticLabel(page,['МОЛОКО','УКРАЇНСЬКЕ','МАСА 500 Г'])
     const picker=page.waitForEvent('filechooser')
