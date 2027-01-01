@@ -2463,20 +2463,8 @@
     },
     {
       "path": "src/features/planning/StockReceiptDialog.tsx",
-      "fingerprint": "17001cb2bb9ac4a55622b58e",
-      "count": 1,
-      "reason": "Internal receipt kind or quantity mode condition, dialog titles and labels chosen via stockReceipt dictionary; stable enum controls layout and validation. Exact candidate: purchase."
-    },
-    {
-      "path": "src/features/planning/StockReceiptDialog.tsx",
-      "fingerprint": "71d9adc808694dda91b9b751",
-      "count": 1,
-      "reason": "Internal receipt kind or quantity mode condition, dialog titles and labels chosen via stockReceipt dictionary; stable enum controls layout and validation. Exact candidate: package."
-    },
-    {
-      "path": "src/features/planning/StockReceiptDialog.tsx",
       "fingerprint": "aee126da2d9bb68032112a71",
-      "count": 3,
+      "count": 1,
       "reason": "Internal receipt kind or quantity mode condition, dialog titles and labels chosen via stockReceipt dictionary; stable enum controls layout and validation. Exact candidate: home."
     },
     {
