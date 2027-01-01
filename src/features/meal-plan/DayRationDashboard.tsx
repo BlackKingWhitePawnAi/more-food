@@ -1,9 +1,8 @@
-import type {MouseEvent} from 'react'
+import {useId,type MouseEvent} from 'react'
 import {progressForDay,type DayNutrientProgress} from '../../domain/nutrition/dayProgress'
 import type {NutritionTotals} from '../../domain/nutrition'
 import type {NutritionTargets} from '../../domain/nutrition/targets'
 import {Card,Button} from '../../ui/components'
-import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import {DateNavigation} from '../planning/DateNavigation'
 import styles from './DayRationDashboard.module.css'
 
@@ -70,6 +69,7 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
   selected:string;today:string;totals?:NutritionTotals;targets?:NutritionTargets;loading:boolean;settingsReady:boolean;
   onChange:(date:string)=>void;onOpenSettings?:(event:MouseEvent<HTMLButtonElement>)=>void
 }){
+  const descriptionId=useId()
   const data=progressForDay(totals,targets)
   const incomplete=Object.values(data).some(item=>item.incomplete)
   const estimated=Object.values(data).some(item=>item.estimated)
@@ -79,9 +79,9 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
     estimated?'КБЖУ по оценочным данным':'КБЖУ за выбранный день'
   // The status announces passive reads; aria-busy marks blocking operations
   // in the app guard, so do not mark day/date lookups as active edits.
-  return <Card className={styles.dashboard} aria-label="Дневной прогресс КБЖУ" data-testid="day-ration-dashboard">
+  return <Card className={styles.dashboard} aria-label="Дневной прогресс КБЖУ" aria-describedby={descriptionId} data-testid="day-ration-dashboard">
     <Energy data={data.kcal} settingsReady={settingsReady} onOpenSettings={onOpenSettings} readState={loading?'loading':totals?'ready':'error'}/>
-    <div className={styles.macroPanel}><div className={styles.macros} aria-label="Прогресс БЖУ">
+    <div className={styles.macros} role="group" aria-label="Прогресс БЖУ">
       {([['proteinG','Белки'],['fatG','Жиры'],['carbsG','Углеводы']] as const).map(([key,label])=>{
         const item=data[key]
         return <div key={key} data-testid={"day-macro-"+key} className={styles.macro} data-over={item.over||undefined} {...progressAttributes(item,label,'г')}>
@@ -89,7 +89,8 @@ export function DayRationDashboard({selected,today,totals,targets,loading,settin
           <div className={styles.track} aria-hidden="true"><div style={{width:(item.ratio??0)*100+'%'}}/></div>
         </div>
       })}
-    </div><InfoBadgePopover variant="question" label="КБЖУ">{notice}. ≈ — оценка; ≥ — не менее; ≤ — не более; ↑ — сверх цели; — нет данных. 0 — известный ноль.</InfoBadgePopover></div>
+    </div>
+    <span id={descriptionId} hidden>{notice}. ≈ — оценка; ≥ — не менее; ≤ — не более; ↑ — сверх цели; — нет данных. 0 — известный ноль.</span>
     <span role="status" className={styles.srOnly}>{loading||!totals?notice:''}</span>
     <DateNavigation selected={selected} today={today} onChange={onChange} stable/>
   </Card>

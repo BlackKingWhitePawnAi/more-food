@@ -61,7 +61,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(dash.getByRole('group',{name:/Калории: известная часть: оценочный минимум 731,94 ккал.*цель не задана/})).toBeVisible()
  await expect(dash.getByRole('group',{name:/Белки: известная часть: не менее 0 г/})).toBeVisible()
  await expect(dash).not.toContainText('+ ?')
- await expect(dash).toContainText('≥ — известная часть')
+ await expect(dash).toHaveAccessibleDescription(/≥ — известная часть/)
  await page.getByLabel('Выбранная дата').fill(rest)
  await expect(actual).toHaveText('—')
  await expect(center).toHaveText('?')
@@ -80,7 +80,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(macro('Жиры')).toContainText('≥ 1,15')
  await expect(macro('Углеводы')).toContainText('—')
  await expect(macro('Углеводы')).not.toHaveAttribute('aria-valuenow',/./)
- await expect(dash).toContainText('остаток по оценочным данным')
+ await expect(dash).toHaveAccessibleDescription(/остаток по оценочным данным/)
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText('+ ?')
  for(const theme of ['light','dark']){
   await page.evaluate(theme=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'})),theme)
@@ -109,7 +109,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText(/≥\u00a03\s000,01/)
  await expect(center).toHaveText('≥ 552,51')
  await expect(dash).toContainText('Сверх цели')
- await expect(dash).toContainText('избыток по известным данным')
+ await expect(dash).toHaveAccessibleDescription(/избыток по известным данным/)
  await expect(macro('Белки')).toContainText('≥ 150,12')
  await expect(macro('Калории')).toHaveAttribute('aria-valuenow','100')
  await expect(macro('Калории')).toHaveAttribute('aria-valuetext',/Сверх цели: не менее 552,51 ккал/)
@@ -117,7 +117,7 @@ test('main summary removes question suffix without misreporting incomplete, appr
  await expect(actual).toHaveText('0')
  await expect(center).toHaveText(/2\s447,5/)
  await expect(macro('Белки')).toContainText('0 /')
- await expect(dash).not.toContainText('КБЖУ неполные')
+ await expect(dash).not.toHaveAccessibleDescription(/КБЖУ неполные/)
  await date.fill(complete)
  await expect(actual).toHaveText(/2\s500/)
  await expect(center).toHaveText('52,5')
@@ -144,7 +144,8 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
  await expect(actual).toHaveText('0')
  await seed(page,goal,true)
  const initial=await records(page)
- const action=page.getByTestId('meal-composer-actions'),help=dash.getByRole('button',{name:'КБЖУ — пояснение'})
+ const action=page.getByTestId('meal-composer-actions')
+ const macros=dash.getByRole('group',{name:'Прогресс БЖУ'})
  const boxes=()=>page.evaluate(()=>{
   const ids=['day-ration-dashboard','day-energy','day-energy-ring','day-kcal-actual','day-kcal-center','day-kcal-target','day-macro-proteinG','day-macro-fatG','day-macro-carbsG','meal-composer-actions']
   const elements=ids.map(id=>document.querySelector('[data-testid="'+id+'"]')!).concat(document.querySelector('[aria-label="Выбор дня"]')!)
@@ -200,17 +201,31 @@ test('real day switching keeps summary, ring, macros, calendar and actions ancho
     expect(overflow).toEqual([])
     expect(await dash.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBeTruthy()
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy()
-    await expect(help).toBeVisible();await expect(action).toBeVisible()
+    await expect(dash.getByRole('button',{name:'КБЖУ — пояснение'})).toHaveCount(0)
+    await expect(macros.getByRole('button')).toHaveCount(0)
+    await expect(action).toBeVisible()
+    // The progress group and tracks use the full content width; removing
+    // the question must not leave the old 48px reserved column behind.
+    const fullWidth=await macros.evaluate(el=>{
+     const group=el.getBoundingClientRect(),energy=el.parentElement!.querySelector('[data-testid="day-energy"]')!.getBoundingClientRect()
+     const rows=Array.from(el.querySelectorAll('[data-testid^="day-macro-"]')).map(row=>{
+      const box=row.getBoundingClientRect(),bar=row.querySelector(':scope > [aria-hidden="true"]')!.getBoundingClientRect()
+      return Math.max(Math.abs(box.left-bar.left),Math.abs(box.right-bar.right))
+     })
+     return Math.max(Math.abs(group.left-energy.left),Math.abs(group.right-energy.right),...rows)
+    })
+    expect(fullWidth).toBeLessThanOrEqual(1)
    }
    await date.fill(today);await date.blur();await expect(actual).toHaveText('≈ ≥ 731,94')
-   const beforeHelp=await boxes()
-   await help.focus();await help.press('Enter')
-   const note=dash.getByRole('note',{name:'КБЖУ — пояснение'})
-   await expect(help).toHaveAttribute('aria-expanded','true')
-   await expect(note).toBeVisible();await expect(note).toContainText('остаток по оценочным данным')
-   expect(await boxes()).toEqual(beforeHelp)
-   await page.keyboard.press('Escape');await expect(help).toHaveAttribute('aria-expanded','false')
-   await expect(note).not.toBeVisible()
+   // No visible legend or focusable trigger; the labelled region still
+   // exposes the full explanation to assistive technologies.
+   await expect(dash).toHaveAccessibleDescription(/остаток по оценочным данным.*≈ — оценка; ≥ — не менее; ≤ — не более; ↑ — сверх цели; — нет данных\. 0 — известный ноль\./)
+   const descriptionId=await dash.getAttribute('aria-describedby')
+   expect(descriptionId).toBeTruthy()
+   const description=dash.locator('[hidden]').filter({hasText:'≈ — оценка; ≥ — не менее'})
+   await expect(description).toHaveAttribute('id',descriptionId!)
+   await expect(description).toBeHidden()
+   await expect(dash.getByRole('button',{name:'КБЖУ — пояснение'})).toHaveCount(0)
   }
  }
  const track=dash.getByTestId('day-macro-proteinG').locator('[aria-hidden="true"] > div')
