@@ -33,7 +33,7 @@ test('UI taps are not text selection, while form input and copyable recipe conte
   await page.getByRole('button',{name:'Не сохранять',exact:true}).click()
   await expect(recipe).toHaveCount(0)
   await page.getByRole('button',{name:'Импорт с ИИ',exact:true}).click()
-  await page.getByText('Промпт и формат JSON',{exact:true}).click()
+  await page.getByText('Посмотреть инструкцию',{exact:true}).click()
   const prompt=page.getByRole('textbox',{name:'Промпт для ИИ',exact:true})
   await expect(prompt).toBeVisible()
   expect(await selection(prompt)).toEqual({standard:'text',webkit:'text'})

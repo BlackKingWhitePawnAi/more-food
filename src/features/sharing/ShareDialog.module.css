@@ -1,5 +1,7 @@
 .body,.form,.preview{display:grid;gap:var(--space-3);min-inline-size:0;overflow-wrap:anywhere}
 .body p{margin:0}
+.recipeCompatibility{display:grid;gap:var(--space-1);min-inline-size:0}
+.recipeCompatibility small{color:var(--on-surface-variant)}
 .titleRow{display:flex;align-items:center;gap:var(--space-2);min-inline-size:0}
 .titleRow>strong{flex:1;min-inline-size:0}
 .titleRow p+p{margin-block-start:var(--space-2)}

@@ -41,3 +41,7 @@ worker в своём scope открывают тот же выбранный д�
 [навыки репозитория](AGENTS.md).
 
 Проверка дизайна обязательна: используйте семантические токены и PR-чеклист из design.md; `npm run lint` запрещает визуальные хардкоды в CSS и JSX/JS.
+
+
+## Импорт рецептов
+Текст/JSON v1/v2/подборка → канонический extraction draft → пошаговые решения → транзакционный repository. Нормализованные `items` отделены от структурированного источника `ingredientIntents`; хранение nullable servings и partial guard в домене. [ADR](docs/adr/recipe-import-v2.md), [инварианты](docs/recipe-import-intent-contract.md).

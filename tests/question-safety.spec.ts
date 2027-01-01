@@ -1,3 +1,4 @@
+import {openTextImport,parseTextImport,startIngredients,importShell} from './recipe-import-helper'
 import {openNewRecipe,newRecipeTrigger} from './recipe-header-helper'
 import {catalogueCreateTrigger,openCatalogueCreate} from './catalogue-header-helper'
 import {expect,test,type Page} from '@playwright/test'
@@ -53,10 +54,21 @@ test('purchase and inline OCR Cancel ask before cleaning, rejecting retains sour
 
 test('reparsing a recipe asks before replacing edited rows; refusal preserves review',async({page})=>{
  await page.goto('./');await nav(page,'Рецепты').click();const before=await counts(page)
- await page.getByRole('button',{name:'Импорт из текста'}).click();const review=page.getByRole('dialog',{name:'Импорт рецепта из текста'}),raw=review.getByLabel('Текст рецепта')
- await raw.fill('Гречка (2 порции)\nГречневая крупа — 120 г');await review.getByRole('button',{name:'Распознать текст'}).click();const title=review.getByLabel('Название из текста');await title.fill('Моя проверенная версия')
- await raw.fill('Рис (3 порции)\nРис — 180 г');await review.getByRole('button',{name:'Распознать текст'}).click();const replacement=page.getByRole('dialog',{name:'Заменить черновик рецепта?'})
- await expect(replacement.getByRole('button',{name:'Оставить прежний'})).toBeFocused();await replacement.getByRole('button',{name:'Оставить прежний'}).click();await expect(title).toHaveValue('Моя проверенная версия');await expect(review.getByLabel('Количество строки 1')).toHaveValue('120');await expect(review.getByRole('button',{name:'Перенести в форму рецепта'})).toBeDisabled()
- await review.getByRole('button',{name:'Распознать текст'}).click();await replacement.getByRole('button',{name:'Заменить черновик'}).click();await expect(title).toHaveValue('Рис');await expect(review.getByLabel('Количество строки 1')).toHaveValue('180');expect(await counts(page)).toEqual(before)
- await review.getByRole('button',{name:'Отмена импорта'}).click();await confirm(page);await expect(review).toHaveCount(0);expect(await counts(page)).toEqual(before)
+ const review=await openTextImport(page)
+ await parseTextImport(review,'Гречка (2 порции)\nГречневая крупа — 120 г')
+ const title=review.getByLabel('Название',{exact:true});await title.fill('Моя проверенная версия')
+ await startIngredients(review);await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('120')
+ await review.getByRole('button',{name:'Назад',exact:true}).click()
+ await review.getByRole('button',{name:'Назад',exact:true}).click()
+ const raw=review.getByLabel('Текст рецепта')
+ await raw.fill('Рис (3 порции)\nРис — 180 г');await review.getByRole('button',{name:'Распознать рецепт'}).click();const replacement=page.getByRole('dialog',{name:'Заменить черновик рецепта?'})
+ await expect(replacement.getByRole('button',{name:'Оставить прежний'})).toBeFocused();await replacement.getByRole('button',{name:'Оставить прежний'}).click()
+ await expect(raw).toHaveValue('Рис (3 порции)\nРис — 180 г');expect(await counts(page)).toEqual(before)
+ await review.getByRole('button',{name:'Вернуться к черновику'}).click();await expect(title).toHaveValue('Моя проверенная версия')
+ await startIngredients(review);await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('120');expect(await counts(page)).toEqual(before)
+ await review.getByRole('button',{name:'Назад',exact:true}).click();await review.getByRole('button',{name:'Назад',exact:true}).click()
+ await raw.fill('');await expect(review.getByRole('button',{name:'Распознать рецепт'})).toBeDisabled()
+ await raw.fill('Рис (3 порции)\nРис — 180 г');await review.getByRole('button',{name:'Распознать рецепт'}).click();await replacement.getByRole('button',{name:'Заменить',exact:true}).click()
+ await expect(title).toHaveValue('Рис');await startIngredients(review);await expect(review.getByLabel('Количество',{exact:true})).toHaveValue('180');expect(await counts(page)).toEqual(before)
+ await importShell(page).getByRole('button',{name:'Закрыть импорт рецепта'}).click();await confirm(page);await expect(review).toHaveCount(0);expect(await counts(page)).toEqual(before)
 })

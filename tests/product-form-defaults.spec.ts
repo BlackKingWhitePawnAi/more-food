@@ -1,3 +1,4 @@
+import {openTextImport,parseTextImport,startIngredients,importShell} from './recipe-import-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openShoppingSections,openHomeReceipt} from './stock-group-helper'
@@ -40,7 +41,7 @@ test('purchase defaults follow selected package and civil date, manual override/
  expect(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })
 
-test('recipe row package defaults and compatible manual/imported values preserve exact quantities; forecast explicit amount wins',async({page,isMobile})=>{
+test('recipe row package defaults and compatible manual values preserve exact quantities; forecast explicit amount wins',async({page,isMobile})=>{
  await seed(page);await nav(page,'Рецепты').click();const before=await records(page)
  if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
  await openNewRecipe(page);const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true}),qty=recipe.getByLabel('Количество 1'),unit=recipe.getByLabel('Единица 1')
@@ -50,9 +51,28 @@ test('recipe row package defaults and compatible manual/imported values preserve
  await product(recipe,'Товар 1','Упаковка А');await expect(unit).toHaveValue('g');await qty.fill('850');await recipe.getByLabel('Название рецепта').fill('Рецепт автозаполнения');expect(await records(page)).toEqual(before)
  await recipe.getByRole('button',{name:'Сохранить рецепт'}).click();await expect(recipe).toHaveCount(0);await dismiss(page)
  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Рецепт автозаполнения',exact:true})});await card.getByRole('button',{name:'Редактировать рецепт'}).click();const editor=page.getByRole('dialog',{name:'Редактировать рецепт'});await expect(editor.getByLabel('Количество 1')).toHaveValue('850');await product(editor,'Товар 1','Упаковка Б');await expect(editor.getByLabel('Количество 1')).toHaveValue('850');await editor.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
- await page.getByRole('button',{name:'Импорт из текста',exact:true}).click();const imported=page.getByRole('dialog',{name:'Импорт рецепта из текста'});await imported.getByLabel('Текст рецепта').fill('Импорт упаковки (1 порция)\nОвёс автозаполнение — 125 г');await imported.getByRole('button',{name:'Распознать текст'}).click();await imported.getByRole('button',{name:'Перенести в форму рецепта'}).click();await expect(recipe.getByLabel('Количество 1')).toHaveValue('125');await product(recipe,'Товар 1','Упаковка А');await expect(recipe.getByLabel('Количество 1')).toHaveValue('125');await recipe.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
  await nav(page,'Рацион').click();await page.getByRole('button',{name:'Запланировать приготовление'}).click();const cooking=page.getByRole('dialog',{name:'Новое приготовление'});await chooseRecipe(cooking,'Рецепт','Рецепт автозаполнения');await cooking.getByRole('button',{name:'Добавить приготовление'}).click();await expect(cooking).toHaveCount(0);await dismiss(page)
  await nav(page,'Закупки').click();await openShoppingSections(page);await page.getByRole('button',{name:'Заполнить форму покупки'}).click();const purchase=page.getByRole('dialog',{name:'Добавить покупку'});await expect(purchase.getByLabel(/^Количество/)).toHaveValue('1000');await expect(purchase.getByLabel('Годен до')).toHaveValue('2026-12-30');expect((await records(page)).stockLots).toEqual(before.stockLots)
+})
+
+test('imported recipe row retains explicit amount after choosing a compatible package and cancelling writes nothing',async({page,isMobile})=>{
+ await seed(page);await nav(page,'Рецепты').click();const before=await records(page)
+ if(isMobile){await page.setViewportSize({width:320,height:760});await page.addStyleTag({content:'html{font-size:200%}'})}
+ const imported=await openTextImport(page)
+ await parseTextImport(imported,'Импорт упаковки (1 порция)\nОвёс автозаполнение — 125 г')
+ await startIngredients(imported)
+ const amount=imported.getByLabel('Количество',{exact:true})
+ await expect(amount).toHaveValue('125')
+ await imported.getByRole('button',{name:'Указать конкретную упаковку'}).click()
+ await product(imported,'Конкретная упаковка','Упаковка А')
+ await expect(imported.getByRole('combobox',{name:'Конкретная упаковка',exact:true})).toHaveValue(/Упаковка А/)
+ await expect(amount).toHaveValue('125')
+ await expect(imported.getByLabel('Единица',{exact:true})).toHaveValue('g')
+ expect(await records(page)).toEqual(before)
+ await importShell(page).getByRole('button',{name:'Закрыть импорт рецепта'}).click()
+ await discardChangedDraft(page)
+ await expect(imported).toHaveCount(0)
+ expect(await records(page)).toEqual(before)
 })
 
 test('fixed scanner purchase offers one package and known editable expiry',async({page})=>{

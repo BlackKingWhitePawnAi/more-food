@@ -10,6 +10,7 @@ import { ShareRepository } from '../../infrastructure/sharing/repository'
 import type { OutgoingSelection, OutgoingTransferRecord } from '../../infrastructure/sharing/records'
 import { encodeTransfer } from '../../domain/sharing/codec'
 import { validateShareEnvelope } from '../../domain/sharing/schema'
+import { recipeEvidenceLegacyBlockReason } from '../../domain/recipes'
 import { Button, Field } from '../../ui/components'
 import { EntityDialogShell } from '../../ui/EntityDialogShell'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
@@ -33,6 +34,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   const [measured,setMeasured]=useState(()=>target.kind==='product_stock'&&!(target.lots.find(lot=>lot.id===target.selectedId)?.max??0))
   const [initialQuantities]=useState<Record<string,string>>(()=>target.kind==='recipe'?{}:Object.fromEntries(target.lots.map(lot=>[lot.id,target.kind==='cooked_batch'&&target.initialGroupPortions?String(target.initialGroupPortions[lot.id]??0):lot.id===target.selectedId?(target.kind==='cooked_batch'?String(target.initialPortions??1):initialShareAmount(measured?lot.maxQuantity??0:lot.max,measured)):'0'])))
   const [quantities,setQuantities]=useState(initialQuantities)
+  const [compatible,setCompatible]=useState(false),[evidence,setEvidence]=useState<{blocked:string|null}>(),[formatChanged,setFormatChanged]=useState(false)
   const [preview,setPreview]=useState<Preview>(),[frame,setFrame]=useState(0),[ready,setReady]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[shown,setShown]=useState(false)
   const locked=useRef(false),notify=useNotify(),autoId=useRef(crypto.randomUUID())
   const today=useCurrentLocalDate(),hintId=useId()
@@ -75,7 +77,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
     setPreview(undefined);setReady(false);setError('')
   }
   function choose():OutgoingSelection{
-    if(target.kind==='recipe')return {kind:'recipe',recipeId:target.recipeId}
+    if(target.kind==='recipe')return {kind:'recipe',recipeId:target.recipeId,...(compatible?{compatibleWithoutEvidence:true as const}:{})}
     const picked=lots.filter(lot=>parsed(quantities[lot.id]??'')>0)
     return target.kind==='cooked_batch'?{kind:'cooked_batch',lots:picked.map(lot=>({batchId:lot.id,portions:Number(quantities[lot.id])}))}
       :{kind:'product_stock',productId:target.productId,lots:picked.map(lot=>measured?{lotId:lot.id,quantity:parsed(quantities[lot.id]??'')}:{lotId:lot.id,units:Number(quantities[lot.id])})}
@@ -85,10 +87,24 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
     locked.current=true;setBusy(true);setError('');setPreview(undefined);setReady(false)
     try{
       const record=await trackAppOperation(()=>repository.prepare(selection,id))
+      if(selection.kind==='recipe'&&!selection.compatibleWithoutEvidence&&record.envelope.kind==='recipe'){
+        const intents=record.envelope.payload.recipe.ingredientIntents??[]
+        setEvidence(intents.length?{blocked:recipeEvidenceLegacyBlockReason(intents)}:undefined)
+      }
       const frames=await encodeTransfer(record.envelope,validateShareEnvelope)
       setPreview({record,frames});setFrame(0);setShown(true)
     }catch(cause){setError(cause instanceof Error?cause.message:'Не удалось сформировать QR.')}
     finally{locked.current=false;setBusy(false)}
+  }
+  /** A mode change is an explicit new immutable transfer, not a revision to the
+   * registered ID. The existing lock prevents racing generations; no old
+   * canvas remains while preparing the new frame(s). */
+  function changeRecipeCompatibility(next:boolean){
+    if(target.kind!=='recipe'||!evidence||evidence.blocked||locked.current||next===compatible)return
+    const id=crypto.randomUUID()
+    autoId.current=id
+    setCompatible(next);setFormatChanged(true)
+    void generate({kind:'recipe',recipeId:target.recipeId,...(next?{compatibleWithoutEvidence:true as const}:{})},id)
   }
   // Share is an explicit action opening this dialog. A recipe copy has no
   // quantity or debit button; immediately render its immutable code.
@@ -115,6 +131,12 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
           {target.kind==='product_stock'&&<><p>До кнопки «Поделился» остаток не изменится.</p><p>Для QR с количеством в базовых единицах получателю нужна обновлённая версия приложения.</p></>}
         </InfoBadgePopover>
       </div>
+      {target.kind==='recipe'&&evidence&&<div className={styles.recipeCompatibility}>
+        <small role="status">{compatible?'Совместимый QR: количества сохранены, история уточнений исключена.':evidence.blocked??'Для QR с исходными сведениями получателю нужно обновить приложение.'}</small>
+        {!evidence.blocked&&<label className={styles.measureToggle}><input type="checkbox" aria-describedby={hintId} checked={compatible} disabled={busy} onChange={event=>changeRecipeCompatibility(event.target.checked)}/> QR для старой версии</label>}
+        {!evidence.blocked&&<small id={hintId}>Разделы, пометки и история уточнений не передаются. Ваш рецепт не изменится.</small>}
+        {formatChanged&&shown&&<small>Ранее показанный код не отзывается.</small>}
+      </div>}
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
         {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label className={styles.measureToggle}><input type="checkbox" checked={measured} disabled={busy||waiting} onChange={event=>toggleMeasure(event.target.checked)}/> Передать в {target.baseUnit==='pcs'?'штуках':target.baseUnit==='ml'?'миллилитрах':'граммах'}</label>}
         {target.kind==='cooked_batch'&&<p>Выберите целое количество порций. До кнопки «Поделился» остаток не изменится.</p>}

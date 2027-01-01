@@ -10,6 +10,8 @@ import {
 } from '../quantities'
 import { err, ok, type Result } from '../quantities/result'
 import type { NutritionItem, NutritionSources } from '../nutrition'
+import {recipeIntentError,recipeOperationBlockReason,type RecipeIngredientIntent} from './intents'
+export {recipeIntentError,recipeOperationBlockReason,recipeShareBlockReason,recipeEvidenceLegacyBlockReason,isRecipeIngredientIntent,updateResolvedIntent,type RecipeIngredientIntent,type RecipeIntentProvenance,type RecipeSourceQuantity} from './intents'
 import { cloneRecipeOrigin,isRecipeOrigin,type RecipeOrigin } from './origin'
 export { cloneRecipeOrigin,isRecipeOrigin,sameRecipeOrigin,STARTER_RECIPE_REVISION,STARTER_RECIPE_SOURCE_URL,STARTER_RECIPE_LICENSE,STARTER_RECIPE_ATTRIBUTION,type RecipeOrigin } from './origin'
 
@@ -46,8 +48,9 @@ export interface ResolvedRecipeItem extends RecipeItemDraft, NutritionItem {
 export interface RecipeDraft {
   id: string
   title: string
-  servings: number
+  servings: number | null
   items: readonly RecipeItemDraft[]
+  ingredientIntents?: readonly RecipeIngredientIntent[]
   instructions?: string
   cookedYieldG?: number
   category?: RecipeCategory
@@ -57,8 +60,9 @@ export interface RecipeDraft {
 export interface ResolvedRecipe {
   id: string
   title: string
-  servings: number
+  servings: number | null
   items: readonly ResolvedRecipeItem[]
+  ingredientIntents?: readonly RecipeIngredientIntent[]
   instructions?: string
   cookedYield?: Quantity
   category?: RecipeCategory
@@ -139,14 +143,16 @@ export function resolveRecipe(
   draft: RecipeDraft,
   contexts: ReadonlyMap<string, RecipeItemContext>,
 ): Result<ResolvedRecipe> {
-  if (!draft.id || !draft.title.trim() || draft.items.length === 0) {
+  if (!draft.id || !draft.title.trim()) {
     return err('INVALID_RECIPE', 'Укажите название и хотя бы один ингредиент')
   }
   if (draft.category !== undefined && !isRecipeCategory(draft.category)) {
     return err('INVALID_RECIPE', 'Неизвестная категория рецепта')
   }
   if(draft.recipeOrigin!==undefined&&!isRecipeOrigin(draft.recipeOrigin))return err('INVALID_RECIPE','Некорректный источник рецепта')
-  if (!Number.isFinite(draft.servings) || draft.servings <= 0) {
+  const intentError=recipeIntentError(draft)
+  if(intentError)return err('INVALID_RECIPE',intentError)
+  if (draft.servings!==null&&(!Number.isFinite(draft.servings) || draft.servings <= 0)) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
   }
   const items: ResolvedRecipeItem[] = []
@@ -172,6 +178,7 @@ export function resolveRecipe(
     title: draft.title.trim(),
     servings: draft.servings,
     items,
+    ...(draft.ingredientIntents===undefined?{}:{ingredientIntents:structuredClone(draft.ingredientIntents)}),
     ...(draft.instructions === undefined ? {} : { instructions: draft.instructions }),
     ...(cookedYield === undefined ? {} : { cookedYield }),
     ...(draft.category === undefined ? {} : { category: draft.category }),
@@ -183,10 +190,12 @@ export function scaleRecipe(recipe: ResolvedRecipe, servings: number): Result<Sc
   if (recipe.category !== undefined && !isRecipeCategory(recipe.category)) {
     return err('INVALID_RECIPE', 'Неизвестная категория рецепта')
   }
-  if (!Number.isFinite(recipe.servings) || recipe.servings <= 0
+  if (recipe.servings===null||!Number.isFinite(recipe.servings) || recipe.servings <= 0
     || !Number.isFinite(servings) || servings <= 0) {
     return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
   }
+  const blocked=recipeOperationBlockReason(recipe)
+  if(blocked)return err('INVALID_RECIPE',blocked)
   const items: ScaledRecipeItem[] = []
   for (const item of recipe.items) {
     const quantity = scaleQuantity(item.normalizedQty, recipe.servings, servings)

@@ -1,56 +1,65 @@
-.panel { display: grid; min-width: 0; gap: var(--space-3); background: var(--surface); border: var(--stroke-hairline) solid var(--line); border-radius: var(--radius); padding: var(--space-3); }
-.panel h2 { font-size: var(--type-dialog-title-size); }
-.panel label { display: grid; gap: var(--space-1-5); min-width: 0; font-size: var(--type-label-size); color: var(--on-surface-variant); font-weight: var(--type-label-weight); }
-.panel :is(input:not([type="checkbox"]), select, textarea) { color: var(--ink); width: 100%; min-width: 0; border: var(--stroke-hairline) solid var(--line); border-radius:var(--radius-control); background: var(--canvas); padding: var(--space-2-5) var(--space-3); font-weight: var(--weight-regular); min-height: var(--size-legacy-compact); }
-.panel textarea { resize: vertical; }
-.row { display: grid; min-width: 0; gap: var(--space-2); margin: 0; border: var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); padding: var(--space-2); }
-.row legend { padding-inline: var(--space-1-5); font-size: var(--type-label-size); font-weight: var(--weight-action); color: var(--on-surface-variant); }
-.rowGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--layout-generic-cell-min)), 1fr)); gap: var(--space-3); min-width: 0; }
-.panel .check { display: flex; align-items: flex-start; gap: var(--space-2); color: var(--ink); min-height: var(--size-compact-chip); }
-.check input { width: var(--size-icon); height: var(--size-icon); flex: 0 0 var(--size-icon); accent-color: var(--accent); margin:var(--space-check-top) 0 0; }
-.actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
-.primary, .secondary { min-height: var(--size-legacy-compact); border-radius:var(--radius-control); padding: var(--space-2-5) var(--space-3-5); font-size: var(--type-button-size); font-weight: var(--type-button-weight); }
-.primary { background: var(--primary); color: var(--on-primary); border: var(--stroke-hairline) solid var(--primary); }
-.secondary { background: var(--surface); color: var(--accent); border: var(--stroke-hairline) solid var(--line); }
-.primary:disabled { opacity: .6; }
-.raw { font-weight: var(--weight-action); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; }
-.match, .hint { color: var(--on-surface-variant); line-height: var(--leading-description); font-size: var(--type-description-size); overflow-wrap: anywhere; }
-.issues { margin: 0; padding-left: var(--space-5); color: var(--on-secondary-container); line-height: var(--leading-description); font-size: var(--type-description-size); }
-.error { color: var(--error); font-size: var(--type-error-size); line-height: var(--leading-description); }
-.panel { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); box-shadow:var(--shadow-1); }
-.row { background:var(--surface); border-color:var(--outline-variant); border-radius:var(--radius-card); }
-.panel :is(input:not([type="checkbox"]),select,textarea) { min-height:var(--target); font-size:var(--type-input-size); }
-.panel .check { min-height:var(--target); align-items:center; }
-.primary,.secondary { min-height:var(--target); border-radius:var(--radius-control); }
-.error { color:var(--error); }
-.issues { background:var(--secondary-container); color:var(--on-secondary-container); border-radius:var(--radius-card); padding:var(--space-3) var(--space-3) var(--space-3) var(--space-7); }
 
-/* Form rows align at the controls, and text naturally wraps at word boundaries. */
-.rowGrid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-form-field-min)),1fr)); align-items:end; min-inline-size:0; }
-.rowGrid > label { align-self:end; }
-.panel label,.raw,.match,.hint,.issues,.error { overflow-wrap:break-word; word-break:normal; }
-.panel :is(input:not([type="checkbox"]),select,textarea) { font-size:var(--type-input-size); max-inline-size:100%; }
-.panel .check { align-items:flex-start; overflow-wrap:anywhere; }
-.check > span { min-inline-size:0; }
-.check input { flex:none; margin-block-start:var(--space-checkbox-align); }
-.actions { align-items:center; min-inline-size:0; }
-.actions > button { max-inline-size:100%; min-block-size:var(--target); overflow-wrap:break-word; white-space:normal; text-align:center; }
-@media(max-width:430px){.panel{padding:var(--space-3)}.rowGrid{grid-template-columns:minmax(0,1fr)}}
+.wizard { display:flex; flex-direction:column; min-inline-size:0; min-block-size:0; block-size:100%; gap:var(--space-2); }
+.stepBody { display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; align-content:start; gap:var(--space-2); min-inline-size:0; min-block-size:0; flex:1 1 auto; overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+.stepBody p,.stepFields p { margin:0; overflow-wrap:anywhere; }
+.stepHeading { margin:0; font-size:var(--type-dialog-title-size); font-weight:var(--weight-action); overflow-wrap:anywhere; }
+.stepHeading:focus:not(:focus-visible) { outline:none; }
+.stepFields,.summaryList,.options { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; }
+.progress { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; padding:var(--space-2); border:0; background:transparent; color:var(--on-surface-variant); text-align:start; font-size:var(--type-label-size); }
+.progress span { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:var(--space-1); }
+.progress progress,.stepBody progress { width:100%; accent-color:var(--primary); }
+.footer { display:flex; flex-wrap:wrap; gap:var(--space-2); padding-block:var(--space-2); border-block-start:var(--stroke-hairline) solid var(--line); flex:0 0 auto; background:var(--surface); }
+.footer > button { flex:1 1 auto; }
+.method,.summaryItem { display:flex; align-items:center; gap:var(--space-2); border:var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); padding:var(--space-2); min-block-size:var(--target); min-inline-size:0; background:var(--surface); color:var(--on-surface); text-align:start; overflow-wrap:anywhere; }
+.method > span,.summaryItem > span { flex:1; min-inline-size:0; }
+.method small,.source small { display:block; color:var(--on-surface-variant); font-size:var(--type-description-size); }
+.summaryItem small { max-inline-size:45%; overflow-wrap:anywhere; color:var(--on-surface-variant); font-size:var(--type-description-size); }
+.method svg,.summaryItem svg { flex:none; color:var(--primary); }
+.source,.warning { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-1); min-inline-size:0; border-radius:var(--radius-card); padding:var(--space-2); background:var(--surface-container); color:var(--on-surface); overflow-wrap:anywhere; }
+.warning { background:var(--secondary-container); color:var(--on-secondary-container); font-size:var(--type-description-size); }
+.source strong { font-weight:var(--weight-action); }
+.summaryCounts,.rowGrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--layout-generic-cell-min)),1fr)); gap:var(--space-2); min-inline-size:0; }
+.actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--space-2); }
+.check { display:flex; align-items:flex-start; gap:var(--space-2); color:var(--on-surface); }
+.check input { width:var(--size-icon); height:var(--size-icon); flex:none; accent-color:var(--accent); }
+.raw { white-space:pre-wrap; overflow-wrap:anywhere; }
+.match,.hint { color:var(--on-surface-variant); font-size:var(--type-description-size); overflow-wrap:anywhere; }
+.massRemedy { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); border:var(--stroke-hairline) solid var(--line); }
+.file { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border:var(--stroke-hairline) solid var(--line); border-radius:var(--radius-card); }
+.file input { max-inline-size:100%; }
+.wizard :is(input:not([type="checkbox"]),select,textarea){min-inline-size:0;width:100%; color:var(--on-surface);font:inherit;}
 
-/* The import panel is one raised section; proposed/excluded rows stay flat. */
-.panel { border:0; box-shadow:var(--card-elevation); }
-.row { border:var(--stroke-hairline) solid var(--card-outline); background:var(--card-flat-surface); box-shadow:none; }
-.rowHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-inline-size:0; }
-.rowHeader .raw { flex:1 1 var(--layout-form-option-min); min-inline-size:0; }
-.removeRow { color:var(--error); margin-inline-start:auto; min-block-size:var(--target); }
-.removedRow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--space-2); min-width:0; padding:var(--space-3); margin:0; border:var(--stroke-hairline) solid var(--card-outline); border-radius:var(--radius-card); background:var(--surface-container); box-shadow:none; }
-.removedRow legend { padding-inline:var(--space-1-5); font-size:var(--type-label-size); color:var(--on-surface-variant); font-weight:var(--weight-action); }
-.removedContent { flex:1 1 var(--layout-form-field-min); min-width:0; display:grid; gap:var(--space-1); justify-items:start; }
+/* An explicit fullscreen wizard gets a fixed header/footer and an internal
+   step scrollport. In very short visual viewports the native dialog also
+   scrolls rather than clipping controls. */
+:global(dialog[data-dialog-presentation="fullscreen"][open]):has(.wizard) { display:flex; flex-direction:column; }
+:global(dialog[data-dialog-presentation="fullscreen"][open]):has(.wizard) > div:has(> .wizard) { flex:1 1 auto; min-block-size:var(--target); display:flex; flex-direction:column; }
+.wizard { flex:1 1 auto; block-size:auto; }
+.stepBody { min-block-size:var(--target); }
+.progress progress { block-size:var(--size-progress-dense); }
+.aiMethod { color:var(--ai-action-on); background:var(--ai-action-gradient); background-size:200% 100%; animation:importShimmer var(--motion-ai-shimmer) ease-in-out infinite alternate; }
+.aiMethod :is(small,svg) { color:inherit; }
+@keyframes importShimmer { from { background-position:0% 50%; } to { background-position:100% 50%; } }
+@media(prefers-reduced-motion:reduce) { .aiMethod { animation:none; background-position:50% 50%; } }
 
-/* Required markers remain inline with custom selector labels. */
-.panel label[for] { display:block; }
-.panel.dialogPanel{padding:0;background:transparent;border:0;box-shadow:none;min-inline-size:0}
+/* Animate the content without translating the scrollport itself outside
+   the wizard. A positive inline transform expands its parent's scrollWidth
+   during the transition, even when all controls fit at rest. */
+.stepBody { animation:importStepAppear var(--motion-appear) ease-out; }
+@keyframes importStepAppear { from { opacity:0; } to { opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .stepBody { animation:none; } }
 
-.massRemedy { display:grid; gap:var(--space-2); min-inline-size:0; padding:var(--space-2); border-radius:var(--radius-card); background:var(--surface-container); overflow-wrap:anywhere; }
-.massRemedy :is(label,input,select,button) { min-inline-size:0; max-inline-size:100%; }
-.massRemedy button { min-block-size:var(--target); white-space:normal; }
+.nutritionGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--space-2); margin:0; min-inline-size:0; }
+.nutritionGrid div,.nutritionGrid dd { min-inline-size:0; overflow-wrap:anywhere; }
+.nutritionGrid dt { color:var(--on-surface-variant); font-size:var(--type-description-size); }
+.nutritionGrid dd { margin:0; font-weight:var(--weight-action); }
+
+/* Method choices are one vertical list intrinsic to their wrapped text.
+   Auto tracks with only a 48px minimum may compress when the fullscreen
+   scrollport has less height; a following card can then overlap its text
+   and hit target. Let rows grow and let the existing step body scroll. */
+.methodList { display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; align-content:start; gap:var(--space-2); min-inline-size:0; min-block-size:max-content; }
+.sourceMethod { display:grid; grid-template-columns:var(--size-icon-large) minmax(0,1fr) var(--size-icon-large); grid-auto-rows:max-content; align-items:center; align-content:center; inline-size:100%; block-size:auto; min-block-size:var(--target); }
+.sourceMethod > span { display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; gap:var(--space-1); min-inline-size:0; overflow-wrap:anywhere; }
+.sourceMethod :is(strong,small) { display:block; min-inline-size:0; overflow-wrap:anywhere; }
+.sourceMethod > svg { inline-size:var(--size-icon-large); block-size:var(--size-icon-large); }

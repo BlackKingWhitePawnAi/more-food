@@ -1,8 +1,9 @@
 import { normalizeQuantity, type InputUnit } from '../../domain/quantities'
+import type { RecipeCategory } from '../../domain/recipes'
 import { recipeItemContext } from '../../domain/recipes/catalogue-adapter'
 import { linkIngredient, linkProducts, normalizeWords, splitBrand } from './matching'
 import type {
-  AmountRange, CatalogIndex, ExtractedItem, ImportedPackageSize, ImportedRecipeDraft,
+  AmountRange, CatalogIndex, ExtractedItem, ExtractedQuantity, ImportedPackageSize, ImportedRecipeDraft,
   ImportedUnit, ImportIssue, ImportIssueCode, SourceSpan,
 } from './types'
 
@@ -67,6 +68,10 @@ const unitPatterns: readonly [ImportedUnit, RegExp][] = [
   ['l', /^(?:л\.?|литр(?:а|ов)?|l)(?![\p{L}\p{N}])/iu],
   ['g', /^(?:гр?\.?|грамм(?:а|ов)?|g)(?![\p{L}\p{N}])/iu],
   ['pcs', /^(?:шт\.?|штук(?:а|и|у)?|pcs)(?![\p{L}\p{N}])/iu],
+  ['pinch', /^(?:щепот(?:ка|ки|ок))(?![\p{L}\p{N}])/iu],
+  ['clove', /^(?:зубчик(?:а|ов)?)(?![\p{L}\p{N}])/iu],
+  ['slice', /^(?:ломтик(?:а|ов)?)(?![\p{L}\p{N}])/iu],
+  ['sprig', /^(?:веточ(?:ка|ки|ек))(?![\p{L}\p{N}])/iu],
   ['unknown', /^(?:щепот(?:ка|ки|ок)|горст(?:ь|и|ей)|зубчик(?:а|ов)?|пуч(?:ок|ка|ков)|ломтик(?:а|ов)?|кап(?:ля|ли|ель)|кубик(?:а|ов)?)(?![\p{L}\p{N}])/iu],
 ]
 type UnitMatch = { unit: ImportedUnit; raw: string; rest: string }
@@ -123,7 +128,10 @@ const MESSAGES: Record<ImportIssueCode, string> = {
   'package-size-conflict': 'Указанный размер упаковки не совпадает с найденным товаром.',
   'conversion-required': 'Нужен подтверждённый коэффициент или корректировка количества.',
   'optional-quantity': 'Уточните количество или явно исключите необязательную строку.',
-  'ambiguous-amount': 'В строке найден дополнительный числовой фрагмент; проверьте количество.',
+  'ambiguous-amount': 'В рецепте несколько чисел; уточните количество.',
+  'duplicate-source-fragment': 'Этот фрагмент повторяется. Оставьте оба или уберите повтор.',
+  'quantity-conflict': 'Количество в JSON отличается от текста рецепта. Выберите правильное.',
+  'quantity-recovered': 'Количество найдено в тексте рецепта; проверьте его.',
 }
 
 export function importIssue(code: ImportIssueCode, blocking = true): ImportIssue {
@@ -150,8 +158,30 @@ function supportedInputUnit(unit: ImportedUnit | null): unit is InputUnit {
   return unit !== null && (isPhysicalUnit(unit) || unit === 'package' || unit === 'percent')
 }
 
+/** Fat percentages, cooking time, temperature and dimensions are not ingredient amounts. */
+function findAmount(content: string): RegExpExecArray | null {
+  const expression = new RegExp(amountRe.source, 'gu')
+  for (const match of content.matchAll(expression)) {
+    const after = content.slice(match.index + match[0].length).trimStart()
+    if (/^(?:°\s*[cсfф]?|(?:мин(?:ут[а-я]*)?|час(?:а|ов)?|сек(?:унд[а-я]*)?|см|мм)(?!\p{L}))/iu.test(after)) continue
+    if (/^%/u.test(after) && !/^%\s*(?:от\s+)?(?:упаковки|пачки|пакета)/iu.test(after)) continue
+    return match
+  }
+  return null
+}
+const preparationModifier = /(?:^|\s)(?:растопленн(?:ое|ый|ая|ые|ого|ой)|размягченн(?:ое|ый|ая|ые|ого|ой)|размягчённ(?:ое|ый|ая|ые|ого|ой)|нарезанн(?:ое|ый|ая|ые|ого|ой)|комнатной\s+температуры)(?=\s|[,;]|$)/iu
+const approximateRe = /(?:^|\s)(?:примерно|около|приблизительно|прибл\.|≈|~)\s*/iu
+const openBoundRe = /(?:^|\s)(?:до|не\s+(?:менее|более)|от)\s*$/iu
+const householdUnits: readonly ImportedUnit[] = ['tbsp', 'tsp', 'glass', 'pinch', 'clove', 'slice', 'sprig', 'other']
+export function quantityMetadata(amount: number | null, range: AmountRange | undefined, rawText: string, approximate = false): ExtractedQuantity {
+  if (range) return { kind: 'range', value: null, min: range.min, max: range.max, approximate }
+  if (amount !== null) return { kind: 'exact', value: amount, min: null, max: null, approximate }
+  return { kind: /по\s+вкусу/iu.test(rawText) ? 'to_taste' : 'unspecified', value: null, min: null, max: null, approximate: false }
+}
+
 function extractItem(
   content: string, rawText: string, span: SourceSpan, catalog: CatalogIndex, servingSection: boolean,
+  section: string | null = null, componentIndex = 0,
 ): ExtractedItem {
   const issues: ImportIssue[] = []
   let rawUnitText: string | null = null
@@ -161,8 +191,10 @@ function extractItem(
   let range: AmountRange | undefined
   let packageSize: ImportedPackageSize | undefined
   let qualifier: string | undefined
+  let boundNote: string | undefined
   let label = content
-  const occurrence = amountRe.exec(content)
+  const occurrence = findAmount(content)
+  const approximate = approximateRe.test(content)
   if (occurrence?.groups?.amount) {
     rawAmountText = occurrence.groups.amount.trim()
     const parsed = parseAmount(rawAmountText)
@@ -170,7 +202,10 @@ function extractItem(
     range = parsed.range
     if (range) addOnce(issues, 'quantity-range')
     else if (!amount) addOnce(issues, 'invalid-amount')
-    const before = cleanName(content.slice(0, occurrence.index))
+    const originalBefore = content.slice(0, occurrence.index)
+    const openBound = openBoundRe.test(originalBefore)
+    const before = cleanName(originalBefore.replace(openBoundRe, ' ').replace(approximateRe, ' '))
+    if (openBound) { amount = null; range = undefined; addOnce(issues, 'ambiguous-amount'); boundNote = content }
     const after = content.slice(occurrence.index + occurrence[0].length).trim()
     const matchedUnit = readUnit(after)
     unit = matchedUnit?.unit ?? null
@@ -204,10 +239,18 @@ function extractItem(
   const stripped = stripQualifier(label)
   label = stripped.label
   qualifier = stripped.qualifier ?? qualifier
+  const preparation = preparationModifier.exec(label)
+  if(preparation){ label=cleanName(label.replace(preparationModifier,' ')); qualifier=[qualifier,preparation[0].trim()].filter(Boolean).join('; ') }
   if (servingSection) qualifier = qualifier ? `для подачи; ${qualifier}` : 'для подачи'
   if (qualifier && qualifierRe.test(qualifier)) addOnce(issues, 'optional-quantity', amount === null)
-  const brandSplit = splitBrand(label, catalog.products)
-  const name = brandSplit.label || null
+  if (!unit && amount === null && range === undefined && qualifier && /щепотка/iu.test(qualifier)) {
+    unit = 'pinch'
+    rawUnitText = 'щепотка'
+  }
+  const alternative = /(?:^|\s)или(?:\s|$)/iu.test(label)
+  const brandSplit = splitBrand(alternative ? '' : label, catalog.products)
+  const name = alternative ? null : (/\d[.,]?\d*\s*%/u.test(label) && !brandSplit.brand ? label.toLowerCase().replace(/[–—]\s*/g, '').replace(/\s+/g, ' ').trim() : brandSplit.label) || null
+  if (alternative) addOnce(issues, 'ambiguous-ingredient')
   if (!name) addOnce(issues, 'missing-name')
   const match = linkIngredient(brandSplit.label, catalog.ingredients)
   if (match.status === 'unmatched') addOnce(issues, 'unmatched-ingredient')
@@ -222,8 +265,8 @@ function extractItem(
       addOnce(issues, 'inferred-unit')
     } else addOnce(issues, 'missing-unit')
   }
-  if (unit === 'unknown') addOnce(issues, 'unknown-unit')
-  if (unit === 'tbsp' || unit === 'tsp' || unit === 'glass') addOnce(issues, 'measure-volume-required')
+  if (unit === 'unknown' || unit === 'other' || (unit !== null && ['pinch', 'clove', 'slice', 'sprig'].includes(unit))) addOnce(issues, 'unknown-unit')
+  if (unit !== null && householdUnits.includes(unit)) addOnce(issues, 'measure-volume-required')
   const packageMode = unit === 'package' || unit === 'percent'
   const products = linkProducts(match.candidateIds, brandSplit.brand, packageSize, packageMode, catalog)
   if (products.unmatchedBrand || brandSplit.ambiguousBrand) addOnce(issues, 'unmatched-brand')
@@ -241,10 +284,12 @@ function extractItem(
   }
 
   return {
-    id: `line-${span.line}-${span.start}`,
+    id: `line-${span.line}-${span.start}-${componentIndex}`,
     rawText, span, name, brand: brandSplit.brand,
     amount: amount?.number ?? null, amountText: amount?.text ?? null, rawAmountText,
     ...(range === undefined ? {} : { range }), unit, rawUnitText,
+    quantity: quantityMetadata(amount?.number ?? null, range, rawText, approximate),
+    section, note: boundNote ?? qualifier ?? null, sourceLine: span.line, componentIndex,
     ...(packageSize === undefined ? {} : { packageSize }),
     ...(qualifier === undefined ? {} : { qualifier }),
     candidateIds: match.candidateIds,
@@ -252,6 +297,35 @@ function extractItem(
     productCandidateIds: products.productCandidateIds,
     ...(products.productId === undefined ? {} : { productId: products.productId }),
     matchStatus: match.status, issues,
+  }
+}
+
+/** Only an explicitly paired two-component phrase with explicit piece units
+ * is split. The original fragment remains unchanged for both components. */
+export function extractRecipeFragment(
+  content: string, rawText: string, span: SourceSpan, catalog: CatalogIndex,
+  servingSection = false, section: string | null = null, componentIndex = 0,
+): ExtractedItem[] {
+  const pieces = '(?:шт\\.?|штук(?:а|и|у)?|pcs)'
+  const paired = new RegExp('^(.+?)\\s*\\+\\s*(.+?)\\s+(' + atom + ')\\s*(' + pieces + ')\\s*\\+\\s*(' + atom + ')\\s*(' + pieces + ')$', 'iu').exec(content.trim())
+  if (paired && !amountRe.test(paired[1]!) && !amountRe.test(paired[2]!) && parseAtom(paired[3]!) && parseAtom(paired[5]!)) {
+    return [
+      extractItem(paired[1] + ' ' + paired[3] + ' ' + paired[4], rawText, span, catalog, servingSection, section, componentIndex),
+      extractItem(paired[2] + ' ' + paired[5] + ' ' + paired[6], rawText, span, catalog, servingSection, section, componentIndex + 1),
+    ]
+  }
+  return [extractItem(content, rawText, span, catalog, servingSection, section, componentIndex)]
+}
+
+/** Repetition is a review cue, never deduplication. Same-line split components
+ * are not duplicates; equal raw fragments on distinct source lines are. */
+export function markRepeatedFragments(items: ExtractedItem[]): void {
+  const first = new Map<string, number>()
+  for (const item of items) {
+    const key = item.rawText.trim().toLowerCase() + '\u0000' + (item.componentIndex ?? 0)
+    const previous = first.get(key)
+    if (previous !== undefined && previous !== (item.sourceLine ?? item.span.line)) addOnce(item.issues, 'duplicate-source-fragment', false)
+    else first.set(key, item.sourceLine ?? item.span.line)
   }
 }
 
@@ -263,7 +337,8 @@ const ingredientsHeader = /^(?:ингредиенты|продукты|сост�
 const preparationHeader = /^(?:приготовление|инструкция|инструкции|способ приготовления|шаги|как готовить)\s*:?\s*$/iu
 const notesHeader = /^(?:примечание|примечания|совет|советы)\s*:?\s*$/iu
 const servingHeader = /^(?:для подачи|для украшения)\s*:?\s*$/iu
-const startsInstruction = /^(?:шаг\s+\d+\b|(?:обжар|свар|отвар|смеша|перемеша|нареж|измельч|добав|разогре|постав|влей|вылей|взбей|всып|запека|подава|подай|обжечь|промой|промы|помы|растоп|размягч|полож|соедин|пореж|приготов|перелож|очист|разреж|натр|высып|залей|довед|варить|тушить|жарить|запечь|выпекать)\p{L}*)(?=\s|[,.:!]|$)/iu
+const ingredientSectionHeader = /^(?:тесто|начинка|крем|соус|глазурь|для смазывания|для теста|для начинки|для крема|для соуса)\s*:?\s*$/iu
+const startsInstruction = /^(?:шаг\s+\d+\b|(?:обжар|свар|отвар|смеша|перемеша|нареж|измельч|добав|разогре|постав|влей|вылей|взбей|всып|запека|подава|подай|обжечь|промой|промы|помы|растоп|размягч|полож|соедин|пореж|приготов|перелож|очист|разреж|натр|высып|залей|довед|замес|вымес|раскат|сверн|распредел|смаж|варить|тушить|жарить|запечь|выпекать)\p{L}*)(?=\s|[,.:!]|$)/iu
 
 function takeServings(value: string): { remaining: string; amount: number | null } | null {
   const pattern = /(?:(?:количество\s+)?порци(?:й|и|я)\s*[:=–—-]?\s*(\d+(?:[.,]\d+)?)|(?:\(\s*)?(?:на\s+)?(\d+(?:[.,]\d+)?)\s+порци(?:й|и|я|ю)(?:\s*\))?)(?!\p{L})/iu
@@ -282,6 +357,8 @@ export function parseRecipeText(text: string, catalog: CatalogIndex): ImportedRe
   let title: string | null = null
   let servings: number | null = null
   let seenServings = false
+  let category: RecipeCategory | null = null
+  let section: string | null = null
   let mode: 'initial' | 'ingredients' | 'instructions' | 'notes' | 'serving' = 'initial'
   const items: ExtractedItem[] = []
   const instructions: string[] = []
@@ -296,10 +373,19 @@ export function parseRecipeText(text: string, catalog: CatalogIndex): ImportedRe
     let value = trimListMarker(raw)
     if (!value) continue
     const span = { line: lineNo, start: line.index, end: line.index + raw.length }
-    if (ingredientsHeader.test(value)) { mode = 'ingredients'; continue }
+    if (ingredientsHeader.test(value)) { mode = 'ingredients'; section = null; continue }
     if (preparationHeader.test(value)) { mode = 'instructions'; continue }
     if (notesHeader.test(value)) { mode = 'notes'; continue }
-    if (servingHeader.test(value)) { mode = 'serving'; continue }
+    if (servingHeader.test(value)) { mode = 'serving'; section = cleanName(value); continue }
+    if (ingredientSectionHeader.test(value) && mode !== 'instructions' && mode !== 'notes' && (mode !== 'initial' || title !== null || value.endsWith(':'))) {
+      mode = 'ingredients'; section = cleanName(value); continue
+    }
+    const categoryLabel = /^категория\s*:\s*(.+)$/iu.exec(value)
+    if (categoryLabel && mode !== 'instructions' && mode !== 'notes') {
+      const categories: Record<string, RecipeCategory> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', dessert: 'dessert', snack: 'snack', завтрак: 'breakfast', обед: 'lunch', ужин: 'dinner', десерт: 'dessert', перекус: 'snack' }
+      category = categories[categoryLabel[1]!.trim().toLowerCase()] ?? null
+      continue
+    }
     const inlineIngredients = /^(?:ингредиенты|продукты|состав)\s*:\s*(.+)$/iu.exec(value)
     if (inlineIngredients?.[1]) { mode = 'ingredients'; value = inlineIngredients[1].trim() }
     const inlinePreparation = /^(?:приготовление|инструкция|способ приготовления|шаги)\s*:\s*(.+)$/iu.exec(value)
@@ -307,8 +393,9 @@ export function parseRecipeText(text: string, catalog: CatalogIndex): ImportedRe
     const inlineNotes = /^(?:примечание|совет)\s*:\s*(.+)$/iu.exec(value)
     if (inlineNotes?.[1]) { mode = 'notes'; notes.push(inlineNotes[1].trim()); continue }
     if (mode === 'notes') { notes.push(value); continue }
+    if (/^(?:подготовка|время(?: приготовления)?|температура(?: духовки)?|выпекание|запекание)\s*:/iu.test(value)) { notes.push(value); continue }
     if (mode === 'instructions') { instructions.push(value); continue }
-    if (startsInstruction.test(value)) { mode = 'instructions'; instructions.push(value); continue }
+    if (startsInstruction.test(value) && !preparationModifier.test(value)) { mode = 'instructions'; instructions.push(value); continue }
 
     let servingTitle = false
     if (mode === 'initial' || (!seenServings && items.length === 0)) {
@@ -343,24 +430,27 @@ export function parseRecipeText(text: string, catalog: CatalogIndex): ImportedRe
         || linkIngredient(normalizeWords(item), catalog.ingredients).status === 'exact'
     })
     if (canSplit) {
+      let componentIndex = 0
       for (const segment of segments) {
         const fragment = segment[0]
         const start = span.start + lineOffset + segment.index
-        items.push(extractItem(fragment.trim(), fragment, {
+        const rows = extractRecipeFragment(fragment.trim(), fragment, {
           line: lineNo, start, end: start + fragment.length,
-        }, catalog, mode === 'serving'))
+        }, catalog, mode === 'serving', section, componentIndex)
+        items.push(...rows); componentIndex += rows.length
       }
     } else {
-      items.push(extractItem(value, raw, span, catalog, mode === 'serving'))
+      items.push(...extractRecipeFragment(value, raw, span, catalog, mode === 'serving', section))
     }
     if (mode === 'initial') mode = 'ingredients'
   }
 
+  markRepeatedFragments(items)
   if (!title) addOnce(issues, 'missing-title')
   if (servings === null && !seenServings) addOnce(issues, 'missing-servings')
   if (items.length === 0) addOnce(issues, 'missing-items')
   return {
-    title, servings, items, instructions: instructions.join('\n'), notes: notes.join('\n'),
+    title, servings, ...(category === null ? {} : { category }), items, instructions: instructions.join('\n'), notes: notes.join('\n'),
     issues, rawText: text, requiresReview: true,
   }
 }

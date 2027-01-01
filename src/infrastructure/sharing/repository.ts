@@ -41,7 +41,8 @@ export class ShareRepository {
       if(!isHomeRecipe(recipe))return fail('Ресторанные блюда пока нельзя передавать через QR.')
       const rows = await this.db.recipeItems.where('recipeId').equals(recipe.id).sortBy('order')
       if(!rows.every(isHomeRecipeItem))return fail('Неподдерживаемый ресторанный состав.')
-      return recipeEnvelope(identity, { ...recipe, items: rows }, c)
+      if(selection.compatibleWithoutEvidence!==undefined&&selection.compatibleWithoutEvidence!==true)return fail('Некорректный режим передачи.')
+      return recipeEnvelope(identity, { ...recipe, items: rows }, c, selection.compatibleWithoutEvidence===true)
     }
     const meals=await this.db.mealPlans.toArray()
     if (selection.kind === 'cooked_batch') {
@@ -132,7 +133,7 @@ export class ShareRepository {
       await this.db.products.bulkAdd(match.newProducts)
       const resultIds: string[] = []
       if (envelope.kind === 'recipe') {
-        const { items,title,servings,instructions,cookedYield,category,recipeOrigin } = envelope.payload.recipe
+        const { items,title,servings,instructions,cookedYield,category,recipeOrigin,ingredientIntents } = envelope.payload.recipe
         const recipeId = this.uuid()
         const recipe: RecipeRecord = { id: recipeId, title, servings, createdAt: committedAt, updatedAt: committedAt,
           ...(recipeOrigin===undefined?{}:{recipeOrigin:structuredClone(recipeOrigin)}),
@@ -142,6 +143,10 @@ export class ShareRepository {
           ...(productRef === undefined ? {} : { productId: localId(match.productIds, productRef) }),
           ...(packageBasis === undefined ? {} : { packageBasis: { productId: localId(match.productIds, packageBasis.productRef), quantity: packageBasis.quantity } })
         }))
+        if(ingredientIntents!==undefined)recipe.ingredientIntents=ingredientIntents.map(({itemIndex,...fields})=>{
+          const row=rows[itemIndex]!
+          return {...structuredClone(fields),id:row.id,ingredientId:row.ingredientId,...(row.productId?{productId:row.productId}:{}),status:'resolved'}
+        })
         await this.db.recipes.add(recipe); await this.db.recipeItems.bulkAdd(rows); resultIds.push(recipeId)
       } else if (envelope.kind === 'product_stock') {
         const productRef = envelope.payload.productRef, productId = localId(match.productIds, productRef)

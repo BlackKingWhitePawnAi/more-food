@@ -96,8 +96,8 @@ async function mixedPlan() {
   if(pinned.sourceKind==='restaurant')throw new Error('Expected home fixture')
   const { recipeId: _recipeId, order: _order, ...pinnedItem } = pinned
   void _recipeId; void _order
-  const recipe: ResolvedRecipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
-    items:[{...pinnedItem,id:'ri-mixed-pinned'}, generic.value] }
+  const recipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
+    items:[{...pinnedItem,id:'ri-mixed-pinned'}, generic.value] } satisfies ResolvedRecipe
   const nutrition=calculateNutrition(recipe)
   if (!nutrition.ok) throw new Error(nutrition.error.message)
   const snapshot:PlanSnapshot = { title:recipe.title, servings:recipe.servings,
@@ -129,7 +129,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(15)
+    expect(preview.sourceVersion).toBe(16)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -202,7 +202,7 @@ describe('generic ingredient snapshots', () => {
     const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
     await planning.markCooked('generic-only-cook',date)
     const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
-    expect(preview.sourceVersion).toBe(15)
+    expect(preview.sourceVersion).toBe(16)
     expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
     expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
     expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
@@ -340,7 +340,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 16 })
+    const future = corrupt(backup, x => { x.schemaVersion = planningBackupCodec.version + 1 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -675,7 +675,7 @@ describe('v13/v14 consumption undo migration boundary',()=>{
     await repo.voidConsumption('undo-direct')
     const after=await exportPlanningBackup(db,voidedAt,true),afterV14=asV14(after),current=inspectPlanningBackup(afterV14)
     expect(current.sourceVersion).toBe(14)
-    expect(inspectPlanningBackup(after).sourceVersion).toBe(15)
+    expect(inspectPlanningBackup(after).sourceVersion).toBe(16)
     expect(current.data).toEqual(inspectPlanningBackup(after).data)
     expect(current.data.mealPlans.find(m=>m.id==='undo-direct')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked',actualTime:'09:15'})
     expect(current.data.stockLots.find(l=>l.id==='purchase:undo-home')?.remainingQty).toBe(600_000)
@@ -699,7 +699,7 @@ describe('v13/v14 consumption undo migration boundary',()=>{
     await repo.voidConsumption('eat1')
     const backup=await exportPlanningBackup(db,voidedAt),historical=asV14(backup),preview=inspectPlanningBackup(historical)
     expect(preview.sourceVersion).toBe(14)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
     expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
     expect(preview.data.mealPlans.find(m=>m.id==='eat1')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked'})
     expect(preview.data.cookedBatches.find(b=>b.id==='cook1')?.remainingServings).toBe(1)

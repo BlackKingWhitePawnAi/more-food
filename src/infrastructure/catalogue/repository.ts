@@ -170,12 +170,12 @@ export class CatalogueRepository {
   })}
 
   async deleteIngredient(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteIngredient',async(_setContext,trace)=>{
-    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
       if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.ingredientId===id)).count())throw new CatalogueError('Ингредиент используется в серии приготовлений.')
       if (await this.db.mealPlans.filter(m=>(m.snapshot.items.some(i=>i.ingredientId===id)||Boolean(m.snapshot.restaurant?.components.some(i=>i.ingredientId===id)))).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
         throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.')
       }
-      if (await this.db.recipeItems.where('ingredientId').equals(id).count()) {
+      if (await this.db.recipeItems.where('ingredientId').equals(id).count()||await this.db.recipes.filter(row=>isHomeRecipe(row)&&Boolean(row.ingredientIntents?.some(intent=>intent.ingredientId===id))).count()) {
         throw new CatalogueError('Ингредиент используется в рецепте. Сначала измените или удалите рецепт.')
       }
       if (await this.db.products.where('ingredientId').equals(id).count()) {
@@ -185,12 +185,12 @@ export class CatalogueRepository {
     }))
   })}
   async deleteProduct(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteProduct',async(_setContext,trace)=>{
-    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.cookingSeries], async () => {
+    await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.cookingSeries], async () => {
       if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.productId===id)).count())throw new CatalogueError('Товар используется в серии приготовлений.')
       if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.productId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.productId===id)).count() || await this.db.stockLots.where('productId').equals(id).count() || await this.db.stockOperations.filter(o=>o.lines.some(l=>l.productId===id)).count()) {
         throw new CatalogueError('Товар используется в календаре, запасах или истории операций.')
       }
-      if (await this.db.recipeItems.where('productId').equals(id).count()) {
+      if (await this.db.recipeItems.where('productId').equals(id).count()||await this.db.recipes.filter(row=>isHomeRecipe(row)&&Boolean(row.ingredientIntents?.some(intent=>intent.productId===id))).count()) {
         throw new CatalogueError('Товар используется в рецепте. Сначала измените или удалите рецепт.')
       }
       const product = await this.db.products.get(id)
