@@ -29,7 +29,7 @@ test('imports confirmed package rows and explicit removal; direct save is the on
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByRole('listitem').filter({ hasText: 'Гречка тестовая для импорта' })).toBeVisible()
   await navigation.getByRole('button', { name: 'Рецепты', exact: true }).click()
-  for(const [title,amount] of [['Импортированный гарнир','1/4'],['Импортированный десерт','1/2']]){
+  for(const [title,amount] of [['Импортированный гарнир','1/4'],['Импортированный десерт','1/2']] as const){
     const before=await recipeCount(page)
     const wizard=await openTextImport(page)
     await parseTextImport(wizard,`${title} (2 порции)\nГречка Учебный — 1/2 пачки (800 г)\nСоль — по вкусу\nСмешать всё.`)
@@ -310,13 +310,13 @@ test('summary shows selected metadata, exact source approximation and catalogue 
   await page.goto('./')
   const navigation=page.getByRole('navigation',{name:'Основная навигация'})
   await navigation.getByRole('button',{name:'Продукты',exact:true}).click()
-  for(const [name,unit,density] of [['Компонент для перевода','g','2'],['Компонент поштучный','pcs','']]){
+  for(const [name,unit,density] of [['Компонент для перевода','g','2'],['Компонент поштучный','pcs','']] as const){
     await openCatalogueCreate(page,'ingredient')
     const form=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
     await form.getByLabel('Название',{exact:true}).fill(name)
-    await form.getByLabel('Базовая единица',{exact:true}).selectOption(unit!)
+    await form.getByLabel('Базовая единица',{exact:true}).selectOption(unit)
     if(density)await form.locator('input[name=density]').fill(density)
-    for(const [key,value] of [['kcal','100'],['proteinG','10'],['fatG','5'],['carbsG','5']])await form.locator('input[name='+key+']').fill(value)
+    for(const [key,value] of [['kcal','100'],['proteinG','10'],['fatG','5'],['carbsG','5']] as const)await form.locator('input[name='+key+']').fill(value)
     await form.getByRole('button',{name:'Сохранить',exact:true}).click()
     await expect(form).toHaveCount(0)
   }

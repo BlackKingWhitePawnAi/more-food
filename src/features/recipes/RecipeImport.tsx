@@ -431,7 +431,25 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     else if(screen==='select')transition(lastSource.current)
   }
   const headings:Record<Screen,string>={source:'Добавим рецепт',text:'Вставьте рецепт',ai:'Рецепт из фото',json:'Вставьте JSON',file:'Откройте файл',link:'Загрузите по ссылке',select:'Выберите рецепт',meta:'О рецепте',ingredient:active?sourceName(active):'Ингредиент',navigator:'Ингредиенты',summary:'Рецепт готов к сохранению',success:'Рецепт сохранён'}
-  const primary=screen==='text'?{label:'Распознать рецепт',act:()=>void parseText(),disabled:!raw.trim()}:screen==='json'?{label:'Проверить JSON',act:()=>void parseJson(),disabled:!json.trim()}:screen==='link'?{label:'Загрузить JSON',act:()=>void readLink(),disabled:!url.trim()}:screen==='meta'?{label:'К ингредиентам',act:nextMeta,disabled:false}:screen==='ingredient'?{label:items.every(item=>item.id===activeId||confirmed[item.id])?'К итогам':'Подтвердить и далее',act:nextIngredient,disabled:false}:screen==='summary'?{label:saving?'Сохранение…':'Сохранить рецепт',act:()=>void save(),disabled:checked!==items.length}:screen==='navigator'?{label:'Продолжить',act:()=>{if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')},disabled:false}:screen==='success'?{label:entries.length>storedIndices.length?'К рецептам':'Готово',act:()=>{if(entries.length>storedIndices.length){setSaved(null);transition('select')}else if(saved)onComplete(saved)},disabled:false}:null
+  const primaryLabel=screen==='text'?'Распознать рецепт':screen==='json'?'Проверить JSON':screen==='link'?'Загрузить JSON':screen==='meta'?'К ингредиентам':screen==='ingredient'?(items.every(item=>item.id===activeId||confirmed[item.id])?'К итогам':'Подтвердить и далее'):screen==='summary'?(saving?'Сохранение…':'Сохранить рецепт'):screen==='navigator'?'Продолжить':screen==='success'?(entries.length>storedIndices.length?'К рецептам':'Готово'):null
+  const primaryDisabled=screen==='text'?!raw.trim():screen==='json'?!json.trim():screen==='link'?!url.trim():screen==='summary'?checked!==items.length:false
+  // Keep rendering data independent from event-only handlers and their refs.
+  function runPrimary(){
+    switch(screen){
+      case 'text':void parseText();break
+      case 'json':void parseJson();break
+      case 'link':void readLink();break
+      case 'meta':nextMeta();break
+      case 'ingredient':nextIngredient();break
+      case 'summary':void save();break
+      case 'navigator':
+        if(firstPending){setReturnTo('ingredient');openIngredient(firstPending.id)}else transition('summary')
+        break
+      case 'success':
+        if(entries.length>storedIndices.length){setSaved(null);transition('select')}else if(saved)onComplete(saved)
+        break
+    }
+  }
   return <div ref={scope} className={styles.wizard} data-testid="recipe-import-wizard" data-no-swipe data-validation-form aria-busy={busy||saving} onChange={event=>{if(event.target instanceof HTMLElement)clearFieldError(event.currentTarget,event.target)}}>
     {stage&&<button type="button" className={styles.progress} aria-label={'Проверено '+progress+' из '+items.length+'. Открыть список ингредиентов'} disabled={saving||screen==='meta'||screen==='navigator'} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');transition('navigator')}}>
       <span>{screen==='meta'?'О рецепте':screen==='ingredient'?'Ингредиент '+(index+1)+' из '+items.length+' · проверено '+checked:'Проверено '+checked+' из '+items.length}<small>{items.length?Math.round(progress/items.length*100):0}%</small></span>
@@ -461,7 +479,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     <footer className={styles.footer}>
       {screen!=='success'&&screen!=='source'&&<Button variant="outlined" icon="back" disabled={busy||saving} onClick={back}>Назад</Button>}
       {screen==='source'&&<Button variant="outlined" onClick={onCancel}>Отмена</Button>}
-      {primary&&<Button disabled={primary.disabled||busy||saving} onClick={primary.act}>{primary.label}</Button>}
+      {primaryLabel&&<Button disabled={primaryDisabled||busy||saving} onClick={runPrimary}>{primaryLabel}</Button>}
     </footer>
   </div>
 }

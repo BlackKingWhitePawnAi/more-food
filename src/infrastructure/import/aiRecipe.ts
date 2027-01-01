@@ -278,7 +278,8 @@ function validateAiRecipes(value:unknown):AiRecipe[] {
           unit:item.unit as AiUnitV2|null,unitText,rawText:item.rawText as string,
           section:optionalText(item.section,200),note:optionalText(item.note,1000),sourceLine,componentIndex}
       } catch(error) {
-        throw new Error('Рецепт '+(recipeIndex+1)+', ингредиент '+(itemIndex+1)+': '+(error instanceof Error?error.message:'Некорректные данные.'))
+        // The caught validator errors use fixed public messages, not JSON data.
+        throw new Error('Рецепт '+(recipeIndex+1)+', ингредиент '+(itemIndex+1)+': '+(error instanceof Error?error.message:'Некорректные данные.'),{cause:error})
       }
     })}
   })

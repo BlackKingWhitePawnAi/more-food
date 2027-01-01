@@ -96,8 +96,8 @@ async function mixedPlan() {
   if(pinned.sourceKind==='restaurant')throw new Error('Expected home fixture')
   const { recipeId: _recipeId, order: _order, ...pinnedItem } = pinned
   void _recipeId; void _order
-  const recipe: ResolvedRecipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
-    items:[{...pinnedItem,id:'ri-mixed-pinned'}, generic.value] }
+  const recipe = { id:'mixed-recipe', title:'Смешанный рецепт', servings:2,
+    items:[{...pinnedItem,id:'ri-mixed-pinned'}, generic.value] } satisfies ResolvedRecipe
   const nutrition=calculateNutrition(recipe)
   if (!nutrition.ok) throw new Error(nutrition.error.message)
   const snapshot:PlanSnapshot = { title:recipe.title, servings:recipe.servings,
