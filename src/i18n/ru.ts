@@ -1,3 +1,12 @@
+import {nutritionDomainRu} from './messages/nutrition-domain.ru'
+import {sharePhaseCRu} from './messages/share-phase-c.ru'
+import {catalogueErrorsRu} from './messages/catalogue-errors.ru'
+import {quantityErrorsRu} from './messages/quantity-errors.ru'
+import {venueDomainRu} from './messages/venue-domain.ru'
+import {backupPhaseCRu} from './messages/backup-phase-c.ru'
+import {analyticsDomainRu} from './messages/analytics-domain.ru'
+import {diagnosticsGeoRu} from './messages/diagnostics-geo.ru'
+import {planningErrorsRu} from './messages/planning-errors.ru'
 import {recipeIntegrationRu} from './messages/recipe-integration.ru'
 import {mealIntegrationRu} from './messages/meal-integration.ru'
 import {backupIntegrationRu} from './messages/backup-integration.ru'
@@ -6,6 +15,15 @@ import type {en} from './en'
 import type {MessageValue} from './types'
 /** Editor-reviewed Russian source for migrated keys; not model output. */
 export const ru={
+ ...planningErrorsRu,
+ ...diagnosticsGeoRu,
+ ...analyticsDomainRu,
+ ...backupPhaseCRu,
+ ...venueDomainRu,
+ ...quantityErrorsRu,
+ ...catalogueErrorsRu,
+ ...sharePhaseCRu,
+ ...nutritionDomainRu,
  ...recipeIntegrationRu,
  ...mealIntegrationRu,
  ...backupIntegrationRu,

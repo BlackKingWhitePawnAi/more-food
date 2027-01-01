@@ -1,8 +1,9 @@
 import {createTranslator} from '../i18n/translate'
+import {renderMessage,type MessageInput,type MessageDescriptor} from '../i18n/message'
 import type {BuiltInLocale} from '../i18n/locale'
 import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string> }
+type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string>;descriptor?:MessageDescriptor }
 const marks = new WeakMap<HTMLElement,Mark>()
 let nextMessage=0
 
@@ -40,7 +41,7 @@ export function clearFieldError(scope:HTMLElement,target?:HTMLElement):void {
 
 /** Mark a particular native control or explicit custom group. Inline text
  * is not a second live alert; the owning submit emits one notify message. */
-export function markFieldError(scope:HTMLElement,target:HTMLElement,message:string,
+export function markFieldError(scope:HTMLElement,target:HTMLElement,message:MessageInput,
   {focus=true,container}:{focus?:boolean;container?:HTMLElement}={}):void {
   if(!scope.contains(target))return
   removeMark(target)
@@ -49,8 +50,8 @@ export function markFieldError(scope:HTMLElement,target:HTMLElement,message:stri
   inline.id=id
   inline.className='mf-field-error'
   inline.dataset.mfValidationMessage=''
-  inline.textContent=message
-  const mark={id,message:inline,previousInvalid:target.getAttribute('aria-invalid')}
+  inline.textContent=renderMessage(createTranslator(documentLocale()),message)
+  const mark:Mark={id,message:inline,previousInvalid:target.getAttribute('aria-invalid'),...(typeof message==='string'?{}:{descriptor:message})}
   marks.set(target,mark)
   const described=new Set((target.getAttribute('aria-describedby')??'').split(/\s+/).filter(Boolean))
   described.add(id)
@@ -111,6 +112,7 @@ function issue(control:NativeControl,names:Record<string,string>,locale:BuiltInL
 export function refreshNativeValidationLanguage(locale:BuiltInLocale):void{
   for(const field of document.querySelectorAll<HTMLElement>('[data-mf-invalid]')){
     const mark=marks.get(field)
+    if(mark?.descriptor){mark.message.textContent=renderMessage(createTranslator(locale),mark.descriptor);continue}
     if(!mark?.nativeNames||!isNative(field))continue
     const message=issue(field,mark.nativeNames,locale)
     if(message)mark.message.textContent=message

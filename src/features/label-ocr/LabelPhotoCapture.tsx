@@ -1,5 +1,5 @@
 import {message,renderMessage,type MessageInput} from '../../i18n/message'
-import {ocrMessage} from '../../i18n/ocrMessage'
+import {ocrFailureMessage} from '../../i18n/ocrMessage'
 import {useLocale} from '../../i18n/react'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type CSSProperties } from 'react'
@@ -249,7 +249,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       stop()
       onPhoto(file)
     } catch (reason) {
-      if (current()) setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.camera.captureFailed'))
+      if (current()) setError(ocrFailureMessage(reason,message('ocr.camera.captureFailed')))
     } finally {
       if (current()) {
         capturePending.current = false
@@ -341,7 +341,7 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
         setError('')
       },
       reason => {
-        if (!abort.signal.aborted) setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.photo.readFailed'))
+        if (!abort.signal.aborted) setError(ocrFailureMessage(reason,message('ocr.photo.readFailed')))
       },
     )
     return () => {
@@ -383,7 +383,7 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
               try {
                 labelFrameGeometry(width, height, transform)
                 setSize({ width, height, file }); setError('')
-              } catch (reason) { setError(reason instanceof Error ? ocrMessage(reason.message) : message('ocr.photo.readFailed')) }
+              } catch (reason) { setError(ocrFailureMessage(reason,message('ocr.photo.readFailed'))) }
             }}
             onError={() => setError(message('ocr.photo.readRetry'))} />
         </div>

@@ -12,7 +12,7 @@ import {normalizeSearch} from '../../../domain/catalogue/validation'
 import {visionModels} from '../../../infrastructure/vision/model'
 import {Badge,Button,ExpansionItem} from '../../../ui/components'
 import styles from '../ScannerDialog.module.css'
-import {legacyVisionMessage,visionSourceKey,type FoodVisionController} from './useFoodVision'
+import {visionStatusMessage,visionSourceKey,type FoodVisionController} from './useFoodVision'
 
 type Reference={id:string;name:string;kind:'product'|'ingredient'|'recipe'|'prepared';product?:Product;ingredient?:Ingredient;names:string[]}
 async function localReferences():Promise<Reference[]>{
@@ -54,7 +54,7 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onPro
   {ready&&!vision.busy&&<span className={styles.hint} role="status">{t('vision.ready')}</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
    <strong>{t(failed.length===2?'vision.noModels':'vision.someUnavailable')}</strong>
-   {failed.map(([mode,value])=><p key={mode}>{t('vision.statusDetail',{source:t(visionSourceKey[mode as keyof typeof visionSourceKey]),detail:renderMessage(t,value.message===undefined?message('vision.noResponse'):legacyVisionMessage(value.message))})}</p>)}
+   {failed.map(([mode,value])=><p key={mode}>{t('vision.statusDetail',{source:t(visionSourceKey[mode as keyof typeof visionSourceKey]),detail:renderMessage(t,value.message===undefined?message('vision.noResponse'):visionStatusMessage(value.message,value.reason))})}</p>)}
   </div>}
   {vision.error&&<p role="alert" className={styles.error}>{renderMessage(t,vision.error)}</p>}
   {(failed.length>0||vision.error)&&<Button variant="tonal" disabled={vision.busy} onClick={vision.retry}>{t('vision.retry')}</Button>}

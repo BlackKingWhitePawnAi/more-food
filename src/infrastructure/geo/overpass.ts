@@ -1,3 +1,4 @@
+import {createTranslator} from '../../i18n/translate'
 import {diagnose,beginDiagnostic,DiagnosticFailure,type ErrorCode} from '../diagnostics/journal'
 import Dexie,{type Table} from 'dexie'
 import {dreselEndpoint,dreselRegion} from './dresel-region'
@@ -28,7 +29,7 @@ export function matchesVenueCandidate(v:Pick<VenueCandidate,'name'|'address'|'me
 }
 function normalizedOptions(options:VenueSearchOptions){
  const category=options.category??'all',query=normalizeMenuText(options.query??'')
- if(!['all','grocery','food'].includes(category)||query.length>80||query.length===1||Array.from(options.query??'').some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127))throw new Error('Укажите от 2 до 80 символов названия.')
+ if(!['all','grocery','food'].includes(category)||query.length>80||query.length===1||Array.from(options.query??'').some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127))throw new VenueSearchInputError('searchNameLength')
  return {category,query}
 }
 // POSIX regex literal with explicit case/ё equivalence; no user syntax reaches QL.
@@ -42,7 +43,7 @@ function nameRegex(query:string){
  }).join('')
 }
 export function buildOverpassQuery(bounds:GeoBounds,options:VenueSearchOptions={}){
- if(!canSearch(bounds))throw new Error('Приблизьте небольшой район.')
+ if(!canSearch(bounds))throw new VenueSearchInputError('searchAreaSmall')
  const {category,query}=normalizedOptions(options),box=[bounds.south,bounds.west,bounds.north,bounds.east].map(n=>n.toFixed(6)).join(',')
  const selectors:string[]=[]
  if(category!=='food')selectors.push('["shop"~"^('+shop+')$"]','["amenity"="marketplace"]')
@@ -51,7 +52,7 @@ export function buildOverpassQuery(bounds:GeoBounds,options:VenueSearchOptions={
  return '[out:json][timeout:8][maxsize:10000000];('+selectors.flatMap(s=>filters.map(f=>'nwr'+s+f+'('+box+');')).join('')+');out center '+(maxRows+1)+';'
 }
 export function parseOverpass(raw:unknown,bounds:GeoBounds,time:string):VenueCandidate[]{
- const data=object(raw);if(!data||!Array.isArray(data.elements)||data.remark)throw new Error('Поиск заведений не завершён.')
+ const data=object(raw);if(!data||!Array.isArray(data.elements)||data.remark)throw new VenueSearchInputError('searchIncomplete')
  const result=new Map<string,VenueCandidate>()
  for(const value of data.elements.slice(0,maxRows)){
   const r=object(value),tags=object(r?.tags)
@@ -100,8 +101,13 @@ export class DexieVenueCache implements VenueCache{
  async put(entry:VenueCacheEntry){await this.db.transaction('rw',this.table,async()=>{await this.table.where('at').below(entry.at-maxStale).delete();await this.table.put(entry);const keys=await this.table.orderBy('at').primaryKeys();if(keys.length>maxEntries)await this.table.bulkDelete(keys.slice(0,-maxEntries))})}
  close(){this.db.close()}
 }
+const canonical=createTranslator('ru')
+export type VenueSearchReason='searchNameLength'|'searchAreaSmall'|'searchIncomplete'|'searchWait'|'searchThrottled'|'searchTemporary'|'searchPlacesUnavailable'|'searchTimeout'|'searchInvalid'|'searchOffline'|'searchOtherWindow'|'searchResponseTooLarge'
+export class VenueSearchInputError extends Error{
+ constructor(readonly reason:VenueSearchReason){super(canonical(`map.${reason}`))}
+}
 export class VenueSearchError extends DiagnosticFailure{
- constructor(message:string,readonly retryAt?:number,code:ErrorCode='unavailable',readonly fallbackEligible=false,readonly throttled=false){super(code,message);this.name='VenueSearchError'}
+ constructor(readonly reason:VenueSearchReason,readonly retryAt?:number,code:ErrorCode='unavailable',readonly fallbackEligible=false,readonly throttled=false){super(code,canonical(`map.${reason}`));this.name='VenueSearchError'}
 }
 function retryDelay(value:string|null,now:number){
  if(!value)return 15000
@@ -145,7 +151,7 @@ export class OverpassProvider{
  async search(bounds:GeoBounds,signal?:AbortSignal):Promise<VenueCandidate[]>{return (await this.searchDetailed(bounds,{},signal)).rows}
  async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{return diagnose('map','search',async(setContext,trace)=>{
   const q=buildOverpassQuery(bounds,options),{category,query}=normalizedOptions(options)
-  const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
+  const check=()=>{if(signal?.aborted)throw new DOMException(canonical('map.searchCancelled'),'AbortError')}
   check()
   const key='osm-v1|'+this.endpoint+'|'+q,now=this.now(),generation=this.cacheGeneration
   let cached:VenueCacheEntry|undefined
@@ -158,9 +164,9 @@ export class OverpassProvider{
   if(cached&&now-cached.at<maxAge){setContext({provider:this.provider,cache:'hit',outcome:'complete'});return cachedResult(false)}
   if(options.nearby&&!query&&category==='all'){const nearby=await this.freshNearby(bounds,now);check();if(nearby){setContext({provider:this.provider,cache:'hit',outcome:'partial'});return nearby}}
   const stale=()=>cached&&now-cached.at<=maxStale?cachedResult(true):undefined
-  if(this.active)throw new VenueSearchError('Дождитесь завершения текущего поиска.',undefined,'invalid')
+  if(this.active)throw new VenueSearchError('searchWait',undefined,'invalid')
   const waiting=Math.max(this.last+15000,this.retryAt,this.readSharedCooldown())
-  if(now<waiting){const prior=stale();setContext({provider:this.provider,cache:prior?'hit':'miss',outcome:prior?'partial':'blocked',retryAfterSeconds:Math.ceil((waiting-now)/1000)});if(prior)return prior;throw new VenueSearchError('Сервис поиска ограничил число запросов. Повторите позже.',waiting,'invalid')}
+  if(now<waiting){const prior=stale();setContext({provider:this.provider,cache:prior?'hit':'miss',outcome:prior?'partial':'blocked',retryAfterSeconds:Math.ceil((waiting-now)/1000)});if(prior)return prior;throw new VenueSearchError('searchThrottled',waiting,'invalid')}
   this.last=now;this.writeSharedCooldown(now+15000);this.active=true
   const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,12000)
   signal?.addEventListener('abort',abort,{once:true})
@@ -175,12 +181,12 @@ export class OverpassProvider{
    if(throttled||outage||!response.ok&&retryAfter){
     this.retryAt=Math.max(this.retryAt,this.now()+retryDelay(retryAfter,this.now()));this.writeSharedCooldown(this.retryAt)
     setContext({provider:this.provider,method:'POST',endpoint:'poi-search',httpStatus,cache:'miss',network:'online',retryAfterSeconds:Math.ceil((this.retryAt-this.now())/1000)})
-    throw new VenueSearchError(throttled?'Сервис поиска ограничил число запросов. Повторите позже.':'Поиск заведений временно недоступен.',this.retryAt,'unavailable',outage&&!throttled,throttled)
+    throw new VenueSearchError(throttled?'searchThrottled':'searchTemporary',this.retryAt,'unavailable',outage&&!throttled,throttled)
    }
-   if(!response.ok||!response.body)throw new VenueSearchError('Поиск заведений недоступен.',undefined,'unavailable')
+   if(!response.ok||!response.body)throw new VenueSearchError('searchPlacesUnavailable',undefined,'unavailable')
    const reader=response.body.getReader(),decoder=new TextDecoder();let raw='',bytes=0
-   try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2*1024*1024)throw new Error('Слишком большой ответ.');raw+=decoder.decode(part.value,{stream:true})}raw+=decoder.decode()}catch(e){void reader.cancel();throw e}finally{reader.releaseLock()}
-   if(controller.signal.aborted)throw new DOMException('Отменено','AbortError')
+   try{for(;;){const part=await reader.read();if(part.done)break;bytes+=part.value.byteLength;if(bytes>2*1024*1024)throw new VenueSearchInputError('searchResponseTooLarge');raw+=decoder.decode(part.value,{stream:true})}raw+=decoder.decode()}catch(e){void reader.cancel();throw e}finally{reader.releaseLock()}
+   if(controller.signal.aborted)throw new DOMException(canonical('map.searchCancelled'),'AbortError')
    const obj:unknown=JSON.parse(raw),fetchedAt=new Date(this.now()).toISOString(),elements=object(obj)?.elements
    const rows=parseOverpass(obj,bounds,fetchedAt).filter(v=>(category==='all'||(category==='grocery')===(v.kind==='grocery'))&&matchesVenueCandidate(v,query))
    const entry:VenueCacheEntry={key,at:this.now(),result:{rows,fetchedAt,truncated:Array.isArray(elements)&&elements.length>maxRows}}
@@ -191,11 +197,11 @@ export class OverpassProvider{
    check();const prior=stale(),context={provider:this.provider,method:'POST' as const,endpoint:'poi-search' as const,httpStatus,cache:prior?'hit' as const:'miss' as const,outcome:prior?'partial' as const:'failed' as const,network:controller.signal.aborted?'timeout' as const:httpStatus===undefined?'error' as const:'online' as const,retryAfterSeconds:this.retryAt>this.now()?Math.ceil((this.retryAt-this.now())/1000):undefined}
    setContext(context)
    if(prior){const finish=beginDiagnostic('map','search',trace);finish('error',controller.signal.aborted?'timeout':httpStatus===undefined?'network':'unavailable',context);return prior}
-   if(controller.signal.aborted)throw new VenueSearchError('Поиск заведений не успел ответить. Повторите позже.',undefined,'timeout',true)
+   if(controller.signal.aborted)throw new VenueSearchError('searchTimeout',undefined,'timeout',true)
    if(e instanceof VenueSearchError)throw e
-   if(e instanceof SyntaxError)throw new VenueSearchError('Поиск заведений вернул некорректный ответ.',undefined,'invalid')
-   if(e instanceof Error&&e.message==='Поиск заведений не завершён.')throw new VenueSearchError(e.message)
-   throw new VenueSearchError('Поиск заведений недоступен.',undefined,httpStatus===undefined?'network':'unavailable',httpStatus===undefined)
+   if(e instanceof SyntaxError)throw new VenueSearchError('searchInvalid',undefined,'invalid')
+   if(e instanceof VenueSearchInputError&&e.reason==='searchIncomplete')throw new VenueSearchError(e.reason)
+   throw new VenueSearchError('searchPlacesUnavailable',undefined,httpStatus===undefined?'network':'unavailable',httpStatus===undefined)
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);this.active=false}
  })}
 }
@@ -215,7 +221,7 @@ export class VenueSearchCoordinator{
  }
  async clearCache(){const results=await Promise.all([this.primary.clearCache(),this.europe.clearCache(),this.asia.clearCache()]);return results.every(Boolean)}
  async searchDetailed(bounds:GeoBounds,options:VenueSearchOptions={},signal?:AbortSignal):Promise<VenueSearchResult>{
-  const check=()=>{if(signal?.aborted)throw new DOMException('Отменено','AbortError')}
+  const check=()=>{if(signal?.aborted)throw new DOMException(canonical('map.searchCancelled'),'AbortError')}
   check()
   const region=dreselRegion(bounds),secondary=region==='asia'?this.asia:region==='europe'?this.europe:undefined
   const cached=async(allowStale=false)=>{
@@ -228,7 +234,7 @@ export class VenueSearchCoordinator{
    return rank(second)<rank(first)||rank(second)===rank(first)&&Date.parse(second.fetchedAt)>Date.parse(first.fetchedAt)?second:first
   }
   const cacheHit=(result:VenueSearchResult)=>{const finish=beginDiagnostic('map','search');finish('success',undefined,{provider:result.provider,cache:'hit',outcome:result.stale||result.nearby?'partial':'complete'});return result}
-  const blocked=(message:string,offline=false):never=>{const finish=beginDiagnostic('map','search');finish('error',offline?'network':'unavailable',{cache:'miss',outcome:'blocked',...(offline?{network:'offline'}:{})});throw new VenueSearchError(message,undefined,offline?'network':'unavailable')}
+  const blocked=(reason:VenueSearchReason,offline=false):never=>{const finish=beginDiagnostic('map','search');finish('error',offline?'network':'unavailable',{cache:'miss',outcome:'blocked',...(offline?{network:'offline'}:{})});throw new VenueSearchError(reason,undefined,offline?'network':'unavailable')}
   // Provider rows retain endpoint/status/cooldown diagnostics, but only the
   // final unresolved query is eligible for one technical report. A recovered
   // failure must be invisible to the notification stack.
@@ -241,8 +247,8 @@ export class VenueSearchCoordinator{
    throw error
   }
   const prior=await cached();if(prior)return cacheHit(prior)
-  if(this.crossTab&&typeof navigator!=='undefined'&&navigator.onLine===false){const stale=await cached(true);if(stale)return cacheHit(stale);return blocked('Без сети доступны сохранённые места и уже загруженная карта.',true)}
-  if(this.active)return blocked('Дождитесь завершения текущего поиска.')
+  if(this.crossTab&&typeof navigator!=='undefined'&&navigator.onLine===false){const stale=await cached(true);if(stale)return cacheHit(stale);return blocked('searchOffline',true)}
+  if(this.active)return blocked('searchWait')
   this.active=true
   const execute=async()=>{
    check()
@@ -259,7 +265,7 @@ export class VenueSearchCoordinator{
    if(this.crossTab&&typeof navigator!=='undefined'&&navigator.locks){
     return await navigator.locks.request('more-food-poi-search',{ifAvailable:true},async lock=>{
      check()
-     if(!lock){const hit=await cached();if(hit)return cacheHit(hit);return blocked('Поиск уже выполняется в другом окне.')}
+     if(!lock){const hit=await cached();if(hit)return cacheHit(hit);return blocked('searchOtherWindow')}
      return execute()
     })
    }

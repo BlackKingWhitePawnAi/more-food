@@ -85,3 +85,51 @@ test.describe('Russian system preview',()=>{
   await expect(page.locator('html')).toHaveAttribute('dir','ltr')
  })
 })
+
+test.describe('responsive locale preview',()=>{
+ test.use({locale:'en-US'})
+ test('system language event updates the retained page; both themes and narrow long labels stay in viewport',async({page})=>{
+  test.setTimeout(120_000)
+  await prepare(page);await page.goto('./')
+  await expect(page.getByTestId('day-kcal-actual')).toBeVisible({timeout:30_000})
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Recipes',exact:true}).click()
+  await expect(page.getByRole('heading',{name:'Recipes',level:1,exact:true})).toBeVisible()
+  await page.evaluate(()=>{
+   Object.defineProperty(navigator,'languages',{configurable:true,get:()=>['ru-RU','en-US']})
+   window.dispatchEvent(new Event('languagechange'))
+  })
+  await expect(page.locator('html')).toHaveAttribute('lang','ru')
+  await expect(page.getByRole('heading',{name:'Рецепты',level:1,exact:true})).toBeVisible()
+  const ruSettings=await settings(page,'ru')
+  await ruSettings.getByRole('button',{name:'English',exact:true}).click()
+  await expect(page.getByRole('dialog',{name:'Settings'})).toBeVisible()
+  await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Close settings'}).click()
+  for(const theme of ['Light','Dark'] as const){
+   const dialog=await settings(page,'en')
+   await dialog.getByRole('group',{name:'Theme mode'}).getByRole('button',{name:theme,exact:true}).click()
+   await expect(page.locator('html')).toHaveAttribute('data-theme',theme.toLowerCase())
+   await dialog.getByRole('button',{name:'Close settings'}).click()
+   for(const width of [320,360,393,430]){
+    await page.setViewportSize({width,height:820})
+    for(const scale of [100,200]){
+     await page.evaluate(scale=>{document.documentElement.style.fontSize=scale+'%'},scale)
+     const navigation=page.getByRole('navigation',{name:'Main navigation'})
+     const bounds=await navigation.evaluate(nav=>{
+      const viewport=document.documentElement.clientWidth
+      return {fits:document.documentElement.scrollWidth<=viewport+1,buttons:[...nav.querySelectorAll('button')].every(button=>{const r=button.getBoundingClientRect();return r.left>=-1&&r.right<=viewport+1&&r.width>0})}
+     })
+     expect(bounds,`${theme} ${width}px ${scale}% navigation`).toEqual({fits:true,buttons:true})
+    }
+   }
+  }
+  await page.evaluate(()=>{document.documentElement.style.fontSize='100%'})
+  const navigation=page.getByRole('navigation',{name:'Main navigation'})
+  for(const label of ['Meal plan','Shopping','Recipes','Products','Charts']){
+   await navigation.getByRole('button',{name:label,exact:true}).click()
+   await expect(page.getByRole('heading',{name:label,level:1,exact:true})).toBeVisible()
+  }
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Recipes',exact:true}).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading',{name:'Recipes',level:1,exact:true})).toBeVisible()
+ })
+})

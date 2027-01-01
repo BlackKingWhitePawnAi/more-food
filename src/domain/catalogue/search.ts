@@ -20,15 +20,15 @@ export function searchIngredients(ingredients: readonly Ingredient[], query: str
     .map(entry => entry.ingredient)
 }
 
-export function searchProducts(products: readonly Product[], ingredients: readonly Ingredient[], query: string): Product[] {
+export function searchProducts(products: readonly Product[], ingredients: readonly Ingredient[], query: string,project?:(product:Product,ingredient:Ingredient|undefined)=>{name:string;searchFields:readonly string[]},locale='ru'): Product[] {
   const normalized = normalizeSearch(query)
   const byId = new Map(ingredients.map(ingredient => [ingredient.id, ingredient]))
   return products.map(product => {
     const ingredient = byId.get(product.ingredientId)
     const fields = [product.name, product.brand ?? '', product.gtin14 ?? '',
       ...(ingredient ? [ingredient.name, ...ingredient.aliases] : [])]
-    return { product, score: rank(normalized, fields) }
+    return { product, score: rank(normalized, project?.(product,ingredient).searchFields??fields),name:project?.(product,ingredient).name??product.name }
   }).filter(entry => entry.score > 0)
-    .sort((a, b) => b.score - a.score || a.product.name.localeCompare(b.product.name, 'ru'))
+    .sort((a, b) => b.score - a.score || a.name.localeCompare(b.name,locale))
     .map(entry => entry.product)
 }

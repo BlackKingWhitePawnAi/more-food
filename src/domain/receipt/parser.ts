@@ -1,3 +1,4 @@
+import {ReceiptInputFailure} from './failure'
 import { normalizeGTIN } from '../catalogue/validation'
 import { fiscalReceiptId, parseFiscalQr, sameFiscalIdentity, validReceiptDate, type FiscalIdentity, type FiscalOperation } from './fiscal'
 import { decimalInteger, parseMoneyMinor } from './numbers'
@@ -148,7 +149,7 @@ export function parseReceiptText(
   text: string, {fiscal: explicitFiscal, provenance = 'text'}: {fiscal?: FiscalIdentity | null; provenance?: ReceiptProvenance} = {},
 ): NormalizedReceipt {
   const limit = 120000
-  if(text.length>limit)throw new Error('Текст чека слишком длинный. Разделите исходник, не теряя строки чека.')
+  if(text.length>limit)throw new ReceiptInputFailure('textTooLong','Текст чека слишком длинный. Разделите исходник, не теряя строки чека.')
   const lines = visibleText(text).split('\n').map(line => line.trim()).filter(Boolean)
   const warnings = new Set<string>()
   const items: ReceiptItem[] = []
@@ -165,12 +166,12 @@ export function parseReceiptText(
   for (const [index,line] of lines.entries()) {
     const fiscalLine = parseFiscalQr(line)
     if (fiscalLine) {
-      if (fiscal && !sameFiscalIdentity(fiscal,fiscalLine)) throw new Error('Реквизиты в тексте не совпадают с выбранным QR. Используйте именно этот чек.')
+      if (fiscal && !sameFiscalIdentity(fiscal,fiscalLine)) throw new ReceiptInputFailure('textWrongFiscal','Реквизиты в тексте не совпадают с выбранным QR. Используйте именно этот чек.')
       fiscal ??= fiscalLine
       if(structured)pending=undefined
       continue
     }
-    if(/^(?:t|s|fn|i|fp|n)=/.test(line)&&line.includes('&fn='))throw new Error('Фискальные реквизиты в тексте повреждены.')
+    if(/^(?:t|s|fn|i|fp|n)=/.test(line)&&line.includes('&fn='))throw new ReceiptInputFailure('textInvalidFiscal','Фискальные реквизиты в тексте повреждены.')
     const sign = operationFromText(line)
     if (sign) {
       if (operation === 'unknown' || operation === 'sale' && sign !== 'sale') operation = sign

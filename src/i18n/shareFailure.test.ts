@@ -1,5 +1,6 @@
 import {describe,expect,it} from 'vitest'
 import {ShareError} from '../domain/sharing/codec'
+import {validateShareEnvelope} from '../domain/sharing/schema'
 import {shareFailureMessage} from './shareFailure'
 import {createTranslator} from './translate'
 import {renderMessage} from './message'
@@ -13,4 +14,15 @@ describe('QR failure presentation',()=>{
   expect(renderMessage(createTranslator('ru'),descriptor)).toBe('Ошибка передачи MoreFood: Некорректные данные QR: payload.id')
   expect(shareFailureMessage(new Error('unknown original'))).toBeUndefined()
  })
+ it('localizes a real schema field while retaining its legacy error text and reason',()=>{
+  let error:unknown
+  try{validateShareEnvelope({schemaVersion:999})}catch(cause){error=cause}
+  expect(error).toBeInstanceOf(ShareError)
+  expect((error as ShareError).message).toBe('Некорректные данные QR: версия или ID')
+  expect((error as ShareError).details).toEqual({reason:'invalidField',field:'версия или ID',fieldCode:'versionOrId'})
+  const descriptor=shareFailureMessage(error,'scan')!
+  expect(renderMessage(createTranslator('en'),descriptor)).toBe('MoreFood transfer error: Invalid QR data: version or ID')
+  expect(renderMessage(createTranslator('ru'),descriptor)).toBe('Ошибка передачи MoreFood: Некорректные данные QR: версия или ID')
+ })
+
 })

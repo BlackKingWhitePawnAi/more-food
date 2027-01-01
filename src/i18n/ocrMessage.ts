@@ -1,3 +1,6 @@
+import {RecognitionAbort,RecognitionFailure,RecognitionRejection} from '../infrastructure/ocr/recognitionFailure'
+import {LabelReviewFailure,type LabelIssueCode} from '../domain/label/issues'
+import {PhotoFailure} from '../infrastructure/ocr/photoFailure'
 import type {MessageKey} from './types'
 import {message,type MessageInput} from './message'
 import {createTranslator} from './translate'
@@ -62,3 +65,14 @@ export function ocrMessage(value:string):MessageInput{
  const key=legacy.get(value)
  return key?message(key):value
 }
+
+/** Typed photo failures and known OCR messages; raw errors never enter user interface. */
+export function ocrFailureMessage(error:unknown,fallback:MessageInput):MessageInput {
+ if(error instanceof RecognitionAbort||error instanceof RecognitionFailure||error instanceof RecognitionRejection)return message(`recipeIntegration.recognition.${error.reason}`)
+ if(error instanceof LabelReviewFailure)return message(`recipeIntegration.labelError.${error.reason}`)
+ if(error instanceof PhotoFailure)return message(`ocr.legacy.${error.reason}`)
+ if(error instanceof Error){const key=legacy.get(error.message);if(key)return message(key)}
+ return fallback
+}
+
+export function labelIssueMessage(code:LabelIssueCode|undefined,legacy:string):MessageInput{return code?message(`recipeIntegration.labelIssue.${code}`):ocrMessage(legacy)}

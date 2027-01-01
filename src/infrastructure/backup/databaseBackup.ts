@@ -10,7 +10,7 @@ export function assertDatabaseTables<T extends TableRows<T>>(db: Dexie, tableNam
   const actual = db.tables.map(table => table.name).sort()
   const expected = [...tableNames].sort()
   if (actual.length !== expected.length || actual.some((name, i) => name !== expected[i])) {
-    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.')
+    throw new BackupError('Структура базы изменилась: нужна обновлённая версия резервного копирования.',{kind:'databaseSchemaChanged'})
   }
 }
 

@@ -1,4 +1,4 @@
-import {ocrMessage} from '../../i18n/ocrMessage'
+import {ocrFailureMessage,labelIssueMessage} from '../../i18n/ocrMessage'
 import {useLocale} from '../../i18n/react'
 import {message,renderMessage,type MessageDescriptor,type MessageInput} from '../../i18n/message'
 import {beginDiagnostic,errorCode,type DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
@@ -116,7 +116,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const [revision, setRevision] = useState(0)
   const [error, setErrorState] = useState<MessageInput>('')
   const [announcedError, setAnnouncedError] = useState(false)
-  const [validationWarnings, setValidationWarnings] = useState<string[]>([])
+  const [validationWarnings, setValidationWarnings] = useState<ReviewedLabel['warnings']>([])
+  const [validationWarningCodes,setValidationWarningCodes]=useState<ReviewedLabel['warningCodes']>([])
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<RecognitionProgress>()
   const [rawEdited, setRawEdited] = useState(false)
@@ -227,7 +228,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       pictureUrls.current.add(url)
       invalidateFrame(id, { file, url, transform });finish('success')
     } catch (e) {
-      if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(e instanceof Error ? ocrMessage(e.message) : message('ocr.readFailed'))}
+      if (photoRequests.current.get(id) === request){finish('error',errorCode(e));reportAsyncError(ocrFailureMessage(e,message('ocr.readFailed')))}
     } finally {
       finish('cancelled','aborted')
       if (photoRequests.current.get(id) === request) photoRequests.current.delete(id)
@@ -323,7 +324,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       if (!texts.some(value => value.trim())) reportAsyncError(message('ocr.noText'))
       else if (visible() && !document.hidden) notify(message('ocr.recognized'))
     } catch (e) {
-      if (isCurrent()) reportAsyncError(e instanceof Error ? ocrMessage(e.message) : message('ocr.recognitionFailed'))
+      if (isCurrent()) reportAsyncError(ocrFailureMessage(e,message('ocr.recognitionFailed')))
     } finally {
       if (controller.current === abort) {
         controller.current = null
@@ -408,7 +409,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       if (Object.keys(errors).length) { showErrors(form, errors); return }
       const reviewed = validateReviewedLabel(updated,requireNet)
       if (reviewed.warnings.length && !data.has('acceptWarnings')) {
-        setValidationWarnings(reviewed.warnings)
+        setValidationWarnings(reviewed.warnings);setValidationWarningCodes(reviewed.warningCodes)
         requestAnimationFrame(() => { if (form.isConnected) showErrors(form, { acceptWarnings:t('ocr.acceptWarningsError') }) })
         return
       }
@@ -421,7 +422,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         ...(reviewed.nutrition && preparation ? { nutritionPreparation:preparation } : {}),
         ...(primaryPhoto ? { primaryPhoto } : {}),
       })
-    } catch (e) { notify(e instanceof Error ? ocrMessage(e.message) : message('ocr.checkDraft'),'error') }
+    } catch (e) { notify(ocrFailureMessage(e,message('ocr.checkDraft')),'error') }
   }
 
   function optionsFor(group: ReviewGroup): ReviewOption[] {
@@ -633,7 +634,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         </div>)}
         <Button icon="edit" variant="secondary" onClick={extract}>{t('ocr.extract')}</Button>
         {rawDirty && <p role="status">{t('ocr.rawDirty')}</p>}
-        {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{renderMessage(t,ocrMessage(issue))}</li>)}</ul>}
+        {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{renderMessage(t,labelIssueMessage(draft.issueCodes?.[index],issue))}</li>)}</ul>}
       </fieldset>
     </Card>
     <Card className={styles.step}><div className={styles.stepTitle}><h3>{t('ocr.productData')}</h3></div>
@@ -661,7 +662,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           <ChoiceGroup className={styles.choiceGroup} label={t('ocr.primaryPhoto')} name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
             options={[{ value:'none',label:t('ocr.skipPhoto') }, ...selectedPhotos.map(frame => ({ value:frame.id,label:frameLabel(frame) }))]} />
           <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>{t('ocr.confirmReview')} <RequiredMark/></span></label>
-          {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map(warning => <li key={warning}>{renderMessage(t,ocrMessage(warning))}</li>)}</ul>
+          {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map((warning,index) => <li key={warning}>{renderMessage(t,labelIssueMessage(validationWarningCodes?.[index],warning))}</li>)}</ul>
             <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>{t('ocr.confirmWarnings')} <RequiredMark/></span></label></>}
         </fieldset>
         <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>{t('ocr.apply')}</Button><Button variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>

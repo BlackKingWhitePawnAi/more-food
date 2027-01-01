@@ -41,7 +41,7 @@ export class ShareRepository {
       if(!isHomeRecipe(recipe))return fail('Ресторанные блюда пока нельзя передавать через QR.','restaurantUnsupported')
       const rows = await this.db.recipeItems.where('recipeId').equals(recipe.id).sortBy('order')
       if(!rows.every(isHomeRecipeItem))return fail('Неподдерживаемый ресторанный состав.','restaurantComposition')
-      if(selection.compatibleWithoutEvidence!==undefined&&selection.compatibleWithoutEvidence!==true)return fail('Некорректный режим передачи.','invalidField')
+      if(selection.compatibleWithoutEvidence!==undefined&&selection.compatibleWithoutEvidence!==true)return fail('Некорректный режим передачи.','recipeCompatibilityInvalid')
       return recipeEnvelope(identity, { ...recipe, items: rows }, c, selection.compatibleWithoutEvidence===true)
     }
     const meals=await this.db.mealPlans.toArray()

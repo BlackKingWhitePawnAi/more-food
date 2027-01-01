@@ -1,3 +1,6 @@
+import {ingredientPresentation} from '../../i18n/content/ingredients'
+import {ocrFailureMessage} from '../../i18n/ocrMessage'
+import {offFailureMessage,offDraftIssueMessage} from '../../i18n/offFailure'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {shareFailureMessage} from '../../i18n/shareFailure'
@@ -327,7 +330,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       holdResult();setShareEnvelope(result.envelope)
     }catch(cause){
       if(token!==generation.current)return
-      setError(shareFailureMessage(cause,'scan')??(cause instanceof Error?describeMessage('scanner.error.shareFailure',{error:cause.message}):describeMessage('scanner.error.malformedQR')))
+      setError(shareFailureMessage(cause,'scan')??describeMessage('scanner.error.malformedQR'))
       if(!hasPartial.current){finishQr('error');accepted.current=token;holdResult()}
       else if(!qrErrorReported.current){qrErrorReported.current=true;journal.record('scanner','qr','error',undefined,'invalid')}
     }finally{if(shareJob.current===token)shareJob.current=null}
@@ -380,7 +383,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if(token===generation.current)finish(detection.results.length?'success':'error',detection.results.length?undefined:'invalid')
     } catch(e) {
       if(token===generation.current)finish('error',errorCode(e))
-      if(token===generation.current)reportAsyncError(e instanceof Error&&e.message.startsWith('Выберите')?e.message:describeMessage('scanner.error.photoDecodeFailed'))
+      if(token===generation.current)reportAsyncError(ocrFailureMessage(e,describeMessage('scanner.error.photoDecodeFailed')))
     } finally {
       finish('cancelled','aborted')
       if(token===generation.current){pauseFrames();setBusy(false);if(!pausedPreview.current)resumeFrames(token)}
@@ -408,7 +411,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       foodPopupFocus.current=dialog.current?.querySelector<HTMLElement>('[data-testid="food-photo-trigger"]')??null
       pausedPreview.current=true;foodVision.runPhoto(checkedFrame);finish('success')
     }catch(e){
-      if(token===generation.current){finish('error',errorCode(e));reportAsyncError(e instanceof Error?e.message:describeMessage('scanner.error.photoFoodFailed'))}
+      if(token===generation.current){finish('error',errorCode(e));reportAsyncError(ocrFailureMessage(e,describeMessage('scanner.error.photoFoodFailed')))}
     }finally{
       finish('cancelled','aborted')
       if(local&&decoder.current===local){decoder.current=null;local.close()}
@@ -442,16 +445,16 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
       // Defend the UI handoff as well as relying on the response validator.
       const checked:OffLookupResult = result.status === 'found' && result.draft.gtin14 !== gtin
-        ? {status:'invalid_response',reason:t('scanner.offMismatch')}
+        ? {status:'invalid_response',reason:t('scanner.offMismatch'),reasonCode:'mismatch'}
         : result
       setOffResult(checked)
       if (checked.status === 'found') notifyVisible(describeMessage('scanner.toastOffFound'))
       else if (checked.status === 'not_found') notifyVisible(describeMessage('scanner.toastOffMissing'), 'info')
-      else if (checked.status !== 'cancelled') notifyVisible(checked.reason, 'error')
+      else if (checked.status !== 'cancelled') notifyVisible(offFailureMessage(checked), 'error')
     } catch {
       if (controller.signal.aborted || token !== generation.current || offController.current !== controller) return
       const reason = t('scanner.offFailed')
-      setOffResult({status:'unavailable',reason})
+      setOffResult({status:'unavailable',reason,reasonCode:'unavailable'})
       notifyVisible(reason,'error')
     } finally {
       if (offController.current === controller) {
@@ -848,7 +851,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
       </div>
     </ExpansionItem>}
     </Card>
-    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.chosenIngredient')}><strong>{foodIngredient.name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{foodIngredient.baseUnit==='ml'?t('scanner.drink'):t('meal.eat')}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>{t('scanner.buy')}</Button><Button variant="text" onClick={scanAgain}>{t('scanner.otherFood')}</Button></div></Card>}
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.chosenIngredient')}><strong>{ingredientPresentation(foodIngredient,locale).name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{foodIngredient.baseUnit==='ml'?t('scanner.drink'):t('meal.eat')}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>{t('scanner.buy')}</Button><Button variant="text" onClick={scanAgain}>{t('scanner.otherFood')}</Button></div></Card>}
     {shareProgress&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.shareParts')}><h3>{t('scanner.shareReceived',{received:shareProgress.received,total:shareProgress.total})}</h3><p className={styles.hint}>{t('scanner.shareHint')}</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>{t('scanner.cancelTransfer')}</Button></Card>}
     {busy && <p role="status">{t('scanner.recognizing')}</p>}
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
@@ -874,10 +877,10 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {!smart?.onUnknownAction&&<p className={styles.hint}>{t('scanner.offPrivacyCode',{gtin:displayGTIN(candidate.gtin)})}</p>}
           {offLoading ? <>
             <p role="status">{t('scanner.offSearching')}</p>
-            <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:t('scanner.offCancelled')})}}>{t('scanner.cancelOffSearch')}</Button>
+            <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:t('scanner.offCancelled'),reasonCode:'cancelled'})}}>{t('scanner.cancelOffSearch')}</Button>
           </> : offResult?.status !== 'found' && <Button icon="search" variant="secondary" onClick={()=>void searchOff(candidate.gtin,generation.current)}>{t('scanner.offSearch')}</Button>}
           {offResult && offResult.status !== 'found' && <p data-testid="scanner-off-outcome" className={offResult.status==='not_found'||offResult.status==='cancelled'?styles.hint:styles.error}>
-            {offResult.reason}
+            {renderMessage(t,offFailureMessage(offResult))}
             {offResult.retryAfterSeconds !== undefined && <>{' '}{t('scanner.retryAfter',{count:offResult.retryAfterSeconds})}</>}
           </p>}
           {offResult?.status === 'found' && <div className={styles.offDraft} aria-label={t('scanner.offDraft')} role="region">
@@ -889,8 +892,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             <NutritionPreview nutrition={offResult.draft.nutrition} unconfirmedNutrition={offResult.draft.unconfirmedNutrition} />
             <p className={styles.detailText}>{t('scanner.composition',{value:offResult.draft.composition??t('scanner.notSpecified')})}</p>
             <SourcePreview provenance={offResult.draft.provenance} />
-            {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>{t('scanner.missingFields')}</strong><ul>{offResult.draft.missing.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
-            {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>{t('scanner.ambiguousFields')}</strong><ul>{offResult.draft.ambiguous.map((field,index)=><li key={index}>{field}</li>)}</ul></div>}
+            {offResult.draft.missing.length>0 && <div className={styles.missing}><strong>{t('scanner.missingFields')}</strong><ul>{offResult.draft.missing.map((_,index)=><li key={index}>{renderMessage(t,offDraftIssueMessage(offResult.draft,'missing',index))}</li>)}</ul></div>}
+            {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>{t('scanner.ambiguousFields')}</strong><ul>{offResult.draft.ambiguous.map((_,index)=><li key={index}>{renderMessage(t,offDraftIssueMessage(offResult.draft,'ambiguous',index))}</li>)}</ul></div>}
             {smart?.onUnknownAction?<p className={styles.hint}>{t('scanner.verifyCard')}</p>:<>
               <p className={styles.hint}>{t('scanner.draftEditable')}</p>
               <label className={styles.confirm}><input type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>{t('scanner.transferConfirm')}</RequiredText></label>

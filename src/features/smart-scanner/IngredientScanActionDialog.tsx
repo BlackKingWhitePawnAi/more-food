@@ -25,14 +25,14 @@ export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDo
  const buy=kind==='buy'
  let previewQuantity:number|undefined
  try{previewQuantity=amountInput(quantity)}catch{/* incomplete amount */}
- const genericPreview:Product={id:'generic-ingredient:'+ingredient.id,ingredientId:ingredient.id,name:ingredient.name+' · Без марки',purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual',updatedAt:''}
+ const genericPreview:Product={id:'generic-ingredient:'+ingredient.id,ingredientId:ingredient.id,name:t('scanEat.unbranded',{name:ingredientPresentation(ingredient,locale).name}),purchaseMode:'loose',packageUnit:ingredient.baseUnit,source:'manual',updatedAt:''}
  return <EntityDialogShell title={buy?t('shopping.addPurchase'):ingredient.baseUnit==='ml'?t('scanEat.drinkNow'):t('scanEat.eatNow')} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
   {close=><form className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target)} onSubmit={e=>{
    e.preventDefault();const form=e.currentTarget
    if(!a.validate(form))return
    let amount:number
-   try{amount=amountInput(quantity);if(!amount)throw Error(t('scanEat.positiveQuantity'))}
-   catch(error){a.fail(error instanceof Error?error.message:t('scanEat.checkQuantity'),form,form.elements.namedItem('quantity') as HTMLElement);return}
+   try{amount=amountInput(quantity);if(!amount)throw new RangeError('nonpositive')}
+   catch(error){a.fail(describeMessage(error instanceof RangeError?'scanEat.positiveQuantity':'scanEat.checkQuantity'),form,form.elements.namedItem('quantity') as HTMLElement);return}
    void a.run(async()=>{
     if(buy)await planning.purchaseIngredient({key,ingredientId:ingredient.id,quantity:amount,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiry||undefined},diagnosticTrace)
     else await planning.recordIngredientEating({id:key,ingredientId:ingredient.id,date,quantity:amount,unit:ingredient.baseUnit,actualTime:actualTime.time||undefined},diagnosticTrace)

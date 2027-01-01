@@ -1,11 +1,11 @@
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { useEffect, useRef, useState } from 'react'
 import {useLocale} from '../../i18n/react'
-import {createTranslator} from '../../i18n/translate'
 import {message,renderMessage,type MessageInput} from '../../i18n/message'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
+import type { OffImageFailureCode } from '../../infrastructure/scanner/offImage'
 import { Button } from '../../ui/components'
 import { useOperationReport, useOperationVisibility, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
@@ -14,18 +14,14 @@ import styles from './OffPhotoImport.module.css'
 
 type ImportedPhoto = Omit<Photo,'id'>
 
-// Match the downloader's legacy app-generated reasons exactly; do not alter
-// unknown payloads or the photo's original attribution and license.
-const legacyT=createTranslator('ru')
-function legacyPhotoMessage(reason:string):MessageInput{
-  switch(reason){
-    case legacyT('off.photoCancelled'):return message('off.photoCancelled')
-    case legacyT('off.reason.photoInvalidResponse'):return message('off.reason.photoInvalidResponse')
-    case legacyT('off.reason.photoUnavailable'):return message('off.reason.photoUnavailable')
-    case legacyT('off.reason.photoInvalidUrl'):return message('off.reason.photoInvalidUrl')
-    case legacyT('off.reason.photoActive'):return message('off.reason.photoActive')
-    default:return reason
-  }
+function photoFailureMessage(reason:OffImageFailureCode):MessageInput{
+ switch(reason){
+  case 'cancelled':return message('off.photoCancelled')
+  case 'invalidResponse':return message('off.reason.photoInvalidResponse')
+  case 'unavailable':return message('off.reason.photoUnavailable')
+  case 'invalidUrl':return message('off.reason.photoInvalidUrl')
+  case 'active':return message('off.reason.photoActive')
+ }
 }
 
 /** Attribution belongs to the photo, independently of the product's data source. */
@@ -91,7 +87,7 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active
       if(controller.current!==request||request.signal.aborted||!canNotify())return
       if(result.status==='downloaded'){setImageReady(false);setPreview(result.photo)}
       else {
-        const failure=legacyPhotoMessage(result.reason)
+        const failure=photoFailureMessage(result.reasonCode)
         setMessage(failure)
         if(result.status!=='cancelled')notifyVisible(failure)
       }

@@ -97,7 +97,7 @@ function ingredientRow(input: unknown, index: number): Ingredient {
 function fieldSources(value: unknown, path: string) {
   try { return validateFieldSources(value) }
   catch (error) {
-    throw new BackupError(path + ': ' + (error instanceof Error ? error.message : 'некорректные источники полей.'))
+    throw new BackupError(path + ': ' + (error instanceof Error ? error.message : 'некорректные источники полей.'),{kind:'fieldSourcesInvalid',path:path})
   }
 }
 
@@ -195,7 +195,7 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
     let encodedBytes = 0
     for (const photo of data.photos) {
       try { validatePhotoProvenance(photo) }
-      catch (error) { if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректный источник фото.') }
+      catch (error) { if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректный источник фото.',{kind:'photoOriginInvalid'}) }
       const { blob, ...fields } = photo
       if (!(blob instanceof Blob) || blob.type !== fields.mimeType || blob.size <= 0 || blob.size > PHOTO_LIMIT) {
         throw new BackupError('Недопустимый размер или тип фото ' + fields.id + '.',{kind:'photoSizeType',path:fields.id})
@@ -211,7 +211,7 @@ export const catalogueBackupCodec: BackupCodec<CatalogueBackupData> = {
     try { return decodeTables(tables) }
     catch (error) {
       if (error instanceof BackupError) throw error
-      if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректные данные резервной копии.')
+      if(error instanceof BackupError)throw error;throw new BackupError(error instanceof Error ? error.message : 'Некорректные данные резервной копии.',{kind:'catalogueDataInvalid'})
     }
   },
 }

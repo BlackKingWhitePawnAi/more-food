@@ -1,9 +1,9 @@
 import {useLocale} from '../../i18n/react'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
-import {useEffect,useId,useRef,useState} from 'react'
+import {useEffect,useId,useMemo,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import type {IncidentRef} from '../../infrastructure/diagnostics/journal'
-import {downloadErrorReport,errorReportMessage,prepareErrorReport,SUPPORT_EMAIL} from '../../infrastructure/diagnostics/errorReport'
+import {downloadErrorReport,errorReportMessage,formatDiagnosticUtc,localizeErrorReport,prepareErrorReport,SUPPORT_EMAIL} from '../../infrastructure/diagnostics/errorReport'
 import {Button,ExpansionItem,Field} from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import styles from './ErrorReportDialog.module.css'
@@ -12,7 +12,8 @@ import styles from './ErrorReportDialog.module.css'
  * be opened by the outer React error boundary even if App failed to render. */
 function ErrorReportContent({incident,onClose}:{incident?:IncidentRef;onClose:()=>void}){
  const {locale,t}=useLocale()
- const [report,setReport]=useState(()=>prepareErrorReport(incident)),[note,setNote]=useState('')
+ const [snapshot,setReport]=useState(()=>prepareErrorReport(incident)),[note,setNote]=useState('')
+ const report=useMemo(()=>localizeErrorReport(snapshot,locale),[snapshot,locale])
  const [feedback,setFeedback]=useState<MessageInput>(''),[failed,setFailed]=useState(false),[mailOpen,setMailOpen]=useState(false)
  const release=useRef<(()=>void)|null>(null),message=errorReportMessage(report,note,locale)
  useEffect(()=>{
@@ -31,8 +32,8 @@ function ErrorReportContent({incident,onClose}:{incident?:IncidentRef;onClose:()
  return <div className={styles.content}>
   <div className={styles.summary}>
    <strong>{report.code?t(`errorReport.code.${report.code}`):t('errorReport.manual')}</strong>
-   <small>{report.incidentAt?t('errorReport.incidentAt',{date:report.incidentAt}):t('errorReport.manualAt',{date:report.generatedAt})}</small>
-   {report.available?<><span>{t('errorReport.events',{count:report.count})}</span><small>{report.windowStart} — {report.windowEnd}</small>
+   <small>{report.incidentAt?t('errorReport.incidentAt',{date:formatDiagnosticUtc(locale,report.incidentAt)}):t('errorReport.manualAt',{date:formatDiagnosticUtc(locale,report.generatedAt)})}</small>
+   {report.available?<><span>{t('errorReport.events',{count:report.count})}</span><small>{report.windowStart&&formatDiagnosticUtc(locale,report.windowStart)} — {report.windowEnd&&formatDiagnosticUtc(locale,report.windowEnd)} UTC</small>
     {(!report.storageAvailable||report.truncatedCount>0)&&<small>{report.truncatedCount>0?t('errorReport.truncated',{count:report.truncatedCount}):t('errorReport.partial')}</small>}</>:<p role="status">{t('errorReport.unavailable')}</p>}
   </div>
   <p>{t('errorReport.privacy')}</p>

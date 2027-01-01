@@ -4,7 +4,7 @@ import type {BuiltInLocale} from '../../i18n/locale'
 import {useLocale} from '../../i18n/react'
 import {planningFailureMessage} from '../../i18n/planningFailure'
 import {message as describeMessage} from '../../i18n/message'
-import {formatCivilDate,formatNumber} from '../../i18n/translate'
+import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
 import {groupDayConsumption} from '../../domain/nutrition/dayparts'
 import {nutritionTargetsForDate} from '../../domain/nutrition/targets'
 import {mealConsumptionUnit,mealCardMetadata} from './mealSummary'
@@ -45,7 +45,8 @@ import {ReadyFoodCarousel} from './ReadyFoodCarousel'
 import {ExpiredBatchActions} from './ExpiredBatchActions'
 import {BatchExpiryField} from './BatchExpiryField'
 import {DayRationDashboard} from './DayRationDashboard'
-const mealNames={date:'дату',cookServings:'число порций приготовления',eatServings:'число съедаемых порций',repeatEnd:'последнюю дату повторения',batchId:'партию',eatDate:'дату употребления',eatCount:'число порций',copyDate:'дату копии',moveDate:'новую дату',batchExpiry:'срок хранения'}
+const legacyT=createTranslator('ru')
+const mealNames={copyDate:legacyT('meal.copyDateField'),moveDate:legacyT('meal.moveDateField')}
 function mealFieldError(form:HTMLFormElement,message:string,name:string){
   const target=form.elements.namedItem(name)
   if(target instanceof HTMLElement){markFieldError(form,target,message);return true}

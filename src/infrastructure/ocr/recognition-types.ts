@@ -1,3 +1,4 @@
+import type {RecognitionFailureCode} from './recognitionFailure'
 import type { OcrLanguage } from './languages'
 
 export interface RecognitionInput {
@@ -32,4 +33,4 @@ export type RecognitionMessage =
   | { kind: 'progress'; status: string; progress: number; imageIndex: number; imageCount: number }
   | { kind: 'image'; image: RecognizedImage }
   | { kind: 'complete'; texts: string[] }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; message: string;reason?:RecognitionFailureCode }

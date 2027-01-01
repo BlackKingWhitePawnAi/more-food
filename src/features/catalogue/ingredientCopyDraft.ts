@@ -4,11 +4,11 @@ import { normalizeSearch } from '../../domain/catalogue/validation'
 /** The copy is a draft only: no ID or links exist until the user saves it. */
 export type IngredientCopyDraft = Omit<IngredientDraft, 'id'>
 
-export function ingredientCopyDraft(original: Ingredient, ingredients: readonly Ingredient[]): IngredientCopyDraft {
+export function ingredientCopyDraft(original: Ingredient, ingredients: readonly Ingredient[], formatName:(suffix:number)=>string=(suffix=>original.name+ (suffix===1?' (копия)':' (копия '+suffix+')'))): IngredientCopyDraft {
   const used = new Set(ingredients.flatMap(item => [item.name, ...item.aliases]).map(normalizeSearch))
-  let name = original.name + ' (копия)'
+  let name = formatName(1)
   for (let suffix = 2; used.has(normalizeSearch(name)); suffix++) {
-    name = original.name + ' (копия ' + suffix + ')'
+    name = formatName(suffix)
   }
   return {
     name,

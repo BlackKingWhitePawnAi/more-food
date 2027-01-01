@@ -1,9 +1,27 @@
+import {nutritionDomainEn} from './messages/nutrition-domain.en'
+import {sharePhaseCEn} from './messages/share-phase-c.en'
+import {catalogueErrorsEn} from './messages/catalogue-errors.en'
+import {quantityErrorsEn} from './messages/quantity-errors.en'
+import {venueDomainEn} from './messages/venue-domain.en'
+import {backupPhaseCEn} from './messages/backup-phase-c.en'
+import {analyticsDomainEn} from './messages/analytics-domain.en'
+import {diagnosticsGeoEn} from './messages/diagnostics-geo.en'
+import {planningErrorsEn} from './messages/planning-errors.en'
 import {recipeIntegrationEn} from './messages/recipe-integration.en'
 import {mealIntegrationEn} from './messages/meal-integration.en'
 import {backupIntegrationEn} from './messages/backup-integration.en'
 import {analyticsIntegrationEn} from './messages/analytics-integration.en'
 /** Canonical English source. Keep semantic keys stable across wording edits. */
 export const en={
+ ...planningErrorsEn,
+ ...diagnosticsGeoEn,
+ ...analyticsDomainEn,
+ ...backupPhaseCEn,
+ ...venueDomainEn,
+ ...quantityErrorsEn,
+ ...catalogueErrorsEn,
+ ...sharePhaseCEn,
+ ...nutritionDomainEn,
  ...recipeIntegrationEn,
  ...mealIntegrationEn,
  ...backupIntegrationEn,

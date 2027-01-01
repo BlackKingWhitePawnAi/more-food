@@ -105,7 +105,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       }
       const frames=await encodeTransfer(record.envelope,validateShareEnvelope)
       setPreview({record,frames});setFrame(0);setShown(true)
-    }catch(cause){setError(shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.generateFailed')))}
+    }catch(cause){setError(shareFailureMessage(cause)??message('qr.generateFailed'))}
     finally{locked.current=false;setBusy(false)}
   }
   /** A mode change is an explicit new immutable transfer, not a revision to the
@@ -129,7 +129,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
     if(!preview||!ready||!valid||locked.current||target.kind==='recipe')return
     locked.current=true;setBusy(true);setError('')
     try{await trackAppOperation(()=>repository.commitOutgoing(preview.record.id));notify(message('qr.debited'),'success');onDone()}
-    catch(cause){const description=shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.debitFailed'));setError(description);notify(description,'error')}
+    catch(cause){const description=shareFailureMessage(cause)??message('qr.debitFailed');setError(description);notify(description,'error')}
     finally{locked.current=false;setBusy(false)}
   }
   function submit(event:FormEvent){event.preventDefault();if(valid&&!busy)void generate(choose())}

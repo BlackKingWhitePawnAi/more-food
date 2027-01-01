@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+const canonical=createTranslator('ru')
 import { quantityInUnit, isQuantity, type ConversionFactors, type Quantity } from '../quantities'
 import { err, ok, type Result } from '../quantities/result'
 
@@ -89,7 +91,7 @@ function sourceQuantity(
   source: Nutrition,
 ): Result<number> {
   if (source.basis !== 'per100g' && source.basis !== 'per100ml') {
-    return err('INVALID_NUTRITION', 'Неизвестная база пищевой ценности')
+    return err('INVALID_NUTRITION', canonical('nutrition.domain.unknownBasis'))
   }
   return quantityInUnit(
     item.normalizedQty,
@@ -142,12 +144,12 @@ function accumulateItem(
 
 function scaleTotals(totals: NutritionTotals, factor: number): Result<NutritionTotals> {
   if (!Number.isFinite(factor) || factor <= 0) {
-    return err('INVALID_NUTRITION', 'Коэффициент пищевой ценности должен быть положительным')
+    return err('INVALID_NUTRITION', canonical('nutrition.domain.factor'))
   }
   const scaled = emptyTotals()
   for (const key of NUTRIENT_KEYS) {
     const known = totals[key].known * factor
-    if (!Number.isFinite(known)) return err('OVERFLOW', 'Переполнение расчёта пищевой ценности')
+    if (!Number.isFinite(known)) return err('OVERFLOW', canonical('nutrition.domain.overflow'))
     scaled[key] = { ...totals[key], known }
   }
   return ok(scaled)
@@ -156,13 +158,13 @@ function scaleTotals(totals: NutritionTotals, factor: number): Result<NutritionT
 /** Missing fields fall through independently; an explicitly known zero is never replaced. */
 export function calculateNutrition(recipe: RecipeNutritionInput): Result<NutritionResult> {
   if (recipe.servings!==null&&(!Number.isFinite(recipe.servings) || recipe.servings <= 0)) {
-    return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
+    return err('INVALID_SERVINGS', canonical('nutrition.domain.servings'))
   }
   const whole = emptyTotals()
   const warnings: NutritionWarning[] = []
   for (const item of recipe.items) {
     if (!isQuantity(item.normalizedQty) || item.normalizedQty.milli <= 0) {
-      return err('INVALID_QUANTITY', `Некорректное количество ингредиента: ${item.id}`)
+      return err('INVALID_QUANTITY', canonical('nutrition.domain.ingredientQuantity',{id:item.id}))
     }
     const before=NUTRIENT_KEYS.map(key=>whole[key].knownItems)
     accumulateItem(whole, item, warnings)
@@ -185,7 +187,7 @@ export function calculateNutrition(recipe: RecipeNutritionInput): Result<Nutriti
     if (!isQuantity(recipe.cookedYield)
       || recipe.cookedYield.unit !== 'g'
       || recipe.cookedYield.milli <= 0) {
-      return err('INVALID_QUANTITY', 'Масса готового блюда должна быть положительной (г)')
+      return err('INVALID_QUANTITY', canonical('nutrition.domain.yield'))
     }
     const cooked = scaleTotals(whole, 100_000 / recipe.cookedYield.milli)
     if (!cooked.ok) return cooked
@@ -209,7 +211,7 @@ export function calculateConsumption(consumptions: readonly Consumption[]): Resu
   const totals = emptyTotals()
   for (const { perServing, consumedServings } of consumptions) {
     if (!Number.isFinite(consumedServings) || consumedServings < 0) {
-      return err('INVALID_SERVINGS', 'Число съеденных порций должно быть неотрицательным')
+      return err('INVALID_SERVINGS', canonical('nutrition.domain.eatServings'))
     }
     if (consumedServings === 0) continue
     const scaled = scaleTotals(perServing, consumedServings)
@@ -218,7 +220,7 @@ export function calculateConsumption(consumptions: readonly Consumption[]): Resu
       const part = scaled.value[key]
       const target = totals[key]
       if (!Number.isFinite(target.known + part.known)) {
-        return err('OVERFLOW', 'Переполнение расчёта пищевой ценности')
+        return err('OVERFLOW', canonical('nutrition.domain.overflow'))
       }
       target.known += part.known
       target.estimated ||= part.estimated
@@ -233,7 +235,7 @@ export function calculateConsumption(consumptions: readonly Consumption[]): Resu
 /** Energy conversion from a stated kJ value only; no inferred energy from macros. */
 export function kilojoulesToKcal(kJ: number): Result<number> {
   if (!Number.isFinite(kJ) || kJ < 0) {
-    return err('INVALID_NUTRITION', 'Энергетическая ценность должна быть конечной и неотрицательной')
+    return err('INVALID_NUTRITION', canonical('nutrition.domain.energy'))
   }
   return ok(kJ / 4.184)
 }

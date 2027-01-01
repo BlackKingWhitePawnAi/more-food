@@ -1,3 +1,4 @@
+import {offFailureMessage,offDraftIssueMessage} from '../../i18n/offFailure'
 import { useEffect, useRef, useState } from 'react'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
@@ -17,26 +18,7 @@ type Result = {kind:'found';draft:OffDraft;requestedGtin:string} | {kind:'messag
 // The OFF mapper and merge helper still expose legacy Russian strings. Translate
 // only exact app-generated values; leave unrecognized payloads intact.
 const legacyT=createTranslator('ru')
-function legacyLookupMessage(reason:string):MessageInput{
-  switch(reason){
-    case legacyT('off.reason.invalidResponse'):return message('off.reason.invalidResponse')
-    case legacyT('off.reason.notFound'):return message('off.reason.notFound')
-    case legacyT('off.reason.cancelled'):return message('off.reason.cancelled')
-    case legacyT('off.reason.invalidGtin'):return message('off.reason.invalidGtin')
-    case legacyT('off.reason.invalidGtinLength'):return message('off.reason.invalidGtinLength')
-    case legacyT('off.reason.offline'):return message('off.reason.offline')
-    case legacyT('off.reason.active'):return message('off.reason.active')
-    case legacyT('off.reason.rate'):return message('off.reason.rate')
-    case legacyT('off.reason.timeoutManual'):return message('off.reason.timeoutManual')
-    case legacyT('off.reason.limited'):return message('off.reason.limited')
-    case legacyT('off.reason.unavailable'):return message('off.reason.unavailable')
-    case legacyT('off.reason.timeout'):return message('off.reason.timeout')
-    case legacyT('off.reason.network'):return message('off.reason.network')
-    case legacyT('off.reason.gtinChanged'):return message('off.reason.gtinChanged')
-    case legacyT('off.reason.previousGtin'):return message('off.reason.previousGtin')
-    default:return reason
-  }
-}
+
 function legacyField(t:Translate,value:string):string{
   switch(value){
     case legacyT('off.field.name'):return t('off.field.name')
@@ -57,7 +39,7 @@ function legacyField(t:Translate,value:string):string{
     case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.protein')}):return t('off.ambiguous.conflict',{field:t('off.field.protein')})
     case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.fat')}):return t('off.ambiguous.conflict',{field:t('off.field.fat')})
     case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.carbs')}):return t('off.ambiguous.conflict',{field:t('off.field.carbs')})
-    default:return value
+    default:return t('catalogue.unknown')
   }
 }
 
@@ -114,12 +96,12 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
         setResult({kind:'found',draft:found.draft,requestedGtin:gtin})
         return
       }
-      let failure:MessageInput=found.status==='found'?message('off.mismatch'):legacyLookupMessage(found.reason)
+      let failure:MessageInput=found.status==='found'?message('off.mismatch'):offFailureMessage(found)
       if(found.status!=='found'&&found.retryAfterSeconds!==undefined){
         const count=found.retryAfterSeconds
-        if(typeof failure!=='string'&&failure.key==='off.reason.rate')failure=message('off.reason.rateRetry',{count})
-        else if(typeof failure!=='string'&&failure.key==='off.reason.limited')failure=message('off.reason.limitedRetry',{count})
-        else failure=renderMessage(t,failure)+' '+t('scanner.retryAfter',{count})
+        if(found.reasonCode==='retry')failure=message('off.reason.rateRetry',{count})
+        else if(found.reasonCode==='rateLimit')failure=message('off.reason.limitedRetry',{count})
+        else failure=message('off.reason.rateRetry',{count})
       }
       setResult({kind:'message',message:failure})
       if(found.status!=='cancelled')notifyVisible(failure,found.status==='not_found'?'info':'error')
@@ -159,12 +141,12 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
       <p>{t('scanner.composition',{value:draft.composition??t('scanner.notSpecified')})}</p>
       <p>{t('catalogue.sourcePrefix')} {link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'} · {draft.provenance.license}</p>
       {draft.imageUrl&&<p>{t('off.photoAvailable')}</p>}
-      {draft.missing.length>0&&<p>{t('catalogue.offMissing',{fields:draft.missing.map(value=>legacyField(t,value)).join(', ')})}</p>}
-      {draft.ambiguous.length>0&&<p>{t('catalogue.offAmbiguous',{fields:draft.ambiguous.map(value=>legacyField(t,value)).join(', ')})}</p>}
+      {draft.missing.length>0&&<p>{t('catalogue.offMissing',{fields:draft.missing.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'missing',index)):legacyField(t,value)).join(', ')})}</p>}
+      {draft.ambiguous.length>0&&<p>{t('catalogue.offAmbiguous',{fields:draft.ambiguous.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'ambiguous',index)):legacyField(t,value)).join(', ')})}</p>}
       <p>{t('off.saveHelp')}</p>
       <div className={styles.actions}><Button icon="check" disabled={disabled} onClick={()=>{
         const error=onApply(draft,result.requestedGtin)
-        if(error){const failure=typeof error==='string'?legacyLookupMessage(error):error;setResult({kind:'message',message:failure});notifyVisible(failure,'error')}
+        if(error){const failure=error;setResult({kind:'message',message:failure});notifyVisible(failure,'error')}
       }}>{t('off.transfer')}</Button><Button variant="secondary" onClick={()=>setResult(undefined)}>{t('off.skipTransfer')}</Button></div>
     </section>}
   </section>

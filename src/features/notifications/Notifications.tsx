@@ -1,3 +1,4 @@
+import {notificationFailureMessage} from '../../i18n/notificationFailure'
 import {message} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
@@ -148,7 +149,7 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
    const current=await notifications.settings()
    await trackAppOperation(()=>notifications.saveSettings(validateNotificationSettings({...draft,systemEnabled:current.systemEnabled})))
    notify(message('notifications.settingsSaved'))
-  }catch(e){notify(e instanceof Error?e.message:message('notifications.settingsError'),'error')}
+  }catch(e){notify(notificationFailureMessage(e)??message('notifications.settingsError'),'error')}
   finally{setBusy(false)}
  }
  async function enableSystem(){

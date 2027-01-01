@@ -1,6 +1,5 @@
 import {OutlinedSearchField} from '../../ui/SearchField'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
-import {ru} from '../../i18n/ru'
 import {useLocale} from '../../i18n/react'
 import {formatNumber} from '../../i18n/translate'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -10,10 +9,10 @@ import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
 import {lazy,Suspense,useCallback,useDeferredValue,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent,type MouseEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
-import {venues,restaurantRecipes} from '../../infrastructure/venues/repository'
+import {venues,restaurantRecipes,venueFailureMessage} from '../../infrastructure/venues/repository'
 import {VENUE_KINDS,normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type VenueKind,type StoredRestaurantRecipe} from '../../domain/venues'
-import {canSearch,distanceKm,validPoint,venueProvider,matchesVenueCandidate,VenueSearchError,type GeoPoint,type GeoBounds,type VenueCandidate,type PoiProviderName} from '../../infrastructure/geo/overpass'
-import {loadMapCities,searchCities,type MapCity} from '../../infrastructure/geo/cities'
+import {canSearch,distanceKm,validPoint,venueProvider,matchesVenueCandidate,VenueSearchError,VenueSearchInputError,type GeoPoint,type GeoBounds,type VenueCandidate,type PoiProviderName} from '../../infrastructure/geo/overpass'
+import {loadMapCities,searchCities,CityLoadError,type MapCity} from '../../infrastructure/geo/cities'
 import {Button,Card,Chip,Badge,IconButton, ExpansionItem } from '../../ui/components'
 import {EntityDialogShell} from '../../ui/EntityDialogShell'
 import {RequiredText} from '../../ui/RequiredText'
@@ -33,26 +32,13 @@ const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?N
 const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
 type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
 const localBounds=(p:GeoPoint):GeoBounds=>({south:Math.max(-90,p.lat-.03),west:Math.max(-180,p.lng-.03),north:Math.min(90,p.lat+.03),east:Math.min(180,p.lng+.03)})
-// Legacy provider errors still carry Russian text; translate known messages at the UI boundary.
 function searchErrorMessage(error:unknown):MessageInput{
- if(error instanceof Error)switch(error.message){
-  case ru['map.searchNameLength']:return describeMessage('map.searchNameLength')
-  case ru['map.searchAreaSmall']:return describeMessage('map.searchAreaSmall')
-  case ru['map.searchIncomplete']:return describeMessage('map.searchIncomplete')
-  case ru['map.searchWait']:return describeMessage('map.searchWait')
-  case ru['map.searchThrottled']:return describeMessage('map.searchThrottled')
-  case ru['map.searchTemporary']:return describeMessage('map.searchTemporary')
-  case ru['map.searchPlacesUnavailable']:return describeMessage('map.searchPlacesUnavailable')
-  case ru['map.searchTimeout']:return describeMessage('map.searchTimeout')
-  case ru['map.searchInvalid']:return describeMessage('map.searchInvalid')
-  case ru['map.searchOffline']:return describeMessage('map.searchOffline')
-  case ru['map.searchOtherWindow']:return describeMessage('map.searchOtherWindow')
- }
+ if(error instanceof VenueSearchError||error instanceof VenueSearchInputError)return describeMessage(`map.${error.reason}`)
  return describeMessage('map.searchUnavailable')
 }
 function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:boolean;onSaved:(v:VenueRecord)=>void;onCancel:()=>void}){
  const {t}=useLocale()
- const a=useAction()
+ const a=useAction(error=>venueFailureMessage(error)??describeMessage('notice.saveFailed'))
  function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();const data=new FormData(e.currentTarget)
   const name=String(data.get('name')??'').trim(),kind=String(data.get('kind')) as VenueKind,lat=coordinate(String(data.get('lat'))),lng=coordinate(String(data.get('lng'))),address=String(data.get('address')??'').trim()
@@ -197,14 +183,14 @@ export default function MapScreen({active,onShopping}:{active:boolean;onShopping
  const controller=useRef<AbortController|null>(null),requestCenter=useRef<MapPosition|undefined>(undefined),generation=useRef(0),visible=useRef(active)
  const [eat,setEat]=useState<{recipe:StoredRestaurantRecipe;actual:boolean}>()
  const [menuEditor,setMenuEditor]=useState<{venue:VenueRecord;mode:'import'|'dish';dish?:StoredRestaurantRecipe}>()
- const a=useAction(),notify=useNotify()
+ const a=useAction(error=>venueFailureMessage(error)??describeMessage('notice.saveFailed')),notify=useNotify()
  useLayoutEffect(()=>{visible.current=active;if(active){autoDone.current=false;autoCity.current=false;openedWithArea.current=latestView.current.zoom>=10}},[active])
  const cancel=useCallback(()=>{controller.current?.abort();generation.current++;setLocating(false)},[])
  useEffect(()=>active?cancel:undefined,[active,cancel])
  useEffect(()=>{
   if(!active||!cityActive||cities.length)return
   const c=new AbortController()
-  void loadMapCities(c.signal).then(rows=>{if(!c.signal.aborted){setCities(rows);setCityError('')}}).catch(()=>{if(!c.signal.aborted)setCityError(describeMessage('map.cityLoadError'))})
+  void loadMapCities(c.signal).then(rows=>{if(!c.signal.aborted){setCities(rows);setCityError('')}}).catch(error=>{if(!c.signal.aborted)setCityError(describeMessage(error instanceof CityLoadError?`map.${error.reason}`:'map.cityLoadError'))})
   return ()=>c.abort()
  },[active,cityActive,cities.length,cityRetry])
  const cityMatches=useMemo(()=>searchCities(cities,cityQuery),[cities,cityQuery])

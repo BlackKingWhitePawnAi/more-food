@@ -86,7 +86,7 @@ function recipeRow(input: unknown, index: number, includesIntents:boolean): Reci
   let ingredientIntents:RecipeIngredientIntent[]|undefined
   if(includesIntents&&row.ingredientIntents!==undefined){
     const intents=rowsField(row.ingredientIntents,path+'.ingredientIntents')
-    if(intents.length>100||!intents.every(isRecipeIngredientIntent))throw new BackupError(path+': неверные сведения об ингредиентах.')
+    if(intents.length>100||!intents.every(isRecipeIngredientIntent))throw new BackupError(path+': неверные сведения об ингредиентах.',{kind:'ingredientEvidenceInvalid',path:path})
     ingredientIntents=structuredClone(intents)
   }
   return {
@@ -155,7 +155,7 @@ export const recipeBackupCodec: BackupCodec<RecipeBackupData> = {
     // A v2 export must never offer a file its strict reader cannot restore.
     // Whole-app backup v16 has its own encoder and carries all source evidence.
     if (data.recipes.some(row => row.servings === null || row.ingredientIntents !== undefined)) {
-      throw new BackupError('Рецепты с исходными сведениями или неизвестными порциями требуют полную резервную копию v16.')
+      throw new BackupError('Рецепты с исходными сведениями или неизвестными порциями требуют полную резервную копию v16.',{kind:'recipeEvidenceRequiresV16'})
     }
     const { recipes, recipeItems, ...catalogue } = data
     const base = asObject(await catalogueBackupCodec.encode(catalogue), 'tables')
@@ -189,10 +189,10 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
       }
       const intents=recipe.ingredientIntents
       const invalid=recipeIntentError({...recipe,items:rows})
-      if(invalid)throw new BackupError('Рецепт '+recipe.id+': '+invalid)
+      if(invalid)throw new BackupError('Рецепт '+recipe.id+': '+invalid,{kind:'recipeEvidenceValidation',path:recipe.id})
       for(const intent of intents??[]){
-        if(intent.ingredientId&&!ingredientsById.has(intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.')
-        if(intent.productId&&productsById.get(intent.productId)!==intent.ingredientId)throw new BackupError('Товар импорта не соответствует ингредиенту.')
+        if(intent.ingredientId&&!ingredientsById.has(intent.ingredientId))throw new BackupError('Ингредиент импорта не найден.',{kind:'importIngredientMissing'})
+        if(intent.productId&&productsById.get(intent.productId)!==intent.ingredientId)throw new BackupError('Товар импорта не соответствует ингредиенту.',{kind:'importProductMismatch'})
       }
     }
     return { ...catalogue, recipes, recipeItems }
@@ -203,7 +203,7 @@ export function readRecipeBackup(input:unknown,includesIntents:boolean):RecipeBa
  * or destructive partial restore for a database with other tables. */
 function requireLegacyRecipeDatabase(db: MoreFoodDatabase): void {
   if (db.tables.some(table => !(RECIPE_TABLES as readonly string[]).includes(table.name))) {
-    throw new BackupError('Используйте полную резервную копию v16 для этой базы.')
+    throw new BackupError('Используйте полную резервную копию v16 для этой базы.',{kind:'fullBackupRequired'})
   }
 }
 export const exportRecipeBackup = async (db: MoreFoodDatabase, exportedAt?: string) => {

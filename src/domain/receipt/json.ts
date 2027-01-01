@@ -1,3 +1,4 @@
+import {ReceiptInputFailure} from './failure'
 import {normalizeGTIN} from '../catalogue/validation'
 import {fiscalReceiptId,parseFiscalQr,sameFiscalIdentity,validReceiptDate,type FiscalIdentity} from './fiscal'
 import {receiptFingerprint,receiptLineId} from './parser'
@@ -5,7 +6,7 @@ import type {NormalizedReceipt,ReceiptItem,ReceiptUnit} from './types'
 export const MAX_RECEIPT_JSON_BYTES=2*1024*1024
 const operations=['sale','sale-return','expense','expense-return','correction','correction-return','unknown'] as const
 const units=['g','kg','ml','l','pcs'] as const
-function fail(path:string):never{throw new Error('Проверьте JSON чека: '+path+'.')}
+function fail(path:string):never{throw new ReceiptInputFailure(path==='структура'?'jsonInvalidStructure':'jsonPath','Проверьте JSON чека: '+path+'.',path)}
 function exact(value:unknown,keys:readonly string[],path:string):Record<string,unknown>{
   if(!value||typeof value!=='object'||Array.isArray(value))fail(path)
   const record=value as Record<string,unknown>
@@ -23,24 +24,24 @@ function minor(value:unknown,path:string):number|null{
   return value
 }
 export function parseReceiptJson(raw:string,selectedFiscal?:FiscalIdentity):NormalizedReceipt{
-  if(new TextEncoder().encode(raw).byteLength>MAX_RECEIPT_JSON_BYTES)throw new Error('JSON чека больше 2 МиБ.')
+  if(new TextEncoder().encode(raw).byteLength>MAX_RECEIPT_JSON_BYTES)throw new ReceiptInputFailure('jsonTooLarge','JSON чека больше 2 МиБ.')
   let input:unknown
-  try{input=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw new Error('Некорректный JSON чека.')}
+  try{input=JSON.parse(raw.replace(/^\uFEFF/,''))}catch{throw new ReceiptInputFailure('jsonMalformed','Некорректный JSON чека.')}
   const root=exact(input,['schemaVersion','fiscalQr','operation','merchant','inn','date','totalMinor','items'],'структура')
   if(root.schemaVersion!==1)fail('schemaVersion')
   let fiscal=selectedFiscal??null
   if(root.fiscalQr!==null){
     if(typeof root.fiscalQr!=='string')fail('fiscalQr')
     const candidate=parseFiscalQr(root.fiscalQr)
-    if(!candidate||fiscal&&!sameFiscalIdentity(fiscal,candidate))throw new Error('JSON относится к другим или неверным фискальным реквизитам.')
+    if(!candidate||fiscal&&!sameFiscalIdentity(fiscal,candidate))throw new ReceiptInputFailure('jsonWrongFiscal','JSON относится к другим или неверным фискальным реквизитам.')
     fiscal=candidate
   }
   if(!operations.some(operation=>operation===root.operation))fail('operation')
   const operation=root.operation as NormalizedReceipt['operation']
   const date=text(root.date,10,'date',true),totalMinor=minor(root.totalMinor,'totalMinor')
   if(date&&!validReceiptDate(date))fail('date')
-  if(selectedFiscal&&root.fiscalQr===null&&(date!==selectedFiscal.date||totalMinor!==selectedFiscal.totalMinor))throw new Error('Для выбранного QR JSON должен содержать совпадающие реквизиты либо дату и итог чека.')
-  if(fiscal&&(date!==null&&date!==fiscal.date||totalMinor!==null&&totalMinor!==fiscal.totalMinor||operation!=='unknown'&&operation!==fiscal.operation))throw new Error('Дата, сумма или вид расчёта JSON не совпадают с QR.')
+  if(selectedFiscal&&root.fiscalQr===null&&(date!==selectedFiscal.date||totalMinor!==selectedFiscal.totalMinor))throw new ReceiptInputFailure('jsonNeedFiscal','Для выбранного QR JSON должен содержать совпадающие реквизиты либо дату и итог чека.')
+  if(fiscal&&(date!==null&&date!==fiscal.date||totalMinor!==null&&totalMinor!==fiscal.totalMinor||operation!=='unknown'&&operation!==fiscal.operation))throw new ReceiptInputFailure('jsonSummaryMismatch','Дата, сумма или вид расчёта JSON не совпадают с QR.')
   const inn=text(root.inn,12,'inn',true)
   if(inn&&!/^\d{10}$|^\d{12}$/.test(inn))fail('inn')
   const merchant=text(root.merchant,400,'merchant',true)

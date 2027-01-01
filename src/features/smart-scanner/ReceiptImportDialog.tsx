@@ -1,3 +1,5 @@
+import {productPresentation} from '../../i18n/content/products'
+import {receiptFailureMessage} from '../../i18n/receiptFailure'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
 import {message,renderMessage,type MessageInput} from '../../i18n/message'
@@ -102,7 +104,7 @@ function describeReceiptMessage(text:string):MessageInput {
   return text
 }
 function describeReceiptError(error:unknown):MessageInput{
- return error instanceof ReceiptSourceError?error.description:error instanceof Error?describeReceiptMessage(error.message):message('notice.saveFailed')
+ return error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):message('notice.saveFailed'))
 }
 const emptyReceipt = (fiscal?: FiscalIdentity): NormalizedReceipt => ({
   id:fiscal ? fiscalReceiptId(fiscal) : '', fiscal:fiscal ?? null, merchant:null, inn:null, date:fiscal?.date ?? null,
@@ -154,7 +156,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     return ()=>observer.disconnect()
   },[])
   const supported=receipt.operation==='sale'||receipt.operation==='unknown'
-  const productOptions=products.map(product=>({value:product.id,label:[product.name,product.brand].filter(Boolean).join(' · '),keywords:[product.gtin14??'']}))
+  const productOptions=products.map(product=>{const presentation=productPresentation(product,ingredients.find(ingredient=>ingredient.id===product.ingredientId),locale);return {value:product.id,label:[presentation.name,product.brand].filter(Boolean).join(' · '),keywords:[product.gtin14??'',...presentation.searchFields]}})
   const match=useMemo(()=>new Map(receipt.items.map(item=>[item.id,matchReceiptItem(
     {...item,rawName:rows[item.id]?.name??item.rawName},receipt,products,aliases,ingredients)])),
     [receipt,products,aliases,ingredients,rows])
@@ -198,7 +200,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     fileGeneration.current++;pendingText.current=false;setText(parsedText);setJson(parsedJson);setSourceError('')
   }
   function reportSourceError(error:unknown,fallback:MessageInput){
-    const description=error instanceof ReceiptSourceError?error.description:error instanceof Error?describeReceiptMessage(error.message):fallback
+    const description=error instanceof ReceiptSourceError?error.description:receiptFailureMessage(error)??(error instanceof Error?describeReceiptMessage(error.message):fallback)
     setSourceError(description);notify(description,'error')
   }
   // Only an actual edit/paste triggers parsing. A changed source with reviewed
@@ -435,7 +437,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
               </div>
               <SearchSelect label={t('receipt.catalogueProduct')} value={productId} options={productOptions}
                 onChange={id=>update(item.id,{productId:id})} onCreate={()=>{if(!busy&&beginMutation())setCreateItem(item)}} createLabel={t('receipt.createProduct')} />
-              {Boolean(matched?.candidates.length)&&!productId&&<p>{t('receipt.candidates',{names:matched?.candidates.flatMap(id=>products.find(product=>product.id===id)?.name??[]).join(', ')??''})}</p>}
+              {Boolean(matched?.candidates.length)&&!productId&&<p>{t('receipt.candidates',{names:matched?.candidates.flatMap(id=>{const product=products.find(p=>p.id===id);return product?[productPresentation(product,ingredients.find(i=>i.id===product.ingredientId),locale).name]:[]}).join(', ')??''})}</p>}
               {productId&&(receipt.merchant||receipt.inn)&&<label className={receiptStyles.check}><input type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> {t('receipt.rememberAlias')}</label>}
             </>}
           </fieldset>

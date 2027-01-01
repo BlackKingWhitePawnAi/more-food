@@ -1,3 +1,4 @@
+import {PhotoFailure} from './photoFailure'
 import { sampleLabelQuality, type LabelQuality } from './image-quality'
 
 export interface PictureTransform {
@@ -28,16 +29,16 @@ let previewQueue = Promise.resolve()
 
 export function validateLabelPhoto(file: File): void {
   if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size === 0 || file.size > maxFileBytes) {
-    throw new Error('Выберите непустое фото JPEG, PNG или WebP размером до 10 МБ.')
+    throw new PhotoFailure('invalidPhoto','Выберите непустое фото JPEG, PNG или WebP размером до 10 МБ.')
   }
 }
 
 export function validateLabelDimensions(width: number, height: number): void {
   if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
-    throw new Error('Не удалось прочитать изображение.')
+    throw new PhotoFailure('imageRead','Не удалось прочитать изображение.')
   }
   if (width > maxSourceEdge || height > maxSourceEdge || width * height > maxSourcePixels) {
-    throw new Error('Слишком большое разрешение фото. Снимите этикетку заново или уменьшите размер файла.')
+    throw new PhotoFailure('largePhoto','Слишком большое разрешение фото. Снимите этикетку заново или уменьшите размер файла.')
   }
 }
 
@@ -46,7 +47,7 @@ export async function inspectLabelPhoto(file: File): Promise<{ width: number; he
   validateLabelPhoto(file)
   const header = new DataView(await file.arrayBuffer())
   const dimensions = imageHeaderDimensions(header)
-  if (!dimensions) throw new Error('Не удалось прочитать фото. Выберите другой файл JPEG, PNG или WebP.')
+  if (!dimensions) throw new PhotoFailure('invalidDimensions','Не удалось прочитать фото. Выберите другой файл JPEG, PNG или WebP.')
   validateLabelDimensions(dimensions.width, dimensions.height)
   return dimensions
 }
@@ -98,7 +99,7 @@ export function labelFrameGeometry(
   const beyondLimit = (amount: number) => !Number.isFinite(amount) || amount > maxLabelCropFraction + 1e-10
   if ([left, right, top, bottom].some(n => n < 0 || beyondLimit(n)) ||
     beyondLimit(left + right) || beyondLimit(top + bottom)) {
-    throw new Error('Слишком большое кадрирование.')
+    throw new PhotoFailure('largeCrop','Слишком большое кадрирование.')
   }
   const roi = { x: sourceWidth * left, y: sourceHeight * top, width: sourceWidth * (1 - left - right), height: sourceHeight * (1 - top - bottom) }
   const scale = Math.min(1, maxEdge / Math.max(roi.width, roi.height))
@@ -132,7 +133,7 @@ export function mapLabelSourcePointToFrame(point: LabelPoint, geometry: LabelFra
 
 export function canvasLabelBlob(canvas: HTMLCanvasElement, type: 'image/png' | 'image/jpeg'): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob(
-    blob => blob ? resolve(blob) : reject(new Error('Не удалось обработать фото.')), type, .95,
+    blob => blob ? resolve(blob) : reject(new PhotoFailure('photoProcessing','Не удалось обработать фото.')), type, .95,
   ))
 }
 
@@ -160,7 +161,7 @@ export async function prepareLabelPreview(file: File, sourceUrl: string, signal:
       canvas.width = Math.max(1, Math.round(sourceSize.width * scale))
       canvas.height = Math.max(1, Math.round(sourceSize.height * scale))
       const context = canvas.getContext('2d')
-      if (!context) throw new Error('Предпросмотр фото недоступен.')
+      if (!context) throw new PhotoFailure('previewUnavailable','Предпросмотр фото недоступен.')
       context.fillStyle = '#fff'
       context.fillRect(0, 0, canvas.width, canvas.height)
       context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -193,7 +194,7 @@ export async function prepareLabelFrame(file: File, transform: PictureTransform,
     canvas.width = frameWidth
     canvas.height = frameHeight
     const context = canvas.getContext('2d')
-    if (!context) throw new Error('Обработка изображения недоступна.')
+    if (!context) throw new PhotoFailure('processingUnavailable','Обработка изображения недоступна.')
     const quarterTurn = rotate === 90 || rotate === 270
     const width = quarterTurn ? frameHeight : frameWidth, height = quarterTurn ? frameWidth : frameHeight
     context.fillStyle = '#fff'
@@ -205,7 +206,7 @@ export async function prepareLabelFrame(file: File, transform: PictureTransform,
     try {
       const png = await canvasLabelBlob(canvas, 'image/png')
       const blob = png.size <= maxFileBytes ? png : await canvasLabelBlob(canvas, 'image/jpeg')
-      if (blob.size > maxFileBytes) throw new Error('Область слишком большая для распознавания. Кадрируйте фото.')
+      if (blob.size > maxFileBytes) throw new PhotoFailure('regionLarge','Область слишком большая для распознавания. Кадрируйте фото.')
       return { blob, geometry, quality }
     } finally {
       canvas.width = canvas.height = 0

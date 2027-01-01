@@ -94,7 +94,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
   return <section className={styles.library} aria-label={t('starter.library')}>
     <header className={styles.header}><div><h2>{t('starter.title')}</h2><p>{t('starter.subtitle')}</p></div><InfoBadgePopover label={t('starter.meatlessInfo')} variant="question">{t('starter.meatlessDescription')}</InfoBadgePopover></header>
     <Attribution/>
-    {!catalog&&(error?<div className={styles.alert}><p role="status">{error}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>{t('starter.retry')}</Button></div>:<p role="status">{t('starter.loading')}</p>)}
+    {!catalog&&(error?<div className={styles.alert}><p role="status">{t('planCooking.starterFailed')}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>{t('starter.retry')}</Button></div>:<p role="status">{t('starter.loading')}</p>)}
     {catalog&&<>
       <div className={styles.filters}><div className={styles.searchRow}><SearchField label={t('starter.search')} hint={t('starter.hint')} value={query} onChange={value=>{setQuery(value);setLimit(24)}}/><RecipeSortControl compact label={t('starter.sort')} value={sort} onChange={value=>{setSort(value);setLimit(24)}}/></div>
         <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.categories')}>{starterCategories.map(value=><Chip key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{starterCategoryLabel(value,locale)}</Chip>)}</div>

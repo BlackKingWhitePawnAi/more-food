@@ -1,3 +1,4 @@
+import readySource from './ready-vocabulary.json'
 import type { Ingredient } from '../../domain/catalogue/types'
 import type { StarterCatalog } from '../../domain/recipe-templates'
 import type { NormalizedStarterCatalog } from '../../domain/recipe-templates/normalized'
@@ -111,10 +112,19 @@ export function buildReadyIngredientVocabulary(source: StarterCatalog, normalize
   return output
 }
 
+/** Bundled, compact source-derived names; verified against both source catalogs
+ * in CI. Available even before the optional recipe library is downloaded. */
+const bundledReadyVocabulary:ReadonlyMap<string,VocabularyEntry>=new Map(readySource.rows.map(row=>{
+ const [id,ru,en,alias,unit,fdcId]=row as [string,string,string,string,Ingredient['baseUnit'],string|null]
+ const entry:VocabularyEntry={id,name:{en,ru},englishAliases:[alias],sourceIds:[id],baseUnit:unit,
+  attribution:'UniTools',license:'CC BY-SA 4.0',...(fdcId?{nutritionReference:{source:'USDA FoodData Central',fdcId,license:'CC0-1.0'}}:{})}
+ return [id,entry]
+}))
+
 /** Only an unchanged built-in label with matching source, identity and unit can
  * be localized. User-edited labels, aliases, copies and imported content remain
  * original; provenance alone does not authorize overwriting user content. */
-function matchVocabulary(item: Ingredient, ready?: ReadonlyMap<string, VocabularyEntry>): VocabularyEntry | undefined {
+function matchVocabulary(item: Ingredient, ready: ReadonlyMap<string, VocabularyEntry> = bundledReadyVocabulary): VocabularyEntry | undefined {
   if (item.source !== 'seed' || !item.sourceId) return
   const entry = seedVocabulary.get(item.id) ?? (ready?.get(item.id) ??
     // Ready starter repository may allocate a suffixed ID after an occupied ID.

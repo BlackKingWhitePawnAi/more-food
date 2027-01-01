@@ -77,9 +77,9 @@ export function resolveCatalogueRecipe(
   const items: RecipeItemDraft[] = []
   for (const [index, row] of draft.items.entries()) {
     const prepared = prepareCatalogueItem(row, ingredients, products, savedRows, options)
-    if (!prepared.ok) return err(prepared.error.code, `Позиция ${index + 1}: ${prepared.error.message}`)
+    if (!prepared.ok) return err(prepared.error.code, `Позиция ${index + 1}: ${prepared.error.message}`,prepared.error.quantityReason)
     const resolved = normalizeRecipeItem(prepared.value.draft, prepared.value.context)
-    if (!resolved.ok) return err(resolved.error.code, `Позиция ${index + 1}: ${resolved.error.message}`)
+    if (!resolved.ok) return err(resolved.error.code, `Позиция ${index + 1}: ${resolved.error.message}`,resolved.error.quantityReason)
     contexts.set(row.id, prepared.value.context)
     items.push(prepared.value.draft)
   }

@@ -1,8 +1,10 @@
+import {productPresentation} from '../../i18n/content/products'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {createTranslator,formatNumber} from '../../i18n/translate'
 import {useLocale} from '../../i18n/react'
-import {message} from '../../i18n/message'
+import {message,renderMessage} from '../../i18n/message'
+import {recipeDomainMessage,recipeFailureMessage} from './recipeMessages'
 import type {Translate} from '../../i18n/types'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {SegmentedControl} from '../../ui/SegmentedControl'
@@ -55,12 +57,12 @@ function formatQuantity(quantity: Quantity,locale:BuiltInLocale): string {
   return t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${quantity.unit}`)})
 }
 function errorMessage(error: unknown,t:Translate): string {
-  return error instanceof Error ? error.message : t('recipeIntegration.saveFailed')
+  return renderMessage(t,recipeFailureMessage(error,message('recipeIntegration.saveFailed')))
 }
-function productLabel(product: Product,locale:BuiltInLocale): string {
+function productLabel(product: Product,locale:BuiltInLocale,ingredient?:Ingredient): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
     ? formatQuantity({ milli: product.packageQty, unit: product.packageUnit },locale) : createTranslator(locale)('recipe.row.loose')
-  return [product.name, product.brand, size].filter(Boolean).join(' · ')
+  return [productPresentation(product,ingredient,locale).name, product.brand, size].filter(Boolean).join(' · ')
 }
 function newItem(): RecipeItemDraft {
   return { id: crypto.randomUUID(), ingredientId: '', inputAmount: '', inputUnit: 'g' }
@@ -177,18 +179,18 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   const linkedIngredients = new Map(ingredients.map(entry => [entry.id, entry]))
   const orderedProducts = products.filter(entry => linkedIngredients.has(entry.ingredientId))
     .sort((a, b) => Number(b.ingredientId === row.ingredientId) - Number(a.ingredientId === row.ingredientId)
-      || productLabel(a,locale).localeCompare(productLabel(b,locale), locale))
+      || productLabel(a,locale,linkedIngredients.get(a.ingredientId)).localeCompare(productLabel(b,locale,linkedIngredients.get(b.ingredientId)), locale))
   const productOptions: SearchOption[] = [{ value: '', label: t('recipe.row.none') },
     ...orderedProducts.map(entry => {
       const linked = linkedIngredients.get(entry.ingredientId)!
       const matching = entry.ingredientId === row.ingredientId
-      const label=productLabel(entry,locale)
+      const label=productLabel(entry,locale,linked)
       const preferred=linked.preferredProductId===entry.id?t('recipe.row.preferred',{name:label}):label
       const presentation=ingredientPresentation(linked,locale)
       return {
         value: entry.id,
         label: matching?preferred:t('recipe.row.linked',{name:preferred,ingredient:presentation.name}),
-        keywords: [entry.name, entry.brand ?? '', entry.gtin14 ?? '', ...presentation.searchFields],
+        keywords: productPresentation(entry,linked,locale).searchFields,
         group: t(matching?'recipe.row.matching':row.ingredientId?'recipe.row.other':'recipe.row.all'),
       }
     }),
@@ -202,7 +204,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
   const preview = previewCatalogueItem(row, ingredients, products, savedRows,
     { refreshPackageBasisFor: refresh ? [row.id] : [],preserveCopySnapshot })
   const number = index + 1
-  const rowError = submitted && !preview.ok ? preview.error.message : ''
+  const rowError = submitted && !preview.ok ? renderMessage(t,recipeDomainMessage(preview.error)) : ''
   const invalidControl = invalidRecipeControl(row,ingredients,products,preview.ok?undefined:preview.error.code)
   const errorId = 'recipe-row-error-' + row.id
   return <fieldset className={styles.row}>
@@ -242,7 +244,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
     {row.ingredientId && String(row.inputAmount).trim() && (
       preview.ok
         ? <p className={styles.normalized}>{t('recipe.row.normalized',{quantity:formatQuantity(preview.value.normalizedQty,locale)})}</p>
-        : rowError?null:<p className={styles.hint}>{preview.error.message}</p>
+        : rowError?null:<p className={styles.hint}>{renderMessage(t,recipeDomainMessage(preview.error))}</p>
     )}
     <div className={styles.actions}>
       <button className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('recipe.row.scan',{count:number})}</button>
@@ -332,11 +334,11 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
   const yieldError = yieldResult && (!yieldResult.ok || yieldResult.value.milli <= 0) ? t('recipe.form.yieldError') : ''
   const rowErrors = rows.flatMap((row, index) => {
     const result = previewCatalogueItem(row, ingredients, products, savedRows, options)
-    return result.ok ? [] : [{ row, index, message: result.error.message, code:result.error.code }]
+    return result.ok ? [] : [{ row, index, message: renderMessage(t,recipeDomainMessage(result.error)), code:result.error.code }]
   })
   const validationError = titleError || servingsError || yieldError || (!rows.length&&!unresolvedIntents.length ? t('recipe.form.addRequired') : '') ||
     (rowErrors[0] ? t('recipe.form.position',{count:rowErrors[0].index+1,message:rowErrors[0].message}) : '') ||
-    (resolved.ok ? '' : resolved.error.message)
+    (resolved.ok ? '' : renderMessage(t,recipeDomainMessage(resolved.error)))
   useOperationReport({
     label:title.trim()?t('recipe.form.operation',{name:title.trim().slice(0,100)}):t(initial?'recipe.form.editing':'recipe.dialog.new'),
     dirty:true,status:busy?'running':saveFailure||submitted&&validationError?'error':!validationError?'ready':'draft',
@@ -506,11 +508,11 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
         const product = products.find(({ id }) => id === item.productId)
         const ingredientName=ingredient?ingredientPresentation(ingredient,locale).name:t('recipe.card.missingIngredient')
         const content=<><span className={styles.itemText}><strong>{ingredientName}</strong>
-          {product && <small>{product.name}{product.brand ? ` · ${product.brand}` : ''}</small>}
+          {product && <small>{productPresentation(product,ingredient,locale).name}{product.brand ? ` · ${product.brand}` : ''}</small>}
           {item.packageBasis && <small>{t('recipe.card.packageBasis',{quantity:localizedQty(item.packageBasis.quantity)})}</small>}
         </span><span className={styles.itemQuantity}>{localizedQty(item.normalizedQty)}</span></>
         return <li key={item.id}>
-          {ingredient?<button type="button" className={styles.itemEdit} disabled={blocked} aria-label={product?t('recipe.card.editIngredientProduct',{name:ingredientName,quantity:localizedQty(item.normalizedQty),product:product.name}):t('recipe.card.editIngredient',{name:ingredientName,quantity:localizedQty(item.normalizedQty)})}
+          {ingredient?<button type="button" className={styles.itemEdit} disabled={blocked} aria-label={product?t('recipe.card.editIngredientProduct',{name:ingredientName,quantity:localizedQty(item.normalizedQty),product:productPresentation(product,ingredient,locale).name}):t('recipe.card.editIngredient',{name:ingredientName,quantity:localizedQty(item.normalizedQty)})}
             onClick={event=>editIngredient(ingredient,event.currentTarget)}>{content}</button>:content}
         </li>
       })}
@@ -519,7 +521,7 @@ function RecipeCard({ recipe, ingredients, products, edit, editIngredient, copy,
     {operationBlock&&<p className={styles.hint}>{operationBlock}<Button variant="text" disabled={blocked} onClick={event=>edit(event.currentTarget)}>{t('recipeIntegration.refineRecipe')}</Button></p>}
     {recipe.instructions && <ExpansionItem heading={t('recipe.card.instructions')}><p data-selectable-text className={styles.instructions}>{recipe.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
-    {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{nutrition.error.message}</p>}
+    {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{renderMessage(t,recipeDomainMessage(nutrition.error))}</p>}
     {error && !confirm && <p className={styles.error}>{error}</p>}
     <div className={styles.actions}><IconButton density="card" icon="edit" label={t('recipe.card.edit')} disabled={blocked} onClick={event=>edit(event.currentTarget)}/><Button icon="copy" variant="tonal" disabled={blocked} onClick={event=>copy(event.currentTarget)}>{t('recipe.card.copy')}</Button><IconButton density="card" icon="delete" label={t('recipe.card.delete')} disabled={blocked} onClick={event=>{trigger.current=event.currentTarget;setError('');setConfirm(true)}}/></div>
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label={t('recipe.card.deleteTitle')} aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>

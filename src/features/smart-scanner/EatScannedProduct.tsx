@@ -1,3 +1,4 @@
+import {productPresentation} from '../../i18n/content/products'
 import {useLocale} from '../../i18n/react'
 import {message as describeMessage} from '../../i18n/message'
 import {useActualTime} from '../planning/ActualTimeField'
@@ -19,7 +20,7 @@ import styles from '../planning/Planning.module.css'
 export function EatScannedProduct({ product:initialProduct, ingredient, onDone,onCancel,diagnosticTrace }: {
   diagnosticTrace?:DiagnosticTrace;product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
 }) {
-  const {t}=useLocale()
+  const {t,locale}=useLocale()
   const unitLabel=ingredient.baseUnit==='g'?t('starter.grams'):ingredient.baseUnit==='ml'?t('shopping.ml'):t('shopping.pcs')
   const [product,setProduct]=useState(initialProduct),[editing,setEditing]=useState(false)
   const editTrigger=useRef<HTMLButtonElement|null>(null),amountRef=useRef<HTMLInputElement|null>(null),notify=useNotify()
@@ -34,7 +35,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
 
   function readQuantity(){
     const amount=amountInput(quantity)
-    if(!amount)throw new Error(t('scanEat.positiveQuantity'))
+    if(!amount)throw new RangeError('nonpositive')
     return amount
   }
   let previewQuantity:number|undefined;try{previewQuantity=readQuantity()}catch{/* incomplete input */}
@@ -46,7 +47,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
       let amount: number
       try{amount=readQuantity()}
       catch (error) {
-        action.fail(error instanceof Error ? error.message : t('scanEat.checkQuantity'), form,
+        action.fail(describeMessage(error instanceof RangeError?'scanEat.positiveQuantity':'scanEat.checkQuantity'), form,
           form.elements.namedItem('quantity') as HTMLElement)
         return
       }
@@ -55,7 +56,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
         onDone(product)
       }, describeMessage('scanEat.recorded'),undefined,id)
     }}>
-      <strong>{product.name}</strong>
+      <strong>{productPresentation(product,ingredient,locale).name}</strong>
       <p className={styles.muted}>{t('scanEat.diaryNoStock')}</p>
       <ConsumptionAmountFields quantity={quantity} onQuantity={value=>{setQuantity(value);setQuantityNote(undefined)}} packageMilli={packageAmount?amountInput(packageAmount):undefined} unitLabel={unitLabel} date={date} today={today} onDate={value=>{setDate(value);actualTime.forDate(value,today)}} time={actualTime.time} onTime={actualTime.setTime} busy={action.busy} amountRef={amountRef}/>
       {quantityNote&&<p className={styles.muted} role="status">{quantityNote.kind==='reset'?t('scanEat.packageChangedReset',{previous:quantityNote.previous||t('scanEat.empty')}):t('scanEat.packageChangedPreserve',{unit:unitLabel})}</p>}

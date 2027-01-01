@@ -4,4 +4,6 @@ export const mealIntegrationEn={
  "meal.refineRecipe":"Complete recipe details",
  "meal.refineServings":"Specify the number of servings in the recipe.",
  "meal.refineIngredients":"Specify ingredient quantities before planning or cooking: {names}",
+ "meal.copyDateField":"copy date",
+ "meal.moveDateField":"new date",
 } as const

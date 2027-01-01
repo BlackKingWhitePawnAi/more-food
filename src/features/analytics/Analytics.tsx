@@ -333,7 +333,7 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
         </Card>
         <Card className={styles.card} aria-label={t('analytics.popular')}>
           <HelpHeading title={t('analytics.popular')}>{t('analytics.popularHelp')}</HelpHeading>
-          {popularity.length?popularity.map(category=><DistributionChart key={category.label} title={category.label} unit={t('analytics.eventUnit')} items={category.products.slice(0,5).map(product=>({label:product.label,value:product.events}))}/>):<p className={styles.empty}>{t('analytics.nonePopular')}</p>}
+          {popularity.length?popularity.map(category=><DistributionChart key={category.key} title={category.uncategorized?t('analytics.uncategorized'):category.label} unit={t('analytics.eventUnit')} items={category.products.slice(0,5).map(product=>({label:product.label,value:product.events}))}/>):<p className={styles.empty}>{t('analytics.nonePopular')}</p>}
         </Card>
         {metricPending?null:<TopFoods analytics={analytics} metric={dataMetric}/>}
         <Completion goals={goals}/>

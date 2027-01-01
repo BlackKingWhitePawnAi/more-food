@@ -12,7 +12,8 @@ import type {OffDraft} from '../../infrastructure/scanner/off'
 import {planning} from '../../infrastructure/planning/repository'
 import {useAction,amountInput,useCurrentLocalDate} from '../planning/common'
 import {NUTRIENT_KEYS,type NutrientKey} from '../../domain/nutrition'
-import {scannedConsumptionSnapshot} from '../../domain/nutrition/scanned'
+import {recipeDomainMessage} from '../recipes/recipeMessages'
+import {ScannedConsumptionError,scannedConsumptionSnapshot} from '../../domain/nutrition/scanned'
 import styles from '../planning/Planning.module.css'
 
 export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTrace}:{diagnosticTrace?:DiagnosticTrace;gtin:string;off?:OffDraft;onDone:()=>void;onCancel:()=>void}){
@@ -25,7 +26,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
   const [fields,setFields]=useState(()=>Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,off?.nutrition?.[key]==null?'':String(off.nutrition[key])])) as Record<NutrientKey,string>)
   
   function read(){
-    if(!unit)throw new Error(t('scanEat.chooseUnitBasis'))
+    if(!unit)throw new RangeError('unit-basis')
     const nutrition={basis:unit==='g'?'per100g' as const:'per100ml' as const,kcal:null as number|null,proteinG:null as number|null,fatG:null as number|null,carbsG:null as number|null}
     for(const k of NUTRIENT_KEYS)nutrition[k]=fields[k].trim()===''?null:Number(fields[k])
     return {gtin14:gtin,name:name.trim(),quantity:amountInput(quantity),unit,nutrition,source:off?'off' as const:'manual' as const}
@@ -36,7 +37,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
     try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},describeMessage('scanEat.recorded'),undefined,id)}
-    catch(error){action.fail(error instanceof Error?error.message:t('scanEat.checkData'),event.currentTarget)}
+    catch(error){action.fail(error instanceof ScannedConsumptionError?(error.domain?recipeDomainMessage(error.domain):describeMessage('recipeIntegration.scanNutrition')):describeMessage(error instanceof RangeError?'scanEat.chooseUnitBasis':'scanEat.checkData'),event.currentTarget)}
   }}>
     {off&&<small>{t('scanEat.source')}{' '}<a href={off.provenance.sourceUrl} target="_blank" rel="noreferrer">Open Food Facts</a> · {off.provenance.license}.{' '}{t('scanEat.verifyPackage')}</small>}
     <FloatingLabel caption={t('scanEat.name')}><input name="name" disabled={action.busy} required value={name} maxLength={300} onChange={e=>{setName(e.target.value)}}/></FloatingLabel>

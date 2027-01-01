@@ -5,26 +5,27 @@ import {diagnosticExportSchema} from './export-schema'
 import {INCIDENT_MAX_CHARS,journal,type ErrorCode,type IncidentRef} from './journal'
 
 export const SUPPORT_EMAIL='zyrmenbasyrbajruev@gmail.com'
-export const SUPPORT_AGREEMENT='Диагностический журнал хранится локально на устройстве. При выборе функции «Сообщить об ошибке» приложение формирует технический отчёт за последний час перед инцидентом (или перед ручным обращением). Пользователь может ознакомиться с отчётом и добровольно передать его разработчику через собственный почтовый клиент. Приложение не отправляет отчёт автоматически.'
-export const SUPPORT_AGREEMENT_EMAIL_END='При отправке письма разработчик получает указанные пользователем сведения и адрес отправителя; они используются для рассмотрения обращения и устранения ошибок.'
+export {SUPPORT_AGREEMENT,SUPPORT_AGREEMENT_EMAIL_END} from '../../i18n/content/diagnosticsAgreement'
 const codes=['aborted','permission_denied','storage_unavailable','timeout','network','invalid','unavailable','unknown','INSUFFICIENT_STOCK','NOT_FOUND','INVALID_STATE','INVALID_DATE','INVALID_RECIPE','CONFLICT'] as const
 const incidentRefSchema=z.strictObject({id:z.string().uuid(),at:z.iso.datetime(),code:z.enum(codes)})
 const envelopeSchema=z.strictObject({
  formatVersion:z.literal(1),incident:incidentRefSchema.nullable(),windowStart:z.iso.datetime(),windowEnd:z.iso.datetime(),
  truncatedCount:z.number().int().nonnegative(),storageAvailable:z.boolean(),journal:diagnosticExportSchema
 })
-const labels:Record<ErrorCode,string>={aborted:'Операция отменена',permission_denied:'Нет разрешения',storage_unavailable:'Ошибка хранилища',timeout:'Время ожидания истекло',network:'Сетевой сбой',invalid:'Некорректные данные',unavailable:'Ресурс недоступен',unknown:'Неожиданная ошибка',INSUFFICIENT_STOCK:'Недостаточно запасов',NOT_FOUND:'Запись не найдена',INVALID_STATE:'Некорректное состояние',INVALID_DATE:'Некорректная дата',INVALID_RECIPE:'Некорректный рецепт',CONFLICT:'Конфликт операции'}
+const canonical=createTranslator('ru')
+const description=(t:ReturnType<typeof createTranslator>,code:ErrorCode|null)=>code?t(`errorReport.code.${code}`):t('errorReport.manual')
 export interface ErrorReport {
  available:boolean;generatedAt:string;incidentAt:string|null;code:ErrorCode|null;description:string
  windowStart:string|null;windowEnd:string|null;count:number;truncatedCount:number;storageAvailable:boolean
- version:string|null;sha:string|null;filename:string|null;text:string|null
+ version:string|null;sha:string|null;filename:string|null;text:string|null;details?:ReportDetails
 }
 type Envelope=z.infer<typeof envelopeSchema>
+type ReportDetails={reportFormatVersion:number;generatedAt:string;incidentTimeUtc:string|null;windowStartUtc:string;windowEndUtc:string;storageAvailable:boolean;truncatedCount:number;primaryError:Envelope['journal']['records'][number]|null;journal:Envelope['journal']}
 const filename=(stamp:string)=>'more-food-error-'+stamp.replaceAll(':','-').replace(/\.\d{3}Z$/,'Z')+'.txt'
 function unavailable(generatedAt:string,ref?:IncidentRef):ErrorReport{
  const checked=incidentRefSchema.safeParse(ref)
  const incident=checked.success?checked.data:null
- return {available:false,generatedAt,incidentAt:incident?.at??null,code:incident?.code??null,description:incident?labels[incident.code]:'Ручное обращение',windowStart:null,windowEnd:null,count:0,truncatedCount:0,storageAvailable:false,version:null,sha:null,filename:null,text:null}
+ return {available:false,generatedAt,incidentAt:incident?.at??null,code:incident?.code??null,description:description(canonical,incident?.code??null),windowStart:null,windowEnd:null,count:0,truncatedCount:0,storageAvailable:false,version:null,sha:null,filename:null,text:null}
 }
 function capManual(envelope:Envelope):Envelope{
  // The same conservative bound as incidents. Keep latest safe events;
@@ -63,22 +64,31 @@ export function buildErrorReport(raw:unknown,generatedAt:string,ref?:IncidentRef
   const log=value.journal,incident=value.incident,version=primary?.version??log.app.appVersion,sha=primary?.gitCommitSha??(incident?null:log.app.gitCommitSha)
   const details={reportFormatVersion:1,generatedAt,incidentTimeUtc:incident?.at??null,windowStartUtc:value.windowStart,windowEndUtc:value.windowEnd,
    storageAvailable:value.storageAvailable,truncatedCount:value.truncatedCount,primaryError:primary??null,journal:log}
-  const text=[
-   'More Food — диагностический отчёт (формат 1)',
-   'Сформирован (UTC): '+generatedAt,
-   'Инцидент (UTC): '+(incident?.at??'ручное обращение'),
-   'Окно (UTC, включительно): '+value.windowStart+' — '+value.windowEnd,
-   'Код: '+(incident?.code??'ручное обращение'),
-   'Версия / SHA: '+version+' / '+(sha??'неизвестно'),
-   'Событий: '+log.records.length,
-   'Пропущено из-за лимита снимка: '+value.truncatedCount,
-   'Состояние хранилища: '+(value.storageAvailable?'доступно':'недоступно или были ошибки; показаны доступные записи'),
-   ...(log.records.length===0?['В выбранном окне нет доступных событий.']:[]),
-   'Ниже — нормализованный журнал v2 и границы сохранения.',
-   JSON.stringify(details,null,2),''
-  ].join('\n')
-  return {available:true,generatedAt,incidentAt:incident?.at??null,code:incident?.code??null,description:incident?labels[incident.code]:'Ручное обращение',windowStart:value.windowStart,windowEnd:value.windowEnd,count:log.records.length,truncatedCount:value.truncatedCount,storageAvailable:value.storageAvailable,version,sha,filename:filename(generatedAt),text}
+  return localizeErrorReport({available:true,generatedAt,incidentAt:incident?.at??null,code:incident?.code??null,description:description(canonical,incident?.code??null),windowStart:value.windowStart,windowEnd:value.windowEnd,count:log.records.length,truncatedCount:value.truncatedCount,storageAvailable:value.storageAvailable,version,sha,filename:filename(generatedAt),text:null,details}, 'ru')
  }catch{return unavailable(generatedAt,ref)}
+}
+// Re-render only the safe frozen report; neither snapshot nor JSON is regenerated.
+export function localizeErrorReport(report:ErrorReport,locale:BuiltInLocale):ErrorReport{
+ const t=createTranslator(locale),details=report.details
+ const result={...report,description:description(t,report.code)}
+ if(!report.available||!details)return result
+ return {...result,text:[
+  t('errorReport.txt.heading'),
+  t('errorReport.txt.generated',{value:report.generatedAt}),
+  t('errorReport.txt.incident',{value:report.incidentAt??t('errorReport.manualCode')}),
+  t('errorReport.txt.window',{start:details.windowStartUtc,end:details.windowEndUtc}),
+  t('errorReport.txt.code',{value:report.code??t('errorReport.manualCode')}),
+  t('errorReport.txt.version',{version:report.version??t('errorReport.mailUnknown'),sha:report.sha??t('errorReport.mailUnknown')}),
+  t('errorReport.txt.events',{value:String(report.count)}),
+  t('errorReport.txt.truncated',{value:String(report.truncatedCount)}),
+  t('errorReport.txt.storage',{value:report.storageAvailable?t('errorReport.txt.storageOk'):t('errorReport.txt.storagePartial')}),
+  ...(report.count===0?[t('errorReport.txt.empty')]:[]),
+  t('errorReport.txt.footer'),
+  JSON.stringify(details,null,2),''
+ ].join('\n')}
+}
+export function formatDiagnosticUtc(locale:BuiltInLocale,stamp:string){
+ return new Intl.DateTimeFormat(locale,{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(stamp))
 }
 type ReportSource=Pick<typeof journal,'slice'|'incident'>
 export function prepareErrorReport(ref?:IncidentRef,source:ReportSource=journal,now=Date.now):ErrorReport{
@@ -93,7 +103,7 @@ export function prepareErrorReport(ref?:IncidentRef,source:ReportSource=journal,
  }catch{return unavailable(generatedAt,ref)}
 }
 /** Localized draft text only. The diagnostic TXT format and stable codes are
- * unchanged; the caller must explicitly open their own email client. */
+ * unchanged in its structured JSON; the caller must explicitly open their own email client. */
 export function errorReportMessage(report:ErrorReport,note='',locale:BuiltInLocale='ru'){
  const t=createTranslator(locale),code=report.code??t('errorReport.manualCode')
  const subject=t('errorReport.mailSubject',{code})

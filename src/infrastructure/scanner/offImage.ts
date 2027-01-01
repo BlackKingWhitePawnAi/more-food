@@ -15,12 +15,13 @@ type DownloadedPhoto=Omit<Photo,'id'>&{
   license:typeof OFF_PHOTO_LICENSE
   attribution:string
 }
+export type OffImageFailureCode='cancelled'|'invalidResponse'|'unavailable'|'invalidUrl'|'active'
 export type OffImageResult={status:'downloaded';photo:DownloadedPhoto}
-  |{status:'unavailable'|'cancelled'|'invalid_response'|'invalid_url';reason:string}
+  |{status:'unavailable'|'cancelled'|'invalid_response'|'invalid_url';reason:string;reasonCode:OffImageFailureCode}
 
-const cancelled=():OffImageResult=>({status:'cancelled',reason:'Загрузка фото отменена.'})
-const invalidResponse=():OffImageResult=>({status:'invalid_response',reason:'Не удалось подтвердить формат или размер фотографии Open Food Facts. Выберите фото вручную.'})
-const unavailable=():OffImageResult=>({status:'unavailable',reason:'Фото Open Food Facts недоступно. Можно добавить своё фото.'})
+const cancelled=():OffImageResult=>({status:'cancelled',reasonCode:'cancelled',reason:'Загрузка фото отменена.'})
+const invalidResponse=():OffImageResult=>({status:'invalid_response',reasonCode:'invalidResponse',reason:'Не удалось подтвердить формат или размер фотографии Open Food Facts. Выберите фото вручную.'})
+const unavailable=():OffImageResult=>({status:'unavailable',reasonCode:'unavailable',reason:'Фото Open Food Facts недоступно. Можно добавить своё фото.'})
 
 function matchingSource(draft:OffDraft):draft is OffDraft&{imageUrl:string}{
   try{
@@ -85,12 +86,12 @@ export function createOffImageDownloader({
 }:DownloadOptions={}){
   let active=false
   async function download(draft:OffDraft,{signal}: {signal?:AbortSignal}={},report:(context:DiagnosticContext)=>void):Promise<OffImageResult>{
-    if(!matchingSource(draft))return {status:'invalid_url',reason:'Безопасная ссылка на фото этого товара отсутствует.'}
+    if(!matchingSource(draft))return {status:'invalid_url',reasonCode:'invalidUrl',reason:'Безопасная ссылка на фото этого товара отсутствует.'}
     // Freeze the validated pointer and attribution before the async request.
     const {imageUrl,provenance:{sourceId,sourceUrl:productSourceUrl}}=draft
     if(signal?.aborted)return cancelled()
     if(!isOnline()){report({network:'offline'});return unavailable()}
-    if(active)return {status:'unavailable',reason:'Фото уже загружается. Дождитесь результата.'}
+    if(active)return {status:'unavailable',reasonCode:'active',reason:'Фото уже загружается. Дождитесь результата.'}
     active=true
     const controller=new AbortController(),abort=()=>controller.abort()
     signal?.addEventListener('abort',abort,{once:true})

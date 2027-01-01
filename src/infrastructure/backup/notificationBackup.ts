@@ -1,4 +1,4 @@
-import {NOTIFICATION_TYPES,FIRST_BACKUP_ID,validateBackupSchedule,type BackupSchedule,type NotificationRuleType,notificationKey,notificationText,validateNotificationSettings,calorieDeficitEligible,type NotificationSettings,type NotificationRecord,type Payload,type ShoppingNeed,type ExpiringNeed,type DeliveryStatus,type NotificationType} from '../../domain/notifications'
+import {NotificationValidationError,NOTIFICATION_TYPES,FIRST_BACKUP_ID,validateBackupSchedule,type BackupSchedule,type NotificationRuleType,notificationKey,notificationText,validateNotificationSettings,calorieDeficitEligible,type NotificationSettings,type NotificationRecord,type Payload,type ShoppingNeed,type ExpiringNeed,type DeliveryStatus,type NotificationType} from '../../domain/notifications'
 import {isLocalDate} from '../../domain/forecast'
 import {BackupError,asObject,exactKeys,stringField,finiteNumber,rowsField,requireUnique,isoTimestamp} from './format'
 export interface NotificationBackupData{notifications:NotificationRecord[];notificationSettings:NotificationSettings[]}
@@ -10,7 +10,7 @@ function readSettings(raw:unknown,allowBackup:boolean):NotificationSettings{
  if(r.id!=='notifications')throw new BackupError('Некорректный ключ настроек уведомлений.',{kind:'notificationSettingsId'})
  const per=asObject(r.perType,'perType');exactKeys(per,NOTIFICATION_TYPES,'perType')
  const perType=Object.fromEntries(NOTIFICATION_TYPES.map(type=>{const rule=asObject(per[type],type);exactKeys(rule,['enabled','time'],type);return [type,{enabled:bool(rule.enabled,type),time:stringField(rule.time,type,true)}]})) as NotificationSettings['perType']
- try{return validateNotificationSettings({id:'notifications',enabled:bool(r.enabled,'enabled'),systemEnabled:bool(r.systemEnabled,'systemEnabled'),perType,...(r.backupSchedule===undefined?{}:{backupSchedule:validateBackupSchedule(r.backupSchedule as BackupSchedule)})})}catch(e){if(e instanceof BackupError)throw e;throw new BackupError(e instanceof Error?e.message:'Некорректные настройки уведомлений.')}
+ try{return validateNotificationSettings({id:'notifications',enabled:bool(r.enabled,'enabled'),systemEnabled:bool(r.systemEnabled,'systemEnabled'),perType,...(r.backupSchedule===undefined?{}:{backupSchedule:validateBackupSchedule(r.backupSchedule as BackupSchedule)})})}catch(e){if(e instanceof BackupError)throw e;throw new BackupError(e instanceof Error?e.message:'Некорректные настройки уведомлений.',{kind:e instanceof NotificationValidationError?({backupScheduleInvalid:'notificationBackupScheduleInvalid',timeFormat:'notificationTimeFormat',settingsInvalid:'notificationSettingsInvalid',timeOrder:'notificationTimeOrder'} as const)[e.reason]:'notificationSettingsInvalid'})}
 }
 function readPayload(raw:unknown,type:NotificationType):Payload{
  const r=asObject(raw,'payload')

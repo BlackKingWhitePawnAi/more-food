@@ -1,3 +1,8 @@
+import {catalogueFailureMessage} from '../../i18n/catalogueFailure'
+import {receiptFailureMessage} from '../../i18n/receiptFailure'
+import type {BuiltInLocale} from '../../i18n/locale'
+import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
+import {PlanningDetailError} from '../../infrastructure/planning/failures'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
@@ -10,15 +15,15 @@ import type { NoticeAction,NotificationTone } from '../../ui/notify'
 import { useReportNotify } from '../diagnostics/ErrorReportProvider'
 import type { Weekday } from '../../domain/forecast'
 export const weekdays:{id:Weekday;label:string}[]=[{id:1,label:'Пн'},{id:2,label:'Вт'},{id:3,label:'Ср'},{id:4,label:'Чт'},{id:5,label:'Пт'},{id:6,label:'Сб'},{id:7,label:'Вс'}]
-export const displayDate=(date:string)=>new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'))
-export const fmt=(n:number)=>new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3}).format(n)
-export const unitLabel=(unit:string)=>({g:'г',ml:'мл',pcs:'шт.'}[unit]??unit)
-export const quantityText=(qty:number,unit:string)=>`${fmt(qty/1000)} ${unitLabel(unit)}`
-export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new Error('Введите неотрицательное количество (до трёх знаков после запятой).');return Math.round(n*1000)}
+export const displayDate=(date:string,locale:BuiltInLocale='ru')=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
+export const fmt=(n:number,locale:BuiltInLocale='ru')=>formatNumber(locale,n,{maximumFractionDigits:3})
+export const unitLabel=(unit:string,locale:BuiltInLocale='ru')=>unit==='g'||unit==='ml'||unit==='pcs'?createTranslator(locale)(`recipe.unit.${unit}`):unit
+export const quantityText=(qty:number,unit:string,locale:BuiltInLocale='ru')=>`${fmt(qty/1000,locale)} ${unitLabel(unit,locale)}`
+export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new PlanningDetailError('Введите неотрицательное количество (до трёх знаков после запятой).',describeMessage('directMeal.amountFormat'));return Math.round(n*1000)}
 export function consumptionUndoAction(id:string,notify:(message:MessageInput,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:MessageInput,error:unknown)=>void):NoticeAction{
  return {label:describeMessage('notice.undo'),icon:'undo',actionKey:id,dismissOnSelect:true,onSelect:async()=>{
   try{await trackAppOperation(()=>planning.voidConsumption(id));notify(describeMessage('meal.consumptionCancelled'),'success')}
-  catch(error){notifyError(planningFailureMessage(error)??(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed')),error);return false as const}
+  catch(error){notifyError(planningFailureMessage(error)??catalogueFailureMessage(error)??receiptFailureMessage(error)??(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed')),error);return false as const}
  }}
 }
 export function useAction(describeError?:(error:unknown)=>MessageInput) {
@@ -29,10 +34,10 @@ export function useAction(describeError?:(error:unknown)=>MessageInput) {
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e);let description:MessageInput=semantic??legacyText??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
+    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??legacyText??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
-  const fail=(message:string,scope?:HTMLElement,target?:HTMLElement)=>{
+  const fail=(message:MessageInput,scope?:HTMLElement,target?:HTMLElement)=>{
     setError('')
     if(scope&&target){journal.record('ui','validation','rejected',undefined,'invalid');markFieldError(scope,target,message)}
     notify(message,'error')

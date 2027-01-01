@@ -11,6 +11,5 @@ export function backupFailureMessage(error:unknown,context:BackupErrorContext='r
   if('path' in details)return message(`backup.failure.${context}.${details.kind}`,{path:details.path})
   return message(`backup.failure.${context}.${details.kind}`)
  }
- if(!(error instanceof Error))return message(`backup.failure.${context}.unknown`)
- return context==='raw'?error.message:message(context==='file'?'backup.fileRejected':'backup.restoreFailed',{error:error.message})
+ return message(`backup.failure.${context}.unknown`)
 }

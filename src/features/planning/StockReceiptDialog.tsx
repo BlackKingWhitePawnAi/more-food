@@ -1,7 +1,10 @@
+import {productPresentation} from '../../i18n/content/products'
+import {quantityFailureMessage} from '../../i18n/quantityFailure'
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {planningFailureField} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
-import {message,renderMessage,type MessageInput} from '../../i18n/message'
+import {message,type MessageInput} from '../../i18n/message'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -71,7 +74,7 @@ interface Props {
   returnFocusRef?:FocusRef;onCancel:()=>void;onSaved:(lotId:string)=>void
 }
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,title,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
-  const {t}=useLocale()
+  const {t,locale}=useLocale()
   const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
   const today=useCurrentLocalDate(),a=useAction(describeStockError),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
@@ -94,7 +97,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const expiryValue=expiry??(kind==='purchase'?estimatedPurchaseExpiry(date,product):'')
   const automaticQuantity=kind==='purchase'&&qty===undefined&&Boolean(quantityValue)
   const automaticExpiry=kind==='purchase'&&expiry===undefined&&Boolean(expiryValue)
-  const options=products.filter(p=>!fixedProduct||p.id===initialProductId).map(p=>({value:p.id,label:[p.name,p.brand].filter(Boolean).join(' · '),keywords:[p.gtin14??'',ingredients.find(i=>i.id===p.ingredientId)?.name??'']}))
+  const options=products.filter(p=>!fixedProduct||p.id===initialProductId).map(p=>({value:p.id,label:[productPresentation(p,ingredients.find(i=>i.id===p.ingredientId),locale).name,p.brand].filter(Boolean).join(' · '),keywords:[p.gtin14??'',ingredients.find(i=>i.id===p.ingredientId)?.name??'']}))
   function select(id:string,fromSaved?:{product:typeof product;ingredient:typeof ingredient}){
     if(id===productId)return
     const next=fromSaved?.product??products.find(p=>p.id===id),linked=fromSaved?.ingredient??ingredients.find(i=>i.id===next?.ingredientId)
@@ -132,12 +135,12 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         if(quantityMode==='package'){
           if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new Error(t('stockReceipt.wholePackages'))
           const result=normalizeQuantity({amount:quantityValue,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
-          if(!result.ok)throw new Error(result.error.message)
+          if(!result.ok){a.fail(quantityFailureMessage(result.error)??describeStockError(new Error(result.error.message)),form,form.elements.namedItem('quantity') as HTMLElement);return}
           quantity=result.value.milli
         }else quantity=amountInput(quantityValue)
         if(quantity<=0)throw new Error(t('scanEat.positiveQuantity'))
       }
-      catch(error){a.fail(error instanceof Error?renderMessage(t,describeStockError(error)):t('stockReceipt.checkQuantity'),form,form.elements.namedItem('quantity') as HTMLElement);return}
+      catch(error){a.fail(planningFailureMessage(error)??(error instanceof Error?describeStockError(error):message('stockReceipt.checkQuantity')),form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiryValue||undefined}
         // The receipt transaction returns the actual committed lot ID.

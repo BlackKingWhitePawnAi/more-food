@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+import {message,renderMessage,type MessageDescriptor} from '../../i18n/message'
 import {DomainValidationError} from '../validationError'
 /** Estimate for eligible adults; not a medical prescription. The activity
  * and goal multipliers and 20/30/50 split are this app's MVP assumptions. */
@@ -19,6 +21,12 @@ export interface NutritionGoals{mode:'auto'|'manual';targets:NutritionTargets;pr
 export type NutritionTargetErrors=Partial<Record<keyof NutritionProfile|'result',string>>
 export type NutritionTargetErrorCode='missing'|'sex'|'age'|'weight'|'height'|'activity'|'goal'|'applicable'|'energy'|'bmi'|'protein'|'training'|'trainingInvalid'
 export type NutritionTargetErrorCodes=Partial<Record<keyof NutritionProfile|'result',NutritionTargetErrorCode>>
+const canonical=createTranslator('ru')
+export function nutritionTargetMessage(code:NutritionTargetErrorCode){return canonical(`norm.error.${code}`)}
+export class NutritionTargetValidationError extends DomainValidationError{
+ constructor(readonly description:MessageDescriptor){super(renderMessage(canonical,description))}
+}
+export function nutritionTargetFailureMessage(error:unknown){return error instanceof NutritionTargetValidationError?error.description:undefined}
 export type NutritionTargetResult={ok:true;ree:number;tdee:number;bmi:number;targets:NutritionTargets;training?:{targets:NutritionTargets;tdee:number;average:NutritionTargets}}|{ok:false;errors:NutritionTargetErrors;errorCodes:NutritionTargetErrorCodes}
 export function parseProfileNumber(raw:string):number|null{
  const value=raw.trim()
@@ -28,24 +36,24 @@ export function parseProfileNumber(raw:string):number|null{
 }
 function hasOwn(value:object,key:unknown):boolean{return typeof key==='string'&&Object.hasOwn(value,key)}
 function calculateDailyTargets(input:Partial<NutritionProfile>):NutritionTargetResult{
- if(!input||typeof input!=='object')return {ok:false,errors:{result:'Заполните параметры расчёта.'},errorCodes:{result:'missing'}}
+ if(!input||typeof input!=='object')return {ok:false,errors:{result:nutritionTargetMessage('missing')},errorCodes:{result:'missing'}}
  const profile=input as NutritionProfile
  const errors:NutritionTargetErrors={},errorCodes:NutritionTargetErrorCodes={}
- if(!hasOwn(SEX_CONSTANTS,profile.sex)){errors.sex='Выберите пол для формулы.';errorCodes.sex='sex'}
- if(!Number.isInteger(profile.ageYears)||profile.ageYears<19||profile.ageYears>78){errors.ageYears='Автоматический расчёт предназначен для возраста 19–78 лет. Установите норму вручную.';errorCodes.ageYears='age'}
- if(!Number.isFinite(profile.weightKg)||profile.weightKg<=0||profile.weightKg>350){errors.weightKg='Введите вес больше 0 и не более 350 кг.';errorCodes.weightKg='weight'}
- if(!Number.isFinite(profile.heightCm)||profile.heightCm<100||profile.heightCm>250){errors.heightCm='Введите рост от 100 до 250 см.';errorCodes.heightCm='height'}
- if(!hasOwn(ACTIVITY_FACTORS,profile.activity)){errors.activity='Выберите активность.';errorCodes.activity='activity'}
- if(!hasOwn(GOAL_FACTORS,profile.goal)){errors.goal='Выберите цель.';errorCodes.goal='goal'}
- if(profile.applicable!==true){errors.applicable='Расчёт не применяется при беременности, грудном вскармливании и лечебном питании. Установите норму вручную.';errorCodes.applicable='applicable'}
+ if(!hasOwn(SEX_CONSTANTS,profile.sex)){errors.sex=nutritionTargetMessage('sex');errorCodes.sex='sex'}
+ if(!Number.isInteger(profile.ageYears)||profile.ageYears<19||profile.ageYears>78){errors.ageYears=nutritionTargetMessage('age');errorCodes.ageYears='age'}
+ if(!Number.isFinite(profile.weightKg)||profile.weightKg<=0||profile.weightKg>350){errors.weightKg=nutritionTargetMessage('weight');errorCodes.weightKg='weight'}
+ if(!Number.isFinite(profile.heightCm)||profile.heightCm<100||profile.heightCm>250){errors.heightCm=nutritionTargetMessage('height');errorCodes.heightCm='height'}
+ if(!hasOwn(ACTIVITY_FACTORS,profile.activity)){errors.activity=nutritionTargetMessage('activity');errorCodes.activity='activity'}
+ if(!hasOwn(GOAL_FACTORS,profile.goal)){errors.goal=nutritionTargetMessage('goal');errorCodes.goal='goal'}
+ if(profile.applicable!==true){errors.applicable=nutritionTargetMessage('applicable');errorCodes.applicable='applicable'}
  if(Object.keys(errors).length)return {ok:false,errors,errorCodes}
  const bmi=profile.weightKg/(profile.heightCm/100)**2
  const ree=10*profile.weightKg+6.25*profile.heightCm-5*profile.ageYears+SEX_CONSTANTS[profile.sex]
  const tdee=ree*ACTIVITY_FACTORS[profile.activity],kcal=tdee*GOAL_FACTORS[profile.goal]
  const targets={kcal,proteinG:kcal*MACRO_ENERGY.proteinG/4,fatG:kcal*MACRO_ENERGY.fatG/9,carbsG:kcal*MACRO_ENERGY.carbsG/4}
- if(![bmi,ree,tdee,...Object.values(targets)].every(Number.isFinite)||ree<=0||tdee<=0||kcal<1200)return {ok:false,errors:{result:'Автоматическая оценка ниже технического порога 1200 ккал или некорректна. Установите норму вручную.'},errorCodes:{result:'energy'}}
- if(profile.goal==='lose'&&bmi<18.5)return {ok:false,errors:{result:'При ИМТ меньше 18,5 не применяется автоматическая цель снижения веса.'},errorCodes:{result:'bmi'}}
- if(targets.proteinG<.8*profile.weightKg)return {ok:false,errors:{result:'Оценка белка ниже 0,8 г/кг. Индивидуально пересмотрите норму и установите её вручную.'},errorCodes:{result:'protein'}}
+ if(![bmi,ree,tdee,...Object.values(targets)].every(Number.isFinite)||ree<=0||tdee<=0||kcal<1200)return {ok:false,errors:{result:nutritionTargetMessage('energy')},errorCodes:{result:'energy'}}
+ if(profile.goal==='lose'&&bmi<18.5)return {ok:false,errors:{result:nutritionTargetMessage('bmi')},errorCodes:{result:'bmi'}}
+ if(targets.proteinG<.8*profile.weightKg)return {ok:false,errors:{result:nutritionTargetMessage('protein')},errorCodes:{result:'protein'}}
  return {ok:true,ree,tdee,bmi,targets}
 }
 /** Keep the existing algorithm/guardrails for each explicitly selected activity. */
@@ -54,10 +62,10 @@ export function calculateNutritionTargets(input:Partial<NutritionProfile>):Nutri
  if(!input||input.training===undefined)return rest
  const training=input.training
  if(!training||typeof training!=='object'||Array.isArray(training)||Object.keys(training).some(key=>!['weekdays','activity'].includes(key))||!Array.isArray(training.weekdays)||training.weekdays.length<1||training.weekdays.length>7||training.weekdays.some(day=>!Number.isInteger(day)||day<1||day>7)||new Set(training.weekdays).size!==training.weekdays.length||!hasOwn(ACTIVITY_FACTORS,training.activity))
-   return {ok:false,errors:{...(rest.ok?{}:rest.errors),training:'Выберите дни и активность тренировочного дня.'},errorCodes:{...(rest.ok?{}:rest.errorCodes),training:'training'}}
+   return {ok:false,errors:{...(rest.ok?{}:rest.errors),training:nutritionTargetMessage('training')},errorCodes:{...(rest.ok?{}:rest.errorCodes),training:'training'}}
  if(!rest.ok)return rest
  const workout=calculateDailyTargets({...input,activity:training.activity,training:undefined})
- if(!workout.ok)return {ok:false,errors:{training:workout.errors.result??'Проверьте параметры тренировочного дня.'},errorCodes:{training:workout.errorCodes.result??'trainingInvalid'}}
+ if(!workout.ok)return {ok:false,errors:{training:workout.errors.result??nutritionTargetMessage('trainingInvalid')},errorCodes:{training:workout.errorCodes.result??'trainingInvalid'}}
  const days=training.weekdays.length
  const average=Object.fromEntries(Object.entries(rest.targets).map(([key,amount])=>[key,(amount*(7-days)+workout.targets[key as keyof NutritionTargets]*days)/7])) as unknown as NutritionTargets
  return {...rest,training:{targets:workout.targets,tdee:workout.tdee,average}}
@@ -74,23 +82,23 @@ export function nutritionTargetsForDate(goals:NutritionGoals|undefined,date:stri
  return calculated.ok?calculated.training?.targets??goals.targets:goals.targets
 }
 function shape(value:unknown,keys:readonly string[]):asserts value is Record<string,unknown>{
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new DomainValidationError('Некорректные нормы КБЖУ.')
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!keys.includes(key)))throw new NutritionTargetValidationError(message('nutrition.targets.shape'))
 }
 const targetKeys=['kcal','proteinG','fatG','carbsG'] as const
 export function validateManualTargets(targets:NutritionTargets):NutritionTargets{
  shape(targets,targetKeys)
- for(const key of targetKeys)if(typeof targets[key]!=='number'||!Number.isFinite(targets[key])||targets[key]<0||key==='kcal'&&targets[key]===0)throw new DomainValidationError('Укажите конечную положительную калорийность и неотрицательные БЖУ.')
+ for(const key of targetKeys)if(typeof targets[key]!=='number'||!Number.isFinite(targets[key])||targets[key]<0||key==='kcal'&&targets[key]===0)throw new NutritionTargetValidationError(message('nutrition.targets.manual'))
  return {...targets}
 }
 export function validateNutritionGoals(goals:NutritionGoals):NutritionGoals{
  shape(goals,['mode','targets','profile','algorithm'])
- if(goals.mode!=='auto'&&goals.mode!=='manual')throw new DomainValidationError('Неизвестный режим нормы.')
+ if(goals.mode!=='auto'&&goals.mode!=='manual')throw new NutritionTargetValidationError(message('nutrition.targets.mode'))
  const targets=validateManualTargets(goals.targets)
  if(goals.profile!==undefined){
   shape(goals.profile,['sex','ageYears','weightKg','heightCm','activity','goal','applicable','training'])
   const calculated=calculateNutritionTargets(goals.profile)
-  if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new DomainValidationError('Некорректный сохранённый профиль нормы.')
-  if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new DomainValidationError('Нормы не соответствуют сохранённому расчёту.')
- }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new DomainValidationError('Отсутствует профиль расчёта.')
+  if(!calculated.ok||goals.algorithm!==NUTRITION_ALGORITHM)throw new NutritionTargetValidationError(message('nutrition.targets.profile'))
+  if(goals.mode==='auto'&&targetKeys.some(key=>targets[key]!==calculated.targets[key]))throw new NutritionTargetValidationError(message('nutrition.targets.mismatch'))
+ }else if(goals.mode==='auto'||goals.algorithm!==undefined)throw new NutritionTargetValidationError(message('nutrition.targets.missingProfile'))
  return {mode:goals.mode,targets,...(goals.profile?{profile:{...goals.profile,...(goals.profile.training?{training:{activity:goals.profile.training.activity,weekdays:[...goals.profile.training.weekdays].sort((a,b)=>a-b)}}:{})},algorithm:NUTRITION_ALGORITHM}:{})}
 }

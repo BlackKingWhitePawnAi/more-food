@@ -1,5 +1,7 @@
+import {createTranslator} from '../../i18n/translate'
+import {renderMessage} from '../../i18n/message'
 import {describe,it,expect} from 'vitest'
-import {menuDraft,parseMenuJson,parseMenuPages} from './import'
+import {menuDraft,parseMenuJson,parseMenuPages,MenuImportFailure,menuPrompt,MENU_PROMPT,parserMenuWarning} from './import'
 import type {Ingredient} from '../../domain/catalogue/types'
 const ingredient=(id:string,name:string,aliases:string[]=[]):Ingredient=>({id,name,nameNormalized:name,aliases,baseUnit:'g',source:'manual'})
 const entries=['Боул','Каша','Салат','Рагу','Суп','Паста','Омлет','Пирог','Бургер','Ролл','Кекс','Сырники','Пельмени','Блины','Рис','Картофель','Курица','Рыба','Стейк','Котлета','Морс','Чай','Кофе','Капучино','Латте','Сок','Вода','Смузи','Десерт','Пудинг']
@@ -39,4 +41,21 @@ describe('menu import boundary',()=>{
   expect(draft.items[1]?.ingredientId).toBeUndefined();expect(draft.items[2]?.ingredientId).toBeUndefined()
   expect(draft.items.every(i=>i.amount===null)).toBe(true);expect(draft.compositionReviewed).toBe(false)
  })
+})
+
+it('localizes generated menu prompt and warnings without changing the parsed source or canonical warning',()=>{
+ const english=createTranslator('en'),russian=createTranslator('ru')
+ const data=parseMenuPages(['Боул 300 г 390 ₽'])
+ const warning=data.items[0]!.warnings[0]!
+ expect(warning).toBe('Проверьте извлечённую строку и выход.')
+ expect(renderMessage(english,parserMenuWarning(warning)!)).toBe('Check the extracted row and yield.')
+ expect(parserMenuWarning('Пользовательское предупреждение')).toBeUndefined()
+ expect(JSON.stringify(data)).toContain('Боул')
+ expect(menuPrompt(russian)).toBe(MENU_PROMPT)
+ expect(menuPrompt(english)).toContain('EXTRACT_ONLY')
+ expect(menuPrompt(english)).toContain('{amount,unit:g/ml/pcs}')
+ try{parseMenuJson('{private-token');throw new Error('expected failure')}catch(error){
+  expect(error).toBeInstanceOf(MenuImportFailure)
+  expect(renderMessage(english,(error as MenuImportFailure).description)).toBe('Invalid JSON.')
+ }
 })

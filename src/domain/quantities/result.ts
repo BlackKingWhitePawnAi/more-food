@@ -11,9 +11,16 @@ export type DomainErrorCode =
   | 'INVALID_RECIPE'
   | 'INVALID_NUTRITION'
 
+export type QuantityFailureReason =
+ | 'numberOrFraction'|'nonnegative'|'amount'|'denominator'
+ | 'missingDensity'|'missingPieceWeight'|'invalidDensity'|'invalidPieceWeight'
+ | 'unknownUnit'|'unknownBaseUnit'|'unknownQuantityUnit'
+ | 'safeRange'|'precision'|'choosePackage'|'packageSize'|'storedQuantity'|'calculationRange'|'servings'
+
 export interface DomainError {
   code: DomainErrorCode
   message: string
+  quantityReason?: QuantityFailureReason
 }
 
 export type Result<T> =
@@ -24,6 +31,6 @@ export function ok<T>(value: T): Result<T> {
   return { ok: true, value }
 }
 
-export function err(code: DomainErrorCode, message: string): Result<never> {
-  return { ok: false, error: { code, message } }
+export function err(code: DomainErrorCode, message: string, quantityReason?:QuantityFailureReason): Result<never> {
+  return { ok: false, error: { code, message, ...(quantityReason?{quantityReason}:{}) } }
 }

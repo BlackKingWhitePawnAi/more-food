@@ -1,3 +1,5 @@
+import {productPresentation} from '../../i18n/content/products'
+import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {useLocale} from '../../i18n/react'
 import {formatNumber} from '../../i18n/translate'
 import type {BuiltInLocale} from '../../i18n/locale'
@@ -44,7 +46,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
   return <section className={styles.cookStockPanel} aria-label={t('cookStock.unallocated')} data-no-swipe={busy||undefined}>
     <div className={styles.cookIngredientHeading}><h3>{t('cookStock.ingredients')}</h3><div className={styles.headingGroup}><Badge>{t('cookStock.unbrandedCount',{count:ids.length})}</Badge><InfoBadgePopover label={t('cookStock.productChoice')} variant="question">{t('cookStock.unbrandedHelp')}</InfoBadgePopover></div></div>
     {ids.map(id=>{
-      const ingredient=ingredients.find(i=>i.id===id),name=ingredient?.name??id
+      const ingredient=ingredients.find(i=>i.id===id),name=ingredient?ingredientPresentation(ingredient,locale).name:id
       const options=products.filter(p=>p.ingredientId===id)
       const quantities=ingredientDemand.filter(row=>row.ingredientId===id)
       const qty=quantities.map(row=>quantityText(t,locale,row.quantity,row.unit)).join(' + ')||t('cookStock.unknownQuantity')
@@ -52,7 +54,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
       return <div className={styles.cookStockRow} key={id}>
         <div className={styles.cookIngredientTitle}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
         <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={t('cookStock.productFor',{name})} visibleLabel={t('cookStock.product')} value="" disabled={busy}
-          options={options.map(p=>({value:p.id,label:[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(t,locale,p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
+          options={options.map(p=>({value:p.id,label:[productPresentation(p,ingredient,locale).name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(t,locale,p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
           placeholder={t('cookStock.unbranded')} onChange={value=>{if(value)void onAssign(id,value)}}
           onCreate={ingredient?trigger=>onCreate(ingredient,trigger):undefined} createLabel={t('cookStock.createProduct',{name})}/>
       </div>
@@ -60,7 +62,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
   </section>
 }
 export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPlanRecord;ingredients:readonly Ingredient[];operations:readonly StockOperationRecord[]}){
- const {t}=useLocale()
+ const {t,locale}=useLocale()
  if(!meal.snapshot.items.some(i=>!i.productId))return null
  const op=operations.find(row=>row.kind==='consume'&&row.referenceId===meal.id)
  let rows:ReturnType<typeof genericCookingHistory>
@@ -70,7 +72,7 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  // journal intact, but do not show historical shortages in the diary.
  if(rows.some(row=>row.notTracked>0))return null
  const renderRow=(row:typeof rows[number])=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
-  <span>{ingredients.find(i=>i.id===row.ingredientId)?.name??t('cookStock.ingredient')}</span>
+  <span>{(()=>{const ingredient=ingredients.find(i=>i.id===row.ingredientId);return ingredient?ingredientPresentation(ingredient,locale).name:t('cookStock.ingredient')})()}</span>
   <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
  </small>
  // The historic journal is the source of truth, including a successful
@@ -90,7 +92,7 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
   meal:MealPlanRecord;ingredients:readonly Ingredient[];products:readonly Product[];stock:readonly StockLotRecord[];
   held:ReadonlyMap<string,number>;today:string;busy:boolean;onReceipt:(productId:string,quantity:number,trigger:HTMLButtonElement)=>void
 }){
-  const {t}=useLocale()
+  const {t,locale}=useLocale()
   let needs:ReturnType<typeof buildDemand>['demand']=[]
   try{needs=buildDemand({start:meal.date,end:meal.date,products:productForecasts(products,ingredients),stock:[],meals:[meal]}).demand}catch{/* Do not invent a suggested quantity. */}
   if(!needs.length)return null
@@ -99,11 +101,12 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
     {needs.map(need=>{
       const product=products.find(item=>item.id===need.productId)
       if(!product)return null
+      const name=productPresentation(product,ingredients.find(i=>i.id===product.ingredientId),locale).name
       const active=stock.filter(lot=>lot.productId===product.id&&lot.unit===need.unit&&lot.state==='active'&&lot.purchasedOn<=today&&(!lot.openedOn||lot.openedOn<=today)&&(!lot.expiresOn||lot.expiresOn>=today))
       const available=active.reduce((sum,lot)=>sum+lot.remainingQty-(held.get(lot.id)??0),0)
       return <div className={styles.cookStockRow+' '+styles.cookReceiptRow} key={product.id}>
-        <strong>{product.name}</strong><Coverage available={available} needed={need.quantity} unit={need.unit}/>
-        <IconButton id={'meal-receipt-'+meal.id+'-'+product.id} label={t('cookStock.receipt',{name:product.name})} variant="tonal" icon="add" disabled={busy} onClick={event=>onReceipt(product.id,need.quantity,event.currentTarget)}/>
+        <strong>{name}</strong><Coverage available={available} needed={need.quantity} unit={need.unit}/>
+        <IconButton id={'meal-receipt-'+meal.id+'-'+product.id} label={t('cookStock.receipt',{name})} variant="tonal" icon="add" disabled={busy} onClick={event=>onReceipt(product.id,need.quantity,event.currentTarget)}/>
       </div>
     })}
   </section>

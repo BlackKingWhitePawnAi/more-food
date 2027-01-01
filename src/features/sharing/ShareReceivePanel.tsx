@@ -52,7 +52,7 @@ export function SharePayloadPreview({envelope}:{envelope:ShareEnvelopeV1}){
 export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=sharing}:{envelope:ShareEnvelopeV1;onDone:(alreadyImported:boolean)=>void;onBusyChange?:(busy:boolean)=>void;repository?:ShareRepository}){
   const [choices,setChoices]=useState<ShareMatchChoices>({}),[busy,setBusy]=useState(false),[error,setError]=useState<MessageInput>('')
   const lock=useRef(false),notify=useNotify(),{t}=useLocale()
-  const data=useLiveQuery(async()=>{try{return {preview:await repository.previewIncoming(envelope,choices)}}catch(cause){return {error:shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.checkFailed'))}}},[envelope,choices,repository])
+  const data=useLiveQuery(async()=>{try{return {preview:await repository.previewIncoming(envelope,choices)}}catch(cause){return {error:shareFailureMessage(cause)??message('qr.checkFailed')}}},[envelope,choices,repository])
   const local=useLiveQuery(async()=>({ingredients:await repository.db.ingredients.toArray(),products:await repository.db.products.toArray()}),[repository])
   const preview=data?.preview
   function choice(ref:string,value:string|{createSeparate:true}){
@@ -63,7 +63,7 @@ export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=shari
     if(lock.current||preview?.status!=='ready')return
     lock.current=true;setBusy(true);onBusyChange?.(true);setError('')
     try{const result=await trackAppOperation(()=>repository.import(envelope,choices));notify(result.alreadyImported?message('qr.alreadyNotice'):envelope.kind==='recipe'?message('qr.recipeSaved'):message('qr.stockAdded'),'success');onDone(result.alreadyImported)}
-    catch(cause){const description=shareFailureMessage(cause)??(cause instanceof Error?cause.message:message('qr.importFailed'));setError(description);notify(description,'error')}
+    catch(cause){const description=shareFailureMessage(cause)??message('qr.importFailed');setError(description);notify(description,'error')}
     finally{lock.current=false;setBusy(false);onBusyChange?.(false)}
   }
   return <Card variant="outlined" aria-label={t('qr.transferTitle')} className={styles.body}>
@@ -75,7 +75,7 @@ export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=shari
     {preview?.status==='idConflict'&&<p role="alert">{t('qr.idConflict')}</p>}
     {preview?.status==='alreadyImported'&&<p role="status">{t('qr.alreadyImported')}</p>}
     {preview?.status==='catalogConflict'&&<section className={styles.preview} aria-label={t('qr.catalogConflict')}>
-      <h3>{t('qr.catalogConflict')}</h3><p>{preview.conflict.message} {t('qr.catalogPreserved')}</p>
+      <h3>{t('qr.catalogConflict')}</h3><p>{renderMessage(t,shareFailureMessage(preview.conflict)??message('share.failure.raw.catalogueConflict'))} {t('qr.catalogPreserved')}</p>
       {preview.conflict.compatible.map(id=>{
         const row=local?.ingredients.find(item=>item.id===id)??local?.products.find(item=>item.id===id)
         return <Button key={id} variant="tonal" onClick={()=>choice(preview.conflict.ref,id)}>{t('qr.useCard',{name:row?.name??t('qr.compatibleCard')})}</Button>

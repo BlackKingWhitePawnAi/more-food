@@ -1,3 +1,4 @@
+import {visionFailureCode,type VisionFailureCode} from '../../../infrastructure/vision/failures'
 import {beginDiagnostic,errorCode,journal,type DiagnosticTrace,type DiagnosticContext} from '../../../infrastructure/diagnostics/journal'
 import {useEffect,useRef,useState} from 'react'
 import type {VisionMode,VisionProgress} from '../../../infrastructure/vision/model'
@@ -55,13 +56,15 @@ const legacyVisionMessages=new Map<string,MessageDescriptor>([
  [legacyT('vision.unknownCommand'),message('vision.unknownCommand')],
  [legacyT('vision.recognitionError'),message('vision.recognitionError')],
 ])
-export function legacyVisionMessage(value:string):MessageInput{return legacyVisionMessages.get(value)??value}
+export function legacyVisionMessage(value:string,fallback:MessageDescriptor=message('vision.recognitionError')):MessageInput{return legacyVisionMessages.get(value)??fallback}
+export function visionStatusMessage(value:string,reason?:VisionFailureCode):MessageInput{return reason?message(`vision.${reason}`):legacyVisionMessage(value,message('vision.openModelFailed'))}
 type FoodVisionProgress=Omit<VisionProgress,'message'>&{mode?:VisionMode;message:MessageInput}
 class FoodVisionFailure extends Error {
  constructor(readonly descriptor:MessageDescriptor){super(descriptor.key)}
 }
 function visionFailure(error:unknown,fallback:MessageDescriptor):MessageInput{
- return error instanceof FoodVisionFailure?error.descriptor:error instanceof Error?legacyVisionMessage(error.message):fallback
+ const reason=visionFailureCode(error)
+ return error instanceof FoodVisionFailure?error.descriptor:reason?message(`vision.${reason}`):error instanceof Error?legacyVisionMessage(error.message,fallback):fallback
 }
 
 /** Code scanner owns the camera, full-frame code gate, and generation. This
@@ -107,7 +110,7 @@ export function useFoodVision(parent:DiagnosticTrace){
   if(!ready&&current.current)current.current.tickSkipped();return ready
  }
  function isCurrent(run:Run){return current.current===run&&!run.controller.signal.aborted}
- function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:legacyVisionMessage(p.message)})}
+ function report(run:Run,p:UnionVisionProgress){if(isCurrent(run))setProgress({...p,message:p.reason?message(`vision.${p.reason}`):legacyVisionMessage(p.message,message('vision.recognizing'))})}
  function startRun():Run{
   let finish=beginDiagnostic('scanner','foodRecognition',parent),predictionReported=false,positiveReported=false,processedFrames=0,skippedFrames=0
   const run:Run={controller:new AbortController(),getTrace:()=>finish.trace,counts:()=>({processedFrames,skippedFrames}),tickProcessed:()=>{processedFrames++},tickSkipped:()=>{skippedFrames++},finish:(status,code,context)=>finish(status,code,context),

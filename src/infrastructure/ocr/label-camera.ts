@@ -1,3 +1,4 @@
+import {PhotoFailure} from './photoFailure'
 import { canvasLabelBlob, inspectLabelPhoto, validateLabelDimensions } from './image-preparation'
 
 type OptionalTrackConstraints = MediaTrackConstraintSet & { focusMode?: string; torch?: boolean }
@@ -80,14 +81,14 @@ export async function takeLabelPhoto(
   }
   if (!current()) return
   const { videoWidth: width, videoHeight: height } = video
-  if (video.readyState < 2 || !width || !height) throw new Error('Подождите, пока появится изображение с камеры.')
+  if (video.readyState < 2 || !width || !height) throw new PhotoFailure('waitCamera','Подождите, пока появится изображение с камеры.')
   validateLabelDimensions(width, height)
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
   try {
     const context = canvas.getContext('2d')
-    if (!context) throw new Error('Камера не смогла сохранить кадр. Снимите фото через системную камеру.')
+    if (!context) throw new PhotoFailure('saveFrame','Камера не смогла сохранить кадр. Снимите фото через системную камеру.')
     context.drawImage(video, 0, 0, width, height)
     const blob = await canvasLabelBlob(canvas, 'image/jpeg')
     return current() ? new File([blob], 'Этикетка.jpg', { type: blob.type }) : undefined

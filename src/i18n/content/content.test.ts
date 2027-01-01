@@ -87,7 +87,7 @@ describe('read-only bilingual embedded content', () => {
       expect(ingredientPresentation({ ...item, id: definition.id + ':1' }, 'en', vocab).name).toBe(entry.name.en)
       expect(ingredientPresentation({ ...item, name: 'Моё название' }, 'en', vocab).name).toBe('Моё название')
       expect(ingredientPresentation(item, 'ru', vocab).name).toBe(definition.name)
-      expect(ingredientPresentation(item, 'en').name).toBe(definition.name) // unavailable verified source, no guess
+      expect(ingredientPresentation(item, 'en')).toEqual(ingredientPresentation(item, 'en', vocab)) // bundled source-derived vocabulary
     }
     const changed = structuredClone(source)
     const seen = new Set<string>()

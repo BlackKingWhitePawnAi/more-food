@@ -2,7 +2,7 @@ import {message} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {useEffect,useState} from 'react'
 import {useErrorReport} from '../diagnostics/ErrorReportProvider'
-import {SUPPORT_EMAIL,SUPPORT_AGREEMENT,SUPPORT_AGREEMENT_EMAIL_END} from '../../infrastructure/diagnostics/errorReport'
+import {SUPPORT_EMAIL,formatDiagnosticUtc} from '../../infrastructure/diagnostics/errorReport'
 import {Card,Button,ExpansionItem} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
 import {useNotify} from '../../ui/notify'
@@ -49,9 +49,9 @@ export function DiagnosticsSettings(){
   <small>{t('diagnostics.local')}</small>
   <Button icon="info" variant="tonal" onClick={()=>report?.openManual()}>{t('diagnostics.reportError')}</Button>
   {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
-  {incidents.length>1&&<ExpansionItem heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{ref.at} UTC · {ref.code}</Button>)}</ExpansionItem>}
+  {incidents.length>1&&<ExpansionItem heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
   <ExpansionItem heading={t('diagnostics.supportHeading')}>
-   <p>{locale==='ru'?SUPPORT_AGREEMENT:t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{locale==='ru'?SUPPORT_AGREEMENT_EMAIL_END:t('diagnostics.supportAgreementEnd')}</p>
+   <p>{t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{t('diagnostics.supportAgreementEnd')}</p>
   </ExpansionItem>
  </Card>
 }

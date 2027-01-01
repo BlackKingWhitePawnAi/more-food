@@ -1,0 +1,21 @@
+export const diagnosticsGeoRu = {
+  "errorReport.txt.heading": "More Food — диагностический отчёт (формат 1)",
+  "errorReport.txt.generated": "Сформирован (UTC): {value}",
+  "errorReport.txt.incident": "Инцидент (UTC): {value}",
+  "errorReport.txt.window": "Окно (UTC, включительно): {start} — {end}",
+  "errorReport.txt.code": "Код: {value}",
+  "errorReport.txt.version": "Версия / SHA: {version} / {sha}",
+  "errorReport.txt.events": "Событий: {value}",
+  "errorReport.txt.truncated": "Пропущено из-за лимита снимка: {value}",
+  "errorReport.txt.storage": "Состояние хранилища: {value}",
+  "errorReport.txt.empty": "В выбранном окне нет доступных событий.",
+  "errorReport.txt.footer": "Ниже — нормализованный журнал v2 и границы сохранения.",
+  "errorReport.txt.storageOk": "доступно",
+  "errorReport.txt.storagePartial": "недоступно или были ошибки; показаны доступные записи",
+  "map.searchResponseTooLarge": "Слишком большой ответ.",
+  "map.searchCancelled": "Отменено",
+  "map.cityDataInvalid": "Список городов повреждён.",
+  "map.cityRecordInvalid": "Некорректная запись города.",
+  "map.cityDataUnavailable": "Список городов недоступен.",
+  "map.cityDataFallback": "Список городов недоступен. Можно выбрать точку на карте."
+} as const

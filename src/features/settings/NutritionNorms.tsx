@@ -1,3 +1,5 @@
+import {message,renderMessage,type MessageInput} from '../../i18n/message'
+import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {formatNumber} from '../../i18n/translate'
@@ -6,7 +8,7 @@ import {useRef,useState,type FormEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {
   ACTIVITY_FACTORS,GOAL_FACTORS,MACRO_ENERGY,SEX_CONSTANTS,
-  calculateNutritionTargets,nutritionTargetsForDate,parseProfileNumber,validateManualTargets,
+  calculateNutritionTargets,nutritionTargetsForDate,parseProfileNumber,validateManualTargets,nutritionTargetFailureMessage,
   type NutritionGoals,type NutritionProfile,type NutritionTargets,
 } from '../../domain/nutrition/targets'
 import {planning} from '../../infrastructure/planning/repository'
@@ -33,7 +35,7 @@ function NormGrid({targets,label}:{targets:NutritionTargets;label:string}){
 }
 
 /** Stored values, not a second target source. Unset is intentionally blank. */
-type NormRead={goals?:NutritionGoals;error?:string}
+type NormRead={goals?:NutritionGoals;error?:MessageInput}
 export function NutritionNormsSettings(){
   const {locale,t}=useLocale()
   const weekdays=weekdaysFor(locale)
@@ -41,14 +43,14 @@ export function NutritionNormsSettings(){
   const returnFocus=useRef<HTMLButtonElement|null>(null)
   const data=useLiveQuery(async():Promise<NormRead>=>{
     try{return {goals:(await planning.settings()).nutritionGoals}}
-    catch(error){return {error:error instanceof Error?error.message:t('norm.readError')}}
-  },[t])
+    catch(error){return {error:nutritionTargetFailureMessage(error)??planningFailureMessage(error)??message('norm.readError')}}
+  },[])
   const goals=data?.goals,today=useCurrentLocalDate()
   const current=nutritionTargetsForDate(goals,today)
   const disabled=!data||Boolean(data.error)
   return <Card variant="outlined" className={styles.card} aria-label={t('norm.title')} data-testid="nutrition-settings-panel">
     <h3>{t('norm.title')}</h3>
-    {data?.error?<p className={styles.error}>{data.error}</p>:!data?<p className={styles.muted}>{t('norm.loading')}</p>:goals?<>
+    {data?.error?<p className={styles.error}>{renderMessage(t,data.error)}</p>:!data?<p className={styles.muted}>{t('norm.loading')}</p>:goals?<>
       <Badge tone="neutral">{goals.mode==='auto'?t('norm.auto'):t('norm.manual')}</Badge>
       <NormGrid targets={current!} label={t('norm.current')}/>
       {goals.mode==='auto'&&goals.profile?.training&&<Badge tone="info">{t('norm.trainingBadge',{days:goals.profile.training.weekdays.map(day=>weekdays[day-1]).join(', ')})}</Badge>}
@@ -109,7 +111,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
   const number=new Intl.NumberFormat(locale,{maximumFractionDigits:1})
   const [draft,setDraft]=useState(()=>initialDraft(previous))
   const [touched,setTouched]=useState<Partial<Record<keyof FormDraft,boolean>>>({})
-  const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState('')
+  const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState<MessageInput>('')
   const lock=useRef(false),{notify,notifyError}=useReportNotify()
   const partial=parsedDraft(draft),result=calculateNutritionTargets(partial),profile=completeProfile(partial)
   function change<K extends keyof FormDraft>(key:K,value:FormDraft[K]){setDraft(old=>({...old,[key]:value}));setSaveError('')}
@@ -122,10 +124,10 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
     lock.current=true;setBusy(true);setSaveError('')
     try{
       await trackAppOperation(()=>planning.applyNutritionProfile(profile))
-      notify(t('norm.updated'),'success');onDone()
+      notify(message('norm.updated'),'success');onDone()
     }catch(error){
-      const message=error instanceof Error?error.message:t('norm.saveError')
-      setSaveError(message);notifyError(message,error)
+      const description=nutritionTargetFailureMessage(error)??planningFailureMessage(error)??message('norm.saveError')
+      setSaveError(description);notifyError(description,error)
     }finally{lock.current=false;setBusy(false)}
   }
   return <EntityDialogShell title={t('norm.calculatorTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.calculatorClose')}>
@@ -179,7 +181,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
         </dl>
       </section>:result.errors.result?<p className={styles.error} role="status">{translateError('result')}</p>:<p className={styles.muted}>{t('norm.fillRequired')}</p>}
       <MethodDetails draft={draft}/>
-      {saveError&&<p className={styles.error}>{saveError}</p>}
+      {saveError&&<p className={styles.error}>{renderMessage(t,saveError)}</p>}
       <div className={styles.actions}>
         <Button variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
         <Button type="submit" icon="check" disabled={busy||!result.ok||!profile}>{busy?t('norm.saving'):t('norm.apply')}</Button>
@@ -193,7 +195,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
   const {t}=useLocale()
   const [draft,setDraft]=useState(()=>Object.fromEntries(metricKeys.map(key=>[key,current?String(current[key]):''])) as Record<keyof NutritionTargets,string>)
   const [touched,setTouched]=useState<Partial<Record<keyof NutritionTargets,boolean>>>({})
-  const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState('')
+  const [busy,setBusy]=useState(false),[saveError,setSaveError]=useState<MessageInput>('')
   const {notify,notifyError}=useReportNotify(),lock=useRef(false)
   const parsed=Object.fromEntries(metricKeys.map(key=>[key,parseProfileNumber(draft[key])])) as Record<keyof NutritionTargets,number|null>
   const valid=metricKeys.every(key=>parsed[key]!==null&&(key==='kcal'?parsed[key]!>0:parsed[key]!>=0))
@@ -206,8 +208,8 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
       // Full set validated and written atomically by the repository.
       const targets=validateManualTargets({kcal:parsed.kcal!,proteinG:parsed.proteinG!,fatG:parsed.fatG!,carbsG:parsed.carbsG!})
       await trackAppOperation(()=>planning.saveManualNutritionTargets(targets))
-      notify(t('norm.updated'),'success');onDone()
-    }catch(error){const message=error instanceof Error?error.message:t('norm.manualSaveError');setSaveError(message);notifyError(message,error)}
+      notify(message('norm.updated'),'success');onDone()
+    }catch(error){const description=nutritionTargetFailureMessage(error)??planningFailureMessage(error)??message('norm.manualSaveError');setSaveError(description);notifyError(description,error)}
     finally{lock.current=false;setBusy(false)}
   }
   return <EntityDialogShell title={t('norm.manualTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.manualClose')}>
@@ -216,7 +218,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
       <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={t('norm.metricWithUnit',{name:t(`norm.metric.${key}`),unit:key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')})} error={fieldError(key)}>
         <input name={key} required disabled={busy} inputMode="decimal" value={draft[key]} onBlur={()=>setTouched(old=>({...old,[key]:true}))} onChange={event=>{setDraft(old=>({...old,[key]:event.target.value}));setSaveError('')}} autoComplete="off"/>
       </Field>)}</div>
-      {saveError&&<p className={styles.error}>{saveError}</p>}
+      {saveError&&<p className={styles.error}>{renderMessage(t,saveError)}</p>}
       <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button><Button type="submit" icon="check" disabled={busy||!valid}>{busy?t('norm.saving'):t('norm.save')}</Button></div>
     </form>}
   </EntityDialogShell>

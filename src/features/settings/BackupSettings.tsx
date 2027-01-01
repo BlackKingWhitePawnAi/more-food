@@ -1,6 +1,7 @@
 import type {MessageKey} from '../../i18n/types'
 import {useLocale} from '../../i18n/react'
 import {backupFailureMessage} from '../../i18n/backupFailure'
+import {notificationFailureMessage} from '../../i18n/notificationFailure'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {i18nPreviewEnabled} from '../../i18n/locale'
 import {beginDiagnostic} from '../../infrastructure/diagnostics/journal'
@@ -192,7 +193,7 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
   if(locked)return
   setSaving(true)
   try{await trackAppOperation(()=>onSave({enabled,days:Number(days),time}));notify(describeMessage('backup.schedule.saved'))}
-  catch(e){notify(backupFailureMessage(e),'error')}
+  catch(e){notify(notificationFailureMessage(e)??backupFailureMessage(e),'error')}
   finally{setSaving(false)}
  }
  return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>

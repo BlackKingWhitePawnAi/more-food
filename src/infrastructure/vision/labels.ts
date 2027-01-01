@@ -1,3 +1,4 @@
+import {VisionFailure} from './failures'
 /** Food-101 alphabetical torchvision target order. Display translations are
  * descriptive only, never evidence that a local recipe or ingredient matches. */
 export const foodLabels = [
@@ -9,7 +10,7 @@ const ru:Partial<Record<typeof foodLabels[number],string>>={
 }
 export type FoodCandidate={id:string;label:string;score:number}
 export function candidatesFromLogits(value:unknown):FoodCandidate[]{
-  if(!Array.isArray(value)||value.length!==foodLabels.length||value.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('Неожиданные данные модели.')
+  if(!Array.isArray(value)||value.length!==foodLabels.length||value.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new VisionFailure('unexpectedModelData','Неожиданные данные модели.')
   // Reject nearly flat / uncertain logits rather than forcing three random
   // classes. Internal softmax is a heuristic, not calibrated accuracy.
   const max=Math.max(...value),exp=value.map(score=>Math.exp(score-max)),sum=exp.reduce((a,b)=>a+b,0)
@@ -34,11 +35,11 @@ function iou(a:Detection['box'],b:Detection['box']){
  return intersection/(area(a)+area(b)-intersection)
 }
 export function candidatesFromDetections(value:unknown):FoodCandidate[]{
- if(!Array.isArray(value)||value.length>100)throw Error('Неожиданные данные детектора.')
+ if(!Array.isArray(value)||value.length>100)throw new VisionFailure('unexpectedDetectorData','Неожиданные данные детектора.')
  const valid:Detection[]=value.map(raw=>{
-   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==3||!Object.hasOwn(raw,'classId')||!Object.hasOwn(raw,'score')||!Object.hasOwn(raw,'box'))throw Error('Неожиданные данные детектора.')
+   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).length!==3||!Object.hasOwn(raw,'classId')||!Object.hasOwn(raw,'score')||!Object.hasOwn(raw,'box'))throw new VisionFailure('unexpectedDetectorData','Неожиданные данные детектора.')
    const {classId,score,box}=raw as Record<string,unknown>
-   if(typeof classId!=='number'||!Number.isInteger(classId)||classId<1||classId>90||typeof score!=='number'||!Number.isFinite(score)||score<0||score>1||!Array.isArray(box)||box.length!==4||box.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw Error('Неожиданные данные детектора.')
+   if(typeof classId!=='number'||!Number.isInteger(classId)||classId<1||classId>90||typeof score!=='number'||!Number.isFinite(score)||score<0||score>1||!Array.isArray(box)||box.length!==4||box.some(v=>typeof v!=='number'||!Number.isFinite(v)))throw new VisionFailure('unexpectedDetectorData','Неожиданные данные детектора.')
    const clipped=box.map(v=>Math.max(0,Math.min(1,v as number))) as Detection['box']
    return {classId,score,box:clipped}
  })

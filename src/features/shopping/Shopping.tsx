@@ -1,8 +1,9 @@
+import {productPresentation} from '../../i18n/content/products'
 import {planningFailureField} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
 import {message,renderMessage} from '../../i18n/message'
 import {planningFailureMessage} from '../../i18n/planningFailure'
-import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
+import {createTranslator,formatCivilDate} from '../../i18n/translate'
 import {ingredientPresentation} from '../../i18n/content/ingredients'
 import {forecastNeedBadge,forecastNeedDetails} from './forecastCopy'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
@@ -23,7 +24,7 @@ import {addDays,isLocalDate,directReservations,type IngredientNetDemand,type Wee
 import { catalogue } from '../../infrastructure/catalogue/repository'
 import { planning, reversalReasonCode } from '../../infrastructure/planning/repository'
 import { isExistingStockReceipt, operationLabelCode } from '../../infrastructure/planning/operationLabels'
-import { amountInput, useAction, useCurrentLocalDate, weekdays as legacyWeekdays } from '../planning/common'
+import { amountInput, useAction, useCurrentLocalDate, weekdays as legacyWeekdays,displayDate as formatPlanningDate,fmt as formatPlanningNumber,quantityText as formatPlanningQuantity } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 import { Badge, Button, Card, IconButton, ExpansionItem } from '../../ui/components'
 import { Icon } from '../../app/Icon'
@@ -75,9 +76,9 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const {locale,t}=useLocale()
   const legacyT=createTranslator('ru')
   const purchaseNames={product:legacyT('shopping.productField'),quantity:legacyT('shopping.quantityField'),purchased:legacyT('shopping.purchasedField'),expires:legacyT('shopping.expiryField'),remaining:legacyT('shopping.remainingField')}
-  const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
-  const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
-  const quantityText=(quantity:number,unit:string)=>t('shopping.quantity',{quantity:fmt(quantity/1000),unit:unit==='g'?t('starter.grams'):unit==='ml'?t('shopping.ml'):unit==='pcs'?t('shopping.pcs'):unit})
+  const displayDate=(date:string)=>formatPlanningDate(date,locale)
+  const fmt=(value:number)=>formatPlanningNumber(value,locale)
+  const quantityText=(quantity:number,unit:string)=>formatPlanningQuantity(quantity,unit,locale)
   const weekdays=legacyWeekdays.map(day=>{const name=new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(Date.UTC(2024,0,day.id)));return {...day,label:name[0]!.toLocaleUpperCase(locale)+name.slice(1)}})
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
   const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false})
@@ -127,7 +128,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   },[today,expectedExpiry,sectionVisible,generation])
   const forecast=sectionVisible&&loadedForecast?.generation===generation&&loadedForecast.today===today&&loadedForecast.expectedExpiry===expectedExpiry?loadedForecast:undefined,a=useAction()
   const productsById=useMemo(()=>new Map(products.map(p=>[p.id,p])),[products]),ingredientsById=useMemo(()=>new Map(ingredients.map(i=>[i.id,i])),[ingredients])
-  const name=(id:string)=>productsById.get(id)?.name??id
+  const name=(id:string)=>{const product=productsById.get(id);return product?productPresentation(product,ingredientsById.get(product.ingredientId),locale).name:id}
   const adjustedLot=stock.find(l=>l.id===adjustId)
   function beginReceipt(draft:{kind:ReceiptKind;productId?:string;quantity?:number;allowKindChange?:boolean},trigger:HTMLButtonElement){
     if(purchaseOpen){notify(t('shopping.receiptDraft'),'info');return}
@@ -248,7 +249,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       e.preventDefault();const form=e.currentTarget;if(!a.validate(form,purchaseNames))return
       let remainingQty:number
       try{remainingQty=amountInput(adjustQty);if(!adjustedLot||adjustedLot.state!=='active')throw new Error(t('shopping.lotUnavailable'));if(remainingQty>adjustedLot.initialQty)throw new Error(t('shopping.aboveInitial'))}
-      catch(error){a.fail(error instanceof Error?error.message:t('shopping.checkRemainder'),form,form.elements.namedItem('remaining') as HTMLElement);return}
+      catch(error){a.fail(planningFailureMessage(error)??(error instanceof Error?error.message:message('shopping.checkRemainder')),form,form.elements.namedItem('remaining') as HTMLElement);return}
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},t('shopping.adjusted'),(message,error,legacyText)=>{if(planningFailureField(error)==='remaining'||/остаток|количество/i.test(legacyText??message))return stockFieldError(form,message,'remaining')})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>{t('shopping.newRemainder')}</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>{t('shopping.reason')}</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label={t('shopping.saveAdjustment')}>{t('shopping.save')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}>
       <SectionExpansionItem title={t('shopping.stockHistory')} heading={<><Icon name="recipes"/><span>{t('shopping.stockHistory')}</span><Badge><span data-testid="stock-journal-count">{fmt(historyRows.length)}</span></Badge></>} description={t('shopping.operationCount',{count:historyRows.length})} open={expanded.history} onToggle={()=>toggle('history')}>

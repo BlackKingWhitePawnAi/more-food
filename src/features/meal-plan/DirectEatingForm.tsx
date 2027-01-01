@@ -1,6 +1,7 @@
+import {productPresentation} from '../../i18n/content/products'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {useLocale} from '../../i18n/react'
-import {createTranslator,formatCivilDate,formatNumber} from '../../i18n/translate'
+import {createTranslator} from '../../i18n/translate'
 import type {BaseUnit} from '../../domain/quantities'
 import {message as describeMessage} from '../../i18n/message'
 import { FloatingLabel } from '../../ui/FloatingLabel'
@@ -18,7 +19,7 @@ import {StockReceiptDialog} from '../planning/StockReceiptDialog'
 import { SearchSelect } from '../../ui/SearchSelect'
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, refreshFieldError, validateRequiredFields } from '../../ui/formValidation'
-import { amountInput,useCurrentLocalDate } from '../planning/common'
+import { amountInput,useCurrentLocalDate,displayDate as formatPlanningDate,unitLabel as planningUnitLabel,quantityText as formatPlanningQuantity } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 
 type RunAction=(action:()=>Promise<unknown>,message?:import('../../i18n/message').MessageInput,onFailure?:(message:string)=>boolean|void,undoId?:string)=>Promise<void>
@@ -28,9 +29,9 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
   onDate:(date:string)=>void;onSaved:(date:string)=>void
 }){
   const {t,locale}=useLocale()
-  const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
-  const unitLabel=(unit:BaseUnit)=>t(`recipe.unit.${unit}`)
-  const quantityText=(qty:number,unit:BaseUnit)=>`${formatNumber(locale,qty/1000,{maximumFractionDigits:3})} ${unitLabel(unit)}`
+  const displayDate=(date:string)=>formatPlanningDate(date,locale)
+  const unitLabel=(unit:BaseUnit)=>planningUnitLabel(unit,locale)
+  const quantityText=(qty:number,unit:BaseUnit)=>formatPlanningQuantity(qty,unit,locale)
   const result=useLiveQuery(async()=>({date,options:isLocalDate(date)?await planning.directStock(date):[]}),[date])
   const options=result?.date===date?result.options.filter(option=>!actual||!option.lot.openedOn||option.lot.openedOn<=date):[]
   const today=useCurrentLocalDate(),actualTime=useActualTime(date,today),[id]=useState(()=>crypto.randomUUID())
@@ -46,7 +47,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
   function clearLotError(){const field=document.getElementById(lotControlId);if(formRef.current&&field)clearFieldError(formRef.current,field)}
   function changeDate(next:string){clearLotError();setLotId('');setAmount('');actualTime.forDate(next,today);onDate(next)}
   const choices=options.map(({lot,product,ingredient,availableQty})=>({
-    value:lot.id,label:[product.brand,product.name,displayDate(lot.purchasedOn),lot.expiresOn?t('directMeal.expiry',{date:displayDate(lot.expiresOn)}):t('directMeal.noExpiry'),quantityText(availableQty,lot.unit)].filter(Boolean).join(' · '),
+    value:lot.id,label:[product.brand,productPresentation(product,ingredient,locale).name,displayDate(lot.purchasedOn),lot.expiresOn?t('directMeal.expiry',{date:displayDate(lot.expiresOn)}):t('directMeal.noExpiry'),quantityText(availableQty,lot.unit)].filter(Boolean).join(' · '),
     keywords:[ingredient.name,...ingredient.aliases],
   }))
   let previewQuantity:number|undefined;try{previewQuantity=amountInput(amount)}catch{/* incomplete quantity */}

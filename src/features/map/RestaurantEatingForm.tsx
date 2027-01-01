@@ -1,3 +1,4 @@
+import {venueFailureMessage} from '../../infrastructure/venues/repository'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import {ActualTimeField,useActualTime} from '../planning/ActualTimeField'
 import {useLocale} from '../../i18n/react'
@@ -23,7 +24,7 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
  const actual=fixedActual??actualMode
  const actualTime=useActualTime(initialDate,localToday())
  const [repeat,setRepeat]=useState(false),[repeatEnd,setRepeatEnd]=useState(initialDate),[days,setDays]=useState<Weekday[]>([])
- const localAction=useAction(),a=action??localAction,recipe=recipes.find(r=>r.id===recipeId),amount=Number(count.replace(',','.')),servings=mode==='weight'&&recipe?.portion?amount/(recipe.portion.milli/1000):amount
+ const localAction=useAction(error=>venueFailureMessage(error)??message('notice.saveFailed')),a=action??localAction,recipe=recipes.find(r=>r.id===recipeId),amount=Number(count.replace(',','.')),servings=mode==='weight'&&recipe?.portion?amount/(recipe.portion.milli/1000):amount
  const valid=Number.isFinite(servings)&&servings>0&&Number.isSafeInteger(Math.round(servings*1000)),scaled=Math.round(servings*1000)/1000
  const n=recipe?calculateRestaurantNutrition(recipe):undefined
  return <form className={styles.form} onSubmit={e=>{e.preventDefault();if(!recipe||!valid||scaled<=0){a.fail(t('restaurant.choosePositive'));return}void a.run(async()=>{const input={id,recipeId:recipe.id,expectedUpdatedAt:recipe.updatedAt,date,servings:scaled,...(slot.trim()?{slot:slot.trim()}:{})};if(repeat&&!actual)await planning.scheduleRestaurantRepeat({...input,end:repeatEnd,days});else await planning.scheduleRestaurantEating({...input,...(actual?{actualDate:date,actualTime:actualTime.time||undefined}:{})});onSaved(date)},message('restaurant.eatingSaved'),undefined,actual?id:undefined)}}>

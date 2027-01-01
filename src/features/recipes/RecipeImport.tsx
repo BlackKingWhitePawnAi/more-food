@@ -1,3 +1,4 @@
+import {productPresentation} from '../../i18n/content/products'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { RequiredText } from '../../ui/RequiredText'
 import { clearFieldError, markFieldError } from '../../ui/formValidation'
@@ -12,8 +13,8 @@ import {formatNumber} from '../../i18n/translate'
 import type {Translate,MessageKey} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
 import {message,renderMessage,type MessageInput,type MessageDescriptor} from '../../i18n/message'
-import type {DomainError} from '../../domain/quantities/result'
 import {aiImportError} from './importMessages'
+import {recipeDomainMessage,recipeFailureMessage} from './recipeMessages'
 import { calculateNutrition, NUTRIENT_KEYS, type NutritionTotals } from '../../domain/nutrition'
 import type { Ingredient, Product } from '../../domain/catalogue/types'
 import {normalizeQuantity,isPositiveQuantityAmount,type InputUnit} from '../../domain/quantities'
@@ -54,7 +55,7 @@ export function displayIntentUnit(unit:string|undefined,t:Translate){
   return unit&&Object.hasOwn(allUnits,unit)?t(allUnits[unit as ImportedUnit]):unit??''
 }
 export type RecipeImportTitleKey='recipeIntegration.review'|'recipeIntegration.ai'|'recipeIntegration.complete'|'recipeIntegration.import'
-function domainImportError(error:DomainError):MessageInput{return message(`recipeIntegration.error.${error.code}`)}
+const domainImportError = recipeDomainMessage
 class WizardIssue extends Error{
   constructor(readonly descriptor:MessageDescriptor){super(descriptor.key)}
 }
@@ -130,10 +131,10 @@ function decision(source:ExtractedItem,row:RowState,ingredients:readonly Ingredi
   return {rowId:source.id,confirmed:true,ingredientId:row.ingredientId,...(row.productId?{productId:row.productId}:{}),
     amount:row.amount,unit:row.unit,provenance:usesCatalogueFactor(row,ingredients,products)?'estimate':row.provenance,...(row.confirmPackageSizeCorrection?{confirmPackageSizeCorrection:true}:{})}
 }
-function productLabel(product: Product,t:Translate): string {
+function productLabel(product: Product,t:Translate,locale:BuiltInLocale,ingredient?:Ingredient): string {
   const size = product.purchaseMode === 'packaged' && product.packageQty !== undefined
     ? t('importText.packageDisplay',{count:product.packageQty/1000,unit:displayIntentUnit(product.packageUnit,t)}) : t('importText.bulk')
-  return [product.name, product.brand, size].filter(Boolean).join(' · ')
+  return [productPresentation(product,ingredient,locale).name, product.brand, size].filter(Boolean).join(' · ')
 }
 
 function parsePositive(value: string): number {
@@ -190,7 +191,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
   const packageMode=row.unit==='package'||row.unit==='percent'
   const ingredient=ingredients.find(item=>item.id===row.ingredientId)
   const product=products.find(item=>item.id===row.productId)
-  const productOptions:SearchOption[]=[{value:'',label:t('importText.noProduct')},...products.filter(item=>ingredients.some(v=>v.id===item.ingredientId)).map(item=>({value:item.id,label:productLabel(item,t),keywords:[item.name,item.brand??'',item.gtin14??''],group:item.ingredientId===row.ingredientId?t('recipeIntegration.productGroup'):t('recipeIntegration.otherProducts')}))]
+  const productOptions:SearchOption[]=[{value:'',label:t('importText.noProduct')},...products.filter(item=>ingredients.some(v=>v.id===item.ingredientId)).map(item=>({value:item.id,label:productLabel(item,t,locale,ingredients.find(v=>v.id===item.ingredientId)),keywords:productPresentation(item,ingredients.find(v=>v.id===item.ingredientId),locale).searchFields,group:item.ingredientId===row.ingredientId?t('recipeIntegration.productGroup'):t('recipeIntegration.otherProducts')}))]
   const estimate=estimateShown(source,row,ingredients,products)
   const crossFamily=usesCatalogueFactor(row,ingredients,products)
   const preview=row.amount&&row.ingredientId&&quantitativeUnit(row.unit)?previewCatalogueItem({id:source.id,ingredientId:row.ingredientId,productId:row.productId||undefined,inputAmount:row.amount,inputUnit:row.unit},ingredients,products):undefined
@@ -349,7 +350,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     catch(e){finish('error','invalid');showError(e)}
   }
   function reportError(issue:MessageInput){setError(issue);notify(['json','file','link'].includes(screen)?message('recipeIntegration.jsonDetails'):issue,'error')}
-  function showError(e:unknown){reportError(e instanceof WizardIssue?e.descriptor:aiImportError(e,message('recipeIntegration.readFailed')))}
+  function showError(e:unknown){reportError(e instanceof WizardIssue?e.descriptor:aiImportError(e,recipeFailureMessage(e,message('recipeIntegration.readFailed'))))}
   function installEntries(next:AiRecipe[],origin:Screen){
     if(!next.length)throw new WizardIssue(message('recipeIntegration.fileEmpty'))
     // Parse/convert before replacing the previous draft.
@@ -441,7 +442,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     const decisions=items.map(item=>decision(item,rows[item.id]!,ingredients,products))
     if(decisions.some(value=>value===null))return
     const notes=items.flatMap(item=>{const conversion=rows[item.id]?.conversionNote;return conversion?['- '+item.rawText+' — '+conversion]:[]})
-    const reviewed=reviewImportedDraft(draft,{recipeId,title,servings:servings.trim()?parsePositive(servings):null,category,instructions:[instructions,notes.length?t('importText.massNotes',{rows:notes.join('\n')}):''].filter(Boolean).join('\n\n'),rows:decisions as ImportedRowDecision[]},{ingredients,products})
+    const reviewed=reviewImportedDraft(draft,{recipeId,title,servings:servings.trim()?parsePositive(servings):null,category,instructions:[instructions,notes.length?t('importText.massNotes',{rows:notes.join('\n')}):''].filter(Boolean).join('\n\n'),rows:decisions as ImportedRowDecision[]},{ingredients,products},{row:(rawText,reason)=>t('recipeIntegration.excludedNote',{rawText,reason}),section:rows=>t('recipeIntegration.excludedSection',{rows})})
     if(!reviewed.ok){reportError(domainImportError(reviewed.error));return}
     submitLock.current=true
     try{

@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+const canonical=createTranslator('ru')
 /** Historical nutrition analytics only: no catalogue reads, targets or mutations. */
 import {addDays,isLocalDate,weekday,isActualConsumption,isVoidedConsumption,type ForecastMeal,type Weekday} from '../forecast'
 import {calculateConsumption,NUTRIENT_KEYS,type NutrientKey,type NutritionTotals} from '../nutrition'
@@ -54,13 +56,13 @@ export interface NutritionAnalytics {
 const MS_DAY=86_400_000
 const record=<T>(factory:(key:NutrientKey)=>T):Record<NutrientKey,T>=>Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,factory(key)])) as Record<NutrientKey,T>
 export function dateSeries(start:string,end:string):string[]{
- if(!isLocalDate(start)||!isLocalDate(end))throw new RangeError('Укажите корректные календарные даты.')
+ if(!isLocalDate(start)||!isLocalDate(end))throw new RangeError(canonical('analytics.domain.invalidDates'))
  const count=(Date.parse(end)-Date.parse(start))/MS_DAY+1
- if(count<1||count>MAX_ANALYTICS_DAYS)throw new RangeError('Выберите период от 1 до 366 дней.')
+ if(count<1||count>MAX_ANALYTICS_DAYS)throw new RangeError(canonical('analytics.domain.rangeLimit'))
  return Array.from({length:count},(_,i)=>addDays(start,i))
 }
 export function presetPeriod(end:string,days:7|30|90):{start:string;end:string}{
- if(![7,30,90].includes(days)||!isLocalDate(end))throw new RangeError('Некорректный период.')
+ if(![7,30,90].includes(days)||!isLocalDate(end))throw new RangeError(canonical('analytics.domain.invalidPeriod'))
  return {start:addDays(end,1-days),end}
 }
 
@@ -87,7 +89,7 @@ function completion(meals:readonly AnalyticsMeal[]):Completion{
 }
 function sumNumbers(values:readonly number[]):number{
  const sum=values.reduce((a,b)=>a+b,0)
- if(!Number.isFinite(sum))throw new RangeError('Переполнение расчёта пищевой ценности.')
+ if(!Number.isFinite(sum))throw new RangeError(canonical('analytics.domain.overflow'))
  return sum
 }
 function coverage(days:readonly AnalyticsBucket[]):CoverageByNutrient{
@@ -112,18 +114,18 @@ function variance(days:readonly AnalyticsBuckets[]):VarianceByNutrient{
 function validateMeals(meals:readonly AnalyticsMeal[]):void{
  const ids=new Set<string>()
  for(const meal of meals){
-  if(!meal.id||ids.has(meal.id))throw new RangeError('Повторяющееся событие питания.')
+  if(!meal.id||ids.has(meal.id))throw new RangeError(canonical('analytics.domain.duplicateMeal'))
   ids.add(meal.id)
-  if(!isLocalDate(meal.date)||meal.actualDate!==undefined&&!isLocalDate(meal.actualDate))throw new RangeError('Некорректная дата события питания.')
-  if(!Number.isFinite(meal.eatServings)||meal.eatServings<0)throw new RangeError('Некорректное количество съеденных порций.')
-  if(!['planned','cooked','skipped'].includes(meal.status))throw new RangeError('Некорректный статус события питания.')
+  if(!isLocalDate(meal.date)||meal.actualDate!==undefined&&!isLocalDate(meal.actualDate))throw new RangeError(canonical('analytics.domain.invalidMealDate'))
+  if(!Number.isFinite(meal.eatServings)||meal.eatServings<0)throw new RangeError(canonical('analytics.domain.invalidServings'))
+  if(!['planned','cooked','skipped'].includes(meal.status))throw new RangeError(canonical('analytics.domain.invalidMealStatus'))
   for(const key of NUTRIENT_KEYS){
    const n=meal.snapshot.perServing[key]
    if(!n||!Number.isFinite(n.known)||n.known<0||!Number.isSafeInteger(n.knownItems)||n.knownItems<0||
       !Number.isSafeInteger(n.missingItems)||n.missingItems<0||
       n.status!==(n.knownItems===0?'unknown':n.missingItems?'partial':'complete')||
       typeof n.estimated!=='boolean'||n.knownItems===0&&(n.known!==0||n.estimated))
-     throw new RangeError('Некорректный сохранённый расчёт пищевой ценности.')
+     throw new RangeError(canonical('analytics.domain.invalidSnapshot'))
   }
  }
 }
@@ -151,11 +153,12 @@ function period(dates:string[],byDay:Map<string,BucketMeals>,dayBuckets:Map<stri
 }
 type Descriptor={key:string;label:string;kind?:'recipe'|'product';entityId?:string}
 type GroupEntry={descriptor:Descriptor;rows:BucketMeals}
-const WEEKDAYS=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'] as const
+const weekdayFormatter=new Intl.DateTimeFormat('ru',{weekday:'long',timeZone:'UTC'})
+const WEEKDAYS=Array.from({length:7},(_,index)=>{const value=weekdayFormatter.format(new Date(Date.UTC(2024,0,1+index)));return value[0]!.toLocaleUpperCase('ru')+value.slice(1)})
 const descriptor={
  weekday:(date:string):Descriptor=>({key:String(weekday(date)),label:WEEKDAYS[weekday(date)-1]!}),
- slot:(meal:AnalyticsMeal):Descriptor=>{const label=meal.slot?.trim().replace(/\s+/g,' ');return label?{key:JSON.stringify(['slot',label.toLocaleLowerCase('ru')]),label}:{key:'unknown',label:'Без приёма пищи'}},
- category:(meal:AnalyticsMeal):Descriptor=>isRecipeCategory(meal.snapshot.category)?{key:meal.snapshot.category,label:recipeCategoryLabels[meal.snapshot.category]}:{key:'unknown',label:'Без категории'},
+ slot:(meal:AnalyticsMeal):Descriptor=>{const label=meal.slot?.trim().replace(/\s+/g,' ');return label?{key:JSON.stringify(['slot',label.toLocaleLowerCase('ru')]),label}:{key:'unknown',label:canonical('analytics.noMealSlot')}},
+ category:(meal:AnalyticsMeal):Descriptor=>isRecipeCategory(meal.snapshot.category)?{key:meal.snapshot.category,label:recipeCategoryLabels[meal.snapshot.category]}:{key:'unknown',label:canonical('analytics.uncategorized')},
  food:(meal:AnalyticsMeal):Descriptor=>{
   const kind=meal.directProduct||meal.fromOutsideStock?'product':'recipe'
   const entityId=meal.scannedConsumption?.gtin14??meal.directProduct?.productId??(meal.fromOutsideStock?meal.snapshot.items[0]?.productId:meal.recipeId)

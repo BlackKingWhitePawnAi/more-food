@@ -2,13 +2,18 @@ import {DomainValidationError} from '../validationError'
 import {addDays,isLocalDate} from '../forecast'
 import type {BaseUnit} from '../quantities'
 
+export type NotificationValidationReason='backupScheduleInvalid'|'timeFormat'|'settingsInvalid'|'timeOrder'
+export class NotificationValidationError extends DomainValidationError {
+ constructor(public readonly reason:NotificationValidationReason, legacyMessage:string){super(legacyMessage)}
+}
+
 export const NOTIFICATION_TYPES=['shopping_needed','expiring_today','calorie_deficit'] as const
 export type NotificationRuleType=typeof NOTIFICATION_TYPES[number]
 export type NotificationType=NotificationRuleType|'backup_reminder'
 export interface BackupSchedule{enabled:boolean;days:number;time:string;nextDate:string|null;lastExportAt?:string}
 export const defaultBackupSchedule=():BackupSchedule=>({enabled:false,days:7,time:'09:00',nextDate:null})
 export function validateBackupSchedule(s:BackupSchedule):BackupSchedule{
- if(!s||typeof s!=='object'||Object.keys(s).some(k=>!['enabled','days','time','nextDate','lastExportAt'].includes(k))||typeof s.enabled!=='boolean'||!Number.isInteger(s.days)||s.days<1||s.days>365||typeof s.time!=='string'||s.enabled!==(s.nextDate!==null)||s.nextDate!==null&&!isLocalDate(s.nextDate)||s.lastExportAt!==undefined&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(s.lastExportAt)||!Number.isFinite(Date.parse(s.lastExportAt))||new Date(s.lastExportAt).toISOString()!==s.lastExportAt))throw new DomainValidationError('Некорректное расписание резервных копий.')
+ if(!s||typeof s!=='object'||Object.keys(s).some(k=>!['enabled','days','time','nextDate','lastExportAt'].includes(k))||typeof s.enabled!=='boolean'||!Number.isInteger(s.days)||s.days<1||s.days>365||typeof s.time!=='string'||s.enabled!==(s.nextDate!==null)||s.nextDate!==null&&!isLocalDate(s.nextDate)||s.lastExportAt!==undefined&&(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(s.lastExportAt)||!Number.isFinite(Date.parse(s.lastExportAt))||new Date(s.lastExportAt).toISOString()!==s.lastExportAt))throw new NotificationValidationError('backupScheduleInvalid','Некорректное расписание резервных копий.')
  timeMinute(s.time);return structuredClone(s)
 }
 export function nextBackupDate(date:string,days:number){return addDays(date,days)}
@@ -45,17 +50,17 @@ export function localNotificationClock(now:Date,active:boolean):NotificationCloc
  return {localDate:`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`,minute:now.getHours()*60+now.getMinutes(),now:now.toISOString(),active}
 }
 export function timeMinute(value:string):number{
- if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw new DomainValidationError('Укажите время в формате ЧЧ:ММ.')
+ if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(value))throw new NotificationValidationError('timeFormat','Укажите время в формате ЧЧ:ММ.')
  const [h,m]=value.split(':').map(Number);return h!*60+m!
 }
 export function validateNotificationSettings(value:NotificationSettings):NotificationSettings{
- if(!value||value.id!=='notifications'||typeof value.enabled!=='boolean'||typeof value.systemEnabled!=='boolean'||!value.perType)throw new DomainValidationError('Некорректные настройки уведомлений.')
+ if(!value||value.id!=='notifications'||typeof value.enabled!=='boolean'||typeof value.systemEnabled!=='boolean'||!value.perType)throw new NotificationValidationError('settingsInvalid','Некорректные настройки уведомлений.')
  const times=NOTIFICATION_TYPES.map(type=>{
   const rule=value.perType[type]
-  if(!rule||typeof rule.enabled!=='boolean'||typeof rule.time!=='string')throw new DomainValidationError('Некорректные настройки уведомлений.')
+  if(!rule||typeof rule.enabled!=='boolean'||typeof rule.time!=='string')throw new NotificationValidationError('settingsInvalid','Некорректные настройки уведомлений.')
   return timeMinute(rule.time)
  })
- if(times.some((n,i)=>i>0&&n<=times[i-1]!))throw new DomainValidationError('Укажите время по порядку: покупки, сроки, калории.')
+ if(times.some((n,i)=>i>0&&n<=times[i-1]!))throw new NotificationValidationError('timeOrder','Укажите время по порядку: покупки, сроки, калории.')
  if(value.backupSchedule!==undefined)validateBackupSchedule(value.backupSchedule)
  return structuredClone(value)
 }

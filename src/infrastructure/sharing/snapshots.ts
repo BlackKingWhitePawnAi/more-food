@@ -1,6 +1,6 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import {cloneRecipeOrigin} from '../../domain/recipes/origin'
-import { recipeShareBlockReason, recipeEvidenceLegacyBlockReason, type ResolvedRecipe } from '../../domain/recipes'
+import { recipeOperationBlock,recipeShareBlockReason, recipeEvidenceLegacyBlockReason, type ResolvedRecipe } from '../../domain/recipes'
 import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
 import {ShareError, isTransferId,type ShareFailureCode} from '../../domain/sharing/codec'
@@ -74,12 +74,12 @@ export interface ShareIdentity { transferId: string; createdAt: string }
 const envelope = ({ transferId, createdAt }: ShareIdentity) => ({ schemaVersion: 1 as const, transferId, createdAt })
 export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext, compatibleWithoutEvidence=false): ShareEnvelopeV1 {
   const blocked=recipeShareBlockReason(recipe)
-  if(blocked||recipe.servings===null)return fail(blocked??'Уточните количество порций.')
+  if(blocked||recipe.servings===null){const reason=recipeOperationBlock(recipe)?.code;return fail(blocked??'Уточните количество порций.',reason==='invalid'?'recipeEvidenceInvalid':reason==='ingredients'?'recipeIngredientsUnknown':'recipeServingsUnknown')}
   const intents=recipe.ingredientIntents??[]
   if(compatibleWithoutEvidence){
-    if(!intents.length)return fail('Для этого рецепта уже используется совместимый QR.')
+    if(!intents.length)return fail('Для этого рецепта уже используется совместимый QR.','recipeCompatibilityAlready')
     const incompatible=recipeEvidenceLegacyBlockReason(intents)
-    if(incompatible)return fail(incompatible)
+    if(incompatible)return fail(incompatible,'recipeCompatibilityEstimate')
   }
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const dto: ShareRecipe = { title: recipe.title, servings: recipe.servings,
