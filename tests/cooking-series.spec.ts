@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openShoppingSections} from './stock-group-helper'
@@ -64,14 +65,14 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  expect((await counts(page)).mealPlans).toBe(0)
  await go('Рацион')
  await chooser.fill('2026-12-31')
- await day.getByRole('button',{name:'Перенести',exact:true}).click()
+ await selectPlannedAction(day,'Перенести')
  await page.getByLabel('Новая дата').fill('2027-01-01')
  await page.getByRole('button',{name:'Сохранить перенос'}).click()
  await expect(day).toContainText('Гарнир по понедельникам');await dismiss()
  await chooser.fill('2026-12-31')
  await expect(day.getByText('Гарнир по понедельникам',{exact:true})).toHaveCount(0)
  await chooser.fill('2026-12-28')
- await day.getByRole('button',{name:'Пропустить',exact:true}).click()
+ await selectPlannedAction(day,'Пропустить')
  await expect(day.getByText(/Пропущенные \(1\)/)).toBeVisible();await dismiss()
  await page.reload();await go('Рацион')
  await chooser.fill('2027-01-04')

@@ -1,3 +1,4 @@
+import {importWizard,startIngredients,confirmIngredient,removeIngredient,saveImport} from './recipe-import-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
@@ -81,7 +82,7 @@ async function createStock(page:Page){
   await openStockGroup(page,'QR запас');await expect(page.getByText('QR запас · 750 г',{exact:true})).toBeVisible()
   await page.getByRole('button',{name:'Поделиться',exact:true}).click()
   const dialog=page.getByRole('dialog',{name:'Поделиться через QR'})
-  await dialog.getByRole('textbox').fill('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
+  await dialog.getByRole('slider').fill('2');await expect(dialog.getByRole('textbox')).toHaveValue('2');await dialog.getByRole('button',{name:'Показать QR'}).click()
   return {dialog,images:await frames(dialog)}
 }
 test('offline two profiles: actual screen QR via camera, explicit incoming stock and source debit, replay/self block',async({page,context,browser,isMobile})=>{
@@ -141,7 +142,7 @@ test('multipart actual sender recipe: photo fallback accepts out-of-order parts 
     const scanner=b.getByRole('dialog',{name:'Сканер',exact:true})
     await expect(scanner.getByText('Получено 1 из '+images.length,{exact:true})).toBeVisible({timeout:20000})
     const file=scanner.getByTestId('scanner-code-photo-input')
-    const add=async(image:Buffer)=>{await file.setInputFiles({name:'share.png',mimeType:'image/png',buffer:image});await page.getByRole('dialog',{name:'Обрезать фото'}).getByRole('button',{name:'Без обрезки',exact:true}).click()}
+    const add=async(image:Buffer)=>{await file.setInputFiles({name:'share.png',mimeType:'image/png',buffer:image});await b.getByRole('dialog',{name:'Обрезать фото',exact:true}).getByRole('button',{name:'Без обрезки',exact:true}).click()}
     await add(images.at(-1)!);await expect(scanner.getByText('Получено 1 из '+images.length,{exact:true})).toBeVisible()
     const before=await tables(b);expect(before.recipes).toHaveLength(0);expect(before.shareTransfers).toHaveLength(0)
     for(let i=images.length-2;i>=0;i--){
@@ -174,16 +175,16 @@ test('attributed cooked portions transfer between offline profiles, B consumes e
     await shelf.getByLabel('Поиск готовых рецептов').fill('Spaghetti carbonara')
     await shelf.getByRole('button',{name:'Открыть рецепт Спагетти карбонара'}).click()
     await page.getByRole('dialog',{name:'Спагетти карбонара',exact:true}).getByRole('button',{name:'Проверить исходные меры'}).click()
-    const review=page.getByRole('dialog',{name:'Проверка готового рецепта'})
-    await chooseIngredient(review,'Ингредиент строки 1','Макароны сухие')
+    const review=importWizard(page)
+    await review.getByLabel('Название',{exact:true}).fill('QR адаптация карбонары')
+    await startIngredients(review)
+    await chooseIngredient(review,'Ингредиент','Макароны сухие')
+    await confirmIngredient(review)
     for(let index=2;index<=7;index++){
-      await review.getByRole('checkbox',{name:'Исключить строку '+index+' из количественного рецепта'}).check()
-      await review.getByLabel('Причина исключения '+index).fill('Не использую в этой версии')
+      await removeIngredient(page,review,'Другое','Не использую в этой версии')
+      await confirmIngredient(review)
     }
-    await review.getByRole('button',{name:'Перенести в форму рецепта'}).click()
-    const form=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
-    await form.getByLabel('Название рецепта').fill('QR адаптация карбонары')
-    await form.getByRole('button',{name:'Сохранить рецепт'}).click()
+    await saveImport(review)
     await expect(page.getByRole('heading',{name:'QR адаптация карбонары'})).toBeVisible()
     await go(page,'Рацион')
     await page.getByRole('button',{name:'Запланировать приготовление'}).click()

@@ -41,8 +41,8 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
     const allocation=allocateCookingStock({meal,date:today,products:forecasts,stock:stock.filter(l=>!l.openedOn||l.openedOn<=today).map(l=>({...l,remainingQty:l.remainingQty-(held.get(l.id)??0)})),genericProductIds})
     if(allocation.ok)coverage=allocation.generic
   }catch{/* Never guess stock or quantity. */}
-  return <section className={styles.panel+' '+styles.cookStockPanel} aria-label={t('cookStock.unallocated')} data-no-swipe={busy||undefined}>
-    <div className={styles.headerRow}><h3>{t('cookStock.ingredients')}</h3><div className={styles.headingGroup}><Badge>{t('cookStock.unbrandedCount',{count:ids.length})}</Badge><InfoBadgePopover label={t('cookStock.productChoice')} variant="question">{t('cookStock.unbrandedHelp')}</InfoBadgePopover></div></div>
+  return <section className={styles.cookStockPanel} aria-label={t('cookStock.unallocated')} data-no-swipe={busy||undefined}>
+    <div className={styles.cookIngredientHeading}><h3>{t('cookStock.ingredients')}</h3><div className={styles.headingGroup}><Badge>{t('cookStock.unbrandedCount',{count:ids.length})}</Badge><InfoBadgePopover label={t('cookStock.productChoice')} variant="question">{t('cookStock.unbrandedHelp')}</InfoBadgePopover></div></div>
     {ids.map(id=>{
       const ingredient=ingredients.find(i=>i.id===id),name=ingredient?.name??id
       const options=products.filter(p=>p.ingredientId===id)
@@ -50,7 +50,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
       const qty=quantities.map(row=>quantityText(t,locale,row.quantity,row.unit)).join(' + ')||t('cookStock.unknownQuantity')
       const resolved=coverage.filter(row=>row.ingredientId===id)
       return <div className={styles.cookStockRow} key={id}>
-        <div className={styles.headerRow}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
+        <div className={styles.cookIngredientTitle}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
         <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={t('cookStock.productFor',{name})} visibleLabel={t('cookStock.product')} value="" disabled={busy}
           options={options.map(p=>({value:p.id,label:[p.name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(t,locale,p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
           placeholder={t('cookStock.unbranded')} onChange={value=>{if(value)void onAssign(id,value)}}
@@ -66,10 +66,9 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  let rows:ReturnType<typeof genericCookingHistory>
  try{rows=genericCookingHistory(meal,op?.lines??[])}catch{return <small>{t('cookStock.history')}</small>}
  if(!rows.length)return null
- const shortage=rows.filter(row=>row.notTracked>0),covered=rows.filter(row=>row.notTracked===0)
- const missingCount=new Set(shortage.map(row=>row.ingredientId)).size
- const warning=missingCount>0
- const label=warning?t('cookStock.shortage',{count:missingCount}):t('cookStock.debit')
+ // A completed cooking is not actionable stock demand. Keep its immutable
+ // journal intact, but do not show historical shortages in the diary.
+ if(rows.some(row=>row.notTracked>0))return null
  const renderRow=(row:typeof rows[number])=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
   <span>{ingredients.find(i=>i.id===row.ingredientId)?.name??t('cookStock.ingredient')}</span>
   <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
@@ -77,12 +76,10 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  // The historic journal is the source of truth, including a successful
  // cooking with no stock movements; opening this disclosure performs no calculation
  // against current stock and no writes.
- return <ExpansionItem className={warning?styles.historyShortage:styles.historyCoverage} heading={<><Icon name={warning?'error':'products'} size={20}/><span>{label}</span></>} data-testid="cooked-ingredient-disclosure">
+ return <ExpansionItem className={styles.historyCoverage} heading={<><Icon name="products" size={20}/><span>{t('cookStock.debit')}</span></>} data-testid="cooked-ingredient-disclosure">
   <div className={styles.cookedGeneric} data-testid="cooked-ingredient-summary">
    <div className={styles.cookedGenericRows}>
-    {shortage.map(renderRow)}
-    {warning&&covered.length>0&&<span className={styles.cookedCoveredLabel}>{t('cookStock.fullyDeducted')}</span>}
-    {covered.map(renderRow)}
+    {rows.map(renderRow)}
    </div>
    <div className={styles.cookedGenericHelp}><InfoBadgePopover label={t('cookStock.debit')} variant="question">{t('cookStock.debitHelp')}</InfoBadgePopover></div>
   </div>
@@ -97,7 +94,7 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
   let needs:ReturnType<typeof buildDemand>['demand']=[]
   try{needs=buildDemand({start:meal.date,end:meal.date,products:productForecasts(products,ingredients),stock:[],meals:[meal]}).demand}catch{/* Do not invent a suggested quantity. */}
   if(!needs.length)return null
-  return <section className={styles.panel+' '+styles.cookStockPanel} aria-label={t('cookStock.stock')} data-no-swipe={busy||undefined}>
+  return <section className={styles.cookStockPanel} aria-label={t('cookStock.stock')} data-no-swipe={busy||undefined}>
     <div className={styles.headerRow}><h3>{t('cookStock.stock')}</h3><InfoBadgePopover label={t('cookStock.quantity')} variant="question">{t('cookStock.stockHelp')}</InfoBadgePopover></div>
     {needs.map(need=>{
       const product=products.find(item=>item.id===need.productId)

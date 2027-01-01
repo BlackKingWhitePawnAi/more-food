@@ -16,7 +16,7 @@ export const unitLabel=(unit:string)=>({g:'г',ml:'мл',pcs:'шт.'}[unit]??uni
 export const quantityText=(qty:number,unit:string)=>`${fmt(qty/1000)} ${unitLabel(unit)}`
 export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new Error('Введите неотрицательное количество (до трёх знаков после запятой).');return Math.round(n*1000)}
 export function consumptionUndoAction(id:string,notify:(message:MessageInput,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:MessageInput,error:unknown)=>void):NoticeAction{
- return {label:describeMessage('notice.undo'),actionKey:id,dismissOnSelect:true,onSelect:async()=>{
+ return {label:describeMessage('notice.undo'),icon:'undo',actionKey:id,dismissOnSelect:true,onSelect:async()=>{
   try{await trackAppOperation(()=>planning.voidConsumption(id));notify(describeMessage('meal.consumptionCancelled'),'success')}
   catch(error){notifyError(planningFailureMessage(error)??(error instanceof Error?error.message:describeMessage('notice.undoConsumptionFailed')),error);return false as const}
  }}

@@ -2,6 +2,7 @@ import {message} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
 import type {Translate} from '../../i18n/types'
+import {buildPeriodSummary,type PeriodSummary} from '../../domain/analytics/periodSummary'
 import {PeriodReport} from './PeriodReport'
 import {SegmentedControl} from '../../ui/SegmentedControl'
 import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
@@ -10,7 +11,7 @@ import { FloatingLabel } from '../../ui/FloatingLabel'
 import {effectiveActualNutrition,previewActualNutritionCorrection} from '../../domain/nutrition/actualCorrection'
 import {ActualNutritionCorrectionAction} from '../planning/ActualNutritionCorrection'
 import type {Ingredient,Product} from '../../domain/catalogue/types'
-import {useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
+import {useCallback,useDeferredValue,useEffect,useMemo,useRef,useState} from 'react'
 import {useOperationVisibility} from '../../app/operations'
 import {useNotify} from '../../ui/notify'
 import {useLiveQuery} from 'dexie-react-hooks'
@@ -195,15 +196,19 @@ function TopFoods({analytics,metric}:{analytics:NutritionAnalytics;metric:Nutrie
 
 export function Analytics(){
   const active=useOperationVisibility()
-  const [report,setReport]=useState(false)
-  const charts=useRef<HTMLDivElement>(null),visited=useRef(false)
-  useEffect(()=>{
-    if(report){visited.current=true;return}
-    if(visited.current)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
-  },[report])
-  return <><div ref={charts} hidden={report}><AnalyticsCharts active={active&&!report} onReport={()=>setReport(true)}/></div>{report&&<PeriodReport onBack={()=>setReport(false)}/>}</>
+  const [report,setReport]=useState<PeriodSummary|null>(null)
+  const charts=useRef<HTMLDivElement>(null),restorePending=useRef(false)
+  const restoreReportFocus=useCallback(()=>{
+    if(!restorePending.current)return
+    restorePending.current=false
+    // Reopening charts restarts their live query: wait for the actual enabled
+    // trigger, without stealing focus if the user has already moved elsewhere.
+    if(document.activeElement===document.body)charts.current?.querySelector<HTMLButtonElement>('[data-testid="open-period-report"]')?.focus()
+  },[])
+  useEffect(()=>{if(!active)restorePending.current=false},[active])
+  return <><div ref={charts} hidden={Boolean(report)}><AnalyticsCharts active={active&&!report} onReport={setReport} onReportReady={restoreReportFocus}/></div>{report&&<PeriodReport report={report} onBack={()=>{restorePending.current=true;setReport(null)}}/>}</>
 }
-function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
+function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:PeriodSummary)=>void;active:boolean;onReportReady:()=>void}){
   const {locale,t,labels,number,periodText,metricChoices}=usePresentation()
   const today=useCurrentLocalDate()
   const initial=getPreset(today,'month')
@@ -235,6 +240,8 @@ function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
     catch{return {value:undefined,error:'analytics.calcError' as const}}
   },[result,range.start,range.end])
   const analytics=calculated?.value
+  const reportReady=Boolean(active&&analytics&&result?.meals)
+  useEffect(()=>{if(reportReady)onReportReady()},[reportReady,onReportReady])
   // Only a matching request may confirm or roll back the selection. Empty
   // data is a successful analytics result. An obsolete live-query result is ignored.
   if(analytics&&confirmed?.request!==request)setConfirmed({request,period,custom})
@@ -264,7 +271,7 @@ function AnalyticsCharts({onReport,active}:{onReport:()=>void;active:boolean}){
     setCustom({...draft});setRequest(value=>value+1);setPeriodErrorKey('');setDay('')
   }
   return <section className={styles.screen} aria-label={t('analytics.title')}>
-    <Button icon="share" variant="tonal" data-testid="open-period-report" onClick={onReport}>{t('analytics.periodReport')}</Button>
+    <Button icon="share" variant="tonal" data-testid="open-period-report" disabled={!reportReady} onClick={()=>{if(!result?.meals||!analytics)return;try{onReport(buildPeriodSummary(result.meals,period,range.start,range.end,today))}catch{notify(message('report.calcFailed'),'error')}}}>{t('analytics.periodReport')}</Button>
     <Card className={styles.card}>
       <HelpHeading title={t('analytics.period')}>{t('analytics.periodHelp')}</HelpHeading>
       <SegmentedControl testId="tour-analytics-period" label={t('analytics.chartPeriod')} value={period} onChange={choosePeriod} options={[{value:'week',label:t('analytics.week')},{value:'month',label:t('analytics.month')},{value:'90',label:t('analytics.days90')},{value:'custom',label:t('analytics.custom')}]}/>

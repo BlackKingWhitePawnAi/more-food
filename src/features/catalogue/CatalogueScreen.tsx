@@ -771,7 +771,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       <>
         {contentView === 'ingredient' ? <>
         {!visibleIngredients.length && <p>{t('catalogue.noMatches')}</p>}
-        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+        <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu cardTrigger label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
           {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
           {icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients)})}},
           {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:item.name})}},
@@ -788,11 +788,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <ProductThumbnail photoId={item.photoId} repository={repository}/>
               <h4>{item.brand ? item.brand + ' · ' : ''}{item.name}</h4>
               <div className={styles.productHeadingActions}>
-                <IconButton icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
+                <IconButton density="card" icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen}
                   onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
-                <ActionMenu label={t('catalogue.productActions',{name:item.name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
+                <ActionMenu cardTrigger label={t('catalogue.productActions',{name:item.name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
                   {icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
                   {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:item.name})}},
                 ]}/>

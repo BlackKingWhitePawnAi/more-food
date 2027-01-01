@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openPlannedEating} from './meal-action-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
@@ -38,7 +39,7 @@ test('cook plan, shortage, actual purchase, cook and leftover; forecast never sp
     await operations.getByRole('button',{name:'Продолжить',exact:true}).click()
     await expect(dialog).toBeVisible()
   }
-  await page.getByRole('button',{name:'Копировать',exact:true}).click()
+  await selectPlannedAction(page,'Копировать')
   await page.getByLabel('Дата копии').fill(copyDestination)
   await minimizeAndBrowse('Копировать событие')
   const copyPanel=page.getByRole('form',{name:'Копировать событие'})
@@ -46,8 +47,8 @@ test('cook plan, shortage, actual purchase, cook and leftover; forecast never sp
   await expect(copyPanel.getByTestId('event-source')).toContainText(sourceDateLabel)
   await expect(copyPanel.getByTestId('event-source')).toContainText('В календаре выбран другой день.')
   await expect(copyPanel.getByLabel('Дата копии')).toHaveValue(copyDestination)
-  await copyPanel.getByRole('button',{name:'Создать копию'}).click();await success('Копия добавлена в календарь.');await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(1);await page.getByRole('button',{name:'Пропустить',exact:true}).click();await success('Событие пропущено.');await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(0);await page.getByLabel('Выбранная дата').fill(sourceDay);await expect(page.getByRole('button',{name:'Копировать',exact:true})).toHaveCount(1);
-  await page.getByRole('button',{name:'Перенести',exact:true}).click()
+  await copyPanel.getByRole('button',{name:'Создать копию'}).click();await success('Копия добавлена в календарь.');await expect(page.getByRole('button',{name:'Действия события',exact:true})).toHaveCount(1);await selectPlannedAction(page,'Пропустить');await success('Событие пропущено.');await expect(page.getByRole('button',{name:'Действия события',exact:true})).toHaveCount(0);await page.getByLabel('Выбранная дата').fill(sourceDay);await expect(page.getByRole('button',{name:'Действия события',exact:true})).toHaveCount(1);
+  await selectPlannedAction(page,'Перенести')
   await page.getByLabel('Новая дата').fill(copyDestination)
   await minimizeAndBrowse('Перенести событие')
   const movePanel=page.getByRole('form',{name:'Перенести событие'})

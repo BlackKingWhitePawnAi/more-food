@@ -3,7 +3,7 @@ import { normalizeGTIN, validateIngredient, validateProduct, hasValidOffFieldPro
 import { isLocalDate } from '../forecast'
 import { NUTRIENT_KEYS, type NutritionSources, type NutritionTotals } from '../nutrition'
 import { normalizeQuantity, convertQuantity, type Quantity, type ConversionFactors, type InputUnit, type PackageBasis } from '../quantities'
-import { isRecipeCategory, type RecipeCategory } from '../recipes'
+import { isRecipeCategory,isRecipeIngredientIntent,recipeIntentError,type RecipeIngredientIntent,type RecipeCategory } from '../recipes'
 import {isRecipeOrigin,type RecipeOrigin} from '../recipes/origin'
 import { ShareError, isTransferId, SHARE_LIMITS } from './codec'
 
@@ -18,9 +18,12 @@ export interface ShareRecipeItem {
   normalizedQty: Quantity; conversionFactors: ConversionFactors
   packageBasis?: { productRef: string; quantity: Quantity }; nutritionSources?: NutritionSources; rawText?: string
 }
+/** Source evidence uses the quantitative row's envelope index, never a local ID. */
+export type ShareRecipeIntent=Omit<RecipeIngredientIntent,'id'|'ingredientId'|'productId'|'status'> & {itemIndex:number}
 export interface ShareRecipe {
   title:string;servings:number;instructions?:string;cookedYield?:Quantity;category?:RecipeCategory;recipeOrigin?:RecipeOrigin
   items: ShareRecipeItem[]
+  ingredientIntents?: ShareRecipeIntent[]
 }
 export interface SharedSnapshot {
   title:string;servings:number;category?:RecipeCategory;perServing:NutritionTotals;recipeOrigin?:RecipeOrigin
@@ -155,7 +158,7 @@ function commonRecipe(row: Row): void {
   if (row.cookedYield !== undefined && quantity(row.cookedYield).unit !== 'g') invalid('выход блюда')
 }
 function recipe(value: unknown, c: ReturnType<typeof catalog>): void {
-  const row = object(value, ['title', 'servings', 'instructions', 'cookedYield', 'category','recipeOrigin', 'items'], 'рецепт')
+  const row = object(value, ['title', 'servings', 'instructions', 'cookedYield', 'category','recipeOrigin', 'items','ingredientIntents'], 'рецепт')
   commonRecipe(row); optionalText(row, 'instructions', 100000)
   const items = array(row.items, 256, 'состав')
   if (!items.length) invalid('пустой состав')
@@ -180,6 +183,21 @@ function recipe(value: unknown, c: ReturnType<typeof catalog>): void {
       Object.values(sources).forEach(nutrition)
     }
     optionalText(item, 'rawText', 10000)
+  }
+  if(row.ingredientIntents!==undefined){
+    const evidence=array(row.ingredientIntents,100,'исходные сведения рецепта')
+    const records=(items as ShareRecipeItem[]).map((item,index)=>({id:String(index),ingredientId:item.ingredientRef,productId:item.productRef,inputAmount:item.inputAmount,inputUnit:item.inputUnit}))
+    const intents:RecipeIngredientIntent[]=evidence.map(value=>{
+      const source=object(value,['itemIndex','rawText','name','sourceQuantity','sourceUnit','unitText','sourceAmountText','sourceRangeText','section','note','sourceLine','componentIndex','selectedAmount','selectedUnit','provenance'],'исходный ингредиент')
+      const {itemIndex,...fields}=source
+      const index=number(itemIndex,'индекс исходного ингредиента',0,items.length-1,true)
+      const target=records[index]!
+      const intent={...fields,id:target.id,ingredientId:target.ingredientId,...(target.productId?{productId:target.productId}:{}),status:'resolved'}
+      if(!isRecipeIngredientIntent(intent))return invalid('исходный ингредиент')
+      return intent
+    })
+    const error=recipeIntentError({servings:row.servings as number,items:records,ingredientIntents:intents})
+    if(error)invalid(error)
   }
 }
 function snapshot(value: unknown, c: ReturnType<typeof catalog>): void {

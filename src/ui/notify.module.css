@@ -16,14 +16,15 @@
   --notice-surface:var(--inverse-surface); --notice-on:var(--inverse-on-surface);
   --floating-glass-base:var(--notice-surface); --floating-glass-opacity:var(--glass-surface-opacity);
   pointer-events:none; flex:none; display:grid; grid-template-columns:auto minmax(0,1fr) auto;
-  grid-template-areas:"icon message dismiss"; gap:var(--space-2); align-items:center;
-  padding:var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  grid-template-areas:"icon message dismiss"; gap:var(--space-1); align-items:center;
+  padding:var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border:var(--stroke-hairline) solid color-mix(in srgb,var(--notice-on) var(--glass-edge-opacity),transparent);
   border-radius:var(--radius-dialog);
   color:var(--notice-on);
   font-size:var(--type-description-size); line-height:var(--leading-compact);
   overflow-wrap:anywhere; min-inline-size:0;
 }
+.notice:has(.action) { grid-template-columns:auto minmax(0,1fr) auto auto; grid-template-areas:"icon message action dismiss"; }
 .notice[data-notice-visible=false] { position:fixed; inset-inline:0; top:0; visibility:hidden; pointer-events:none; }
 .notice[data-notice-visible=true] { animation:noticeIn var(--motion-appear) ease-out; }
 .notice.error { --notice-surface:var(--error-container); --notice-on:var(--on-error-container); }
@@ -31,7 +32,7 @@
 .icon { grid-area:icon; display:grid; place-items:center; }
 .message { grid-area:message; min-inline-size:0; }
 .notice .dismiss { grid-area:dismiss; color:var(--notice-on)!important; background:transparent; pointer-events:auto; }
-.notice .action { grid-column:1/-1; justify-self:end; max-inline-size:100%; color:var(--notice-on); pointer-events:auto; white-space:normal; overflow-wrap:anywhere; }
+.notice .action { grid-area:action; color:var(--notice-on)!important; background:transparent; pointer-events:auto; }
 .notice .dismiss::before,.notice .action::before { background:transparent; border-color:transparent; }
 .notice :is(.dismiss,.action):hover:not(:disabled)::before,
 .notice :is(.dismiss,.action):focus-visible::before { background:color-mix(in srgb,var(--notice-on) var(--glass-hover-opacity),transparent); filter:none; }
@@ -41,6 +42,7 @@
 .notice[data-notice-visible=false] :is(.dismiss,.action) { pointer-events:none; }
 @container (max-width:14rem){
   .notice { grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"icon dismiss" "message message";gap:var(--space-1) var(--space-2); }
+  .notice:has(.action) { grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:"icon action dismiss" "message message message"; }
   .notice .icon { justify-self:start; }
   .notice .dismiss { justify-self:end; }
 }
@@ -49,3 +51,24 @@
 .stack[data-scrollable=false]{overflow:visible}
 .stack[data-scrollable=true]{overflow:auto;pointer-events:none}
 .stack[data-scrollable=true] .notice[data-notice-visible=true] .message{pointer-events:auto}
+
+/* Native top-layer modal and notification band occupy separate viewport regions.
+   Fixed portal remains independent from dialog scroll position. */
+:global(dialog[data-notice-reserved]:modal) {
+  position:fixed; box-sizing:border-box;
+  inset-block-start:var(--notice-dialog-top);
+  inset-block-end:calc(var(--notice-dialog-bottom) + var(--space-2));
+  margin-block:auto;
+  max-block-size:max(0px,calc(var(--notice-dialog-height) - var(--space-2)));
+}
+
+/* On ordinary pages reserve reachable document space below the last control.
+   Keep the existing document scroll, and let focus/scrollIntoView clear the
+   measured overlay. Native dialogs and the fixed navigator are independent. */
+/* A root scroll-padding also applies to native modal autofocus and to the
+   fixed header. Scope the clearance to page content instead so opening a
+   native dialog cannot programmatically scroll the locked document. */
+:global(html[data-notice-page-reserved]:not(:has(dialog:modal)) #main-content :is(button,input,select,textarea,a[href],summary,[tabindex],[role=button])) {
+  scroll-margin-block-end:var(--notice-page-bottom);
+}
+:global(html[data-notice-page-reserved] body) { padding-block-end: var(--notice-page-extra); }

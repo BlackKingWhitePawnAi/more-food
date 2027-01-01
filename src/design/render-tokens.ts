@@ -20,5 +20,5 @@ export const reportRender={
  fontFamily:'-apple-system, BlinkMacSystemFont, system-ui, Segoe UI, sans-serif',
  typography:{hero:36,brand:25,heading:21,metric:27,label:14,body:17,small:12,chart:11},
  weight:{regular:400,heading:700,strong:750},
- light:{...chartColors.light,muted:'#52664e',flat:'#fafaf1'}
+ light:{...chartColors.light,muted:'#52664e',flat:'#fafaf1',beige:'#f3e7d0',glassHighlight:'#fffdf5',glassShadow:'#52664e',glassGreen:'#a1d9a4',glassGold:'#ffd747'}
 } as const

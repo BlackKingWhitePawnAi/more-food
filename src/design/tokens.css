@@ -112,6 +112,7 @@
   --size-chart-legend-limit: 4rem;
   --size-chart-axis-limit: 5em;
   --size-energy-ring-compact: 6rem;
+  --size-energy-ring-dense: 7.5rem;
   --size-energy-panel-compact: 8rem;
   --size-energy-ring-normal: 10rem;
   --size-energy-ring-large: 14rem;
@@ -141,11 +142,6 @@
   --layout-energy-caption-row: 38px;
   --layout-energy-ring-wide: 148px;
   --layout-energy-number-row: 54px;
-  /* Intrinsic sizing samples include 14-digit daily amounts and two decimals.
-     They wrap using the same font and group opportunities as real numbers. */
-  --layout-ration-action-row: calc(var(--type-energy-action-size) * var(--type-energy-action-leading) * 2 + 2 * var(--space-1));
-  --layout-ration-numeral-sample: "98 765 432 101 234,56";
-  --layout-ration-macro-sample: "≈ ≥ 98 765 432 101 234,56 / 9 999,99 г ↑";
   --layout-ration-date-sample: "30 сентября 2026";
   --layout-ready-card-max: 344px;
   --layout-ready-counter-min: 136px;
@@ -304,6 +300,7 @@
   --type-chart-marker-size: .7em;
   --type-energy-caption-size: .72rem;
   --type-energy-number-size: 1rem;
+  --type-energy-number-narrow-size: .82rem;
   --type-energy-number-weight: var(--weight-display);
   --type-energy-action-size: .73rem;
   --type-energy-action-leading: 1.1;
@@ -375,7 +372,8 @@
   --motion-celebration: 800ms;
   --motion-scan: 2.4s;
   --motion-scanner-capabilities:12s;
-  --scanner-capability-slot:calc(var(--type-title-compact-size) * var(--leading-heading));
+  --type-scanner-capability-size:var(--type-card-heading-size);
+  --scanner-capability-slot:calc(var(--type-scanner-capability-size) * var(--leading-heading));
   --scanner-capability-receipt:#8b5100;
   --scanner-capability-food:var(--primary);
   --scanner-capability-barcode:#1768a5;

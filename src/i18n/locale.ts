@@ -21,7 +21,10 @@ export function parseLocalePreference(value:unknown):LocalePreference|undefined{
  if(row.mode==='system'&&keys.length===2)return {version:1,mode:'system'}
  if(row.mode==='manual'&&keys.length===3){
   const locale=canonicalLocale(row.locale)
-  if(locale)return {version:1,mode:'manual',locale}
+  if(locale){
+   const language=locale.split('-')[0]
+   return {version:1,mode:'manual',locale:language==='en'||language==='ru'?language:locale}
+  }
  }
  return undefined
 }
@@ -31,7 +34,7 @@ export function resolveLocale(preference:LocalePreference,system:readonly string
  for(const candidate of candidates){
   const canonical=canonicalLocale(candidate)
   if(!canonical)continue
-  const language=new Intl.Locale(canonical).language
+  const language=canonical.split('-')[0]
   if(language==='ru'||language==='en')return language
  }
  return 'en'
@@ -55,9 +58,10 @@ export function saveLocalePreference(pref:LocalePreference,storage=browserStorag
 export function localeDirection(locale:string):'ltr'|'rtl'{
  const tag=canonicalLocale(locale)
  if(!tag)return 'ltr'
- const maximized=new Intl.Locale(tag).maximize()
+ let script=tag.split('-').find(part=>/^[A-Z][a-z]{3}$/.test(part))
+ try{script=new Intl.Locale(tag).maximize().script??script}catch{/* explicit script fallback for older engines */}
  // Script, not country, determines reading direction. Built-ins are LTR.
- return ['Arab','Hebr','Thaa','Nkoo','Adlm','Rohg','Syrc','Mand','Samr'].includes(maximized.script??'')?'rtl':'ltr'
+ return ['Arab','Hebr','Thaa','Nkoo','Adlm','Rohg','Syrc','Mand','Samr'].includes(script??'')?'rtl':'ltr'
 }
 export function applyLocale(locale:BuiltInLocale,root:HTMLElement=document.documentElement):void{
  root.lang=locale;root.dir=localeDirection(locale)

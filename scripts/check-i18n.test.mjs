@@ -12,3 +12,16 @@ test('fingerprints survive line/whitespace changes and detect actual translated 
  const c=scanSource('x.tsx','const x=<p>Другая проверка</p>')[0]
  assert.equal(a.fingerprint,b.fingerprint);assert.notEqual(a.fingerprint,c.fingerprint)
 })
+test('semantic notification tones are not hardcodes, but user-facing first arguments still are',()=>{
+ const result=scanSource('x.tsx',`notify('Visible', 'info'); notify(message('a.key'), 'success'); notify('Another', 'error')`)
+ assert.deepEqual(result.map(x=>x.value),['Visible','Another'])
+})
+test('technical audit is exact, reasoned and rejects stale/duplicate counts',async()=>{
+ const {subtractTechnical}=await import('./check-i18n.mjs')
+ const fingerprint='a'.repeat(24),actual={version:1,files:{'src/data.ts':{counts:{[fingerprint]:2},total:2}}}
+ const entry={path:'src/data.ts',fingerprint,count:2,reason:'Audited canonical technical data, not displayed UI.'}
+ assert.deepEqual(subtractTechnical(actual,{version:1,entries:[entry]}),{version:1,files:{}})
+ assert.throws(()=>subtractTechnical(actual,{version:1,entries:[{...entry,count:1}]}),/Stale/)
+ assert.throws(()=>subtractTechnical(actual,{version:1,entries:[entry,entry]}),/Duplicate/)
+ assert.throws(()=>subtractTechnical(actual,{version:1,entries:[{...entry,reason:'x'}]}),/Invalid/)
+})

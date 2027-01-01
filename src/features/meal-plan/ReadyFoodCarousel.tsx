@@ -2,6 +2,7 @@ import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
 import {message} from '../../i18n/message'
 import {useEffect,useRef,useState,type MouseEvent,type CSSProperties} from 'react'
+import {createPortal} from 'react-dom'
 import type {CookedBatchRecord,MealPlanRecord} from '../../infrastructure/planning/types'
 import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
 import {planning} from '../../infrastructure/planning/repository'
@@ -12,6 +13,7 @@ import {Icon} from '../../app/Icon'
 import {addDays} from '../../domain/forecast'
 import {useNotify} from '../../ui/notify'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
+import {DiagnosticRejection} from '../../infrastructure/diagnostics/journal'
 import {consumptionUndoAction} from '../planning/common'
 import {isDebitPending} from './readyFoodPending'
 import {useLongPressSelection} from './useLongPressSelection'
@@ -29,7 +31,7 @@ function PortionsCard({batch,free,today,busy,onEat,onShare,shareBlocked,selectio
  return <article {...gesture} tabIndex={busy?-1:0} className={styles.card} data-testid="ready-food-card" data-selected={selected!==undefined} aria-label={batch.snapshot.title} aria-description={t(selected!==undefined?'readyFood.selectedHint':'readyFood.selectHint')}>
   <div className={styles.cardHeader}>
    <h3>{batch.snapshot.title}</h3>
-   {selectionMode?<IconButton className={styles.share} icon={selected!==undefined?"check":"add"} label={t(selected!==undefined?'readyFood.deselectItem':'readyFood.selectItem',{name:batch.snapshot.title})} aria-pressed={selected!==undefined} variant={selected!==undefined?"tonal":"text"} disabled={busy} onClick={()=>onToggle(quantity)}/>:<IconButton className={styles.share} icon="share" label={t('readyFood.shareBatch')} variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>{if(quantity%1000!==0){notify(message('readyFood.qrWhole'),'info');return}onShare(batch,event.currentTarget,quantity/1000)}}/>}
+   {selectionMode?<IconButton density="card" className={styles.share} icon={selected!==undefined?"check":"add"} label={t(selected!==undefined?'readyFood.deselectItem':'readyFood.selectItem',{name:batch.snapshot.title})} aria-pressed={selected!==undefined} variant={selected!==undefined?"tonal":"text"} disabled={busy} onClick={()=>onToggle(quantity)}/>:<IconButton density="card" className={styles.share} icon="share" label={t('readyFood.shareBatch')} variant="text" disabled={shareBlocked||busy||free<1} onClick={event=>{if(quantity%1000!==0){notify(message('readyFood.qrWhole'),'info');return}onShare(batch,event.currentTarget,quantity/1000)}}/>}
   </div>
   <span className={styles.available} role="img" aria-label={t('readyFood.available',{count:free})} data-testid="ready-food-available">{t('readyFood.portions',{count:free})}</span>
   {batch.expiresOn?<p className={styles.expiry+(soon?' '+styles.expirySoon:'')} data-testid="ready-food-expiry" data-expiry-soon={soon}>
@@ -53,6 +55,36 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
  const rows=batches.filter(b=>b.cookedDate<=today&&(!b.expiresOn||b.expiresOn>=today)).map(batch=>({batch,free:freeCookedServings(batch,meals)})).filter(row=>row.free>0).sort((a,b)=>(a.batch.expiresOn??'9999-12-31').localeCompare(b.batch.expiresOn??'9999-12-31')||a.batch.cookedDate.localeCompare(b.batch.cookedDate)||a.batch.id.localeCompare(b.batch.id))
  if(!active&&Object.keys(selection).length)setSelection({})
  const selectedIds=Object.keys(selection),mode=selectedIds.length>0
+ const [dockOffsets,setDockOffsets]=useState({keyboard:0,operation:0})
+ const dockRef=useRef<HTMLDivElement>(null)
+ useEffect(()=>{
+  if(!mode||!active)return
+  const viewport=window.visualViewport
+  let observed:HTMLElement|null=null
+  const resize=new ResizeObserver(update)
+  const dock=dockRef.current,shell=dock?.closest<HTMLElement>('[data-ready-fab-root]')
+  if(dock)resize.observe(dock)
+  // Add only the visible dock's own height; OperationFab reserves its trigger and gap separately.
+  function reserveDock(){
+   if(!shell||!dock)return
+   if(getComputedStyle(dock).visibility==='hidden'){shell.style.removeProperty('--ready-group-fab-reserve');return}
+   shell.style.setProperty('--ready-group-fab-reserve',`calc(${Math.ceil(dock.getBoundingClientRect().height)}px + var(--space-2))`)
+  }
+  function update(){
+   const trigger=document.querySelector<HTMLElement>('[data-operation-fab-trigger]')
+   if(trigger!==observed){if(observed)resize.unobserve(observed);observed=trigger;if(trigger)resize.observe(trigger)}
+   const keyboard=viewport?Math.max(0,window.innerHeight-viewport.height-viewport.offsetTop):0
+   const operation=trigger?.getBoundingClientRect().height??0
+   setDockOffsets(old=>old.keyboard===keyboard&&old.operation===operation?old:{keyboard,operation})
+   if(dock){const constrained=dock.scrollHeight>dock.clientHeight+1;const changed=constrained!==dock.hasAttribute('data-constrained');dock.toggleAttribute('data-constrained',constrained);dock.tabIndex=constrained?0:-1;if(changed&&constrained)dock.scrollTop=dock.scrollHeight;reserveDock()}
+  }
+  const changes=new MutationObserver(update)
+  changes.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-expanded','inert']})
+  update()
+  viewport?.addEventListener('resize',update);viewport?.addEventListener('scroll',update)
+  window.addEventListener('resize',update)
+  return ()=>{resize.disconnect();changes.disconnect();shell?.style.removeProperty('--ready-group-fab-reserve');viewport?.removeEventListener('resize',update);viewport?.removeEventListener('scroll',update);window.removeEventListener('resize',update)}
+ },[mode,active])
  const chosen=selectedIds.map(id=>({batchId:id,servings:selection[id]!/1000}))
  const valid=mode&&chosen.every(lot=>{const row=rows.find(r=>r.batch.id===lot.batchId);return row&&lot.servings>0&&Math.round(lot.servings*1000)<=Math.round(row.free*1000)})
  const qrValid=valid&&chosen.every(lot=>Number.isInteger(lot.servings))
@@ -73,7 +105,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
    const debits=saved.map(meal=>meal.id)
    pendingRef.current=debits;setPending(debits);setSelection({});onEaten()
    notify(message('readyFood.recorded',{count:lots.reduce((sum,l)=>sum+l.servings,0)}),'success',consumptionUndoAction(saved[0]!.id,notify,notifyError))
-  }catch(error){notifyError(error instanceof Error?error.message:message('readyFood.recordFailed'),error)}
+  }catch(error){notifyError(error instanceof DiagnosticRejection?error.message:message('readyFood.recordFailed'),error)}
   finally{lock.current=false;setSaving(false)}
  }
  async function eat(batch:CookedBatchRecord,qty:number,event:MouseEvent<HTMLButtonElement>){
@@ -90,10 +122,19 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
   }catch(error){notifyError(error instanceof Error?error.message:message('readyFood.recordFailed'),error);return false}
   finally{lock.current=false;setSaving(false)}
  }
+ // The action dock lives beside OperationFab, outside animated section transforms.
+ // The selected rail continues to own all quantities and transaction guards.
+ const groupDock=active&&mode?<div className={styles.groupDock} ref={dockRef} data-ready-group-fab data-no-swipe role="group" aria-label={t('readyFood.selectedDishes')} style={{'--fab-keyboard':dockOffsets.keyboard+'px','--fab-operation-height':dockOffsets.operation+'px'} as CSSProperties}>
+  <div className={styles.selectionBadge}><strong role="status">{t('readyFood.selectedCount',{count:selectedIds.length})}</strong><IconButton icon="close" label={t('readyFood.clearSelection')} disabled={busy} onClick={()=>setSelection({})}/></div>
+  <IconButton className={styles.secondaryFab} icon="share" label={t('readyFood.share')} variant="tonal" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}/>
+  <IconButton className={styles.primaryFab} icon="check" label={t('readyFood.eat')} variant="primary" disabled={!valid||busy||shareBlocked} onClick={()=>void eatGroup()}/>
+ </div>:null
+ const dockRoot=groupDock?document.querySelector<HTMLElement>('[data-ready-fab-root]'):null
  return <>{active&&(rows.length>0||mode)&&<section className={styles.shelf} aria-label={t('readyFood.title')} data-no-swipe-start aria-busy={busy||undefined}>
-  <h2>{t('readyFood.title')}</h2>{mode&&<div className={styles.groupActions} role="group" aria-label={t('readyFood.selectedDishes')}><strong role="status">{t('readyFood.selectedCount',{count:selectedIds.length})}</strong><IconButton icon="close" label={t('readyFood.clearSelection')} disabled={busy} onClick={()=>setSelection({})}/><Button variant="tonal" icon="share" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}>{t('readyFood.share')}</Button><Button icon="check" disabled={!valid||busy||shareBlocked} onClick={()=>void eatGroup()}>{t('readyFood.eat')}</Button>{!valid?<p role="alert">{t('readyFood.invalidSelection')}</p>:!qrValid&&<p role="status">{t('readyFood.qrWhole')}</p>}</div>}<div className={styles.rail} role="region" aria-label={t('readyFood.dishes')} tabIndex={0}>
+  <h2>{t('readyFood.title')}</h2>{mode&&(!valid?<p className={styles.selectionHint} role="alert">{t('readyFood.invalidSelection')}</p>:!qrValid&&<p className={styles.selectionHint} role="status">{t('readyFood.qrWhole')}</p>)} <div className={styles.rail} role="region" aria-label={t('readyFood.dishes')} tabIndex={0}>
   {rows.map(({batch,free})=><PortionsCard key={batch.id} batch={batch} free={free} today={today} busy={busy} onEat={eat} onShare={onShare} shareBlocked={shareBlocked} selectionMode={mode} selected={selection[batch.id]} onToggle={qty=>toggle(batch.id,qty)} onQuantity={qty=>setSelection(old=>({...old,[batch.id]:qty}))}/>)}
   </div></section>}
+  {groupDock&&(dockRoot?createPortal(groupDock,dockRoot):groupDock)}
   {celebration&&<div key={celebration.id} className={styles.celebration} data-testid="ready-food-celebration" aria-hidden="true" style={{left:celebration.x,top:celebration.y}}>{Array.from({length:8},(_,i)=><span key={i} style={{'--angle':i*45+'deg'} as CSSProperties}>{i%2?'🎊':'🎉'}</span>)}</div>}
  </>
 }

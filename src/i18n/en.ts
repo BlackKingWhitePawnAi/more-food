@@ -1,5 +1,15 @@
+import {recipeIntegrationEn} from './messages/recipe-integration.en'
+import {mealIntegrationEn} from './messages/meal-integration.en'
+import {backupIntegrationEn} from './messages/backup-integration.en'
+import {analyticsIntegrationEn} from './messages/analytics-integration.en'
 /** Canonical English source. Keep semantic keys stable across wording edits. */
 export const en={
+ ...recipeIntegrationEn,
+ ...mealIntegrationEn,
+ ...backupIntegrationEn,
+ ...analyticsIntegrationEn,
+
+ 'shell.pageTitle':'More Food — meals and shopping','shell.pageDescription':'Plan meals and shopping.',
  'shell.loadFailed':'Could not load data.','shell.boundaryTitle':'Could not open the app','shell.boundaryMessage':'Reload the app and try again.','shell.reload':'Reload',
  'pwa.errorUnavailable':'The update is not available yet. Save forms, close all More Food windows and tabs, then open the app again.','pwa.errorTimeout':'Could not confirm the update. Save forms, close all More Food windows and tabs, then open the app again.','pwa.errorUnsupported':'This version does not support safe in-window updates. Save forms, close all More Food windows and tabs, then open the app again.','pwa.errorLaunch':'Could not start the update. Save forms, close all More Food windows and tabs, then open the app again.','pwa.errorPeers':'Open More Food windows and tabs: {count}. Save changes in the other windows and close them, then retry the update.',
  'nav.mealPlan':'Meal plan','nav.shopping':'Shopping','nav.recipes':'Recipes','nav.products':'Products','nav.analytics':'Charts',

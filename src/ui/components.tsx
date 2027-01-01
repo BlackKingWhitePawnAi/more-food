@@ -12,10 +12,10 @@ export function Button({ variant='primary', icon, trailingIcon, type='button', c
   </button>
 }
 type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & {
-  icon: IconName; label: string; variant?: ButtonVariant
+  icon: IconName; label: string; variant?: ButtonVariant; density?: 'standard' | 'card'
 }
-export function IconButton({ icon, label, variant='text', type='button', className='', ...props }: IconButtonProps) {
-  return <button type={type} aria-label={label} title={label} className={`${styles.button} ${styles.iconButton} ${styles[variant]} ${className}`} {...props}>
+export function IconButton({ icon, label, variant='text', density='standard', type='button', className='', ...props }: IconButtonProps) {
+  return <button type={type} aria-label={label} title={label} data-card-icon={density==='card'||undefined} className={`${styles.button} ${styles.iconButton} ${density==='card'?styles.cardIconButton:''} ${styles[variant]} ${className}`} {...props}>
     <span className={styles.buttonContents}><Icon name={icon} size={24} /></span>
   </button>
 }

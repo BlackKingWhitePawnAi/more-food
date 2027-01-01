@@ -778,11 +778,21 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>{t('scanner.noOffData')}</Button>}
         </div>:null
 
+  function closeScannerPopover(){
+    // Close the disclosure first, not its containing modal or camera session.
+    const element=dialog.current
+    const popover=element?.querySelector<HTMLElement>('[popover]:popover-open')
+    if(!element||!popover)return false
+    popover.hidePopover()
+    Array.from(element.querySelectorAll<HTMLButtonElement>('button[popovertarget]')).find(button=>button.getAttribute('popovertarget')===popover.id)?.focus({preventScroll:true})
+    return true
+  }
+
   return <dialog ref={dialog} className={styles.dialog} data-glass-exempt aria-label={smart?t('scanner.scanner'):t('scanner.scanProduct')} onKeyDown={event=>{
     // Capture keyboard Escape before the browser's native close watcher can
     // blur the mobile input. Native cancel remains the path for system Back.
-    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(foodVision.popupOpen){closeFoodPopup();return}void close()}
-  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
+    if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return}void close()}
+  }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
     <header className={styles.header}><h2>{smart?t('scanner.scanner'):t('scanner.productScanner')}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label={t('scanner.minimize')} onClick={registration.minimize}/>}<IconButton data-testid="scanner-close" className={styles.iconAction} icon="close" label={t('scanner.close')} onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
     {smart&&<div className={styles.capabilityHeader} data-scanner-capabilities data-motion-active={registration.visible&&!pageHidden&&!cropFile}>

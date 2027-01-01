@@ -4,13 +4,13 @@ import {fileURLToPath} from 'node:url'
 
 /** The only mocked piece is the camera hardware. A real canvas MediaStream
  * supplies barcode pixels to video; the production decoder reads the frame. */
-export async function presentBarcode(page:Page,code:string,{outsidePreview=false}:{outsidePreview?:boolean}={}){
+export async function presentBarcode(page:Page,code:string,{outsidePreview=false,awaitVideoFrame=false}:{outsidePreview?:boolean;awaitVideoFrame?:boolean}={}){
   const fixture=['gs1.png','upce.png','plain-qr.png','ean13.png','fiscal-qr.svg'].includes(code)
     ?'data:image/'+(code.endsWith('.svg')?'svg+xml':'png')+';base64,'+readFileSync(fileURLToPath(new URL('./fixtures/scanner/'+code,import.meta.url))).toString('base64'):undefined
   let digits=code
   if(digits.length===14&&digits.startsWith('0'))digits=digits.slice(1)
   if(digits.length===12)digits='0'+digits
-  await page.evaluate(async({fixture,digits,outsidePreview})=>{
+  await page.evaluate(async({fixture,digits,outsidePreview,awaitVideoFrame})=>{
     const canvas=document.createElement('canvas');canvas.width=960;canvas.height=500
     const ctx=canvas.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,960,500)
     if(fixture){
@@ -35,7 +35,37 @@ export async function presentBarcode(page:Page,code:string,{outsidePreview=false
       ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(start+i*module,80,module,340)
     }
     const current=Reflect.get(window,'testBarcodeScene') as {canvas:HTMLCanvasElement;track:MediaStreamTrack}|undefined
-    if(current?.track.readyState==='live'){current.canvas.getContext('2d')!.drawImage(canvas,0,0);return}
+    if(current?.track.readyState==='live'){
+      if(awaitVideoFrame){
+        // captureStream is asynchronous: resuming decoding immediately after
+        // drawImage can still decode the previous frame buffered by <video>.
+        // Compare actual decoded camera pixels with the newly painted scene.
+        const video=Array.from(document.querySelectorAll('video')).find(el=>el.srcObject instanceof MediaStream&&el.srcObject.getVideoTracks().includes(current.track))
+        if(!video)throw new Error('Active fixture camera video not found')
+        const probe=document.createElement('canvas');probe.width=96;probe.height=50
+        const sample=probe.getContext('2d')!
+        sample.drawImage(current.canvas,0,0,96,50)
+        const previous=sample.getImageData(0,0,96,50).data
+        sample.drawImage(canvas,0,0,96,50)
+        const expected=sample.getImageData(0,0,96,50).data
+        current.canvas.getContext('2d')!.drawImage(canvas,0,0)
+        await new Promise<void>((resolve,reject)=>{
+          let frame=0
+          const timer=window.setTimeout(()=>{video.cancelVideoFrameCallback(frame);reject(new Error('New fixture pixels did not reach camera video'))},5000)
+          const inspect=()=>{
+            sample.drawImage(video,0,0,96,50)
+            const actual=sample.getImageData(0,0,96,50).data
+            // Permit video color conversion, but not a different barcode.
+            let oldDistance=0,newDistance=0
+            for(let i=0;i<expected.length;i+=4){oldDistance+=Math.abs(previous[i]!-actual[i]!);newDistance+=Math.abs(expected[i]!-actual[i]!)}
+            if(newDistance<oldDistance/2){clearTimeout(timer);resolve()}
+            else frame=video.requestVideoFrameCallback(inspect)
+          }
+          frame=video.requestVideoFrameCallback(inspect)
+        })
+      }else current.canvas.getContext('2d')!.drawImage(canvas,0,0)
+      return
+    }
     Object.defineProperty(navigator.mediaDevices,'enumerateDevices',{configurable:true,value:async()=>[]})
     let requests=0
     Object.defineProperty(window,'testBarcodeRequests',{configurable:true,value:()=>requests})
@@ -48,7 +78,7 @@ export async function presentBarcode(page:Page,code:string,{outsidePreview=false
       track.stop=()=>{clearInterval(interval);stop()}
       return stream
     }})
-  },{fixture,digits,outsidePreview})
+  },{fixture,digits,outsidePreview,awaitVideoFrame})
 }
 export async function scanCamera(page:Page,code:string,scanner:Locator=page.getByRole('dialog',{name:'Сканировать товар'})){
   await presentBarcode(page,code)

@@ -191,16 +191,18 @@ form.actions>label{flex:1 1 min(var(--layout-form-field-min),100%);min-width:0}
 /* Compact diary cards: only this list gets the tight header and metadata.
    Preserve our semantic surfaces, outlines and radii at every text size. */
 .historyCard{container-type:inline-size;min-inline-size:0}
-.list>li.historyCard,.skippedList>li.historyCard{gap:var(--space-1)}
+.list>li.historyCard,.skippedList>li.historyCard{gap:var(--space-1-5)}
 .historyCardHeader{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:var(--space-2);align-items:start;min-inline-size:0}
 .historyCardHeader>.itemTitle{align-self:center;line-height:var(--leading-heading);overflow-wrap:anywhere}
 .historyCardHeader>span{justify-self:end;align-self:start}
+.historyStatusActions{display:flex;align-items:center;justify-self:end;gap:var(--space-1);min-inline-size:0;max-inline-size:100%}
+.historyStatusActions>[data-card-icon]{margin-block:calc(-1 * var(--space-1-5))}
 .historyCardMetadata{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:var(--space-2);font-size:var(--type-description-size);color:var(--on-surface-variant);line-height:var(--leading-compact);min-inline-size:0}
 .historyCardMetadata>svg{color:var(--primary);margin-block-start:var(--space-history-icon-align)}
 .historyCardMetadata>span{min-inline-size:0;overflow-wrap:anywhere}
 @container(max-width:16.5rem){
  .historyCardHeader{grid-template-columns:minmax(0,1fr)}
- .historyCardHeader>span{justify-self:start}
+ .historyCardHeader>span,.historyStatusActions{justify-self:start}
 }
 /* Use our shared disclosure and token palette, not reference radii/colors. */
 .historyShortage,.historyCoverage{margin-block-start:var(--space-1)}
@@ -222,3 +224,16 @@ form.actions>label{flex:1 1 min(var(--layout-form-field-min),100%);min-width:0}
 .composerDateLabel{display:grid;min-width:0;overflow-wrap:anywhere}
 .composerDateLabel::before,.composerDateLabel>span{grid-area:1/1;min-width:0}
 .composerDateLabel::before{content:attr(data-plan-label);visibility:hidden;pointer-events:none}
+
+/* A planned card owns its surface; ingredients are rows, not nested panels. */
+.list>li.plannedCard{gap:var(--space-2);padding:var(--space-2)}
+.plannedCard .cookStockPanel{display:grid;min-width:0;gap:var(--space-1);padding:0}
+.plannedCard .cookStockRow{padding:var(--space-1) 0}
+.plannedCard .cookStockRow+.cookStockRow{border:0}
+.cookIngredientHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--space-1);min-width:0}
+.cookIngredientHeading>.headingGroup{gap:var(--space-1);flex-wrap:wrap;max-width:100%}
+.cookIngredientTitle{display:flex;align-items:center;gap:var(--space-1);justify-content:space-between;flex-wrap:wrap;min-width:0}
+.cookIngredientTitle>strong{min-width:0;flex:1 1 var(--layout-action-basis);overflow-wrap:anywhere}
+.plannedActions{display:grid;grid-template-columns:minmax(0,1fr) var(--target);align-items:center;gap:var(--space-2);min-width:0;border-block-start:var(--stroke-hairline) solid var(--card-outline);padding-block-start:var(--space-2)}
+.plannedActions>button{min-width:0;max-width:100%;width:100%;white-space:normal;overflow-wrap:anywhere}
+.plannedActions>div{justify-self:end}

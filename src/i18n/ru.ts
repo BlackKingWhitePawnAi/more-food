@@ -1,7 +1,17 @@
+import {recipeIntegrationRu} from './messages/recipe-integration.ru'
+import {mealIntegrationRu} from './messages/meal-integration.ru'
+import {backupIntegrationRu} from './messages/backup-integration.ru'
+import {analyticsIntegrationRu} from './messages/analytics-integration.ru'
 import type {en} from './en'
 import type {MessageValue} from './types'
 /** Editor-reviewed Russian source for migrated keys; not model output. */
 export const ru={
+ ...recipeIntegrationRu,
+ ...mealIntegrationRu,
+ ...backupIntegrationRu,
+ ...analyticsIntegrationRu,
+
+ 'shell.pageTitle':'More Food — рацион и закупки','shell.pageDescription':'Планирование питания и закупок.',
  'shell.loadFailed':'Не удалось загрузить данные.','shell.boundaryTitle':'Не удалось открыть приложение','shell.boundaryMessage':'Перезагрузите приложение и попробуйте снова.','shell.reload':'Перезагрузить',
  'pwa.errorUnavailable':'Обновление пока недоступно. Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.','pwa.errorTimeout':'Не удалось подтвердить обновление. Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.','pwa.errorUnsupported':'Эта версия не поддерживает безопасное обновление из окна. Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.','pwa.errorLaunch':'Не удалось запустить обновление. Сохраните формы, закройте все окна и вкладки More Food, затем откройте приложение снова.','pwa.errorPeers':'Открыто окон и вкладок More Food: {count}. Сохраните изменения в остальных окнах и закройте их, затем повторите обновление.',
  'nav.mealPlan':'Рацион','nav.shopping':'Закупки','nav.recipes':'Рецепты','nav.products':'Продукты','nav.analytics':'Графики',

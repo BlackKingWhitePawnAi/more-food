@@ -1,31 +1,12 @@
-import {createTranslator} from '../../i18n/translate'
+import {aiRecipeFailure} from '../../infrastructure/import/aiRecipe'
 import {message,type MessageInput} from '../../i18n/message'
 import type {ImportIssue} from '../../infrastructure/import/types'
 
-/** Known legacy validator payloads retain their domain identity and validation behavior. */
-const legacyT=createTranslator('ru')
+/** Stable validator identity: localized presentation without inspecting diagnostic text. */
 export function aiImportError(error:unknown,fallback:MessageInput):MessageInput{
-  if(!(error instanceof Error))return fallback
-  switch(error.message){
-    case legacyT('importAi.schema'):return message('importAi.schema')
-    case legacyT('importAi.text'):return message('importAi.text')
-    case legacyT('importAi.amount'):return message('importAi.amount')
-    case legacyT('importAi.tooLarge'):return message('importAi.tooLarge')
-    case legacyT('importAi.parseIncomplete'):return message('importAi.parseIncomplete')
-    case legacyT('importAi.parsePasted'):return message('importAi.parsePasted')
-    case legacyT('importAi.version'):return message('importAi.version')
-    case legacyT('importAi.category'):return message('importAi.category')
-    case legacyT('importAi.items'):return message('importAi.items')
-    case legacyT('importAi.unit'):return message('importAi.unit')
-    case legacyT('importAi.publicLink'):return message('importAi.publicLink')
-    case legacyT('importAi.linkRestriction'):return message('importAi.linkRestriction')
-    case legacyT('importAi.invalidLink'):return message('importAi.invalidLink')
-    case legacyT('importAi.unavailable'):return message('importAi.unavailable')
-    case legacyT('importAi.aborted'):return message('importAi.aborted')
-    case legacyT('importAi.timeout'):return message('importAi.timeout')
-    case legacyT('importAi.invalidJson'):return message('importAi.invalidJson')
-    default:return error.message
-  }
+  const failure=aiRecipeFailure(error)
+  if(!failure)return fallback
+  return failure.position?message(`recipeIntegration.aiErrorPosition.${failure.kind}`,failure.position):message(`recipeIntegration.aiError.${failure.kind}`)
 }
 
 export function importIssueMessage(issue:ImportIssue,origin:'text'|'starter'|'ai'):MessageInput{
@@ -64,5 +45,8 @@ export function importIssueMessage(issue:ImportIssue,origin:'text'|'starter'|'ai
     case 'conversion-required':return message('importIssue.text.conversion-required')
     case 'optional-quantity':return message('importIssue.text.optional-quantity')
     case 'ambiguous-amount':return message('importIssue.text.ambiguous-amount')
+    case 'duplicate-source-fragment':return message('recipeIntegration.duplicate')
+    case 'quantity-conflict':return message('recipeIntegration.quantityConflict')
+    case 'quantity-recovered':return message('recipeIntegration.quantityRecovered')
   }
 }

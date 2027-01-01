@@ -85,6 +85,12 @@ function parseAmount(amount: number | string): Result<Ratio> {
   return ok(divide(numerator, denominator))
 }
 
+/** Validate a positive decimal or exact fraction without rounding to a unit. */
+export function isPositiveQuantityAmount(amount: number | string): boolean {
+  const parsed = parseAmount(amount)
+  return parsed.ok && parsed.value.n > 0n
+}
+
 function isBaseUnit(unit: unknown): unit is BaseUnit {
   return unit === 'g' || unit === 'ml' || unit === 'pcs'
 }

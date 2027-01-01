@@ -12,8 +12,8 @@ export function reportPresentation(locale:BuiltInLocale='ru'){
  const weekdays=Array.from({length:7},(_,index)=>{const day=dayFormatter.format(new Date(Date.UTC(2024,0,1+index)));return day[0]!.toLocaleUpperCase(locale)+day.slice(1)})
  const number=(value:number)=>Math.abs(value)>=1e8?value.toExponential(2):numeral.format(value)
  const dateLabel=(date:string)=>formatCivilDate(locale,date,{day:'numeric',month:'long',year:'numeric'})
- const title=(kind:ReportKind)=>kind==='week'?t('report.weekTitle'):t('report.monthTitle')
- const period=(report:Pick<PeriodSummary,'start'|'through'>)=>dateLabel(report.start)+' — '+dateLabel(report.through)
+ const title=(kind:ReportKind)=>kind==='week'?t('report.weekTitle'):kind==='month'?t('report.monthTitle'):kind==='90'?t('report.days90Title'):t('report.periodTitle')
+ const period=(report:Pick<PeriodSummary,'start'|'end'>)=>dateLabel(report.start)+' — '+dateLabel(report.end)
  const label=(key:NutrientKey)=>t(`norm.metric.${key}`)
  const unit=(key:NutrientKey)=>key==='kcal'?t('starter.kcal'):t('starter.grams')
  const average=(report:PeriodSummary,key:NutrientKey)=>{

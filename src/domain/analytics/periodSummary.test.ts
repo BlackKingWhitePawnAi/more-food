@@ -51,5 +51,13 @@ describe('period summary aggregate',()=>{
   expect(report.completeDays).toBe(1)
   expect(report.consumptionCount).toBe(1)
  })
+ it('supports selected long and wholly future ranges without fabricating records',()=>{
+  const report=buildPeriodSummary([meal('one','2024-02-29')],'custom','2023-12-01','2024-02-29','2024-03-01')
+  expect(report).toMatchObject({elapsedDays:91,recordedDays:1,consumptionCount:1})
+  expect(reportFilename(report)).toBe('more-food-custom-2023-12-01--2024-02-29.png')
+  const future=buildPeriodSummary([],'custom','2024-03-02','2024-03-05','2024-03-01')
+  expect(future.elapsedDays).toBe(0)
+  expect(future.days.every(d=>d.status==='future')).toBe(true)
+ })
  it('uses Russian plural rules',()=>expect([1,2,5,11,21].map(n=>countWord(n,['запись','записи','записей']))).toEqual(['запись','записи','записей','записей','запись']))
 })

@@ -16,7 +16,7 @@ describe('locale preference and deterministic fallback',()=>{
  it('manual selection has priority and unavailable manual locale falls back to English',()=>{
   expect(resolveLocale({version:1,mode:'manual',locale:'ru'},['en-US'])).toBe('ru')
   expect(resolveLocale({version:1,mode:'manual',locale:'de'},['ru-RU'])).toBe('en')
-  expect(parseLocalePreference({version:1,mode:'manual',locale:'EN-gb'})).toEqual({version:1,mode:'manual',locale:'en-GB'})
+  expect(parseLocalePreference({version:1,mode:'manual',locale:'EN-gb'})).toEqual({version:1,mode:'manual',locale:'en'})
   for(const value of [null,[],{version:2,mode:'system'},{version:1,mode:'system',locale:'ru'},{version:1,mode:'manual',locale:'bad_locale'},{version:1,mode:'manual',locale:'en',cache:'ignored'}])expect(parseLocalePreference(value)).toBeUndefined()
  })
  it('uses one separate storage key and fails safely when unavailable or malformed',()=>{

@@ -196,7 +196,7 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
   finally{setSaving(false)}
  }
  return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>
-   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/>{t('backup.schedule.enabled')}</label>
+   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/><span>{t('backup.schedule.enabled')}</span></label>
    {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
    <Button variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
    {!remindersEnabled&&schedule.enabled&&<small>{t('backup.schedule.remindersDisabled')}</small>}

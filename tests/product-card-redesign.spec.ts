@@ -56,7 +56,7 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
    })
    expect(geometry.columns).toBe(scale==='100%'&&width>=393?4:2)
    expect(geometry.summaryBorder).toBe('0px');expect(geometry.bodyBorder).toBe('0px')
-   for(const button of [menu,favorite]){const r=(await button.boundingBox())!;expect(r.width).toBeGreaterThanOrEqual(48);expect(r.height).toBeGreaterThanOrEqual(48)}
+   for(const button of [menu,favorite]){const r=(await button.boundingBox())!;expect(r.width).toBeGreaterThanOrEqual(48);expect(r.height).toBeGreaterThanOrEqual(48);const glyph=(await button.locator('svg').boundingBox())!;expect(glyph.width).toBeLessThanOrEqual(20);expect(glyph.height).toBeLessThanOrEqual(20)}
   }
   await page.evaluate(()=>document.documentElement.style.fontSize='')
   await page.setViewportSize({width:393,height:850})

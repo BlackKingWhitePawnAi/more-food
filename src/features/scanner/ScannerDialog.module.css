@@ -127,8 +127,9 @@
 .previewFrame:has(.torch) .foodOverlay{inset:auto var(--space-16) var(--space-2) var(--space-2)}
 .dialog .uploadPhoto{width:100%;flex:1 0 100%}
 
-.capabilityHeader{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-2);min-inline-size:0}
-.capabilityVisual{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-half) var(--space-2);min-inline-size:0;font-size:var(--type-title-compact-size);font-weight:var(--weight-heading);line-height:var(--leading-heading)}
+.capture{container-type:inline-size}
+.capabilityHeader{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--space-1);min-inline-size:0}
+.capabilityVisual{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-half) var(--space-1);min-inline-size:0;font-size:var(--type-scanner-capability-size);font-weight:var(--weight-heading);line-height:var(--leading-heading)}
 .capabilityTitle{color:var(--primary);overflow-wrap:anywhere}
 .capabilityWindow{display:block;inline-size:max-content;max-inline-size:100%;block-size:var(--scanner-capability-slot);overflow:hidden}
 .capabilityTrack{display:grid;grid-auto-rows:var(--scanner-capability-slot);animation:scannerCapabilities var(--motion-scanner-capabilities) ease-in-out infinite;animation-play-state:paused}
@@ -145,8 +146,8 @@
  75%,95%{transform:translateY(-60%)}
  100%{transform:translateY(-80%)}
 }
-@media(max-width:430px){
- /* A full-width moving row leaves room for the longest label at 200% text. */
+@container(max-width:15em){
+ /* Only text-relative narrow space needs the full-width moving row. */
  .capabilityVisual{display:contents}
  .capabilityTitle{grid-column:1;grid-row:1}
  .capabilityWindow{grid-column:1/-1;grid-row:2}
@@ -156,4 +157,16 @@
  .capabilityTrack{display:flex;flex-wrap:wrap;gap:var(--space-half) var(--space-2);animation:none;transform:none}
  .capabilityWord[data-repeat]{display:none}
  .capabilityWord{white-space:normal;overflow-wrap:anywhere}
+}
+
+@media(max-width:430px){
+ /* Recover the outer gutters for both intrinsic word widths and the
+    privacy target, including classic scrollbars, without shrinking text. */
+ .dialog:has(.capabilityHeader){
+   width:calc(100% - var(--space-2));max-width:calc(100% - var(--space-2));
+   padding-inline:var(--space-1);
+ }
+ .dialog .capture:has(.capabilityHeader){padding-inline:var(--space-1)}
+ .capabilityHeader{margin-inline:calc(-1 * var(--space-1))}
+
 }

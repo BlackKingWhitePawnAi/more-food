@@ -49,7 +49,7 @@ const DayScreen=memo(MealPlan),StockScreen=memo(Shopping),RecipeScreen=memo(Reci
 export default function App() { return <NotifyProvider><QuestionProvider><OperationProvider><ErrorReportProvider><AppShell /></ErrorReportProvider></OperationProvider></QuestionProvider></NotifyProvider> }
 
 function AppShell() {
-  const {t}=useLocale()
+  const {t,locale}=useLocale()
   const operations=useOperationStore()
   const pwa = usePwa()
   const notify = useNotify()
@@ -313,7 +313,7 @@ function AppShell() {
     operations.resume(id)
   }
   return (
-    <div ref={shellRef} className={styles.shell} data-map-open={mapOpen||undefined}>
+    <div ref={shellRef} className={styles.shell} data-ready-fab-root data-map-open={mapOpen||undefined}>
       <a className={styles.skipLink} href="#main-content">{t('shell.skip')}</a>
       <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>
@@ -415,7 +415,7 @@ function AppShell() {
         <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
-        }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + 'licenses/index.html'} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
+        }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
         <form method="dialog"><Button type="submit" disabled={backupBusy}>{t('settings.done')}</Button></form>
       </dialog>
     </div>

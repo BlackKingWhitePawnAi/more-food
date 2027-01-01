@@ -13,7 +13,7 @@ function text(x:number,y:number,value:string,size:number=t.body,fill:string=c.in
 const rect=(x:number,y:number,width:number,height:number,fill:string,rx:number=r.radius,stroke?:string)=>'<rect x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" rx="'+rx+'" fill="'+fill+'"'+(stroke?' stroke="'+stroke+'" stroke-width="'+r.stroke+'"':'')+'/>'
 const line=(x1:number,y1:number,x2:number,y2:number,stroke:string=c.border)=>'<path d="M'+x1+' '+y1+'L'+x2+' '+y2+'" stroke="'+stroke+'" fill="none" stroke-width="'+r.stroke+'"/>'
 const width=r.viewWidth-r.inset*2,left=r.inset+r.panelInset,right=r.viewWidth-left
-const panel=(y:number,height:number,fill:string=c.flat)=>rect(r.inset,y,width,height,fill,r.radius,fill===c.flat?c.border:undefined)
+const panel=(y:number,height:number,fill:string=c.flat)=>'<g filter="url(#glass-shadow)">'+rect(r.inset,y,width,height,'url(#glass)',r.radius,c.glassHighlight)+'</g>'+rect(r.inset+r.stroke,y+r.stroke,width-2*r.stroke,height-2*r.stroke,fill===c.flat?'url(#glass-reflection)':'url(#glass-tint)',r.radius)
 const symbol=(day:ReportDay)=>day.status==='complete'?'✓':day.status==='partial'?'◐':day.status==='empty'?'—':'·'
 const stateColor=(day:ReportDay)=>day.status==='complete'?c.container:day.status==='partial'?c.unknown:day.status==='empty'?c.empty:c.surface
 const stateInk=(day:ReportDay)=>day.status==='partial'?c.secondary:day.status==='future'||day.status==='empty'?c.muted:c.ink
@@ -25,8 +25,8 @@ function coverage(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresen
  text(left,y+67,tr('report.daysRecorded',{recorded:report.recordedDays,elapsed:report.elapsedDays}),t.metric,c.ink,w.strong)+text(left,y+88,tr('report.recordedDaysLabel'),t.label,c.muted)+
  text(left,y+112,tr('report.fullDays',{days:p.days(report.completeDays)}),t.label,c.muted)+
  '<circle cx="'+cx+'" cy="'+cy+'" r="'+r.ringRadius+'" fill="none" stroke="'+c.border+'" stroke-width="'+r.ringStroke+'"/>'+
- (report.recordedDays?'<circle cx="'+cx+'" cy="'+cy+'" r="'+r.ringRadius+'" fill="none" stroke="'+c.primary+'" stroke-width="'+r.ringStroke+'" stroke-dasharray="'+arc*report.recordedDays/report.elapsedDays+' '+arc+'" transform="rotate(-90 '+cx+' '+cy+')"/>':'')+
- text(cx,cy+5,Math.round(report.recordedDays/report.elapsedDays*100)+'%',t.body,c.ink,w.heading,'middle')+
+ (report.recordedDays?'<circle cx="'+cx+'" cy="'+cy+'" r="'+r.ringRadius+'" fill="none" stroke="'+c.primary+'" stroke-width="'+r.ringStroke+'" stroke-dasharray="'+arc*report.recordedDays/Math.max(1,report.elapsedDays)+' '+arc+'" transform="rotate(-90 '+cx+' '+cy+')"/>':'')+
+ text(cx,cy+5,Math.round(report.recordedDays/Math.max(1,report.elapsedDays)*100)+'%',t.body,c.ink,w.heading,'middle')+
  text(cx,y+118,tr('report.coverage'),t.small,c.muted,w.regular,'middle')
 }
 function averages(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresentation>){
@@ -37,7 +37,7 @@ function averages(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresen
  NUTRIENT_KEYS.map((key,i)=>{
   const x=left+(i%2)*(cellW+r.smallGap),top=y+62+Math.floor(i/2)*(cellH+r.smallGap)
   const n=report.averages[key].completeDays
-  return rect(x,top,cellW,cellH,c.empty,r.cellRadius)+text(x+10,top+17,p.label(key),t.small,c.muted)+
+  return rect(x,top,cellW,cellH,'url(#glass-tint)',r.cellRadius,c.glassHighlight)+text(x+10,top+17,p.label(key),t.small,c.muted)+
    text(x+10,top+43,p.average(report,key),t.metric,c.ink,w.strong,'start',cellW-20)+
    text(x+10,top+59,p.days(n),t.small,c.muted)
  }).join('')
@@ -85,6 +85,15 @@ function weekly(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresenta
  text(left,y+226,tr('report.weeklyLegend'),t.small,c.ink,w.regular,'start',width-r.panelInset*2)+
  text(left,y+247,tr('report.weeklyMissing'),t.small,c.muted,w.regular,'start',width-r.panelInset*2)
 }
+function longRange(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresentation>){
+ const counts=[report.completeDays,report.recordedDays-report.completeDays,report.elapsedDays-report.recordedDays,report.days.length-report.elapsedDays]
+ const fills=[c.container,c.unknown,c.empty,c.surface],names=[p.t('report.longComplete'),p.t('report.longPartial'),p.t('report.status.empty'),p.t('report.longFuture')]
+ const total=Math.max(1,report.days.length),chartWidth=right-left
+ let x=left
+ const bars=counts.map((count,i)=>{const segment=chartWidth*count/total;const piece=segment?rect(x,y+54,segment,32,fills[i]!,0,c.border):'';x+=segment;return piece}).join('')
+ return panel(y,264)+text(left,y+28,p.t('report.longDays'),t.heading,c.ink,w.heading)+bars+
+ counts.map((count,i)=>rect(left,y+105+i*35,18,18,fills[i]!,r.cellRadius,c.border)+text(left+28,y+119+i*35,names[i]!,t.body,c.ink)+text(right,y+119+i*35,p.number(count),t.body,c.ink,w.heading,'end')).join('')
+}
 function actions(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresentation>){
  const tr=p.t
  const mid=r.viewWidth/2
@@ -106,12 +115,12 @@ export function createReportSvg(report:PeriodSummary,blocks:ReportBlocks,locale:
  if(blocks.nutrition){panels.push(averages(report,y,p));y+=216+r.gap}
  // Calendar shows diary coverage even when nutrition is excluded. Week's numeric
  // chart is explicitly part of optional nutrition, and cannot leak those values.
- if(report.kind==='month'||blocks.nutrition){panels.push(report.kind==='month'?calendar(report,y,p):weekly(report,y,p));y+=264+r.gap}
+ if(report.kind!=='week'||blocks.nutrition){panels.push(report.kind==='month'?calendar(report,y,p):report.kind==='week'?weekly(report,y,p):longRange(report,y,p));y+=264+r.gap}
  if(blocks.actions)panels.push(actions(report,y,p))
  return '<svg xmlns="http://www.w3.org/2000/svg" width="'+r.width+'" height="'+r.height+'" viewBox="0 0 '+r.viewWidth+' '+r.viewHeight+'" font-family="'+r.fontFamily+'">'+
  '<title>'+escapeXml(title+' · '+period)+'</title>'+
- '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="'+c.unknown+'"/><path d="M0 6L6 0" stroke="'+c.secondary+'" stroke-width="'+r.stroke+'"/></pattern></defs>'+
- rect(0,0,r.viewWidth,r.viewHeight,c.surface,0)+logo+
+ '<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="'+c.unknown+'"/><path d="M0 6L6 0" stroke="'+c.secondary+'" stroke-width="'+r.stroke+'"/></pattern><linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c.glassHighlight+'" stop-opacity=".94"/><stop offset=".48" stop-color="'+c.glassHighlight+'" stop-opacity=".72"/><stop offset="1" stop-color="'+c.glassGreen+'" stop-opacity=".43"/></linearGradient><linearGradient id="glass-reflection" x1="0" y1="0" x2="0" y2="1"><stop stop-color="'+c.glassHighlight+'" stop-opacity=".65"/><stop offset=".18" stop-color="'+c.glassHighlight+'" stop-opacity=".12"/><stop offset="1" stop-color="'+c.glassHighlight+'" stop-opacity="0"/></linearGradient><linearGradient id="glass-tint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="'+c.glassHighlight+'" stop-opacity=".7"/><stop offset="1" stop-color="'+c.glassGold+'" stop-opacity=".12"/></linearGradient><radialGradient id="glow"><stop stop-color="'+c.glassGold+'" stop-opacity=".6"/><stop offset="1" stop-color="'+c.glassGold+'" stop-opacity="0"/></radialGradient><radialGradient id="green-glow"><stop stop-color="'+c.glassGreen+'" stop-opacity=".8"/><stop offset="1" stop-color="'+c.glassGreen+'" stop-opacity="0"/></radialGradient><filter id="glass-shadow" x="-.1" y="-.2" width="1.2" height="1.4"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="'+c.glassShadow+'" flood-opacity=".16"/></filter></defs>'+
+ rect(0,0,r.viewWidth,r.viewHeight,c.beige,0)+'<ellipse cx="440" cy="180" rx="240" ry="260" fill="url(#glow)"/><ellipse cx="70" cy="660" rx="300" ry="400" fill="url(#green-glow)"/>'+logo+
  text(r.inset+r.logo+r.smallGap*2,r.inset+r.logo*.69,'More Food',t.brand,c.ink,w.strong)+
  text(r.inset,119,title,t.hero,c.ink,w.strong,'start',width)+text(r.inset,146,period,t.label,c.muted,w.regular,'start',width)+
  (report.through!==report.end?text(r.inset,166,tr('report.ongoing',{date:p.dateLabel(report.end)}),t.small,c.muted,w.regular,'start',width):'')+
@@ -119,8 +128,8 @@ export function createReportSvg(report:PeriodSummary,blocks:ReportBlocks,locale:
 }
 export const reportSvgUrl=(svg:string)=>'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
 
-/** Synchronous encoding during the click preserves Web Share user activation.
- * The already loaded preview is the single immutable source for both exports. */
+/** Encode the already loaded preview before enabling actions so native share
+ * can use the same immutable file without losing user activation. */
 export function reportPngFile(image:HTMLImageElement,filename:string):File{
  if(!image.complete||image.naturalWidth!==r.width||image.naturalHeight!==r.height)throw new Error('Preview not ready')
  const canvas=document.createElement('canvas');canvas.width=r.width;canvas.height=r.height

@@ -85,6 +85,7 @@ test('ingredient card uses compact action menu, borderless disclosure heading an
       expect(geometry.headHeight).toBeGreaterThanOrEqual(48)
       expect(geometry.linkHeight).toBeGreaterThanOrEqual(48)
       expect(geometry.buttonsAbove).toBe(true)
+      const glyph=await card.locator('button[aria-haspopup=menu] svg').boundingBox();expect(glyph!.width).toBeLessThanOrEqual(20);expect(glyph!.height).toBeLessThanOrEqual(20)
       expect(geometry.overflow).toBeLessThanOrEqual(1)
       expect(geometry.documentOverflow).toBeLessThanOrEqual(1)
       expect(geometry.termsAfterValues).toBe(true)

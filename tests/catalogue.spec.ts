@@ -22,6 +22,8 @@ test('catalogue searches, persists individual products and rejects duplicate GTI
   await expect(page.getByText('GTIN: 4006381333931', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Любимый ☆' }).click()
   await expect(page.getByRole('button', { name: 'Любимый ★' })).toBeVisible()
+  // The star updates optimistically; reload only after the actual write is confirmed.
+  await expect(page.getByText('Предпочтительный товар выбран.', { exact: true }).first()).toBeVisible()
   await page.reload()
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   await page.getByRole('button', { name: /^Товары \(/ }).click()

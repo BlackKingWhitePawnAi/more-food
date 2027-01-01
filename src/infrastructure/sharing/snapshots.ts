@@ -1,6 +1,6 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import {cloneRecipeOrigin} from '../../domain/recipes/origin'
-import type { ResolvedRecipe } from '../../domain/recipes'
+import { recipeShareBlockReason, recipeEvidenceLegacyBlockReason, type ResolvedRecipe } from '../../domain/recipes'
 import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
 import {ShareError, isTransferId,type ShareFailureCode} from '../../domain/sharing/codec'
@@ -72,22 +72,36 @@ class CatalogBuilder {
 export interface ShareContext { ingredients: readonly Ingredient[]; products: readonly Product[] }
 export interface ShareIdentity { transferId: string; createdAt: string }
 const envelope = ({ transferId, createdAt }: ShareIdentity) => ({ schemaVersion: 1 as const, transferId, createdAt })
-export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext): ShareEnvelopeV1 {
+export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext, compatibleWithoutEvidence=false): ShareEnvelopeV1 {
+  const blocked=recipeShareBlockReason(recipe)
+  if(blocked||recipe.servings===null)return fail(blocked??'Уточните количество порций.')
+  const intents=recipe.ingredientIntents??[]
+  if(compatibleWithoutEvidence){
+    if(!intents.length)return fail('Для этого рецепта уже используется совместимый QR.')
+    const incompatible=recipeEvidenceLegacyBlockReason(intents)
+    if(incompatible)return fail(incompatible)
+  }
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const dto: ShareRecipe = { title: recipe.title, servings: recipe.servings,
     ...(recipe.instructions === undefined ? {} : { instructions: recipe.instructions }),
     ...(recipe.cookedYield === undefined ? {} : { cookedYield: { ...recipe.cookedYield } }),
     ...(recipe.category === undefined ? {} : { category: recipe.category }),
     ...(recipe.recipeOrigin===undefined?{}:{recipeOrigin:cloneRecipeOrigin(recipe.recipeOrigin)}),
-    items: recipe.items.map(item => ({
+    ...(!intents.length||compatibleWithoutEvidence?{}:{ingredientIntents:intents.map(({id,ingredientId,productId,status,...fields})=>{
+      void ingredientId;void productId;void status
+      return {...structuredClone(fields),itemIndex:recipe.items.findIndex(item=>item.id===id)}
+    })}),
+    items: recipe.items.map(item => {
+      const rawText=item.rawText??(compatibleWithoutEvidence?intents.find(intent=>intent.id===item.id)?.rawText:undefined)
+      return ({
       ingredientRef: catalog.ingredient(item.ingredientId),
       ...(item.productId === undefined ? {} : { productRef: catalog.product(item.productId) }),
       inputAmount: item.inputAmount, inputUnit: item.inputUnit, normalizedQty: { ...item.normalizedQty },
       conversionFactors: { ...item.conversionFactors },
       ...(item.packageBasis === undefined ? {} : { packageBasis: { productRef: catalog.product(item.packageBasis.productId), quantity: { ...item.packageBasis.quantity } } }),
       ...(item.nutritionSources === undefined ? {} : { nutritionSources: structuredClone(item.nutritionSources) }),
-      ...(item.rawText === undefined ? {} : { rawText: item.rawText }),
-    })) }
+      ...(rawText === undefined ? {} : { rawText }),
+    })}) }
   return validateShareEnvelope({ ...envelope(identity), kind: 'recipe', payload: { ...catalog.data, recipe: dto } })
 }
 /** Outstanding planned servings are reserved even before confirmation.

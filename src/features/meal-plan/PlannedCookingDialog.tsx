@@ -21,7 +21,7 @@ import {clearFieldError,markFieldError,validateRequiredFields} from '../../ui/fo
 import {RecipeFormDialog} from '../recipes/Recipes'
 import {useReadyStarterCatalog} from '../recipes/useReadyStarterCatalog'
 import {readyStarterRecipes} from '../../infrastructure/recipe-templates/repository'
-import {isRecipeCategory} from '../../domain/recipes'
+import {isRecipeCategory,recipeOperationBlockReason} from '../../domain/recipes'
 import {useAction,useCurrentLocalDate,weekdays} from '../planning/common'
 import styles from '../planning/Planning.module.css'
 type FocusRef={readonly current:HTMLElement|null}
@@ -39,22 +39,26 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
  const list=created&&!liveList.some(r=>r.id===created.id)?[...liveList,created]:liveList
  const [recipeId,setRecipeId]=useState(''),[date,setDate]=useState(initialDate),[cook,setCook]=useState('2'),[slot,setSlot]=useState(''),[repeat,setRepeat]=useState(false),[repeatEnd,setRepeatEnd]=useState(addDays(initialDate,6)),[repeatDays,setRepeatDays]=useState<Weekday[]>([1,2,3,4,5,6,7])
  const [cookEdited,setCookEdited]=useState(false)
- const [creating,setCreating]=useState(false),createTrigger=useRef<HTMLButtonElement|null>(null),formRef=useRef<HTMLFormElement>(null)
+ const [creating,setCreating]=useState(false),[refining,setRefining]=useState<StoredRecipe>(),createTrigger=useRef<HTMLButtonElement|null>(null),formRef=useRef<HTMLFormElement>(null)
  const recipeControl=useId(),daysId=useId(),recipe=list.find(r=>r.id===recipeId)
+ const blocked=recipe?recipeOperationBlockReason(recipe):null
+ const unresolvedNames=recipe?.ingredientIntents?.filter(item=>item.status==='kept_unresolved').map(item=>item.name??item.rawText).join(', ')??''
+ const blockedMessage=blocked&&recipe?(recipe.servings===null||!Number.isFinite(recipe.servings)||recipe.servings<=0?t('meal.refineServings'):unresolvedNames?t('meal.refineIngredients',{names:unresolvedNames}):t('meal.recipeNeedsRefinement')):null
  const selectedReady=ready.data?.source.recipes.find(r=>'ready:'+r.slug===recipeId)
  const selectedCategory=recipe?.category??(selectedReady&&isRecipeCategory(selectedReady.category)?selectedReady.category:undefined)
  const ingredientMap=new Map(ingredients.map(i=>[i.id,i]))
  const options=[...list.map(r=>({value:r.id,label:r.title,keywords:[...r.items.flatMap(item=>{const i=ingredientMap.get(item.ingredientId);return i?ingredientPresentation(i,locale).searchFields:[]}),...(r.category?[t(`recipe.category.${r.category}`)]:[]),t('planCooking.myRecipes')],group:r.category?t(`recipe.category.${r.category}`):t('planCooking.myRecipes')})),
   ...(ready.data?.source.recipes??[]).map(r=>({value:'ready:'+r.slug,label:r.name[locale],keywords:[r.name.ru,r.name.en,r.nativeName??'',...r.ingredients.flatMap(item=>[item.name.ru,item.name.en]),t('starter.title')],group:t('starter.title')}))]
- function choose(id:string,servings:number){
+ function choose(id:string,servings:number|null){
   const target=document.getElementById(recipeControl)
   if(target&&formRef.current)clearFieldError(formRef.current,target)
-  if(id!==recipeId){setRecipeId(id);if(!cookEdited)setCook(String(servings))}
+  if(id!==recipeId){setRecipeId(id);if(!cookEdited)setCook(servings===null?'':String(servings))}
  }
  return <EntityDialogShell title={forBatch?t('planCooking.titleBatch'):t('planCooking.title')} closeLabel={t('planCooking.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
  {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
   e.preventDefault();const form=e.currentTarget
   if(!recipe&&!selectedReady){validateRequiredFields(form,{names,focus:false});a.fail(t('planCooking.recipeRequired'),form,document.getElementById(recipeControl)??undefined);return}
+  if(blocked){a.fail(blockedMessage??t('meal.recipeNeedsRefinement'),form,document.getElementById(recipeControl)??undefined);return}
   if(!a.validate(form,names))return
   if(repeat&&!repeatDays.length){a.fail(t('planCooking.daysRequired'),form,document.getElementById(daysId)??undefined);return}
   if(repeat&&indefinite&&date<today){a.fail(t('planCooking.indefiniteDate'),form,form.elements.namedItem('date') as HTMLElement);return}
@@ -86,6 +90,7 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
   {!options.length&&!ready.error&&<p>{t('planCooking.chooseOrCreate')}</p>}
   <SearchSelect id={recipeControl} label={t('planCooking.recipe')} placeholder={t('planCooking.chooseRecipe')} required options={options} value={recipeId} disabled={a.busy}
    error={recipeId&&!recipe&&!selectedReady?t('planCooking.recipeGone'):undefined} onChange={id=>{const selected=list.find(r=>r.id===id);if(selected)choose(id,selected.servings);else{const starter=ready.data?.source.recipes.find(r=>'ready:'+r.slug===id);if(starter)choose(id,starter.baseServings)}}} onCreate={trigger=>{createTrigger.current=trigger;setCreating(true)}} createLabel={t('planCooking.createRecipe')}/>
+  {blocked&&recipe&&<div className={styles.actions}><small>{blockedMessage}</small><Button variant="text" onClick={event=>{createTrigger.current=event.currentTarget;setRefining(recipe)}}>{t('meal.refineRecipe')}</Button></div>}
   {selectedCategory&&<Badge icon={recipeCategoryIcons[selectedCategory]}>{t(`recipe.category.${selectedCategory}`)}</Badge>}
   {ready.error?<div className={styles.actions}><small>{t('planCooking.starterFailed')}</small><Button variant="text" icon="repeat" onClick={ready.retry}>{t('planCooking.retry')}</Button></div>:!ready.data?<small role="status">{t('planCooking.loading')}</small>:null}
   {selectedReady&&<div><Badge>{t('planCooking.starter')}</Badge><small className={styles.muted}>{t('planCooking.starterQuantity')}</small></div>}
@@ -96,6 +101,6 @@ export function PlannedCookingDialog({initialDate,forBatch=false,returnFocusRef,
   {repeat&&<fieldset><legend>{t('planCooking.repeatLegend')}</legend><label className={styles.check}><input type="checkbox" checked={indefinite} onChange={e=>setIndefinite(e.target.checked)}/> {t('meal.noLastDate')}</label>{indefinite?<p className={styles.muted}>{t('planCooking.indefiniteHelp')}</p>:<FloatingLabel caption={<><RequiredText>{t('planCooking.repeatEnd')}</RequiredText></>}><input name="repeatEnd" type="date" min={date} max={isLocalDate(date)?addDays(date,30):undefined} required value={repeatEnd} onChange={e=>setRepeatEnd(e.target.value)}/></FloatingLabel>}<RequiredText>{t('planCooking.days')}</RequiredText><div id={daysId} role="group" aria-label={t('planCooking.days')} className={styles.weekdays}>{weekdays.map(d=><label key={d.id} className={styles.check}><input type="checkbox" checked={repeatDays.includes(d.id)} onChange={e=>setRepeatDays(old=>e.target.checked?[...old,d.id]:old.filter(x=>x!==d.id))}/>{t(`planCooking.weekday.${d.id}`)}</label>)}</div></fieldset>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
   <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">{t('planCooking.add')}</Button><Button variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
- </form>{creating&&<RecipeFormDialog returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={saved=>{setCreated(saved);choose(saved.id,saved.servings);setCreating(false)}}/>}</>}
+ </form>{refining&&<RecipeFormDialog initial={refining} returnFocusRef={createTrigger} onCancel={()=>setRefining(undefined)} onSaved={saved=>{setCreated(saved);if(!cookEdited)setCook(saved.servings===null?'':String(saved.servings));setRefining(undefined)}}/>}{creating&&<RecipeFormDialog returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={saved=>{setCreated(saved);choose(saved.id,saved.servings);setCreating(false)}}/>}</>}
  </EntityDialogShell>
 }

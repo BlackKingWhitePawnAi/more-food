@@ -1,6 +1,7 @@
+import type {IconName} from '../app/Icon'
 import {messageIdentity,type MessageInput} from '../i18n/message'
 export type NotificationTone = 'success' | 'info' | 'error'
-export type NoticeAction = {label:MessageInput;onSelect:()=>void|false|Promise<void|false>;incidentId?:string;actionKey?:string;dismissOnSelect?:boolean}
+export type NoticeAction = {label:MessageInput;icon?:IconName;onSelect:()=>void|false|Promise<void|false>;incidentId?:string;actionKey?:string;dismissOnSelect?:boolean}
 export type Notice = {id:number;message:MessageInput;tone:NotificationTone;action?:NoticeAction}
 export const NOTICE_DURATION=4500
 export const NOTICE_LIMIT=3

@@ -47,7 +47,7 @@ describe('planning persistence and transactions',()=>{
     await repo.eatCookedBatchNow({id:'independent-portion',batchId:'group-a',servings:.25,date:MON})
     const {exportPlanningBackup,inspectPlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
     const broken=JSON.parse(backup);broken.tables.mealPlans.find((m:{id:string})=>m.id===created[0]!.id).consumptionGroup.count=3
     expect(()=>inspectPlanningBackup(JSON.stringify(broken))).toThrow(/группа/)
     const updates=(_changes:unknown,key:unknown)=>{if(key==='group-b')throw new Error('second batch write failure')}
@@ -158,7 +158,7 @@ describe('planning persistence and transactions',()=>{
     expect(await repo.batches()).toEqual([])
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
     const target=new MoreFoodDatabase('stock-fact-restore-'+crypto.randomUUID())
     try{await restorePlanningBackup(target,backup);expect(await exportPlanningBackup(target,MON+'T12:00:00.000Z')).toBe(backup)}finally{await target.delete()}
   })
@@ -208,7 +208,7 @@ describe('planning persistence and transactions',()=>{
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
     expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(15)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
     const legacy=JSON.parse(backup);legacy.schemaVersion=10
     expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
     legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
@@ -1017,7 +1017,7 @@ describe('time of actual intake',()=>{
    expect(await repo.operations()).toEqual([]);expect(await repo.stock()).toEqual([])
    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z'),parsed=inspectPlanningBackup(backup)
-   expect(parsed.sourceVersion).toBe(15)
+   expect(parsed.sourceVersion).toBe(16)
    expect(parsed.data.mealPlans).toEqual(await repo.meals())
    const legacy=JSON.parse(backup);legacy.schemaVersion=11
    expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow(/actualTime/)

@@ -23,7 +23,7 @@ export function ErrorReportProvider({children}:{children:ReactNode}){
  const seen=useRef(new Set<string>()),claimed=useRef(new Set<string>()),lastNotice=useRef(-Infinity)
  const openManual=useCallback(()=>setRequest(old=>old??{}),[])
  const openIncident=useCallback((incident:IncidentRef)=>setRequest(old=>old??{incident}),[])
- const action=useCallback((ref:IncidentRef):NoticeAction=>({label:message('diagnostics.reportError'),incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
+ const action=useCallback((ref:IncidentRef):NoticeAction=>({label:message('diagnostics.reportError'),icon:'edit',incidentId:ref.id,dismissOnSelect:true,onSelect:()=>openIncident(ref)}),[openIncident])
  const actionForError=useCallback((error:unknown)=>{
   const ref=journal.incidentForError(error)
   if(!ref)return

@@ -11,7 +11,12 @@ export function LocaleProvider({children}:{children:ReactNode}){
  const [preference,setPreference]=useState(readLocalePreference)
  const [languages,setLanguages]=useState(browserLanguages)
  const locale=i18nPreviewEnabled?resolveLocale(preference,languages):'ru'
- useLayoutEffect(()=>{applyLocale(locale);refreshNativeValidationLanguage(locale)},[locale])
+ const t=useMemo(()=>createTranslator(locale),[locale])
+ useLayoutEffect(()=>{
+  applyLocale(locale);refreshNativeValidationLanguage(locale)
+  document.title=t('shell.pageTitle')
+  document.querySelector('meta[name=description]')?.setAttribute('content',t('shell.pageDescription'))
+ },[locale,t])
  useEffect(()=>{
   const refresh=()=>setLanguages(previous=>{
    const next=browserLanguages();return previous.join('\u0000')===next.join('\u0000')?previous:next
@@ -26,7 +31,6 @@ export function LocaleProvider({children}:{children:ReactNode}){
   if(!next)return false
   setPreference(next);setLanguages(browserLanguages());return saveLocalePreference(next)
  },[])
- const t=useMemo(()=>createTranslator(locale),[locale])
  const context=useMemo(()=>({locale,preference,t,changePreference}),[locale,preference,t,changePreference])
  return <LocaleContext.Provider value={context}>{children}</LocaleContext.Provider>
 }

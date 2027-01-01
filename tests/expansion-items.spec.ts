@@ -1,3 +1,4 @@
+import {openAiImport} from './recipe-import-helper'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function records(page: Page) {
@@ -79,9 +80,8 @@ test('shared expansion items work across actual pages, dialogs and keyboard with
   await expandAndCollapse(page,page.getByRole('region',{name:'Итоги КБЖУ'}),'Сравнение с предыдущим периодом')
 
   await nav.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await page.getByRole('button',{name:'Импорт с ИИ'}).click()
-  const importer=page.getByRole('dialog',{name:'Импорт рецептов с ИИ'})
-  await expandAndCollapse(page,importer,'Промпт и формат JSON')
+  const importer=await openAiImport(page)
+  await expandAndCollapse(page,importer,'Посмотреть инструкцию')
   await page.keyboard.press('Escape')
   await expect(importer).toHaveCount(0)
 

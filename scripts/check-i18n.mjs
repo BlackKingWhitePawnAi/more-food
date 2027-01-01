@@ -9,6 +9,7 @@ import {execFileSync} from 'node:child_process'
 import ts from 'typescript'
 const ROOT=resolve(fileURLToPath(new URL('..',import.meta.url)))
 const baselinePath=join(ROOT,'docs','i18n-baseline.json')
+const technicalPath=join(ROOT,'docs','i18n-technical-audit.json')
 const cyrillic=/\p{Script=Cyrillic}/u
 const letters=/\p{L}/u
 const visibleAttributes=new Set(['aria-label','aria-description','aria-valuetext','title','placeholder','alt','label','hint','caption'])
@@ -32,16 +33,16 @@ export function scanSource(name,text){
   else if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)||ts.isTemplateHead(node)||ts.isTemplateMiddle(node)||ts.isTemplateTail(node)){
    const parent=node.parent
    if(ts.isImportDeclaration(parent)||ts.isExportDeclaration(parent)||ts.isLiteralTypeNode(parent)||ts.isPropertyAssignment(parent)&&parent.name===node)return
-   let context=parent
+   let context=parent,expression=node
    // Follow interpolation/conditional branches within a JSX expression or
    // user-facing call, but never arbitrary function bodies or object trees.
-   while(ts.isConditionalExpression(context)||ts.isBinaryExpression(context)||ts.isParenthesizedExpression(context)||ts.isTemplateExpression(context)||ts.isTemplateSpan(context))context=context.parent
+   while(ts.isConditionalExpression(context)||ts.isBinaryExpression(context)||ts.isParenthesizedExpression(context)||ts.isTemplateExpression(context)||ts.isTemplateSpan(context)){expression=context;context=context.parent}
    const attr=ts.isJsxAttribute(context)?context.name.getText(source):ts.isJsxExpression(context)&&ts.isJsxAttribute(context.parent)?context.parent.name.getText(source):undefined
    const call=ts.isCallExpression(context)?context.expression.getText(source):undefined
    const object=ts.isPropertyAssignment(context)&&!ts.isComputedPropertyName(context.name)?context.name.getText(source).replace(/^['"]|['"]$/g,''):undefined
    if(attr&&visibleAttributes.has(attr))add(node,'attribute:'+attr,node.text)
    else if(ts.isJsxExpression(context)&&!ts.isJsxAttribute(context.parent))add(node,'jsx-expression',node.text)
-   else if(call&&visibleCallNames.has(call))add(node,'message:'+call,node.text)
+   else if(call&&visibleCallNames.has(call)&&ts.isCallExpression(context)&&context.arguments[0]===expression)add(node,'message:'+call,node.text)
    else if(object&&visibleObjectProperties.has(object))add(node,'property:'+object,node.text)
    else if(cyrillic.test(node.text))add(node,'cyrillic',node.text)
   }
@@ -65,12 +66,29 @@ function scanAll(){
  }
  return {version:1,files}
 }
-function run(){
- const actual=scanAll(),total=Object.values(actual.files).reduce((n,f)=>n+f.total,0)
- if(process.argv.includes('--record-debt')){
-  writeFileSync(baselinePath,JSON.stringify(actual,null,2)+'\n')
-  console.log('Recorded unresolved literal candidates:',total);return
+/** Exact audited non-UI occurrences. Any drift requires an explicit review;
+ * a path/regex wildcard would hide future user-visible text. */
+export function subtractTechnical(actual,audit){
+ if(audit?.version!==1||!Array.isArray(audit.entries))throw new Error('Invalid i18n technical audit registry')
+ const files=Object.fromEntries(Object.entries(actual.files).map(([name,file])=>[name,{counts:{...file.counts},total:file.total}]))
+ const seen=new Set()
+ for(const entry of audit.entries){
+  const {path,fingerprint,count,reason}=entry
+  if(typeof path!=='string'||typeof fingerprint!=='string'||!/^[0-9a-f]{24}$/.test(fingerprint)||!Number.isSafeInteger(count)||count<1||typeof reason!=='string'||reason.trim().length<20)throw new Error('Invalid technical audit entry')
+  const identity=path+'\0'+fingerprint
+  if(seen.has(identity))throw new Error('Duplicate technical audit entry: '+path+' '+fingerprint)
+  seen.add(identity)
+  const file=files[path]
+  if(!file||file.counts[fingerprint]!==count)throw new Error('Stale technical audit entry: '+path+' '+fingerprint)
+  delete file.counts[fingerprint];file.total-=count
  }
+ for(const [name,file] of Object.entries(files))if(file.total===0)delete files[name]
+ return {version:1,files}
+}
+
+function run(){
+ const audited=JSON.parse(readFileSync(technicalPath,'utf8'))
+ const actual=subtractTechnical(scanAll(),audited),total=Object.values(actual.files).reduce((n,f)=>n+f.total,0)
  const baseline=JSON.parse(readFileSync(baselinePath,'utf8')),added=[]
  if(baseline.version!==1)throw new Error('Unsupported i18n inventory format')
  for(const [name,file] of Object.entries(actual.files)){
@@ -78,6 +96,7 @@ function run(){
   for(const [hash,count] of Object.entries(file.counts))if(count>(old[hash]??0))added.push(name+': '+hash+' ('+count+' > '+(old[hash]??0)+')')
  }
  if(added.length)throw new Error('New untriaged i18n literal candidates:\n'+added.join('\n'))
+ if(process.argv.includes('--record-debt')){writeFileSync(baselinePath,JSON.stringify(actual,null,2)+'\n');console.log('Recorded reduced unresolved literal candidates:',total);return}
  // Once a baseline is published it may only shrink; re-recording debt on
  // a PR cannot silently admit new fingerprints already rejected by main.
  if(process.env.CI||process.argv.includes('--against')){

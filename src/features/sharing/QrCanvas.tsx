@@ -13,10 +13,24 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   useEffect(() => {
     const element = host.current
     if (!element) return
-    const measure = () => setWidth(Math.max(0, Math.floor(element.clientWidth)))
+    const dialog = element.closest('dialog')
+    const measure = () => {
+      let available = element.clientWidth
+      // A notification band may reduce the modal viewport. Re-render at an
+      // integer module size rather than cropping or scaling the QR pixels.
+      if (dialog?.hasAttribute('data-notice-reserved')) {
+        const style = getComputedStyle(dialog)
+        const inner = dialog.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
+        available = Math.min(available, inner)
+      }
+      setWidth(Math.max(0, Math.floor(available)))
+    }
     measure()
     const observer = new ResizeObserver(measure); observer.observe(element)
-    return () => observer.disconnect()
+    if (dialog) observer.observe(dialog)
+    const reservation = new MutationObserver(measure)
+    if (dialog) reservation.observe(dialog, { attributes: true, attributeFilter: ['data-notice-reserved'] })
+    return () => { observer.disconnect(); reservation.disconnect() }
   }, [])
   useEffect(() => {
     let active = true

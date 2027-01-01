@@ -1,3 +1,4 @@
+import {selectPlannedAction} from './planned-meal-menu-helper'
 import {openNewRecipe} from './recipe-header-helper'
 import {openCatalogueCreate} from './catalogue-header-helper'
 import {openStockGroup,openShoppingSections} from './stock-group-helper'
@@ -73,7 +74,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await chooseRecipe(page,'Рецепт','Гречка с овощами')
  await page.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(page.getByRole('region',{name:'Блюда выбранной даты'})).toContainText('Гречка с овощами');await expect(page.locator('[data-notification-host]')).toBeVisible();await dismiss(page)
- await page.getByRole('button',{name:'Копировать',exact:true}).click()
+ await selectPlannedAction(page,'Копировать')
  await page.getByLabel('Дата копии').fill('2026-03-17')
  await page.getByRole('button',{name:'Создать копию'}).click();await expect(page.locator('[data-notification-host]')).toContainText('Копия добавлена в календарь.');await dismiss(page)
  await page.getByLabel('Выбранная дата').fill('2026-03-15')
@@ -100,7 +101,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await expect(summary).toContainText('Записей в дневнике: 1.')
  await capture('analytics')
  const energy=charts.getByRole('region',{name:'Энергия по дням'})
- await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15.03'});await capture('chart',energy)
+ await expect(energy).toBeVisible();await expect(energy.locator('svg').first()).toBeVisible();await energy.getByLabel('Дата / период').selectOption({label:'15 марта'});await capture('chart',energy)
  if(isMobile){
   await page.setViewportSize({width:320,height:800})
   await page.addStyleTag({content:'html{font-size:200%}'})

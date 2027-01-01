@@ -1,51 +1,66 @@
-/* Stable intrinsic tracks sized by representative full-precision numerals, not
-   by today's marker, number or date. Larger-than-representative data can grow
-   naturally; no fixed card height or clipped text. */
-.dashboard{display:grid;gap:var(--space-2);padding:var(--space-3);min-width:0;container-type:inline-size}
-.energy{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:minmax(max(var(--target),var(--layout-ration-action-row)),auto) auto auto;column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
+.dashboard{position:relative;display:grid;gap:var(--space-1);padding:var(--space-2);min-width:0;container-type:inline-size}
+/* Size the parent grid, not its subgrid: the latter cannot set the ring
+   track height. The compact ring needs no fictitious text to remain round. */
+.energy{display:grid;min-block-size:var(--size-energy-ring-dense);grid-template-columns:minmax(0,1fr) minmax(0,1.5fr) minmax(0,1fr);grid-template-rows:minmax(var(--type-energy-caption-size),1fr) auto minmax(var(--type-energy-caption-size),1fr);column-gap:var(--space-1);row-gap:var(--space-half);text-align:center}
+/* The settings shortcut belongs under the target's own number, not in
+   a fourth full-card row. Its touch target remains 48px. */
+.energy[data-goal-action]{grid-template-rows:minmax(var(--size-icon-large),auto) auto minmax(var(--layout-energy-caption-row),auto)}
 .side,.energyCenter{display:grid;grid-row:1/span 3;grid-template-rows:subgrid;justify-items:center;min-width:0}
 .side[data-side=actual]{grid-column:1}
 .side[data-side=target]{grid-column:3}
-.caption,.side small,.centerContent small{color:var(--on-surface-variant);font-size:var(--type-energy-caption-size);line-height:var(--leading-heading);overflow-wrap:anywhere}
-.caption{align-self:end}
+.side .caption{align-self:end;text-align:center}
 .side small,.centerContent small{align-self:start}
-.number{display:grid;grid-template-rows:minmax(var(--type-energy-caption-size),auto) auto;align-self:start;justify-items:center;width:100%;min-width:0;font-size:var(--type-energy-number-size);font-weight:var(--type-energy-number-weight);line-height:var(--leading-tight);font-variant-numeric:tabular-nums}
-.marker{font-size:var(--type-energy-caption-size);white-space:nowrap;line-height:var(--leading-tight);min-block-size:calc(var(--type-energy-caption-size) * var(--leading-tight))}
-.digits,.macroAmount{display:grid;min-width:0;width:100%;overflow-wrap:anywhere}
-.digits::before,.digits>span,.macroAmount::before,.macroAmount>span{grid-area:1/1;min-width:0}
-.digits::before,.macroAmount::before{visibility:hidden;pointer-events:none;content:var(--layout-ration-numeral-sample)}
-.energyCenter{grid-column:2;position:relative;isolation:isolate;min-width:0;color:var(--primary)}
+.caption,.side small,.centerContent small{color:var(--on-surface-variant);font-size:var(--type-energy-caption-size);line-height:var(--leading-heading)}
+.number{font-size:var(--type-energy-number-size);font-weight:var(--type-energy-number-weight);line-height:var(--leading-tight);align-self:start;width:100%;text-align:center;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;white-space:normal}
+.marker{font-size:var(--type-energy-caption-size);white-space:nowrap}
+.digits{display:inline}
+.energyCenter{grid-column:2;position:relative;isolation:isolate;min-height:var(--size-energy-ring-dense);color:var(--primary)}
 .ring{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.centerContent{position:relative;z-index:1;display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;text-align:center;min-width:0;width:80%;color:var(--on-surface)}
+.centerContent{position:relative;z-index:1;display:grid;grid-row:1/-1;grid-template-rows:subgrid;justify-items:center;text-align:center;min-width:0;width:min(80%,calc(var(--size-energy-ring-dense) * .8));color:var(--on-surface)}
+.centerContent strong{grid-row:2}
+.centerContent small{grid-row:3;overflow-wrap:anywhere;text-align:center}
 .energyCenter[data-over]{color:var(--error)}
-.goalLink{align-self:end;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:var(--type-energy-action-size) !important;line-height:var(--type-energy-action-leading) !important;padding:var(--space-1) !important}
-.macroPanel{display:grid;grid-template-columns:minmax(0,1fr) var(--target);align-items:center;gap:var(--space-1);min-width:0}
-.macros{display:grid;gap:var(--space-1-5);min-width:0}
+.targetFooter{display:grid;justify-items:center;align-self:start;min-width:0;width:100%}
+.goalLink{justify-self:center;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:var(--type-energy-action-size) !important;line-height:var(--type-energy-action-leading) !important;padding:var(--space-1) !important}
+.macros{display:grid;gap:var(--space-1);min-width:0}
 .macro{min-width:0;display:grid;gap:var(--space-optical-tight);font-size:var(--type-energy-macro-size);line-height:var(--leading-caption)}
-.macroLabel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.5fr);align-items:start;gap:var(--space-1);min-width:0;overflow-wrap:anywhere}
-.macroLabel strong{font-size:var(--type-energy-macro-size);text-align:end;min-width:0;font-variant-numeric:tabular-nums}
-.macroAmount::before{content:var(--layout-ration-macro-sample)}
+.macroLabel{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:end;gap:var(--space-1);min-width:0;overflow-wrap:anywhere}
+.macroLabel strong{font-size:var(--type-energy-macro-size);text-align:end;min-width:0;max-width:100%;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .track{height:var(--size-progress-dense);border-radius:var(--radius-full);background:var(--surface-container);overflow:hidden;min-width:0}
 .track>div{height:100%;background:var(--primary);border-radius:inherit}
 .macro[data-over] .track>div{background:var(--error)}
-.macro[data-over] small{color:var(--error)}
+.macro[data-over] small{color:var(--error);font-size:inherit;line-height:inherit}
 .srOnly{position:absolute;width:var(--size-sr-only);height:var(--size-sr-only);overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @container (min-width:36rem){
-  .energy{grid-template-columns:minmax(0,1fr) var(--size-energy-ring-normal) minmax(0,1fr)}
-  .energyCenter{min-height:var(--size-energy-ring-normal)}
-  .macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3)}
+  .energy{grid-template-columns:1fr minmax(var(--size-scanner-viewport-reserve),var(--layout-energy-ring-wide)) 1fr;grid-template-rows:minmax(var(--type-energy-caption-size),1fr) auto minmax(var(--type-energy-caption-size),1fr)}
+  .macros{grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-2)}
   .macroLabel{grid-template-columns:minmax(0,1fr)}
+  .macroLabel strong{text-align:start}
 }
-/* Layout follows available text width, never the current day's values. */
-@container (max-width:17rem){
-  .energy{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto minmax(max(var(--target),var(--layout-ration-action-row)),auto) auto auto}
-  .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-normal));min-height:var(--size-energy-ring-normal);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
+/* When the text no longer fits comfortably, give the ring its own row while
+   retaining a shared number row for the two side values. */
+.energy[data-wide]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
+.energy[data-wide] .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-large));min-height:var(--size-energy-ring-normal);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
+.energy[data-wide] .centerContent{width:80%}
+.energy[data-wide] .side{grid-row:2/span 3}
+.energy[data-wide] .side[data-side=target]{grid-column:2}
+.energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}
+.energy[data-extreme] .energyCenter{grid-column:1}
+.energy[data-extreme] .side[data-side=actual]{grid-column:1;grid-row:2/span 3}
+.energy[data-extreme] .side[data-side=target]{grid-column:1;grid-row:5/span 3}
+.energyCenter[data-long]{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--space-1)}
+.energyCenter[data-long] .ring{position:static;flex:none;width:min(100%,var(--size-energy-ring-compact));height:var(--size-energy-ring-compact)}
+.energyCenter[data-long] .centerContent{display:grid;grid-template-rows:auto auto;width:100%;gap:var(--space-half)}
+.energyCenter[data-long] .centerContent strong,.energyCenter[data-long] .centerContent small{grid-row:auto}
+@container (width < 20rem){.number{font-size:var(--type-energy-number-narrow-size)}.marker{font-size:var(--type-caption-micro-size)}}
+@container (width < 15rem){
+  .energy,.energy[data-goal-action]{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto auto}
+  .energy[data-extreme]{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto auto}
+  .energyCenter{grid-row:1;grid-column:1/-1;width:min(100%,var(--size-energy-ring-normal));min-height:var(--size-energy-panel-compact);justify-self:center;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr)}
   .side{grid-row:2/span 3}
   .side[data-side=target]{grid-column:2}
-  .macroPanel{grid-template-columns:minmax(0,1fr)}
-  .macroPanel>button{justify-self:end}
-  .macroLabel{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 }
+
 .ringProgress{transition:stroke-dasharray var(--motion-progress) cubic-bezier(.2,.8,.2,1),stroke-opacity var(--motion-colour) ease}
 .track>div{transition:width var(--motion-progress) cubic-bezier(.2,.8,.2,1),background-color var(--motion-colour) ease}
 @media(prefers-reduced-motion:reduce){.ringProgress,.track>div{transition:none}}
