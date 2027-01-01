@@ -37,7 +37,7 @@ test('purchase defaults follow selected package and civil date, manual override/
  const purchased=await records(page);expect(purchased.stockLots).toHaveLength(1);expect(purchased.stockLots?.[0]).toMatchObject({productId:'defaults-c',unit:'ml',initialQty:600000,purchasedOn:'2026-12-23'});expect(purchased.stockLots?.[0]?.expiresOn).toBeUndefined()
  await dismiss(page);await add.click();await date.fill('2026-12-24');await chooseIngredient(form,'Товар','Упаковка А');await expect(expires).toHaveValue('2026-12-26');await form.getByRole('button',{name:'Подтвердить покупку'}).click();await expect(form).toHaveCount(0)
  expect((await records(page)).stockLots?.find(x=>x.productId==='defaults-a')).toMatchObject({initialQty:500000,expiresOn:'2026-12-26'})
- await dismiss(page);await openHomeReceipt(page);const home=page.getByRole('dialog',{name:'Добавить покупку'});await chooseIngredient(home,'Товар','Упаковка А');await expect(home.getByLabel(/^Количество в запасе/)).toHaveValue('');await expect(home.getByLabel('Годен до')).toHaveValue('')
+ await dismiss(page);await openHomeReceipt(page);const home=page.getByRole('dialog',{name:'Добавить покупку'});await chooseIngredient(home,'Товар','Упаковка А');await expect(home.getByLabel(/^Количество/)).toHaveValue('');await expect(home.getByLabel('Годен до')).toHaveValue('')
  expect(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
 })
 
