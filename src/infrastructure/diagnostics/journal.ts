@@ -4,8 +4,8 @@ import {APP_VERSION} from '../../app/appVersion'
 /** Logging accepts only these static action names. Never pass a payload or a user string. */
 export const diagnosticActions = {
   catalogue: ['saveIngredient','saveProduct','setPreferredProduct','deleteIngredient','deleteProduct','deletePhoto'],
-  recipes: ['save','copy','delete','saveStarter','scheduleStarter','seriesStarter','import','loadStarter'],
-  planning: ['saveSettings','applyNutritionProfile','saveManualNutritionTargets','clearNutritionTargets','createCookingSeries','disableCookingSeries','scheduleCooking','scheduleRestaurantEating','scheduleRestaurantRepeat','voidRestaurantConsumption','voidConsumption','recordProductEating','recordStockEating','recordScannedEating','applyNutritionCorrection','applyProductNutritionCorrections','scheduleDirectEating','scheduleEating','copyMeal','setBatchExpiry','skipMeal','moveMeal','assignProduct','markCooked','markEaten','eatCookedBatchNow','eatCookedGroupNow','discardExpiredBatch'],
+  recipes: ['save','copy','delete','saveStarter','scheduleStarter','recordStarterCookingNow','seriesStarter','import','loadStarter'],
+  planning: ['saveSettings','applyNutritionProfile','saveManualNutritionTargets','clearNutritionTargets','createCookingSeries','disableCookingSeries','scheduleCooking','scheduleRestaurantEating','scheduleRestaurantRepeat','voidRestaurantConsumption','voidConsumption','recordProductEating','recordStockEating','recordScannedEating','applyNutritionCorrection','applyProductNutritionCorrections','scheduleDirectEating','scheduleEating','copyMeal','setBatchExpiry','skipMeal','moveMeal','assignProduct','markCooked','markEaten','eatCookedBatchNow','eatCookedGroupNow','discardExpiredBatch','discardCookedBatch','recordCookingNow'],
   stock: ['addExistingStock','purchase','purchaseIngredientNeed','purchaseIngredient','recordIngredientEating','adjust','reverseOperation','importReceipt'],
   sharing: ['prepare','commitOutgoing','import','shareApp'],
   map: ['saveVenue','archiveVenue','saveRestaurantRecipe','archiveRestaurantRecipe','commitMenuImport','search','searchFinal','locate','clearCache','resetLocation','loadCities'],

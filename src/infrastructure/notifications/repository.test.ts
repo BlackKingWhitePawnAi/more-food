@@ -30,7 +30,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await r1.claimBackup(clock,true);await r1.finish('backup_reminder:first','shown')
  await r1.claim(clock,true)
  const backup=await exportPlanningBackup(a,now),preview=inspectPlanningBackup(backup)
- expect(preview.sourceVersion).toBe(16);expect(preview.data.notifications.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('pending')
+ expect(preview.sourceVersion).toBe(18);expect(preview.data.notifications.find(row=>row.type==='calorie_deficit')?.deliveryStatus).toBe('pending')
  await r2.claim({...clock,localDate:'2026-12-27'},false);await r2.readAll()
  await restorePlanningBackup(b,backup)
  expect(await r2.history()).toHaveLength(3)
@@ -42,7 +42,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await expect(restorePlanningBackup(b,JSON.stringify(raw))).rejects.toThrow()
  expect(await r2.history()).toHaveLength(3)
  // Old v8 backup valid, notification fields forbidden and local dedupe kept.
- const legacy=JSON.parse(backup);legacy.schemaVersion=8;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
+ const legacy=JSON.parse(backup);legacy.schemaVersion=8;delete legacy.localePreference;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
  expect(inspectPlanningBackup(JSON.stringify(legacy)).data.notifications).toEqual([])
  await restorePlanningBackup(b,JSON.stringify(legacy));expect(await r2.history()).toHaveLength(3)
  expect(await r2.claim(clock,true)).toEqual([])
@@ -126,11 +126,11 @@ it('backup reminder claims first once across tabs, promotes after permission and
  expect(await r1.claimBackup({...next,localDate:'2027-02-01'},true)).toEqual([])
  const copied=await exportPlanningBackup(a,time)
  const preview=inspectPlanningBackup(copied)
- expect(preview.sourceVersion).toBe(16)
+ expect(preview.sourceVersion).toBe(18)
  expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(time)
  const malformed=JSON.parse(copied);malformed.tables.notificationSettings[0].backupSchedule.days=0
  expect(()=>inspectPlanningBackup(JSON.stringify(malformed))).toThrow()
- const old=JSON.parse(copied);old.schemaVersion=12
+ const old=JSON.parse(copied);old.schemaVersion=12;delete old.localePreference
  expect(()=>inspectPlanningBackup(JSON.stringify(old))).toThrow()
  const target=db();await restorePlanningBackup(target,copied)
  expect((await new NotificationRepository(target).settings()).backupSchedule?.lastExportAt).toBe(time)

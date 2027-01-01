@@ -1,4 +1,8 @@
 export const planningErrorsRu={
+ "planning.failure.cookNowDateAndServings":"Укажите дату и количество приготовления.",
+ "planning.failure.cookNowConflict":"Приготовление уже записано с другими данными.",
+ "planning.failure.cookNowNotConfirmed":"Приготовление не подтверждено.",
+
  "planning.failure.recipeCategoryUnknown":"Неизвестная категория рецепта.",
  "planning.failure.recipeIngredientMissing":"Ингредиент рецепта не найден.",
  "planning.failure.recipeUnitMismatch":"Единицы рецепта не совпадают с каталогом.",

@@ -80,7 +80,7 @@ export function isoTimestamp(value: unknown, path: string): string {
 export async function serializeBackup<T>(codec: BackupCodec<T>, data: T, exportedAt = new Date().toISOString(),localePreference?:LocalePreference): Promise<string> {
   isoTimestamp(exportedAt, 'exportedAt')
   const preference=localePreference===undefined?undefined:parseLocalePreference(localePreference)
-  if((codec.version===17)!==Boolean(preference)||localePreference!==undefined&&!preference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
+  if((codec.version===17||codec.version===18)!==Boolean(preference)||localePreference!==undefined&&!preference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
   const tables = await codec.encode(data)
   const text = JSON.stringify(
     { format: BACKUP_FORMAT, schemaVersion: codec.version, exportedAt, tables,...(preference?{localePreference:preference}:{}) },
@@ -110,14 +110,14 @@ export function readBackupEnvelope(text: string): BackupEnvelope {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new BackupError('Файл не является корректным JSON.',{kind:'invalidJson'}) }
   const envelope = asObject(raw, 'backup')
-  exactKeys(envelope, ['format', 'schemaVersion', 'exportedAt', 'tables',...(envelope.schemaVersion===17?['localePreference']:[])], 'backup')
+  exactKeys(envelope, ['format', 'schemaVersion', 'exportedAt', 'tables',...((envelope.schemaVersion===17||envelope.schemaVersion===18)?['localePreference']:[])], 'backup')
   if (envelope.format !== BACKUP_FORMAT) throw new BackupError('Это не резервная копия More Food.',{kind:'notBackup'})
   const schemaVersion = envelope.schemaVersion
   if (typeof schemaVersion !== 'number' || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
     throw new BackupError('Версия резервной копии не поддерживается.',{kind:'unsupportedVersion'})
   }
-  const localePreference=schemaVersion===17?parseLocalePreference(envelope.localePreference):undefined
-  if(schemaVersion===17&&!localePreference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
+  const localePreference=(schemaVersion===17||schemaVersion===18)?parseLocalePreference(envelope.localePreference):undefined
+  if((schemaVersion===17||schemaVersion===18)&&!localePreference)throw new BackupError('Некорректная настройка языка в резервной копии.',{kind:'localePreference'})
   return { schemaVersion, exportedAt: isoTimestamp(envelope.exportedAt, 'exportedAt'), tables: envelope.tables,...(localePreference?{localePreference}:{}) }
 }
 

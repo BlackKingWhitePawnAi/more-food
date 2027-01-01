@@ -51,7 +51,7 @@ test('backup reminder first in-app, persisted schedule, manual export and no dup
  const file=await download
  expect(file.suggestedFilename()).toMatch(/^more-food-backup-.*\.json$/)
  const exported=JSON.parse(await readFile((await file.path())!,'utf8'))
- expect(exported.schemaVersion).toBe(17)
+ expect(exported.schemaVersion).toBe(18)
  expect(exported.localePreference).toEqual({version:1,mode:'system'})
  expect(exported.tables.notificationSettings[0].backupSchedule.lastExportAt).toBe(exported.exportedAt)
  await expect(currentSchedule).not.toContainText('ещё не создана')

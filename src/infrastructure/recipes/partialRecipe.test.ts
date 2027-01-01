@@ -72,14 +72,14 @@ describe('partial recipe source intent',()=>{
     expect(copied.ingredientIntents?.[1]).toMatchObject({rawText:taste.rawText,status:'kept_unresolved',ingredientId:'salt'})
     expect(await repository.get(id)).toEqual(saved)
     const serialized=await exportPlanningBackup(db,time)
-    expect(inspectPlanningBackup(serialized).sourceVersion).toBe(16)
+    expect(inspectPlanningBackup(serialized).sourceVersion).toBe(18)
     const target=new MoreFoodDatabase('restored-'+crypto.randomUUID())
     try{await restorePlanningBackup(target,serialized);expect(await new RecipeRepository(target).get(id)).toEqual(saved)}finally{target.close();await Dexie.delete(target.name)}
     // Legacy formats must not accept fields they cannot faithfully represent.
-    const bad=JSON.parse(serialized);bad.schemaVersion=15
+    const bad=JSON.parse(serialized);bad.schemaVersion=15;delete bad.localePreference
     expect(()=>inspectPlanningBackup(JSON.stringify(bad))).toThrow()
     const ordinary=await repository.save({id:'ordinary',title:'Мука',servings:2,items:[{id:'ordinary-row',ingredientId:'flour',inputAmount:100,inputUnit:'g'}]})
-    const old=JSON.parse(await exportPlanningBackup(db,time));old.schemaVersion=15
+    const old=JSON.parse(await exportPlanningBackup(db,time));old.schemaVersion=15;delete old.localePreference
     old.tables.recipes=old.tables.recipes.filter((row:{id:string})=>row.id===ordinary.id)
     old.tables.recipeItems=old.tables.recipeItems.filter((row:{recipeId:string})=>row.recipeId===ordinary.id)
     expect(inspectPlanningBackup(JSON.stringify(old)).data.recipes).toHaveLength(1)

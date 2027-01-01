@@ -1,3 +1,6 @@
+import {ReadyStock,ReadyStockAmountDialog,type ReadyStockAction} from './ReadyStock'
+import type {CookedBatchRecord} from '../../infrastructure/planning/types'
+import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
 import {productPresentation} from '../../i18n/content/products'
 import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
@@ -81,7 +84,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   const quantityText=(quantity:number,unit:string)=>formatPlanningQuantity(quantity,unit,locale)
   const weekdays=legacyWeekdays.map(day=>{const name=new Intl.DateTimeFormat(locale,{weekday:'short',timeZone:'UTC'}).format(new Date(Date.UTC(2024,0,day.id)));return {...day,label:name[0]!.toLocaleUpperCase(locale)+name.slice(1)}})
   const today=useCurrentLocalDate();const [adjustId,setAdjustId]=useState(''),[adjustQty,setAdjustQty]=useState(''),[note,setNote]=useState(''),[showResiduals,setShowResiduals]=useState(false)
-  const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false})
+  const [expanded,setExpanded]=useState({plan:notificationFilter?.type==='shopping_needed',stock:notificationFilter?.type==='expiring_today',history:false,ready:notificationFilter?.type==='expiring_today'})
   const toggle=(id:keyof typeof expanded)=>setExpanded(old=>({...old,[id]:!old[id]}))
   const [historyDate,setHistoryDate]=useState<string>()
   const selectedHistoryDate=historyDate??today
@@ -98,11 +101,15 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
   // publishes it; discard the bridge as soon as the actual record updates.
   if(confirmedShopping&&confirmedShopping.before!==settings)setConfirmedShopping(undefined)
   const notice=useLiveQuery(async()=>notificationFilter?await notifications.db.notifications.get(notificationFilter.id):undefined,[notificationFilter?.id])
-  const expiringBatches=useLiveQuery(()=>planning.batches(),[],[])
+  const {batches:readyBatches,meals:readyMeals}=useLiveQuery(()=>planning.readyFoodState(),[],{batches:[],meals:[]})
+  const [readyAction,setReadyAction]=useState<{batchId:string;kind:ReadyStockAction}>(),readyTrigger=useRef<HTMLButtonElement|null>(null)
   const expiryFilter=notificationFilter?.type==='expiring_today'?notificationFilter.date:undefined
   const [lastFilterId,setLastFilterId]=useState(notificationFilter?.id)
-  if(lastFilterId!==notificationFilter?.id){setLastFilterId(notificationFilter?.id);if(notificationFilter)setExpanded(old=>({...old,[notificationFilter.type==='expiring_today'?'stock':'plan']:true}))}
-  const historyRows=operationsForDay(ops,selectedHistoryDate),historyLimit=latestHistoryDay(ops,today)
+  if(lastFilterId!==notificationFilter?.id){setLastFilterId(notificationFilter?.id);if(notificationFilter)setExpanded(old=>({...old,[notificationFilter.type==='expiring_today'?'stock':'plan']:true,...(notificationFilter.type==='expiring_today'?{ready:true}:{})}))}
+  const disposalRows=readyBatches.flatMap(batch=>batch.disposals?.map(row=>({...row,title:batch.snapshot.title}))??[])
+  const historyRows=operationsForDay(ops,selectedHistoryDate),disposalHistory=operationsForDay(disposalRows,selectedHistoryDate)
+  const historyCount=historyRows.length+disposalHistory.length,historyLimit=latestHistoryDay([...ops,...disposalRows],today)
+  const visibleReady=readyBatches.filter(batch=>batch.remainingServings>0&&(!expiryFilter||batch.expiresOn===expiryFilter))
   function selectHistoryDate(date:string){if(isLocalDate(date)&&date<=historyLimit)setHistoryDate(date===today?undefined:date)}
   const visibleStock=stock.filter(l=>l.state==='active'&&l.remainingQty>0&&(!expiryFilter||l.expiresOn===expiryFilter))
   const stockGroups=new Map<string,{lots:typeof visibleStock;totals:Map<string,number>}>()
@@ -177,12 +184,18 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       .map(row=>({id:row.id,presentation:{kind:'purchased-date' as const,date:row.purchasedOn},max:unit.qty?Math.floor(freeQty(row)/unit.qty):0,maxQuantity:freeQty(row),expiresOn:row.expiresOn}))
     shareTrigger.current=trigger;setShareTarget({kind:'product_stock',productId:id,title:unit.product.name,lots,selectedId,purchaseMode:unit.product.purchaseMode,baseQty:unit.qty,baseUnit:unit.ingredient.baseUnit})
   }
+  function openReadyShare(batch:CookedBatchRecord,trigger:HTMLButtonElement){
+    const lots=readyBatches.filter(row=>row.id===batch.id||row.recipeId===batch.recipeId&&freeCookedServings(row,readyMeals)>=1&&row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today))
+      .sort((a,b)=>(a.expiresOn??'9999-12-31').localeCompare(b.expiresOn??'9999-12-31')||a.cookedDate.localeCompare(b.cookedDate)||a.id.localeCompare(b.id))
+      .map(row=>({id:row.id,presentation:{kind:'cooked-date' as const,date:row.cookedDate},max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,readyMeals)):0,expiresOn:row.expiresOn}))
+    shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:1})
+  }
   return <section className={styles.screen} aria-label={t('shopping.title')} aria-busy={a.busy}>
     {notificationFilter&&<Card className={styles.card} aria-label={t('shopping.filter')}>
       <div className={styles.headerRow}><h2>{notificationFilter.type==='expiring_today'?t('shopping.expiry'):t('shopping.foodNeed')} · {formatCivilDate(locale,notificationFilter.date,{day:'2-digit',month:'2-digit',year:'numeric'})}</h2><Button variant="text" onClick={onClearNotificationFilter}>{t('shopping.resetFilter')}</Button></div>
       {notificationFilter.type==='shopping_needed'&&notice?.payload.type==='shopping_needed'?<><p className={styles.muted}>{t('shopping.savedNeed')}</p><ul className={styles.list}>{notice.payload.items.map(item=><li key={item.kind+item.id}><strong>{item.name}</strong><small>{quantityText(item.quantity,item.unit)}</small></li>)}</ul></>:notificationFilter.type==='shopping_needed'?<p>{t('shopping.missingNotice')}</p>:<>
         <p>{t('shopping.expiryFilterHint')}</p>
-        {expiringBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{t('shopping.readyBatch',{count:batch.remainingServings})}</small></div>)}
+        {readyBatches.filter(batch=>batch.remainingServings>0&&batch.expiresOn===expiryFilter).map(batch=><div key={batch.id} className={styles.panel}><strong>{batch.snapshot.title}</strong><small>{t('shopping.readyBatch',{count:batch.remainingServings})}</small></div>)}
       </>}
     </Card>}
     <div className={`${styles.summary} ${styles.shoppingSummary}`} data-has-generic={expiryEditorIds.length>0}>
@@ -244,6 +257,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
     {a.error&&<p className={styles.error}>{a.error}</p>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}><SectionExpansionItem title={t('shopping.available')} heading={<><Icon name="products"/><span>{t('shopping.available')}</span><Badge>{visibleStock.length}</Badge></>} description={t('shopping.lotCount',{count:visibleStock.length})} open={expanded.stock} onToggle={()=>toggle('stock')}>{visibleStock.length===0?<p className={styles.emptyState}>{expiryFilter?t('shopping.noLotsDate'):t('shopping.emptyStock')}</p>:<div className={styles.groupList}>{[...stockGroups].map(([id,group])=><ExpansionItem key={id} className={styles.day} data-testid="stock-product-group" open={Boolean(expiryFilter)} heading={<span className={styles.stockGroupHeading}><span className={styles.stockGroupName} role="heading" aria-level={3}>{name(id)}</span><span className={styles.stockGroupTotals}>{[...group.totals].map(([unit,qty])=><Badge key={unit} aria-label={t('shopping.total',{quantity:quantityText(qty,unit)})}>{quantityText(qty,unit)}</Badge>)}</span></span>}><ul className={styles.list}>{group.lots.map(l=><li key={l.id}><div className={styles.headerRow}><div className={styles.headingGroup}>{(!l.expiresOn||l.expiresOn>=today)&&l.purchasedOn<=today&&(!l.openedOn||l.openedOn<=today)&&freeQty(l)>0&&shareUnit(l.productId)&&<IconButton density="card" icon="share" label={t('shopping.share')} disabled={a.busy||Boolean(shareTarget)} onClick={event=>openStockShare(l.productId,l.id,event.currentTarget)}/>}<strong className={styles.itemTitle}>{name(l.productId)} · {quantityText(l.remainingQty,l.unit)}</strong></div><Badge tone={l.state==='discarded'?'neutral':l.expiresOn&&l.expiresOn<today?'error':l.remainingQty>0?'success':'neutral'} icon={l.state==='discarded'?'close':l.expiresOn&&l.expiresOn<today?'error':'products'}>{l.state==='discarded'?t('shopping.discarded'):l.expiresOn&&l.expiresOn<today?t('shopping.expired'):l.remainingQty>0?t('shopping.stocked'):t('shopping.depleted')}</Badge></div><small>{t(sharedLots.has(l.id)?'shopping.receivedDate':homeLots.has(l.id)?'shopping.addedDate':'shopping.purchasedDate',{date:displayDate(l.purchasedOn)})} · {l.expiresOn?t('shopping.expiryDate',{date:displayDate(l.expiresOn)}):t('shopping.expiryMissing')}{l.state==='discarded'?' · '+t('shopping.discardedShort'):l.expiresOn&&l.expiresOn<today?' · '+t('shopping.expiredShort'):''}</small>{l.state==='active'&&<div className={styles.actions}><Button icon="edit" variant="tonal" disabled={a.busy} onClick={event=>beginAdjustment(l.id,l.remainingQty,event.currentTarget)} aria-label={t('shopping.adjust')}>{t('shopping.adjustShort')}</Button><Button variant="text" icon="delete" disabled={a.busy||adjustId===l.id} onClick={async()=>{if(await ask({title:message('shopping.discardQuestion'),message:messageWith('shopping.discardMessage',{quantity:localizedValue((_t,locale)=>formatPlanningQuantity(l.remainingQty,l.unit,locale))}),confirmLabel:message('shopping.discard'),cancelLabel:message('shopping.keepStock')}))void a.run(()=>planning.adjust({key:crypto.randomUUID(),lotId:l.id,remainingQty:0,discard:true}),message('shopping.lotDiscarded'))}} aria-label={t('shopping.discardRemaining')}>{t('shopping.discard')}</Button></div>}
 </li>)}</ul></ExpansionItem>)}</div>}</SectionExpansionItem></Card>
+    <ReadyStock batches={visibleReady} meals={readyMeals} today={today} expanded={expanded.ready} onToggle={()=>toggle('ready')} blocked={a.busy||Boolean(shareTarget)||Boolean(readyAction)} onAction={(batch,kind,trigger)=>{readyTrigger.current=trigger;setReadyAction({batchId:batch.id,kind})}} onShare={openReadyShare}/>
+    {readyAction&&<ReadyStockAmountDialog batch={readyBatches.find(batch=>batch.id===readyAction.batchId)} meals={readyMeals} today={today} kind={readyAction.kind} returnFocusRef={readyTrigger} onDone={()=>setReadyAction(undefined)}/>}
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} onDone={()=>setShareTarget(undefined)}/>}
     {adjustId&&<EntityDialogShell title={t('shopping.adjust')} returnFocusRef={adjustTrigger} operation={{status:a.busy?'running':'draft'}} onCancel={()=>{setAdjustId('');setAdjustQty('');setNote('')}}>{close=><form className={styles.screen} noValidate onChange={e=>a.refresh(e.currentTarget,e.target,purchaseNames)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget;if(!a.validate(form,purchaseNames))return
@@ -252,10 +267,10 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       catch(error){a.fail(planningFailureMessage(error)??message('shopping.checkRemainder'),form,form.elements.namedItem('remaining') as HTMLElement);return}
       void a.run(async()=>{await planning.adjust({key:crypto.randomUUID(),lotId:adjustId,remainingQty,note:note.trim()||undefined});setAdjustId('')},message('shopping.adjusted'),(message,error,legacyText,description)=>{if(planningFailureField(error)==='remaining'||/остаток|количество/i.test(legacyText??message))return stockFieldError(form,message,'remaining',description)})}}>{adjustedLot&&<p>{name(adjustedLot.productId)} · {quantityText(adjustedLot.remainingQty,adjustedLot.unit)}</p>}<FloatingLabel caption={<><RequiredText>{t('shopping.newRemainder')}</RequiredText></>}><input name="remaining" required inputMode="decimal" value={adjustQty} onChange={e=>setAdjustQty(e.target.value)}/></FloatingLabel><FloatingLabel caption={<>{t('shopping.reason')}</>}><input value={note} onChange={e=>setNote(e.target.value)}/></FloatingLabel><div className={styles.actions}><Button icon="check" disabled={a.busy} type="submit" aria-label={t('shopping.saveAdjustment')}>{t('shopping.save')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>}
     <Card className={`${styles.card} ${styles.shoppingDisclosure}`}>
-      <SectionExpansionItem title={t('shopping.stockHistory')} heading={<><Icon name="recipes"/><span>{t('shopping.stockHistory')}</span><Badge><span data-testid="stock-journal-count">{fmt(historyRows.length)}</span></Badge></>} description={t('shopping.operationCount',{count:historyRows.length})} open={expanded.history} onToggle={()=>toggle('history')}>
+      <SectionExpansionItem title={t('shopping.stockHistory')} heading={<><Icon name="recipes"/><span>{t('shopping.stockHistory')}</span><Badge><span data-testid="stock-journal-count">{fmt(historyCount)}</span></Badge></>} description={t('shopping.operationCount',{count:historyCount})} open={expanded.history} onToggle={()=>toggle('history')}>
       <DateNavigation selected={selectedHistoryDate} today={today} latest={historyLimit} onChange={selectHistoryDate} compact groupLabel={t('shopping.historyChoose')} previousLabel={t('shopping.historyPrevious')} nextLabel={t('shopping.historyNext')} dateLabel={t('shopping.historyDate')} titleTestId="history-date-title"/>
       {selectedHistoryDate!==today&&<Button variant="text" onClick={()=>setHistoryDate(undefined)}>{t('calendar.today')}</Button>}
-      {historyRows.length===0?<p className={styles.emptyState}>{t('shopping.emptyHistory')}</p>:<ul className={styles.list}>{historyRows.map(o=>{
+      {historyCount===0?<p className={styles.emptyState}>{t('shopping.emptyHistory')}</p>:<ul className={styles.list}>{historyRows.map(o=>{
         const reason=reversalReasonCode(o,ops,stock)
         return <li key={o.id}>
           <div className={styles.journalHeader}><strong>{t(`shopping.operation.${operationLabelCode(o)}`)} · {new Date(o.occurredAt).toLocaleString(locale)}</strong>{o.kind!=='reversal'&&reason&&<InfoBadgePopover variant="question" label={t('shopping.cannotUndo')}>{t(`shopping.reversal.${reason}`)}</InfoBadgePopover>}</div>
@@ -263,7 +278,7 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
           {o.note&&!(isExistingStockReceipt(o)&&o.note==='Запас дома')&&<small>{o.note}</small>}
           {o.kind!=='reversal'&&!reason&&<Button variant="text" icon="repeat" disabled={a.busy} onClick={async()=>{if(await ask({title:message('shopping.reverseQuestion'),message:message('shopping.reverseMessage'),confirmLabel:message('shopping.reverseAction'),cancelLabel:message('shopping.keepOperation')}))void a.run(()=>planning.reverseOperation({key:crypto.randomUUID(),operationId:o.id}),message('shopping.reversed')) }}>{t('shopping.reverseAction')}</Button>}
         </li>
-      })}</ul>}
+      })}{disposalHistory.map(row=><li key={'ready-discard:'+row.id}><strong>{t('readyStock.discardedHistory')} · {new Date(row.occurredAt).toLocaleString(locale)}</strong><small>{row.title}: {t('readyStock.servings',{count:row.servings})}</small></li>)}</ul>}
       </SectionExpansionItem>
     </Card>
   </section>

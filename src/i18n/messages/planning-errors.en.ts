@@ -1,4 +1,8 @@
 export const planningErrorsEn={
+ "planning.failure.cookNowDateAndServings":"Specify the cooking date and number of portions.",
+ "planning.failure.cookNowConflict":"Cooking has already been recorded with different details.",
+ "planning.failure.cookNowNotConfirmed":"Cooking was not confirmed.",
+
  "planning.failure.recipeCategoryUnknown":"Unknown recipe category.",
  "planning.failure.recipeIngredientMissing":"Recipe ingredient not found.",
  "planning.failure.recipeUnitMismatch":"Recipe units do not match the catalogue.",

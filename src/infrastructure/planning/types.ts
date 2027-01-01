@@ -19,6 +19,8 @@ export interface CookedBatchRecord {
   sharedFrom?: string;
   producedServings: number; remainingServings: number; cookedDate: string; expiresOn?: string;
   discarded?: {id:string;date:string;expiresOn:string;servings:number};
+  /** Explicit free-portion disposals; separate from consumption and legacy full expired discard. */
+  disposals?: {id:string;date:string;occurredAt:string;servings:number;expiredOn?:string}[];
 }
 export interface StockLotRecord extends ForecastStockLot { initialQty: number; openedOn?: string }
 export type JournalLine = StockChange

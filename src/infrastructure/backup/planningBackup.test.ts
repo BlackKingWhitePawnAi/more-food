@@ -75,10 +75,11 @@ async function example() {
 
 // This is a local corruption fixture only; production parser accepts unknown, never trusts it.
 type TableRow = Record<string, unknown>
-type Envelope = { schemaVersion: number; tables: Record<string, TableRow[]> }
+type Envelope = { localePreference?:unknown; schemaVersion: number; tables: Record<string, TableRow[]> }
 function corrupt(text: string, mutate: (envelope: Envelope) => void): string {
   const parsed = JSON.parse(text) as Envelope
   mutate(parsed)
+  if(parsed.schemaVersion<17)delete parsed.localePreference
   return JSON.stringify(parsed)
 }
 
@@ -129,7 +130,7 @@ describe('generic ingredient snapshots', () => {
   it('round-trips mixed SKU and generic plans, repeated occurrences, copies and dependent eating alongside cooked history', async () => {
     const {backup,snapshot}=await mixedPlan()
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(16)
+    expect(preview.sourceVersion).toBe(18)
     const mixed=preview.data.mealPlans.filter(meal=>meal.recipeId==='mixed-recipe')
     expect(mixed).toHaveLength(5)
     for (const event of mixed) {
@@ -202,7 +203,7 @@ describe('generic ingredient snapshots', () => {
     const [planned]=await planning.scheduleCooking({id:'generic-only-cook',recipe,date,cookServings:2,eatServings:1})
     await planning.markCooked('generic-only-cook',date)
     const text=await exportPlanningBackup(db,now),preview=inspectPlanningBackup(text),actual=preview.data
-    expect(preview.sourceVersion).toBe(16)
+    expect(preview.sourceVersion).toBe(18)
     expect(actual.cookedBatches.find(b=>b.id==='mixed-0')?.snapshot).toEqual(snapshot)
     expect(actual.cookedBatches.find(b=>b.id==='generic-only-cook')?.snapshot).toEqual(planned!.snapshot)
     expect(actual.stockOperations.some(o=>o.referenceId==='generic-only-cook')).toBe(false)
@@ -340,7 +341,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 18 })
+    const future = corrupt(backup, x => { x.schemaVersion = 19;delete x.localePreference })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -675,7 +676,7 @@ describe('v13/v14 consumption undo migration boundary',()=>{
     await repo.voidConsumption('undo-direct')
     const after=await exportPlanningBackup(db,voidedAt,true),afterV14=asV14(after),current=inspectPlanningBackup(afterV14)
     expect(current.sourceVersion).toBe(14)
-    expect(inspectPlanningBackup(after).sourceVersion).toBe(16)
+    expect(inspectPlanningBackup(after).sourceVersion).toBe(18)
     expect(current.data).toEqual(inspectPlanningBackup(after).data)
     expect(current.data.mealPlans.find(m=>m.id==='undo-direct')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked',actualTime:'09:15'})
     expect(current.data.stockLots.find(l=>l.id==='purchase:undo-home')?.remainingQty).toBe(600_000)
@@ -699,7 +700,7 @@ describe('v13/v14 consumption undo migration boundary',()=>{
     await repo.voidConsumption('eat1')
     const backup=await exportPlanningBackup(db,voidedAt),historical=asV14(backup),preview=inspectPlanningBackup(historical)
     expect(preview.sourceVersion).toBe(14)
-    expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
+    expect(inspectPlanningBackup(backup).sourceVersion).toBe(18)
     expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
     expect(preview.data.mealPlans.find(m=>m.id==='eat1')).toMatchObject({consumptionVoidedAt:voidedAt,status:'cooked'})
     expect(preview.data.cookedBatches.find(b=>b.id==='cook1')?.remainingServings).toBe(1)
@@ -826,22 +827,25 @@ describe('stopped series retains dependency evidence',()=>{
  })
 })
 
-describe('locale preference in the reserved V17 envelope',()=>{
+describe('locale preference in V18 and strict legacy V17',()=>{
  it('round-trips only display preference and preserves the complete existing table payload',async()=>{
   const {db,backup}=await example()
   const manual={version:1 as const,mode:'manual' as const,locale:'ru'}
   const text=await exportPlanningBackup(db,now,false,manual)
   const preview=inspectPlanningBackup(text)
-  expect(inspectPlanningBackup(backup).sourceVersion).toBe(16)
-  expect(preview.sourceVersion).toBe(17)
+  expect(inspectPlanningBackup(backup).sourceVersion).toBe(18)
+  expect(preview.sourceVersion).toBe(18)
   expect(preview.localePreference).toEqual(manual)
   expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
   expect(JSON.parse(text).tables).toEqual(JSON.parse(backup).tables)
   expect(await restorePlanningBackup(db,text)).toEqual(manual)
   expect(await exportPlanningBackup(db,now)).toEqual(backup)
-  expect(await restorePlanningBackup(db,backup)).toBeUndefined()
+  const legacy=JSON.parse(text);legacy.schemaVersion=17
+  expect(await restorePlanningBackup(db,JSON.stringify(legacy))).toEqual(manual)
+  legacy.schemaVersion=16;delete legacy.localePreference
+  expect(await restorePlanningBackup(db,JSON.stringify(legacy))).toBeUndefined()
  })
- it('preserves the exported reminder projection and compensated consumption in V17',async()=>{
+ it('preserves the exported reminder projection and compensated consumption in V18',async()=>{
   const {db}=await example()
   const voidedAt='2026-12-28T12:00:00.000Z'
   const repo=new PlanningRepository(db,()=>voidedAt,()=>next)
@@ -851,7 +855,7 @@ describe('locale preference in the reserved V17 envelope',()=>{
   const preference={version:1 as const,mode:'system' as const}
   const text=await exportPlanningBackup(db,voidedAt,true,preference)
   const preview=inspectPlanningBackup(text)
-  expect(preview.sourceVersion).toBe(17)
+  expect(preview.sourceVersion).toBe(18)
   expect(preview.localePreference).toEqual(preference)
   expect(preview.data).toEqual(inspectPlanningBackup(baseline).data)
   expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(voidedAt)
@@ -872,7 +876,7 @@ describe('locale preference in the reserved V17 envelope',()=>{
   }
   const missing=JSON.parse(text);delete missing.localePreference
   await expect(restorePlanningBackup(db,JSON.stringify(missing))).rejects.toThrow(/настройка языка/)
-  const old=JSON.parse(backup);old.localePreference={version:1,mode:'system'}
+  const old=JSON.parse(backup);old.schemaVersion=16;old.localePreference={version:1,mode:'system'}
   await expect(restorePlanningBackup(db,JSON.stringify(old))).rejects.toThrow(/неизвестное поле/)
   expect(await exportPlanningBackup(db,now)).toEqual(backup)
  })

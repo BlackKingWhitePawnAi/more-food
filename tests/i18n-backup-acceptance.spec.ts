@@ -69,15 +69,15 @@ test('preview backups preserve language transaction boundaries, V16 compatibilit
  await settings(page,'en').getByRole('button',{name:'Download backup',exact:true}).click()
  const download=await pending,path=await download.path()
  expect(path).toBeTruthy()
- const v17=JSON.parse(await readFile(path!,'utf8'))
- expect(Object.keys(v17).sort()).toEqual(['exportedAt','format','localePreference','schemaVersion','tables'].sort())
- expect(v17).toMatchObject({format:'more-food.backup',schemaVersion:17,localePreference:{version:1,mode:'manual',locale:'en'}})
- expect(Object.keys(v17.tables).sort()).toEqual([...tableNames].sort())
- expect(v17.tables.ingredients).toEqual(backupRecords.ingredients)
- expect(JSON.stringify(v17)).not.toContain('sourceHash') // no receipt/menu data in this fixture
+ const v18=JSON.parse(await readFile(path!,'utf8'))
+ expect(Object.keys(v18).sort()).toEqual(['exportedAt','format','localePreference','schemaVersion','tables'].sort())
+ expect(v18).toMatchObject({format:'more-food.backup',schemaVersion:18,localePreference:{version:1,mode:'manual',locale:'en'}})
+ expect(Object.keys(v18.tables).sort()).toEqual([...tableNames].sort())
+ expect(v18.tables.ingredients).toEqual(backupRecords.ingredients)
+ expect(JSON.stringify(v18)).not.toContain('sourceHash') // no receipt/menu data in this fixture
  const annotationRow=annotations.annotations[0] as {key:string;sourceHash:string;locale:string}
  expect(annotationRow.sourceHash).toMatch(/^[a-f0-9]{64}$/)
- expect(JSON.stringify(v17)).not.toContain(annotationRow.sourceHash)
+ expect(JSON.stringify(v18)).not.toContain(annotationRow.sourceHash)
  await expect(settings(page,'en').getByTestId('backup-outcome')).toContainText('Backup created.')
  await settings(page,'en').getByRole('button',{name:labels.en.close}).click()
  await createIngredient(page,'After backup sentinel')
@@ -89,7 +89,7 @@ test('preview backups preserve language transaction boundaries, V16 compatibilit
  await expect(page.locator('html')).toHaveAttribute('lang','ru')
  await expect.poll(()=>preference(page)).toEqual({version:1,mode:'manual',locale:'ru'})
  // Invalid locale must reject before confirmation or touching culinary data.
- await selectBackup(page,'ru','invalid-v17.json',{...v17,localePreference:{version:1,mode:'manual',locale:'not_a_locale'}})
+ await selectBackup(page,'ru','invalid-v18.json',{...v18,localePreference:{version:1,mode:'manual',locale:'not_a_locale'}})
  await expect(settings(page,'ru').getByTestId('backup-error')).toContainText('Некорректная настройка языка в резервной копии.')
  await expect(settings(page,'ru').getByRole('button',{name:labels.ru.replace,exact:true})).toHaveCount(0)
  expect(await records(page,'more-food',culinaryTables)).toEqual(changed)
@@ -97,7 +97,7 @@ test('preview backups preserve language transaction boundaries, V16 compatibilit
  expect(await sidecar()).toEqual(annotations)
  // A genuine IDB write lock keeps restore pending; language must remain RU
  // until the culinary transaction commits, not when the file is selected.
- await selectBackup(page,'ru','valid-v17.json',v17)
+ await selectBackup(page,'ru','valid-v18.json',v18)
  const restore=await previewAndConfirm(page,'ru')
  const release=await holdIngredientWrite(page)
  try{
@@ -109,11 +109,14 @@ test('preview backups preserve language transaction boundaries, V16 compatibilit
  await expect(page.locator('html')).toHaveAttribute('lang','en')
  await expect(settings(page,'en').getByTestId('backup-outcome')).toContainText(labels.en.outcome)
  expect(await records(page,'more-food',['ingredients'])).toEqual(backupRecords)
- expect(await preference(page)).toEqual(v17.localePreference)
+ expect(await preference(page)).toEqual(v18.localePreference)
  expect(await sidecar()).toEqual(annotations)
- // V16 and V17 use exactly the same culinary tables. Removing only the
- // V17 envelope field creates the actual older wire representation.
- const legacy={...v17}
+ // This fixture has no disposal history. V17 retains the locale preference; V16 lacks it.
+ await selectBackup(page,'en','legacy-v17.json',{...v18,schemaVersion:17})
+ await (await previewAndConfirm(page,'en')).click()
+ await expect(settings(page,'en').getByTestId('backup-outcome')).toContainText(labels.en.outcome)
+ await expect.poll(()=>preference(page)).toEqual(v18.localePreference)
+ const legacy={...v18}
  delete legacy.localePreference
  await settings(page,'en').getByRole('button',{name:'Русский',exact:true}).click()
  await expect(page.locator('html')).toHaveAttribute('lang','ru')

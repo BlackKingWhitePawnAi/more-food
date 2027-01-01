@@ -10498,8 +10498,8 @@
     {
       "path": "src/infrastructure/planning/repository.ts",
       "fingerprint": "3f2182e808d1673894ef69a3",
-      "count": 1,
-      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Свободных порций не хватает. Проверьте остаток.."
+      "count": 2,
+      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Свободных порций не хватает. Проверьте остаток.. Additional exact occurrence belongs to typed ready-stock rejection for #239; rendered through descriptor."
     },
     {
       "path": "src/infrastructure/planning/repository.ts",
@@ -10510,8 +10510,8 @@
     {
       "path": "src/infrastructure/planning/repository.ts",
       "fingerprint": "4197bef6360782ef4b3197df",
-      "count": 1,
-      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Срок партии изменился или требуется предупреждение о просрочке.."
+      "count": 2,
+      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Срок партии изменился или требуется предупреждение о просрочке.. Additional exact occurrence belongs to typed ready-stock rejection for #239; rendered through descriptor."
     },
     {
       "path": "src/infrastructure/planning/repository.ts",
@@ -10546,8 +10546,8 @@
     {
       "path": "src/infrastructure/planning/repository.ts",
       "fingerprint": "50f8e3e5a8b5edb27b0f6e3a",
-      "count": 1,
-      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Укажите доступное количество порций.."
+      "count": 2,
+      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Укажите доступное количество порций.. Additional exact occurrence belongs to typed ready-stock rejection for #239; rendered through descriptor."
     },
     {
       "path": "src/infrastructure/planning/repository.ts",
@@ -10582,8 +10582,8 @@
     {
       "path": "src/infrastructure/planning/repository.ts",
       "fingerprint": "58474e363124bc8df4efb9c0",
-      "count": 2,
-      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Готовая партия не найдена.."
+      "count": 3,
+      "reason": "Original diagnostic retained for compatibility inside typed planning rejection; planningFailureMessage and useAction/ReadyFoodCarousel/Shopping render stable planning.failure, planning.detail, recipeIntegration, norm.error or reversal descriptors. Diagnostic journal reads stable ErrorCode, not message. Exact candidate: Готовая партия не найдена.. Additional exact occurrence belongs to typed ready-stock rejection for #239; rendered through descriptor."
     },
     {
       "path": "src/infrastructure/planning/repository.ts",
@@ -12744,6 +12744,60 @@
       "fingerprint": "ed5fdd2bf05b769aefcd69c3",
       "count": 1,
       "reason": "Stable operation status condition controlling progress element; actual label uses typed t."
+    },
+    {
+      "path": "src/infrastructure/backup/planningBackup.ts",
+      "fingerprint": "d278217bcc5825b4e8011b3d",
+      "count": 1,
+      "reason": "Typed BackupError with structured kind/path, backupFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: : неверная дата списания.."
+    },
+    {
+      "path": "src/infrastructure/backup/planningBackup.ts",
+      "fingerprint": "393b49f3da6905de4640411c",
+      "count": 1,
+      "reason": "Typed BackupError with structured kind/path, backupFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: : неверная история списания.."
+    },
+    {
+      "path": "src/infrastructure/backup/planningBackup.ts",
+      "fingerprint": "3455938955dffdb76619262c",
+      "count": 1,
+      "reason": "Typed BackupError with structured kind/path, backupFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Повторный ключ списания.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "eb5fefda92e2d4f4f11728f8",
+      "count": 1,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Укажите дату и количество приготовления.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "132a19ef48030ca9a6a8d3a9",
+      "count": 1,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Приготовление уже записано с другими данными.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "00999d24708508267e1182ca",
+      "count": 1,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Приготовление не подтверждено.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "0190092834786c0ff4ef724c",
+      "count": 1,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Списание с этим ключом уже существует.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "00e81d139440510f0b5ed698",
+      "count": 2,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Ключ списания уже существует.."
+    },
+    {
+      "path": "src/infrastructure/planning/repository.ts",
+      "fingerprint": "d3ca5d48403a4e7469158dd4",
+      "count": 1,
+      "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Готовая партия недоступна.."
     }
   ]
 }

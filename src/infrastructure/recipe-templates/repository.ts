@@ -120,6 +120,12 @@ export class ReadyStarterRepository{
      return this.planning.scheduleCooking({...input,recipe})
    }))
  })}
+ recordCookingNow(selection:ReadyStarterSelection,input:{id:string;date:string;cookServings:number;expiresOn?:string}){return diagnoseMutation('recipes','recordStarterCookingNow',(_setContext,trace)=>{
+   return diagnoseTransaction(trace,()=>this.db.transaction('rw',[...this.writeTables(),this.db.cookedBatches,this.db.stockLots,this.db.stockOperations],async()=>{
+     const recipe=await this.materialize(selection)
+     return this.planning.recordCookingNow({...input,recipe})
+   }))
+ })}
  createSeries(selection:ReadyStarterSelection,input:SeriesInput){return diagnoseMutation('recipes','seriesStarter',(_setContext,trace)=>{
    return diagnoseTransaction(trace,()=>this.db.transaction('rw',this.writeTables(),async()=>{
      const recipe=await this.materialize(selection)
