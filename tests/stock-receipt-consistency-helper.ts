@@ -1,0 +1,167 @@
+import {expect,type Locator,type Page} from '@playwright/test'
+import {chooseIngredient} from './search-select-helper'
+
+const productName='Receipt geometry fixture'
+const localeText={
+ ru:{nav:'Основная навигация',shopping:'Закупки',add:'Добавить покупку',product:'Товар',createProduct:'Создать товар',source:'Источник запаса',home:'Запас дома',purchase:'Покупка',quantity:'Количество',date:'Дата',expiry:'Годен до',buyDate:'Дата покупки',homeDate:'Дата добавления',submit:'Подтвердить',buySubmit:'Подтвердить покупку',homeSubmit:'Подтвердить запас дома',cancel:'Отмена',help:'Источник запаса — пояснение',closeNotice:'Закрыть уведомление',discardTitle:'Закрыть без сохранения?',continue:'Продолжить редактирование'},
+ en:{nav:'Main navigation',shopping:'Shopping',add:'Add purchase',product:'Product',createProduct:'Create product',source:'Stock source',home:'Stock at home',purchase:'Purchase',quantity:'Quantity',date:'Date',expiry:'Expires on',buyDate:'Purchase date',homeDate:'Date added',submit:'Confirm',buySubmit:'Confirm purchase',homeSubmit:'Confirm stock at home',cancel:'Cancel',help:'Stock source — explanation',closeNotice:'Close notification',discardTitle:'Close without saving?',continue:'Continue editing'},
+} as const
+type Locale=keyof typeof localeText
+type Theme='light'|'dark'
+type State={stockLots:Record<string,unknown>[];stockOperations:Record<string,unknown>[];mealPlans:unknown[];cookedBatches:unknown[]}
+
+async function records(page:Page):Promise<State>{
+ return page.evaluate(()=>new Promise<State>((resolve,reject)=>{
+  const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{
+   const db=req.result,names=['stockLots','stockOperations','mealPlans','cookedBatches'],tx=db.transaction(names,'readonly'),rows=names.map(name=>[name,tx.objectStore(name).getAll()] as const)
+   tx.oncomplete=()=>{db.close();resolve(Object.fromEntries(rows.map(([n,r])=>[n,r.result])) as State)};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }))
+}
+
+async function seed(page:Page,locale:Locale,theme:Theme){
+ await page.clock.setFixedTime(new Date('2026-12-29T12:30:00Z'))
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await page.addInitScript(({locale,theme})=>{
+  localStorage.setItem('more-food:locale:v1',JSON.stringify({version:1,mode:'manual',locale}))
+  localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:theme,start:'20:00',end:'07:00'}))
+  localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:['meal-plan','shopping','recipes','products','analytics','map']}))
+ },{locale,theme})
+ await page.goto('./');await expect(page.locator('html')).toHaveAttribute('lang',locale)
+ await expect(page.getByTestId('day-kcal-actual')).toHaveText('0')
+ await expect(page.getByRole('navigation',{name:localeText[locale].nav})).toBeVisible()
+ await page.evaluate(name=>new Promise<void>((resolve,reject)=>{
+  const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
+  req.onsuccess=()=>{
+   const db=req.result,tx=db.transaction(['ingredients','products'],'readwrite')
+   tx.objectStore('ingredients').add({id:'receipt-geometry-ingredient',name:'Receipt geometry ingredient',nameNormalized:'receipt geometry ingredient',aliases:[],baseUnit:'g',source:'manual'})
+   tx.objectStore('products').add({id:'receipt-geometry-product',ingredientId:'receipt-geometry-ingredient',name,source:'manual',packageQty:500000,packageUnit:'g',purchaseMode:'packaged',shelfLifeDays:3,updatedAt:'2026-12-01T00:00:00Z'})
+   tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
+  }
+ }),productName)
+ await page.reload()
+ await expect(page.locator('html')).toHaveAttribute('data-theme',theme)
+ const s=localeText[locale]
+ await page.getByRole('navigation',{name:s.nav}).getByRole('button',{name:s.shopping,exact:true}).click()
+}
+
+const anchors=['source','purchase','home','product','create-product','quantity','date','expiry','submit','cancel']
+async function geometry(dialog:Locator):Promise<Record<string,number[]>>{
+ return dialog.evaluate((el,keys)=>{
+  const d=el as HTMLDialogElement;d.scrollTop=0
+  const frame=d.getBoundingClientRect(),rect=(node:Element)=>{
+   const b=node.getBoundingClientRect()
+   return [b.left-frame.left,b.top-frame.top+d.scrollTop,b.width,b.height]
+  }
+  return {
+   frame:[frame.left,frame.top,frame.width,frame.height],
+   header:rect(d.querySelector('header')!),
+   ...Object.fromEntries(keys.map(key=>[key,rect(d.querySelector('[data-testid="stock-receipt-'+key+'"]')!)])),
+  }
+ },anchors)
+}
+function maximumDelta(before:Record<string,number[]>,after:Record<string,number[]>){
+ return Math.max(...Object.keys(before).flatMap(key=>before[key]!.map((value,index)=>Math.abs(value-after[key]![index]!))))
+}
+async function assertLayout(dialog:Locator,width:number,scale:number){
+ const g=await geometry(dialog)
+ const q=g.quantity!,date=g.date!,source=g.source!,submit=g.submit!,cancel=g.cancel!
+ for(const key of ['purchase','home','product','create-product','quantity','date','expiry','submit','cancel']){
+  const box=g[key]!
+  expect(box[2],key+' width').toBeGreaterThanOrEqual(48)
+  expect(box[3],key+' height').toBeGreaterThanOrEqual(48)
+  expect(box[0]+box[2],key+' right edge').toBeLessThanOrEqual(g.frame![2]!+1)
+ }
+ // The fields must really share aligned outlined borders when in one row.
+ // At 320px / 200% typography a single readable column is deliberate.
+ const sideBySide=q[0]!+q[2]!<=date[0]!+1
+ if(width>=375&&scale===100)expect(sideBySide).toBe(true)
+ if(sideBySide){
+  expect(Math.abs(q[1]!-date[1]!)).toBeLessThanOrEqual(1)
+  expect(Math.abs(q[3]!-date[3]!)).toBeLessThanOrEqual(1)
+ }else expect(q[1]!+q[3]!).toBeLessThanOrEqual(date[1]!+1)
+ expect(source[0]!).toBeGreaterThanOrEqual(0)
+ expect(Math.abs(submit[2]!-cancel[2]!)).toBeLessThanOrEqual(1)
+ expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
+ return g
+}
+
+export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
+ const s=localeText[locale]
+ await seed(page,locale,theme)
+ const before=await records(page)
+ const add=page.getByRole('button',{name:s.add,exact:true})
+ await add.click()
+ const dialog=page.getByRole('dialog',{name:s.add,exact:true})
+ const field=(id:string)=>dialog.getByTestId('stock-receipt-'+id)
+ const purchase=field('purchase').and(dialog.getByRole('button',{name:s.purchase,exact:true})),home=field('home').and(dialog.getByRole('button',{name:s.home,exact:true}))
+ const qty=field('quantity'),date=field('date'),expiry=field('expiry'),submit=field('submit')
+ await expect(field('source')).toHaveAccessibleName(s.source)
+ await expect(field('product')).toHaveAccessibleName(s.product)
+ await expect(field('create-product')).toHaveAccessibleName(s.createProduct)
+ await expect(expiry).toHaveAccessibleName(s.expiry)
+ const compare=async(width:number,scale:number)=>{
+  await expect(qty).toHaveAccessibleName(s.quantity)
+  await expect(date).toHaveAccessibleName(s.buyDate);await expect(submit).toHaveAccessibleName(s.buySubmit)
+  await expect(date.locator('..').locator('[data-mf-floating-caption]')).toContainText(s.date)
+  await expect(submit).toHaveText(s.submit)
+  const capture=await assertLayout(dialog,width,scale)
+  await home.click();await expect(home).toHaveAttribute('aria-pressed','true')
+  await expect(qty).toHaveAccessibleName(s.quantity)
+  await expect(date).toHaveAccessibleName(s.homeDate);await expect(submit).toHaveAccessibleName(s.homeSubmit)
+  await expect(date.locator('..').locator('[data-mf-floating-caption]')).toContainText(s.date)
+  await expect(submit).toHaveText(s.submit)
+  await expect.poll(async()=>maximumDelta(capture,await assertLayout(dialog,width,scale))).toBeLessThanOrEqual(1)
+  // The selected view changes immediately, including keyboard selection.
+  await home.press('Home');await expect(purchase).toHaveAttribute('aria-pressed','true')
+  await expect.poll(async()=>maximumDelta(capture,await geometry(dialog))).toBeLessThanOrEqual(1)
+ }
+ // Check real dialog top/height, header, switch, fields and CTA in both modes,
+ // all normal mobile widths and adaptive large-text extremes, not only root overflow.
+ for(const [width,scale] of [[320,100],[375,100],[430,100],[320,200],[430,200]] as const){
+  await page.setViewportSize({width,height:800})
+  await page.evaluate(size=>document.documentElement.style.fontSize=size+'%',scale)
+  await compare(width,scale)
+ }
+ await page.setViewportSize({width:375,height:800});await page.evaluate(()=>document.documentElement.style.fontSize='100%')
+ await dialog.getByRole('button',{name:s.help,exact:true}).click()
+ await expect(dialog.getByRole('note',{name:s.help})).toBeVisible()
+ await page.keyboard.press('Escape');await expect(dialog.getByRole('note',{name:s.help})).not.toBeVisible()
+ await expect(dialog).toBeVisible()
+ await chooseIngredient(dialog,s.product,productName)
+ await expect(qty).toHaveValue('500');await expect(expiry).toHaveValue('2026-12-31')
+ const automatic=await assertLayout(dialog,375,100)
+ await home.click();await expect(qty).toHaveValue('');await expect(expiry).toHaveValue('')
+ await expect.poll(async()=>maximumDelta(automatic,await assertLayout(dialog,375,100))).toBeLessThanOrEqual(1)
+ await qty.fill('125');await date.fill('2026-12-28');await expiry.fill('2026-12-30')
+ const explicit=await assertLayout(dialog,375,100)
+ await purchase.click();await expect(qty).toHaveValue('125');await expect(date).toHaveValue('2026-12-28');await expect(expiry).toHaveValue('2026-12-30')
+ await expect.poll(async()=>maximumDelta(explicit,await assertLayout(dialog,375,100))).toBeLessThanOrEqual(1)
+ expect(await records(page)).toEqual(before)
+ await field('cancel').and(dialog.getByRole('button',{name:s.cancel,exact:true})).click()
+ const question=page.getByRole('dialog',{name:s.discardTitle,exact:true})
+ await expect(question).toBeVisible()
+ await question.getByRole('button',{name:s.continue,exact:true}).click();await expect(question).toHaveCount(0)
+ await expect(qty).toHaveValue('125');await expect(expiry).toHaveValue('2026-12-30')
+ await qty.fill('0');await submit.click();await expect(qty).toHaveAttribute('aria-invalid','true')
+ expect(await records(page)).toEqual(before)
+ await qty.fill('125');await expect(qty).not.toHaveAttribute('aria-invalid','true')
+ const errorNotice=page.getByRole('button',{name:s.closeNotice}).first();if(await errorNotice.isVisible())await errorNotice.click()
+ await submit.click();await expect(dialog).toHaveCount(0)
+ const bought=await records(page)
+ expect(bought.stockLots).toHaveLength(before.stockLots.length+1)
+ expect(bought.stockOperations).toHaveLength(before.stockOperations.length+1)
+ expect(bought.stockLots).toContainEqual(expect.objectContaining({productId:'receipt-geometry-product',initialQty:125000,purchasedOn:'2026-12-28',expiresOn:'2026-12-30'}))
+ expect(bought.stockOperations).toContainEqual(expect.objectContaining({intent:expect.stringContaining('"purchase","receipt-geometry-product",125000')}))
+ const notice=page.getByRole('button',{name:s.closeNotice}).first();if(await notice.isVisible())await notice.click()
+ await add.click();await home.click();await chooseIngredient(dialog,s.product,productName)
+ await expect(qty).toHaveValue('');await expect(expiry).toHaveValue('')
+ await qty.fill('200');await submit.click();await expect(dialog).toHaveCount(0)
+ const stocked=await records(page)
+ expect(stocked.stockLots).toHaveLength(before.stockLots.length+2)
+ expect(stocked.stockOperations).toHaveLength(before.stockOperations.length+2)
+ expect(stocked.stockOperations).toContainEqual(expect.objectContaining({intent:expect.stringContaining('"existing-stock","receipt-geometry-product",200000')}))
+ expect(stocked.stockLots).toContainEqual(expect.objectContaining({productId:'receipt-geometry-product',initialQty:200000}))
+ expect(stocked.mealPlans).toEqual(before.mealPlans);expect(stocked.cookedBatches).toEqual(before.cookedBatches)
+}

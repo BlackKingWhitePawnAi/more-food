@@ -57,8 +57,8 @@ test('one configured unit defaults on explicit purchase selection; plus product 
  await dismiss(page)
  const home=await openHomeReceipt(page)
  await chooseIngredient(home,'Товар','Шоколад 90 г')
- await expect(home.getByLabel(/^Количество/)).toHaveValue('')
- await home.getByLabel(/^Количество/).fill('25')
+ await expect(home.getByLabel('Количество (г)',{exact:true})).toHaveValue('')
+ await home.getByLabel('Количество (г)',{exact:true}).fill('25')
  await home.getByRole('button',{name:'Подтвердить запас дома'}).click()
  await expect(home).toHaveCount(0)
  const homeSaved=await data(page)
@@ -122,7 +122,7 @@ test('planned eating dialog plus creates genuine cooking batch or actual receipt
  await product.getByLabel('Размер упаковки').fill('100')
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(product).toHaveCount(0)
- await receipt.getByLabel(/^Количество/).fill('100')
+ await receipt.getByLabel('Количество (г)',{exact:true}).fill('100')
  // The real receipt transaction shares the ingredients table. While it is
  // waiting for that write lock, changing kind or submitting again is unsafe.
  const release=await holdIngredientWrite(page)
