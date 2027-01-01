@@ -31,6 +31,7 @@ export class VenueRepository{
  }))})}
 }
 export interface MenuImportSelection{draft:RestaurantRecipeDraft;action:'create'|'update'|'keep';expectedUpdatedAt?:string}
+export type MenuImportOutcome={status:'existing';receipt:MenuImportRecord}|{status:'committed';receipt:MenuImportRecord;changed:StoredRestaurantRecipe[]}
 export interface CommitMenuImport{id:string;venueId:string;requestKey:string;method:MenuImportRecord['method'];sourceHash:string;selections:readonly MenuImportSelection[];warnings?:string[];rawText?:string}
 export async function hashMenuRawText(text:string){
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))].map(n=>n.toString(16).padStart(2,'0')).join('')
@@ -71,7 +72,10 @@ export class RestaurantRecipeRepository{
   const venue=await this.db.venues.get(r.venueId);if(!archived&&(!venue||venue.archivedAt))throw new VenueRepositoryError('INVALID_STATE',message('venue.repository.restoreVenue'))
   const now=nextTime(this.clock,r.updatedAt),{archivedAt,...base}=r;await this.db.recipes.put(validateRestaurantRecord({...base,updatedAt:now,...(archived?{archivedAt:archivedAt??now}:{})}))
  }))})}
- async commitImport(input:CommitMenuImport):Promise<MenuImportRecord>{return diagnoseMutation('map','commitMenuImport',async(_setContext,trace)=>{
+ async commitImport(input:CommitMenuImport):Promise<MenuImportRecord>{return (await this.commitImportWithOutcome(input)).receipt}
+ /** The outcome is captured in the same transaction as idempotency checks.
+  * Only newly committed recipe writes may carry sidecar annotations. */
+ async commitImportWithOutcome(input:CommitMenuImport):Promise<MenuImportOutcome>{return diagnoseMutation('map','commitMenuImport',async(_setContext,trace)=>{
   if(!input.selections.length||input.selections.length>300)throw new VenueRepositoryError('invalid',message('venue.repository.chooseDishes'))
   if(input.rawText!==undefined&&await hashMenuRawText(input.rawText)!==input.sourceHash)throw new VenueRepositoryError('CONFLICT',message('venue.repository.sourceChanged'))
   const selections=input.selections.map(s=>({...s,draft:validateRestaurantDraft(s.draft)}))
@@ -80,10 +84,11 @@ export class RestaurantRecipeRepository{
   const receipt=validateMenuImportRecord({id:input.id,venueId:input.venueId,requestKey:input.requestKey,method:input.method,sourceHash:input.sourceHash,intentHash,schemaVersion:1,importedAt:this.clock(),recipeIds:selections.map(s=>s.draft.id),warnings:input.warnings??[],...(input.rawText===undefined?{}:{rawText:input.rawText})})
   return diagnoseTransaction(trace,()=>this.db.transaction('rw',[this.db.venues,this.db.recipes,this.db.recipeItems,this.db.ingredients,this.db.menuImports],async()=>{
    const prior=await this.db.menuImports.where('[venueId+requestKey]').equals([receipt.venueId,receipt.requestKey]).first()
-   if(prior){if(prior.intentHash!==intentHash)throw new VenueRepositoryError('CONFLICT',message('venue.repository.requestConflict'));return prior}
+   if(prior){if(prior.intentHash!==intentHash)throw new VenueRepositoryError('CONFLICT',message('venue.repository.requestConflict'));return {status:'existing',receipt:prior} as const}
    const venue=await this.db.venues.get(receipt.venueId);if(!venue||venue.archivedAt||venue.kind==='grocery')throw new VenueRepositoryError('INVALID_STATE',message('venue.repository.venueUnavailable'))
-   for(const s of selections){const old=await this.db.recipes.get(s.draft.id);if(s.action==='create'&&old||s.action!=='create'&&(old?.sourceKind!=='restaurant'||old.venueId!==input.venueId||old.updatedAt!==s.expectedUpdatedAt))throw new VenueRepositoryError('CONFLICT',message('venue.repository.dishChanged'));if(s.action!=='keep')await this.saveInside(s.draft,s.expectedUpdatedAt,receipt.id)}
-   await this.db.menuImports.add(receipt);return receipt
+   const changed:StoredRestaurantRecipe[]=[]
+   for(const s of selections){const old=await this.db.recipes.get(s.draft.id);if(s.action==='create'&&old||s.action!=='create'&&(old?.sourceKind!=='restaurant'||old.venueId!==input.venueId||old.updatedAt!==s.expectedUpdatedAt))throw new VenueRepositoryError('CONFLICT',message('venue.repository.dishChanged'));if(s.action!=='keep')changed.push(await this.saveInside(s.draft,s.expectedUpdatedAt,receipt.id))}
+   await this.db.menuImports.add(receipt);return {status:'committed',receipt,changed} as const
   }))
  })}
 }

@@ -9,7 +9,7 @@ import {ingredientPresentation} from './ingredients'
 export function productPresentation(product:Product,ingredient:Ingredient|undefined,locale:BuiltInLocale){
  const related=ingredient?ingredientPresentation(ingredient,locale):undefined
  const canonical=[product.name,product.brand??'',product.gtin14??'',...(related?.searchFields??[])]
- if(!ingredient||!isGenericIngredientProduct(product,ingredient))return {name:product.name,searchFields:canonical}
+ if(!ingredient||!isGenericIngredientProduct(product,ingredient))return {name:product.name,searchFields:canonical,generated:false}
  const name=createTranslator(locale)('scanEat.unbranded',{name:related!.name})
- return {name,searchFields:[...canonical,name,createTranslator('en')('scanEat.unbranded',{name:ingredientPresentation(ingredient,'en').name}),createTranslator('ru')('scanEat.unbranded',{name:ingredientPresentation(ingredient,'ru').name})]}
+ return {name,generated:true,searchFields:[...canonical,name,createTranslator('en')('scanEat.unbranded',{name:ingredientPresentation(ingredient,'en').name}),createTranslator('ru')('scanEat.unbranded',{name:ingredientPresentation(ingredient,'ru').name})]}
 }

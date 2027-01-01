@@ -1,3 +1,4 @@
+import {OriginalLanguageBadge,OriginalLanguageEditor,useOriginalTextLanguage,useOriginalTextLanguages} from '../../i18n/free-text/react'
 import {productPresentation} from '../../i18n/content/products'
 import {receiptFailureMessage} from '../../i18n/receiptFailure'
 import {useLocale} from '../../i18n/react'
@@ -30,6 +31,7 @@ import { ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { useAction, useCurrentLocalDate } from '../planning/common'
 import styles from '../planning/Planning.module.css'
 import receiptStyles from './ReceiptImportDialog.module.css'
+import {receiptTextId,saveAddedReceiptLanguages,type LineLanguageDraft} from './receiptSourceLanguage'
 import {nextRecognitionProgress,type RecognitionProgress} from '../label-ocr/recognitionProgress'
 
 const units = ['g','kg','ml','l','pcs','pack'] as const
@@ -110,6 +112,20 @@ const emptyReceipt = (fiscal?: FiscalIdentity): NormalizedReceipt => ({
 function money(minor: number,locale:string) {
   return new Intl.NumberFormat(locale,{style:'currency',currency:'RUB'}).format(minor/100)
 }
+function ReceiptLineLanguageEditor({itemId,text,drafts,disabled,label,showOriginal}:{itemId:string;text:string;drafts:Map<string,LineLanguageDraft>;disabled:boolean;label:string;showOriginal:boolean}){
+  const controller=useOriginalTextLanguages({kind:'receipt'})
+  useEffect(()=>{
+    const draft={text,save:controller.save}
+    drafts.set(itemId,draft)
+    return ()=>{if(drafts.get(itemId)===draft)drafts.delete(itemId)}
+  },[controller,text,itemId,drafts])
+  return <>{showOriginal&&<p lang={controller.language('text',text)} dir="auto">{text}</p>}<OriginalLanguageEditor controller={controller} disabled={disabled} fields={[{field:'text',label,text}]}/></>
+}
+function ImportedReceiptText({receiptId,itemId,text}:{receiptId:string;itemId:string;text:string}){
+  const source={kind:'receipt' as const,id:receiptTextId(receiptId,itemId),field:'text' as const,text}
+  const language=useOriginalTextLanguage(source)
+  return <><p lang={language} dir="auto">{text}</p><OriginalLanguageBadge {...source}/></>
+}
 export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported,onCancelled }: { fiscal?: FiscalIdentity; onClose: () => void; diagnosticTrace?:DiagnosticTrace; onImported?:()=>void; onCancelled?:()=>void }) {
   const {t,locale}=useLocale()
   const symbols:Record<typeof units[number],string>={g:t('recipe.unit.g'),kg:t('recipe.unit.kg'),ml:t('recipe.unit.ml'),l:t('recipe.unit.l'),pcs:t('receipt.pieces'),pack:t('receipt.packs')}
@@ -120,6 +136,8 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
   const [receipt,setReceipt]=useState(()=>emptyReceipt(fiscal))
   const [date,setDate]=useState(fiscal?.date ?? today)
   const [rows,setRows]=useState<Record<string,Row>>({})
+  const sourceLanguageDrafts=useRef(new Map<string,LineLanguageDraft>())
+  const [sourceRevision,setSourceRevision]=useState(0),[annotationRevision,setAnnotationRevision]=useState(0)
   const [removedIds,setRemovedIds]=useState<string[]>([])
   const [text,setText]=useState(''),[parsedText,setParsedText]=useState(''),[json,setJson]=useState(''),[parsedJson,setParsedJson]=useState('')
   const [unknownSale,setUnknownSale]=useState(false),[summaryChecked,setSummaryChecked]=useState(false)
@@ -178,6 +196,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
 
   function replaceReceipt(next:NormalizedReceipt){
     fileGeneration.current++;pendingText.current=false
+    sourceLanguageDrafts.current.clear();setSourceRevision(previous=>previous+1)
     setReceipt(next);setRows({});setRemovedIds([]);setSaved(false);setOverlap(false);setUnknownSale(false);setSummaryChecked(false)
     setSourceError('')
     if(next.date)setDate(next.date)
@@ -353,11 +372,16 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       if (!overlap && (await receiptRepository.possibleOverlaps(date,lines.map(line=>line.productId),receiptId)).length) {
         failSave(message('receipt.possibleOverlap'))
       }
-      await receiptRepository.import({
+      const languageDrafts=new Map(sourceLanguageDrafts.current)
+      const result=await receiptRepository.import({
         receipt:{...receipt,id:receiptId,items:receipt.items.map(item=>reviewed.get(item.id)??item)},
         sourceItems:receipt.items.map(item=>item.rawName.trim()?item:reviewed.get(item.id)??item),
         purchasedOn:date,lines,acceptPossibleOverlap:overlap,acceptUnknownSale:unknownSale,
       },diagnosticTrace)
+      if(languageDrafts.size){
+        if(!await saveAddedReceiptLanguages(receiptId,result.added,reviewed,languageDrafts))notify(message('sourceLanguage.saveFailed'),'info')
+        setAnnotationRevision(previous=>previous+1)
+      }
       onImported?.()
       setReceipt(previous=>({...previous,id:receiptId,items:previous.items.map(item=>
         item.rawName.trim()?item:reviewed.get(item.id)??item)}))
@@ -418,13 +442,14 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           const previousImport=imported.find(record=>record.itemId===item.id)
           const isImported=Boolean(previousImport)
           const sourceChanged=previousImport&&previousImport.signature!==receiptLineSignature(item)
+          const originalLineText=item.rawText||(row.name??item.rawName).trim()
           return <fieldset key={item.id} data-receipt-row disabled={busy||isImported}>
             <legend>{item.rawName||t('receipt.item')}</legend>
-            {isImported?<p>{sourceChanged?t('receipt.changedImportedLine'):t('receipt.alreadyImported')}</p>:<>
+            {previousImport?<><p>{sourceChanged?t('receipt.changedImportedLine'):t('receipt.alreadyImported')}</p><ImportedReceiptText key={annotationRevision} receiptId={previousImport.receiptId} itemId={previousImport.itemId} text={previousImport.rawText}/></>:<>
               <div className={receiptStyles.rowActions}><label className={receiptStyles.check}><input type="checkbox" disabled={item.kind==='excluded'&&!row.food} checked={row.enabled??false} onChange={event=>update(item.id,{enabled:event.target.checked})} /> <span>{t('receipt.addToPurchases')}</span></label><IconButton icon="delete" variant="text" label={t('receipt.removeItemLabel',{name:item.rawName||t('receipt.item')})} onClick={()=>void removeItem(item)}/></div>
               {item.kind==='excluded'&&<label className={receiptStyles.check}><input type="checkbox" checked={row.food??false}
                 onChange={event=>update(item.id,{food:event.target.checked,enabled:false})} /> {t('receipt.foodItem')}</label>}
-              {item.rawText&&<p>{item.rawText}</p>}
+              {originalLineText&&<ReceiptLineLanguageEditor key={JSON.stringify([sourceRevision,item.id,originalLineText])} itemId={item.id} text={originalLineText} drafts={sourceLanguageDrafts.current} disabled={busy} label={t('receipt.item')} showOriginal={Boolean(item.rawText)}/>}
               <div className={styles.grid}>
                 <FloatingLabel caption={t('receipt.itemName')}><input value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></FloatingLabel>
                 <FloatingLabel caption={t('receipt.quantity')}><input inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>

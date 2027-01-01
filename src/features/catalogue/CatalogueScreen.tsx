@@ -1,3 +1,5 @@
+import {OriginalLanguageEditor,OriginalLanguageBadge,originalLanguageName,useOriginalTextLanguage,useOriginalTextLanguages} from '../../i18n/free-text/react'
+import {originalTextStorage} from '../../i18n/free-text/storage'
 import {productPresentation} from '../../i18n/content/products'
 import {catalogueFailureMessage,catalogueFailureField} from '../../i18n/catalogueFailure'
 import {useReportNotify} from '../diagnostics/ErrorReportProvider'
@@ -105,6 +107,8 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
 }) {
   const {t}=useLocale()
   const defaults = initial ?? copy
+  const [originalName,setOriginalName]=useState(defaults?.name??'')
+  const sourceLanguage=useOriginalTextLanguages({kind:'ingredient',initialId:initial?.id,initialText:{name:initial?.name}})
   const nameInput = useRef<HTMLInputElement>(null)
   useEffect(() => { if (copy) nameInput.current?.focus() }, [copy])
   const saving=useRef(false)
@@ -138,14 +142,17 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
         ...(weight !== undefined ? { pieceWeightG: weight } : {}),
         ...(nutrition ? { defaultNutrition: nutrition } : {}),
       }
-      await trackAppOperation(()=>save(draft))
+      await trackAppOperation(async()=>{
+        await save(draft)
+        if(!await sourceLanguage.save(draft.id,{name:draft.name}))notify(message('sourceLanguage.saveFailed'),'error')
+      })
     } catch (e) { const errorMessage=catalogueFailureMessage(e)??message('catalogue.ingredientSaveError');highlightCatalogueError(form,errorMessage,e);notifyError(errorMessage,e) }
     finally { saving.current=false;setBusy(false) }
   }
-  return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
+  return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} data-draft-dirty={sourceLanguage.dirty||undefined} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
     {!hideTitle&&<h3>{initial ? t('catalogue.editIngredient') : copy ? t('catalogue.copyIngredient') : t('catalogue.newIngredient')}</h3>}
     {copy && <p className={styles.note}>{t('catalogue.copyNote')}</p>}
-    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input ref={nameInput} name="name" required defaultValue={defaults?.name ?? ''} /></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
     <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
       <FloatingLabel caption={<>{t('catalogue.category')}</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
@@ -154,6 +161,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
       <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
+    <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('catalogue.name'),text:originalName.trim()}]} disabled={busy}/>
     <div className={styles.actions}><Button disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
   </form>
 }
@@ -195,6 +203,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     return !state.values.name&&initialName?{values:{...state.values,name:initialName},sources:{...state.sources,name:'manual' as const}}:state
   })
   const {values,sources}=draftState
+  const sourceLanguage=useOriginalTextLanguages({kind:'product',initialId:initial?.id,initialText:{name:initial?.name,composition:initial?.composition}})
   const savedProducts=useLiveQuery(()=>repository.products(),[repository],[])
   const brands=brandSuggestions(savedProducts.map(product=>product.brand),values.brand)
   const [nutritionTouched,setNutritionTouched]=useState<ReadonlySet<NutrientKey>>(()=>new Set())
@@ -276,6 +285,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   }
   function applyLabel(label:LabelReviewDraft){
     const merged=mergeLabel(draftState,label,mode,unitChosen,basisChosen)
+    if(comparisonChanged('name',draftState.values,merged.state.values))sourceLanguage.resetField('name')
+    if(comparisonChanged('composition',draftState.values,merged.state.values))sourceLanguage.resetField('composition')
     setDraftState(merged.state)
     if(merged.state.sources.basis==='label')setBasisChosen(true)
     setConflicts(old=>[...old.filter(item=>item.source==='off'&&!comparisonChanged(item.field,draftState.values,merged.state.values)),...merged.conflicts])
@@ -303,6 +314,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     const result=mergeOffDraft(draftState,draft,{requestedGtin,mode,unitChosen,basisChosen,ingredient})
     if(!result.ok)return result.reasonMessage
     setOffDraft({...draft,provenance:result.provenance,unconfirmedNutrition:result.unconfirmedNutrition})
+    if(comparisonChanged('name',draftState.values,result.state.values))sourceLanguage.resetField('name')
+    if(comparisonChanged('composition',draftState.values,result.state.values))sourceLanguage.resetField('composition')
     setOffWarnings(result.warningMessages);setDraftState(result.state)
     setConflicts(old=>[...old.filter(item=>!comparisonChanged(item.field,draftState.values,result.state.values)),...result.conflicts])
     if(result.state.sources.package==='off')setUnitChosen(true)
@@ -337,6 +350,8 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
   function applyConflict(conflict:LabelConflict){
     const next=conflict.apply(draftState)
     if(next===draftState){setConflicts(old=>old.filter(item=>item!==conflict));notify(message('catalogue.staleConflict'),'info');return}
+    if(comparisonChanged('name',draftState.values,next.values))sourceLanguage.resetField('name')
+    if(comparisonChanged('composition',draftState.values,next.values))sourceLanguage.resetField('composition')
     setDraftState(next)
     if(conflict.source==='off')setGtinConfirmed(false)
     if(conflict.field==='package')setUnitChosen(true)
@@ -405,12 +420,15 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         ...(packageQuantity!==undefined?{packageQty:toMilliQuantity(packageQuantity)}:{}),
         ...(step!==undefined?{purchaseStep:toMilliQuantity(step)}:{}),
       }
-      await trackAppOperation(()=>save(draft,photo))
+      await trackAppOperation(async()=>{
+        await save(draft,photo)
+        if(!await sourceLanguage.save(draft.id,{name:draft.name,composition: draft.composition??''}))notify(message('sourceLanguage.saveFailed'),'error')
+      })
     }catch(e){const errorMessage=catalogueFailureMessage(e)??message('catalogue.productSaveError');highlightCatalogueError(form,errorMessage,e);notifyError(errorMessage,e)}
     finally{saving.current=false;setBusy(false)}
   }
   return <>
-    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto||nutritionTouched.size)||undefined}
+    <form ref={formRef} onSubmit={submit} className={styles.form} hidden={labelOpen} noValidate aria-busy={busy} data-draft-dirty={Boolean(labelPhoto||offPhoto||pendingLabelPhoto||nutritionTouched.size||sourceLanguage.dirty)||undefined}
       onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
       {!hideTitle&&<h3>{initial?t('catalogue.editProduct'):t('catalogue.newProduct')}</h3>}
       {provenance.source==='off'&&<OffAttribution provenance={provenance}/>}
@@ -450,7 +468,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         createLabel={t('catalogue.createIngredient')} onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
-        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input name="name" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input name="name" lang={sourceLanguage.language('name',values.name.trim())} dir="auto" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
         <FreeTextAutocomplete label={t('catalogue.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
           onChange={brand=>update('brand',brand,'brand')} hint={sourceHint('brand')} disabled={busy}/>
         <div className={styles.sourceNotice} role="group" aria-label={t('catalogue.barcodeOptional')}>
@@ -474,7 +492,11 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
         <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
-      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
+      <OriginalLanguageEditor controller={sourceLanguage} fields={[
+        {field:'name',label:t('catalogue.name'),text:values.name.trim()},
+        {field:'composition',label:t('catalogue.composition'),text:values.composition.trim()}
+      ]} disabled={busy}/>
       {offDraft&&<OffPhotoImport diagnosticTrace={diagnosticTrace} draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote([])}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label={t('catalogue.choosePhoto')}>
@@ -654,17 +676,25 @@ function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherite
   </>
 }
 
+function OriginalProductName({product,displayName,generated}:{product:Product;displayName:string;generated:boolean}){
+  const {locale}=useLocale()
+  const translated=displayName!==product.name
+  const language=useOriginalTextLanguage({kind:'product',id:product.id,field:'name',text:generated?'':product.name})
+  return <span lang={generated?locale:language} dir={translated?undefined:'auto'}>{displayName}</span>
+}
+
 function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:ReactNode}) {
   const {locale,t}=useLocale()
   const display=ingredientPresentation(ingredient,locale)
+  const originalLanguage=useOriginalTextLanguage({kind:'ingredient',id:ingredient.id,field:'name',text:display.vocabulary?'':ingredient.name})
   const nutrition=ingredient.defaultNutrition
   return <li className={styles.ingredientCard}>
     <div className={styles.rowIdentity}>
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
-        <h4>{display.name}</h4>
+        <h4 lang={display.vocabulary?locale:originalLanguage} dir={display.vocabulary?undefined:'auto'}>{display.name}</h4>
         <p>{display.category||t('catalogue.ingredient')}{'\u00a0·\u00a0'}{unitLabel(t,ingredient.baseUnit)}</p>
-        <div className={styles.badges}><NutritionBadge nutrition={nutrition}/></div>
+        <div className={styles.badges}><NutritionBadge nutrition={nutrition}/>{originalLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(originalLanguage)})}</Badge>}</div>
       </div>
     </div>
     <div className={styles.ingredientActions}>{actions}</div>
@@ -720,7 +750,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     if(!remove||removeBusy)return
     setRemoveBusy(true);setRemoveError('')
     try{
-      await trackAppOperation(()=>remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
+      await trackAppOperation(async()=>{
+        await (remove.kind==='ingredient'?repository.deleteIngredient(remove.id):repository.deleteProduct(remove.id))
+        if(remove.kind==='ingredient')await originalTextStorage.clear({kind:'ingredient',id:remove.id,field:'name'})
+        else {await originalTextStorage.clear({kind:'product',id:remove.id,field:'name'});await originalTextStorage.clear({kind:'product',id:remove.id,field:'composition'})}
+      })
       confirm.current?.close();setRemove(null);requestAnimationFrame(()=>catalogueSearch.current?.focus());notify(message('catalogue.deleted'))
     }catch(e){const errorMessage=catalogueFailureMessage(e)??message('catalogue.deleteError');setRemoveError(errorMessage);notifyError(errorMessage,e)}
     finally{setRemoveBusy(false)}
@@ -781,11 +815,11 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           const favoriteChoice=favoriteChoices[item.ingredientId]
           const preferred = (favoriteChoice?favoriteChoice.value:ingredient?.preferredProductId) === item.id
           const displayNutrition=productNutritionDisplay(item.nutrition,ingredient?.defaultNutrition)
-          const displayName=productPresentation(item,ingredient,locale).name
+          const presentation=productPresentation(item,ingredient,locale),displayName=presentation.name
           return <li className={styles.productCard} key={item.id}>
             <div className={styles.productHeading}>
               <ProductThumbnail photoId={item.photoId} repository={repository}/>
-              <h4>{item.brand ? item.brand + ' · ' : ''}{displayName}</h4>
+              <h4>{item.brand ? item.brand + ' · ' : ''}<OriginalProductName product={item} displayName={displayName} generated={presentation.generated}/></h4>
               <div className={styles.productHeadingActions}>
                 <IconButton density="card" icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
@@ -803,7 +837,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               {item.gtin14 && <small>GTIN: {displayGTIN(item.gtin14)}</small>}
               <ProductPhotoCredit photoId={item.photoId} repository={repository}/>
               <div className={styles.badges}>
-                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>
+                <NutritionBadge nutrition={displayNutrition.nutrition} estimated={displayNutrition.inherited.length>0||Boolean(displayNutrition.alternate)}/>{!presentation.generated&&<OriginalLanguageBadge kind="product" id={item.id} field="name" text={item.name}/>}
                 {(displayNutrition.inherited.length>0||displayNutrition.alternate)&&<Badge tone="info">{t('catalogue.nutritionEstimate')}</Badge>}
               </div>
             </div>

@@ -1,3 +1,4 @@
+import {OriginalLanguageBackupSettings} from '../features/settings/OriginalLanguageBackupSettings'
 import {useLocale} from '../i18n/react'
 import {LanguageSettings} from '../features/settings/LanguageSettings'
 import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
@@ -54,6 +55,7 @@ function AppShell() {
   const pwa = usePwa()
   const notify = useNotify()
   const [backupBusy,setBackupBusy] = useState(false)
+  const [languageBackupBusy,setLanguageBackupBusy]=useState(false)
   const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
   const [updateBlocked,setUpdateBlocked] = useState(false)
   const [{selection:navigation,revealedIntent,visited},dispatchNavigation]=useReducer(navigationReducer,initialNavigation)
@@ -391,11 +393,11 @@ function AppShell() {
         </Suspense>
       </OperationScope>}
 
-      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
+      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
           <h2 id="settings-title">{t('nav.settings')}</h2>
           <form method="dialog">
-            <IconButton type="submit" icon="close" label={t('settings.close')} disabled={backupBusy} />
+            <IconButton type="submit" icon="close" label={t('settings.close')} disabled={backupBusy||languageBackupBusy} />
           </form>
         </header>
         <Card variant="outlined" className={styles.settingsCard} aria-label={t('settings.installOffline')}>
@@ -412,11 +414,12 @@ function AppShell() {
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         <DiagnosticsSettings/>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
-        <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+        {database.ready&&<OriginalLanguageBackupSettings disabled={backupBusy} onBusyChange={setLanguageBackupBusy}/>}
+        <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||languageBackupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
         }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
-        <form method="dialog"><Button type="submit" disabled={backupBusy}>{t('settings.done')}</Button></form>
+        <form method="dialog"><Button type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
       </dialog>
     </div>
   )

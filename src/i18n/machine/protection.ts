@@ -25,7 +25,7 @@ export function restoreMessage(protectedMessage:ProtectedMessage,result:string):
   // or parameter marker. The source sign/approximation belongs to the marker.
   for(const match of result.matchAll(/[+\-−≤≥≈~]=?\s*⟦MF_(\d+)⟧/gu)){
     const token=protectedMessage.tokens[Number(match[1])]
-    if(token&&/[\p{Nd}\{]/u.test(token))return
+    if(token&&/[\p{Nd}{]/u.test(token))return
   }
   const seen=new Set<number>()
   const markupOrder:number[]=[]

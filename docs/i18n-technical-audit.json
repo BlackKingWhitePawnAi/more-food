@@ -2284,8 +2284,8 @@
     {
       "path": "src/features/map/MenuDialog.tsx",
       "fingerprint": "8fe8f81e781bfce1d2dc0ee4",
-      "count": 1,
-      "reason": "Existing-recipe import action predicate selecting translated controls and preserving existing recipe data; stable action enum."
+      "count": 2,
+      "reason": "Existing-recipe import action predicate selecting translated controls and preserving existing recipe data; stable action enum. Stable keep import action condition also prevents applying new source annotation to an unchanged existing dish."
     },
     {
       "path": "src/features/map/MenuDialog.tsx",

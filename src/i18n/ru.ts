@@ -1,3 +1,4 @@
+import {sourceLanguageRu} from './messages/source-language.ru'
 import {starterIntegrationRu} from './messages/starter-integration.ru'
 import {nutritionDomainRu} from './messages/nutrition-domain.ru'
 import {sharePhaseCRu} from './messages/share-phase-c.ru'
@@ -25,6 +26,7 @@ export const ru={
  ...catalogueErrorsRu,
  ...sharePhaseCRu,
  ...nutritionDomainRu,
+ ...sourceLanguageRu,
  ...starterIntegrationRu,
  ...recipeIntegrationRu,
  ...mealIntegrationRu,

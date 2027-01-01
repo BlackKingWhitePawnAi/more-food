@@ -1,3 +1,4 @@
+import {OriginalLanguageEditor,useOriginalTextLanguages} from '../../i18n/free-text/react'
 import {productPresentation} from '../../i18n/content/products'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import { RequiredText } from '../../ui/RequiredText'
@@ -295,6 +296,8 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   const [servings,setServings]=useState(initialDraft?.servings==null?'':String(initialDraft.servings))
   const [category,setCategory]=useState<RecipeCategory|null>(initialDraft?.category??null)
   const [instructions,setInstructions]=useState([initialDraft?.instructions,initialDraft?.notes].filter(Boolean).join('\n\n'))
+  const originalLanguages=useOriginalTextLanguages({kind:'recipe'})
+  const languageFields=[{field:'title' as const,label:t('recipeIntegration.name'),text:title.trim()},...(instructions.trim()?[{field:'instructions' as const,label:t('recipeIntegration.instruction'),text:instructions.trim()}]:[])]
   const [rows,setRows]=useState<Record<string,RowState>>(()=>Object.fromEntries(initialDraft?.items.map(item=>[item.id,initialRow(item)])??[]))
   const [confirmed,setConfirmed]=useState<Record<string,true>>({})
   const [activeId,setActiveId]=useState('')
@@ -334,6 +337,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   function transition(next:Screen){setError(null);setScreen(next)}
   function install(next:ImportedRecipeDraft){
     if(!next.items.length)throw new WizardIssue(message('recipeIntegration.noIngredients'))
+    originalLanguages.reset()
     setDraft(next);setRecipeId(crypto.randomUUID());setTitle(next.title??'');setServings(next.servings==null?'':String(next.servings));setCategory(next.category??null)
     setInstructions([next.instructions,next.notes].filter(Boolean).join('\n\n'));setRows(Object.fromEntries(next.items.map(item=>[item.id,initialRow(item)])))
     setConfirmed({});setActiveId('');setSaved(null);setReturnTo('ingredient');transition('meta')
@@ -448,7 +452,11 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     try{
       if((unresolved.length>0||!servings.trim())&&!await ask({title:t('recipeIntegration.partialSave'),message:t('recipeIntegration.partialSaveMessage',{count:unresolved.length,servingNotice:!servings.trim()?t('recipeIntegration.partialServingNotice'):''}),confirmLabel:t('recipe.form.save'),cancelLabel:t('recipeIntegration.backToRefinement')}))return
       setSaving(true);setError(null)
-      const stored=await trackAppOperation(()=>onSave(reviewed.value))
+      const stored=await trackAppOperation(async()=>{
+        const recipe=await onSave(reviewed.value)
+        if(!await originalLanguages.save(recipe.id,{title:recipe.title,instructions:recipe.instructions}))notify(message('sourceLanguage.saveFailed'),'info')
+        return recipe
+      })
       setSaved(stored);if(selected!==null)setStoredIndices(previous=>[...previous,selected]);setDraft(null)
       onCommitted(stored);transition('success')
     }catch(e){showError(e)}
@@ -500,12 +508,13 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       {canResume&&!busy&&!error&&<Button variant="text" onClick={()=>transition(draft?'meta':'select')}>{t('recipeIntegration.returnDraft')}</Button>}
       {busy&&<><progress aria-label={t('recipeIntegration.loadingRecipe')}/><Button variant="outlined" onClick={cancelLoad}>{t('importAi.cancelLoad')}</Button></>}
       {screen==='select'&&<>{entries.map((entry,i)=><article className={styles.method} key={i}><span><strong>{entry.title??t('importAi.untitled')}</strong><small>{entry.servings??t('recipeIntegration.unknown')} · {t('importAi.ingredientCount',{count:entry.items.length})}</small></span>{storedIndices.includes(i)?<Badge tone="success">{t('importAi.saved')}</Badge>:<Button variant="outlined" onClick={()=>void chooseEntry(entry,i)}>{t('recipeIntegration.checkRecipe')}</Button>}</article>)}</>}
-      {screen==='meta'&&<><FloatingLabel caption={<RequiredText>{t('recipeIntegration.name')}</RequiredText>}><input id="import-title" required value={title} onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
+      {screen==='meta'&&<><FloatingLabel caption={<RequiredText>{t('recipeIntegration.name')}</RequiredText>}><input id="import-title" required value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
         <div className={styles.rowGrid}><FloatingLabel caption={t('recipeIntegration.servings')}><input id="import-servings" value={servings} onChange={event=>setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')}/></FloatingLabel><FloatingLabel caption={t('recipeIntegration.category')}><select value={category??''} onChange={event=>setCategory((event.target.value||null) as RecipeCategory|null)}><option value="">{t('recipeIntegration.noCategory')}</option>{RECIPE_CATEGORIES.map(value=><option value={value} key={value}>{t(`recipe.category.${value}`)}</option>)}</select></FloatingLabel></div>
+        <OriginalLanguageEditor controller={originalLanguages} fields={languageFields} disabled={saving||busy}/>
         <div className={styles.source}><strong>{t('importAi.ingredientCount',{count:items.length})}</strong><p>{t('recipeIntegration.reviewEach')}</p></div>{originPreview}<ExpansionItem heading={t('recipeIntegration.viewSource')}><p data-selectable-text className={styles.raw}>{draft?.rawText}</p></ExpansionItem></>}
       {screen==='ingredient'&&active&&rows[active.id]&&<IngredientStep key={active.id} source={active} row={rows[active.id]!} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} change={row=>editRow(active.id,row)}/>}
       {(screen==='navigator'||screen==='summary')&&<>{screen==='summary'&&<section className={styles.source} aria-label={t('recipeIntegration.summaryMeta')}><strong>{title}</strong><span>{servings.trim()?t('recipeIntegration.summaryServings',{amount:servings}):t('recipeIntegration.summaryUnknownServings')} · {category?t(`recipe.category.${category}`):t('recipeIntegration.noCategory')}</span></section>}<div className={styles.summaryCounts}><div className={styles.source}><strong>{checked}</strong><small>{t('recipeIntegration.summaryChecked')}</small></div><div className={styles.source}><strong>{unresolved.length}</strong><small>{t('recipeIntegration.summaryUncalculated')}</small></div>{removedCount>0&&<div className={styles.source}><strong>{removedCount}</strong><small>{t('recipeIntegration.summaryRemoved')}</small></div>}</div><div className={styles.summaryList}>{items.map(item=><button type="button" className={styles.summaryItem} key={item.id} disabled={saving||screen==='navigator'&&!confirmed[item.id]&&item.id!==firstPending?.id} onClick={()=>{setReturnTo(screen==='summary'?'summary':'ingredient');openIngredient(item.id)}}><Icon name={confirmed[item.id]&&rows[item.id]?.mode==='calculate'?'check':confirmed[item.id]&&rows[item.id]?.mode==='removed'?'delete':'info'}/><span>{sourceName(item,t)}</span><small>{rows[item.id]?.mode==='removed'?t('recipeIntegration.removedShort'):confirmed[item.id]?<>{estimateShown(item,rows[item.id]!,ingredients,products)&&<span role="img" aria-label={t('recipeIntegration.quantityEstimate')}>≈ </span>}<span>{displayAmount(rows[item.id]!,item,t,locale)}</span></> :t('recipeIntegration.notReviewed')}</small></button>)}</div>
-        {screen==='summary'&&<>{originPreview}{summaryNutrition?.ok&&<><NutritionPreview title={t('recipe.nutrition.whole')} totals={summaryNutrition.value.whole}/>{servings.trim()&&<NutritionPreview title={t('recipe.nutrition.serving')} totals={summaryNutrition.value.perServing}/>}</>}{missingNutrition>0&&<p className={styles.warning}>{t('recipeIntegration.missingNutrition',{count:missingNutrition})}</p>}{unresolved.length>0&&<p className={styles.warning}>{t('recipeIntegration.missingShopping',{count:unresolved.length})}</p>}{!servings.trim()&&<p className={styles.warning}>{t('recipeIntegration.noPerServing')}</p>}<ExpansionItem heading={t('recipe.card.instructions')}><FloatingLabel caption={t('recipeIntegration.instruction')}><textarea rows={5} value={instructions} onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><Button variant="text" onClick={()=>transition('meta')}>{t('recipeIntegration.editDetails')}</Button></>}</>}
+        {screen==='summary'&&<>{originPreview}{summaryNutrition?.ok&&<><NutritionPreview title={t('recipe.nutrition.whole')} totals={summaryNutrition.value.whole}/>{servings.trim()&&<NutritionPreview title={t('recipe.nutrition.serving')} totals={summaryNutrition.value.perServing}/>}</>}{missingNutrition>0&&<p className={styles.warning}>{t('recipeIntegration.missingNutrition',{count:missingNutrition})}</p>}{unresolved.length>0&&<p className={styles.warning}>{t('recipeIntegration.missingShopping',{count:unresolved.length})}</p>}{!servings.trim()&&<p className={styles.warning}>{t('recipeIntegration.noPerServing')}</p>}<ExpansionItem heading={t('recipe.card.instructions')}><FloatingLabel caption={t('recipeIntegration.instruction')}><textarea rows={5} value={instructions} lang={originalLanguages.language('instructions',instructions.trim())} dir="auto" onChange={event=>setInstructions(event.target.value)}/></FloatingLabel></ExpansionItem><OriginalLanguageEditor controller={originalLanguages} fields={languageFields} disabled={saving||busy}/><Button variant="text" onClick={()=>transition('meta')}>{t('recipeIntegration.editDetails')}</Button></>}</>}
       {screen==='success'&&saved&&<><Badge tone="success" icon="check">{t('importAi.saved')}</Badge><p>{t('recipeIntegration.savedInLibrary',{name:saved.title})}</p>{entries.length===storedIndices.length&&<Button variant="outlined" onClick={()=>onComplete(saved)}>{t('recipeIntegration.openRecipe')}</Button>}</>}
     </div>
     <footer className={styles.footer}>

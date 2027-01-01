@@ -1,3 +1,4 @@
+import {downloadJsonFile} from '../../ui/downloadJson'
 import type {MessageKey} from '../../i18n/types'
 import {useLocale} from '../../i18n/react'
 import {backupFailureMessage} from '../../i18n/backupFailure'
@@ -28,18 +29,8 @@ interface Preview {
   counts: readonly { messageKey: Extract<MessageKey, `backup.count.${string}`>; count: number }[]
 }
 
-function downloadJson(text: string): void {
-  const blob = new Blob([text], { type: 'application/json;charset=utf-8' })
-  const href = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = href
-  anchor.download = 'more-food-backup-' + new Date().toISOString().replaceAll(':', '-').replace(/\.\d{3}Z$/, 'Z') + '.json'
-  document.body.append(anchor)
-  try { anchor.click() } finally {
-    anchor.remove()
-    // Safari may not have finished opening the download immediately.
-    setTimeout(() => URL.revokeObjectURL(href), 60_000)
-  }
+function downloadJson(text:string):void{
+  downloadJsonFile(text,'more-food-backup-' + new Date().toISOString().replaceAll(':', '-').replace(/\.\d{3}Z$/, 'Z') + '.json')
 }
 
 

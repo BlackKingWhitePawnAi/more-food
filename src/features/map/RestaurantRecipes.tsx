@@ -1,3 +1,4 @@
+import {OriginalLanguageBadge,useOriginalTextLanguage} from '../../i18n/free-text/react'
 import {sortedRecipes,type RecipeSort} from '../../domain/recipes/sorting'
 import {RecipeSortControl} from '../recipes/RecipeSortControl'
 import {useLocale} from '../../i18n/react'
@@ -7,7 +8,7 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import {useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {restaurantRecipes,venues} from '../../infrastructure/venues/repository'
-import {calculateRestaurantNutrition,type StoredRestaurantRecipe} from '../../domain/venues'
+import {calculateRestaurantNutrition,type StoredRestaurantRecipe,type VenueRecord} from '../../domain/venues'
 import {SearchSelect} from '../../ui/SearchSelect'
 import {Button,Card,Badge} from '../../ui/components'
 import {RestaurantRecipeDialog,restaurantNutritionSummary} from './MenuDialog'
@@ -16,6 +17,14 @@ import {useAction} from '../planning/common'
 import type {RecipeDraft} from '../../domain/recipes'
 import {useNotify} from '../../ui/notify'
 import styles from './Map.module.css'
+function RestaurantOriginalTitle({dish}:{dish:StoredRestaurantRecipe}){
+ const lang=useOriginalTextLanguage({kind:'menu',id:dish.id,field:'title',text:dish.title})
+ return <><h3 lang={lang} dir="auto">{dish.title}</h3><OriginalLanguageBadge kind="menu" id={dish.id} field="title" text={dish.title}/></>
+}
+function RestaurantOriginalVenue({venue}:{venue:VenueRecord}){
+ const lang=useOriginalTextLanguage({kind:'venue',id:venue.id,field:'name',text:venue.name})
+ return <><Badge><span lang={lang} dir="auto">{venue.name}</span></Badge><OriginalLanguageBadge kind="venue" id={venue.id} field="name" text={venue.name}/></>
+}
 export function RestaurantRecipes({visible=true,onHomeClone,onHighlightMap}:{visible?:boolean;onHomeClone:(draft:RecipeDraft)=>void;onHighlightMap?:()=>void}){
  const {t,locale}=useLocale()
  const dishes=useLiveQuery(()=>restaurantRecipes.list(),[],[]),places=useLiveQuery(()=>venues.list(),[],[])
@@ -29,7 +38,7 @@ export function RestaurantRecipes({visible=true,onHomeClone,onHighlightMap}:{vis
   <SearchSelect label={t('restaurant.searchDishes')} options={[{value:'',label:t('restaurant.allDishes')},...filtered.map(d=>({value:d.id,label:d.title+' · '+(places.find(v=>v.id===d.venueId)?.name??'')}))]} value={selected} onChange={setSelected}/>
   <RecipeSortControl label={t('restaurant.sortDishes')} value={sort} onChange={setSort}/>
   {shown.length?shown.map(d=>{const venue=places.find(v=>v.id===d.venueId),n=calculateRestaurantNutrition(d)
-   return <Card className={styles.card} key={d.id}><h3>{d.title}</h3><Badge>{venue?.name??t('restaurant.venue')}</Badge>{d.menuCategory&&<small>{d.menuCategory}</small>}{d.portion&&<small>{t('restaurant.quantityWithUnit',{amount:formatNumber(locale,d.portion.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${d.portion.unit}`)})}</small>}<p>{restaurantNutritionSummary(n,t,locale)}</p>
+   return <Card className={styles.card} key={d.id}><RestaurantOriginalTitle dish={d}/>{venue?<RestaurantOriginalVenue venue={venue}/>:<Badge>{t('restaurant.venue')}</Badge>}{d.menuCategory&&<small>{d.menuCategory}</small>}{d.portion&&<small>{t('restaurant.quantityWithUnit',{amount:formatNumber(locale,d.portion.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${d.portion.unit}`)})}</small>}<p>{restaurantNutritionSummary(n,t,locale)}</p>
     <div className={styles.actions}><Button variant="tonal" onClick={()=>{if(editor)notify(message('restaurant.continueDish'),'info');else setEditor(d)}}>{t('restaurant.edit')}</Button><Button variant="tonal" onClick={()=>{if(!eat)setEat({dish:d,actual:true})}}>{t(d.portion?.unit==='ml'?'scanner.drink':'meal.eat')}</Button><Button variant="text" onClick={()=>{if(!eat)setEat({dish:d,actual:false})}}>{t('restaurant.schedule')}</Button><Button variant="text" onClick={()=>onHomeClone({id:crypto.randomUUID(),title:t('restaurant.homeCloneTitle',{title:d.title}),servings:1,category:d.category,items:d.items.length?d.items.map(i=>({id:crypto.randomUUID(),ingredientId:i.ingredientId??'',inputAmount:i.amount?i.amount.milli/1000:'',inputUnit:i.amount?.unit??'g',rawText:i.ingredientName})):[],instructions:t('restaurant.homeCloneInstructions',{venue:venue?.name??''})})}>{t('restaurant.homeClone')}</Button><Button variant="text" onClick={async()=>{if(await ask({title:message('restaurant.archiveTitle'),message:message('restaurant.archiveBody'),confirmLabel:message('restaurant.archiveConfirm'),cancelLabel:message('common.cancel')}))void a.run(async()=>{await restaurantRecipes.archive(d.id);setSelected('')},message('restaurant.archived'))}}>{t('restaurant.archive')}</Button></div>
 
    </Card>
