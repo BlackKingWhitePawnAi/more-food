@@ -1,5 +1,4 @@
-import {annotateSavedVenue} from './sourceLanguage'
-import {OriginalLanguageBadge,OriginalLanguageEditor,useOriginalTextLanguage,useOriginalTextLanguages} from '../../i18n/free-text/react'
+import {OriginalLanguageBadge,useOriginalTextLanguage} from '../../i18n/free-text/react'
 import {OutlinedSearchField} from '../../ui/SearchField'
 import {message as describeMessage,renderMessage,type MessageInput} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
@@ -9,15 +8,13 @@ import {beginDiagnostic,journal} from '../../infrastructure/diagnostics/journal'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {lazy,Suspense,useCallback,useDeferredValue,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type FormEvent,type PointerEvent,type MouseEvent} from 'react'
+import {lazy,Suspense,useCallback,useDeferredValue,useEffect,useEffectEvent,useLayoutEffect,useMemo,useRef,useState,type PointerEvent,type MouseEvent} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {venues,restaurantRecipes,venueFailureMessage} from '../../infrastructure/venues/repository'
-import {VENUE_KINDS,normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type VenueKind,type StoredRestaurantRecipe} from '../../domain/venues'
+import {normalizeMenuText,safeVenueLink,calculateRestaurantNutrition,matchMenuNutrition,type VenueRecord,type VenueDraft,type StoredRestaurantRecipe} from '../../domain/venues'
 import {canSearch,distanceKm,validPoint,venueProvider,matchesVenueCandidate,VenueSearchError,VenueSearchInputError,type GeoPoint,type GeoBounds,type VenueCandidate,type PoiProviderName} from '../../infrastructure/geo/overpass'
 import {loadMapCities,searchCities,CityLoadError,type MapCity} from '../../infrastructure/geo/cities'
 import {Button,Card,Chip,Badge,IconButton, ExpansionItem } from '../../ui/components'
-import {EntityDialogShell} from '../../ui/EntityDialogShell'
-import {RequiredText} from '../../ui/RequiredText'
 import {useAction} from '../planning/common'
 import {useNotify} from '../../ui/notify'
 import {NUTRIENT_KEYS} from '../../domain/nutrition'
@@ -27,12 +24,11 @@ import {DEFAULT_MAP_VIEW,clearMapPreference,readMapPreference,writeMapPreference
 import styles from './Map.module.css'
 import {RestaurantEatingDialog} from './RestaurantEatingForm'
 import {MenuImportDialog,RestaurantRecipeDialog} from './MenuDialog'
+import {VenueEditor,type FormDraft} from './VenueEditor'
 const poiProviderNames={dresel:'Dresel',privateCoffee:'Private.coffee'} as const
 const MapCanvas=lazy(()=>import('./MapCanvas'))
 const defaultView=(v:MapPosition)=>Math.abs(v.point.lat)<1e-7&&Math.abs(v.point.lng)<1e-7&&v.zoom===2
-const coordinate=(s:string)=>s.trim()&&/^[-+]?\d+(?:[.,]\d+)?$/.test(s.trim())?Number(s.replace(',','.')):NaN
 const draftOf=({nameNormalized,createdAt,updatedAt,archivedAt,...base}:VenueRecord):VenueDraft=>{void nameNormalized;void createdAt;void updatedAt;void archivedAt;return base}
-type FormDraft=Pick<VenueDraft,'id'|'source'|'favorite'>&Partial<VenueDraft>
 const localBounds=(p:GeoPoint):GeoBounds=>({south:Math.max(-90,p.lat-.03),west:Math.max(-180,p.lng-.03),north:Math.min(90,p.lat+.03),east:Math.min(180,p.lng+.03)})
 function searchErrorMessage(error:unknown):MessageInput{
  if(error instanceof VenueSearchError||error instanceof VenueSearchInputError)return describeMessage(`map.${error.reason}`)
@@ -45,28 +41,6 @@ function VenueOriginalName({venue,badge=true}:{venue:Pick<VenueRecord,'id'|'name
 function MenuOriginalTitle({dish}:{dish:StoredRestaurantRecipe}){
  const language=useOriginalTextLanguage({kind:'menu',id:dish.id,field:'title',text:dish.title})
  return <><strong lang={language} dir="auto">{dish.title}</strong><OriginalLanguageBadge kind="menu" id={dish.id} field="title" text={dish.title}/></>
-}
-function VenueEditor({draft,editing,onSaved,onCancel}:{draft:FormDraft;editing:boolean;onSaved:(v:VenueRecord)=>void;onCancel:()=>void}){
- const {t}=useLocale()
- const a=useAction(error=>venueFailureMessage(error)??describeMessage('notice.saveFailed')),notify=useNotify()
- const [nameText,setNameText]=useState(draft.name??'')
- const source=useOriginalTextLanguages({kind:'venue',initialId:editing?draft.id:undefined,initialText:{name:draft.name}})
- function submit(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();const data=new FormData(e.currentTarget)
-  const name=String(data.get('name')??'').trim(),kind=String(data.get('kind')) as VenueKind,lat=coordinate(String(data.get('lat'))),lng=coordinate(String(data.get('lng'))),address=String(data.get('address')??'').trim()
-  if(!name||!VENUE_KINDS.includes(kind)||!validPoint({lat,lng})){a.fail(describeMessage('map.invalidVenue'),e.currentTarget);return}
-  const {address:old,...base}=draft;void old
-  void a.run(async()=>{const saved=await venues.save({...base,name,kind,lat,lng,...(address?{address}:{})});if(!await annotateSavedVenue({id:base.id,name},saved,source.save))notify(describeMessage('sourceLanguage.saveFailed'),'error');onSaved(saved)},describeMessage('map.saved'))
- }
- return <EntityDialogShell title={editing?t('map.editVenue'):t('map.addVenue')} onCancel={onCancel} dirtyOnClose={source.dirty?true:undefined} operation={{status:a.busy?'running':'draft'}}>{close=><form className={styles.form} onSubmit={submit} noValidate>
-  <FloatingLabel caption={<><RequiredText>{t('map.name')}</RequiredText></>}><input required name="name" value={nameText} onChange={e=>setNameText(e.target.value)} lang={source.language('name',nameText.trim())} dir="auto"/></FloatingLabel>
-  <OriginalLanguageEditor controller={source} fields={[{field:'name',label:t('map.name'),text:nameText.trim()}]} disabled={a.busy}/>
-  <FloatingLabel caption={<><RequiredText>{t('map.kind')}</RequiredText></>}><select name="kind" required defaultValue={draft.kind??''}><option value="">{t('map.chooseKind')}</option>{VENUE_KINDS.map(k=><option key={k} value={k}>{t(`map.kind.${k}`)}</option>)}</select></FloatingLabel>
-  <FloatingLabel caption={<>{t('map.address')}</>}><input name="address" defaultValue={draft.address??''}/></FloatingLabel>
-  <div className={styles.coords}><FloatingLabel caption={<><RequiredText>{t('map.latitude')}</RequiredText></>}><input required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></FloatingLabel><FloatingLabel caption={<><RequiredText>{t('map.longitude')}</RequiredText></>}><input required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></FloatingLabel></div>
-  {(draft.source==='osm'||tileProvenance(draft))&&<small>{tileProvenance(draft)?t('map.osmTileSource'):t('map.osmSource')}</small>}
-  {a.error&&<p className={styles.error}>{a.error}</p>}
-  <div className={styles.actions}><Button disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
 }
 export default function MapScreen({active,onShopping}:{active:boolean;onShopping:()=>void}){
  const {locale,t}=useLocale()

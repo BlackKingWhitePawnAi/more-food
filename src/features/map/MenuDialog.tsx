@@ -10,7 +10,7 @@ import {useQuestion} from '../../ui/QuestionDialog'
 import {useEffect,useRef,useState,type FormEvent,type ReactNode,type RefObject} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {catalogue} from '../../infrastructure/catalogue/repository'
-import {restaurantRecipes,venueFailureMessage,type MenuImportSelection} from '../../infrastructure/venues/repository'
+import {restaurantRecipes,venues,venueFailureMessage,type MenuImportSelection} from '../../infrastructure/venues/repository'
 import {menuIdentity,validateRestaurantDraft,resolveRestaurantItem,calculateRestaurantNutrition,restaurantNutritionWarning,type RestaurantRecipeDraft,type RestaurantItemDraft,type StoredRestaurantRecipe,type VenueRecord} from '../../domain/venues'
 import {parseMenuPages,parseMenuJson,menuDraft,menuPrompt,parserMenuWarning,MenuImportFailure,type MenuImportV1} from '../../infrastructure/menu/import'
 import {normalizeQuantity,type Quantity,type BaseUnit} from '../../domain/quantities'
@@ -25,6 +25,7 @@ import {OcrLanguagePicker} from '../label-ocr/OcrLanguagePicker'
 import {readOcrLanguagePreference} from '../label-ocr/ocrLanguagePreference'
 import {initialTransform,prepareLabelImage,validateLabelPhoto} from '../../infrastructure/ocr/image-preparation'
 import styles from './Map.module.css'
+import {VenueEditor,type FormDraft} from './VenueEditor'
 const empty=(venueId:string):RestaurantRecipeDraft=>({id:crypto.randomUUID(),sourceKind:'restaurant',venueId,title:'',servings:1,compositionReviewed:false,items:[]})
 export function editableDish(d:StoredRestaurantRecipe):RestaurantRecipeDraft{
  const {createdAt,updatedAt,archivedAt,menuImportId,items,...base}=d;void createdAt;void updatedAt;void archivedAt;void menuImportId
@@ -61,8 +62,13 @@ function MenuReviewLanguage(props:{row:ReviewRow;disabled:boolean;writers:RefObj
  const {t}=useLocale(),[opened,setOpened]=useState(false)
  return <ExpansionItem heading={t('sourceLanguage.heading')} onToggle={e=>{if(e.currentTarget.open)setOpened(true)}}>{opened&&<MenuReviewLanguageContent {...props}/>}</ExpansionItem>
 }
-export function DishEditor({initial,onCancel,onApply,onSave,afterSave,label}:{initial:RestaurantRecipeDraft;onCancel:()=>void;onApply?:(draft:RestaurantRecipeDraft)=>void;onSave?:(draft:RestaurantRecipeDraft)=>Promise<void>;afterSave?:()=>void;label?:string}){
+export function DishEditor({initial,onCancel,onApply,onSave,afterSave,label,chooseVenue=false,returnFocusRef}:{initial:RestaurantRecipeDraft;onCancel:()=>void;onApply?:(draft:RestaurantRecipeDraft)=>void;onSave?:(draft:RestaurantRecipeDraft)=>Promise<StoredRestaurantRecipe>;afterSave?:(saved:StoredRestaurantRecipe)=>void;label?:string;chooseVenue?:boolean;returnFocusRef?:RefObject<HTMLElement|null>}){
  const {t,locale}=useLocale()
+ const places=useLiveQuery(()=>chooseVenue?venues.list():Promise.resolve([]),[chooseVenue],[])
+ const [venueId,setVenueId]=useState(initial.venueId),[venueError,setVenueError]=useState(false),[newVenue,setNewVenue]=useState<FormDraft>(),[committedVenue,setCommittedVenue]=useState<VenueRecord>()
+ const venuePlus=useRef<HTMLElement|null>(null)
+ if(committedVenue&&places.some(v=>v.id===committedVenue.id))setCommittedVenue(undefined)
+ const eligibleVenues=[...places,...(committedVenue&&!places.some(v=>v.id===committedVenue.id)?[committedVenue]:[])].filter(v=>v.kind!=='grocery')
  const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[]),[rows,setRows]=useState<RestaurantItemDraft[]>(()=>[...initial.items]),[preview,setPreview]=useState<ReturnType<typeof calculateRestaurantNutrition>>(),[createFor,setCreateFor]=useState<string>(),plus=useRef<HTMLElement|null>(null)
  const ask=useQuestion(),a=useAction(error=>inputError(error,message('notice.saveFailed'))),formRef=useRef<HTMLFormElement>(null)
  const notify=useNotify(),source=useOriginalTextLanguages({kind:'menu',initialId:initial.id,initialText:menuTexts(initial)}),writers=useRef<MenuTextWriters>(new Map()),dirtyFields=useRef(new Map<string,boolean>())
@@ -90,12 +96,14 @@ export function DishEditor({initial,onCancel,onApply,onSave,afterSave,label}:{in
    return {...row,ingredientName:name,ingredientSource:name===row.ingredientName?row.ingredientSource:'manual' as const,amount,amountSource:!amount?'unknown' as const:same?row.amountSource:'manual' as const}
   })
   const {portion:oldPortion,menuPrice,menuNutrition,nutritionOverrides,menuCategory,description,variant,...base}=initial;void oldPortion;void menuPrice;void menuNutrition;void nutritionOverrides;void menuCategory;void description;void variant
-  return validateRestaurantDraft({...base,title:get('title').trim(),items,compositionReviewed:data.has('reviewed'),...(get('category').trim()?{menuCategory:get('category').trim()}:{}),...(get('description').trim()?{description:get('description').trim()}:{}),...(get('variant').trim()?{variant:get('variant').trim()}:{}),...(portion?{portion}:{}),...(price===null?{}:{menuPrice:{amount:price,currency:currency||null}}),...(basis&&Object.values(printed).some(v=>v!==null)?{menuNutrition:{...printed,basis:basis as 'perServing'|'per100g'|'per100ml',source:'printed'}}:{}),...(Object.keys(manual).length?{nutritionOverrides:manual}:{})})
+  if(chooseVenue&&!eligibleVenues.some(v=>v.id===venueId)){setVenueError(true);throw new DishInputError(message('restaurant.chooseVenue'))}
+  return validateRestaurantDraft({...base,venueId,title:get('title').trim(),items,compositionReviewed:data.has('reviewed'),...(get('category').trim()?{menuCategory:get('category').trim()}:{}),...(get('description').trim()?{description:get('description').trim()}:{}),...(get('variant').trim()?{variant:get('variant').trim()}:{}),...(portion?{portion}:{}),...(price===null?{}:{menuPrice:{amount:price,currency:currency||null}}),...(basis&&Object.values(printed).some(v=>v!==null)?{menuNutrition:{...printed,basis:basis as 'perServing'|'per100g'|'per100ml',source:'printed'}}:{}),...(Object.keys(manual).length?{nutritionOverrides:manual}:{})})
  }
  function check(form:HTMLFormElement){const draft=read(form),items=draft.items.map(row=>resolveRestaurantItem(row,ingredients.find(i=>i.id===row.ingredientId))),n=calculateRestaurantNutrition({...draft,items});setPreview(n);return draft}
- function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();try{const d=check(e.currentTarget);if(onApply)onApply(d);else if(onSave)void a.run(async()=>{await onSave(d);if(!await saveMenuLanguages(source,writers.current,d))notify(message('sourceLanguage.saveFailed'),'error');afterSave?.()},message('restaurant.dishSaved'))}catch(error){a.fail(inputError(error,message('restaurant.checkDish')));setPreview(undefined)}}
- return <EntityDialogShell title={t('restaurant.dishTitle')} onCancel={onCancel} dirtyOnClose={()=>source.dirty||[...dirtyFields.current.values()].some(Boolean)?true:undefined} operation={{status:a.busy?'running':'draft'}}>{close=><>
+ function submit(e:FormEvent<HTMLFormElement>){e.preventDefault();try{const d=check(e.currentTarget);if(onApply)onApply(d);else if(onSave)void a.run(async()=>{const saved=await onSave(d);if(!await saveMenuLanguages(source,writers.current,d))notify(message('sourceLanguage.saveFailed'),'error');afterSave?.(saved)},message('restaurant.dishSaved'))}catch(error){a.fail(inputError(error,message('restaurant.checkDish')));setPreview(undefined)}}
+ return <EntityDialogShell title={t('restaurant.dishTitle')} onCancel={onCancel} returnFocusRef={returnFocusRef} dirtyOnClose={()=>source.dirty||[...dirtyFields.current.values()].some(Boolean)?true:undefined} operation={{status:a.busy?'running':'draft'}}>{close=><>
   <form ref={formRef} className={styles.form} noValidate onSubmit={submit}>
+   {chooseVenue&&<SearchSelect testId="restaurant-dish-venue" required label={t('restaurant.venue')} value={venueId} options={eligibleVenues.map(v=>({value:v.id,label:v.name}))} onChange={id=>{setVenueId(id);setVenueError(false)}} error={venueError?t('restaurant.chooseVenue'):undefined} disabled={a.busy} onCreate={trigger=>{venuePlus.current=trigger;setNewVenue({id:crypto.randomUUID(),source:'manual',favorite:false,kind:'restaurant'})}} createLabel={t('map.addVenue')} createTestId="restaurant-dish-create-venue"/>}
    <FloatingLabel caption={<>{t('restaurant.dishName')}</>}><input name="title" required value={titleText} onChange={e=>setTitleText(e.target.value)} lang={source.language('title',titleText.trim())} dir="auto"/></FloatingLabel><FloatingLabel caption={<>{t('restaurant.menuCategory')}</>}><input name="category" defaultValue={initial.menuCategory??''}/></FloatingLabel><FloatingLabel caption={<>{t('restaurant.variant')}</>}><input name="variant" defaultValue={initial.variant??''}/></FloatingLabel><FloatingLabel caption={<>{t('restaurant.description')}</>}><textarea name="description" value={noteText} onChange={e=>setNoteText(e.target.value)} lang={source.language('notes',noteText.trim())} dir="auto"/></FloatingLabel>
    {onSave&&<OriginalLanguageEditor controller={source} fields={[{field:'title',label:t('restaurant.dishName'),text:titleText.trim()},...(noteText.trim()?[{field:'notes' as const,label:t('restaurant.description'),text:noteText.trim()}]:[])]} disabled={a.busy}/>}
    <div className={styles.coords}><FloatingLabel caption={<>{t('restaurant.portionYield')}</>}><input name="portion" inputMode="decimal" defaultValue={initial.portion?initial.portion.milli/1000:''}/></FloatingLabel><FloatingLabel caption={<>{t('restaurant.unit')}</>}><select name="portionUnit" defaultValue={initial.portion?.unit??'g'}>{units(t)}</select></FloatingLabel></div>
@@ -113,7 +121,7 @@ export function DishEditor({initial,onCancel,onApply,onSave,afterSave,label}:{in
    <ExpansionItem heading={<>{t('restaurant.manualNutrition')}</>}>{NUTRIENT_KEYS.map(k=><div key={k}><FloatingLabel caption={t(`restaurant.nutrient.${k}`)}><input name={'manual-'+k} inputMode="decimal" defaultValue={initial.nutritionOverrides?.[k]??''}/></FloatingLabel>{Object.hasOwn(initial.nutritionOverrides??{},k)&&<label><input type="checkbox" name={'reset-'+k}/> {t('restaurant.resetAdjustment')}</label>}</div>)}</ExpansionItem>
    <Button variant="tonal" onClick={()=>{try{if(formRef.current)check(formRef.current)}catch(e){a.fail(inputError(e,message('restaurant.checkComposition')));setPreview(undefined)}}}>{t('restaurant.checkNutrition')}</Button>{preview&&<p role="status">{restaurantNutritionSummary(preview,t,locale)}{preview.warnings.length?' · '+preview.warnings.map(w=>renderMessage(t,restaurantNutritionWarning(w)??w)).join(' '):''}</p>}
    <div className={styles.actions}><Button type="submit" disabled={a.busy}>{label??t('restaurant.saveDish')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div>
-  </form>{createFor&&<IngredientFormDialog returnFocusRef={plus} cancel={()=>setCreateFor(undefined)} onSaved={ingredient=>{setRows(old=>old.map(x=>x.id===createFor?{...x,ingredientId:ingredient.id}:x));setCreateFor(undefined)}}/>}</>}</EntityDialogShell>
+  </form>{newVenue&&<VenueEditor draft={newVenue} editing={false} restaurantOnly returnFocusRef={venuePlus} onCancel={()=>setNewVenue(undefined)} onSaved={saved=>{setCommittedVenue(saved);setVenueId(saved.id);setVenueError(false);setNewVenue(undefined)}}/>}{createFor&&<IngredientFormDialog returnFocusRef={plus} cancel={()=>setCreateFor(undefined)} onSaved={ingredient=>{setRows(old=>old.map(x=>x.id===createFor?{...x,ingredientId:ingredient.id}:x));setCreateFor(undefined)}}/>}</>}</EntityDialogShell>
 }
 type ReviewRow={draft:RestaurantRecipeDraft;action:MenuImportSelection['action'];existing?:StoredRestaurantRecipe;included:boolean;manualAdded?:boolean;warnings:string[];raw?:string}
 export function MenuImportDialog({venue,onCancel,onSaved}:{venue:VenueRecord;onCancel:()=>void;onSaved:()=>void}){
@@ -159,7 +167,7 @@ export function MenuImportDialog({venue,onCancel,onSaved}:{venue:VenueRecord;onC
   {editing!==undefined&&rows[editing]&&<DishEditor initial={rows[editing]!.draft} label={t('restaurant.applyDraft')} onCancel={()=>setEditing(undefined)} onApply={draft=>{setRows(old=>old.map((r,i)=>i===editing?{...r,draft}:r));setEditing(undefined)}}/>}
  </section>}</EntityDialogShell>
 }
-export function RestaurantRecipeDialog({venue,initial,onSaved,onCancel}:{venue:VenueRecord;initial?:StoredRestaurantRecipe;onSaved:()=>void;onCancel:()=>void}){
- const [draft]=useState(()=>initial?editableDish(initial):empty(venue.id))
- return <DishEditor initial={draft} onCancel={onCancel} onSave={async d=>{await restaurantRecipes.save(d,initial?.updatedAt)}} afterSave={onSaved}/>
+export function RestaurantRecipeDialog({venue,initial,onSaved,onCancel,returnFocusRef}:{venue?:VenueRecord;initial?:StoredRestaurantRecipe;onSaved:(saved:StoredRestaurantRecipe)=>void;onCancel:()=>void;returnFocusRef?:RefObject<HTMLElement|null>}){
+ const [draft]=useState(()=>initial?editableDish(initial):empty(venue?.id??''))
+ return <DishEditor initial={draft} chooseVenue={!venue&&!initial} returnFocusRef={returnFocusRef} onCancel={onCancel} onSave={d=>restaurantRecipes.save(d,initial?.updatedAt)} afterSave={onSaved}/>
 }
