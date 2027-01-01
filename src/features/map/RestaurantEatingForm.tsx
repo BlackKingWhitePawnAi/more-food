@@ -51,7 +51,7 @@ export function RestaurantEatingForm({initialDate,initialRecipe,initialActual=fa
    if(mode==='weight'&&(!saved.portion||saved.portion.unit!==recipe?.portion?.unit)){setMode('servings');setCount(valid&&scaled>0?String(scaled):'')}
    if(venueId&&venueId!==saved.venueId)setVenueId(saved.venueId)
    setCreatedDish(saved);setRecipeId(saved.id);setEditor(undefined)
- }}/></>
+ }}/>}</>
 }
 export function RestaurantEatingDialog({recipe,actual,onCancel,onSaved}:{recipe:StoredRestaurantRecipe;actual:boolean;onCancel:()=>void;onSaved:(date:string)=>void}){
  const {t}=useLocale()

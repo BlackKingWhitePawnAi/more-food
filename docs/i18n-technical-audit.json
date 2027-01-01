@@ -2228,7 +2228,7 @@
       "reason": "Existing internal FormData field key shared by validation and OCR review, not its displayed localized caption."
     },
     {
-      "path": "src/features/map/MapScreen.tsx",
+      "path": "src/features/map/VenueEditor.tsx",
       "fingerprint": "065f652977413c5563394959",
       "count": 1,
       "reason": "Stable source enum predicate selecting localized provenance label."
