@@ -13,6 +13,13 @@ async function counts(page:Page){return page.evaluate(()=>new Promise<Record<str
   tx.onerror=()=>{db.close();reject(tx.error)}
  }
 }))}
+async function exceptions(page:Page){return page.evaluate(()=>new Promise<Array<{date:string;originalDate:string|undefined;status:string}>>((resolve,reject)=>{
+ const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error);req.onsuccess=()=>{
+  const db=req.result,tx=db.transaction('mealPlans','readonly'),rows=tx.objectStore('mealPlans').getAll()
+  tx.oncomplete=()=>{db.close();resolve(rows.result.map(row=>({date:row.date,originalDate:row.recurrence?.originalDate,status:row.status})))}
+  tx.onerror=()=>{db.close();reject(tx.error)}
+ }
+}))}
 test('indefinite weekly cooking projects future months and shopping, remembers exceptions, stops without backfill',async({page,isMobile})=>{
  test.setTimeout(90000)
  if(isMobile)await page.setViewportSize({width:320,height:800})
@@ -66,11 +73,22 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await go('Рацион')
  await chooser.fill('2026-12-31')
  await selectPlannedAction(day,'Перенести')
- await page.getByLabel('Новая дата').fill('2027-01-01')
- await page.getByRole('button',{name:'Сохранить перенос'}).click()
- await expect(day).toContainText('Гарнир по понедельникам');await dismiss()
+ const move=page.getByTestId('meal.event.move').and(page.getByRole('dialog',{name:'Перенести событие'}))
+ await expect(move).toBeVisible()
+ await move.getByLabel('Новая дата').fill('2027-01-01')
+ await move.getByRole('button',{name:'Сохранить перенос'}).click()
+ // The source card already contains this title. Wait for committed success
+ // and the destination selection before interacting with the background date.
+ await expect(move).toBeHidden()
+ await expect(page.locator('[data-notification-host]')).toContainText('Дата перенесена.')
+ await expect(chooser).toHaveValue('2027-01-01')
+ await expect(day).toContainText('Гарнир по понедельникам')
+ expect(await exceptions(page)).toEqual([{date:'2027-01-01',originalDate:'2026-12-31',status:'planned'}])
+ await dismiss()
  await chooser.fill('2026-12-31')
+ await expect(chooser).toHaveValue('2026-12-31')
  await expect(day.getByText('Гарнир по понедельникам',{exact:true})).toHaveCount(0)
+ await expect(day).toContainText('Нет блюд на выбранную дату.')
  await chooser.fill('2026-12-28')
  await selectPlannedAction(day,'Пропустить')
  await expect(day.getByText(/Пропущенные \(1\)/)).toBeVisible();await dismiss()
@@ -100,6 +118,10 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await expect(day.getByText('Гарнир по понедельникам',{exact:true})).toHaveCount(0)
  await chooser.fill('2027-01-01')
  await expect(day).toContainText('Гарнир по понедельникам')
+ expect(await exceptions(page)).toEqual(expect.arrayContaining([
+  {date:'2027-01-01',originalDate:'2026-12-31',status:'planned'},
+  {date:'2026-12-28',originalDate:'2026-12-28',status:'skipped'},
+ ]))
  expect(await counts(page)).toEqual({cookingSeries:1,mealPlans:2,stockLots:0,stockOperations:0,cookedBatches:0})
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth)).toBe(true)
 })
