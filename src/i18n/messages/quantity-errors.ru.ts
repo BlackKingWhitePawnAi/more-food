@@ -1,0 +1,20 @@
+export const quantityErrorsRu = {
+  "quantity.failure.numberOrFraction": "Количество должно быть числом или дробью",
+  "quantity.failure.nonnegative": "Количество должно быть конечным и неотрицательным",
+  "quantity.failure.amount": "Некорректное количество",
+  "quantity.failure.denominator": "Знаменатель дроби должен быть больше нуля",
+  "quantity.failure.unknownUnit": "Неизвестная единица",
+  "quantity.failure.safeRange": "Количество выходит за безопасный диапазон",
+  "quantity.failure.precision": "Количество меньше допустимой точности (0,001 единицы)",
+  "quantity.failure.unknownBaseUnit": "Неизвестная базовая единица",
+  "quantity.failure.choosePackage": "Выберите товар и его упаковку",
+  "quantity.failure.packageSize": "Размер упаковки должен быть положительным и безопасным",
+  "quantity.failure.unknownQuantityUnit": "Неизвестная единица количества",
+  "quantity.failure.storedQuantity": "Недопустимое хранимое количество",
+  "quantity.failure.calculationRange": "Количество выходит за диапазон вычисления",
+  "quantity.failure.servings": "Количество порций должно быть конечным и положительным",
+  "quantity.failure.missingDensity": "Не задан коэффициент: плотность (г/мл)",
+  "quantity.failure.missingPieceWeight": "Не задан коэффициент: масса съедобной части (г/шт.)",
+  "quantity.failure.invalidDensity": "Коэффициент должен быть конечным и положительным: плотность (г/мл)",
+  "quantity.failure.invalidPieceWeight": "Коэффициент должен быть конечным и положительным: масса съедобной части (г/шт.)"
+} as const

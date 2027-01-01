@@ -2,7 +2,7 @@ import {buildNutritionAnalytics} from '../../domain/analytics'
 import 'fake-indexeddb/auto'
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest'
 import {CatalogueRepository,MoreFoodDatabase} from '../catalogue/repository'
-import {PlanningRepository,frozenSnapshot,forecastProduct} from './repository'
+import {PlanningRepository,frozenSnapshot,forecastProduct,reversalReasonCode,reversalReason} from './repository'
 import {RecipeRepository} from '../recipes/repository'
 import type { RecipeCategory, ResolvedRecipe } from '../../domain/recipes'
 const MON='2026-12-28',TUE='2026-12-29',FRI='2027-01-01',THU='2026-12-31',SAT='2027-01-02',SUN='2027-01-03'
@@ -12,6 +12,21 @@ const makeRecipe=(id='r',productId:string|undefined='p',qty=500):ResolvedRecipe=
 beforeEach(async()=>{db=new MoreFoodDatabase('planning-test-'+crypto.randomUUID());cat=new CatalogueRepository(db);repo=new PlanningRepository(db,()=>`${MON}T12:00:00Z`,()=>SUN);await cat.saveIngredient({id:'i',name:'Курица',aliases:[],baseUnit:'g',source:'manual',defaultNutrition:{basis:'per100g',kcal:120,proteinG:20,fatG:4,carbsG:1}});await cat.saveProduct({id:'p',ingredientId:'i',name:'Курица 500г',purchaseMode:'packaged',packageQty:q(500),packageUnit:'g',source:'manual'});await cat.setPreferredProduct('i','p');await new RecipeRepository(db).save({id:'r',title:'Курица',servings:2,items:[{id:'item',ingredientId:'i',productId:'p',inputAmount:500,inputUnit:'g'}]})})
 afterEach(async()=>{await db.delete()})
 describe('planning persistence and transactions',()=>{
+  it('returns stable structured purchase failure without changing stock or journal',async()=>{
+    const stock=await repo.stock(),operations=await repo.operations()
+    await expect(repo.purchase({key:'bad-expiry-code',productId:'p',quantity:q(1),unit:'g',purchasedOn:TUE,expiresOn:MON})).rejects.toMatchObject({code:'INVALID_DATE',reason:'receiptExpiryPurchase',message:'Срок годности раньше даты покупки.'})
+    expect(await repo.stock()).toEqual(stock)
+    expect(await repo.operations()).toEqual(operations)
+  })
+  it('exposes stable reversal reason code without changing refusal or eligibility',async()=>{
+    await repo.purchase({key:'reason',productId:'p',quantity:q(500),unit:'g',purchasedOn:MON})
+    const purchase=(await repo.operations()).find(op=>op.id==='purchase:reason')!
+    expect(reversalReasonCode(purchase,await repo.operations(),await repo.stock())).toBeNull()
+    await repo.reverseOperation({key:'reason-undo',operationId:purchase.id})
+    const operations=await repo.operations(),stock=await repo.stock()
+    expect(reversalReasonCode(purchase,operations,stock)).toBe('already')
+    expect(reversalReason(purchase,operations,stock)).toBe('Операция уже отменена.')
+  })
   it('group ready intake and undo are all-or-nothing and preserve independent facts',async()=>{
     repo=new PlanningRepository(db,()=>MON+'T12:00:00.000Z',()=>SUN)
     await repo.purchase({key:'group-stock',productId:'p',quantity:q(2000),unit:'g',purchasedOn:MON})
@@ -194,7 +209,7 @@ describe('planning persistence and transactions',()=>{
     const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
     expect(inspectPlanningBackup(backup).data.mealPlans[0]).toEqual(first)
     expect(inspectPlanningBackup(backup).sourceVersion).toBe(18)
-    const legacy=JSON.parse(backup);legacy.schemaVersion=10
+    const legacy=JSON.parse(backup);legacy.schemaVersion=10;delete legacy.localePreference
     expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow()
     legacy.tables.mealPlans=[];expect(inspectPlanningBackup(JSON.stringify(legacy)).sourceVersion).toBe(10)
     const malformed=JSON.parse(backup);malformed.tables.mealPlans[0].scannedConsumption.unit='g'
@@ -926,7 +941,7 @@ describe('ready meal quick eat and separate cooking',()=>{
    const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
    const stamp=MON+'T12:00:00.000Z',backup=await exportPlanningBackup(db,stamp)
    expect(inspectPlanningBackup(backup).data.mealPlans.find(m=>m.id===input.id)?.immediateBatchConsumption).toBe(true)
-   const legacy=JSON.parse(backup);legacy.schemaVersion=9
+   const legacy=JSON.parse(backup);legacy.schemaVersion=9;delete legacy.localePreference
    for(const row of legacy.tables.mealPlans)delete row.actualTime
    expect(inspectPlanningBackup(JSON.stringify(legacy)).data).toEqual({...inspectPlanningBackup(backup).data,mealPlans:inspectPlanningBackup(backup).data.mealPlans.map(({actualTime,...meal})=>{void actualTime;return meal})})
    const target=new MoreFoodDatabase('ready-backup-test-'+crypto.randomUUID())
@@ -961,7 +976,7 @@ describe('ready meal quick eat and separate cooking',()=>{
      (x:ReturnType<typeof JSON.parse>)=>{x.tables.cookedBatches[0].discarded.servings=1},
      (x:ReturnType<typeof JSON.parse>)=>{x.tables.cookedBatches[0].discarded.date=THU},
      (x:ReturnType<typeof JSON.parse>)=>{x.tables.mealPlans.find((m:{id:string})=>m.id===input.id).expiredAtConsumption=FRI},
-     (x:ReturnType<typeof JSON.parse>)=>{x.schemaVersion=9},
+     (x:ReturnType<typeof JSON.parse>)=>{x.schemaVersion=9;delete x.localePreference},
    ]){
      const broken=JSON.parse(backup);tamper(broken)
      expect(()=>inspectPlanningBackup(JSON.stringify(broken))).toThrow()
@@ -1004,7 +1019,7 @@ describe('time of actual intake',()=>{
    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z'),parsed=inspectPlanningBackup(backup)
    expect(parsed.sourceVersion).toBe(18)
    expect(parsed.data.mealPlans).toEqual(await repo.meals())
-   const legacy=JSON.parse(backup);legacy.schemaVersion=11
+   const legacy=JSON.parse(backup);legacy.schemaVersion=11;delete legacy.localePreference
    expect(()=>inspectPlanningBackup(JSON.stringify(legacy))).toThrow(/actualTime/)
    for(const row of legacy.tables.mealPlans)delete row.actualTime
    expect(inspectPlanningBackup(JSON.stringify(legacy)).data.mealPlans.every(m=>m.actualTime===undefined)).toBe(true)
@@ -1080,14 +1095,17 @@ describe('ready stock disposal and immediate cooking',()=>{
     expect((await repo.batches())[0]?.remainingServings).toBe(0)
     expect(buildNutritionAnalytics(await repo.meals(),MON,SUN).summary.actual.events).toBe(0)
     const {exportPlanningBackup,inspectPlanningBackup,restorePlanningBackup}=await import('../backup/planningBackup')
-    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z')
+    const locale={version:1 as const,mode:'manual' as const,locale:'en'}
+    const backup=await exportPlanningBackup(db,MON+'T12:00:00.000Z',false,locale)
     const preview=inspectPlanningBackup(backup)
-    expect(preview.sourceVersion).toBe(18);expect(preview.data.cookedBatches).toEqual(await repo.batches())
+    expect(preview.sourceVersion).toBe(18);expect(preview.localePreference).toEqual(locale);expect(preview.data.cookedBatches).toEqual(await repo.batches())
     const wrong=JSON.parse(backup);wrong.tables.cookedBatches[0].disposals[0].servings=2
     expect(()=>inspectPlanningBackup(JSON.stringify(wrong))).toThrow(/остаток/)
-    wrong.tables.cookedBatches[0].disposals[0].servings=1.25;wrong.schemaVersion=16
+    wrong.tables.cookedBatches[0].disposals[0].servings=1.25;wrong.schemaVersion=17
+    expect(()=>inspectPlanningBackup(JSON.stringify(wrong))).toThrow(/неизвестное поле disposals/)
+    wrong.schemaVersion=16;delete wrong.localePreference
     expect(()=>inspectPlanningBackup(JSON.stringify(wrong))).toThrow()
-    await restorePlanningBackup(db,backup)
+    expect(await restorePlanningBackup(db,backup)).toEqual(locale)
     expect(await repo.batches()).toEqual(preview.data.cookedBatches)
     await repo.discardCookedBatch(input)
     expect(await repo.batches()).toEqual(preview.data.cookedBatches)

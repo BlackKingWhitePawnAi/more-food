@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+const canonical=createTranslator('ru')
 import {DomainValidationError} from '../validationError'
 import {genericIngredientProductId} from '../catalogue/genericProduct'
 import {allocateActualStock,buildDemand,type BaseUnit,type ForecastMeal,type ForecastProduct,type ForecastStockLot,type IngredientDemand,type StockChange,type StockRequirement,type StockShortage} from './index'
@@ -9,7 +11,7 @@ export interface GenericCookingCoverage extends IngredientDemand { fromStock:num
 export function allocateCookingStock(input:{meal:ForecastMeal;date:string;products:readonly ForecastProduct[];stock:readonly ForecastStockLot[];genericProductIds:ReadonlySet<string>}):
  {ok:false;shortages:readonly StockShortage[]}|{ok:true;lines:StockChange[];generic:GenericCookingCoverage[]}{
  const built=buildDemand({start:input.meal.date,end:input.meal.date,meals:[input.meal],products:input.products,stock:[]})
- if(built.warnings.some(w=>w.code!=='select-product'))throw new DomainValidationError('В рецепте не хватает данных, чтобы списать продукты.')
+ if(built.warnings.some(w=>w.code!=='select-product'))throw new DomainValidationError(canonical('cooking.stock.incomplete'))
  const products=new Map(input.products.map(p=>[p.id,p]))
  // An unrelated future/changed-unit lot cannot be used on this day.
  const stock=input.stock.filter(l=>l.purchasedOn<=input.date&&products.get(l.productId)?.unit===l.unit)
@@ -29,7 +31,7 @@ export function allocateCookingStock(input:{meal:ForecastMeal;date:string;produc
   return {...row,fromStock,notTracked:row.quantity-fromStock}
  })
  const extra=allocateActualStock({date:input.date,products:input.products,stock:explicit.stock,requirements})
- if(!extra.ok)throw new DomainValidationError('Запасы изменились. Проверьте количество.')
+ if(!extra.ok)throw new DomainValidationError(canonical('cooking.stock.changed'))
  const lines=new Map(explicit.lines.map(line=>[line.lotId,{...line}]))
  for(const line of extra.lines){
   const earlier=lines.get(line.lotId)

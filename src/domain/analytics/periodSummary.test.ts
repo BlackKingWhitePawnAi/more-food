@@ -1,5 +1,7 @@
+import {reportPresentation} from '../../i18n/reportPresentation'
+const {average:reportAverage,kcal:reportKcal,pluralWord}=reportPresentation('ru')
 import {describe,expect,it} from 'vitest'
-import {buildPeriodSummary,reportAverage,reportFilename,reportKcal,countWord} from './periodSummary'
+import {buildPeriodSummary,reportFilename} from './periodSummary'
 import type {AnalyticsMeal} from './index'
 import type {NutrientTotal} from '../nutrition'
 const complete=(known:number,estimated=false):NutrientTotal=>({known,estimated,knownItems:1,missingItems:0,status:'complete'})
@@ -59,5 +61,5 @@ describe('period summary aggregate',()=>{
   expect(future.elapsedDays).toBe(0)
   expect(future.days.every(d=>d.status==='future')).toBe(true)
  })
- it('uses Russian plural rules',()=>expect([1,2,5,11,21].map(n=>countWord(n,['запись','записи','записей']))).toEqual(['запись','записи','записей','записей','запись']))
+ it('uses Russian plural rules',()=>expect([1,2,5,11,21].map(n=>pluralWord('consumption',n))).toEqual(['запись об употреблении','записи об употреблении','записей об употреблении','записей об употреблении','запись об употреблении']))
 })

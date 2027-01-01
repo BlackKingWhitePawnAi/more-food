@@ -1,3 +1,4 @@
+import {useLocale} from '../i18n/react'
 import { RequiredMark } from './RequiredText'
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {SearchClearButton} from './SearchField'
@@ -38,9 +39,10 @@ type Popup = { query: string|null; active: number }
 /** Controlled ID selector with manual list selection. The visible editable
  * field is only a search draft; typing can never write a catalogue ID. */
 export function SearchSelect({
-  label, visibleLabel, options, value, onChange, placeholder = 'Выберите вариант', disabled = false,
-  required = false, id, name, error, onCreate, createLabel='Создать вариант', createDisabled=false,
+  label, visibleLabel, options, value, onChange, placeholder, disabled = false,
+  required = false, id, name, error, onCreate, createLabel, createDisabled=false,
 }: SearchSelectProps) {
+  const {t}=useLocale()
   const generatedId=useId()
   const triggerId=id??generatedId,labelId=generatedId+'-label',listId=generatedId+'-options'
   const errorId=generatedId+'-error',countId=generatedId+'-count',requiredId=generatedId+'-required'
@@ -54,7 +56,7 @@ export function SearchSelect({
   const query=popup?.query??''
   const selected=options.find(option=>option.value===value)
   const selectedLabel=value?selected?.label??'': ''
-  const hint=value&&!selected?'Выбранный вариант недоступен':selected&&!value?selected.label:placeholder
+  const hint=value&&!selected?t('select.unavailable'):selected&&!value?selected.label:placeholder??t('select.choose')
 
   const groups=useMemo(()=>{
     const tokens=normalizeSearch(query).split(' ').filter(Boolean)
@@ -132,19 +134,19 @@ export function SearchSelect({
         value={expanded?(popup?.query??selectedLabel):selectedLabel}
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
-      {expanded&&query?<SearchClearButton label={'Очистить поиск: '+label} className={styles.queryClear} onClear={()=>{input.current?.focus({preventScroll:true});setPopup({query:'',active:-1})}}/>:<span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>}
-      {onCreate&&<IconButton className={styles.create} icon="add" variant="tonal" label={createLabel}
+      {expanded&&query?<SearchClearButton label={t('select.clearSearch',{label})} className={styles.queryClear} onClear={()=>{input.current?.focus({preventScroll:true});setPopup({query:'',active:-1})}}/>:<span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>}
+      {onCreate&&<IconButton className={styles.create} icon="add" variant="tonal" label={createLabel??t('select.create')}
         disabled={disabled||createDisabled} onClick={event=>{
           close()
           input.current?.blur()
           onCreate(event.currentTarget)
         }}/>}
     </div>
-    {required&&!disabled&&<span id={requiredId} className="mf-required-sr">Обязательное поле</span>}
+    {required&&!disabled&&<span id={requiredId} className="mf-required-sr">{t('select.required')}</span>}
     {name&&<input type="hidden" name={name} value={value} disabled={disabled}/>}
     {error&&<small id={errorId} className={styles.error}>{error}</small>}
     {expanded&&<div ref={menu} popover="manual" className={styles.popup} data-has-options={count>0||undefined}>
-      <p className={styles.count} id={countId} role="status">{count?'Вариантов: '+count:'Ничего не найдено'}</p>
+      <p className={styles.count} id={countId} role="status">{count?t('select.count',{count}):t('select.empty')}</p>
       <div ref={list} id={listId} role="listbox" aria-labelledby={labelId} className={styles.list} onMouseDown={event=>{if(event.target instanceof Element&&event.target.closest('[role=option]'))event.preventDefault()}}>
         {groups.map(([group,items],groupIndex)=>{
           const rows=items.map(({option,index})=><div key={option.value} id={listId+'-'+index} role="option"

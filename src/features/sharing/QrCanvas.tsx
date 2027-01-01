@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocale } from '../../i18n/react'
+import { message, renderMessage, type MessageInput } from '../../i18n/message'
 import { withQrQuietZone, type QrMatrix } from '../../infrastructure/sharing/qrMatrix'
 
 /** One CSS pixel per canvas pixel; integer module size with explicit quiet
  * zone. No downscaling of dense codes, no SVG/HTML injection. */
 export function QrCanvas({ frame, label, onReady }: { frame: string; label: string; onReady: (ready: boolean) => void }) {
+  const {t}=useLocale()
   const host = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null)
-  const [matrix, setMatrix] = useState<{ frame: string; value: QrMatrix }>(), [error, setError] = useState('')
+  const [matrix, setMatrix] = useState<{ frame: string; value: QrMatrix }>(), [error, setError] = useState<MessageInput>('')
   const [width, setWidth] = useState(0)
   useEffect(() => {
     const element = host.current
@@ -32,7 +35,7 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   useEffect(() => {
     let active = true
     void import('../../infrastructure/sharing/qrWriter').then(module => module.writeShareQr(frame)).then(value => { if (active) { setMatrix({ frame, value }); setError('') } }).catch(() => {
-      if (active) setError('Не удалось сформировать QR. Проверьте, что файлы приложения доступны офлайн.')
+      if (active) setError(message('qr.offlineFailed'))
     })
     return () => { active = false }
   }, [frame])
@@ -53,7 +56,7 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
     context.putImageData(pixels, 0, 0); onReady(true)
   }, [rendered,onReady])
   return <div ref={host} style={{ minWidth: 0, width: '100%', display: 'grid', justifyItems: 'center' }}>
-    {error || rendered === null ? <p role="alert">{error || 'Недостаточно места для показа QR без искажений.'}</p> : !rendered ? <p role="status">Формируем QR…</p> :
+    {error || rendered === null ? <p role="alert">{error?renderMessage(t,error):t('qr.noSpace')}</p> : !rendered ? <p role="status">{t('qr.rendering')}</p> :
       <canvas ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
   </div>
 }

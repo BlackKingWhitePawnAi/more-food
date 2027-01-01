@@ -25,3 +25,13 @@ describe('compact ingredient need details',()=>{
   })
  }
 })
+
+describe('English shopping presentation',()=>{
+ it('keeps quantities exact and uses the selected locale rather than changing the row',()=>{
+  const row={quantity:5000,coveredActual:4999,coverageUnknownExpiry:1000,short:1,coveredProjected:0,unit:'g' as const}
+  expect(forecastNeedDetails(row,'en')).toEqual({coverage:'4.999/5 g',freshness:'Check freshness: 1 g without expiry date',shortage:'Short now: 0.001 g'})
+  expect(forecastNeedDetails(row,'ru').coverage).toBe('4,999/5 г')
+  expect(row.short).toBe(1)
+  expect(forecastNeedBadge({additionalShort:15000,coveredProjected:100000,coveredRequiringProduct:0,unit:'ml'},'en')).toEqual({tone:'info',text:'Buy more: 15 ml'})
+ })
+})

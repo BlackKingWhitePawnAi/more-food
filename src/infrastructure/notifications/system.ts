@@ -1,5 +1,6 @@
+import {localizedNotificationText} from '../../i18n/notificationText'
 import {beginDiagnostic} from '../diagnostics/journal'
-import {notificationRoute,notificationText,type NotificationRecord} from '../../domain/notifications'
+import {notificationRoute,type NotificationRecord} from '../../domain/notifications'
 export function systemPermission():NotificationPermission|'unsupported'{
  return typeof Notification==='undefined'?'unsupported':Notification.permission
 }
@@ -41,6 +42,6 @@ export async function trustedNotificationMessage(source:MessageEventSource|null,
 }
 export async function showLocalNotification(registration:ServiceWorkerRegistration,row:NotificationRecord):Promise<void>{
  if(!matchesNotificationWorker(registration,navigator.serviceWorker.controller,document.baseURI))throw Error('Notification worker unavailable')
- const {title,body}=notificationText(row.payload,true)
+ const {title,body}=localizedNotificationText(row.payload,document.documentElement?.lang==='en'?'en':'ru',true)
  await registration.showNotification(title,{body,tag:'more-food:'+row.dedupeKey,data:notificationRoute(row)})
 }

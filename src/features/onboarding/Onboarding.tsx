@@ -1,45 +1,48 @@
+import {useLocale} from '../../i18n/react'
+import type {MessageKey} from '../../i18n/types'
 import {useEffect,useId,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Button} from '../../ui/components'
 import type {TourPage} from './eligibility'
 import styles from './Onboarding.module.css'
 
-export type OnboardingStep={anchor:readonly string[];title:string;text:string}
+type TourStepKey=Extract<MessageKey,`tour.${'meal'|'shop'|'recipes'|'products'|'analytics'|'map'}.${string}`>
+export type OnboardingStep={anchor:readonly string[];titleKey:TourStepKey;textKey:TourStepKey}
 
 export const pageTourSteps:Record<TourPage,readonly OnboardingStep[]>={
  'meal-plan':[
-  {anchor:['tour-calendar-title'],title:'Рацион — ваш дневник',text:'Здесь собраны планы приготовления, съеденные блюда и цели питания.'},
-  {anchor:['day-ration-dashboard'],title:'Ваш день под контролем',text:'Следите за КБЖУ, отмечайте съеденное и сравнивайте результат с дневной целью.'},
-  {anchor:['tour-plan-cook'],title:'Запланируйте готовку',text:'Выберите рецепт и день приготовления. Приложение поможет рассчитать, сколько продуктов потребуется.'},
-  {anchor:['tour-plan-eat'],title:'Добавьте употребление',text:'На сегодня или прошедшую дату запишите съеденное. Выберите будущий день, чтобы запланировать еду; планирование также доступно в форме записи.'},
-  {anchor:['tour-scanner'],title:'Быстрое добавление',text:'Сканируйте продукт или блюдо камерой. Проверьте распознавание и выберите нужное действие.'},
-  {anchor:['tour-notifications'],title:'Важные напоминания',text:'Здесь собраны подсказки о покупках, сроках годности и питании.'},
-  {anchor:['tour-settings'],title:'Всё по вашим правилам',text:'Настройте цели питания, уведомления и резервные копии. Здесь же можно повторить обзор.'},
+  {anchor:['tour-calendar-title'],titleKey:'tour.meal.intro',textKey:'tour.meal.introBody'},
+  {anchor:['day-ration-dashboard'],titleKey:'tour.meal.dashboard',textKey:'tour.meal.dashboardBody'},
+  {anchor:['tour-plan-cook'],titleKey:'tour.meal.cook',textKey:'tour.meal.cookBody'},
+  {anchor:['tour-plan-eat'],titleKey:'tour.meal.eat',textKey:'tour.meal.eatBody'},
+  {anchor:['tour-scanner'],titleKey:'tour.meal.scan',textKey:'tour.meal.scanBody'},
+  {anchor:['tour-notifications'],titleKey:'tour.meal.notify',textKey:'tour.meal.notifyBody'},
+  {anchor:['tour-settings'],titleKey:'tour.meal.settings',textKey:'tour.meal.settingsBody'},
  ],
  shopping:[
-  {anchor:['tour-page-heading'],title:'Закупки без лишнего',text:'В этом разделе вы увидите план покупок и сможете пополнять запасы.'},
-  {anchor:['tour-shopping-plan'],title:'Покупайте по плану',text:'Прогноз подскажет, каких ингредиентов не хватает для запланированной готовки.'},
-  {anchor:['tour-shopping-buy'],title:'Пополняйте запасы',text:'Отмечайте покупки и сроки годности, чтобы знать, что есть дома.'},
+  {anchor:['tour-page-heading'],titleKey:'tour.shop.intro',textKey:'tour.shop.introBody'},
+  {anchor:['tour-shopping-plan'],titleKey:'tour.shop.plan',textKey:'tour.shop.planBody'},
+  {anchor:['tour-shopping-buy'],titleKey:'tour.shop.buy',textKey:'tour.shop.buyBody'},
  ],
  recipes:[
-  {anchor:['tour-page-heading'],title:'Идеи для каждого дня',text:'Здесь можно собрать свою книгу рецептов и выбрать блюдо из готовой подборки.'},
-  {anchor:['tour-recipes-library'],title:'Выберите готовое блюдо',text:'В библиотеке можно найти рецепт для завтрака, обеда или ужина.'},
-  {anchor:['tour-recipes-new'],title:'Добавьте любимый рецепт',text:'Запишите ингредиенты и порции или создайте копию существующего рецепта.'},
+  {anchor:['tour-page-heading'],titleKey:'tour.recipes.intro',textKey:'tour.recipes.introBody'},
+  {anchor:['tour-recipes-library'],titleKey:'tour.recipes.library',textKey:'tour.recipes.libraryBody'},
+  {anchor:['tour-recipes-new'],titleKey:'tour.recipes.add',textKey:'tour.recipes.addBody'},
  ],
  products:[
-  {anchor:['tour-page-heading'],title:'Ваш каталог продуктов',text:'Здесь хранятся ингредиенты для рецептов и конкретные товары из магазина.'},
-  {anchor:['tour-products-tabs'],title:'Основа ваших рецептов',text:'Переключайтесь между ингредиентами для приготовления и товарами из магазина.'},
-  {anchor:['tour-products-add'],title:'Добавьте ингредиент или товар',text:'Откройте меню «Добавить». Свяжите конкретный товар с ингредиентом, чтобы учитывать фасовку, КБЖУ и покупки.'},
+  {anchor:['tour-page-heading'],titleKey:'tour.products.intro',textKey:'tour.products.introBody'},
+  {anchor:['tour-products-tabs'],titleKey:'tour.products.tabs',textKey:'tour.products.tabsBody'},
+  {anchor:['tour-products-add'],titleKey:'tour.products.add',textKey:'tour.products.addBody'},
  ],
  analytics:[
-  {anchor:['tour-page-heading'],title:'Смотрите на питание целиком',text:'Графики помогут увидеть динамику и сравнить план с фактом.'},
-  {anchor:['tour-analytics-period'],title:'Выберите период',text:'Посмотрите, как меняется ваше питание за неделю, месяц или выбранные даты.'},
-  {anchor:['tour-analytics-summary'],title:'План и факт',text:'Сравнивайте план и записанные в дневнике калории, белки, жиры и углеводы.'},
+  {anchor:['tour-page-heading'],titleKey:'tour.analytics.intro',textKey:'tour.analytics.introBody'},
+  {anchor:['tour-analytics-period'],titleKey:'tour.analytics.period',textKey:'tour.analytics.periodBody'},
+  {anchor:['tour-analytics-summary'],titleKey:'tour.analytics.summary',textKey:'tour.analytics.summaryBody'},
  ],
  map:[
-  {anchor:['tour-map'],title:'Еда рядом с вами',text:'В этом разделе можно выбрать город, найти заведения и сохранить интересные места.'},
-  {anchor:['tour-map-city'],title:'Найдите свой город',text:'Выберите город и посмотрите магазины и заведения поблизости.'},
-  {anchor:['tour-map-search'],title:'Исследуйте эту область',text:'Запускайте поиск в нужной области карты и сохраняйте интересные места.'},
+  {anchor:['tour-map'],titleKey:'tour.map.intro',textKey:'tour.map.introBody'},
+  {anchor:['tour-map-city'],titleKey:'tour.map.city',textKey:'tour.map.cityBody'},
+  {anchor:['tour-map-search'],titleKey:'tour.map.search',textKey:'tour.map.searchBody'},
  ],
 }
 
@@ -55,7 +58,7 @@ function anchors(ids:readonly string[]){
  })
 }
 function targetViewport(anchor?:HTMLElement):Viewport{
- const v=viewport(),nav=document.querySelector('nav[aria-label="Основная навигация"]')?.parentElement
+ const v=viewport(),nav=document.querySelector('nav[data-testid="main-navigation"]')?.parentElement
  if(nav&&(!anchor||!nav.contains(anchor))&&getComputedStyle(nav).position==='fixed'){
   const top=nav.getBoundingClientRect().top
   if(top>v.top&&top<v.bottom)v.bottom=top
@@ -87,6 +90,7 @@ interface OnboardingProps{
 }
 
 export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnFocus}:OnboardingProps){
+ const {t}=useLocale()
  const [index,setIndex]=useState(0),[showReveal,setShowReveal]=useState(false),[showReturn,setShowReturn]=useState(false)
  const cardRef=useRef<HTMLElement>(null),ringRef=useRef<SVGSVGElement>(null),heading=useRef<HTMLHeadingElement>(null),revealNext=useRef(false),jumped=useRef(false),focusForward=useRef(false),focusReturn=useRef(false)
  const titleId=useId(),descriptionId=useId(),step=steps[index]
@@ -235,28 +239,28 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
   card.scrollIntoView({block:'start',inline:'nearest',behavior:scrollBehavior()})
   card.querySelector<HTMLElement>('[data-testid="tour-forward"]')?.focus({preventScroll:true})
  }
- return <aside ref={cardRef} className={styles.coach} aria-label={'Обзор раздела: '+pageTitle} data-testid="page-onboarding" data-step-index={index+1} data-step-count={steps.length}>
+ return <aside ref={cardRef} className={styles.coach} aria-label={t('tour.section',{page:pageTitle})} data-testid="page-onboarding" data-step-index={index+1} data-step-count={steps.length}>
   <div className={styles.meta}>
-   <span className={styles.badge}>Короткий обзор</span>
-   <span className={styles.counter} data-testid="tour-progress">Шаг {index+1} из {steps.length}</span>
+   <span className={styles.badge}>{t('tour.badge')}</span>
+   <span className={styles.counter} data-testid="tour-progress">{t('tour.progress',{index:index+1,count:steps.length})}</span>
   </div>
   <div className={styles.progress} aria-hidden="true">{steps.map((_,i)=><span key={i} className={i<=index?styles.completed:undefined}/>)}</div>
   <div className={styles.copy} aria-live="polite" aria-atomic="true">
-   <h2 key={titleId+index} ref={heading} tabIndex={-1} id={titleId}>{step.title}</h2>
-   <p id={descriptionId}>{step.text}</p>
+   <h2 key={titleId+index} ref={heading} tabIndex={-1} id={titleId}>{t(step.titleKey)}</h2>
+   <p id={descriptionId}>{t(step.textKey)}</p>
   </div>
   <div className={styles.actions}>
    <div className={styles.navigation}>
-    {index>0&&<Button key="back" variant="tonal" aria-label="Назад в обзоре" onClick={()=>advance(index-1,true)}>Назад</Button>}
-    <Button key="forward" data-testid="tour-forward" aria-label={index===steps.length-1?'Завершить обзор':'Далее в обзоре'} onClick={()=>index===steps.length-1?finish():advance(index+1)}>{index===steps.length-1?'Готово':'Далее'}</Button>
+    {index>0&&<Button key="back" variant="tonal" aria-label={t('tour.backAria')} onClick={()=>advance(index-1,true)}>{t('tour.back')}</Button>}
+    <Button key="forward" data-testid="tour-forward" aria-label={index===steps.length-1?t('tour.finish'):t('tour.nextAria')} onClick={()=>index===steps.length-1?finish():advance(index+1)}>{index===steps.length-1?t('settings.done'):t('tour.next')}</Button>
    </div>
    <div className={styles.dismiss}>
-    <Button variant="text" aria-label="Пропустить этот обзор" onClick={()=>finish()}>Пропустить</Button>
-    <Button variant="text" aria-label="Пропустить все обзоры" onClick={()=>finish(true)}>Пропустить все</Button>
+    <Button variant="text" aria-label={t('tour.skipAria')} onClick={()=>finish()}>{t('tour.skip')}</Button>
+    <Button variant="text" aria-label={t('tour.skipAllAria')} onClick={()=>finish(true)}>{t('tour.skipAll')}</Button>
    </div>
   </div>
-  {showReveal&&<Button variant="tonal" className={styles.reveal} aria-label="Показать элемент обзора" onClick={reveal}>Показать элемент</Button>}
-  <Button variant="tonal" className={styles.return} data-testid="tour-return" aria-label="Вернуться к обзору" hidden={!showReturn} onClick={returnToCoach}>К обзору</Button>
+  {showReveal&&<Button variant="tonal" className={styles.reveal} aria-label={t('tour.showElementAria')} onClick={reveal}>{t('tour.showElement')}</Button>}
+  <Button variant="tonal" className={styles.return} data-testid="tour-return" aria-label={t('tour.backToTourAria')} hidden={!showReturn} onClick={returnToCoach}>{t('tour.backToTour')}</Button>
   {createPortal(<svg key={index} ref={ringRef} className={styles.marker} data-testid="tour-spotlight" aria-hidden="true" focusable="false" data-hidden="true">
    <path data-testid="tour-marker-stroke" className={styles.markerWash} pathLength="1" fill="none"/>
    <path data-testid="tour-marker-stroke" className={styles.markerInk} pathLength="1" fill="none"/>

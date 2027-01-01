@@ -1,12 +1,12 @@
 import type { Ingredient, Product, Provenance } from '../../domain/catalogue/types'
 import {cloneRecipeOrigin} from '../../domain/recipes/origin'
-import { recipeShareBlockReason, recipeEvidenceLegacyBlockReason, type ResolvedRecipe } from '../../domain/recipes'
+import { recipeOperationBlock,recipeShareBlockReason, recipeEvidenceLegacyBlockReason, type ResolvedRecipe } from '../../domain/recipes'
 import type { PlanSnapshot, CookedBatchRecord, StockLotRecord, MealPlanRecord } from '../planning/types'
 import { convertQuantity } from '../../domain/quantities'
-import { ShareError, isTransferId } from '../../domain/sharing/codec'
+import {ShareError, isTransferId,type ShareFailureCode} from '../../domain/sharing/codec'
 import { validateShareEnvelope, type ShareCatalog, type ShareEnvelopeV1, type ShareIngredient, type ShareProduct, type ShareRecipe, type SharedSnapshot } from '../../domain/sharing/schema'
 
-const fail = (message: string): never => { throw new ShareError(message) }
+const fail = (message: string,reason?:ShareFailureCode): never => { throw new ShareError(message,reason?{reason}:undefined) }
 /** Keep attribution fields for recognized public records only. Manual/label
  * text may contain arbitrary private references: do not export their source
  * ID or URL. No other catalogue metadata crosses the wire. */
@@ -43,7 +43,7 @@ class CatalogBuilder {
     const known = this.ingredientIds.get(id)
     if (known) return known
     const record = this.ingredients.find(row => row.id === id)
-    if (!record) return fail('Ингредиент не найден.')
+    if (!record) return fail('Ингредиент не найден.','ingredientMissing')
     const ref = 'i' + (this.ingredientIds.size + 1)
     this.ingredientIds.set(id, ref); this.data.ingredients.push(ingredientDTO(record, ref))
     return ref
@@ -52,17 +52,17 @@ class CatalogBuilder {
     const known = this.productIds.get(id)
     if (known) return known
     const record = this.products.find(row => row.id === id)
-    if (!record) return fail('Товар не найден.')
+    if (!record) return fail('Товар не найден.','productMissing')
     const ref = 'p' + (this.productIds.size + 1)
     this.productIds.set(id, ref); this.data.products.push(productDTO(record, ref, this.ingredient(record.ingredientId)))
     return ref
   }
   snapshot(snap: PlanSnapshot): SharedSnapshot {
-    if(snap.restaurant)fail('Ресторанное блюдо нельзя передать как домашнюю партию.')
+    if(snap.restaurant)fail('Ресторанное блюдо нельзя передать как домашнюю партию.','restaurantBatch')
     const { title, servings, category, perServing,recipeOrigin } = snap
     return { title, servings, perServing: structuredClone(perServing),...(recipeOrigin===undefined?{}:{recipeOrigin:cloneRecipeOrigin(recipeOrigin)}), ...(category === undefined ? {} : { category }),
       items: snap.items.map(item => {
-        if (item.normalizedQty === undefined || item.normalizedUnit === undefined) return fail('Снимок приготовления неполон.')
+        if (item.normalizedQty === undefined || item.normalizedUnit === undefined) return fail('Снимок приготовления неполон.','snapshotIncomplete')
         return { ingredientRef: this.ingredient(item.ingredientId),
           ...(item.productId === undefined ? {} : { productRef: this.product(item.productId) }),
           normalizedQty: item.normalizedQty, normalizedUnit: item.normalizedUnit }
@@ -74,12 +74,12 @@ export interface ShareIdentity { transferId: string; createdAt: string }
 const envelope = ({ transferId, createdAt }: ShareIdentity) => ({ schemaVersion: 1 as const, transferId, createdAt })
 export function recipeEnvelope(identity: ShareIdentity, recipe: ResolvedRecipe, c: ShareContext, compatibleWithoutEvidence=false): ShareEnvelopeV1 {
   const blocked=recipeShareBlockReason(recipe)
-  if(blocked||recipe.servings===null)return fail(blocked??'Уточните количество порций.')
+  if(blocked||recipe.servings===null){const reason=recipeOperationBlock(recipe)?.code;return fail(blocked??'Уточните количество порций.',reason==='invalid'?'recipeEvidenceInvalid':reason==='ingredients'?'recipeIngredientsUnknown':'recipeServingsUnknown')}
   const intents=recipe.ingredientIntents??[]
   if(compatibleWithoutEvidence){
-    if(!intents.length)return fail('Для этого рецепта уже используется совместимый QR.')
+    if(!intents.length)return fail('Для этого рецепта уже используется совместимый QR.','recipeCompatibilityAlready')
     const incompatible=recipeEvidenceLegacyBlockReason(intents)
-    if(incompatible)return fail(incompatible)
+    if(incompatible)return fail(incompatible,'recipeCompatibilityEstimate')
   }
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const dto: ShareRecipe = { title: recipe.title, servings: recipe.servings,
@@ -115,35 +115,35 @@ export function freeCookedServings(batch:CookedBatchRecord,meals:readonly MealPl
 export interface CookedSelection { batch: CookedBatchRecord; portions: number }
 export type StockSelection = { lot: StockLotRecord; units: number; quantity?: never } | { lot: StockLotRecord; quantity: number; units?: never }
 function selections(ids: readonly string[]): void {
-  if (!ids.length || new Set(ids).size !== ids.length) fail('Выберите разные партии.')
+  if (!ids.length || new Set(ids).size !== ids.length) fail('Выберите разные партии.','distinctLots')
 }
 export function cookedEnvelope(identity: ShareIdentity, selected: readonly CookedSelection[], c: ShareContext, today: string): ShareEnvelopeV1 {
   selections(selected.map(item => item.batch.id))
   const catalog = new CatalogBuilder(c.ingredients, c.products)
   const lots = selected.map(({ batch, portions }) => {
-    if (!Number.isSafeInteger(portions) || portions <= 0 || portions > batch.remainingServings || batch.cookedDate > today || (batch.expiresOn && batch.expiresOn < today)) fail('Готовая партия недоступна или количество изменилось.')
+    if (!Number.isSafeInteger(portions) || portions <= 0 || portions > batch.remainingServings || batch.cookedDate > today || (batch.expiresOn && batch.expiresOn < today)) fail('Готовая партия недоступна или количество изменилось.','batchUnavailable')
     return { portions, cookedDate: batch.cookedDate, ...(batch.expiresOn === undefined ? {} : { expiresOn: batch.expiresOn }), snapshot: catalog.snapshot(batch.snapshot) }
   })
   return validateShareEnvelope({ ...envelope(identity), kind: 'cooked_batch', payload: { ...catalog.data, lots } })
 }
 export function oneStockUnit(product: Product, ingredient: Ingredient): number {
-  if (product.ingredientId !== ingredient.id) return fail('Товар не соответствует ингредиенту.')
+  if (product.ingredientId !== ingredient.id) return fail('Товар не соответствует ингредиенту.','productMismatch')
   if (product.purchaseMode === 'loose' && ingredient.baseUnit === 'pcs') return 1000
-  if (product.purchaseMode !== 'packaged' || product.packageQty === undefined) return fail('Нужна целая упаковка или штука.')
+  if (product.purchaseMode !== 'packaged' || product.packageQty === undefined) return fail('Нужна целая упаковка или штука.','wholeUnit')
   const result = convertQuantity({ milli: product.packageQty, unit: product.packageUnit }, ingredient.baseUnit, ingredient)
-  if (!result.ok || result.value.milli <= 0) return fail('Нет корректной фасовки.')
+  if (!result.ok || result.value.milli <= 0) return fail('Нет корректной фасовки.','packagingInvalid')
   return result.value.milli
 }
 export function stockEnvelope(identity: ShareIdentity, productId: string, selected: readonly StockSelection[], c: ShareContext, today: string): ShareEnvelopeV1 {
   selections(selected.map(item => item.lot.id))
   const product = c.products.find(row => row.id === productId)
   const ingredient = c.ingredients.find(row => row.id === product?.ingredientId)
-  if (!product || !ingredient) return fail('Товар не найден.')
+  if (!product || !ingredient) return fail('Товар не найден.','productMissing')
   const catalog = new CatalogBuilder(c.ingredients, c.products), productRef = catalog.product(productId)
   const lots = selected.map(({lot,units,quantity:measured})=>{
-    if((units===undefined)===(measured===undefined))fail('Укажите точно один вид количества.')
+    if((units===undefined)===(measured===undefined))fail('Укажите точно один вид количества.','quantityKind')
     const quantity=units===undefined?measured!:units*oneStockUnit(product,ingredient)
-    if ((units!==undefined&&(!Number.isSafeInteger(units)||units<=0)) || !Number.isSafeInteger(quantity) || quantity<=0 || quantity > lot.remainingQty || lot.productId !== productId || lot.unit !== ingredient.baseUnit || lot.state !== 'active' || lot.purchasedOn > today || (lot.openedOn&&lot.openedOn>today) || (lot.expiresOn && lot.expiresOn < today)) fail('Товарная партия недоступна или количество изменилось.')
+    if ((units!==undefined&&(!Number.isSafeInteger(units)||units<=0)) || !Number.isSafeInteger(quantity) || quantity<=0 || quantity > lot.remainingQty || lot.productId !== productId || lot.unit !== ingredient.baseUnit || lot.state !== 'active' || lot.purchasedOn > today || (lot.openedOn&&lot.openedOn>today) || (lot.expiresOn && lot.expiresOn < today)) fail('Товарная партия недоступна или количество изменилось.','stockUnavailable')
     return { ...(units===undefined?{}:{units}), quantity, purchasedOn: lot.purchasedOn, ...(lot.expiresOn === undefined ? {} : { expiresOn: lot.expiresOn }), ...(lot.openedOn === undefined ? {} : { openedOn: lot.openedOn }) }
   })
   return validateShareEnvelope({ ...envelope(identity), kind: 'product_stock', payload: { ...catalog.data, productRef, lots } })
@@ -157,7 +157,7 @@ export function canonicalJson(value: unknown): string {
 }
 export async function transferDigest(envelope: ShareEnvelopeV1): Promise<string> {
   const validated = validateShareEnvelope(envelope)
-  if (!isTransferId(validated.transferId)) fail('Некорректный ID.')
+  if (!isTransferId(validated.transferId)) fail('Некорректный ID.','invalidId')
   const encoded = new TextEncoder().encode(canonicalJson(validated))
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', encoded)), byte => byte.toString(16).padStart(2, '0')).join('')
 }

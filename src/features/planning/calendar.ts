@@ -1,3 +1,4 @@
+import type {BuiltInLocale} from '../../i18n/locale'
 import { addDays, isLocalDate, weekday } from '../../domain/forecast'
 
 export type CalendarPeriod = 'month' | 'week'
@@ -43,13 +44,13 @@ export function calendarSpan(selected:string,period:CalendarPeriod='month'):Cale
   while(cells.length%7)cells.push(null)
   return {start,end,cells}
 }
-export function calendarTitle(selected:string,period:CalendarPeriod):string {
-  const fmt=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'})
+export function calendarTitle(selected:string,period:CalendarPeriod,locale:BuiltInLocale='ru'):string {
+  const fmt=new Intl.DateTimeFormat(locale,{month:'long',year:'numeric',timeZone:'UTC'})
   if(period==='month')return fmt.format(new Date(selected+'T00:00:00Z'))
   const {start,end}=calendarSpan(selected,period)
-  const dayFmt=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+  const dayFmt=new Intl.DateTimeFormat(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
   return dayFmt.format(new Date(start+'T00:00:00Z'))+' – '+dayFmt.format(new Date(end+'T00:00:00Z'))
 }
-export function fullCalendarDate(date:string):string {
-  return new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'))
+export function fullCalendarDate(date:string,locale:BuiltInLocale='ru'):string {
+  return new Intl.DateTimeFormat(locale,{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'))
 }

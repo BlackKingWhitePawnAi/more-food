@@ -65,22 +65,22 @@ function parseDecimal(input: string): Ratio | undefined {
 
 function parseAmount(amount: number | string): Result<Ratio> {
   if (typeof amount !== 'number' && typeof amount !== 'string') {
-    return err('INVALID_AMOUNT', 'Количество должно быть числом или дробью')
+    return err('INVALID_AMOUNT', 'Количество должно быть числом или дробью', 'numberOrFraction')
   }
   if (typeof amount === 'number' && (!Number.isFinite(amount) || amount < 0)) {
-    return err('INVALID_AMOUNT', 'Количество должно быть конечным и неотрицательным')
+    return err('INVALID_AMOUNT', 'Количество должно быть конечным и неотрицательным', 'nonnegative')
   }
   const input = String(amount).trim()
   const parts = input.split('/')
   if (parts.length > 2 || parts[0] === undefined) {
-    return err('INVALID_AMOUNT', 'Некорректное количество')
+    return err('INVALID_AMOUNT', 'Некорректное количество', 'amount')
   }
   const numerator = parseDecimal(parts[0].trim())
-  if (!numerator) return err('INVALID_AMOUNT', 'Некорректное количество')
+  if (!numerator) return err('INVALID_AMOUNT', 'Некорректное количество', 'amount')
   if (parts.length === 1) return ok(numerator)
   const denominator = parseDecimal(parts[1]?.trim() ?? '')
   if (!denominator || denominator.n === 0n) {
-    return err('INVALID_AMOUNT', 'Знаменатель дроби должен быть больше нуля')
+    return err('INVALID_AMOUNT', 'Знаменатель дроби должен быть больше нуля', 'denominator')
   }
   return ok(divide(numerator, denominator))
 }
@@ -105,11 +105,11 @@ export function clonePackageBasis(basis: PackageBasis): PackageBasis {
   return { productId: basis.productId, quantity: { ...basis.quantity } }
 }
 
-function requireFactor(value: number | undefined, name: string): Result<Ratio> {
-  if (value === undefined) return err('MISSING_CONVERSION', `Не задан коэффициент: ${name}`)
+function requireFactor(value: number | undefined, name: string, factor:'density'|'pieceWeight'): Result<Ratio> {
+  if (value === undefined) return err('MISSING_CONVERSION', `Не задан коэффициент: ${name}`,factor==='density'?'missingDensity':'missingPieceWeight')
   const parsed = parseAmount(value)
   if (!parsed.ok || parsed.value.n === 0n) {
-    return err('INVALID_FACTOR', `Коэффициент должен быть конечным и положительным: ${name}`)
+    return err('INVALID_FACTOR', `Коэффициент должен быть конечным и положительным: ${name}`,factor==='density'?'invalidDensity':'invalidPieceWeight')
   }
   return parsed
 }
@@ -124,22 +124,22 @@ function convertRatio(
   to: BaseUnit,
   factors: ConversionFactors,
 ): Result<Ratio> {
-  if (!isBaseUnit(from) || !isBaseUnit(to)) return err('INVALID_UNIT', 'Неизвестная единица')
+  if (!isBaseUnit(from) || !isBaseUnit(to)) return err('INVALID_UNIT', 'Неизвестная единица', 'unknownUnit')
   if (from === to) return ok(amount)
   let grams = amount
   if (from === 'ml') {
-    const density = requireFactor(factors.densityGPerMl, 'плотность (г/мл)')
+    const density = requireFactor(factors.densityGPerMl, 'плотность (г/мл)','density')
     if (!density.ok) return density
     grams = multiply(grams, density.value)
   } else if (from === 'pcs') {
-    const pieceWeight = requireFactor(factors.pieceWeightG, 'масса съедобной части (г/шт.)')
+    const pieceWeight = requireFactor(factors.pieceWeightG, 'масса съедобной части (г/шт.)','pieceWeight')
     if (!pieceWeight.ok) return pieceWeight
     grams = multiply(grams, pieceWeight.value)
   }
   if (to === 'g') return ok(grams)
   const factor = to === 'ml'
-    ? requireFactor(factors.densityGPerMl, 'плотность (г/мл)')
-    : requireFactor(factors.pieceWeightG, 'масса съедобной части (г/шт.)')
+    ? requireFactor(factors.densityGPerMl, 'плотность (г/мл)','density')
+    : requireFactor(factors.pieceWeightG, 'масса съедобной части (г/шт.)','pieceWeight')
   if (!factor.ok) return factor
   return ok(divide(grams, factor.value))
 }
@@ -147,15 +147,15 @@ function convertRatio(
 /** Round nonnegative ratios to nearest integer milli, ties away from zero. */
 function roundMilli(value: Ratio, unit: BaseUnit): Result<Quantity> {
   const rounded = (2n * value.n + value.d) / (2n * value.d)
-  if (rounded > MAX_MILLI) return err('OVERFLOW', 'Количество выходит за безопасный диапазон')
+  if (rounded > MAX_MILLI) return err('OVERFLOW', 'Количество выходит за безопасный диапазон', 'safeRange')
   if (rounded === 0n && value.n !== 0n) {
-    return err('INVALID_QUANTITY', 'Количество меньше допустимой точности (0,001 единицы)')
+    return err('INVALID_QUANTITY', 'Количество меньше допустимой точности (0,001 единицы)', 'precision')
   }
   return ok({ milli: Number(rounded), unit })
 }
 
 export function normalizeQuantity(input: QuantityInput, context: QuantityContext): Result<Quantity> {
-  if (!isBaseUnit(context.baseUnit)) return err('INVALID_UNIT', 'Неизвестная базовая единица')
+  if (!isBaseUnit(context.baseUnit)) return err('INVALID_UNIT', 'Неизвестная базовая единица', 'unknownBaseUnit')
   const parsed = parseAmount(input.amount)
   if (!parsed.ok) return parsed
 
@@ -176,9 +176,9 @@ export function normalizeQuantity(input: QuantityInput, context: QuantityContext
     case 'package':
     case 'percent': {
       const basis = context.packageBasis
-      if (!basis) return err('MISSING_PACKAGE', 'Выберите товар и его упаковку')
+      if (!basis) return err('MISSING_PACKAGE', 'Выберите товар и его упаковку', 'choosePackage')
       if (!basis.productId || !isQuantity(basis.quantity) || basis.quantity.milli === 0) {
-        return err('INVALID_PACKAGE', 'Размер упаковки должен быть положительным и безопасным')
+        return err('INVALID_PACKAGE', 'Размер упаковки должен быть положительным и безопасным', 'packageSize')
       }
       unit = basis.quantity.unit
       milli = multiply(parsed.value, { n: BigInt(basis.quantity.milli), d: 1n })
@@ -186,7 +186,7 @@ export function normalizeQuantity(input: QuantityInput, context: QuantityContext
       break
     }
     default:
-      return err('INVALID_UNIT', 'Неизвестная единица количества')
+      return err('INVALID_UNIT', 'Неизвестная единица количества', 'unknownQuantityUnit')
   }
   const converted = convertRatio(milli, unit, context.baseUnit, context)
   return converted.ok ? roundMilli(converted.value, context.baseUnit) : converted
@@ -197,7 +197,7 @@ export function convertQuantity(
   to: BaseUnit,
   factors: ConversionFactors = {},
 ): Result<Quantity> {
-  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество')
+  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество', 'storedQuantity')
   const converted = convertRatio({ n: BigInt(quantity.milli), d: 1n }, quantity.unit, to, factors)
   return converted.ok ? roundMilli(converted.value, to) : converted
 }
@@ -208,12 +208,12 @@ export function quantityInUnit(
   to: BaseUnit,
   factors: ConversionFactors = {},
 ): Result<number> {
-  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество')
+  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество', 'storedQuantity')
   const converted = convertRatio({ n: BigInt(quantity.milli), d: 1n }, quantity.unit, to, factors)
   if (!converted.ok) return converted
   const value = Number(converted.value.n) / Number(converted.value.d) / 1000
   if (!Number.isFinite(value) || (value === 0 && converted.value.n !== 0n)) {
-    return err('OVERFLOW', 'Количество выходит за диапазон вычисления')
+    return err('OVERFLOW', 'Количество выходит за диапазон вычисления', 'calculationRange')
   }
   return ok(value)
 }
@@ -224,11 +224,11 @@ export function scaleQuantity(
   fromServings: number,
   toServings: number,
 ): Result<Quantity> {
-  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество')
+  if (!isQuantity(quantity)) return err('INVALID_QUANTITY', 'Недопустимое хранимое количество', 'storedQuantity')
   const from = parseAmount(fromServings)
   const to = parseAmount(toServings)
   if (!from.ok || !to.ok || from.value.n === 0n || to.value.n === 0n) {
-    return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным')
+    return err('INVALID_SERVINGS', 'Количество порций должно быть конечным и положительным', 'servings')
   }
   const scaled = multiply({ n: BigInt(quantity.milli), d: 1n }, divide(to.value, from.value))
   return roundMilli(scaled, quantity.unit)

@@ -75,10 +75,11 @@ async function example() {
 
 // This is a local corruption fixture only; production parser accepts unknown, never trusts it.
 type TableRow = Record<string, unknown>
-type Envelope = { schemaVersion: number; tables: Record<string, TableRow[]> }
+type Envelope = { localePreference?:unknown; schemaVersion: number; tables: Record<string, TableRow[]> }
 function corrupt(text: string, mutate: (envelope: Envelope) => void): string {
   const parsed = JSON.parse(text) as Envelope
   mutate(parsed)
+  if(parsed.schemaVersion<17)delete parsed.localePreference
   return JSON.stringify(parsed)
 }
 
@@ -340,7 +341,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = planningBackupCodec.version + 1 })
+    const future = corrupt(backup, x => { x.schemaVersion = 19;delete x.localePreference })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
@@ -823,5 +824,60 @@ describe('stopped series retains dependency evidence',()=>{
    expect(()=>inspectPlanningBackup(bad)).toThrow(/доказательство/)
    await expect(restorePlanningBackup(target,bad)).rejects.toThrow(BackupError)
    expect(await exportPlanningBackup(target,now)).toBe(backup)
+ })
+})
+
+describe('locale preference in V18 and strict legacy V17',()=>{
+ it('round-trips only display preference and preserves the complete existing table payload',async()=>{
+  const {db,backup}=await example()
+  const manual={version:1 as const,mode:'manual' as const,locale:'ru'}
+  const text=await exportPlanningBackup(db,now,false,manual)
+  const preview=inspectPlanningBackup(text)
+  expect(inspectPlanningBackup(backup).sourceVersion).toBe(18)
+  expect(preview.sourceVersion).toBe(18)
+  expect(preview.localePreference).toEqual(manual)
+  expect(preview.data).toEqual(inspectPlanningBackup(backup).data)
+  expect(JSON.parse(text).tables).toEqual(JSON.parse(backup).tables)
+  expect(await restorePlanningBackup(db,text)).toEqual(manual)
+  expect(await exportPlanningBackup(db,now)).toEqual(backup)
+  const legacy=JSON.parse(text);legacy.schemaVersion=17
+  expect(await restorePlanningBackup(db,JSON.stringify(legacy))).toEqual(manual)
+  legacy.schemaVersion=16;delete legacy.localePreference
+  expect(await restorePlanningBackup(db,JSON.stringify(legacy))).toBeUndefined()
+ })
+ it('preserves the exported reminder projection and compensated consumption in V18',async()=>{
+  const {db}=await example()
+  const voidedAt='2026-12-28T12:00:00.000Z'
+  const repo=new PlanningRepository(db,()=>voidedAt,()=>next)
+  await repo.voidConsumption('eat1')
+  const localBefore=await exportPlanningBackup(db,voidedAt)
+  const baseline=await exportPlanningBackup(db,voidedAt,true)
+  const preference={version:1 as const,mode:'system' as const}
+  const text=await exportPlanningBackup(db,voidedAt,true,preference)
+  const preview=inspectPlanningBackup(text)
+  expect(preview.sourceVersion).toBe(18)
+  expect(preview.localePreference).toEqual(preference)
+  expect(preview.data).toEqual(inspectPlanningBackup(baseline).data)
+  expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(voidedAt)
+  expect(preview.data.mealPlans.find(m=>m.id==='eat1')?.consumptionVoidedAt).toBe(voidedAt)
+  expect(preview.data.cookedBatches.find(b=>b.id==='cook1')?.remainingServings).toBe(1)
+  expect(await exportPlanningBackup(db,voidedAt)).toBe(localBefore)
+  const target=new TestDatabase()
+  expect(await restorePlanningBackup(target,text)).toEqual(preference)
+  expect(await exportPlanningBackup(target,voidedAt)).toBe(baseline)
+ })
+ it('rejects malformed, smuggled or missing metadata before touching any table',async()=>{
+  const {db,backup}=await example()
+  const text=await exportPlanningBackup(db,now,false,{version:1,mode:'system'})
+  for(const invalid of [null,{version:2,mode:'system'},{version:1,mode:'system',locale:'ru'},{version:1,mode:'manual',locale:'../private'},{version:1,mode:'manual',locale:'en',cache:{private:'text'}}]){
+   const row=JSON.parse(text);row.localePreference=invalid
+   await expect(restorePlanningBackup(db,JSON.stringify(row))).rejects.toThrow(/настройка языка/)
+   expect(await exportPlanningBackup(db,now)).toEqual(backup)
+  }
+  const missing=JSON.parse(text);delete missing.localePreference
+  await expect(restorePlanningBackup(db,JSON.stringify(missing))).rejects.toThrow(/настройка языка/)
+  const old=JSON.parse(backup);old.schemaVersion=16;old.localePreference={version:1,mode:'system'}
+  await expect(restorePlanningBackup(db,JSON.stringify(old))).rejects.toThrow(/неизвестное поле/)
+  expect(await exportPlanningBackup(db,now)).toEqual(backup)
  })
 })

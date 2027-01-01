@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+const canonicalMessage=createTranslator('ru')
 import type {Ingredient,Product,SourceKind,FieldSource} from '../catalogue/types'
 import {isVoidedConsumption,isLocalDate,type ForecastMeal} from '../forecast'
 import {NUTRIENT_KEYS,type NutrientKey,type NutritionTotals} from './index'
@@ -59,17 +61,17 @@ function total(context:CorrectionContext,entry:CorrectionEvidence):NutritionTota
 const withoutTime=({at,...entry}:AppliedCorrection)=>{void at;return entry}
 export function validateActualNutritionCorrection(meal:CorrectableMeal,input:unknown):ActualNutritionCorrection{
   const context=correctionContext(meal)
-  if(!context||!exactObject(input,['context','entries'])||canonical(input.context)!==canonical(context)||!Array.isArray(input.entries)||input.entries.length<1||input.entries.length>4)throw new Error('Некорректное уточнение КБЖУ факта.')
+  if(!context||!exactObject(input,['context','entries'])||canonical(input.context)!==canonical(context)||!Array.isArray(input.entries)||input.entries.length<1||input.entries.length>4)throw new Error(canonicalMessage('nutrition.correction.invalid'))
   const entries:AppliedCorrection[]=[],seen=new Set<NutrientKey>()
   for(const raw of input.entries){
-    if(!exactObject(raw,['nutrient','source','sourceKind','fieldSource','basis','valuePer100','at']))throw new Error('Некорректный источник уточнения КБЖУ.')
+    if(!exactObject(raw,['nutrient','source','sourceKind','fieldSource','basis','valuePer100','at']))throw new Error(canonicalMessage('nutrition.correction.source'))
     const e=raw as unknown as AppliedCorrection
     if(!NUTRIENT_KEYS.includes(e.nutrient)||seen.has(e.nutrient)||!missing(meal,e.nutrient)||
       (e.source!=='product'&&e.source!=='ingredient')||!['seed','manual','label','off'].includes(e.sourceKind)||
       (e.fieldSource!==undefined&&(e.source!=='product'||!['manual','label','off'].includes(e.fieldSource)))||
       e.basis!==basis(context)||typeof e.valuePer100!=='number'||!Number.isFinite(e.valuePer100)||e.valuePer100<0||
       !Number.isFinite(contribution(context,e.valuePer100))||typeof e.at!=='string'||!Number.isFinite(Date.parse(e.at))||new Date(e.at).toISOString()!==e.at)
-      throw new Error('Некорректные данные уточнения КБЖУ.')
+      throw new Error(canonicalMessage('nutrition.correction.data'))
     seen.add(e.nutrient);entries.push({...e})
   }
   return {context,entries}

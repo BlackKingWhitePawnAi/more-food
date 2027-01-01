@@ -63,5 +63,5 @@ export function Icon({ name, size = 24 }: IconProps) {
     operations: <><rect x="4" y="7" width="16" height="13" rx="3"/><path d="M8 7V4h8v3M8 12h8m-8 4h5"/></>,
     close: <path d="m6 6 12 12M18 6 6 18" />,
   } as const
-  return <svg aria-hidden="true" focusable="false" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="var(--stroke-icon)" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
+  return <svg aria-hidden="true" focusable="false" data-directional-icon={name==='back'?'back':undefined} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="var(--stroke-icon)" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }

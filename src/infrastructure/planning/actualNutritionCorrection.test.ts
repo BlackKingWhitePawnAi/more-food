@@ -53,7 +53,7 @@ it('stale preview cannot write and current density must never reinterpret actual
 })
 it('v8 strict backup preserves correction audit independent of mutable catalogue; old v7 excludes new field',async()=>{
   await repo.recordProductEating({id:'eat',productId:'p',date,quantity:450000,unit:'ml'})
-  const legacy=JSON.parse(await exportPlanningBackup(db,now));legacy.schemaVersion=7;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
+  const legacy=JSON.parse(await exportPlanningBackup(db,now));legacy.schemaVersion=7;delete legacy.localePreference;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
   expect(inspectPlanningBackup(JSON.stringify(legacy)).data.mealPlans[0]).not.toHaveProperty('actualNutritionCorrection')
   await updateSources();await repo.applyNutritionCorrection('eat',(await repo.previewNutritionCorrection('eat'))!)
   const corrected=(await db.mealPlans.get('eat'))!
@@ -62,7 +62,7 @@ it('v8 strict backup preserves correction audit independent of mutable catalogue
   expect(raw.schemaVersion).toBe(18);expect(inspectPlanningBackup(text).data.mealPlans[0]).toEqual(corrected)
   await db.mealPlans.clear();await restorePlanningBackup(db,text);expect(await db.mealPlans.get('eat')).toEqual(corrected)
   for(const mutate of [
-    (v:typeof raw)=>{v.schemaVersion=7;delete v.tables.notifications;delete v.tables.notificationSettings},
+    (v:typeof raw)=>{v.schemaVersion=7;delete v.localePreference;delete v.tables.notifications;delete v.tables.notificationSettings},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.context.quantity=451000},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.entries[0].basis='per100g'},
     (v:typeof raw)=>{v.tables.mealPlans[0].actualNutritionCorrection.entries[0].nutrient='proteinG'},

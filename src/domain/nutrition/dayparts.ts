@@ -1,3 +1,4 @@
+import {createTranslator} from '../../i18n/translate'
 import {isActualConsumption,type ForecastMeal} from '../forecast'
 
 /** The local civil clock at the place/time of recording, not an instant or
@@ -10,7 +11,7 @@ export function localCivilTime(date:Date):string|undefined{
 }
 export const DAYPARTS=['morning','day','evening','night','unknown'] as const
 export type Daypart=typeof DAYPARTS[number]
-export const DAYPART_LABELS:Record<Daypart,string>={morning:'Утро',day:'День',evening:'Вечер',night:'Ночь',unknown:'Время не указано'}
+export const DAYPART_LABELS=Object.fromEntries(DAYPARTS.map(part=>[part,createTranslator('ru')(`meal.daypart.${part}`)])) as Record<Daypart,string>
 export function daypart(time:unknown):Daypart{
   if(!isActualTime(time))return 'unknown'
   if(time<'06:00'||time>='23:00')return 'night'

@@ -1,6 +1,8 @@
+import {message} from '../../i18n/message'
+import {useLocale} from '../../i18n/react'
 import {useEffect,useState} from 'react'
 import {useErrorReport} from '../diagnostics/ErrorReportProvider'
-import {SUPPORT_EMAIL,SUPPORT_AGREEMENT,SUPPORT_AGREEMENT_EMAIL_END} from '../../infrastructure/diagnostics/errorReport'
+import {SUPPORT_EMAIL,formatDiagnosticUtc} from '../../infrastructure/diagnostics/errorReport'
 import {Card,Button,ExpansionItem} from '../../ui/components'
 import {FloatingLabel} from '../../ui/FloatingLabel'
 import {useNotify} from '../../ui/notify'
@@ -9,7 +11,7 @@ import {beginDiagnostic,journal,type DiagnosticMode,type WindowHours} from '../.
 import styles from './BackupSettings.module.css'
 
 export function DiagnosticsSettings(){
- const notify=useNotify(),ask=useQuestion(),report=useErrorReport()
+ const notify=useNotify(),ask=useQuestion(),report=useErrorReport(),{locale,t}=useLocale()
  const [incidents,setIncidents]=useState(()=>journal.recentIncidents()),latest=incidents[0]
  useEffect(()=>{
   const refresh=()=>setIncidents(journal.recentIncidents()),unsubscribe=journal.subscribeIncidents(refresh)
@@ -27,29 +29,29 @@ export function DiagnosticsSettings(){
    anchor=document.createElement('a');anchor.href=href
    anchor.download='more-food-diagnostics-'+data.exportedAt.replaceAll(':','-').replace(/\.\d{3}Z$/,'Z')+'.json'
    document.body.append(anchor);anchor.click()
-   finish('success');notify('Журнал скачан. Проверьте загрузки браузера.')
-  }catch{finish('error','unavailable');notify('Не удалось скачать журнал.','error')}
+   finish('success');notify(message('diagnostics.downloaded'))
+  }catch{finish('error','unavailable');notify(message('diagnostics.downloadFailed'),'error')}
   finally{anchor?.remove();if(href){const url=href;setTimeout(()=>URL.revokeObjectURL(url),60_000)}}
  }
  async function clear(){
-  if(!await ask({title:'Очистить диагностический журнал?',message:'Действия и ошибки из журнала будут удалены. Рецепты и другие данные приложения не изменятся.',confirmLabel:'Очистить',cancelLabel:'Отмена'}))return
+  if(!await ask({title:message('diagnostics.clearQuestion'),message:message('diagnostics.clearMessage'),confirmLabel:message('common.clear'),cancelLabel:message('common.cancel')}))return
   setLastCount(undefined)
-  if(journal.clear()){setIncidents([]);notify('Журнал очищен.')}
-  else notify('Не удалось полностью очистить журнал.','error')
+  if(journal.clear()){setIncidents([]);notify(message('diagnostics.cleared'))}
+  else notify(message('diagnostics.clearFailed'),'error')
  }
  return <Card variant="outlined" className={styles.section} aria-labelledby="diagnostics-heading">
-  <div className={styles.header}><h3 id="diagnostics-heading">Диагностический журнал</h3></div>
-  <FloatingLabel caption="Уровень диагностики"><select value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">Основной</option><option value="debug">Подробный</option><option value="performance">Производительность (до закрытия)</option></select></FloatingLabel>
-  <FloatingLabel caption="Период выгрузки"><select value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">1 час</option><option value="24">24 часа</option><option value="168">7 суток</option></select></FloatingLabel>
-  <Button icon="download" onClick={download}>Скачать журнал</Button>
-  <Button variant="text" onClick={()=>void clear()}>Очистить журнал</Button>
-  {lastCount!==undefined&&<small role="status">В последней выгрузке: {lastCount} событий.</small>}
-  <small>Файл остаётся на устройстве. Это не резервная копия.</small>
-  <Button icon="info" variant="tonal" onClick={()=>report?.openManual()}>Сообщить об ошибке</Button>
-  {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>Последняя техническая ошибка</Button>}
-  {incidents.length>1&&<ExpansionItem heading="Другие недавние ошибки">{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{ref.at} UTC · {ref.code}</Button>)}</ExpansionItem>}
-  <ExpansionItem heading="Поддержка и пользовательское соглашение">
-   <p>{SUPPORT_AGREEMENT}</p><p>Для обращений, обратной связи и сообщений о технических ошибках: <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{SUPPORT_AGREEMENT_EMAIL_END}</p>
+  <div className={styles.header}><h3 id="diagnostics-heading">{t('diagnostics.title')}</h3></div>
+  <FloatingLabel caption={t('diagnostics.level')}><select value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">{t('diagnostics.basic')}</option><option value="debug">{t('diagnostics.debug')}</option><option value="performance">{t('diagnostics.performance')}</option></select></FloatingLabel>
+  <FloatingLabel caption={t('diagnostics.period')}><select value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">{t('diagnostics.hour')}</option><option value="24">{t('diagnostics.day')}</option><option value="168">{t('diagnostics.week')}</option></select></FloatingLabel>
+  <Button icon="download" onClick={download}>{t('diagnostics.download')}</Button>
+  <Button variant="text" onClick={()=>void clear()}>{t('diagnostics.clear')}</Button>
+  {lastCount!==undefined&&<small role="status">{t('diagnostics.lastCount',{count:lastCount})}</small>}
+  <small>{t('diagnostics.local')}</small>
+  <Button icon="info" variant="tonal" onClick={()=>report?.openManual()}>{t('diagnostics.reportError')}</Button>
+  {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
+  {incidents.length>1&&<ExpansionItem heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
+  <ExpansionItem heading={t('diagnostics.supportHeading')}>
+   <p>{t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{t('diagnostics.supportAgreementEnd')}</p>
   </ExpansionItem>
  </Card>
 }

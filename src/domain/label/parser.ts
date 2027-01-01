@@ -1,3 +1,4 @@
+import {LabelIssueCollector,LabelReviewFailure,type LabelIssueCode} from './issues'
 import { labelRows, rowEvidence, type LabelFrame, type LabelRow } from './layout'
 import { emptyNutrients, nutritionHeading, readNutrition } from './nutrition'
 import { amountUnit, normalizeAmount, numeric, qualifier, wordEnd, wordStart } from './numbers'
@@ -49,6 +50,7 @@ export interface LabelDraft {
   }
   nutritionOptions?: LabelNutritionOption[]
   issues: string[]
+  issueCodes?:LabelIssueCode[]
 }
 export interface ReviewedLabel {
   name: string
@@ -57,6 +59,7 @@ export interface ReviewedLabel {
   composition?: string
   nutrition?: LabelNutrients & { basis: 'per100g' | 'per100ml' }
   warnings: string[]
+  warningCodes?:LabelIssueCode[]
 }
 
 const compositionHeading = /^(?:состав(?:\s+продукта)?|ingredients?)(?:\s*[:—–]\s*|\s*$)/iu
@@ -92,9 +95,9 @@ function labeled(rows: LabelRow[], label: string, photoId: string): LabelCandida
   }))
 }
 
-function unique<T>(values: LabelCandidate<T>[], key: (value: T) => string, issue: string, issues: string[]): T | null {
+function unique<T>(values: LabelCandidate<T>[], key: (value: T) => string, issue: string, code:LabelIssueCode, issues:LabelIssueCollector): T | null {
   const alternatives = new Map(values.map(candidate => [key(candidate.value), candidate.value]))
-  if (alternatives.size > 1) issues.push(issue)
+  if (alternatives.size > 1) issues.add(code,issue)
   return alternatives.size === 1 ? [...alternatives.values()][0]! : null
 }
 
@@ -163,7 +166,7 @@ function compositions(rows: LabelRow[], photoId: string) {
   return {candidates, available}
 }
 
-function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: string[]) {
+function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: LabelIssueCollector) {
   const explicit: LabelCandidate<LabelAmount>[] = []
   const standalone: LabelCandidate<LabelAmount>[] = []
   let declared = false
@@ -172,7 +175,7 @@ function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: str
   for (const [index, row] of rows.entries()) {
     const {text} = row
     if (negativeNet.test(text) || uncertainNet.test(text)) {
-      issues.push(negativeNet.test(text)
+      issues.add(negativeNet.test(text)?'negativeNet':'approxNet',negativeNet.test(text)
         ? 'Отрицательное нетто в распознанном тексте. Проверьте фото.'
         : 'Нетто указано приблизительно или диапазоном. Проверьте фото.')
       invalid = true
@@ -184,7 +187,7 @@ function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: str
       const [, count, value, unit] = match
       const end = (index ?? 0) + match[0].length
       if (moreNetValues.test(text.slice(end))) {
-        issues.push('Нетто указано диапазоном. Проверьте фото.')
+        issues.add('rangeNet','Нетто указано диапазоном. Проверьте фото.')
         invalid = true
         continue
       }
@@ -210,7 +213,7 @@ function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: str
       if (amount && (!previous || !nonNetHeading.test(previous.text) && !nutritionHeading.test(previous.text))) {
         standalone.push(withEvidence(amount, photoId, [row]))
       } else if (unmarkedMultipack.test(text)) {
-        issues.push('Найдена мультиупаковка. Уточните общее количество нетто.')
+        issues.add('multipack','Найдена мультиупаковка. Уточните общее количество нетто.')
       }
     }
   }
@@ -220,7 +223,7 @@ function parseNet(rows: LabelRow[], photoId: string, front: boolean, issues: str
 const normalizedString = (value: string) => value.normalize('NFKC').toLowerCase().trim().replace(/\s+/gu, ' ')
 
 export function parseLabelFrames(frames: LabelFrame[]): LabelDraft {
-  const issues: string[] = []
+  const issues=new LabelIssueCollector()
   const names: LabelCandidate<string>[] = []
   const faceNames: LabelCandidate<string>[] = []
   const brands: LabelCandidate<string>[] = []
@@ -263,27 +266,27 @@ export function parseLabelFrames(frames: LabelFrame[]): LabelDraft {
   }
 
   const nameCandidates = names.length > 0 ? names : faceNames
-  const name = unique(nameCandidates, normalizedString, 'Найдено несколько названий. Выберите правильное.', issues)
-  if (name && !names.length) issues.push('Название предположено по лицевой стороне. Подтвердите его.')
-  if (!name && !nameCandidates.length) issues.push('Название не найдено. Введите его вручную.')
-  const brand = unique(brands, normalizedString, 'Найдено несколько брендов. Выберите правильный.', issues)
-  const composition = unique(compositionsFound, normalizedString, 'Найдено несколько вариантов состава. Сверьте этикетки.', issues)
+  const name = unique(nameCandidates, normalizedString, 'Найдено несколько названий. Выберите правильное.','multipleNames',issues)
+  if (name && !names.length) issues.add('guessedName','Название предположено по лицевой стороне. Подтвердите его.')
+  if (!name && !nameCandidates.length) issues.add('missingName','Название не найдено. Введите его вручную.')
+  const brand = unique(brands, normalizedString, 'Найдено несколько брендов. Выберите правильный.','multipleBrands',issues)
+  const composition = unique(compositionsFound, normalizedString, 'Найдено несколько вариантов состава. Сверьте этикетки.','multipleComposition',issues)
 
   const netCandidates = explicitNet.length || declaredNet ? explicitNet : standaloneNet
   const net = invalidNet ? null : unique(netCandidates, amount => amount.value + ':' + amount.unit,
-    'Найдено несколько разных значений нетто. Выберите правильное.', issues)
-  if (net && netCandidates === standaloneNet) issues.push('Количество взято с лицевой стороны; проверьте, что это масса/объём нетто.')
-  if (net && netCandidates.some(candidate => candidate.derived)) issues.push('Нетто мультиупаковки рассчитано по числу упаковок. Подтвердите общее количество.')
-  if (!net && !netCandidates.length) issues.push('Масса/объём нетто не определены. Брутто не используется.')
+    'Найдено несколько разных значений нетто. Выберите правильное.','multipleNet',issues)
+  if (net && netCandidates === standaloneNet) issues.add('frontNet','Количество взято с лицевой стороны; проверьте, что это масса/объём нетто.')
+  if (net && netCandidates.some(candidate => candidate.derived)) issues.add('derivedNet','Нетто мультиупаковки рассчитано по числу упаковок. Подтвердите общее количество.')
+  if (!net && !netCandidates.length) issues.add('missingNet','Масса/объём нетто не определены. Брутто не используется.')
 
   const records = new Map(nutritionOptions.map(option => [JSON.stringify([option.basis,
     option.serving, option.preparation, option.nutrients]), option]))
   const conflictingNutrition = unclearNutrition || bases.size > 1 || records.size > 1
   const selected = !conflictingNutrition && records.size === 1 ? [...records.values()][0] : undefined
-  if (conflictingNutrition) issues.push('Найдено несколько таблиц или баз КБЖУ. Выберите одну целиком.')
+  if (conflictingNutrition) issues.add('multipleNutrition','Найдено несколько таблиц или баз КБЖУ. Выберите одну целиком.')
   const basis = selected ? selected.basis : !conflictingNutrition && bases.size === 1 ? [...bases][0]! : null
   const nutrients = selected?.nutrients ?? emptyNutrients()
-  if (Object.values(nutrients).some(value => value !== null) && !basis) issues.push('Не определена база КБЖУ. Выберите 100 г, 100 мл или порцию.')
+  if (Object.values(nutrients).some(value => value !== null) && !basis) issues.add('missingBasis','Не определена база КБЖУ. Выберите 100 г, 100 мл или порцию.')
 
   return {
     rawFront: frames.filter(frame => frame.kind === 'front').map(frame => frame.text).join('\n'),
@@ -293,7 +296,7 @@ export function parseLabelFrames(frames: LabelFrame[]): LabelDraft {
     nutrients,
     candidates: {name: nameCandidates, brand: brands, net: netCandidates, composition: compositionsFound},
     nutritionOptions,
-    issues: [...new Set(issues)],
+    issues: issues.texts,issueCodes:issues.codes,
   }
 }
 
@@ -305,27 +308,27 @@ export function parseLabel(frontText: string, backText = ''): LabelDraft {
 }
 
 export function validateReviewedLabel(input: LabelDraft, requireNet = true): ReviewedLabel {
-  if (!input.name?.trim()) throw new Error('Введите название товара.')
+  if (!input.name?.trim()) throw new LabelReviewFailure('nameRequired','Введите название товара.')
   const { net } = input
-  if (requireNet && !net) throw new Error('Подтвердите положительную массу/объём нетто или целое число штук.')
+  if (requireNet && !net) throw new LabelReviewFailure('netRequired','Подтвердите положительную массу/объём нетто или целое число штук.')
   if (net) {
     if (!Number.isFinite(net.value) || net.value <= 0 || !['g','ml','pcs'].includes(net.unit) ||
       (net.unit === 'pcs' && !Number.isInteger(net.value))) {
-      throw new Error('Подтвердите положительную массу/объём нетто или целое число штук.')
+      throw new LabelReviewFailure('netRequired','Подтвердите положительную массу/объём нетто или целое число штук.')
     }
     const netMilli = Math.round(net.value * 1000)
-    if (!Number.isSafeInteger(netMilli) || Math.abs(netMilli - net.value * 1000) > 1e-7) throw new Error('Нетто: до трёх десятичных знаков.')
+    if (!Number.isSafeInteger(netMilli) || Math.abs(netMilli - net.value * 1000) > 1e-7) throw new LabelReviewFailure('precision','Нетто: до трёх десятичных знаков.')
   }
   const values = input.nutrients
-  if (Object.values(values).some(n => n !== null && (!Number.isFinite(n) || n < 0))) throw new Error('КБЖУ: только неотрицательные числа или пустые поля.')
-  const warnings: string[] = []
+  if (Object.values(values).some(n => n !== null && (!Number.isFinite(n) || n < 0))) throw new LabelReviewFailure('nutritionPositive','КБЖУ: только неотрицательные числа или пустые поля.')
+  const warnings=new LabelIssueCollector()
   let nutrition: ReviewedLabel['nutrition']
   if (Object.values(values).some(n => n !== null)) {
-    if (!input.basis || !['per100g','per100ml','perServing'].includes(input.basis)) throw new Error('Выберите базу КБЖУ.')
+    if (!input.basis || !['per100g','per100ml','perServing'].includes(input.basis)) throw new LabelReviewFailure('basisRequired','Выберите базу КБЖУ.')
     let multiplier = 1
     let basis: 'per100g' | 'per100ml'
     if (input.basis === 'perServing') {
-      if (!input.serving || !Number.isFinite(input.serving.value) || input.serving.value <= 0 || !['g','ml'].includes(input.serving.unit)) throw new Error('Укажите массу или объём порции для пересчёта.')
+      if (!input.serving || !Number.isFinite(input.serving.value) || input.serving.value <= 0 || !['g','ml'].includes(input.serving.unit)) throw new LabelReviewFailure('servingRequired','Укажите массу или объём порции для пересчёта.')
       multiplier = 100 / input.serving.value
       basis = input.serving.unit === 'g' ? 'per100g' : 'per100ml'
     } else {
@@ -333,19 +336,19 @@ export function validateReviewedLabel(input: LabelDraft, requireNet = true): Rev
     }
     const scale = (n: number | null) => n === null ? null : n * multiplier
     nutrition = { basis, kcal: scale(values.kcal), proteinG: scale(values.proteinG), fatG: scale(values.fatG), carbsG: scale(values.carbsG) }
-    if (Object.values(nutrition).some(n => typeof n === 'number' && !Number.isFinite(n))) throw new Error('КБЖУ после пересчёта выходят за допустимый диапазон.')
-    if ((nutrition.kcal ?? 0) > 1000) warnings.push('Более 1000 ккал на 100 г/мл. Это необычно, проверьте.')
-    if (basis === 'per100g' && (nutrition.proteinG ?? 0) + (nutrition.fatG ?? 0) + (nutrition.carbsG ?? 0) > 100.5) warnings.push('Суммарные БЖУ больше 100 г на 100 г; проверьте цифры и базу.')
+    if (Object.values(nutrition).some(n => typeof n === 'number' && !Number.isFinite(n))) throw new LabelReviewFailure('nutritionRange','КБЖУ после пересчёта выходят за допустимый диапазон.')
+    if ((nutrition.kcal ?? 0) > 1000) warnings.add('highEnergy','Более 1000 ккал на 100 г/мл. Это необычно, проверьте.')
+    if (basis === 'per100g' && (nutrition.proteinG ?? 0) + (nutrition.fatG ?? 0) + (nutrition.carbsG ?? 0) > 100.5) warnings.add('highMacros','Суммарные БЖУ больше 100 г на 100 г; проверьте цифры и базу.')
     const {kcal, proteinG, fatG, carbsG} = nutrition
     if (kcal !== null && proteinG !== null && fatG !== null && carbsG !== null) {
       const estimate = 4 * proteinG + 9 * fatG + 4 * carbsG
       if (Math.abs(kcal - estimate) > Math.max(20, 0.25 * estimate)) {
-        warnings.push('Калорийность заметно отличается от приблизительного расчёта по БЖУ. Проверьте цифры и базу.')
+        warnings.add('energyEstimate','Калорийность заметно отличается от приблизительного расчёта по БЖУ. Проверьте цифры и базу.')
       }
     }
   }
   return {
-    name: input.name.trim(), warnings,
+    name: input.name.trim(), warnings:warnings.texts,warningCodes:warnings.codes,
     ...(net ? { net } : {}),
     ...(input.brand?.trim() ? { brand: input.brand.trim() } : {}),
     ...(input.composition?.trim() ? { composition: input.composition.trim() } : {}),

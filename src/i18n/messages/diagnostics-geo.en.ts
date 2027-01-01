@@ -1,0 +1,21 @@
+export const diagnosticsGeoEn = {
+  "errorReport.txt.heading": "More Food — diagnostic report (format 1)",
+  "errorReport.txt.generated": "Generated (UTC): {value}",
+  "errorReport.txt.incident": "Incident (UTC): {value}",
+  "errorReport.txt.window": "Window (UTC, inclusive): {start} — {end}",
+  "errorReport.txt.code": "Code: {value}",
+  "errorReport.txt.version": "Version / SHA: {version} / {sha}",
+  "errorReport.txt.events": "Events: {value}",
+  "errorReport.txt.truncated": "Omitted due to snapshot limit: {value}",
+  "errorReport.txt.storage": "Storage state: {value}",
+  "errorReport.txt.empty": "No available events in the selected window.",
+  "errorReport.txt.footer": "Normalized journal v2 and retention bounds follow.",
+  "errorReport.txt.storageOk": "available",
+  "errorReport.txt.storagePartial": "unavailable or errors occurred; available records shown",
+  "map.searchResponseTooLarge": "Response is too large.",
+  "map.searchCancelled": "Cancelled",
+  "map.cityDataInvalid": "City list is corrupted.",
+  "map.cityRecordInvalid": "Invalid city record.",
+  "map.cityDataUnavailable": "City list is unavailable.",
+  "map.cityDataFallback": "City list is unavailable. Select a point on the map."
+} as const

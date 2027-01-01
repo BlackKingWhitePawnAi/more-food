@@ -1,6 +1,7 @@
+import {createTranslator} from '../../i18n/translate'
 import {describe,expect,it,vi} from 'vitest'
 import {createDiagnosticJournal,createDiagnosticTrace,DIAGNOSTIC_KEY,INCIDENT_KEY,INCIDENT_MAX_CHARS,INCIDENT_MAX_COUNT,INCIDENT_TTL_MS,DiagnosticRejection,DiagnosticFailure,captureDiagnosticError,journal,diagnose} from './journal'
-import {buildErrorReport,errorReportMessage,prepareErrorReport,SUPPORT_EMAIL} from './errorReport'
+import {buildErrorReport,errorReportMessage,localizeErrorReport,prepareErrorReport,SUPPORT_EMAIL,SUPPORT_AGREEMENT,SUPPORT_AGREEMENT_EMAIL_END} from './errorReport'
 import {verifiedResourceResponse} from './resourceFetch'
 import {diagnosticExportSchema} from './export-schema'
 const hour=3600_000
@@ -121,6 +122,15 @@ describe('private incident snapshots',()=>{
   const message=errorReportMessage(report)
   expect(message.body).toContain('Пожалуйста, прикрепите скачанный файл')
   expect(message.body).not.toContain('schemaVersion')
+  const original=report.text
+  const english=errorReportMessage(report,'Private original & text','en'),url=new URL(english.mailto)
+  expect(english.subject).toBe('[More Food] Error report — manual inquiry')
+  expect(url.pathname).toBe(SUPPORT_EMAIL)
+  expect([...url.searchParams.keys()]).toEqual(['subject','body'])
+  expect(url.searchParams.get('body')).toContain('Private original & text')
+  expect(english.body).toContain('Please attach the downloaded file')
+  expect(english.body).not.toContain('schemaVersion')
+  expect(report.text).toBe(original)
   expect(diagnosticExportSchema.safeParse(f.log.export()).success).toBe(true)
   expect(buildErrorReport({arbitrary:'SECRET'},new Date(f.now()).toISOString()).available).toBe(false)
  })
@@ -152,4 +162,20 @@ describe('logger incident entry points',()=>{
   expect(journal.export().records.filter(row=>row.status==='error')).toHaveLength(1)
   expect(prepareErrorReport(primary).text).not.toMatch(/SECRET|PRIVATE/)
  })
+})
+
+it('localizes only the frozen safe report presentation and preserves Russian agreement and structured data',()=>{
+ const f=fixture(),ref=f.log.record('scanner','lookupOff','error',1,'network')!
+ const report=prepareErrorReport(ref,f.log,f.now),english=localizeErrorReport(report,'en')
+ expect(report.available).toBe(true)
+ expect(report.text).toContain('More Food — диагностический отчёт (формат 1)\nСформирован (UTC): ')
+ expect(english.text).toContain('More Food — diagnostic report (format 1)\nGenerated (UTC): ')
+ expect(report.description).toBe('Сетевой сбой')
+ expect(english.description).toBe('Network error')
+ expect(english.filename).toBe(report.filename)
+ const structured=(value:string)=>JSON.parse(value.slice(value.indexOf('{\n')))
+ expect(structured(english.text!)).toEqual(structured(report.text!))
+ expect(localizeErrorReport(english,'ru')).toEqual(report)
+ expect(createTranslator('ru')('diagnostics.supportAgreement')).toBe(SUPPORT_AGREEMENT)
+ expect(createTranslator('ru')('diagnostics.supportAgreementEnd')).toBe(SUPPORT_AGREEMENT_EMAIL_END)
 })

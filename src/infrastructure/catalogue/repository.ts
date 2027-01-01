@@ -84,7 +84,7 @@ export class CatalogueRepository {
       const current = await this.db.ingredients.get(next.id)
       if (current?.baseUnit !== undefined && current.baseUnit !== next.baseUnit) {
         // Unit changes can invalidate future recipe/stock references: require a new entity.
-        throw new CatalogueError('Базовую единицу сохранённого ингредиента изменить нельзя.')
+        throw new CatalogueError('Базовую единицу сохранённого ингредиента изменить нельзя.','baseUnitImmutable')
       }
       // A density/weight edit must not invalidate previously linked product packages.
       const linked = await this.db.products.where('ingredientId').equals(next.id).toArray()
@@ -104,7 +104,7 @@ export class CatalogueRepository {
         const rows=(await this.db.recipeItems.where('recipeId').equals(options.refreshRecipeId).toArray())
           .filter(isHomeRecipeItem).filter(row=>row.ingredientId===next.id)
         if(!current||!recipe||!isHomeRecipe(recipe)||!rows.length)
-          throw new CatalogueError('Ингредиент больше не связан с этим рецептом.')
+          throw new CatalogueError('Ингредиент больше не связан с этим рецептом.','ingredientNotLinked')
         const changed=rows.filter(row=>JSON.stringify(row.nutritionSources?.ingredient)!==JSON.stringify(next.defaultNutrition))
         if(changed.length){
           await this.db.recipeItems.bulkPut(changed.map(row=>{
@@ -124,23 +124,23 @@ export class CatalogueRepository {
     try {
       return await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos], async () => {
         const ingredient = await this.db.ingredients.get(draft.ingredientId)
-        if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
+        if (!ingredient) throw new CatalogueError('Ингредиент не найден.','ingredientMissing')
         const existing = await this.db.products.get(draft.id)
         if (existing && existing.ingredientId !== draft.ingredientId) {
-          throw new CatalogueError('Нельзя перенести сохранённый товар к другому ингредиенту.')
+          throw new CatalogueError('Нельзя перенести сохранённый товар к другому ингредиенту.','ingredientImmutable')
         }
         if (photo) {
           this.validatePhoto(photo)
-          if (draft.photoId !== photo.id) throw new CatalogueError('Фото должно соответствовать карточке товара.')
+          if (draft.photoId !== photo.id) throw new CatalogueError('Фото должно соответствовать карточке товара.','photoMismatch')
           // New immutable blob ID: do not overwrite a photo referenced by another product.
-          if (await this.db.photos.get(photo.id)) throw new CatalogueError('Фото с таким ID уже сохранено.')
+          if (await this.db.photos.get(photo.id)) throw new CatalogueError('Фото с таким ID уже сохранено.','photoDuplicate')
           await this.db.photos.add(photo)
         }
-        if (draft.photoId && !(await this.db.photos.get(draft.photoId))) throw new CatalogueError('Фото не найдено.')
+        if (draft.photoId && !(await this.db.photos.get(draft.photoId))) throw new CatalogueError('Фото не найдено.','photoMissing')
         const next = validateProduct(draft, ingredient, this.clock())
         if (next.gtin14) {
           const duplicate = await this.db.products.where('gtin14').equals(next.gtin14).first()
-          if (duplicate && duplicate.id !== next.id) throw new CatalogueError('Товар с таким GTIN уже сохранён.')
+          if (duplicate && duplicate.id !== next.id) throw new CatalogueError('Товар с таким GTIN уже сохранён.','gtinDuplicate')
         }
         await this.db.products.put(next)
         if (existing?.photoId && existing.photoId !== next.photoId) {
@@ -149,7 +149,7 @@ export class CatalogueRepository {
         return next
       }))
     } catch (error) {
-      if (error instanceof Error && error.name === 'ConstraintError') throw new CatalogueError('Товар с таким GTIN уже сохранён.')
+      if (error instanceof Error && error.name === 'ConstraintError') throw new CatalogueError('Товар с таким GTIN уже сохранён.','gtinDuplicate')
       throw error
     }
   },diagnosticTrace)}
@@ -157,10 +157,10 @@ export class CatalogueRepository {
   async setPreferredProduct(ingredientId: string, productId?: string): Promise<void> {return diagnoseMutation('catalogue','setPreferredProduct',async(_setContext,trace)=>{
     await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products], async () => {
       const ingredient = await this.db.ingredients.get(ingredientId)
-      if (!ingredient) throw new CatalogueError('Ингредиент не найден.')
+      if (!ingredient) throw new CatalogueError('Ингредиент не найден.','ingredientMissing')
       if (productId) {
         const product = await this.db.products.get(productId)
-        if (!product || product.ingredientId !== ingredient.id) throw new CatalogueError('Товар не относится к ингредиенту.')
+        if (!product || product.ingredientId !== ingredient.id) throw new CatalogueError('Товар не относится к ингредиенту.','productMismatch')
         ingredient.preferredProductId = product.id
       } else {
         delete ingredient.preferredProductId
@@ -171,27 +171,27 @@ export class CatalogueRepository {
 
   async deleteIngredient(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteIngredient',async(_setContext,trace)=>{
     await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches,this.db.cookingSeries], async () => {
-      if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.ingredientId===id)).count())throw new CatalogueError('Ингредиент используется в серии приготовлений.')
+      if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.ingredientId===id)).count())throw new CatalogueError('Ингредиент используется в серии приготовлений.','ingredientSeries')
       if (await this.db.mealPlans.filter(m=>(m.snapshot.items.some(i=>i.ingredientId===id)||Boolean(m.snapshot.restaurant?.components.some(i=>i.ingredientId===id)))).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.ingredientId===id)).count()) {
-        throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.')
+        throw new CatalogueError('Ингредиент используется в календаре или истории приготовлений.','ingredientHistory')
       }
       if (await this.db.recipeItems.where('ingredientId').equals(id).count()||await this.db.recipes.filter(row=>isHomeRecipe(row)&&Boolean(row.ingredientIntents?.some(intent=>intent.ingredientId===id))).count()) {
-        throw new CatalogueError('Ингредиент используется в рецепте. Сначала измените или удалите рецепт.')
+        throw new CatalogueError('Ингредиент используется в рецепте. Сначала измените или удалите рецепт.','ingredientRecipe')
       }
       if (await this.db.products.where('ingredientId').equals(id).count()) {
-        throw new CatalogueError('Сначала удалите товары этого ингредиента.')
+        throw new CatalogueError('Сначала удалите товары этого ингредиента.','ingredientProducts')
       }
       await this.db.ingredients.delete(id)
     }))
   })}
   async deleteProduct(id: string): Promise<void> {return diagnoseMutation('catalogue','deleteProduct',async(_setContext,trace)=>{
     await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.ingredients, this.db.products, this.db.photos, this.db.recipes, this.db.recipeItems, this.db.mealPlans, this.db.cookedBatches, this.db.stockLots, this.db.stockOperations,this.db.cookingSeries], async () => {
-      if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.productId===id)).count())throw new CatalogueError('Товар используется в серии приготовлений.')
+      if(await this.db.cookingSeries.filter(rule=>rule.snapshot.items.some(i=>i.productId===id)).count())throw new CatalogueError('Товар используется в серии приготовлений.','productSeries')
       if (await this.db.mealPlans.filter(m=>m.snapshot.items.some(i=>i.productId===id)).count() || await this.db.cookedBatches.filter(b=>b.snapshot.items.some(i=>i.productId===id)).count() || await this.db.stockLots.where('productId').equals(id).count() || await this.db.stockOperations.filter(o=>o.lines.some(l=>l.productId===id)).count()) {
-        throw new CatalogueError('Товар используется в календаре, запасах или истории операций.')
+        throw new CatalogueError('Товар используется в календаре, запасах или истории операций.','productHistory')
       }
       if (await this.db.recipeItems.where('productId').equals(id).count()||await this.db.recipes.filter(row=>isHomeRecipe(row)&&Boolean(row.ingredientIntents?.some(intent=>intent.productId===id))).count()) {
-        throw new CatalogueError('Товар используется в рецепте. Сначала измените или удалите рецепт.')
+        throw new CatalogueError('Товар используется в рецепте. Сначала измените или удалите рецепт.','productRecipe')
       }
       const product = await this.db.products.get(id)
       if (!product) return
@@ -214,7 +214,7 @@ export class CatalogueRepository {
   private validatePhoto(photo: Photo): void {
     if (!photo.id.trim() || !(photo.blob instanceof Blob) || !['image/jpeg', 'image/png', 'image/webp'].includes(photo.mimeType) ||
         photo.blob.type !== photo.mimeType || photo.blob.size <= 0 || photo.blob.size > 10 * 1024 * 1024) {
-      throw new CatalogueError('Допустимо непустое изображение JPEG, PNG или WebP размером до 10 МБ.')
+      throw new CatalogueError('Допустимо непустое изображение JPEG, PNG или WebP размером до 10 МБ.','photoTypeSize')
     }
     validatePhotoProvenance(photo)
   }
@@ -223,7 +223,7 @@ export class CatalogueRepository {
 
   async deletePhoto(id: string): Promise<void> {return diagnoseMutation('catalogue','deletePhoto',async(_setContext,trace)=>{
     await diagnoseTransaction(trace,()=>this.db.transaction('rw', [this.db.photos, this.db.products], async () => {
-      if (await this.db.products.where('photoId').equals(id).count()) throw new CatalogueError('Фото используется в карточке товара.')
+      if (await this.db.products.where('photoId').equals(id).count()) throw new CatalogueError('Фото используется в карточке товара.','photoInUse')
       await this.db.photos.delete(id)
     }))
   })}

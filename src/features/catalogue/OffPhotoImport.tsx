@@ -1,8 +1,11 @@
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { useEffect, useRef, useState } from 'react'
+import {useLocale} from '../../i18n/react'
+import {message,renderMessage,type MessageInput} from '../../i18n/message'
 import type { Photo } from '../../domain/catalogue/types'
 import { isSafeOffImageUrl } from '../../domain/catalogue/validation'
 import type { OffDraft } from '../../infrastructure/scanner/off'
+import type { OffImageFailureCode } from '../../infrastructure/scanner/offImage'
 import { Button } from '../../ui/components'
 import { useOperationReport, useOperationVisibility, useOperationVisibilityCheck } from '../../app/operations'
 import { useNotify } from '../../ui/notify'
@@ -11,16 +14,28 @@ import styles from './OffPhotoImport.module.css'
 
 type ImportedPhoto = Omit<Photo,'id'>
 
+function photoFailureMessage(reason:OffImageFailureCode):MessageInput{
+ switch(reason){
+  case 'cancelled':return message('off.photoCancelled')
+  case 'invalidResponse':return message('off.reason.photoInvalidResponse')
+  case 'unavailable':return message('off.reason.photoUnavailable')
+  case 'invalidUrl':return message('off.reason.photoInvalidUrl')
+  case 'active':return message('off.reason.photoActive')
+ }
+}
+
 /** Attribution belongs to the photo, independently of the product's data source. */
 export function OffPhotoCredit({photo}:{photo:ImportedPhoto}){
+  const {t}=useLocale()
   const productLink=safeOffProductLink(photo.productSourceUrl)
   const imageLink=photo.sourceId&&isSafeOffImageUrl(photo.sourceUrl,photo.sourceId)?photo.sourceUrl:undefined
-  return <p className={styles.credit}>Фото: {productLink?
+  return <p className={styles.credit}>{t('off.photoCredit')} {productLink?
     <a href={productLink} target="_blank" rel="noopener noreferrer">{photo.attribution??'Open Food Facts'}</a>:
-    photo.attribution??'Open Food Facts'} · {photo.license==='CC BY-SA 3.0'?<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>:photo.license??'лицензия не указана'}{imageLink&&<> · <a href={imageLink} target="_blank" rel="noopener noreferrer">Оригинал фото</a></>}</p>
+    photo.attribution??'Open Food Facts'} · {photo.license==='CC BY-SA 3.0'?<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>:photo.license??t('off.licenseMissing')}{imageLink&&<> · <a href={imageLink} target="_blank" rel="noopener noreferrer">{t('off.photoOriginal')}</a></>}</p>
 }
 
 function LocalPhotoPreview({photo,onReady,onInvalid}:{photo:ImportedPhoto;onReady:()=>void;onInvalid:()=>void}){
+  const {t}=useLocale()
   const ref=useRef<HTMLImageElement>(null)
   useEffect(()=>{
     const image=ref.current
@@ -29,7 +44,7 @@ function LocalPhotoPreview({photo,onReady,onInvalid}:{photo:ImportedPhoto;onRead
     image.src=url
     return ()=>{image.removeAttribute('src');URL.revokeObjectURL(url)}
   },[photo])
-  return <img ref={ref} className={styles.image} alt="Предпросмотр фотографии товара Open Food Facts" onLoad={event=>{const img=event.currentTarget;if(img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=25_000_000)onReady();else onInvalid()}} onError={onInvalid} />
+  return <img ref={ref} className={styles.image} alt={t('off.photoAlt')} onLoad={event=>{const img=event.currentTarget;if(img.naturalWidth>0&&img.naturalHeight>0&&img.naturalWidth*img.naturalHeight<=25_000_000)onReady();else onInvalid()}} onError={onInvalid} />
 }
 
 export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active=true,onSelect,diagnosticTrace}:{
@@ -40,21 +55,22 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active
   disabled?:boolean;active?:boolean
   onSelect:(photo:Photo|undefined)=>void
 }){
+  const {t}=useLocale()
   const [preview,setPreview]=useState<ImportedPhoto>()
   const [loading,setLoading]=useState(false)
   const [imageReady,setImageReady]=useState(false)
-  const [message,setMessage]=useState('')
+  const [notice,setMessage]=useState<MessageInput>('')
   const controller=useRef<AbortController|null>(null)
   const notify=useNotify()
   const visible=useOperationVisibility()
   const canNotify=useOperationVisibilityCheck()
-  useOperationReport({label:'Фото Open Food Facts',status:loading?'running':'ready',dirty:true},active&&(loading||Boolean(preview)))
+  useOperationReport({label:t('off.photoLabel'),status:loading?'running':'ready',dirty:true},active&&(loading||Boolean(preview)))
   useEffect(()=>{
     if((!visible||!active)&&controller.current){
-      controller.current.abort();controller.current=null;setLoading(false);setMessage('Загрузка фото приостановлена.')
+      controller.current.abort();controller.current=null;setLoading(false);setMessage(message('off.photoPaused'))
     }
   },[visible,active])
-  const notifyVisible=(message:string)=>{if(canNotify()&&!document.hidden)notify(message,'error')}
+  const notifyVisible=(message:MessageInput)=>{if(canNotify()&&!document.hidden)notify(message,'error')}
   useEffect(()=>()=>{controller.current?.abort();controller.current=null},[])
   const selectedPreview=Boolean(preview&&selected?.blob===preview.blob)
   async function download(){
@@ -71,12 +87,13 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active
       if(controller.current!==request||request.signal.aborted||!canNotify())return
       if(result.status==='downloaded'){setImageReady(false);setPreview(result.photo)}
       else {
-        setMessage(result.reason)
-        if(result.status!=='cancelled')notifyVisible(result.reason)
+        const failure=photoFailureMessage(result.reasonCode)
+        setMessage(failure)
+        if(result.status!=='cancelled')notifyVisible(failure)
       }
     }catch{
       if(controller.current!==request||request.signal.aborted||!canNotify())return
-      const failure='Не удалось загрузить фото Open Food Facts. Можно сохранить товар без него или выбрать своё фото.'
+      const failure=message('off.photoFailed')
       setMessage(failure);notifyVisible(failure)
     }finally{
       if(controller.current===request){controller.current=null;setLoading(false)}
@@ -84,34 +101,34 @@ export function OffPhotoImport({draft,selected,manualPhotoChosen,disabled,active
   }
   function cancelDownload(){
     controller.current?.abort();controller.current=null
-    setLoading(false);setMessage('Загрузка фото отменена.')
+    setLoading(false);setMessage(message('off.photoCancelled'))
   }
   function clearPreview(){
     setPreview(undefined);setImageReady(false);setMessage('');onSelect(undefined)
   }
-  return <section className={styles.panel} aria-label="Фото из Open Food Facts" aria-busy={loading}>
-    <h4>Фото из Open Food Facts</h4>
-    {!draft.imageUrl?<p>В Open Food Facts нет доступного фото. Можно выбрать своё фото ниже.</p>:<>
-      <p>Фото загрузится по вашему нажатию. Оно сохранится вместе с товаром после подтверждения.</p>
+  return <section className={styles.panel} aria-label={t('off.photoTitle')} aria-busy={loading}>
+    <h4>{t('off.photoTitle')}</h4>
+    {!draft.imageUrl?<p>{t('off.photoUnavailable')}</p>:<>
+      <p>{t('off.photoConsent')}</p>
       {!preview&&<div className={styles.actions}>
-        <Button variant="tonal" icon="download" disabled={disabled||loading} onClick={()=>void download()}>Загрузить фото OFF</Button>
-        {loading&&<Button variant="secondary" onClick={cancelDownload}>Отменить загрузку фото</Button>}
+        <Button variant="tonal" icon="download" disabled={disabled||loading} onClick={()=>void download()}>{t('off.photoDownload')}</Button>
+        {loading&&<Button variant="secondary" onClick={cancelDownload}>{t('off.photoCancelDownload')}</Button>}
       </div>}
-      {loading&&<p role="status">Загрузка фото…</p>}
-      {message&&<p>{message}</p>}
+      {loading&&<p role="status">{t('off.photoLoading')}</p>}
+      {notice&&<p>{renderMessage(t,notice)}</p>}
       {preview&&<>
         <LocalPhotoPreview photo={preview} onReady={()=>setImageReady(true)} onInvalid={()=>{
           clearPreview()
-          const failure='Фото не удалось открыть или оно слишком велико. Выберите своё фото или сохраните товар без фотографии.'
+          const failure=message('off.photoInvalid')
           setMessage(failure);notifyVisible(failure)
         }}/>
         <OffPhotoCredit photo={preview}/>
-        {selectedPreview?<p role="status">Фото выбрано и будет сохранено вместе с товаром.</p>:
-          <p>Это только предпросмотр. Выберите фото, чтобы сохранить его вместе с товаром.</p>}
-        {manualPhotoChosen&&<p>У вас выбрано своё фото. Чтобы использовать фото OFF, сначала уберите выбранное фото.</p>}
+        {selectedPreview?<p role="status">{t('off.photoSelected')}</p>:
+          <p>{t('off.photoPreviewHelp')}</p>}
+        {manualPhotoChosen&&<p>{t('off.photoManualChosen')}</p>}
         <div className={styles.actions}>
-          {!selectedPreview&&<Button variant="tonal" icon="check" disabled={disabled||manualPhotoChosen||!imageReady} onClick={()=>onSelect({...preview,id:crypto.randomUUID()})}>Использовать фото OFF</Button>}
-          <Button variant="secondary" disabled={disabled} onClick={clearPreview}>Не использовать фото OFF</Button>
+          {!selectedPreview&&<Button variant="tonal" icon="check" disabled={disabled||manualPhotoChosen||!imageReady} onClick={()=>onSelect({...preview,id:crypto.randomUUID()})}>{t('off.photoUse')}</Button>}
+          <Button variant="secondary" disabled={disabled} onClick={clearPreview}>{t('off.photoSkip')}</Button>
         </div>
       </>}
     </>}

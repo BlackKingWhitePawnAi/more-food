@@ -1,5 +1,7 @@
+import {createTranslator} from '../../i18n/translate'
+import {renderMessage} from '../../i18n/message'
 import {describe,it,expect} from 'vitest'
-import {calculateNutritionTargets,nutritionTargetsForDate,validateNutritionGoals,NUTRITION_ALGORITHM,parseProfileNumber,ACTIVITY_FACTORS,GOAL_FACTORS,type NutritionProfile} from './targets'
+import {calculateNutritionTargets,nutritionTargetsForDate,validateNutritionGoals,validateManualTargets,nutritionTargetFailureMessage,NUTRITION_ALGORITHM,parseProfileNumber,ACTIVITY_FACTORS,GOAL_FACTORS,type NutritionProfile} from './targets'
 const profile:NutritionProfile={sex:'male',ageYears:30,weightKg:80,heightCm:180,activity:'low',goal:'maintain',applicable:true}
 describe('Mifflin adult estimate',()=>{
  it('matches exact male and female reference',()=>{
@@ -59,4 +61,26 @@ describe('weekday training targets',()=>{
    const safeRest=calculateNutritionTargets({...profile,sex:'female',ageYears:78,heightCm:150,weightKg:60,activity:'high',training:{weekdays:[1],activity:'minimal'}})
    expect(safeRest.ok).toBe(false)
  })
+})
+
+it('exposes stable error codes without changing the existing localized legacy messages',()=>{
+ const result=calculateNutritionTargets({})
+ expect(result.ok).toBe(false)
+ if(!result.ok)expect(result.errorCodes).toMatchObject({sex:'sex',ageYears:'age',weightKg:'weight',heightCm:'height',activity:'activity',goal:'goal',applicable:'applicable'})
+})
+
+it('keeps legacy calculator errors tied to stable locale keys and translates manual validation',()=>{
+ const result=calculateNutritionTargets({...profile,ageYears:16})
+ expect(result.ok).toBe(false)
+ if(result.ok)throw new Error('expected refusal')
+ expect(result.errorCodes.ageYears).toBe('age')
+ expect(result.errors.ageYears).toBe(createTranslator('ru')('norm.error.age'))
+ expect(createTranslator('en')('norm.error.age')).not.toBe(result.errors.ageYears)
+ try{validateManualTargets({kcal:0,proteinG:0,fatG:0,carbsG:0});throw new Error('expected refusal')}catch(error){
+  const description=nutritionTargetFailureMessage(error)
+  expect(description?.key).toBe('nutrition.targets.manual')
+  expect((error as Error).name).toBe('ValidationError')
+  expect(renderMessage(createTranslator('ru'),description!)).toBe((error as Error).message)
+  expect(renderMessage(createTranslator('en'),description!)).toBe('Enter finite positive calories and nonnegative macronutrients.')
+ }
 })

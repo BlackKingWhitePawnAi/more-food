@@ -1,3 +1,4 @@
+import type {LabelIssueCollector,LabelIssueCode} from './issues'
 import { horizontalCenter, rowEvidence, type LabelRow } from './layout'
 import { amountUnit, normalizeAmount, numeric, parseNumeric, qualifier, simpleNumeric, wordEnd, wordStart } from './numbers'
 import type { LabelAmount, LabelNutrients, LabelNutritionBasis, LabelNutritionOption } from './parser'
@@ -76,7 +77,7 @@ function macrosIn(text: string, context: boolean) {
   })
 }
 
-function macroReadings(row: LabelRow, bases: BasisMarker[], columns: number, context: boolean, issues: string[]): Reading[] {
+function macroReadings(row: LabelRow, bases: BasisMarker[], columns: number, context: boolean, issues: LabelIssueCollector): Reading[] {
   if (startsWithSubfield.test(row.text)) return []
   const labels = macrosIn(row.text, context)
   return labels.flatMap((label, index) => {
@@ -93,7 +94,7 @@ function macroReadings(row: LabelRow, bases: BasisMarker[], columns: number, con
     const offset = end + prefix
     const problem = 'Не удалось прочитать значение: ' + macroLabels[measure] + '. Проверьте фото или оставьте поле пустым.'
     if (!cells || uncertainStart.test(cells) || numericRange.test(cells)) {
-      if (labels.length === 1 || cells) issues.push(problem)
+      if (labels.length === 1 || cells) issues.add(`unreadable.${measure}`,problem)
       return []
     }
     const token = columns > 1 ? simpleNumeric : numeric
@@ -111,15 +112,15 @@ function macroReadings(row: LabelRow, bases: BasisMarker[], columns: number, con
       if (match[2] !== '%' && Number.isFinite(value)) readings.push({measure, value, start: offset + start, end: offset + start + match[1]!.length})
     }
     if (columns === 1 && readings.length > 1) {
-      issues.push('Неоднозначные единицы или несколько значений: ' + macroLabels[measure] + '. Введите вручную.')
+      issues.add(`ambiguous.${measure}`,'Неоднозначные единицы или несколько значений: ' + macroLabels[measure] + '. Введите вручную.')
       return []
     }
-    if (!readings.length) issues.push(problem)
+    if (!readings.length) issues.add(`unreadable.${measure}`,problem)
     return readings
   })
 }
 
-function energyReadings(row: LabelRow, issues: string[]): Reading[] {
+function energyReadings(row: LabelRow, issues: LabelIssueCollector): Reading[] {
   const text = row.text
   const pattern = new RegExp('(?<![\\p{L}\\d.,])([-−]?\\s*' + numeric + ')\\s*(ккал|kcal|кдж|kj)' + wordEnd, 'giu')
   return [...text.matchAll(pattern)].flatMap(match => {
@@ -132,11 +133,11 @@ function energyReadings(row: LabelRow, issues: string[]): Reading[] {
     const trailingRange = new RegExp('^\\s*' + rangeJoin + '\\s*' + simpleNumeric, 'iu')
     if (uncertainEnd.test(before) || leadingRange.test(before) || trailingRange.test(after) ||
       value < 0 && new RegExp(numeric + '\\s*$', 'u').test(before)) {
-      issues.push('Энергетическая ценность указана приблизительно или диапазоном. Проверьте этикетку.')
+      issues.add('approxEnergy','Энергетическая ценность указана приблизительно или диапазоном. Проверьте этикетку.')
       return []
     }
     if (!Number.isFinite(value) || value < 0) {
-      issues.push('Отрицательная энергетическая ценность не использована.')
+      issues.add('negativeEnergy','Отрицательная энергетическая ценность не использована.')
       return []
     }
     const measure = /^(?:ккал|kcal)$/iu.test(match[2]!) ? 'kcal' : 'kJ'
@@ -174,21 +175,21 @@ function abbreviatedMacros(row: LabelRow, context: boolean): Reading[] {
   }))
 }
 
-function servings(rows: LabelRow[], issues: string[]): {amount: LabelAmount | null; evidence: LabelRow[]} {
+function servings(rows: LabelRow[], issues: LabelIssueCollector): {amount: LabelAmount | null; evidence: LabelRow[]} {
   if (rows.some(row => negativeServing.test(row.text))) {
-    issues.push('Отрицательный размер порции не использован.')
+    issues.add('negativeServing','Отрицательный размер порции не использован.')
     return {amount: null, evidence: []}
   }
   const values = new Map<string, LabelAmount>()
   const evidence: LabelRow[] = []
   for (const row of rows) {
     if (qualifiedServing.test(row.text)) {
-      issues.push('Размер порции указан приблизительно или диапазоном. Уточните его по этикетке.')
+      issues.add('approxServing','Размер порции указан приблизительно или диапазоном. Уточните его по этикетке.')
       return {amount: null, evidence: []}
     }
     for (const match of row.text.matchAll(servingExpression)) {
       if (extraServingValue.test(row.text.slice((match.index ?? 0) + match[0].length))) {
-        issues.push('Размер порции указан приблизительно или диапазоном. Уточните его по этикетке.')
+        issues.add('approxServing','Размер порции указан приблизительно или диапазоном. Уточните его по этикетке.')
         return {amount: null, evidence: []}
       }
       const amount = normalizeAmount(match[1]!, match[2]!)
@@ -198,7 +199,7 @@ function servings(rows: LabelRow[], issues: string[]): {amount: LabelAmount | nu
       }
     }
   }
-  if (values.size > 1) issues.push('Разные размеры порции в тексте.')
+  if (values.size > 1) issues.add('multipleServing','Разные размеры порции в тексте.')
   return values.size === 1 ? {amount: [...values.values()][0]!, evidence} : {amount: null, evidence: []}
 }
 
@@ -244,21 +245,21 @@ function assignColumns(readings: Reading[], row: LabelRow, anchors: (number | un
   return columns
 }
 
-function chooseNumber(values: number[], field: string, issues: string[]): number | null {
+function chooseNumber(values: number[], field: string, code:LabelIssueCode, issues: LabelIssueCollector): number | null {
   const unique = [...new Set(values)]
-  if (unique.length > 1) issues.push('Противоречивые значения: ' + field + '. Проверьте фото.')
+  if (unique.length > 1) issues.add(code,'Противоречивые значения: ' + field + '. Проверьте фото.')
   return unique.length === 1 ? unique[0]! : null
 }
 
-function option(group: Group, photoId: string, position: number, issues: string[]): LabelNutritionOption {
+function option(group: Group, photoId: string, position: number, issues: LabelIssueCollector): LabelNutritionOption {
   const values = group.values
-  const kJ = chooseNumber(values.kJ, 'энергетическая ценность (кДж)', issues)
-  const printedKcal = chooseNumber(values.kcal, 'энергетическая ценность (ккал)', issues)
+  const kJ = chooseNumber(values.kJ, 'энергетическая ценность (кДж)', 'conflict.kJ',issues)
+  const printedKcal = chooseNumber(values.kcal, 'энергетическая ценность (ккал)', 'conflict.kcal',issues)
   const kcalDerived = values.kcal.length === 0 && kJ !== null && !group.rows.some(row => kcalMention.test(row.text))
   const kcal = kcalDerived ? Math.round(kJ / 4.184 * 100) / 100 : printedKcal
-  if (kcalDerived) issues.push('Ккал приблизительно пересчитаны из кДж. Проверьте этикетку.')
+  if (kcalDerived) issues.add('derivedKcal','Ккал приблизительно пересчитаны из кДж. Проверьте этикетку.')
   if (printedKcal !== null && kJ !== null && Math.abs(printedKcal - kJ / 4.184) > Math.max(2, printedKcal * .05)) {
-    issues.push('Ккал и кДж заметно расходятся. Проверьте этикетку.')
+    issues.add('energyMismatch','Ккал и кДж заметно расходятся. Проверьте этикетку.')
   }
   return {
     id: photoId + ':nutrition:' + position,
@@ -270,15 +271,15 @@ function option(group: Group, photoId: string, position: number, issues: string[
     kcalDerived,
     nutrients: {
       kcal,
-      proteinG: chooseNumber(values.proteinG, macroLabels.proteinG, issues),
-      fatG: chooseNumber(values.fatG, macroLabels.fatG, issues),
-      carbsG: chooseNumber(values.carbsG, macroLabels.carbsG, issues),
+      proteinG: chooseNumber(values.proteinG, macroLabels.proteinG, 'conflict.proteinG',issues),
+      fatG: chooseNumber(values.fatG, macroLabels.fatG, 'conflict.fatG',issues),
+      carbsG: chooseNumber(values.carbsG, macroLabels.carbsG, 'conflict.carbsG',issues),
     },
     ...rowEvidence(group.rows),
   }
 }
 
-export function readNutrition(rows: LabelRow[], photoId: string, front: boolean, issues: string[]) {
+export function readNutrition(rows: LabelRow[], photoId: string, front: boolean, issues: LabelIssueCollector) {
   const portion = servings(rows, issues)
   const groups: Group[] = []
   let active: Group | undefined
@@ -304,7 +305,7 @@ export function readNutrition(rows: LabelRow[], photoId: string, front: boolean,
     const heading = nutritionHeading.test(row.text)
     const state = preparation(row.text)
     if (unsupportedBasis.test(row.text)) {
-      issues.push('КБЖУ на упаковку. Проверьте базу и при необходимости введите значения вручную.')
+      issues.add('wholePackage','КБЖУ на упаковку. Проверьте базу и при необходимости введите значения вручную.')
       active = undefined
       columns = undefined
       unclear = true
@@ -368,7 +369,7 @@ export function readNutrition(rows: LabelRow[], photoId: string, front: boolean,
     if (columns) {
       const assigned = assignColumns(readings, row, columns.anchors)
       if (assigned) assigned.forEach((values, column) => addValues(columns!.groups[column]!, row, values))
-      else if (readings.length) issues.push('Не удалось сопоставить числа со столбцами КБЖУ. Проверьте таблицу.')
+      else if (readings.length) issues.add('columns','Не удалось сопоставить числа со столбцами КБЖУ. Проверьте таблицу.')
       if (kcalMention.test(row.text)) columns.groups.forEach(group => group.rows.push(row))
       continue
     }
@@ -382,7 +383,7 @@ export function readNutrition(rows: LabelRow[], photoId: string, front: boolean,
   const options = groups.filter(hasValues).map((group, position) => option(group, photoId, position, issues))
   const namedBases = [...new Set(groups.flatMap(group => group.basis ? [group.basis] : []))]
   if (groups.some(group => group.basis === 'perServing' && hasValues(group) && (!group.serving || group.serving.unit === 'pcs'))) {
-    issues.push('Для КБЖУ на порцию укажите массу/объём порции в г или мл.')
+    issues.add('servingRequired','Для КБЖУ на порцию укажите массу/объём порции в г или мл.')
   }
   return {options, namedBases, unclear, portion: portion.amount}
 }

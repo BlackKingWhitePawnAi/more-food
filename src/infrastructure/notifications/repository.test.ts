@@ -42,7 +42,7 @@ it('v9 strict backup preserves notification history, merges local keys, skips pe
  await expect(restorePlanningBackup(b,JSON.stringify(raw))).rejects.toThrow()
  expect(await r2.history()).toHaveLength(3)
  // Old v8 backup valid, notification fields forbidden and local dedupe kept.
- const legacy=JSON.parse(backup);legacy.schemaVersion=8;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
+ const legacy=JSON.parse(backup);legacy.schemaVersion=8;delete legacy.localePreference;delete legacy.tables.notifications;delete legacy.tables.notificationSettings
  expect(inspectPlanningBackup(JSON.stringify(legacy)).data.notifications).toEqual([])
  await restorePlanningBackup(b,JSON.stringify(legacy));expect(await r2.history()).toHaveLength(3)
  expect(await r2.claim(clock,true)).toEqual([])
@@ -130,7 +130,7 @@ it('backup reminder claims first once across tabs, promotes after permission and
  expect(preview.data.notificationSettings[0]?.backupSchedule?.lastExportAt).toBe(time)
  const malformed=JSON.parse(copied);malformed.tables.notificationSettings[0].backupSchedule.days=0
  expect(()=>inspectPlanningBackup(JSON.stringify(malformed))).toThrow()
- const old=JSON.parse(copied);old.schemaVersion=12
+ const old=JSON.parse(copied);old.schemaVersion=12;delete old.localePreference
  expect(()=>inspectPlanningBackup(JSON.stringify(old))).toThrow()
  const target=db();await restorePlanningBackup(target,copied)
  expect((await new NotificationRepository(target).settings()).backupSchedule?.lastExportAt).toBe(time)

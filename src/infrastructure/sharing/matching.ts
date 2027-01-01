@@ -12,7 +12,7 @@ export interface CatalogueMatch {
  * UI may ask for a compatible choice; different barcode/package/nutrients
  * cannot be accepted as equivalent by this matching routine. */
 export class ShareMatchConflict extends ShareError {
-  constructor(readonly ref: string, readonly candidates: readonly string[], message: string, readonly compatible:readonly string[]=[], readonly canCreateSeparate=true) { super(message) }
+  constructor(readonly ref: string, readonly candidates: readonly string[], message: string, readonly compatible:readonly string[]=[], readonly canCreateSeparate=true,reason:'catalogueConflict'|'catalogueIncompatible'='catalogueConflict') { super(message,{reason}) }
 }
 export type ShareMatchChoice=string|{createSeparate:true}
 export interface ShareMatchChoices { ingredients?: Readonly<Record<string, ShareMatchChoice>>; products?: Readonly<Record<string, ShareMatchChoice>> }
@@ -36,7 +36,7 @@ function productCompatible(a: ShareProduct, b: ShareProduct): boolean {
 function choose(ref: string, candidates: readonly string[], compatible: readonly string[], explicit: ShareMatchChoice | undefined): string | undefined {
   if (explicit&&typeof explicit==='object'&&explicit.createSeparate===true)return undefined
   if (explicit !== undefined) {
-    if (typeof explicit!=='string'||!compatible.includes(explicit)) throw new ShareMatchConflict(ref, candidates, 'Выбранная карточка несовместима с данными QR.',compatible)
+    if (typeof explicit!=='string'||!compatible.includes(explicit)) throw new ShareMatchConflict(ref, candidates, 'Выбранная карточка несовместима с данными QR.',compatible,true,'catalogueIncompatible')
     return explicit
   }
   if (candidates.length === 1 && compatible.length === 1) return compatible[0]
@@ -58,7 +58,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
       const { ref, ...fields } = dto
       void ref
       id = uuid()
-      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.')
+      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.',{reason:'localIdConflict'})
       newIngredients.push(validateIngredient({ ...fields, id } as IngredientDraft))
     }
     ingredientIds.set(dto.ref, id)
@@ -67,7 +67,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
     const all = [...products, ...newProducts]
     const ingredientId = ingredientIds.get(dto.ingredientRef)
     const ingredient = [...ingredients, ...newIngredients].find(row => row.id === ingredientId)
-    if (!ingredient) throw new ShareError('Ингредиент QR не найден.')
+    if (!ingredient) throw new ShareError('Ингредиент QR не найден.',{reason:'qrIngredientMissing'})
     const selected=choices.products?.[dto.ref]
     const candidates = all.filter(row => productIdentity(dto, productDTO(row, dto.ref, dto.ingredientRef)))
     // For no-GTIN cards with different confirmed packaging, a new SKU is
@@ -89,7 +89,7 @@ export function matchShareCatalog(input: ShareCatalog, ingredients: readonly Ing
       const { ref, ingredientRef, gtin14, ...fields } = dto
       void ref; void ingredientRef
       id = uuid()
-      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.')
+      if (all.some(row => row.id === id)) throw new ShareError('Конфликт локального идентификатора.',{reason:'localIdConflict'})
       newProducts.push(validateProduct({ ...fields, id, ingredientId: ingredient.id, ...(gtin14 === undefined || barcodeConflict ? {} : { gtin: gtin14 }) } as ProductDraft, ingredient, timestamp))
     }
     productIds.set(dto.ref, id)

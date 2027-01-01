@@ -3,9 +3,9 @@ import type {NutrientTotal} from '../nutrition'
 export type RecipeSortKey='title'|'kcal'|'proteinG'|'fatG'|'carbsG'
 export type RecipeSort='source'|`${RecipeSortKey}:${'asc'|'desc'}`
 export type RecipeSortData={title:string;perServing?:Partial<Record<Exclude<RecipeSortKey,'title'>,number|NutrientTotal>>}
-const collator=new Intl.Collator('ru',{sensitivity:'base',numeric:true})
-export function sortedRecipes<T>(items:readonly T[],sort:RecipeSort,describe:(item:T)=>RecipeSortData):T[]{
+export function sortedRecipes<T>(items:readonly T[],sort:RecipeSort,describe:(item:T)=>RecipeSortData,locale='ru'):T[]{
  if(sort==='source')return [...items]
+ const collator=new Intl.Collator(locale,{sensitivity:'base',numeric:true})
  const [key,direction]=sort.split(':') as [RecipeSortKey,'asc'|'desc']
  const sign=direction==='asc'?1:-1
  const rows=items.map((item,index)=>({item,index,...describe(item)}))

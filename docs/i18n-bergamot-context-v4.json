@@ -1,0 +1,85 @@
+{
+  "browser": "158.0.8127.0",
+  "dictionaryCommit": "53ee2a3e5bcff85eabf500fc6f3b41588ecd316d",
+  "protection": "mf-protection-v4",
+  "cold": {
+    "assetsMs": 452.2000000011176,
+    "initMs": 80.29999999888241,
+    "loadMs": 252.30000000074506
+  },
+  "allSequentialMs": 663.3114380001643,
+  "peakProcessTreeApprox": {
+    "rssBytes": 790687744,
+    "pssBytes": 578172928,
+    "samples": 16
+  },
+  "offlineRequests": 0,
+  "external": [],
+  "errors": [],
+  "rows": [
+    {
+      "key": "stock-short",
+      "ms": 564.6999999992549,
+      "source": "Stock",
+      "protected": "Stock",
+      "raw": "Акції",
+      "restored": "Акції"
+    },
+    {
+      "key": "stock-context",
+      "ms": 9,
+      "source": "Food stock",
+      "protected": "Food stock",
+      "raw": "Харчовий запас",
+      "restored": "Харчовий запас"
+    },
+    {
+      "key": "expired-short",
+      "ms": 10.5,
+      "source": "Expired",
+      "protected": "Expired",
+      "raw": "Коптання",
+      "restored": "Коптання"
+    },
+    {
+      "key": "expired-context",
+      "ms": 20.199999999254942,
+      "source": "Food past its expiry date",
+      "protected": "Food past its expiry date",
+      "raw": "Їжа минулі її термін придатної для їжі",
+      "restored": "Їжа минулі її термін придатної для їжі"
+    },
+    {
+      "key": "goal-short",
+      "ms": 10.300000000745058,
+      "source": "No goal set",
+      "protected": "No goal set",
+      "raw": "Немає поставлені цілі",
+      "restored": "Немає поставлені цілі"
+    },
+    {
+      "key": "goal-context",
+      "ms": 11.299999998882413,
+      "source": "Nutrition target not set",
+      "protected": "Nutrition target not set",
+      "raw": "Ціль харчування не встановлена",
+      "restored": "Ціль харчування не встановлена"
+    },
+    {
+      "key": "serving-short",
+      "ms": 5.400000000372529,
+      "source": "Serving",
+      "protected": "Serving",
+      "raw": "Обслуговування",
+      "restored": "Обслуговування"
+    },
+    {
+      "key": "serving-context",
+      "ms": 7.800000000745058,
+      "source": "Food portion",
+      "protected": "Food portion",
+      "raw": "Харчова порція",
+      "restored": "Харчова порція"
+    }
+  ]
+}

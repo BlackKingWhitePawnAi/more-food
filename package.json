@@ -1,6 +1,6 @@
 {
   "name": "more-food",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Local-first meal planning and shopping",
   "type": "module",
@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "lint": "eslint . && node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs && node scripts/check-release-version.mjs && node --test scripts/check-release-version.test.mjs",
+    "lint": "eslint . && node scripts/check-design-tokens.mjs && node --test scripts/check-design-tokens.test.mjs && node scripts/check-release-version.mjs && node --test scripts/check-release-version.test.mjs && node scripts/generate-ready-i18n.mjs --check && node scripts/check-i18n.mjs && node --test scripts/check-i18n.test.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -1,5 +1,8 @@
 import type { Nutrition } from '../../domain/catalogue/types'
 
+export type OffMissingCode='name'|'brand'|'composition'|'package'|'nutrition'|'kcal'|'proteinG'|'fatG'|'carbsG'
+export type OffAmbiguousCode='package'|'noConfirmed'|'differentBasis'|'energyConflict'|'unknownBasis'|'kcalConflict'|'proteinGConflict'|'fatGConflict'|'carbsGConflict'
+export interface OffIssues {missing:OffMissingCode[];ambiguous:OffAmbiguousCode[]}
 export type OffNutritionValues=Omit<Nutrition,'basis'>
 type NutritionFields={nutrition?:Nutrition;unconfirmedNutrition?:OffNutritionValues}
 type Dict=Record<string,unknown>
@@ -14,8 +17,8 @@ const number=(value:unknown):number|null=>{
   return Number.isFinite(n)&&n>=0?n:null
 }
 const anyValue=(values:OffNutritionValues)=>labels.some(([key])=>values[key]!==null)
-function missingValues(values:OffNutritionValues,missing:string[]){
-  for(const [key,label] of labels)if(values[key]===null)missing.push(label)
+function missingValues(values:OffNutritionValues,missing:string[],issues?:OffIssues){
+  for(const [key,label] of labels)if(values[key]===null){missing.push(label);issues?.missing.push(key)}
 }
 const basisFor=(per:unknown):Basis|undefined=>per==='100g'?'per100g':per==='100ml'?'per100ml':undefined
 type ModernSet={basis:Basis;values:OffNutritionValues;energyKcal:number|null;energyKj:number|null;energyConflict:boolean}
@@ -58,16 +61,16 @@ function directSet(raw:unknown):ModernSet|undefined{
   return anyValue(values)||energyConflict?{basis,values,energyKcal,energyKj,energyConflict}:undefined
 }
 
-function mergeDirect(sets:ModernSet[],missing:string[],ambiguous:string[]):NutritionFields{
+function mergeDirect(sets:ModernSet[],missing:string[],ambiguous:string[],issues?:OffIssues):NutritionFields{
   if(!sets.length){
-    missing.push('КБЖУ')
-    ambiguous.push('КБЖУ: нет подтверждённых данных на 100 г или 100 мл для продукта в продаваемом виде.')
+    missing.push('КБЖУ');issues?.missing.push('nutrition')
+    ambiguous.push('КБЖУ: нет подтверждённых данных на 100 г или 100 мл для продукта в продаваемом виде.');issues?.ambiguous.push('noConfirmed')
     return {}
   }
   const basis=sets[0]!.basis
   if(sets.some(set=>set.basis!==basis)){
-    missing.push('КБЖУ')
-    ambiguous.push('КБЖУ: в Open Food Facts есть разные базы на 100 г и 100 мл. Сверьте этикетку.')
+    missing.push('КБЖУ');issues?.missing.push('nutrition')
+    ambiguous.push('КБЖУ: в Open Food Facts есть разные базы на 100 г и 100 мл. Сверьте этикетку.');issues?.ambiguous.push('differentBasis')
     return {}
   }
   const result=empty()
@@ -76,7 +79,7 @@ function mergeDirect(sets:ModernSet[],missing:string[],ambiguous:string[]):Nutri
     if(!known.length)return
     const first=known[0]!
     if(known.some(value=>Math.abs(value-first)>Math.max(1e-9,Math.abs(first)*Number.EPSILON*4))){
-      ambiguous.push(labels.find(([id])=>id===key)![1]+': источники Open Food Facts противоречат друг другу; проверьте этикетку.')
+      ambiguous.push(labels.find(([id])=>id===key)![1]+': источники Open Food Facts противоречат друг другу; проверьте этикетку.');issues?.ambiguous.push(`${key}Conflict`)
       return
     }
     result[key]=first
@@ -88,45 +91,45 @@ function mergeDirect(sets:ModernSet[],missing:string[],ambiguous:string[]):Nutri
   // Declared whole kcal and kJ can differ by ordinary label rounding; use
   // the declared kcal, but do not silently accept a material disagreement.
   const crossUnitConflict=declaredKcal.some(kcal=>kcal!==null&&convertedKcal.some(converted=>converted!==null&&Math.abs(kcal-converted)>1))
-  if(sets.some(set=>set.energyConflict)||crossUnitConflict)ambiguous.push('Калорийность: источники энергии противоречат друг другу; проверьте этикетку.')
+  if(sets.some(set=>set.energyConflict)||crossUnitConflict){ambiguous.push('Калорийность: источники энергии противоречат друг другу; проверьте этикетку.');issues?.ambiguous.push('energyConflict')}
   else merge('kcal',declaredKcal.some(value=>value!==null)?declaredKcal:convertedKcal)
   for(const key of ['proteinG','fatG','carbsG'] as const)merge(key,sets.map(set=>set.values[key]))
-  if(!anyValue(result)){missing.push('КБЖУ');return {}}
-  missingValues(result,missing)
+  if(!anyValue(result)){missing.push('КБЖУ');issues?.missing.push('nutrition');return {}}
+  missingValues(result,missing,issues)
   return {nutrition:{basis,...result}}
 }
 
 /** Prefer explicit v3.5+ input sets to the legacy *_100g representation.
  * Do not downgrade a modern but untrusted estimate/prepared/serving set to
  * legacy fields, where the original source or preparation would be lost. */
-export function mapOffNutrition(product:Dict,packageUnit:'g'|'ml'|undefined,missing:string[],ambiguous:string[]):NutritionFields{
-  if(product.no_nutrition_data==='on'){missing.push('КБЖУ');return {}}
+export function mapOffNutrition(product:Dict,packageUnit:'g'|'ml'|undefined,missing:string[],ambiguous:string[],issues?:OffIssues):NutritionFields{
+  if(product.no_nutrition_data==='on'){missing.push('КБЖУ');issues?.missing.push('nutrition');return {}}
   if(product.nutrition!==undefined&&product.nutrition!==null){
     const modern=object(product.nutrition)
     if(!modern||Object.keys(modern).length){
       // An aggregate may combine estimate or prepared/serving input. Never
       // use its apparent basis alone as evidence of directly declared values.
       const raw=modern?.input_sets
-      return mergeDirect(Array.isArray(raw)?raw.map(directSet).filter((set):set is ModernSet=>set!==undefined):[],missing,ambiguous)
+      return mergeDirect(Array.isArray(raw)?raw.map(directSet).filter((set):set is ModernSet=>set!==undefined):[],missing,ambiguous,issues)
     }
   }
   const n=object(product.nutriments)
-  if(!n){missing.push('КБЖУ');return {}}
+  if(!n){missing.push('КБЖУ');issues?.missing.push('nutrition');return {}}
   const kcal=number(n['energy-kcal_100g']),kj=number(n['energy-kj_100g'])
   const values:OffNutritionValues={kcal:kcal??(kj===null?null:kj/4.184),
     proteinG:number(n.proteins_100g),fatG:number(n.fat_100g),carbsG:number(n.carbohydrates_100g)}
-  if(!anyValue(values)){missing.push('КБЖУ');return {}}
+  if(!anyValue(values)){missing.push('КБЖУ');issues?.missing.push('nutrition');return {}}
   const per=product.nutrition_data_per
   // Legacy "100g" and *_100g may mean 100 ml for a liquid. Legacy
   // compatibility accepts explicit mass metadata with unambiguous mass pack
   // or explicit 100ml; otherwise retain only a user-reviewable candidate.
   const basis=per==='100ml'?'per100ml':per==='100g'&&packageUnit==='g'?'per100g':undefined
-  if(basis){missingValues(values,missing);return {nutrition:{basis,...values}}}
-  ambiguous.push('КБЖУ: не подтверждена база на 100 г или 100 мл; данные порций и готового продукта не подставлены.')
+  if(basis){missingValues(values,missing,issues);return {nutrition:{basis,...values}}}
+  ambiguous.push('КБЖУ: не подтверждена база на 100 г или 100 мл; данные порций и готового продукта не подставлены.');issues?.ambiguous.push('unknownBasis')
   if(per===undefined||per===null||per===''||per==='100g'){
-    missingValues(values,missing)
+    missingValues(values,missing,issues)
     return {unconfirmedNutrition:values}
   }
-  missing.push('КБЖУ')
+  missing.push('КБЖУ');issues?.missing.push('nutrition')
   return {}
 }

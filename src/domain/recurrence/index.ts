@@ -1,3 +1,5 @@
+import {createTranslator} from '../../i18n/translate'
+const canonical=createTranslator('ru')
 /** Bounded civil-date recurrence. Rules never write occurrences by themselves. */
 import {addDays,isLocalDate,weekday,type LocalDate,type RecipeForecastMeal,type RecipeSnapshot,type Weekday} from '../forecast'
 
@@ -52,12 +54,12 @@ export interface DisableSeriesPlan {
 }
 const idPattern=/^[A-Za-z0-9_-]{1,128}(?![\s\S])/
 const cmp=(a:string,b:string)=>a<b?-1:a>b?1:0
-function civilDate(value:string){if(!isLocalDate(value))throw new RangeError('Некорректная дата повторения.')}
+function civilDate(value:string){if(!isLocalDate(value))throw new RangeError(canonical('recurrence.domain.date'))}
 function utc(value:string){return typeof value==='string'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value}
 function validServings(value:number,zero=false){return Number.isFinite(value)&&Number.isSafeInteger(Math.round(value*1000))
   &&Math.round(value*1000)/1000===value&&(zero?value>=0:value>0)}
 export function normalizeSeriesWeekdays(days:readonly Weekday[]):Weekday[]{
-  if(!Array.isArray(days)||!days.length||days.some(day=>!weekdays.includes(day)))throw new RangeError('Выберите дни недели.')
+  if(!Array.isArray(days)||!days.length||days.some(day=>!weekdays.includes(day)))throw new RangeError(canonical('recurrence.domain.weekdays'))
   return [...new Set(days)].sort((a,b)=>a-b)
 }
 /** Rule validation complements the snapshot/catalog and backup validators;
@@ -70,40 +72,40 @@ export function validateCookingSeries<S extends RecipeSnapshot>(series:CookingSe
     ||series.recipeRevision!==undefined&&!utc(series.recipeRevision)
     ||!utc(series.createdAt)||!utc(series.updatedAt)||series.updatedAt<series.createdAt
     ||series.slot!==undefined&&(typeof series.slot!=='string'||series.slot.length>200))
-    throw new RangeError('Некорректное правило приготовления.')
+    throw new RangeError(canonical('recurrence.domain.rule'))
   civilDate(series.start)
   const days=normalizeSeriesWeekdays(series.weekdays)
-  if(days.length!==series.weekdays.length||days.some((day,i)=>day!==series.weekdays[i]))throw new RangeError('Дни недели должны быть уникальны и упорядочены.')
+  if(days.length!==series.weekdays.length||days.some((day,i)=>day!==series.weekdays[i]))throw new RangeError(canonical('recurrence.domain.weekdayOrder'))
   if(series.disabledFrom===undefined){
-    if(series.retainedOccurrences!==undefined)throw new RangeError('Активная серия не содержит отмену.')
+    if(series.retainedOccurrences!==undefined)throw new RangeError(canonical('recurrence.domain.activeStop'))
   }else{
     civilDate(series.disabledFrom)
-    if(!Array.isArray(series.retainedOccurrences))throw new RangeError('Не указаны сохранённые события остановки.')
+    if(!Array.isArray(series.retainedOccurrences))throw new RangeError(canonical('recurrence.domain.missingRetained'))
     let previous=''
     for(const retained of series.retainedOccurrences){
       if(!retained||typeof retained.id!=='string'||retained.id<=previous||!retained.id.startsWith(series.id+':')
         ||Object.keys(retained).some(key=>!['id','dateAtStop','reason','dependencyIds'].includes(key)))
-        throw new RangeError('Некорректное сохранённое событие остановки.')
+        throw new RangeError(canonical('recurrence.domain.retained'))
       const originalDate=retained.id.slice(series.id.length+1)
       civilDate(originalDate);civilDate(retained.dateAtStop)
       if(cookingOccurrenceId(series.id,originalDate)!==retained.id||originalDate<series.start||!series.weekdays.includes(weekday(originalDate)))
-        throw new RangeError('Некорректная исходная дата сохранённого события.')
+        throw new RangeError(canonical('recurrence.domain.originalDate'))
       if(retained.reason==='past'){
-        if(retained.dateAtStop>=series.disabledFrom||retained.dependencyIds!==undefined)throw new RangeError('Некорректное прошлое событие.')
+        if(retained.dateAtStop>=series.disabledFrom||retained.dependencyIds!==undefined)throw new RangeError(canonical('recurrence.domain.past'))
       }else if(retained.reason==='moved'){
-        if(retained.dateAtStop<series.disabledFrom||retained.dateAtStop===originalDate||retained.dependencyIds!==undefined)throw new RangeError('Некорректное перенесённое событие.')
+        if(retained.dateAtStop<series.disabledFrom||retained.dateAtStop===originalDate||retained.dependencyIds!==undefined)throw new RangeError(canonical('recurrence.domain.moved'))
       }else if(retained.reason==='dependency'){
         if(retained.dateAtStop<series.disabledFrom||retained.dateAtStop!==originalDate||!Array.isArray(retained.dependencyIds)||!retained.dependencyIds.length
           ||retained.dependencyIds.some((id:unknown,index:number)=>typeof id!=='string'||!id||id===retained.id||index>0&&retained.dependencyIds![index-1]!>=id))
-          throw new RangeError('Некорректные зависимые употребления.')
-      }else throw new RangeError('Неизвестная причина сохранения события.')
+          throw new RangeError(canonical('recurrence.domain.dependencies'))
+      }else throw new RangeError(canonical('recurrence.domain.reason'))
       previous=retained.id
     }
   }
   return structuredClone(series)
 }
 export function cookingOccurrenceId(seriesId:string,originalDate:LocalDate):string{
-  if(typeof seriesId!=='string'||!idPattern.test(seriesId))throw new RangeError('Некорректный идентификатор повторения.')
+  if(typeof seriesId!=='string'||!idPattern.test(seriesId))throw new RangeError(canonical('recurrence.domain.id'))
   civilDate(originalDate)
   return seriesId+':'+originalDate
 }
@@ -123,7 +125,7 @@ function makeOccurrence<S extends RecipeSnapshot>(series:CookingSeries<S>,date:L
 export function materializeCookingOccurrence<S extends RecipeSnapshot>(series:CookingSeries<S>,originalDate:LocalDate,today:LocalDate):ProjectedCookingMeal<S>{
   const validated=validateCookingSeries(series)
   civilDate(today)
-  if(originalDate<today||!matchesCookingOccurrence(validated,originalDate))throw new RangeError('Повторение на эту дату недоступно.')
+  if(originalDate<today||!matchesCookingOccurrence(validated,originalDate))throw new RangeError(canonical('recurrence.domain.unavailable'))
   return makeOccurrence(validated,originalDate)
 }
 /**
@@ -137,7 +139,7 @@ export function projectCookingOccurrences<S extends RecipeSnapshot>(
 ):ProjectedCookingMeal<S>[]{
   civilDate(start);civilDate(end);civilDate(today)
   const count=(Date.parse(end)-Date.parse(start))/DAY_MS+1
-  if(count<1||count>MAX_SERIES_PROJECTION_DAYS)throw new RangeError('Диапазон повторений от 1 до 62 дней.')
+  if(count<1||count>MAX_SERIES_PROJECTION_DAYS)throw new RangeError(canonical('recurrence.domain.range'))
   const ids=new Set(existing.map(row=>row.id)),exceptions=new Set<string>()
   for(const row of existing){
     if(row.recurrence)exceptions.add(cookingOccurrenceId(row.recurrence.seriesId,row.recurrence.originalDate))
@@ -145,7 +147,7 @@ export function projectCookingOccurrences<S extends RecipeSnapshot>(
   const seen=new Set<string>(),result:ProjectedCookingMeal<S>[]=[]
   for(const raw of series){
     const rule=validateCookingSeries(raw)
-    if(seen.has(rule.id))throw new RangeError('Повторяющийся идентификатор серии.')
+    if(seen.has(rule.id))throw new RangeError(canonical('recurrence.domain.duplicate'))
     seen.add(rule.id)
     const first=[start,today,rule.start].sort(cmp).at(-1)!
     if(first>end)continue

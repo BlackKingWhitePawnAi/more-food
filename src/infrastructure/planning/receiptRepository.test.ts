@@ -236,7 +236,7 @@ describe('local receipt purchase import', () => {
     expect(await exportPlanningBackup(target,timestamp)).toBe(text)
     const legacy4=structuredClone(legacyShape)
     for(const row of legacy4.tables.mealPlans)delete row.actualTime
-    legacy4.schemaVersion=4;delete legacy4.tables.notifications;delete legacy4.tables.notificationSettings;delete legacy4.tables.cookingSeries
+    legacy4.schemaVersion=4;delete legacy4.localePreference;delete legacy4.tables.notifications;delete legacy4.tables.notificationSettings;delete legacy4.tables.cookingSeries
     delete legacy4.tables.venues;delete legacy4.tables.menuImports;delete legacy4.tables.shareTransfers
     await restorePlanningBackup(target,JSON.stringify(legacy4))
     expect(inspectPlanningBackup(await exportPlanningBackup(target,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacy4)).data)
@@ -284,7 +284,7 @@ describe('local receipt purchase import', () => {
     await planning.purchase({key:'manual',productId:'apple',quantity:200_000,unit:'g',purchasedOn:date})
     await saveAttributedRecipe(db)
     const historical = JSON.parse(await exportPlanningBackup(db,timestamp))
-    historical.schemaVersion = 3;delete historical.tables.notifications;delete historical.tables.notificationSettings
+    historical.schemaVersion=3;delete historical.localePreference;delete historical.tables.notifications;delete historical.tables.notificationSettings
     delete historical.tables.receiptImports
     delete historical.tables.receiptAliases
     delete historical.tables.venues;delete historical.tables.menuImports;delete historical.tables.shareTransfers
@@ -317,7 +317,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
   const source=new ShareRepository(db,()=>timestamp,()=>date)
   await expect(source.prepare({kind:'recipe',recipeId:saved.id})).rejects.toThrow(/Ресторанные/)
   expect(await db.shareTransfers.count()).toBe(0)
-  const historical=JSON.parse(await exportPlanningBackup(db,timestamp));historical.schemaVersion=5;delete historical.tables.notifications;delete historical.tables.notificationSettings;delete historical.tables.shareTransfers;delete historical.tables.cookingSeries
+  const historical=JSON.parse(await exportPlanningBackup(db,timestamp));historical.schemaVersion=5;delete historical.localePreference;delete historical.tables.notifications;delete historical.tables.notificationSettings;delete historical.tables.shareTransfers;delete historical.tables.cookingSeries
   const before=inspectPlanningBackup(JSON.stringify(historical)).data
   expect(before.shareTransfers).toEqual([])
   const oldName='actual-v5-sharing-'+crypto.randomUUID(),older=new Dexie(oldName)
@@ -350,7 +350,7 @@ it('physically migrates v5 receipts, norms, attributed recipes and venues to v6;
   await source.commitOutgoing(cooked.id)
   // Build an actual v6 backup containing receipt/MAP/QR and verify the additive
   // v7 migration preserves every historical row without creating a rule.
-  const legacy6=JSON.parse(await exportPlanningBackup(target,timestamp));legacy6.schemaVersion=6;delete legacy6.tables.notifications;delete legacy6.tables.notificationSettings;delete legacy6.tables.cookingSeries
+  const legacy6=JSON.parse(await exportPlanningBackup(target,timestamp));legacy6.schemaVersion=6;delete legacy6.localePreference;delete legacy6.tables.notifications;delete legacy6.tables.notificationSettings;delete legacy6.tables.cookingSeries
   const from6=database();await restorePlanningBackup(from6,JSON.stringify(legacy6))
   expect(await from6.cookingSeries.count()).toBe(0)
   expect(inspectPlanningBackup(await exportPlanningBackup(from6,timestamp)).data).toEqual(inspectPlanningBackup(JSON.stringify(legacy6)).data)

@@ -1,0 +1,207 @@
+{
+  "browser": "158.0.8127.0",
+  "cold": {
+    "assetsMs": 532,
+    "initMs": 36,
+    "loadMs": 173.30000000074506
+  },
+  "first": {
+    "ms": 1245.3999999985099,
+    "rows": [
+      {
+        "source": "Settings",
+        "protected": "Settings",
+        "raw": "Налаштування",
+        "restored": "Налаштування"
+      },
+      {
+        "source": "Meal plan",
+        "protected": "Meal plan",
+        "raw": "План харчування",
+        "restored": "План харчування"
+      },
+      {
+        "source": "Food diary",
+        "protected": "Food diary",
+        "raw": "Харчовий щоденник",
+        "restored": "Харчовий щоденник"
+      },
+      {
+        "source": "Add product",
+        "protected": "Add product",
+        "raw": "Додати продукт",
+        "restored": "Додати продукт"
+      },
+      {
+        "source": "Use stock before its expiry date.",
+        "protected": "Use stock before its expiry date.",
+        "raw": "Використовуйте запас до закінчення терміну його дії.",
+        "restored": "Використовуйте запас до закінчення терміну його дії."
+      },
+      {
+        "source": "Save a backup before replacing all local data.",
+        "protected": "Save a backup before replacing all local data.",
+        "raw": "Збережіть резервну копію перед заміною всіх локальних даних.",
+        "restored": "Збережіть резервну копію перед заміною всіх локальних даних."
+      },
+      {
+        "source": "This will delete the draft. Continue editing or discard changes?",
+        "protected": "This will delete the draft. Continue editing or discard changes?",
+        "raw": "Це призведе до видалення проекту. Продовжити редагування або відкинути зміни?",
+        "restored": "Це призведе до видалення проекту. Продовжити редагування або відкинути зміни?"
+      },
+      {
+        "source": "Actual consumption",
+        "protected": "Actual consumption",
+        "raw": "Фактичне споживання",
+        "restored": "Фактичне споживання"
+      },
+      {
+        "source": "Estimated nutrition",
+        "protected": "Estimated nutrition",
+        "raw": "Оціночне харчування",
+        "restored": "Оціночне харчування"
+      },
+      {
+        "source": "Unknown calories",
+        "protected": "Unknown calories",
+        "raw": "Невідомі калорії",
+        "restored": "Невідомі калорії"
+      },
+      {
+        "source": "Recorded days",
+        "protected": "Recorded days",
+        "raw": "Записані дні",
+        "restored": "Записані дні"
+      },
+      {
+        "source": "No data",
+        "protected": "No data",
+        "raw": "Немає даних",
+        "restored": "Немає даних"
+      },
+      {
+        "source": "Planned portions",
+        "protected": "Planned portions",
+        "raw": "Заплановані порції",
+        "restored": "Заплановані порції"
+      },
+      {
+        "source": "Cooked batch",
+        "protected": "Cooked batch",
+        "raw": "Готова партія",
+        "restored": "Готова партія"
+      },
+      {
+        "source": "Shopping list",
+        "protected": "Shopping list",
+        "raw": "Список покупок",
+        "restored": "Список покупок"
+      },
+      {
+        "source": "Eat now",
+        "protected": "Eat now",
+        "raw": "Їжте зараз",
+        "restored": "Їжте зараз"
+      },
+      {
+        "source": "Protein",
+        "protected": "Protein",
+        "raw": "Протеїн",
+        "restored": "Протеїн"
+      },
+      {
+        "source": "Fat",
+        "protected": "Fat",
+        "raw": "Жир",
+        "restored": "Жир"
+      },
+      {
+        "source": "Carbohydrates",
+        "protected": "Carbohydrates",
+        "raw": "Вуглеводи",
+        "restored": "Вуглеводи"
+      },
+      {
+        "source": "Food expires tomorrow",
+        "protected": "Food expires tomorrow",
+        "raw": "Їжа закінчується завтра",
+        "restored": "Їжа закінчується завтра"
+      },
+      {
+        "source": "Purchase {quantity} of {product}.",
+        "protected": "Purchase ⟦MF_0⟧ of ⟦MF_1⟧.",
+        "raw": "Купівля ⟦MF_0⟧ ⟦MF_1⟧.",
+        "restored": "Купівля {quantity} {product}."
+      },
+      {
+        "source": "Amount: 100 g",
+        "protected": "Amount: ⟦MF_0⟧",
+        "raw": "Сума: ⟦MF_0⟧",
+        "restored": "Сума: 100 g"
+      },
+      {
+        "source": "Energy: 200 kcal",
+        "protected": "Energy: ⟦MF_0⟧",
+        "raw": "Енергія: ⟦MF_0⟧",
+        "restored": "Енергія: 200 kcal"
+      },
+      {
+        "source": "Scan the QR code",
+        "protected": "Scan the ⟦MF_0⟧ code",
+        "raw": "Відскануйте код ⟦MF_0⟧",
+        "restored": "Відскануйте код QR"
+      },
+      {
+        "source": "Check the source at https://example.com/food.",
+        "protected": "Check the source at ⟦MF_0⟧",
+        "raw": "Перевірте джерело за адресою ⟦MF_0⟧",
+        "restored": "Перевірте джерело за адресою https://example.com/food."
+      },
+      {
+        "source": "{count} servings are available.",
+        "protected": "⟦MF_0⟧ servings are available.",
+        "raw": "⟦MF_0⟧ доступні порції.",
+        "restored": "{count} доступні порції."
+      }
+    ]
+  },
+  "warmOffline": {
+    "ms": 42.5,
+    "rows": [
+      {
+        "source": "Food diary",
+        "protected": "Food diary",
+        "raw": "Харчовий щоденник",
+        "restored": "Харчовий щоденник"
+      },
+      {
+        "source": "Delete this draft?",
+        "protected": "Delete this draft?",
+        "raw": "Видалити цей проект?",
+        "restored": "Видалити цей проект?"
+      },
+      {
+        "source": "Amount: 100 g",
+        "protected": "Amount: ⟦MF_0⟧",
+        "raw": "Сума: ⟦MF_0⟧",
+        "restored": "Сума: 100 g"
+      }
+    ]
+  },
+  "offlineRequests": 0,
+  "cancel": "AbortError",
+  "external": [],
+  "requests": [
+    "http://127.0.0.1:5769/",
+    "http://127.0.0.1:5769/proof.js",
+    "http://127.0.0.1:5769/protection.js",
+    "http://127.0.0.1:5769/models/model.enuk.intgemm.alphas.bin.gz",
+    "http://127.0.0.1:5769/models/lex.50.50.enuk.s2t.bin.gz",
+    "http://127.0.0.1:5769/models/vocab.enuk.spm.gz",
+    "http://127.0.0.1:5769/package/worker/translator-worker.js",
+    "http://127.0.0.1:5769/package/worker/bergamot-translator-worker.wasm",
+    "http://127.0.0.1:5769/package/worker/bergamot-translator-worker.js"
+  ],
+  "errors": []
+}
