@@ -56,13 +56,28 @@ test('imports confirmed package rows and explicit removal; direct save is the on
     await expect(page.getByRole('heading',{name:title})).toBeVisible()
     expect(await recipeCount(page)).toBe(before+1)
   }
-  await expect(page.getByText('Зафиксированная фасовка: 800 г').first()).toBeVisible()
-  await page.getByRole('article').filter({hasText:'Импортированный гарнир'}).getByText('Приготовление',{exact:true}).click()
-  await expect(page.getByText('Соль — по вкусу (причина: по вкусу)',{exact:false})).toBeVisible()
+  // Saving selects the newly imported recipe; clear the real search field
+  // to inspect both independent persisted recipes rather than a hidden card.
+  await expect(page.getByRole('searchbox',{name:'Поиск рецептов'})).toHaveValue('Импортированный десерт')
+  await page.getByRole('searchbox',{name:'Поиск рецептов'}).clear()
+  await expect(page.getByText('Найдено: 2',{exact:true})).toBeVisible()
+  const assertSavedRecipe=async(title:string,amount:string)=>{
+    const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})})
+    await expect(card).toBeVisible()
+    await expect(card.getByText('Зафиксированная фасовка: 800 г',{exact:true})).toBeVisible()
+    await expect(card.getByRole('button',{name:new RegExp('Редактировать ингредиент: .*'+amount+' г')})).toBeVisible()
+    // Explicitly excluded salt must not appear as a quantitative row but its
+    // original text and removal reason must still appear in preparation notes.
+    await expect(card.getByRole('listitem')).toHaveCount(1)
+    await card.getByText('Приготовление',{exact:true}).click()
+    await expect(card.getByText('Соль — по вкусу (причина: по вкусу)',{exact:false})).toBeVisible()
+  }
+  await assertSavedRecipe('Импортированный гарнир','200')
+  await assertSavedRecipe('Импортированный десерт','400')
   await page.reload()
   await navigation.getByRole('button',{name:'Рецепты',exact:true}).click()
-  await expect(page.getByRole('heading',{name:'Импортированный гарнир'})).toBeVisible()
-  await expect(page.getByRole('heading',{name:'Импортированный десерт'})).toBeVisible()
+  await assertSavedRecipe('Импортированный гарнир','200')
+  await assertSavedRecipe('Импортированный десерт','400')
   expect(await recipeCount(page)).toBe(2)
 })
 
