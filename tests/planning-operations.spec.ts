@@ -157,7 +157,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await product.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(receipt.getByRole('combobox',{name:'Товар',exact:true})).toHaveValue('Партия из черновика')
  await receipt.getByRole('button',{name:'Запас дома'}).click()
- await receipt.getByLabel(/^Количество в запасе/).fill('85')
+ await receipt.getByLabel('Количество (г)',{exact:true}).fill('85')
  await receipt.getByRole('button',{name:'Подтвердить запас дома'}).click()
  await expect(eating.getByRole('combobox',{name:'Партия товара',exact:true})).toHaveValue(/Партия из черновика/)
  await eating.getByLabel('Количество товара, г').fill('40')

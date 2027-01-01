@@ -6,6 +6,7 @@ import {useLocale} from '../../i18n/react'
 import {createTranslator} from '../../i18n/translate'
 import {message,type MessageInput} from '../../i18n/message'
 import {SegmentedControl} from '../../ui/SegmentedControl'
+import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
 import {useId,useRef,useState} from 'react'
@@ -123,8 +124,11 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
     if(kind===next)return
     setKind(next);setQuantityMode('base');setQuantityReset(false)
   }
+  const dateLabel=kind==='home'?t('stockReceipt.addedDate'):t('receipt.purchasedOn')
+  const submitLabel=kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')
+  const quantityLabel=quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'&&!allowKindChange?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('receipt.quantity'))
   const names={quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}
-  return <EntityDialogShell title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+  return <EntityDialogShell testId="shopping.receipt.dialog" title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
       const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(product&&ingredient)})
@@ -156,15 +160,25 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         if(target instanceof HTMLElement){markFieldError(form,target,description??message);return true}
       })
     }}>
-      {allowKindChange&&<SegmentedControl label={t('stockReceipt.source')} disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:t('stockReceipt.purchase')},{value:'home',label:t('stockReceipt.home')}]}/>}
-      <p className={styles.muted}>{kind==='home'?t('stockReceipt.homeInstruction'):t('stockReceipt.purchaseInstruction')}</p>
-      {fixedProduct?<strong>{product?.name??t('stockReceipt.unavailable')}</strong>:<SearchSelect id={controlId} label={t('stockReceipt.product')} required value={productId} options={options} disabled={a.busy} placeholder={t('stockReceipt.productPlaceholder')} onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel={t('receipt.createProduct')}/>}
+      {allowKindChange?<div className={styles.receiptSource}><SegmentedControl testId="stock-receipt-source" label={t('stockReceipt.source')} disabled={a.busy} value={kind} onChange={changeKind} options={[{value:'purchase',label:t('stockReceipt.purchase'),testId:'stock-receipt-purchase'},{value:'home',label:t('stockReceipt.home'),testId:'stock-receipt-home'}]}/>
+        <InfoBadgePopover variant="question" label={t('stockReceipt.source')}><p>{t('stockReceipt.sourceHelp')}</p></InfoBadgePopover>
+      </div>:<p className={styles.muted}>{kind==='home'?t('stockReceipt.homeInstruction'):t('stockReceipt.purchaseInstruction')}</p>}
+      {fixedProduct?<strong>{product?.name??t('stockReceipt.unavailable')}</strong>:<SearchSelect testId="stock-receipt-product" createTestId="stock-receipt-create-product" id={controlId} label={t('stockReceipt.product')} required value={productId} options={options} disabled={a.busy} placeholder={t('stockReceipt.productPlaceholder')} onChange={select} onCreate={trigger=>{createTrigger.current=trigger;setCreate(true)}} createLabel={t('receipt.createProduct')}/>}
       {packageAmount&&<ChoiceGroup label={t('stockReceipt.amountMode')} name="amountMode" value={quantityMode} disabled={a.busy} options={[{value:'base',label:unitLabel(ingredient!.baseUnit)},{value:'package',label:t('stockReceipt.packagesOf',{amount:Number(packageAmount),unit:unitLabel(ingredient!.baseUnit)})}]} onChange={value=>void changeAmountMode(value==='package'?'package':'base')}/>}
-      <div className={styles.grid}><FloatingLabel caption={<><RequiredText>{quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('receipt.quantity'))}</RequiredText></>}><input name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} aria-describedby={automaticQuantity||quantityReset?controlId+'-quantity-hint':undefined} onChange={e=>{setQty(e.target.value);setQuantityReset(false)}} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/>{(automaticQuantity||quantityReset)&&<small id={controlId+'-quantity-hint'} aria-hidden="true">{quantityReset?t('stockReceipt.unitChanged'):''}{automaticQuantity?t('stockReceipt.automaticQuantity'):t('stockReceipt.enterAgain')}</small>}</FloatingLabel>
-        <FloatingLabel caption={<><RequiredText>{kind==='home'?t('stockReceipt.addedDate'):t('receipt.purchasedOn')}</RequiredText></>}><input name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></FloatingLabel>
-        <FloatingLabel caption={t('expiry.goodUntil')}><input name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry||expiryProductChanged?controlId+'-expiry-hint':undefined} onChange={e=>{setExpiry(e.target.value);setExpiryProductChanged(false)}}/>{(automaticExpiry||expiryProductChanged)&&<small id={controlId+'-expiry-hint'} aria-hidden="true">{automaticExpiry?t('stockReceipt.automaticExpiry'):t('stockReceipt.expiryProductChanged')}</small>}</FloatingLabel></div>
+      <div className={allowKindChange?styles.receiptGrid:styles.grid}>
+        <FloatingLabel caption={<RequiredText>{quantityLabel}</RequiredText>}>
+          <input data-testid="stock-receipt-quantity" name="quantity" required inputMode={quantityMode==='package'?'numeric':'decimal'} value={quantityValue} aria-describedby={automaticQuantity||quantityReset?controlId+'-quantity-hint':undefined} onChange={e=>{setQty(e.target.value);setQuantityReset(false)}} placeholder={hintQuantity===undefined?undefined:String(hintQuantity/1000)}/>
+          {(automaticQuantity||quantityReset)&&<small id={controlId+'-quantity-hint'} className={allowKindChange&&!quantityReset?'mf-required-sr':undefined}>{quantityReset?t('stockReceipt.unitChanged'):''}{automaticQuantity?t('stockReceipt.automaticQuantity'):t('stockReceipt.enterAgain')}</small>}
+        </FloatingLabel>
+        <FloatingLabel caption={<RequiredText>{allowKindChange?t('stockReceipt.date'):dateLabel}</RequiredText>}><input data-testid="stock-receipt-date" aria-label={allowKindChange?dateLabel:undefined} name="purchased" required type="date" max={today} value={date} onChange={e=>setDate(e.target.value)}/></FloatingLabel>
+        <FloatingLabel caption={t('expiry.goodUntil')}>
+          <input data-testid="stock-receipt-expiry" name="expires" type="date" min={date} value={expiryValue} aria-describedby={automaticExpiry||expiryProductChanged?controlId+'-expiry-hint':allowKindChange&&product?controlId+'-expiry-check':undefined} onChange={e=>{setExpiry(e.target.value);setExpiryProductChanged(false)}}/>
+          {(automaticExpiry||expiryProductChanged)&&<small id={controlId+'-expiry-hint'} className={allowKindChange&&!expiryProductChanged?'mf-required-sr':undefined}>{automaticExpiry?t('stockReceipt.automaticExpiry'):t('stockReceipt.expiryProductChanged')}</small>}
+          {allowKindChange&&product&&!expiryProductChanged&&<small id={controlId+'-expiry-check'}>{t('stockReceipt.expiryCheck')}</small>}
+        </FloatingLabel>
+      </div>
       {a.error&&<p className={styles.error}>{a.error}</p>}
-      <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')}</Button><Button variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
+      <div className={allowKindChange?styles.receiptActions:styles.actions}><Button data-testid="stock-receipt-submit" aria-label={allowKindChange?submitLabel:undefined} icon="check" type="submit" disabled={a.busy}>{allowKindChange?t('stockReceipt.confirm'):submitLabel}</Button><Button data-testid="stock-receipt-cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
     </form>
   {create&&<ProductFormDialog diagnosticTrace={diagnosticTrace} portal title={t('catalogue.newProduct')} returnFocusRef={createTrigger} ingredients={ingredients} repository={catalogue} lookupLocal={code=>catalogue.findByBarcode(code)} cancel={()=>setCreate(false)} save={async(draft,photo)=>{
     const saved=await catalogue.saveProduct(draft,photo,diagnosticTrace)
