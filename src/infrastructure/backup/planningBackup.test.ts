@@ -340,7 +340,7 @@ describe('full local-first backup', () => {
   })
   it('does not mutate current data on unknown newer version', async () => {
     const { db, backup } = await example()
-    const future = corrupt(backup, x => { x.schemaVersion = 16 })
+    const future = corrupt(backup, x => { x.schemaVersion = planningBackupCodec.version + 1 })
     await expect(restorePlanningBackup(db, future)).rejects.toThrow(/Версия/)
     expect(await exportPlanningBackup(db, now)).toEqual(backup)
   })
