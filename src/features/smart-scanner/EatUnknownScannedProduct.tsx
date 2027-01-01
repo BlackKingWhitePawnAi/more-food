@@ -33,7 +33,7 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
   }
   let preview:ReturnType<typeof scannedConsumptionSnapshot>|undefined
   try{preview=scannedConsumptionSnapshot(read())}catch{/* incomplete */}
-  return <EntityDialogShell title={unit==='ml'?t('scanEat.drinkNow'):unit==='g'?t('scanEat.eatNow'):t('scanEat.consumeNow')} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
+  return <EntityDialogShell testId="scanner.unknown.consume" title={unit==='ml'?t('scanEat.drinkNow'):unit==='g'?t('scanEat.eatNow'):t('scanEat.consumeNow')} onCancel={onCancel} operation={{status:action.busy?'running':'draft'}}>{close=><form className={styles.screen} noValidate aria-busy={action.busy} onChange={event=>action.refresh(event.currentTarget,event.target)} onSubmit={event=>{
     event.preventDefault()
     if(!action.validate(event.currentTarget))return
     try{const consumption=read();scannedConsumptionSnapshot(consumption);void action.run(async()=>{await planning.recordScannedEating({id,date,consumption,actualTime:actualTime.time||undefined},diagnosticTrace);onDone()},describeMessage('scanEat.recorded'),undefined,id)}

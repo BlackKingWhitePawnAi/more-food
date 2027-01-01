@@ -39,7 +39,7 @@ export function ShareApp(){
   }
  }
  return <>
-  <Button variant="tonal" icon="share" disabled={busy} onClick={()=>void share()}>{t('share.app')}</Button>
+  <Button data-testid="settings.app.share" variant="tonal" icon="share" disabled={busy} onClick={()=>void share()}>{t('share.app')}</Button>
   {manual&&<Field label={t('share.link')}><input type="url" readOnly value={PUBLIC_APP_URL} onFocus={event=>event.currentTarget.select()}/></Field>}
  </>
 }

@@ -128,7 +128,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const submitLabel=kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')
   const quantityLabel=quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'&&!allowKindChange?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('receipt.quantity'))
   const names={quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}
-  return <EntityDialogShell title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
+  return <EntityDialogShell testId="shopping.receipt.dialog" title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={allowKindChange?`${styles.screen} ${styles.receiptForm}`:styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
       const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(product&&ingredient)})

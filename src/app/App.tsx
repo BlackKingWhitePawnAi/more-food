@@ -324,9 +324,9 @@ function AppShell() {
           <div><strong>More Food</strong><small>{t('shell.tagline')}</small></div>
         </div>
         <nav className={styles.navigation} data-testid="main-navigation" aria-label={t('nav.main')}>
-          {sections.map(({ id, labelKey }) => (
+          {sections.map(({ id, labelKey, testId }) => (
             <button type="button" className={styles.navItem} key={id}
-              data-testid={'tour-nav-'+id} aria-current={!mapOpen&&activeSection === id ? 'page' : undefined}
+              data-testid={testId} aria-current={!mapOpen&&activeSection === id ? 'page' : undefined}
               onClick={() => navigate(id)}>
               <span className={styles.navIcon}><Icon name={id} size={24} /></span><span className={styles.navLabel}>{t(labelKey)}</span>
             </button>
@@ -352,7 +352,7 @@ function AppShell() {
                 scannerTrigger.current=event.currentTarget
                 setScannerSection(mapOpen?'map':activeSection)
               }} />
-            <IconButton data-testid={mapOpen?undefined:"tour-map"} icon={mapOpen?'back':'map'} label={t(mapOpen?'nav.back':'nav.map')} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
+            <IconButton data-testid={mapOpen?"header.map.back":"tour-map"} icon={mapOpen?'back':'map'} label={t(mapOpen?'nav.back':'nav.map')} variant="tonal" disabled={!database.ready} onClick={mapOpen?closeMap:openMap}/>
             <IconButton icon="settings" label={t('nav.settings')} variant="tonal" data-testid="tour-settings" className={styles.mobileSettings}
               onClick={openSettings} />
           </div>
@@ -394,11 +394,11 @@ function AppShell() {
         </Suspense>
       </OperationScope>}
 
-      <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
+      <dialog data-testid="settings.dialog.root" ref={settingsDialog} className={styles.dialog} aria-labelledby="settings-title" onCancel={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onSubmit={event=>{if(backupBusy||languageBackupBusy||hasBusyAppOperation(event.currentTarget))event.preventDefault()}} onClose={() => setBackupSession(value => value + 1)}>
         <header className={styles.dialogHeader}>
           <h2 id="settings-title">{t('nav.settings')}</h2>
           <form method="dialog">
-            <IconButton type="submit" icon="close" label={t('settings.close')} disabled={backupBusy||languageBackupBusy} />
+            <IconButton data-testid="settings.dialog.close" type="submit" icon="close" label={t('settings.close')} disabled={backupBusy||languageBackupBusy} />
           </form>
         </header>
         <Card variant="outlined" className={styles.settingsCard} aria-label={t('settings.installOffline')}>
@@ -416,11 +416,11 @@ function AppShell() {
         <DiagnosticsSettings/>
         {database.ready && <BackupSettings key={backupSession} db={catalogue.db} onBusyChange={setBackupBusy} restoreBlocked={unfinished} canRestore={()=>!operations.hasUnfinished()} onRestored={() => setRevision(value => value + 1)} />}
         {database.ready&&<OriginalLanguageBackupSettings disabled={backupBusy} onBusyChange={setLanguageBackupBusy}/>}
-        <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button variant="tonal" disabled={!database.ready||unfinished||backupBusy||languageBackupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
+        <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button data-testid="settings.dialog.repeatTour" variant="tonal" disabled={!database.ready||unfinished||backupBusy||languageBackupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
         }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
-        <form method="dialog"><Button type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
+        <form method="dialog"><Button data-testid="settings.dialog.done" type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
       </dialog>
     </div>
   )

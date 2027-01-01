@@ -63,12 +63,12 @@ export function OperationFab({onResume,disabled}:{onResume:(section:OperationLoc
           {deepest.label&&deepest.label!==root.label&&<small>{deepest.label}</small>}
           <Badge tone={status==='error'?'error':status==='ready'?'success':status==='running'?'info':'neutral'}>{t(`operation.status.${status}`)}</Badge>
           {status==='running'&&(typeof deepest.progress==='number'&&Number.isFinite(deepest.progress)?<progress aria-label={t('operation.progress')} max={1} value={Math.max(0,Math.min(1,deepest.progress))}/>:<progress aria-label={t('operation.progress')}/>)}
-          <div className={styles.actions}><Button disabled={disabled} onClick={()=>{if(guard()){setExpanded(false);onResume(item.section,item.id)}}}>{t('operation.resume')}</Button><Button variant="text" disabled={disabled} onClick={()=>void discard(item.id)}>{t('operation.cancel')}</Button></div>
+          <div className={styles.actions}><Button data-testid="shared.operation.resume" disabled={disabled} onClick={()=>{if(guard()){setExpanded(false);onResume(item.section,item.id)}}}>{t('operation.resume')}</Button><Button data-testid="shared.operation.cancel" variant="text" disabled={disabled} onClick={()=>void discard(item.id)}>{t('operation.cancel')}</Button></div>
         </li>
       })}</ul>
       <small>{t('operation.draftsHint')}</small>
     </section>}
-    <button ref={trigger} data-operation-fab-trigger type="button" className={styles.fab} aria-label={t('operation.count',{count:items.length})} aria-expanded={expanded} aria-controls={expanded?panelId:undefined} disabled={disabled} onClick={()=>{setExpanded(!expanded)}}>
+    <button data-testid="shared.operation.open" ref={trigger} data-operation-fab-trigger type="button" className={styles.fab} aria-label={t('operation.count',{count:items.length})} aria-expanded={expanded} aria-controls={expanded?panelId:undefined} disabled={disabled} onClick={()=>{setExpanded(!expanded)}}>
       <Icon name="operations" size={24}/><strong>{items.length}</strong>
     </button>
   </div>

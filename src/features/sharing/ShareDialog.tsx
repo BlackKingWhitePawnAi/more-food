@@ -133,7 +133,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
     finally{locked.current=false;setBusy(false)}
   }
   function submit(event:FormEvent){event.preventDefault();if(valid&&!busy)void generate(choose())}
-  return <EntityDialogShell title={t('qr.shareTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
+  return <EntityDialogShell testId="sharing.dialog.root" title={t('qr.shareTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} dirtyOnClose={draftDirty} operation={{dirty:draftDirty,status:busy?'running':preview?'ready':'draft'}}>
     {close=><div className={styles.body}>
       <div className={styles.titleRow}>
         <strong>{shareTargetTitle(target,locale)}</strong>
@@ -166,7 +166,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
           onChange={raw=>changeQuantity(lot.id,raw)}/>)}
         {valid&&<p>{t('qr.transferred',{quantity:measured&&target.kind==='product_stock'?quantityText(total,target.baseUnit):target.kind==='cooked_batch'?fmt(total)+' '+t('qr.servingShort'):fmt(total)+' '+wholeUnit+(Number.isSafeInteger(total*target.baseQty)?' · '+quantityText(total*target.baseQty,target.baseUnit):'')})}</p>}
         {shown&&!preview&&<p role="status">{t('qr.changedQr')}</p>}
-        <Button type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>{t('qr.show')}</Button>
+        <Button data-testid="sharing.dialog.show" type="submit" variant="tonal" disabled={!valid||busy||Boolean(preview)}>{t('qr.show')}</Button>
       </form>}
       {busy&&!preview&&<p role="status">{t('qr.preparing')}</p>}
       {error&&<p role="alert">{renderMessage(t,error)}</p>}
@@ -183,7 +183,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
         {target.kind!=='recipe'&&<p>{t('qr.debitHint')}</p>}
       </div>}
       <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>{t('qr.close')}</Button>
-        {target.kind!=='recipe'&&<Button disabled={!preview||!ready||!valid||busy} onClick={()=>void commit()}>{busy?t('qr.saving'):t('qr.shared')}</Button>}
+        {target.kind!=='recipe'&&<Button data-testid="sharing.dialog.commit" disabled={!preview||!ready||!valid||busy} onClick={()=>void commit()}>{busy?t('qr.saving'):t('qr.shared')}</Button>}
       </div>
     </div>}
   </EntityDialogShell>

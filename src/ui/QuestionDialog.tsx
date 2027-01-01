@@ -45,14 +45,14 @@ export function QuestionDialog({title,message,confirmLabel=describeMessage('ques
     const rect=element.getBoundingClientRect()
     return event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom
   }
-  return createPortal(<dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} aria-describedby={message?messageId:undefined}
+  return createPortal(<dialog data-testid="shared.question.dialog" ref={dialog} className={styles.dialog} aria-labelledby={titleId} aria-describedby={message?messageId:undefined}
     onCancel={event=>{event.preventDefault();event.stopPropagation();answer(false)}} onClose={()=>{if(!dialog.current?.open)answer(false)}}
     onPointerDown={event=>{pointerOutside.current=outside(event)}} onClick={event=>{if(pointerOutside.current&&outside(event))answer(false);pointerOutside.current=false}}>
     <h2 id={titleId}>{renderMessage(t,title)}</h2>
     {message&&<div id={messageId} className={styles.message}>{body}</div>}
     <div className={styles.actions}>
-      <Button data-question-safe variant="secondary" onClick={()=>answer(false)}>{renderMessage(t,cancelLabel)}</Button>
-      <Button variant={danger?'danger':'primary'} onClick={()=>answer(true)}>{renderMessage(t,confirmLabel)}</Button>
+      <Button data-testid="shared.question.cancel" data-question-safe variant="secondary" onClick={()=>answer(false)}>{renderMessage(t,cancelLabel)}</Button>
+      <Button data-testid="shared.question.confirm" variant={danger?'danger':'primary'} onClick={()=>answer(true)}>{renderMessage(t,confirmLabel)}</Button>
     </div>
   </dialog>,document.body)
 }

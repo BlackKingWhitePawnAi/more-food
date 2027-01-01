@@ -4,5 +4,5 @@ export async function openNewRecipe(page:Page){
  await newRecipeTrigger(page).click()
  const menu=page.getByRole('menu',{name:'Добавить',exact:true})
  await expect(menu).toBeVisible()
- await menu.getByRole('menuitem',{name:'Добавить рецепт',exact:true}).click()
+ await menu.getByTestId('recipes.list.new').and(menu.getByRole('menuitem',{name:'Добавить рецепт',exact:true})).click()
 }

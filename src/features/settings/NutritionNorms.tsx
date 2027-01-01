@@ -56,8 +56,8 @@ export function NutritionNormsSettings(){
       {goals.mode==='auto'&&goals.profile?.training&&<Badge tone="info">{t('norm.trainingBadge',{days:goals.profile.training.weekdays.map(day=>weekdays[day-1]).join(', ')})}</Badge>}
     </>:<p className={styles.muted}>{t('norm.unset')}</p>}
     <div className={styles.actions}>
-      <Button variant="tonal" icon="edit" disabled={disabled||Boolean(editor)} onClick={event=>{returnFocus.current=event.currentTarget;setEditor('manual')}}>{t('norm.manualButton')}</Button>
-      <Button variant="secondary" icon="info" disabled={disabled||Boolean(editor)} onClick={event=>{returnFocus.current=event.currentTarget;setEditor('calculator')}}>{t('norm.calculateButton')}</Button>
+      <Button data-testid="settings.nutrition.manual" variant="tonal" icon="edit" disabled={disabled||Boolean(editor)} onClick={event=>{returnFocus.current=event.currentTarget;setEditor('manual')}}>{t('norm.manualButton')}</Button>
+      <Button data-testid="settings.nutrition.calculate" variant="secondary" icon="info" disabled={disabled||Boolean(editor)} onClick={event=>{returnFocus.current=event.currentTarget;setEditor('calculator')}}>{t('norm.calculateButton')}</Button>
     </div>
     {editor==='calculator'&&<CalculatorDialog previous={goals?.profile} returnFocusRef={returnFocus} onDone={()=>setEditor(null)}/>}
     {editor==='manual'&&<ManualNormDialog current={current} returnFocusRef={returnFocus} onDone={()=>setEditor(null)}/>}
@@ -130,7 +130,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
       setSaveError(description);notifyError(description,error)
     }finally{lock.current=false;setBusy(false)}
   }
-  return <EntityDialogShell title={t('norm.calculatorTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.calculatorClose')}>
+  return <EntityDialogShell testId="settings.nutrition.calculatorDialog" title={t('norm.calculatorTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.calculatorClose')}>
     {close=><form className={styles.form} noValidate onSubmit={submit} aria-busy={busy}>
       <p>{t('norm.calculatorIntro')}</p>
       <div className={styles.fields}>
@@ -212,7 +212,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
     }catch(error){const description=nutritionTargetFailureMessage(error)??planningFailureMessage(error)??message('norm.manualSaveError');setSaveError(description);notifyError(description,error)}
     finally{lock.current=false;setBusy(false)}
   }
-  return <EntityDialogShell title={t('norm.manualTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.manualClose')}>
+  return <EntityDialogShell testId="settings.nutrition.manualDialog" title={t('norm.manualTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.manualClose')}>
     {close=><form className={styles.form} noValidate onSubmit={submit} aria-busy={busy}>
       <p>{t('norm.manualIntro')}</p>
       <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={t('norm.metricWithUnit',{name:t(`norm.metric.${key}`),unit:key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')})} error={fieldError(key)}>

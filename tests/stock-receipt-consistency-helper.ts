@@ -128,7 +128,7 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
  const before=await records(page)
  const add=page.getByRole('button',{name:s.add,exact:true})
  await add.click()
- const dialog=page.getByRole('dialog',{name:s.add,exact:true})
+ const dialog=page.getByTestId('shopping.receipt.dialog').and(page.getByRole('dialog',{name:s.add,exact:true}))
  const field=(id:string)=>dialog.getByTestId('stock-receipt-'+id)
  const purchase=field('purchase').and(dialog.getByRole('button',{name:s.purchase,exact:true})),home=field('home').and(dialog.getByRole('button',{name:s.home,exact:true}))
  const qty=field('quantity'),date=field('date'),expiry=field('expiry'),submit=field('submit')

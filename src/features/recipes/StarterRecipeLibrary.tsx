@@ -126,7 +126,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
         </Card>)}</div>}
       {limit<matches.length&&<Button variant="secondary" onClick={()=>setLimit(n=>n+24)}>{t('starter.more',{count:matches.length-limit})}</Button>}
     </>}
-    {selected&&ready.data&&<EntityDialogShell title={selected.name[locale]} onCancel={()=>setSelected(undefined)} returnFocusRef={trigger} operation={{enabled:false}} beforeClose={()=>!a.busy} closeLabel={t('starter.close')}>
+    {selected&&ready.data&&<EntityDialogShell testId="recipes.starter.preview" title={selected.name[locale]} onCancel={()=>setSelected(undefined)} returnFocusRef={trigger} operation={{enabled:false}} beforeClose={()=>!a.busy} closeLabel={t('starter.close')}>
       <article className={styles.detail} aria-label={t('starter.detail')}>
         <p>{selected.summary[locale]}</p>
         <div className={styles.badges}><Badge>{starterCategoryLabel(selected.category,locale)}</Badge><Badge>{t('starter.servings',{count:selected.baseServings})}</Badge><Badge>{t('starter.prep',{count:selected.prepMinutes})}</Badge><Badge>{t('starter.cook',{count:selected.cookMinutes})}</Badge>{selected.diets.map(diet=><Badge key={diet}>{starterDietLabel(diet,locale)}</Badge>)}</div>

@@ -390,7 +390,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
     },message('receipt.imported'))
   }
 
-  return <EntityDialogShell title={t('receipt.title')} onCancel={()=>{if(!saved)onCancelled?.();onClose()}}
+  return <EntityDialogShell testId="scanner.receipt.dialog" title={t('receipt.title')} onCancel={()=>{if(!saved)onCancelled?.();onClose()}}
     dirtyOnClose={()=>!(saved&&!unresolvedSource&&visibleItems.every(item=>already.has(item.id)||item.kind==='excluded')||!dirty)}
     operation={{status:action.busy||ocr?'running':'draft',progress:ocr?progress?.fraction:undefined}}>
     {close=><div ref={screen} className={styles.screen} aria-busy={ocr||action.busy}>

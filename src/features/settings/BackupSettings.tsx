@@ -144,11 +144,11 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
   return <Card variant="outlined" className={styles.section} aria-labelledby="backup-heading" aria-busy={busy}>
     <div className={styles.header}><h3 id="backup-heading">{t('backup.title')}</h3></div>
     <p>{t('backup.storageHint')}</p>
-    <Button icon="download" disabled={busy} onClick={() => void exportFile()}>{t('backup.download')}</Button>
+    <Button data-testid="settings.backup.download" icon="download" disabled={busy} onClick={() => void exportFile()}>{t('backup.download')}</Button>
     {settings&&<BackupScheduleEditor key={JSON.stringify([schedule.enabled,schedule.days,schedule.time])} schedule={schedule} remindersEnabled={settings.enabled} disabled={busy} onSave={value=>reminders.saveBackupSchedule(value)}/>}
     <label className={styles.fileLabel}>
       {t('backup.choose')}
-      <input type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
+      <input data-testid="settings.backup.choose" type="file" accept=".json,application/json" disabled={busy} aria-invalid={Boolean(fileError)} aria-describedby={fileError?fileErrorId:undefined} onChange={event => void selectFile(event)} />
       {fileError&&<small id={fileErrorId} data-testid="backup-error" className="mf-field-error" aria-hidden="true">{renderMessage(t,fileError)}</small>}
     </label>
     {preview && <div className={styles.preview}>
@@ -165,7 +165,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
       </label>
       {restoreBlocked&&<p role="status">{t('backup.restoreBlocked')}</p>}
       <div className={styles.actions}>
-        <Button variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>{t('backup.replace')}</Button>
+        <Button data-testid="settings.backup.restore" variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>{t('backup.replace')}</Button>
         <Button variant="text" disabled={busy} onClick={cancelPreview}>{t('common.cancel')}</Button>
       </div>
     </div>}
