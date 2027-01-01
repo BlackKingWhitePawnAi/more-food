@@ -25,11 +25,14 @@ type SearchSelectProps = {
   disabled?: boolean
   required?: boolean
   id?: string
+  /** Stable caller-owned test anchor, independent of the accessible name. */
+  testId?: string
   name?: string
   error?: string
   /** Entity creation is optional; the caller owns persistence and selection. */
   onCreate?: (trigger:HTMLButtonElement)=>void
   createLabel?: string
+  createTestId?: string
   createDisabled?: boolean
 }
 type Match = { option: SearchOption; index: number }
@@ -40,7 +43,7 @@ type Popup = { query: string|null; active: number }
  * field is only a search draft; typing can never write a catalogue ID. */
 export function SearchSelect({
   label, visibleLabel, options, value, onChange, placeholder, disabled = false,
-  required = false, id, name, error, onCreate, createLabel, createDisabled=false,
+  required = false, id, testId, name, error, onCreate, createLabel, createTestId, createDisabled=false,
 }: SearchSelectProps) {
   const {t}=useLocale()
   const generatedId=useId()
@@ -126,7 +129,7 @@ export function SearchSelect({
   }}>
     <div className={styles.field} data-mf-floating="" data-create={Boolean(onCreate)||undefined} data-query-clear={Boolean(expanded&&query)||undefined}>
       <label id={labelId} htmlFor={triggerId} className={styles.label} data-mf-floating-caption="">{visibleLabel?<><span aria-hidden="true">{visibleLabel}</span><span className="mf-required-sr">{label}</span></>:label}{required&&!disabled&&<RequiredMark/>}</label>
-      <input ref={input} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
+      <input ref={input} data-testid={testId} data-draft-value={value} type="text" role="combobox" id={triggerId} className={styles.input} disabled={disabled}
         aria-labelledby={labelId} aria-autocomplete="list" aria-expanded={expanded} aria-controls={expanded?listId:undefined}
         aria-activedescendant={expanded?activeId:undefined} aria-required={required||undefined} aria-invalid={error?true:undefined}
         aria-describedby={[required&&!disabled?requiredId:undefined,error?errorId:undefined].filter(Boolean).join(' ')||undefined}
@@ -135,7 +138,7 @@ export function SearchSelect({
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
       {expanded&&query?<SearchClearButton label={t('select.clearSearch',{label})} className={styles.queryClear} onClear={()=>{input.current?.focus({preventScroll:true});setPopup({query:'',active:-1})}}/>:<span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>}
-      {onCreate&&<IconButton className={styles.create} icon="add" variant="tonal" label={createLabel??t('select.create')}
+      {onCreate&&<IconButton className={styles.create} data-testid={createTestId} icon="add" variant="tonal" label={createLabel??t('select.create')}
         disabled={disabled||createDisabled} onClick={event=>{
           close()
           input.current?.blur()
