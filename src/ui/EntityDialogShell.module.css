@@ -6,3 +6,31 @@
 .header h2:focus:not(:focus-visible) { outline:none; }
 @media(max-width:430px){.dialog { padding:var(--space-3); }}
 .headerActions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:var(--space-1); min-inline-size:0; }
+
+/* Fullscreen is explicit: retain the ordinary centered size for other forms.
+   A single native scrollport keeps every control reachable even at enlarged
+   text or when the software keyboard leaves very little vertical space. */
+.dialog.fullscreen {
+  position:fixed; inset:auto; top:var(--entity-viewport-top,0px); left:var(--entity-viewport-left,0px);
+  width:var(--entity-viewport-width,100vw); height:var(--entity-viewport-height,100dvh);
+  max-width:none; max-height:none; margin:0; border-radius:0;
+  padding-block-start:max(var(--space-3),env(safe-area-inset-top));
+  padding-block-end:max(var(--space-3),env(safe-area-inset-bottom));
+  padding-inline-start:max(var(--space-3),env(safe-area-inset-left));
+  padding-inline-end:max(var(--space-3),env(safe-area-inset-right));
+  overflow:auto;
+  scrollbar-gutter:stable;
+}
+.fullscreen > .header,.fullscreenContent {
+  width:min(100%,var(--size-entity-dialog));
+  margin-inline:auto;
+}
+/* The shared Notify provider owns the measured reserved band. Keep the
+   fullscreen dialog flush to the available top with no centering margin. */
+.dialog.fullscreen[data-notice-reserved]:modal {
+  inset-block-start:var(--notice-dialog-top);
+  inset-block-end:auto;
+  margin-block:0;
+  height:max(0px,calc(var(--notice-dialog-height) - var(--space-2)));
+  max-block-size:var(--entity-viewport-height,100dvh);
+}

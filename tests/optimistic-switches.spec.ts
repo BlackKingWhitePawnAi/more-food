@@ -38,7 +38,7 @@ test('catalogue changes selection before generating new card tree; rapid keyboar
  await expect(page.getByRole('list',{name:'Ингредиенты'})).toBeVisible()
 })
 
-test('slow real IndexedDB analytics request leaves indicator responsive, latest wins; current failure rolls back, empty success does not',async({page})=>{
+async function captureAnalyticsTransactions(page:Page){
  // Install before Dexie initializes, so native transaction creation is observed
  // even if a library retains the original method. Capture actual transaction
  // metadata, not the JS argument container or optional mode argument.
@@ -60,6 +60,10 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
    return tx
   }
  })
+}
+
+test('slow real IndexedDB analytics request leaves indicator responsive, latest wins; current failure rolls back, empty success does not',async({page})=>{
+ await captureAnalyticsTransactions(page)
  await setup(page);await nav(page,'Графики').click()
  const period=group(page,'Период графиков'),summary=page.getByRole('region',{name:'Итоги КБЖУ'})
  await expect(summary).toBeVisible()
@@ -126,11 +130,40 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1)).toBe(true)
 })
 
-test('period report rolls back only the failed requested calculation, retaining the successful weekly preview',async({page})=>{
+test('period report rolls back a failed requested read and rejects malformed data without exporting stale facts',async({page})=>{
+ await captureAnalyticsTransactions(page)
  await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
  await setup(page)
- // Corrupt synthetic historical fact belongs only to the month, outside the
- // selected week; the real aggregate must reject it rather than fake nutrition.
+ await nav(page,'Графики').click()
+ const charts=page.getByRole('region',{name:'Графики рациона'}),period=group(page,'Период графиков')
+ const week=period.getByRole('button',{name:'Неделя',exact:true})
+ await week.click()
+ const open=charts.getByTestId('open-period-report')
+ await expect(open).toBeEnabled()
+ await open.click()
+ const report=page.getByRole('region',{name:'Итоги периода',exact:true}),preview=report.getByTestId('period-report-preview')
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ const weeklySrc=await preview.getAttribute('src')
+ expect(decodeURIComponent(weeklySrc!.split(',')[1]!)).toContain('Итоги недели')
+ await expect(report.getByRole('button',{name:'Месяц',exact:true})).toHaveCount(0)
+ await report.getByRole('button',{name:'Назад к графикам'}).click()
+ await expect(open).toBeFocused()
+ // Abort precisely the next genuine analytics read; rollback must restore
+ // the successful selected period, and report bytes must match its preview.
+ await page.evaluate(()=>{const c=(window as unknown as {analyticsNative:{arm:string;failed?:boolean}}).analyticsNative;c.arm='failure';c.failed=false})
+ await period.getByRole('button',{name:'Месяц',exact:true}).click()
+ await expect.poll(()=>page.evaluate(()=>(window as unknown as {analyticsNative:{failed?:boolean}}).analyticsNative.failed)).toBe(true)
+ await expect(week).toHaveAttribute('aria-pressed','true')
+ await expect(page.getByText('Не удалось загрузить записи рациона.').first()).toBeVisible()
+ await expect(open).toBeEnabled()
+ await open.click()
+ await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ await expect(preview).toHaveAttribute('src',weeklySrc!)
+ await report.getByRole('button',{name:'Назад к графикам'}).click()
+ await expect(open).toBeFocused()
+ // The repository reads every existing fact, and the aggregate validates
+ // all of them before filtering dates. Persistent corruption therefore also
+ // invalidates the rollback period; it must not enable an outdated export.
  await page.evaluate(()=>new Promise<void>((resolve,reject)=>{
   const open=indexedDB.open('more-food');open.onerror=()=>reject(open.error)
   open.onsuccess=()=>{
@@ -139,15 +172,12 @@ test('period report rolls back only the failed requested calculation, retaining 
    tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}
   }
  }))
- await nav(page,'Графики').click()
- await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
- const report=page.getByRole('region',{name:'Итоги периода',exact:true}),week=report.getByRole('button',{name:'Неделя',exact:true})
- await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
- await report.getByRole('button',{name:'Месяц',exact:true}).click()
+ await period.getByRole('button',{name:'Месяц',exact:true}).click()
  await expect(week).toHaveAttribute('aria-pressed','true')
- await expect(page.getByText('Не удалось рассчитать итоги периода.').first()).toBeVisible()
- await expect(report.getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
- expect(decodeURIComponent((await report.getByTestId('period-report-preview').getAttribute('src'))!.split(',')[1]!)).toContain('Итоги недели')
+ await expect(page.getByText('Не удалось рассчитать выбранный период. Проверьте даты.').first()).toBeVisible()
+ await expect(open).toBeDisabled()
+ await expect(report).toHaveCount(0)
+ await expect(preview).toHaveCount(0)
 })
 
 test('theme is requested immediately and returns to confirmed preference on failed storage write',async({page})=>{
