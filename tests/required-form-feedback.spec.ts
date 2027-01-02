@@ -92,7 +92,7 @@ test('required planner and stock fields identify errors without writing until co
   await openStockGroup(page,'Тестовая крупа');await expect(page.getByText('Тестовая крупа · 100 г',{exact:true})).toBeVisible()
   expect(await count('stockOperations')).toBe(1)
   await page.getByRole('button',{name:'Изменить остаток'}).click()
-  const remaining=page.getByLabel('Новый остаток')
+  const remaining=page.getByLabel('Новый остаток',{exact:true})
   await remaining.fill('101')
   await page.getByRole('button',{name:'Сохранить новый остаток'}).click()
   await error(/выше исходного/)
