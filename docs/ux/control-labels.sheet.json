@@ -183,7 +183,7 @@
     },
     {
       "id": "catalogue.label.dialog",
-      "label": "Распознавание этикетки",
+      "label": "Прочитать этикетку",
       "kind": "Dialog",
       "anchor": "catalogue.label.dialog",
       "keys": [
@@ -210,7 +210,7 @@
     },
     {
       "id": "catalogue.list.label",
-      "label": "Распознать этикетку по фото / Этикетка",
+      "label": "Прочитать этикетку по фото / Этикетка",
       "kind": "Button",
       "anchor": "catalogue.list.label",
       "keys": [
@@ -935,7 +935,7 @@
     },
     {
       "id": "notifications.dialog.readAll",
-      "label": "Прочитать все",
+      "label": "Отметить все прочитанными",
       "kind": "Button",
       "anchor": "notifications.dialog.readAll",
       "keys": [
@@ -1202,7 +1202,7 @@
     },
     {
       "id": "recipes.list.library",
-      "label": "Раздел рецептов / Мои рецепты ({count}) / Готовые рецепты",
+      "label": "Рецепты / Мои рецепты ({count}) / Готовые рецепты",
       "kind": "SegmentedControl",
       "anchor": "recipes.list.library",
       "keys": [
@@ -1401,7 +1401,7 @@
     },
     {
       "id": "restaurant.menu.import",
-      "label": "Импорт меню",
+      "label": "Добавить меню",
       "kind": "Dialog",
       "anchor": "restaurant.menu.import",
       "keys": [
@@ -1448,7 +1448,7 @@
     },
     {
       "id": "scanner.food.candidates",
-      "label": "Что это за блюдо / Еда · вариантов: {count}",
+      "label": "Что это за блюдо? / Еда · вариантов: {count}",
       "kind": "Button",
       "anchor": "food-candidates-trigger",
       "keys": [
@@ -1506,7 +1506,7 @@
     },
     {
       "id": "scanner.receipt.dialog",
-      "label": "Импорт чека",
+      "label": "Добавить покупки из чека",
       "kind": "Dialog",
       "anchor": "scanner.receipt.dialog",
       "keys": [
@@ -2188,7 +2188,7 @@
     },
     {
       "id": "catalogue.catalogueScreen.recognizeLabel",
-      "label": "Распознать этикетку по фото",
+      "label": "Прочитать этикетку по фото",
       "kind": "Button",
       "anchor": "catalogue.catalogueScreen.recognizeLabel",
       "keys": [
@@ -2233,7 +2233,7 @@
     },
     {
       "id": "catalogue.catalogueScreen.useLabelPhoto",
-      "label": "Использовать фото этикетки вместо OFF",
+      "label": "Использовать фото этикетки вместо фото из Open Food Facts",
       "kind": "Button",
       "anchor": "catalogue.catalogueScreen.useLabelPhoto",
       "keys": [
@@ -2917,7 +2917,7 @@
     },
     {
       "id": "map.restaurantEatingForm.eatingType",
-      "label": "Тип употребления",
+      "label": "Тип записи",
       "kind": "SegmentedControl",
       "anchor": "map.restaurantEatingForm.eatingType",
       "keys": [
@@ -3034,7 +3034,7 @@
     },
     {
       "id": "mealPlan.expiredBatchActions.eatConfirm",
-      "label": "Записать употребление",
+      "label": "Записать приём пищи",
       "kind": "Button",
       "anchor": "mealPlan.expiredBatchActions.eatConfirm",
       "keys": [
@@ -3862,7 +3862,7 @@
     },
     {
       "id": "scanner.scannerDialog.supplementLabel",
-      "label": "Дополнить по фото этикетки",
+      "label": "Дополнить данными с этикетки",
       "kind": "Button",
       "anchor": "scanner.scannerDialog.supplementLabel",
       "keys": [
@@ -3907,7 +3907,7 @@
     },
     {
       "id": "scanner.scannerDialog.recognizeLabel",
-      "label": "Распознать фото этикетки",
+      "label": "Прочитать этикетку по фото",
       "kind": "Button",
       "anchor": "scanner.scannerDialog.recognizeLabel",
       "keys": [
@@ -4213,7 +4213,7 @@
     },
     {
       "id": "shopping.shopping.reverseAction",
-      "label": "Отменить операцию",
+      "label": "Отменить запись",
       "kind": "Button",
       "anchor": "shopping.shopping.reverseAction",
       "keys": [
@@ -4294,7 +4294,7 @@
     },
     {
       "id": "smartScanner.receiptImportDialog.cancelOcr",
-      "label": "Отменить OCR",
+      "label": "Отменить распознавание",
       "kind": "Button",
       "anchor": "smartScanner.receiptImportDialog.cancelOcr",
       "keys": [
@@ -4535,7 +4535,7 @@
     },
     {
       "id": "shared.operation.hide",
-      "label": "Скрыть список операций",
+      "label": "Скрыть список дел",
       "kind": "IconButton",
       "anchor": "shared.operation.hide",
       "keys": [
@@ -4941,7 +4941,7 @@
     },
     {
       "id": "map.menuDialog.basis",
-      "label": "База",
+      "label": "КБЖУ на",
       "kind": "Select",
       "anchor": "map.menuDialog.basis",
       "keys": [
@@ -4986,7 +4986,7 @@
     },
     {
       "id": "map.restaurantEatingForm.repeat",
-      "label": "Повторять употребление",
+      "label": "Повторять приём пищи",
       "kind": "Input",
       "anchor": "map.restaurantEatingForm.repeat",
       "keys": [
@@ -5094,7 +5094,7 @@
     },
     {
       "id": "recipes.recipeImport.confirmPackageDifference",
-      "label": "Подтвердить отличие фасовки от рецепта",
+      "label": "Подтвердить другой размер упаковки",
       "kind": "Input",
       "anchor": "recipes.recipeImport.confirmPackageDifference",
       "keys": [
@@ -5328,7 +5328,7 @@
     },
     {
       "id": "smartScanner.consumptionAmountFields.consumptionDate",
-      "label": "Дата употребления",
+      "label": "Дата приёма пищи",
       "kind": "Input",
       "anchor": "smartScanner.consumptionAmountFields.consumptionDate",
       "keys": [
@@ -5938,7 +5938,7 @@
     },
     {
       "id": "settings.nutritionNorms.apply",
-      "label": "Сохранение… / Применить",
+      "label": "Сохраняем… / Применить",
       "kind": "Button",
       "anchor": "settings.nutritionNorms.apply",
       "keys": [
@@ -5948,7 +5948,7 @@
     },
     {
       "id": "settings.nutritionNorms.save",
-      "label": "Сохранение… / Сохранить нормы",
+      "label": "Сохраняем… / Сохранить нормы",
       "kind": "Button",
       "anchor": "settings.nutritionNorms.save",
       "keys": [
@@ -6045,7 +6045,7 @@
     },
     {
       "id": "shopping.shopping.saveAdjustment",
-      "label": "Сохранить коррекцию остатка",
+      "label": "Сохранить новый остаток",
       "kind": "Button",
       "anchor": "shopping.shopping.saveAdjustment",
       "keys": [
@@ -6114,7 +6114,7 @@
     },
     {
       "id": "labelOcr.review.confirmed",
-      "label": "Я проверил название, нетто, базу и значения. Неизвестные поля оставлены пустыми.",
+      "label": "Проверил название, вес или объём нетто, на что рассчитаны КБЖУ, и сами значения. Неизвестные поля оставил пустыми.",
       "kind": "Input",
       "anchor": "labelOcr.review.confirmed",
       "keys": [
@@ -6169,7 +6169,7 @@
     },
     {
       "id": "scanner.ingredient.actionDate",
-      "label": "Дата покупки / Дата употребления",
+      "label": "Дата покупки / Дата приёма пищи",
       "kind": "Input",
       "anchor": "scanner.ingredient.actionDate",
       "keys": [
@@ -6204,7 +6204,7 @@
     },
     {
       "id": "labelOcr.review.basis",
-      "label": "База КБЖУ",
+      "label": "На что рассчитаны КБЖУ",
       "kind": "ChoiceGroup",
       "anchor": "labelOcr.review.basis",
       "keys": [
@@ -6681,7 +6681,7 @@
     },
     {
       "id": "restaurant.dish.originalIngredientEdit",
-      "label": "Ингредиент {count}: исходное название",
+      "label": "Ингредиент {count}: как в меню",
       "kind": "Input",
       "anchor": "restaurant.dish.originalIngredientEdit",
       "keys": [
@@ -6690,7 +6690,7 @@
     },
     {
       "id": "restaurant.dish.originalIngredientRead",
-      "label": "Ингредиент {count}: исходное название",
+      "label": "Ингредиент {count}: как в меню",
       "kind": "Input",
       "anchor": "restaurant.dish.originalIngredientRead",
       "keys": [
