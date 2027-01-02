@@ -1,0 +1,45 @@
+name: UX sheet read-only
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6,14 * * *'
+permissions: {}
+concurrency:
+  group: ux-sheet-readonly
+  cancel-in-progress: false
+jobs:
+  compare:
+    if: github.repository_id == '1513643459' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule')
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GCP_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+      GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+      UX_SPREADSHEET_ID: ${{ vars.UX_SPREADSHEET_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Validate read-only configuration
+        run: node scripts/check-sheet-live.mjs --preflight
+      - name: Obtain scoped temporary read-only token
+        id: auth
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/spreadsheets.readonly
+          access_token_lifetime: 300s
+          create_credentials_file: false
+          export_environment_variables: false
+      - name: Compare one bounded controls range
+        env:
+          SHEETS_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: node scripts/check-sheet-live.mjs
