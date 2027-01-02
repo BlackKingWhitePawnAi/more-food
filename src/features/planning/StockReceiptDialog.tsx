@@ -1,5 +1,6 @@
 import {productPresentation} from '../../i18n/content/products'
 import {quantityFailureMessage} from '../../i18n/quantityFailure'
+import {stockReceiptLegacyFailureMessage,stockReceiptPlanningFailureMessage,stockReceiptQuantityFailureMessage} from '../../i18n/stockReceiptFailure'
 import {planningFailureMessage} from '../../i18n/planningFailure'
 import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import {useLocale} from '../../i18n/react'
@@ -63,7 +64,7 @@ const legacyMessages=new Map<string,typeof legacyKeys[number]>(legacyKeys.map(ke
 function describeStockError(error:unknown):MessageInput{
   if(!(error instanceof Error))return message('notice.saveFailed')
   const key=legacyMessages.get(error.message)
-  return key?message(key):message('stockReceipt.checkQuantity')
+  return stockReceiptLegacyFailureMessage(error.message)??(key?message(key):message('stockReceipt.checkQuantity'))
 }
 export type ReceiptKind='purchase'|'home'
 type FocusRef={readonly current:HTMLElement|null}
@@ -77,7 +78,7 @@ interface Props {
 export function StockReceiptDialog({initialKind='purchase',initialProductId='',initialQuantity,initialSavedProduct,initialSavedIngredient,title,fixedProduct=false,allowKindChange=false,allowPackageAmount=false,hintQuantity,returnFocusRef,onCancel,onSaved,diagnosticTrace}:Props){
   const {t,locale}=useLocale()
   const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):t('common.unit.pcs')
-  const today=useCurrentLocalDate(),a=useAction(describeStockError),notify=useNotify(),ask=useQuestion()
+  const today=useCurrentLocalDate(),a=useAction(describeStockError,stockReceiptPlanningFailureMessage),notify=useNotify(),ask=useQuestion()
   const liveProducts=useLiveQuery(()=>catalogue.products(),[],[]),liveIngredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
   const [created,setCreated]=useState<{product:Product;ingredient?:Ingredient}|undefined>(()=>initialSavedProduct?.id===initialProductId?{product:initialSavedProduct,ingredient:initialSavedIngredient}:undefined)
   const products=created&&!liveProducts.some(p=>p.id===created.product.id)?[...liveProducts,created.product]:liveProducts
@@ -139,12 +140,12 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
         if(quantityMode==='package'){
           if(!packageAmount||!/^\d+$/.test(quantityValue.trim())||Number(quantityValue)<=0)throw new PlanningDetailError(t('stockReceipt.wholePackages'),message('stockReceipt.wholePackages'))
           const result=normalizeQuantity({amount:quantityValue,unit:'package'},{baseUnit:ingredient.baseUnit,densityGPerMl:ingredient.densityGPerMl,pieceWeightG:ingredient.pieceWeightG,packageBasis:{productId:product.id,quantity:{milli:product.packageQty??0,unit:product.packageUnit}}})
-          if(!result.ok){a.fail(quantityFailureMessage(result.error)??describeStockError(new Error(result.error.message)),form,form.elements.namedItem('quantity') as HTMLElement);return}
+          if(!result.ok){a.fail(stockReceiptQuantityFailureMessage(result.error)??quantityFailureMessage(result.error)??describeStockError(new Error(result.error.message)),form,form.elements.namedItem('quantity') as HTMLElement);return}
           quantity=result.value.milli
         }else quantity=amountInput(quantityValue)
         if(quantity<=0)throw new PlanningDetailError(t('scanEat.positiveQuantity'),message('scanEat.positiveQuantity'))
       }
-      catch(error){a.fail(planningFailureMessage(error)??(error instanceof Error?describeStockError(error):message('stockReceipt.checkQuantity')),form,form.elements.namedItem('quantity') as HTMLElement);return}
+      catch(error){a.fail(stockReceiptPlanningFailureMessage(error)??planningFailureMessage(error)??(error instanceof Error?describeStockError(error):message('stockReceipt.checkQuantity')),form,form.elements.namedItem('quantity') as HTMLElement);return}
       void a.run(async()=>{
         const receipt={key,productId:product.id,quantity,unit:ingredient.baseUnit,purchasedOn:date,expiresOn:expiryValue||undefined}
         // The receipt transaction returns the actual committed lot ID.

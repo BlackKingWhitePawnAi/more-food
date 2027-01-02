@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "scannedSourceFiles": 297,
-  "sourceFiles": 131,
+  "scannedSourceFiles": 298,
+  "sourceFiles": 132,
   "dictionaryKeys": 4802,
   "referencedLiteralKeys": 3039,
   "dynamicTemplateKeys": [
@@ -6413,7 +6413,7 @@
         "receipt.repositoryConfirmSale": 1,
         "receipt.repositoryFiscalMismatch": 1,
         "receipt.repositoryInvalidDetails": 1,
-        "receipt.repositoryInvalidItems": 1,
+        "receipt.repositoryInvalidItems": 2,
         "receipt.repositoryLineOrder": 1,
         "receipt.repositoryManualOverlap": 1,
         "receipt.repositoryMissingName": 1,
@@ -6619,7 +6619,7 @@
         "ocr.legacy.waitCamera": 1,
         "ocr.paddleFailed": 1,
         "ocr.paddleTimeout": 1,
-        "ocr.recognitionFailed": 1,
+        "ocr.recognitionFailed": 2,
         "ocr.validation.basis": 1,
         "ocr.validation.name": 1,
         "ocr.validation.precision": 1,
@@ -6766,6 +6766,32 @@
       "templateFamilies": {
         "starterIntegration.failure.": 1
       },
+      "jsxText": 0,
+      "jsxExpressions": 0
+    },
+    "src/i18n/stockReceiptFailure.ts": {
+      "refs": {
+        "stockReceipt.errorAmountFinite": 2,
+        "stockReceipt.errorAmountInvalid": 2,
+        "stockReceipt.errorAmountType": 2,
+        "stockReceipt.errorDate": 2,
+        "stockReceipt.errorDenominator": 2,
+        "stockReceipt.errorExpiryHome": 2,
+        "stockReceipt.errorExpiryPurchase": 2,
+        "stockReceipt.errorFutureHome": 2,
+        "stockReceipt.errorFuturePurchase": 2,
+        "stockReceipt.errorInvalidDensity": 2,
+        "stockReceipt.errorInvalidPieceWeight": 2,
+        "stockReceipt.errorMissingDensity": 2,
+        "stockReceipt.errorMissingPieceWeight": 2,
+        "stockReceipt.errorOverflow": 2,
+        "stockReceipt.errorTooSmall": 2
+      },
+      "dynamic": {
+        "message: key": 3
+      },
+      "attributes": {},
+      "templateFamilies": {},
       "jsxText": 0,
       "jsxExpressions": 0
     },

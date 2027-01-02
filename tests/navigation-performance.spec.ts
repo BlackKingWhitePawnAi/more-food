@@ -73,7 +73,7 @@ test('selected shell precedes destination reads and latest rapid intent, with sy
   await nav.getByRole('button',{name:'Рецепты'}).focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('[data-section="recipes"]')).toBeVisible()
-  await expect(page.getByRole('heading',{name:'Ваши рецепты'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Рецепты'})).toBeVisible()
   await page.evaluate(()=>window.navPerf!.contentReady.push({route:'recipes',time:performance.now()}))
   // Frame snapshots are ordering evidence, not a fragile mobile millisecond budget.
   const samples=await page.evaluate(()=>window.navPerf!.frames)

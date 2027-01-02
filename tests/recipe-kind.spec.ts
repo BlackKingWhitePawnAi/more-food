@@ -46,7 +46,7 @@ test('optional recipe categories persist, clear, and live search filters recipes
   await expect(card('Овощная закуска')).toBeVisible()
   await expect(card('Утренняя каша')).toHaveCount(0)
   await trigger.fill('не существующее блюдо')
-  await expect(page.getByText('Нет совпадений',{exact:true})).toBeVisible()
+  await expect(page.getByText('Ничего не найдено',{exact:true})).toBeVisible()
   await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
   await trigger.clear()
   await expect(page.getByRole('article')).toHaveCount(2)
@@ -76,7 +76,7 @@ test('optional recipe categories persist, clear, and live search filters recipes
   // Deleting the selected recipe restores the unfiltered list, not a stale ID.
   await trigger.fill('Утренняя каша')
   await card('Утренняя каша').getByRole('button',{name:'Удалить рецепт'}).click()
-  await page.getByRole('dialog',{name:'Удаление рецепта'}).getByRole('button',{name:'Да, удалить рецепт'}).click()
+  await page.getByRole('dialog',{name:'Удалить рецепт?'}).getByRole('button',{name:'Да, удалить рецепт'}).click()
   await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
   await trigger.clear()
   await expect(card('Овощная закуска')).toBeVisible()

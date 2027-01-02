@@ -90,12 +90,12 @@ test('held stock question and asynchronous notice follow cross-tab UI language w
  await quantity.fill('1000.25')
  const release=await holdStockWrite(other)
  try{
-  await adjustment.getByRole('button',{name:'Сохранить коррекцию остатка',exact:true}).click()
-  await expect(adjustment.getByRole('button',{name:'Сохранить коррекцию остатка',exact:true})).toBeDisabled()
+  await adjustment.getByRole('button',{name:'Сохранить новый остаток',exact:true}).click()
+  await expect(adjustment.getByRole('button',{name:'Сохранить новый остаток',exact:true})).toBeDisabled()
   await changeLanguage(other,'en');await expect(page.locator('html')).toHaveAttribute('lang','en')
   const pending=page.getByRole('dialog',{name:'Adjust stock',exact:true})
   await expect(pending.locator('input[name=remaining]')).toHaveValue('1000.25')
-  await expect(pending.getByRole('button',{name:'Save stock adjustment',exact:true})).toBeDisabled()
+  await expect(pending.getByRole('button',{name:'Save new stock balance',exact:true})).toBeDisabled()
   await expect(page.getByText('Remaining stock adjusted.',{exact:true})).toHaveCount(0)
  }finally{await release()}
  await expect(page.getByRole('dialog',{name:'Adjust stock',exact:true})).toHaveCount(0)

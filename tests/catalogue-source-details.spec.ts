@@ -60,7 +60,7 @@ test('compact grouped product provenance shows each confirmed field and historic
   await expect(card.getByRole('definition').filter({hasText:'≈'})).toHaveCount(0)
   const sources=card.locator('dl[aria-label="Источники полей"]')
   await expect(sources.locator('dt')).toHaveText(['Open Food Facts','Этикетка','Вручную'])
-  await expect(sources.locator('dd').nth(0).locator('p').first()).toHaveText('Название · Фасовка · База КБЖУ · ккал · Белки, г')
+  await expect(sources.locator('dd').nth(0).locator('p').first()).toHaveText('Название · Размер упаковки · База КБЖУ · ккал · Белки, г')
   await expect(sources.locator('dd').nth(1)).toHaveText('Бренд · Состав · Жиры, г')
   await expect(sources.locator('dd').nth(2)).toHaveText('Углеводы, г')
   await expect(sources.getByText('Open Food Facts',{exact:true})).toHaveCount(1)
@@ -79,9 +79,9 @@ test('compact grouped product provenance shows each confirmed field and historic
   await sources.screenshot({path:testInfo.outputPath('grouped-sources.png')})
 
   for(const [title,term,description] of [
-    ['Старая карточка без полей','Open Food Facts','Исходная карточка'],
-    ['Ручная карточка','Вручную','Название · Фасовка'],
-    ['Старая карточка этикетки','Этикетка','Исходная карточка'],
+    ['Старая карточка без полей','Open Food Facts','Оригинальная карточка товара'],
+    ['Ручная карточка','Вручную','Название · Размер упаковки'],
+    ['Старая карточка этикетки','Этикетка','Оригинальная карточка товара'],
   ]){
     const row=page.getByRole('listitem').filter({has:page.getByText(title!,{exact:true})})
     await row.getByText('КБЖУ и источники',{exact:true}).click()

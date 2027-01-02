@@ -72,7 +72,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
       failures.push(...broken.map(c=>({section:name,viewportWidth:width,scale,...c})))
       if(screenshot&&width===320&&scale===200)await screenshot.screenshot({path:info.outputPath(name+'-320-200.png')})
       if(name==='stock-correction'){
-        const critical=controls.find(c=>/^(Подтвердить коррекцию|Сохранить коррекцию остатка)$/.test(c.name))
+        const critical=controls.find(c=>/^(Подтвердить коррекцию|Сохранить новый остаток)$/.test(c.name))
         expect(critical).toBeTruthy()
         expect(critical!.labelPainted,JSON.stringify(critical)).toBe(true)
         expect(critical!.ratio).toBeGreaterThanOrEqual(4.5)
@@ -110,7 +110,7 @@ test('shared painted actions contain wrapped text and icons across live app sect
   await inspect('purchase-form',page.getByRole('dialog',{name:'Добавить покупку'}))
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page);await page.getByRole('button',{name:/^(Корректировать|Изменить остаток)$/}).click()
-  const correction=page.getByRole('button',{name:/^(Подтвердить коррекцию|Сохранить коррекцию остатка)$/})
+  const correction=page.getByRole('button',{name:/^(Подтвердить коррекцию|Сохранить новый остаток)$/})
   await inspect('stock-correction',page.getByRole('dialog',{name:'Изменить остаток'}),correction.locator('..'))
   await page.getByRole('button',{name:'Отмена',exact:true}).click()
   await page.getByRole('button',{name:'Настройки',exact:true}).click()

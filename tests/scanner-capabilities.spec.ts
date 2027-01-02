@@ -93,7 +93,7 @@ for(const mode of ['light','dark'] as const)test('smart scanner capability cycle
  await expect(track.locator('[data-repeat]')).toBeHidden()
  expect(await track.evaluate(el=>el.getAnimations().length)).toBe(0)
  await expect(window).toBeVisible()
- await expect(scanner.getByText('Сканируйте: чеки, еду, штрих-код и QR-код.',{exact:true})).toHaveCount(1)
+ await expect(scanner.getByText('Наведите камеру на чек, еду, штрихкод или QR-код.',{exact:true})).toHaveCount(1)
  for(const word of await track.locator('[data-capability]:not([data-repeat])').all())await expect(word).toBeVisible()
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)
 })

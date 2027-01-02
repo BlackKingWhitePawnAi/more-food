@@ -8,7 +8,7 @@ const indicator=(g:Locator)=>g.locator('[data-segment-indicator]')
 async function setup(page:Page){
  await page.addInitScript(()=>localStorage.setItem('more-food:onboarding:v2',JSON.stringify({version:2,enabled:false,seen:[]})))
  await page.goto('./');await nav(page,'Рецепты').click()
- await expect(group(page,'Раздел рецептов')).toBeVisible()
+ await expect(group(page,'Рецепты')).toBeVisible()
 }
 async function aligned(g:Locator){
  await expect(indicator(g)).toHaveCount(1)
@@ -68,7 +68,7 @@ test('one indicator interpolates position and width, retargets rapid selection, 
 
 test('recipes actions, live search, filters and AI shimmer work with the same compact header in both themes',async({page},info)=>{
  await setup(page)
- const library=group(page,'Раздел рецептов')
+ const library=group(page,'Рецепты')
  await library.getByRole('button',{name:/Мои рецепты/}).click()
  const add=newRecipeTrigger(page),ai=page.getByRole('button',{name:'Импорт с ИИ',exact:true})
  expect(await page.getByTestId('recipe-header-actions').getByRole('button').count()).toBe(3)

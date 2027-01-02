@@ -7,7 +7,7 @@ async function openReceipt(page:Page){
  await expect(page.getByRole('button',{name:'Открыть сканер'})).toBeEnabled()
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click()
  await page.getByRole('button',{name:'Импорт чека',exact:true}).click()
- return page.getByRole('dialog',{name:'Импорт чека'})
+ return page.getByRole('dialog',{name:'Добавить покупки из чека'})
 }
 const text='Приход\nТестовая крупа;2 кг;100,00;200,00\nВторая крупа;1 кг;100,00;100,00'
 test('receipt text input immediately previews candidates, selection stays a draft, remove excess row',async({page})=>{
@@ -64,7 +64,7 @@ test('receipt text input immediately previews candidates, selection stays a draf
  await expect(dialog.locator('p[role=alert]')).toContainText('Фискальные реквизиты в тексте повреждены')
  await raw.fill('')
  await expect(save).toBeDisabled()
- await expect(dialog.locator('p[role=alert]')).toContainText('Текст чека пуст')
+ await expect(dialog.locator('p[role=alert]')).toContainText('Добавьте текст чека.')
  await dialog.getByRole('button',{name:'Вернуть прежний текст'}).click()
  await expect(second.getByRole('checkbox',{name:'Добавить в покупки'})).toBeChecked()
  await expect(save).toBeEnabled()
@@ -97,9 +97,9 @@ test('receipt OCR worker reports progress, cancellation cannot insert a late res
  await dialog.getByRole('button',{name:'Свернуть'}).click()
  await expect(dialog).not.toBeVisible()
  await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
- await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
+ await page.getByRole('region',{name:'Незавершённые дела'}).getByRole('button',{name:'Продолжить'}).click()
  await expect(progress).toHaveAttribute('value','0.5')
- await dialog.getByRole('button',{name:'Отменить OCR'}).click()
+ await dialog.getByRole('button',{name:'Отменить распознавание'}).click()
  await closed
  await expect(progress).toHaveCount(0)
  await expect(dialog.getByRole('textbox',{name:'Текст электронного чека'})).toHaveValue('')
@@ -169,7 +169,7 @@ test('dark electronic receipt is passed to local OCR with normalized light backg
  expect(pixel[0]).toBeGreaterThan(200)
  expect(await worker.evaluate(()=>Reflect.get(self,'fixtureWidth') as number)).toBe(720)
  const closed=worker.waitForEvent('close')
- await dialog.getByRole('button',{name:'Отменить OCR'}).click()
+ await dialog.getByRole('button',{name:'Отменить распознавание'}).click()
  await closed
  await expect(dialog.getByRole('progressbar',{name:'Ход распознавания чека'})).toHaveCount(0)
 })

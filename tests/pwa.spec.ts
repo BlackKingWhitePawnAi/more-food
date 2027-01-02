@@ -252,7 +252,7 @@ test('explicit PWA update blocks drafts and all peers, then reloads once into ve
     await expect(versionSettings.getByTestId('app-version')).toHaveText('Версия '+releaseVersion)
     await versionSettings.getByRole('button',{name:'Закрыть настройки'}).click()
     await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
-    await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
+    await page.getByRole('region',{name:'Незавершённые дела'}).getByRole('button',{name:'Продолжить'}).click()
     await expect(productDialog.getByLabel('Название',{exact:true})).toHaveValue('Unsaved own draft')
     await productDialog.getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
     await update.click()

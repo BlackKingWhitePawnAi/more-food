@@ -6,7 +6,7 @@ import {expect,test,type Page} from '@playwright/test'
 
 const navigate=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
 const fab=(page:Page)=>page.getByRole('button',{name:'Незавершённые дела: 1'})
-const panel=(page:Page)=>page.getByRole('region',{name:'Незавершённые операции'})
+const panel=(page:Page)=>page.getByRole('region',{name:'Незавершённые дела'})
 async function resume(page:Page){await fab(page).click();await panel(page).getByRole('button',{name:'Продолжить'}).click()}
 async function counts(page:Page){
   return page.evaluate(()=>new Promise<number[]>((resolve,reject)=>{
@@ -29,10 +29,10 @@ test.describe('OCR retained while minimized',()=>{
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.continue().catch(()=>{})})
     await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
     const screen=page.getByRole('region',{name:'Каталог продуктов'})
-    await screen.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
-    const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
+    await screen.getByRole('button',{name:'Прочитать этикетку по фото',exact:true}).click()
+    const shell=page.getByRole('dialog',{name:'Прочитать этикетку',exact:true})
     await expect(shell).toBeVisible()
-    const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})
+    const ocr=shell.getByRole('region',{name:'Прочитать этикетку'})
     const baseline=await counts(page)
     const bytes=Buffer.from(await page.evaluate(()=>{
       const canvas=document.createElement('canvas');canvas.width=1350;canvas.height=450
@@ -49,7 +49,7 @@ test.describe('OCR retained while minimized',()=>{
     await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
     await expect(shell).not.toBeVisible()
     await expect(catalogueCreateTrigger(screen)).toBeDisabled()
-    await expect(screen.getByRole('button',{name:'Распознать этикетку по фото',exact:true})).toBeDisabled()
+    await expect(screen.getByRole('button',{name:'Прочитать этикетку по фото',exact:true})).toBeDisabled()
     await fab(page).click()
     await expect(panel(page).getByText('Выполняется',{exact:true})).toBeVisible()
     await navigate(page,'Рецепты')
@@ -86,9 +86,9 @@ test.describe('OCR retained while minimized',()=>{
     const requested=new Promise<void>(resolve=>arrived=resolve),gate=new Promise<void>(resolve=>release=resolve)
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.abort().catch(()=>{})})
     await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
-    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
-    const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
-    const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})
+    await page.getByRole('button',{name:'Прочитать этикетку по фото',exact:true}).click()
+    const shell=page.getByRole('dialog',{name:'Прочитать этикетку',exact:true})
+    const ocr=shell.getByRole('region',{name:'Прочитать этикетку'})
     const bytes=Buffer.from(await page.evaluate(()=>{
       const c=document.createElement('canvas');c.width=900;c.height=300
       const ctx=c.getContext('2d')!;ctx.fillStyle='white';ctx.fillRect(0,0,900,300);ctx.fillStyle='black';ctx.font='bold 60px Arial';ctx.fillText('MILK',50,120)
@@ -109,7 +109,7 @@ test.describe('OCR retained while minimized',()=>{
     await navigate(page,'Рацион')
     await fab(page).click()
     await panel(page).getByRole('button',{name:'Отменить',exact:true}).click()
-    await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию'}).click()
+    await fabDiscardQuestion(page).getByRole('button',{name:'Отменить действие'}).click()
     release()
     await closed
     await expect.poll(()=>page.evaluate(()=>((window as unknown as {revokedOcrUrls:string[]}).revokedOcrUrls))).toContain(source)
@@ -166,7 +166,7 @@ test('scanner releases camera while minimized or hidden and resumes when visible
   await expect(scanner.getByTestId('scanner-reticle')).toBeVisible()
   await scanner.getByRole('button',{name:'Свернуть',exact:true}).click()
   await fab(page).click();await panel(page).getByRole('button',{name:'Отменить',exact:true}).click()
-  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию'}).click()
+  await fabDiscardQuestion(page).getByRole('button',{name:'Отменить действие'}).click()
   await expect(fab(page)).toHaveCount(0)
   await expect(scanner).toHaveCount(0)
 

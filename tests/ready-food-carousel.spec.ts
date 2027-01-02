@@ -222,7 +222,7 @@ test('ready-food carousel only records explicit eating, updates calories and por
   await date.fill('2026-12-29');await expect(cards).toHaveCount(1)
   await expect(cards.first().getByRole('img',{name:'Доступно порций: 2'})).toHaveText('2 порции')
   await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
-  await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить',exact:true}).click()
+  await page.getByRole('region',{name:'Незавершённые дела'}).getByRole('button',{name:'Продолжить',exact:true}).click()
   await expect(shareDialog).toContainText('Доступно целых: 2')
   await expect(shareDialog.getByTestId('share-portions')).toHaveText('3')
   await expect(shareDialog.getByText(/Доступное количество изменилось/)).toBeVisible()

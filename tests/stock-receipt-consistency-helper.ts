@@ -4,7 +4,7 @@ import {chooseIngredient} from './search-select-helper'
 const productName='Receipt geometry fixture'
 const localeText={
  ru:{nav:'Основная навигация',shopping:'Закупки',add:'Добавить покупку',product:'Товар',createProduct:'Добавить товар',source:'Откуда товар',home:'Запас дома',purchase:'Покупка',quantity:'Количество',date:'Дата',expiry:'Годен до',buyDate:'Дата покупки',homeDate:'Дата добавления',submit:'Подтвердить',buySubmit:'Подтвердить покупку',homeSubmit:'Добавить в запасы',cancel:'Отмена',help:'Откуда товар — пояснение',closeNotice:'Закрыть уведомление',discardTitle:'Закрыть без сохранения?',continue:'Продолжить редактирование'},
- en:{nav:'Main navigation',shopping:'Shopping',add:'Add purchase',product:'Product',createProduct:'Add product',source:'Where is the product from?',home:'Stock at home',purchase:'Purchase',quantity:'Quantity',date:'Date',expiry:'Expires on',buyDate:'Purchase date',homeDate:'Date added',submit:'Confirm',buySubmit:'Confirm purchase',homeSubmit:'Add to stock',cancel:'Cancel',help:'Where is the product from? — explanation',closeNotice:'Close notification',discardTitle:'Close without saving?',continue:'Continue editing'},
+ en:{nav:'Main navigation',shopping:'Shopping',add:'Add purchase',product:'Product',createProduct:'Add product',source:'Where did the product come from?',home:'Stock at home',purchase:'Purchase',quantity:'Quantity',date:'Date',expiry:'Expires on',buyDate:'Purchase date',homeDate:'Date added',submit:'Confirm',buySubmit:'Confirm purchase',homeSubmit:'Add to stock',cancel:'Cancel',help:'Where did the product come from? — explanation',closeNotice:'Close notification',discardTitle:'Close without saving?',continue:'Continue editing'},
 } as const
 type Locale=keyof typeof localeText
 type Theme='light'|'dark'
@@ -188,6 +188,14 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
  expect(await records(page)).toEqual(before)
  await qty.fill('125');await expect(qty).not.toHaveAttribute('aria-invalid','true')
  const errorNotice=page.getByRole('button',{name:s.closeNotice}).first();if(await errorNotice.isVisible())await errorNotice.click()
+ // Receipt-specific edited display copy must use the stable typed reason,
+ // not the generic producer diagnostic; nothing is committed on rejection.
+ await expiry.fill('2026-12-27');await submit.click()
+ await expect(expiry).toHaveAttribute('aria-invalid','true')
+ await expect(dialog.getByText(locale==='ru'?'Срок годности не может быть раньше даты покупки.':"The expiry date can't be before the purchase date.",{exact:true})).toBeVisible()
+ expect(await records(page)).toEqual(before)
+ await expiry.fill('2026-12-30');await expect(expiry).not.toHaveAttribute('aria-invalid','true')
+ if(await errorNotice.isVisible())await errorNotice.click()
  await submit.click();await expect(dialog).toHaveCount(0)
  const bought=await records(page)
  expect(bought.stockLots).toHaveLength(before.stockLots.length+1)

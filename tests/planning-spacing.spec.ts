@@ -144,7 +144,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await setSize(widths[0]!,100)
   await page.getByRole('button',{name:'Закрыть дни покупок'}).click()
   await page.getByRole('button',{name:'Изменить остаток'}).click()
-  const adjust=groupFor(page.getByRole('button',{name:'Сохранить коррекцию остатка'}))
+  const adjust=groupFor(page.getByRole('button',{name:'Сохранить новый остаток'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(adjust,'adjust-actions',width,scale)}
   await setSize(widths[0]!,100)
   await page.getByRole('button',{name:'Отмена',exact:true}).click()

@@ -89,7 +89,7 @@ test('product card preserves distinct ingredient chip, nutrition estimate, sourc
  await page.getByRole('button',{name:'Закрыть карточку товара'}).click()
  await expect(menu).toBeFocused()
  await productMenuAction(card,'Удалить')
- await page.getByRole('dialog',{name:'Удаление записи'}).getByRole('button',{name:'Отмена'}).click()
+ await page.getByRole('dialog',{name:'Удалить запись?'}).getByRole('button',{name:'Отмена'}).click()
  await expect(menu).toBeFocused()
  expect(await snapshot(page)).toEqual(before)
  await favorite.click()

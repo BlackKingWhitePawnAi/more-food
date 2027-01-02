@@ -246,7 +246,7 @@ test('long product identity and compact actions fit ordinary phones and enlarged
   const edit=(await actions[1]!.boundingBox())!
   expect(edit.y).toBeLessThan((await disclosure.boundingBox())!.y)
   await productMenuAction(row,'Удалить')
-  const confirmation=page.getByRole('dialog',{name:'Удаление записи'})
+  const confirmation=page.getByRole('dialog',{name:'Удалить запись?'})
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button',{name:'Отмена',exact:true}).click()
   await expect(title).toBeVisible()

@@ -12930,6 +12930,114 @@
       "fingerprint": "159cc8bf83f743988da7b43f",
       "count": 1,
       "reason": "Internal missing React provider programming invariant; app boundary uses localized fallback, not raw Error.message. Exact literal: useNotify must be used inside NotifyProvider"
+    },
+    {
+      "path": "src/features/smart-scanner/ReceiptImportDialog.tsx",
+      "fingerprint": "864db7bf047022bc08411110",
+      "count": 1,
+      "reason": "Exact historical receipt producer diagnostic sentinel retained solely as a protocol match to a stable MessageDescriptor after owner edited presentation wording; never emitted as new display copy: В выбранных позициях есть строки, которые нельзя добавить в покупки."
+    },
+    {
+      "path": "src/features/smart-scanner/ReceiptImportDialog.tsx",
+      "fingerprint": "9ef5a22c9f680d154d5a4bd0",
+      "count": 1,
+      "reason": "Exact historical receipt producer diagnostic sentinel retained solely as a protocol match to a stable MessageDescriptor after owner edited presentation wording; never emitted as new display copy: Проверьте JSON чека: структура."
+    },
+    {
+      "path": "src/i18n/ocrMessage.ts",
+      "fingerprint": "2eb8901940878bdd0e48883b",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Распознавание недоступно. Введите текст вручную."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "2bf446648bdbb03f00b36bac",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Количество должно быть конечным и неотрицательным"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "10b975ecf037924c3b9d0027",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Некорректное количество"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "6afb7b984c45977e645451c6",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Количество должно быть числом или дробью"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "9e953a9bd84f817f564d693d",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Укажите корректную дату."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "d3069d557175addac81910d0",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Знаменатель дроби должен быть больше нуля"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "b299cc379ab7664a0c0b7947",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Срок годности раньше даты добавления запаса."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "72171c49fc2f09857be6acd9",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Срок годности раньше даты покупки."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "fc27f6b2720891d0b7cf798d",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Запас нельзя внести будущей датой."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "a422a1a685c83e3ea20811fc",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Дата покупки не может быть в будущем."
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "e1ee615785454cfb38f00ddb",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Коэффициент должен быть конечным и положительным: плотность (г/мл)"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "787dbe415ba8513d3f7481a2",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Коэффициент должен быть конечным и положительным: масса съедобной части (г/шт.)"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "1e93709c91398b4af0abb3f9",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Не задан коэффициент: плотность (г/мл)"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "82695d6e920fb18104552bc6",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Не задан коэффициент: масса съедобной части (г/шт.)"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "3094e65af956b47a41984dee",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Количество выходит за безопасный диапазон"
+    },
+    {
+      "path": "src/i18n/stockReceiptFailure.ts",
+      "fingerprint": "ebddcaaa32a974570ae1d4a3",
+      "count": 1,
+      "reason": "Frozen exact historical producer error protocol sentinel, matched solely to typed localized UI descriptor after owner copy change; never displayed directly. Original domain diagnostic and raw message remain untouched: Количество меньше допустимой точности (0,001 единицы)"
     }
   ]
 }

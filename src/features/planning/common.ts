@@ -26,7 +26,7 @@ export function consumptionUndoAction(id:string,notify:(message:MessageInput,ton
   catch(error){notifyError(planningFailureMessage(error)??catalogueFailureMessage(error)??receiptFailureMessage(error)??describeMessage('notice.undoConsumptionFailed'),error);return false as const}
  }}
 }
-export function useAction(describeError?:(error:unknown)=>MessageInput) {
+export function useAction(describeError?:(error:unknown)=>MessageInput,describeContextError?:(error:unknown)=>MessageInput|undefined) {
   const {t}=useLocale()
   const [busy,setBusy]=useState(false),[errorDescription,setError]=useState<MessageInput>('')
   const {notify,notifyError}=useReportNotify(),lock=useRef(false)
@@ -34,7 +34,7 @@ export function useAction(describeError?:(error:unknown)=>MessageInput) {
     if(lock.current)return
     lock.current=true;setBusy(true);setError('')
     try{await trackAppOperation(action);notify(message,'success',undoId?consumptionUndoAction(undoId,notify,notifyError):undefined)}
-    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??describeMessage('notice.saveFailed');try{if(!semantic)description=describeError?.(e)??description}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText,description)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
+    catch(e){const legacyText=e instanceof Error?e.message:undefined,semantic=planningFailureMessage(e)??catalogueFailureMessage(e)??receiptFailureMessage(e);let description:MessageInput=semantic??describeMessage('notice.saveFailed');try{description=describeContextError?.(e)??(semantic?description:describeError?.(e)??description)}catch{/* report the original error even if presentation fails */}const text=renderMessage(t,description);let handled=false;try{handled=onFailure?.(text,e,legacyText,description)===true}catch{/* a dismissed field cannot hide the operation error */}if(!handled)setError(description);notifyError(description,e)}
     finally{lock.current=false;setBusy(false)}
   }
   const fail=(message:MessageInput,scope?:HTMLElement,target?:HTMLElement)=>{

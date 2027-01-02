@@ -156,7 +156,7 @@ test('local match never offers OFF search or overwrites existing data',async({pa
   await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toBeVisible({timeout:20000})
   const result=scanner.getByRole('region',{name:'Результат сканирования'})
   await expect(result).toContainText('Мой локальный товар')
-  await expect(result).toContainText('Источник: Ручной ввод')
+  await expect(result).toContainText('Источник: Ввести вручную')
   await expect(result).toContainText('Состав: не указан')
   await expect(result.getByRole('button',{name:'Найти в Open Food Facts'})).toHaveCount(0)
   await result.getByRole('button',{name:'Выбрать найденный товар'}).click()

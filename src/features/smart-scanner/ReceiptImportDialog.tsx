@@ -93,13 +93,15 @@ const legacyReceiptKeys=[
 ] as const
 const legacyT=createTranslator('ru')
 const legacyReceiptMessages=new Map<string,typeof legacyReceiptKeys[number]>(legacyReceiptKeys.map(key=>[legacyT(key),key] as const))
+// Historical raw producer text stays valid after the owner's copy edits.
+legacyReceiptMessages.set('В выбранных позициях есть строки, которые нельзя добавить в покупки.','receipt.repositoryInvalidItems')
 class ReceiptSourceError extends Error {
   constructor(readonly description:MessageInput){super(typeof description==='string'?description:description.key)}
 }
 function describeReceiptMessage(text:string):MessageInput|undefined {
   const key=legacyReceiptMessages.get(text)
   if(key)return message(key)
-  if(text===legacyT('receipt.jsonInvalidStructure'))return message('receipt.jsonInvalidStructure')
+  if(text===legacyT('receipt.jsonInvalidStructure')||text==='Проверьте JSON чека: структура.')return message('receipt.jsonInvalidStructure')
   return undefined
 }
 function describeReceiptError(error:unknown):MessageInput{

@@ -12,8 +12,8 @@ async function records(page:Page){
  }))
 }
 const nav=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true})
-const fab=(page:Page,n:number)=>page.getByRole('button',{name:'Незавершённые операции: '+n})
-const panel=(page:Page)=>page.getByRole('region',{name:'Незавершённые операции'})
+const fab=(page:Page,n:number)=>page.getByRole('button',{name:'Незавершённые дела: '+n})
+const panel=(page:Page)=>page.getByRole('region',{name:'Незавершённые дела'})
 async function resume(page:Page,count:number,label:string){
  if(await fab(page,count).getAttribute('aria-expanded')!=='true')await fab(page,count).click()
  await panel(page).getByRole('listitem').filter({has:page.getByText(label,{exact:true})}).getByRole('button',{name:'Продолжить'}).click()
@@ -22,7 +22,7 @@ async function cancelDraft(page:Page,count:number,label:string){
  if(await fab(page,count).getAttribute('aria-expanded')!=='true')await fab(page,count).click()
  const item=panel(page).getByRole('listitem').filter({has:page.getByText(label,{exact:true})})
  await item.getByRole('button',{name:'Отменить',exact:true}).click()
- await fabDiscardQuestion(page).getByRole('button',{name:'Отменить операцию',exact:true}).click()
+ await fabDiscardQuestion(page).getByRole('button',{name:'Отменить действие',exact:true}).click()
 }
 async function dismiss(page:Page){const button=page.getByRole('button',{name:'Закрыть уведомление'}).first();for(let i=0;i<8&&await button.isVisible();i++)await button.click()}
 test('nested cooking and receipt drafts survive cross-section FAB resume with exact values and no duplicate writes',async({page,isMobile})=>{
@@ -218,7 +218,7 @@ test('ready and stock eating nested stack and expiry/correction drafts can be ca
  await date.fill(today)
  await resume(page,1,'Изменить остаток')
  await expect(page.getByLabel('Новый остаток')).toHaveValue('70');await expect(page.getByLabel('Причина')).toHaveValue('Пересчёт')
- await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
+ await page.getByRole('button',{name:'Сохранить новый остаток'}).click()
  await expect(page.getByRole('dialog',{name:'Изменить остаток'})).toHaveCount(0)
  const adjusted=await records(page)
  expect(adjusted.stockOperations).toHaveLength(2);expect(adjusted.stockLots[0]).toMatchObject({remainingQty:70000})
@@ -324,7 +324,7 @@ test('fullscreen consumption stays reachable on a short visual viewport and surv
  await expect(dialog).toBeVisible()
  await expect(count).toHaveValue('2')
  await expect(dialog.getByRole('button',{name:'Рестораны',exact:true})).toHaveAttribute('aria-pressed','true')
- await dialog.getByRole('button',{name:'Закрыть форму употребления'}).click()
+ await dialog.getByRole('button',{name:'Закрыть форму приёма пищи'}).click()
  await discardChangedDraft(page)
  await expect(dialog).toHaveCount(0)
 })

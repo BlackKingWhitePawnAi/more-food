@@ -12,8 +12,8 @@ async function openOcr(page: Page) {
   await page.goto(nested.href)
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   const catalogue = page.getByRole('region', {name:'Каталог продуктов'})
-  await catalogue.getByRole('button', {name:'Распознать этикетку по фото',exact:true}).click()
-  return page.getByRole('region',{name:'Распознавание этикетки'})
+  await catalogue.getByRole('button', {name:'Прочитать этикетку по фото',exact:true}).click()
+  return page.getByRole('region',{name:'Прочитать этикетку'})
 }
 async function counts(page:Page) {
   return page.evaluate(async () => {
@@ -58,7 +58,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await dialog.getByRole('button',{name:'Распознать текст'}).click()
   await expect(dialog.getByRole('textbox',{name:'Нетто',exact:true})).toHaveValue('500',{timeout:120000})
   await expect(dialog.getByLabel('Энергия, ккал')).toHaveValue('350')
-  await expect(dialog.getByRole('group',{name:'База КБЖУ'}).getByRole('radio',{name:'На 100 г',exact:true})).toBeChecked()
+  await expect(dialog.getByRole('group',{name:'На что рассчитаны КБЖУ'}).getByRole('radio',{name:'На 100 г',exact:true})).toBeChecked()
   // New Worker on second recognition, with network disabled after local assets
   // have been cached by the active service worker.
   await context.setOffline(true)
@@ -69,7 +69,7 @@ test('local OCR of a synthetic Russian label under Pages base, then explicit pro
   await context.setOffline(false)
   // Real OCR can recognize printed zero as letter О. Correction is explicit.
   await dialog.getByLabel('Жиры, г').fill('0')
-  await dialog.getByLabel(/Я проверил название/).check()
+  await dialog.getByLabel(/Проверил название/).check()
   await dialog.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
   const screen=page.getByRole('region',{name:'Каталог продуктов'})
   await expect(screen.getByLabel('Размер упаковки')).toHaveValue('500')
@@ -96,7 +96,7 @@ test('manual label review works without OCR or automatic writes',async ({page,co
   await expect(dialog.getByLabel('Белки, г')).toHaveValue('10.5')
   await expect(dialog.getByLabel('Жиры, г')).toHaveValue('0')
   await expect(dialog.getByLabel('Углеводы, г')).toHaveValue('')
-  await dialog.getByLabel(/Я проверил название/).check()
+  await dialog.getByLabel(/Проверил название/).check()
   await dialog.getByRole('button',{name:'Подтвердить и открыть карточку товара'}).click()
   expect(await counts(page)).toEqual(baseline)
   await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Отмена',exact:true}).click();await discardChangedDraft(page)
@@ -168,7 +168,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await expect(dialog.getByLabel('Текст лицевой стороны')).toHaveValue(/Наименование: Тест/)
   expect(await page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),oldUrl)).toBe(false)
   await pick(front,'Выбрать файл',file)
-  await replace.getByRole('button',{name:'Заменить кадр',exact:true}).click()
+  await replace.getByRole('button',{name:'Заменить фото',exact:true}).click()
   await expect(front.getByRole('img')).toHaveAttribute('style','transform: rotate(0deg);')
   const newUrl=await front.getByRole('img').getAttribute('src')
   expect(newUrl).not.toBe(oldUrl)
@@ -198,7 +198,7 @@ test('one upload/camera block per side replaces, reselects and removes images wi
   await expect(dialog.getByLabel('Белки, г')).toHaveValue('10')
   expect(await page.evaluate(url=>(window as Window & {photoRevoke?:string[]}).photoRevoke?.includes(url!),backUrl)).toBe(false)
   await back.getByRole('button',{name:'Убрать кадр'}).click()
-  await remove.getByRole('button',{name:'Убрать кадр',exact:true}).click()
+  await remove.getByRole('button',{name:'Убрать фото',exact:true}).click()
   await expect(back.getByText('Фото не выбрано',{exact:true})).toBeVisible()
   await expect(back.getByRole('img')).toHaveCount(0)
   await expect(dialog.getByLabel('Текст оборотной стороны')).toHaveValue(/Белки: 10 г/)
@@ -280,7 +280,7 @@ test('review uses single-choice radios, marks required and conditional fields, a
   const name=form.locator('input[name=name]')
   const net=form.locator('input[name="нетто"]')
   const checked=form.locator('input[name=confirmed]')
-  const basis=dialog.getByRole('group',{name:'База КБЖУ'})
+  const basis=dialog.getByRole('group',{name:'На что рассчитаны КБЖУ'})
   const serving=form.locator('input[name="размер порции"]')
   await expect(name).toHaveJSProperty('required',true)
   await expect(net).toHaveJSProperty('required',true)
@@ -363,7 +363,7 @@ test('edited raw text never blocks manually reviewed fields or silently reparses
   const name=dialog.getByRole('textbox',{name:'Название товара',exact:true})
   const net=dialog.getByRole('textbox',{name:'Нетто',exact:true})
   const protein=dialog.getByLabel('Белки, г')
-  const checked=dialog.getByRole('checkbox',{name:/Я проверил название/})
+  const checked=dialog.getByRole('checkbox',{name:/Проверил название/})
   await name.fill('Проверенное вручную')
   await net.fill('250')
   await protein.fill('12.5')

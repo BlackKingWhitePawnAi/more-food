@@ -212,7 +212,7 @@ test('ingredient card never invents unknown nutrition or provenance; viewing and
     await expect(trigger).toBeFocused()
   }
   const remove=await ingredientAction(card,'Удалить')
-  const question=page.getByRole('dialog',{name:'Удаление записи'})
+  const question=page.getByRole('dialog',{name:'Удалить запись?'})
   await expect(question.getByRole('button',{name:'Отмена',exact:true})).toBeFocused()
   await question.getByRole('button',{name:'Отмена',exact:true}).click()
   await expect(remove).toBeFocused()

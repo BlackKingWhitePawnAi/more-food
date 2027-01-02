@@ -5,8 +5,8 @@ test.use({locale:'ru-RU',serviceWorkers:'block'})
 async function openOcr(page:Page) {
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
-  return page.getByRole('region',{name:'Распознавание этикетки'})
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Прочитать этикетку по фото',exact:true}).click()
+  return page.getByRole('region',{name:'Прочитать этикетку'})
 }
 
 async function photoFixture(page:Page) {
@@ -86,7 +86,7 @@ test('three frames show conflicting suggestions and preserve manual work through
   await expect(brand).toHaveValue('')
   await expect(candidates.getByRole('button',{name:/Исправленный первый вариант/})).toBeVisible()
   await third.getByRole('button',{name:'Убрать кадр',exact:true}).click()
-  await page.getByRole('dialog',{name:'Убрать кадр?'}).getByRole('button',{name:'Убрать кадр',exact:true}).click()
+  await page.getByRole('dialog',{name:'Убрать кадр?'}).getByRole('button',{name:'Убрать фото',exact:true}).click()
   await expect(composition).toHaveValue('')
   await expect(name).toHaveValue('Моя ручная правка')
   await candidates.getByRole('button',{name:/Второй вариант/}).click()
@@ -149,7 +149,7 @@ test('partial OCR results and manual edits survive cancellation, region retry an
   await expect(name).toHaveValue('Мой товар')
 
   await front.getByRole('button',{name:'Убрать кадр',exact:true}).click()
-  await page.getByRole('dialog',{name:'Убрать кадр?'}).getByRole('button',{name:'Убрать кадр',exact:true}).click()
+  await page.getByRole('dialog',{name:'Убрать кадр?'}).getByRole('button',{name:'Убрать фото',exact:true}).click()
   await expect(rawFront).toHaveValue('')
   await back.getByRole('button',{name:'Повернуть 90°',exact:true}).click()
   await back.getByText('Кадрирование и приближение',{exact:true}).click()
@@ -258,11 +258,11 @@ test('label camera recovers after denial, switches actual devices and captures t
   await open.click()
   await expect(shutter).toBeEnabled()
   const activeRequests=(await cameraState()).attempts.length
-  const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
+  const shell=page.getByRole('dialog',{name:'Прочитать этикетку',exact:true})
   await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
   await expect.poll(async()=>(await cameraState()).stopped.length).toBe(3)
   await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
-  await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить',exact:true}).click()
+  await page.getByRole('region',{name:'Незавершённые дела'}).getByRole('button',{name:'Продолжить',exact:true}).click()
   await expect(picture).toBeVisible()
   await expect(open).toBeVisible()
   expect((await cameraState()).attempts).toHaveLength(activeRequests)
@@ -279,7 +279,7 @@ test('removing a populated slot and replacing manual OCR text ask before discard
   const raw=dialog.getByLabel('Текст лицевой стороны'),manual='Наименование: Мой текст\nМасса нетто: 500 г'
   await raw.fill(manual);await dialog.getByRole('button',{name:'Извлечь поля из текста'}).click()
   const name=dialog.getByRole('textbox',{name:'Название товара',exact:true}),net=dialog.getByRole('textbox',{name:'Нетто',exact:true})
-  await name.fill('Моё проверенное название');await dialog.getByLabel(/Я проверил название/).check()
+  await name.fill('Моё проверенное название');await dialog.getByLabel(/Проверил название/).check()
   await expect(net).toHaveValue('500')
   const url=await front.getByRole('img').getAttribute('src')
   const workerEvent=page.waitForEvent('worker');await front.getByRole('button',{name:'Распознать участок'}).click();const worker=await workerEvent

@@ -116,7 +116,7 @@ test('explicit original language stays separate, updates across tabs, archives w
  const menuName='Действия ингредиента QA edited source pear'
  await page.getByRole('button',{name:menuName,exact:true}).click()
  await page.getByRole('menu',{name:menuName,exact:true}).getByRole('menuitem',{name:'Удалить',exact:true}).click()
- const confirm=page.getByRole('dialog',{name:'Удаление записи'})
+ const confirm=page.getByRole('dialog',{name:'Удалить запись?'})
  await expect(confirm).toBeVisible()
  await confirm.getByRole('button',{name:'Удалить',exact:true}).click()
  await expect(changed).toHaveCount(0)

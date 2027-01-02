@@ -359,7 +359,7 @@ test.describe('without service worker',()=>{
   await expect(scanner.getByRole('button',{name:'Загрузить фото'})).toBeVisible()
   // Dismissing the candidate list is not abandoning the uploaded photo.
   await expect(vision.getByText(/Не все модели доступны/)).toBeVisible()
-  await vision.getByRole('button',{name:'Что это за блюдо'}).click()
+  await vision.getByRole('button',{name:'Что это за блюдо?'}).click()
   await expect(popup.getByRole('button',{name:'Пицца',exact:true})).toBeVisible()
   await popup.getByRole('button',{name:'Закрыть варианты'}).click()
   expect(attempts).toBe(2)

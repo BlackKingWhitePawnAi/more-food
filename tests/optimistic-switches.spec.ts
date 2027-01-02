@@ -100,7 +100,7 @@ test('slow real IndexedDB analytics request leaves indicator responsive, latest 
  expect(between(frame.first,frame.middle,frame.end)||between(frame.firstWidth,frame.middleWidth,frame.endWidth)||between(frame.firstY,frame.middleY,frame.endY)).toBe(true)
  await expect(period.getByRole('button',{name:'Неделя'})).toHaveAttribute('aria-pressed','true')
  await expect(summary).toHaveCount(0)
- await expect(page.getByText('Считаем графики…')).toBeVisible()
+ await expect(page.getByText('Строим графики…')).toBeVisible()
  await expect(period.locator('[data-segment-indicator]')).toBeVisible()
  await expect.poll(()=>page.evaluate(()=>{
   const c=(window as unknown as {analyticsNative:{abort?:()=>void;trace:{stores:string[];mode:string}[]}}).analyticsNative
@@ -174,7 +174,7 @@ test('period report rolls back a failed requested read and rejects malformed dat
  }))
  await period.getByRole('button',{name:'Месяц',exact:true}).click()
  await expect(week).toHaveAttribute('aria-pressed','true')
- await expect(page.getByText('Не удалось рассчитать выбранный период. Проверьте даты.').first()).toBeVisible()
+ await expect(page.getByText('Не получилось рассчитать итоги за этот период. Проверьте даты.').first()).toBeVisible()
  await expect(open).toBeDisabled()
  await expect(report).toHaveCount(0)
  await expect(preview).toHaveCount(0)

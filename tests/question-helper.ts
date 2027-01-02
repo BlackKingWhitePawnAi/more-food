@@ -7,4 +7,4 @@ export async function discardChangedDraft(page:Page){
   await question.getByRole('button',{name:'Не сохранять',exact:true}).click()
   await expect(question).toHaveCount(0)
 }
-export const fabDiscardQuestion=(page:Page)=>page.getByRole('dialog',{name:'Отменить операцию?',exact:true})
+export const fabDiscardQuestion=(page:Page)=>page.getByRole('dialog',{name:'Отменить действие?',exact:true})

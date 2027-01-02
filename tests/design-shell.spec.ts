@@ -139,7 +139,7 @@ test('shell removes repetitive technical badges but keeps offline and backup gui
   await expect(dialog.getByText('Локально',{exact:true})).toHaveCount(0)
   await expect(dialog.getByText('Данные на устройстве',{exact:true})).toHaveCount(0)
   const backup=dialog.getByRole('region',{name:'Резервная копия'})
-  await expect(backup.getByText(/Данные хранятся в этом браузере и могут исчезнуть/)).toBeVisible()
+  await expect(backup.getByText(/Ваши данные хранятся в этом браузере.*могут исчезнуть/)).toBeVisible()
   await expect(backup.getByRole('button',{name:'Скачать копию',exact:true})).toBeEnabled()
   await expect(backup.getByText(/Копия не отправляется в интернет/)).toBeVisible()
   await dialog.getByText('Что работает без сети',{exact:true}).click()
@@ -216,7 +216,7 @@ for(const width of [320,390]){
       expect(b.lines).toBe(1);expect(b.fit,JSON.stringify(b)).toBe(true)
     }
     await fab.click()
-    const panel=page.getByRole('region',{name:'Незавершённые операции'})
+    const panel=page.getByRole('region',{name:'Незавершённые дела'})
     await expect(panel).toBeVisible()
     await expect(panel).toBeInViewport()
     await panel.getByRole('button',{name:'Продолжить',exact:true}).click()

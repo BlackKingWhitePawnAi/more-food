@@ -33,7 +33,7 @@ test('create ready batch inside consumption, discard via menu without nutritiona
  const before=await state(page)
  await eat.getByRole('button',{name:'Добавить готовые порции'}).click()
  const create=page.getByRole('dialog',{name:'Добавить готовые порции'})
- await expect(create.getByText('Подтвердите уже состоявшееся приготовление: ингредиенты по рецепту будут списаны из доступных запасов. Употребление записывается отдельно.',{exact:true})).toBeVisible()
+ await expect(create.getByText('Если блюдо уже приготовлено, подтвердите готовку: ингредиенты из рецепта спишутся из доступных запасов. Приём пищи можно записать отдельно.',{exact:true})).toBeVisible()
  await create.getByRole('button',{name:'Отмена',exact:true}).click()
  await expect(create).toHaveCount(0);expect(await state(page)).toEqual(before)
  await expect(eat.getByLabel('Порции',{exact:true})).toHaveValue('2')

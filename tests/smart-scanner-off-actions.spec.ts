@@ -188,7 +188,7 @@ test('unknown OFF barcode eat directly without ingredient or catalogue writes',a
  await scanner.getByRole('button',{name:'Записать в дневник',exact:true}).click()
  const action=page.getByRole('dialog',{name:'Съесть сейчас',exact:true})
  await expect(action.getByLabel('Название')).toHaveValue('Индейка тест')
- const time=action.getByLabel('Время приёма пищи'),dateField=action.getByLabel('Дата употребления')
+ const time=action.getByLabel('Время приёма пищи'),dateField=action.getByLabel('Дата приёма пищи')
  const initial=await page.evaluate(()=>{const now=new Date();return {date:[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-'),time:String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0')}})
  await expect(time).toHaveValue(initial.time)
  await dateField.fill('2026-12-27')

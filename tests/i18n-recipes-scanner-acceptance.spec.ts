@@ -185,8 +185,8 @@ test('English manual label extraction requires valid values and review, retains 
  const recognitionRequests:string[]=[]
  page.context().on('request',request=>{if(/\/ocr\/(?:lang|paddle)\/|\.traineddata(?:\.gz)?(?:$|\?)/.test(request.url()))recognitionRequests.push(request.url())})
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Products',exact:true}).click()
- await page.getByRole('button',{name:'Recognize label from a photo',exact:true}).click()
- const label=page.getByRole('region',{name:'Label recognition'})
+ await page.getByRole('button',{name:'Read a label from a photo',exact:true}).click()
+ const label=page.getByRole('region',{name:'Read a label'})
  const before=await records(page)
  const raw='Наименование: Étiquette — исходник\nМасса нетто: 100 г\nПищевая ценность на 100 г\nБелки: 2 г'
  await label.getByLabel('Front text',{exact:true}).fill(raw)
@@ -196,7 +196,7 @@ test('English manual label extraction requires valid values and review, retains 
  await expect(net).toHaveValue('100')
  await name.fill('Mon produit — исходное имя')
  await net.fill('-1')
- const confirmation=label.getByRole('checkbox',{name:/I checked the name, net amount/})
+ const confirmation=label.getByRole('checkbox',{name:/I've checked the name, net weight or volume/})
  await confirmation.check()
  const apply=label.getByRole('button',{name:'Confirm and open product card',exact:true})
  await apply.click()

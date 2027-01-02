@@ -61,6 +61,8 @@ const legacyKeys=[
 ] as const satisfies readonly MessageKey[]
 const source=createTranslator('ru')
 const legacy=new Map<string,typeof legacyKeys[number]>(legacyKeys.map(key=>[source(key),key] as const))
+// The raw worker sentinel remains the established recognition failure text.
+legacy.set('Распознавание недоступно. Введите текст вручную.','ocr.recognitionFailed')
 export function ocrMessage(value:string):MessageInput{
  const key=legacy.get(value)
  return key?message(key):value

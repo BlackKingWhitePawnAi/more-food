@@ -10,6 +10,9 @@ describe('known OCR failures have current-locale presentation',()=>{
    expect(renderMessage(ru,descriptor)).toBe(original)
    expect(renderMessage(en,descriptor)).toBe(en(key))
   }
+  const alias=ocrMessage('Распознавание недоступно. Введите текст вручную.')
+  expect(renderMessage(ru,alias)).toBe(ru('ocr.recognitionFailed'))
+  expect(renderMessage(en,alias)).toBe(en('ocr.recognitionFailed'))
   expect(ocrMessage('original unknown payload')).toBe('original unknown payload')
  })
 })

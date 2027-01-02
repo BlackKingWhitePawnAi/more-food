@@ -20,7 +20,7 @@ test('local JSON receipt review is explicit, partial imports deduplicate, source
   const json=JSON.stringify(data)
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Закупки',exact:true}).click()
   await page.getByRole('button',{name:'Импорт чека',exact:true}).click()
-  const dialog=page.getByRole('dialog',{name:'Импорт чека'})
+  const dialog=page.getByRole('dialog',{name:'Добавить покупки из чека'})
   await dialog.getByText('Импорт электронного JSON-чека',{exact:true}).click()
   const field=dialog.getByRole('textbox',{name:'JSON чека',exact:true})
   await field.fill(json)

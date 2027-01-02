@@ -104,7 +104,7 @@ test('modal scroll stays inside the active dialog, nested modal and popover; min
   const anchorCard=page.locator('main li').nth(anchor)
   const anchorTop=await anchorCard.evaluate(el=>el.getBoundingClientRect().top)
   await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
-  await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
+  await page.getByRole('region',{name:'Незавершённые дела'}).getByRole('button',{name:'Продолжить'}).click()
   await expect(parent).toBeVisible()
   await expect.poll(()=>background(page)).toEqual({...minimized,locked:true})
   await parent.getByRole('button',{name:'Отмена',exact:true}).click()
@@ -131,7 +131,7 @@ test('scanner, settings and short delete dialog all suppress page scroll; cancel
   const before=await background(page)
   expect(before.y).toBeGreaterThan(0)
   await ingredientAction(deleteCard,'Удалить')
-  const confirm=page.getByRole('dialog',{name:'Удаление записи',exact:true})
+  const confirm=page.getByRole('dialog',{name:'Удалить запись?',exact:true})
   await expect(confirm).toBeVisible()
   expect((await inner(confirm)).max).toBeLessThanOrEqual(1)
   for(const direction of [1,-1] as const){

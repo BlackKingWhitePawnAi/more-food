@@ -40,8 +40,9 @@ describe('new planning, receipt, and notification refusal descriptors',()=>{
   const descriptor=receiptFailureMessage(source)!
   expect(descriptor.key).toBe('receipt.jsonInvalidStructure')
   expect(JSON.stringify(descriptor)).not.toContain('private')
-  expect(renderMessage(createTranslator('ru'),descriptor)).toBe((source as Error).message)
-  expect(renderMessage(createTranslator('en'),descriptor)).not.toBe((source as Error).message)
+  expect((source as Error).message).toBe('Проверьте JSON чека: структура.')
+  expect(renderMessage(createTranslator('ru'),descriptor)).toBe('Не получилось прочитать структуру JSON чека. Проверьте формат.')
+  expect(renderMessage(createTranslator('en'),descriptor)).toBe("We couldn't read the receipt JSON structure. Check the format.")
   const err=new ReceiptRepositoryFailure('repositoryOnlySale','Добавить в покупки можно только чек продажи.')
   expect(errorCode(err)).toBe('invalid')
   expect(renderMessage(createTranslator('ru'),receiptFailureMessage(err)!)).toBe(err.message)

@@ -54,7 +54,7 @@ test('catalogue product edit offers explicit bulk historical correction for 450 
   await go('Продукты');await page.getByRole('button',{name:/^Товары \(\d+\)$/}).click()
   const product=page.getByRole('listitem').filter({hasText:'Напиток тестовый'})
   const edit=page.getByRole('dialog',{name:'Редактировать товар'})
-  const offer=page.getByRole('dialog',{name:'Уточнить прошлые употребления?'})
+  const offer=page.getByRole('dialog',{name:'Уточнить КБЖУ в прошлых записях?'})
   async function save(){
     await productMenuAction(product,'Изменить')
     await edit.getByLabel('На',{exact:true}).selectOption('per100ml')

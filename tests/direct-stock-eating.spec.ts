@@ -123,7 +123,7 @@ test('purchased ready product can be scheduled directly, expired lots excluded, 
   await go(page,'Закупки');await openShoppingSections(page)
   await page.getByRole('button',{name:'Изменить остаток'}).click()
   await page.getByRole('textbox',{name:'Новый остаток',exact:true}).fill('200')
-  await page.getByRole('button',{name:'Сохранить коррекцию остатка'}).click()
+  await page.getByRole('button',{name:'Сохранить новый остаток'}).click()
   await openStockGroup(page,'Готовый йогурт тест');await expect(page.getByText('Готовый йогурт тест · 200 г',{exact:true})).toBeVisible()
   await dismiss(page)
   await go(page,'Рацион')
