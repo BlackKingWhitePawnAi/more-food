@@ -409,7 +409,7 @@ test('QR retains identical integer pixels when the visible notification band can
   expect(await dimensions()).toEqual(initial)
 })
 
-test('narrow QR bands fall back to reachable overflow, dismiss and undo without resizing either surface',async({page})=>{
+test('narrow QR bands use reachable disclosure, dismiss and undo without resizing either surface',async({page})=>{
   await page.setViewportSize({width:320,height:760})
   await page.goto(base+'/tests/fixtures/notify-harness.html')
   await page.addStyleTag({content:'html{font-size:200%}'})
@@ -434,10 +434,11 @@ test('narrow QR bands fall back to reachable overflow, dismiss and undo without 
   })
   const baseline=await modalGeometry(dialog)
   await expect.poll(()=>host.evaluate(el=>{
-    const r=el.getBoundingClientRect(),v=window.visualViewport!,stack=el.querySelector<HTMLElement>('[data-notice-stack]')!
-    return r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&stack.clientHeight>=48&&parseFloat((el as HTMLElement).style.getPropertyValue('--notice-available-height'))>72
+    const r=el.getBoundingClientRect(),v=window.visualViewport!,qr=el.closest('dialog')!.querySelector('canvas')!.getBoundingClientRect()
+    return r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&(r.bottom<=qr.top+1||r.top>=qr.bottom-1||r.right<=qr.left+1||r.left>=qr.right-1)
   })).toBe(true)
   await unchangedModal(dialog,baseline);expect(await dimensions()).toEqual(initial)
+  await expect(host).toHaveAttribute('data-placement','compact')
   const more=host.locator('[data-notice-more]')
   await hitNotice(more);await more.click()
   await expect(visibleCards(page)).toHaveCount(4)
@@ -460,6 +461,8 @@ test('narrow QR bands fall back to reachable overflow, dismiss and undo without 
   const close=visibleCards(page).filter({hasText:'Ошибка A'}).getByRole('button',{name:'Закрыть уведомление'})
   await close.scrollIntoViewIfNeeded();await hitNotice(close);await close.click()
   await expect(page.locator('[data-live-assertive]')).not.toContainText('Ошибка A')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeVisible()
   await unchangedModal(dialog,baseline);expect(await dimensions()).toEqual(initial)
 })
 

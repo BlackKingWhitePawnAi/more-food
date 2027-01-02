@@ -18,13 +18,13 @@ for(const theme of ['light','dark'] as const){
     await expect(dialog.getByLabel('Название рецепта')).toBeFocused()
     await dialog.getByLabel('Название рецепта').fill('Рецепт для стека')
     await dialog.getByLabel('Порции').fill('')
-    // Painted overlays intentionally block pointer activation under them.
-    // Use real keyboard activation to keep the prior errors in this stack.
-    await save.press('Enter')
-    await expect(cards).toHaveCount(2)
+    await save.click()
+    await expect(host.locator('[data-notice-id]')).toHaveCount(2)
     await expect(dialog.getByLabel('Порции')).toBeFocused()
     await dialog.getByLabel('Порции').fill('2')
-    await save.press('Enter')
+    await save.click()
+    await expect(host.locator('[data-notice-id]')).toHaveCount(3)
+    if(await cards.count()<3)await host.locator('[data-notice-more]').click()
     await expect(cards).toHaveCount(3)
     const texts=await cards.allTextContents()
     expect(texts[0]).toContain('ингредиент')
@@ -54,13 +54,14 @@ for(const theme of ['light','dark'] as const){
     expect(fallback.background).toBe(theme==='light'?'rgb(255, 218, 214)':'rgb(92, 23, 25)')
     expect(fallback.blur).not.toContain('blur(')
     // Only one permanent portal; moving to nested native Question retains cards.
-    await dialog.getByRole('button',{name:'Отмена',exact:true}).press('Enter')
+    if(await host.locator('[data-notice-more][aria-expanded=true]').count())await host.locator('[data-notice-more]').click()
+    await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
     const question=page.getByRole('dialog',{name:'Закрыть без сохранения?'})
     await expect(question.locator('[data-notification-host]')).toHaveCount(1)
     await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused()
-    await question.getByRole('button',{name:'Продолжить редактирование'}).press('Enter')
+    await question.getByRole('button',{name:'Продолжить редактирование'}).click()
     await expect(dialog.locator('[data-notification-host]')).toHaveCount(1)
-    await expect(cards).toHaveCount(3)
+    await expect(host.locator('[data-notice-id]')).toHaveCount(3)
     for(const width of [393,360,320]){
       await page.setViewportSize({width,height:900})
       await page.addStyleTag({content:'html{font-size:200%}'})
@@ -76,14 +77,13 @@ for(const theme of ['light','dark'] as const){
     // before/during/after is checked in notify-ui).
     await expect(dialog).not.toHaveAttribute('data-notice-reserved','')
     await expect.poll(()=>host.evaluate(el=>Number(getComputedStyle(el).zIndex))).toBeGreaterThan(60)
-    // Fix and save by keyboard while all prior errors remain; pointer
-    // controls underneath the painted cards require dismissing them instead.
+    // Correct and save by normal pointer actions while every prior error remains.
     const ingredient=dialog.getByRole('combobox',{name:'Ингредиент 1',exact:true})
-    await ingredient.focus()
+    await ingredient.click()
     await ingredient.fill('Гречневая крупа сухая')
     await page.getByRole('option',{name:'Гречневая крупа сухая',exact:true}).click()
     await dialog.getByLabel('Количество 1').fill('100')
-    await save.press('Enter')
+    await save.click()
     await expect(page.getByRole('heading',{name:'Рецепт для стека'})).toBeVisible()
     await expect(page.locator('body > [data-notification-target] [data-notification-host]')).toBeVisible()
     await expect(page.locator('[data-live-assertive]')).toContainText('название')

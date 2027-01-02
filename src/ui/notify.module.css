@@ -6,10 +6,12 @@
   /* The host is not a scrollport. Expose resolved native safe-area lengths
      for geometry without changing the box or writing a candidate max-height. */
   scroll-padding-block-start:var(--notice-safe-top);scroll-padding-block-end:var(--notice-safe-bottom);
-  left:calc(var(--notice-viewport-left,0px) + (var(--notice-viewport-width,100vw) + max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right)))/2);
+  scroll-padding-inline-start:max(var(--space-3),env(safe-area-inset-left));
+  scroll-padding-inline-end:max(var(--space-3),env(safe-area-inset-right));
+  left:var(--notice-placement-left,calc(var(--notice-viewport-left,0px) + (var(--notice-viewport-width,100vw) + max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right)))/2));
   bottom:calc(var(--notice-bottom-offset,0px) + var(--notice-safe-bottom));
   transform:translateX(-50%);
-  width:min(var(--size-compact-dialog),calc(var(--notice-viewport-width,100vw) - max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right))));
+  width:var(--notice-placement-width,min(var(--size-compact-dialog),calc(var(--notice-viewport-width,100vw) - max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right)))));
   max-height:max(0px,min(max(var(--notice-minimum-height,var(--target)),calc(var(--notice-viewport-height,100dvh) * var(--notice-viewport-share))),calc(var(--notice-available-height,100dvh) - var(--notice-safe-bottom) - var(--notice-safe-top))));
   display:flex; flex-direction:column; align-items:stretch; gap:var(--space-2);
   pointer-events:none; container-type:inline-size;
@@ -70,3 +72,28 @@
   scroll-margin-block-end:var(--notice-page-bottom);
 }
 :global(html[data-notice-page-reserved] body) { padding-block-end: var(--notice-page-extra); }
+
+/* A dense viewport with no readable free band offers an explicit disclosure
+   instead of blocking a form control with an unsolicited painted card. */
+.host[data-placement=compact][data-expanded=false] .more{max-inline-size:100%;min-inline-size:0;align-self:stretch;overflow:hidden}
+.compactMessage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-inline-size:0}
+.host[data-placement=deferred][data-expanded=false]{visibility:hidden}
+.host[data-placement=compact][data-expanded=false] .stack{height:0;overflow:hidden}
+.host[data-placement=compact][data-expanded=false] .more > span,
+.host[data-placement=compact][data-expanded=false] .more > span > span{
+  display:flex;align-items:center;gap:var(--space-1);min-inline-size:0;max-inline-size:100%;overflow:hidden;white-space:nowrap
+}
+.host[data-placement=compact][data-expanded=false] .more svg{flex:none}
+.host[data-placement=compact][data-expanded=false]{gap:0}
+.host[data-placement=compact][data-expanded=false] .more{
+  block-size:var(--target);min-block-size:var(--target);padding-block:0
+}
+
+.host[data-placement=compact][data-expanded=false] .more{
+  --floating-glass-base:var(--inverse-surface);--floating-glass-opacity:var(--glass-surface-opacity);
+  color:var(--inverse-on-surface);border-radius:var(--radius-dialog);
+}
+.host[data-placement=compact][data-expanded=false] .more[data-notice-tone=error]{
+  --floating-glass-base:var(--error-container);color:var(--on-error-container);
+}
+.host[data-placement=compact][data-expanded=false] .more::before{background:transparent}

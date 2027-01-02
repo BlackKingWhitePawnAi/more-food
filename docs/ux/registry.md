@@ -194,6 +194,7 @@
 | shared.image.crop | shared.image.crop | Dialog | src/ui/ImageCropDialog.tsx | crop.title | Кадрирование и поворот фото; отмена сохраняет исходный файл | Диалог; только открытый экземпляр |
 | shared.notice.action | shared.notice.action | IconButton | src/ui/notify.tsx | - | Выполняет действие уведомления с его semantic descriptor поверх активного диалога без изменения его размеров | Повторяемое видимое уведомление; подпись из descriptor |
 | shared.notice.close | shared.notice.close | IconButton | src/ui/notify.tsx | notice.close | Закрывает конкретное уведомление без изменения размеров активного диалога | Повторяемое видимое уведомление |
+| shared.notice.expand | shared.notice.expand | Button | src/ui/notify.tsx | notice.moreAria, notice.collapse | Раскрывает или сворачивает очередь уведомлений, в плотном диалоге компактная кнопка не перекрывает поля | Один контрол доступного раскрытия |
 | shared.operation.cancel | shared.operation.cancel | Button | src/ui/OperationFab.tsx | operation.cancel | Question перед отменой выбранного черновика | Повторяемый контрол строки операции |
 | shared.operation.open | shared.operation.open | Button | src/ui/OperationFab.tsx | operation.count | Раскрывает незавершённые операции | Один видимый контрол |
 | shared.operation.resume | shared.operation.resume | Button | src/ui/OperationFab.tsx | operation.resume | Возобновляет выбранную операцию | Повторяемый контрол строки операции |
