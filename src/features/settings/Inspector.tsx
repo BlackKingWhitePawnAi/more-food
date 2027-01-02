@@ -153,8 +153,9 @@ export function Inspector({onExit}:{onExit:()=>void}){
    try{void navigator.clipboard.writeText(value).then(()=>{if(choose.current===seq)setCopied(true)},()=>{if(choose.current===seq)setFallback(true)})}catch{setFallback(true)}
   }
   const down=(e:PointerEvent)=>{
+   if(own(e)){press=undefined;pointers.add(e.pointerId);return}
+   if(e.pointerType==='mouse'&&e.button!==0){press=undefined;stop(e);return}
    pointers.add(e.pointerId)
-   if(own(e)){press=undefined;return}
    if(pointers.size>1){press=undefined;e.stopImmediatePropagation();return}
    press={x:e.clientX,y:e.clientY,id:e.pointerId,el:nearestControl(e.target),time:performance.now()}
    e.stopImmediatePropagation()
@@ -170,9 +171,9 @@ export function Inspector({onExit}:{onExit:()=>void}){
   }
   const click=(e:MouseEvent)=>{if(!own(e)){stop(e);if(e.detail===0)pick(nearestControl(e.target))}}
   const key=(e:KeyboardEvent)=>{
-   if(own(e)||e.key==='Tab')return
    if(e.key==='Escape'){stop(e);choose.current++;setSelected('');setSelectedEntry(undefined);setCopied(false);setFallback(false);setInspect(false);return}
-   if(e.key==='Enter'||e.key===' '){stop(e);pick(nearestControl(e.target));return}
+   if(own(e)||e.key==='Tab')return
+   if(e.key==='Enter'||e.key===' '){stop(e);if(!e.repeat)pick(nearestControl(e.target));return}
    if(nearestControl(e.target))stop(e)
   }
   const cancel=(e:PointerEvent)=>{pointers.delete(e.pointerId);press=undefined;if(!own(e))e.stopImmediatePropagation()}
@@ -180,16 +181,16 @@ export function Inspector({onExit}:{onExit:()=>void}){
   const block=(e:Event)=>{if(!own(e))stop(e)}
   const beforeInput=(e:Event)=>{if(!own(e))stop(e)}
   for(const type of ['touchstart','touchmove','touchend','touchcancel'])window.addEventListener(type,stopGesture,{capture:true,passive:true})
-  for(const type of ['contextmenu','dblclick','dragstart','submit','cancel','mousedown'])window.addEventListener(type,block,true)
+  for(const type of ['contextmenu','auxclick','dblclick','dragstart','submit','cancel','mousedown'])window.addEventListener(type,block,true)
   window.addEventListener('pointerdown',down,true);window.addEventListener('pointermove',move,true);window.addEventListener('pointerup',up,true);window.addEventListener('pointercancel',cancel,true);window.addEventListener('lostpointercapture',cancel,true);window.addEventListener('click',click,true);window.addEventListener('keydown',key,true);window.addEventListener('beforeinput',beforeInput,true)
-  return ()=>{for(const type of ['touchstart','touchmove','touchend','touchcancel'])window.removeEventListener(type,stopGesture,true);for(const type of ['contextmenu','dblclick','dragstart','submit','cancel','mousedown'])window.removeEventListener(type,block,true);window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('lostpointercapture',cancel,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('beforeinput',beforeInput,true)}
+  return ()=>{for(const type of ['touchstart','touchmove','touchend','touchcancel'])window.removeEventListener(type,stopGesture,true);for(const type of ['contextmenu','auxclick','dblclick','dragstart','submit','cancel','mousedown'])window.removeEventListener(type,block,true);window.removeEventListener('pointerdown',down,true);window.removeEventListener('pointermove',move,true);window.removeEventListener('pointerup',up,true);window.removeEventListener('pointercancel',cancel,true);window.removeEventListener('lostpointercapture',cancel,true);window.removeEventListener('click',click,true);window.removeEventListener('keydown',key,true);window.removeEventListener('beforeinput',beforeInput,true)}
  },[inspect,target])
  return createPortal(<>
   {inspect&&<div className={styles.overlay} aria-hidden="true">{marks.map(m=><div key={m.key} className={styles.mark} style={{left:m.left,top:m.top,width:m.width,height:m.height}}><span>{m.label}</span></div>)}</div>}
   <div className={styles.toolbar} data-inspector-toolbar data-dock-bottom={dockBottom||undefined}>
    <div className={styles.actions} onPointerDown={e=>{if(e.target instanceof HTMLElement&&e.target.closest('button'))e.preventDefault()}}><button data-testid="settings.inspector.mode" type="button" aria-pressed={inspect} onClick={()=>{choose.current++;setSelected('');setSelectedEntry(undefined);setCopied(false);setFallback(false);setInspect(v=>!v)}}>{t(inspect?'inspector.interact':'inspector.inspect')}</button><button data-testid="settings.inspector.move" type="button" aria-label={t('inspector.move')} onClick={()=>setDockBottom(v=>!v)}>↕</button><button data-testid="settings.inspector.exit" type="button" onClick={onExit}>{t('inspector.exit')}</button></div>
    {inspect&&selected&&<div aria-live="polite" className={styles.result}>{selected==='?'?t('inspector.unregistered'):copied?t('inspector.copied'):fallback?t('inspector.copyFallback'):selected}</div>}
-   {inspect&&selectedEntry&&<div className={styles.result}><code>{selectedEntry.id}</code><br/><code>{selectedEntry.anchor}</code><br/><code>{selectedEntry.path}</code></div>}
+   {inspect&&selectedEntry&&<div className={styles.result}><code>{selected}</code><br/><code>{selectedEntry.anchor}</code><br/><code>{selectedEntry.path}</code></div>}
    {inspect&&fallback&&selected!=='?'&&<textarea data-testid="settings.inspector.reference" readOnly value={selected} aria-label={t('inspector.reference')} onFocus={e=>e.currentTarget.select()}/>}
   </div>
  </>,target)
