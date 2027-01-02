@@ -319,6 +319,16 @@ for(const [theme,width,font,presentation] of [
     await errorButton.click()
     const error=visibleCards(page).filter({hasText:'Ошибка в диалоге'})
     await expect(error).toBeVisible()
+    // The passive overlay is anchored to an actual safe edge, not whichever
+    // large empty rectangle happens to be in the middle of the form.
+    await expect.poll(()=>host.evaluate(el=>{
+      const r=el.getBoundingClientRect(),v=window.visualViewport!,css=getComputedStyle(el)
+      const size=parseFloat(css.getPropertyValue('--target')),gap=parseFloat(css.getPropertyValue('--space-2'))
+      const top=el.getAttribute('data-notice-edge')==='top'
+      const distance=top?r.top-v.offsetTop:v.offsetTop+v.height-r.bottom
+      const safe=parseFloat(top?css.scrollPaddingBlockStart:css.scrollPaddingBlockEnd)
+      return distance>=-1&&distance<=safe+Math.min(size*2+gap,v.height/4)+1
+    })).toBe(true)
     await expect(errorButton).toBeFocused()
     await unchangedModal(dialog,baseline)
     // A real overlay overlaps the painted modal; its own close is above it.
@@ -609,4 +619,30 @@ test('expanded notice opening another native modal resets expansion and Escape c
   await page.keyboard.press('Escape')
   await expect(modal).toBeHidden()
   await expect(page.locator('body > [data-notification-target] [data-notification-host]')).toHaveAttribute('data-expanded','false')
+})
+
+test('passive notice defers instead of occupying a middle hole and returns to safe edge',async({page})=>{
+ await page.setViewportSize({width:393,height:760})
+ await page.goto(base+'/tests/fixtures/notify-harness.html')
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await page.getByRole('button',{name:'Открыть полный диалог'}).click()
+ const dialog=page.getByRole('dialog',{name:'Диалог для наложения'}),host=dialog.locator('[data-notification-host]')
+ await dialog.getByRole('button',{name:'Ошибка в диалоге',exact:true}).click()
+ await expect(host).toBeVisible()
+ const baseline=await modalGeometry(dialog)
+ // Simulate dense fixed top and bottom actions, leaving only a large
+ // central rectangle. The live queue survives but must not paint there.
+ await dialog.evaluate(el=>{for(const edge of ['top','bottom']){const button=document.createElement('button');button.textContent=edge;button.dataset.edgeProbe=edge;Object.assign(button.style,{position:'fixed',left:'0',right:'0',height:'230px',[edge]:'0'});el.append(button)}})
+ await expect(host).toHaveAttribute('data-placement','deferred')
+ await expect(host).toBeHidden()
+ await expect(page.locator('[data-live-assertive]')).toContainText('Ошибка в диалоге')
+ await unchangedModal(dialog,baseline)
+ await dialog.locator('[data-edge-probe=top]').evaluate(el=>el.remove())
+ await expect(host).toBeVisible()
+ await expect(host).toHaveAttribute('data-notice-edge','top')
+ await expect.poll(()=>host.evaluate(el=>el.getBoundingClientRect().top)).toBeLessThan(120)
+ const close=host.getByRole('button',{name:'Закрыть уведомление'})
+ if(!await close.isVisible())await host.getByTestId('shared.notice.expand').click()
+ await hitNotice(close);await close.click()
+ await expect(host).toBeHidden();await unchangedModal(dialog,baseline)
 })

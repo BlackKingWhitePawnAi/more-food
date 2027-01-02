@@ -181,11 +181,16 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         // Explicit expansion may cover the dialog (like any opened popup).
         // The compact disclosure itself is placed only in a measured free gap.
         const rect=explicit&&!physicallyUnavailable&&placement.mode!=='full'?view:placement.rect
+        const edge=explicit&&!physicallyUnavailable&&placement.mode!=='full'?'top':placement.edge
+        node.setAttribute('data-notice-edge',edge)
+        node.style.setProperty('--notice-top-offset',rect.top+'px')
         node.style.setProperty('--notice-placement-left',(rect.left+rect.right)/2+'px')
         node.style.setProperty('--notice-placement-width',Math.min(maxWidth,rect.right-rect.left)+'px')
         place(rect.bottom+safeBottom,rect.top-safeTop,explicit?reachable:placement.mode==='compact'?targetSize:reachable)
       }else{
         setMode('full')
+        node.setAttribute('data-notice-edge','bottom')
+        node.style.removeProperty('--notice-top-offset')
         node.style.removeProperty('--notice-placement-left')
         node.style.removeProperty('--notice-placement-width')
         place(bottom,availableTop,reachable)
