@@ -82,7 +82,7 @@ function useNoticeTarget(onMove:()=>void) {
 /** Visible viewport coordinates are relative to the layout viewport. A fixed
  * descendant of the current native modal remains in its top layer; no scroll
  * position inside the modal is used. Outside modals clear actual nav/FAB bounds. */
-function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElement|null>,active:boolean,expandedHost:HTMLElement|null,queueLength:number){
+function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElement|null>,active:boolean,expandedHost:HTMLElement|null,queueLength:number,onPhysicalUnavailable:()=>void){
   const [mode,setMode]=useState<'full'|'compact'|'deferred'>('full')
   const expandedRef=useRef(expandedHost),scheduleRef=useRef<()=>void>(()=>{})
   useLayoutEffect(()=>{expandedRef.current=expandedHost;scheduleRef.current()},[expandedHost,queueLength])
@@ -175,10 +175,12 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         const maxWidth=parseFloat(style.getPropertyValue('--size-compact-dialog'))||width
         const preferred=Math.min(height*viewportShare,Math.min(3,node.querySelectorAll('[data-notice-id]').length)*(targetSize+gap*2)+gap)
         const placement=chooseNoticePlacement(view,frame,obstacles,maxWidth,Math.max(reachable,preferred),reachable+gap,targetSize,gap)
+        const physicallyUnavailable=view.right-view.left<targetSize||view.bottom-view.top<targetSize
+        if(physicallyUnavailable&&explicit)onPhysicalUnavailable()
         setMode(placement.mode)
         // Explicit expansion may cover the dialog (like any opened popup).
         // The compact disclosure itself is placed only in a measured free gap.
-        const rect=explicit&&placement.mode!=='full'?view:placement.rect
+        const rect=explicit&&!physicallyUnavailable&&placement.mode!=='full'?view:placement.rect
         node.style.setProperty('--notice-placement-left',(rect.left+rect.right)/2+'px')
         node.style.setProperty('--notice-placement-width',Math.min(maxWidth,rect.right-rect.left)+'px')
         place(rect.bottom+safeBottom,rect.top-safeTop,explicit?reachable:placement.mode==='compact'?targetSize:reachable)
@@ -230,7 +232,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)
     }
-  },[active,host,target])
+  },[active,host,target,onPhysicalUnavailable])
   return mode
 }
 
@@ -317,8 +319,19 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   const [overflowing,setOverflowing]=useState(false)
   const positions=useRef(new Map<number,number>())
   const listId=useId()
-  const mode=useNoticeGeometry(target,host,queue.length>0,expandedHost,queue.length)
   const previousModalFocus=useRef<HTMLElement|null>(null)
+  const restoreModalFocus=useCallback(()=>{
+    const modal=target.parentElement
+    const previous=previousModalFocus.current
+    const fallback=previous&&modal?.contains(previous)&&previous.isConnected&&!previous.matches(':disabled')&&!previous.closest('[hidden],[inert]')
+      ?previous:modal?.querySelector<HTMLElement>('h2[tabindex],button:not(:disabled),input:not(:disabled)')
+    fallback?.focus({preventScroll:true})
+  },[target])
+  const onPhysicalUnavailable=useCallback(()=>{
+    if(host.current?.contains(document.activeElement))restoreModalFocus()
+    setExpandedHost(null)
+  },[restoreModalFocus])
+  const mode=useNoticeGeometry(target,host,queue.length>0,expandedHost,queue.length,onPhysicalUnavailable)
   useEffect(()=>{
     const remember=(event:FocusEvent)=>{
       const node=event.target
@@ -361,14 +374,10 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
     // A passive resize cannot silently turn a focused card into an overlay
     // that covers form controls. Retain focus on the disclosure or restore
     // the previous modal focus if no physical touch target fits.
-    const modal=target.parentElement
-    const previous=previousModalFocus.current
-    const fallback=previous&&modal?.contains(previous)&&previous.isConnected&&!previous.matches(':disabled')&&!previous.closest('[hidden],[inert]')
-      ?previous:modal?.querySelector<HTMLElement>('h2[tabindex],button:not(:disabled),input:not(:disabled)')
-    const next=mode==='compact'?host.current?.querySelector<HTMLElement>('[data-notice-more]'):fallback
-    next?.focus({preventScroll:true})
+    if(mode==='compact')host.current?.querySelector<HTMLElement>('[data-notice-more]')?.focus({preventScroll:true})
+    else restoreModalFocus()
     queueMicrotask(()=>setFocusedId(current=>current===focusedId?null:current))
-  },[mode,expanded,focusedId,target])
+  },[mode,expanded,focusedId,restoreModalFocus])
   useLayoutEffect(()=>{
     const next=new Map<number,number>()
     const old=positions.current
@@ -397,13 +406,13 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   useEffect(()=>{
     if(!showingAll)return
     const collapse=(event:KeyboardEvent)=>{
-      if(event.key!=='Escape'||target.parentElement===document.body)return
+      if(event.key!=='Escape'||target.parentElement===document.body||target.parentElement!==destination)return
       event.preventDefault();event.stopImmediatePropagation();setExpandedHost(null)
       host.current?.querySelector<HTMLElement>('[data-notice-more]')?.focus({preventScroll:true})
     }
     document.addEventListener('keydown',collapse,true)
     return ()=>document.removeEventListener('keydown',collapse,true)
-  },[showingAll,target])
+  },[showingAll,target,destination])
   return createPortal(<>
     {/* Append individual keyed children instead of replacing the entire live
         message; neither rearrangement nor a hidden row becoming visible is a

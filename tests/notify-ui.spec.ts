@@ -565,6 +565,29 @@ test('physically unavailable notification target defers paint and restores modal
   await hitNotice(close);await close.click()
   await expect(host).toBeHidden()
   await expect(dialog).toBeVisible()
+  const multiple=dialog.getByRole('button',{name:'Несколько ошибок'})
+  await multiple.click()
+  const disclosure=host.getByTestId('shared.notice.expand')
+  await hitNotice(disclosure);await disclosure.click()
+  await expect(disclosure).toHaveAttribute('aria-expanded','true')
+  await page.evaluate(()=>{
+    const viewport=window.visualViewport!
+    Object.defineProperty(viewport,'width',{configurable:true,value:60})
+    viewport.dispatchEvent(new Event('resize'))
+  })
+  await expect(host).toHaveAttribute('data-placement','deferred')
+  await expect(host).toHaveAttribute('data-expanded','false')
+  await expect(host).toBeHidden()
+  await expect(multiple).toBeFocused()
+  await expect(page.locator('[data-live-assertive]')).toContainText('Ошибка A')
+  await page.evaluate(()=>{
+    const viewport=window.visualViewport!
+    Object.defineProperty(viewport,'width',{configurable:true,value:320})
+    viewport.dispatchEvent(new Event('resize'))
+  })
+  await expect(host).toBeVisible()
+  await expect(host).toHaveAttribute('data-expanded','false')
+  await expect(page.locator('[data-live-assertive]')).toContainText('Ошибка D')
 })
 
 test('expanded notice opening another native modal resets expansion and Escape closes that modal',async({page})=>{
