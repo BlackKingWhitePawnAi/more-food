@@ -172,6 +172,7 @@
 | scanner.unknown.consume | scanner.unknown.consume | Dialog | src/features/smart-scanner/EatUnknownScannedProduct.tsx | scanEat.drinkNow, scanEat.eatNow, scanEat.consumeNow | Прямое употребление без обязательного создания товара | Диалог; только открытый экземпляр |
 | scanner.unknown.create | scanner.unknown.create | Button | src/features/scanner/ScannerDialog.tsx | scanner.createProduct | Открывает создание неизвестного товара | Один видимый контрол |
 | scanner.unknown.eat | scanner.unknown.eat | Button | src/features/scanner/ScannerDialog.tsx | scanEat.consumeNow | Открывает быстрое употребление неизвестного товара | Один видимый контрол |
+| settings.inspector.enable | settings.inspector.enable | Button | src/app/App.tsx | inspector.enable, inspector.disable | Включает или выключает инспектор | Настройки, сеанс приложения |
 | settings.app.share | settings.app.share | Button | src/features/settings/ShareApp.tsx | share.app | Нативная передача ссылки или fallback copy | Один видимый контрол |
 | settings.backup.choose | settings.backup.choose | FileInput | src/features/settings/BackupSettings.tsx | backup.choose | Проверяет выбранную копию перед заменой | Один видимый контрол |
 | settings.backup.download | settings.backup.download | Button | src/features/settings/BackupSettings.tsx | backup.download | Выгружает резервную копию | Один видимый контрол |

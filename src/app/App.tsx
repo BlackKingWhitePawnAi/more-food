@@ -1,3 +1,4 @@
+import {Inspector} from '../features/settings/Inspector'
 import {OriginalLanguageBackupSettings} from '../features/settings/OriginalLanguageBackupSettings'
 import {useLocale} from '../i18n/react'
 import {message} from '../i18n/message'
@@ -55,6 +56,7 @@ function AppShell() {
   const operations=useOperationStore()
   const pwa = usePwa()
   const notify = useNotify()
+  const [developerMode,setDeveloperMode]=useState(false)
   const [backupBusy,setBackupBusy] = useState(false)
   const [languageBackupBusy,setLanguageBackupBusy]=useState(false)
   const [notificationFilter,setNotificationFilter]=useState<NotificationRoute>()
@@ -411,6 +413,7 @@ function AppShell() {
         </Card>
         <LanguageSettings/>
         <ThemeSettings/>
+        <Card variant="outlined" className={styles.settingsCard}><h3>{t('inspector.title')}</h3><Button data-testid="settings.inspector.enable" variant="tonal" aria-pressed={developerMode} onClick={()=>setDeveloperMode(v=>!v)}>{t(developerMode?'inspector.disable':'inspector.enable')}</Button></Card>
         {database.ready&&<NotificationSettingsPanel/>}
         {database.ready&&<NutritionNormsSettings key={'norms-'+backupSession}/> }
         <DiagnosticsSettings/>
@@ -422,6 +425,7 @@ function AppShell() {
         }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
         <form method="dialog"><Button data-testid="settings.dialog.done" type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
       </dialog>
+      {developerMode&&<Inspector onExit={()=>setDeveloperMode(false)}/>}
     </div>
   )
 }
