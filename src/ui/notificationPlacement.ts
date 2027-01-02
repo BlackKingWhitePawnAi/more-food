@@ -9,6 +9,7 @@ const valid=(r:NoticeRect)=>width(r)>0&&height(r)>0
  * spans, then merging the occupied vertical intervals for each span. All
  * candidates depend on modal geometry, not the previous notification box. */
 export function chooseNoticePlacement(view:NoticeRect,modal:NoticeRect,obstacles:NoticeRect[],maxWidth:number,preferredHeight:number,minimumHeight:number,target:number,gap:number):NoticePlacement{
+  if(width(view)<target||height(view)<target)return {rect:view,mode:'deferred'}
   const clipped=obstacles.map(r=>clip(r,view)).filter(valid)
   function find(boxes:NoticeRect[],minWidth:number,minHeight:number,wantedHeight:number){
     const edges=[view.left,view.right,...boxes.flatMap(b=>[b.left,b.right])]
@@ -43,14 +44,14 @@ export function chooseNoticePlacement(view:NoticeRect,modal:NoticeRect,obstacles
     }
     return best
   }
-  const minimumWidth=Math.min(width(view),maxWidth,target*4+gap*2)
+  const minimumWidth=Math.min(maxWidth,target*4+gap*2)
   const outside=clip(modal,view)
   const full=find([...clipped,...(valid(outside)?[outside]:[])],minimumWidth,minimumHeight,preferredHeight)
     ??find(clipped,minimumWidth,minimumHeight,preferredHeight)
   if(full)return {rect:full,mode:'full'}
   // There may be no safe rectangle for a readable stack on a small, dense
   // dialog. Offer an explicit disclosure rather than conceal live controls.
-  const compact=find(clipped,Math.min(width(view),target),target,target)
+  const compact=find(clipped,target,target,target)
   if(compact)return {rect:compact,mode:'compact'}
   // Physically no free touch target (e.g. a keyboard covers most of a large QR).
   // Keep queue and live regions intact; restore paint as geometry permits.

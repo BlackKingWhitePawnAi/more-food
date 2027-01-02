@@ -24,7 +24,7 @@ function isModal(dialog: HTMLDialogElement): boolean {
   catch { return dialog.isConnected && dialog.open }
 }
 
-function useNoticeTarget() {
+function useNoticeTarget(onMove:()=>void) {
   // React portals stay attached to this stable element. Moving it between
   // top-layer hosts does not remount (or repeat) the live-region contents.
   const [target] = useState(()=>{
@@ -33,6 +33,7 @@ function useNoticeTarget() {
     node.dataset.notificationTarget=''
     return node
   })
+  const [destination,setDestination]=useState<HTMLElement|null>(null)
   useLayoutEffect(()=>{
     let stack=Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).filter(isModal)
     function opened(dialog:HTMLDialogElement){
@@ -46,7 +47,7 @@ function useNoticeTarget() {
       // if reversed DOM order or a dialog was opened before observation.
       if(focused&&isModal(focused))opened(focused)
       const destination=stack.at(-1)??document.body
-      if(target.parentElement!==destination)destination.appendChild(target)
+      if(target.parentElement!==destination){destination.appendChild(target);setDestination(destination);onMove()}
     }
     const observer=new MutationObserver(records=>{
       for(const record of records){
@@ -74,17 +75,17 @@ function useNoticeTarget() {
       document.removeEventListener('close',refresh,true)
       target.remove()
     }
-  },[target])
-  return target
+  },[target,onMove])
+  return {target,destination}
 }
 
 /** Visible viewport coordinates are relative to the layout viewport. A fixed
  * descendant of the current native modal remains in its top layer; no scroll
  * position inside the modal is used. Outside modals clear actual nav/FAB bounds. */
-function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElement|null>,active:boolean,expanded:boolean,queueLength:number){
+function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElement|null>,active:boolean,expandedHost:HTMLElement|null,queueLength:number){
   const [mode,setMode]=useState<'full'|'compact'|'deferred'>('full')
-  const expandedRef=useRef(expanded),scheduleRef=useRef<()=>void>(()=>{})
-  useLayoutEffect(()=>{expandedRef.current=expanded;scheduleRef.current()},[expanded,queueLength])
+  const expandedRef=useRef(expandedHost),scheduleRef=useRef<()=>void>(()=>{})
+  useLayoutEffect(()=>{expandedRef.current=expandedHost;scheduleRef.current()},[expandedHost,queueLength])
   useLayoutEffect(()=>{
     if(!active||!host.current)return
     const node=host.current
@@ -134,7 +135,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       const safeBottom=parseFloat(style.scrollPaddingBlockEnd)||gap
       const viewportShare=parseFloat(style.getPropertyValue('--notice-viewport-share'))||.45
       const more=node.querySelector<HTMLElement>('[data-notice-more]')
-      const explicit=expandedRef.current
+      const explicit=expandedRef.current!==null&&expandedRef.current===target.parentElement
       const several=node.querySelectorAll('[data-notice-id]').length>1
       // An overflow toggle must leave a full touch target in the scrollport
       // below it, even when the expanded label becomes taller at 200% text.
@@ -157,11 +158,11 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
         // A modal scrollport may contain hundreds of controls; only the
         // physically visible portion can collide with the passive overlay.
         const obstacles:NoticeRect[]=[]
-        const controls=modal.querySelectorAll<HTMLElement>('button,input,select,textarea,a[href],summary,label,[role=button],[role=option],[role=checkbox],[role=slider],[contenteditable=true],[tabindex]:not([tabindex="-1"]),[data-notice-protected],video')
+        const controls=modal.querySelectorAll<HTMLElement>('button,input,select,textarea,a[href],summary,label,[role=button],[role=option],[role=checkbox],[role=slider],[role=menuitem],[role=switch],[role=radio],[role=combobox],[role=link],[contenteditable=true],[tabindex]:not([tabindex="-1"]),[data-notice-protected],video')
         for(const control of controls){
           if(target.contains(control)||control.closest('[hidden],[inert],dialog:not([open])'))continue
           const box=control.getBoundingClientRect()
-          if(!box.width||!box.height||getComputedStyle(control).visibility==='hidden')continue
+          if(!box.width||!box.height||box.bottom<=Math.max(frame.top,view.top)||box.top>=Math.min(frame.bottom,view.bottom)||box.right<=Math.max(frame.left,view.left)||box.left>=Math.min(frame.right,view.right)||getComputedStyle(control).visibility==='hidden')continue
           let rect={left:Math.max(frame.left,box.left),right:Math.min(frame.right,box.right),top:Math.max(frame.top,box.top),bottom:Math.min(frame.bottom,box.bottom)}
           for(let parent=control.parentElement;parent&&parent!==modal;parent=parent.parentElement){
             const css=getComputedStyle(parent)
@@ -207,9 +208,9 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     const changes=new MutationObserver(records=>{
       // The overlay's own style/count animations are not changes to modal
       // controls. Its measured dimensions are already observed separately.
-      if(records.some(record=>!target.contains(record.target)))schedule()
+      if(records.some(record=>!target.contains(record.target)&&(record.attributeName!=='style'||target.parentElement instanceof HTMLDialogElement&&target.parentElement.contains(record.target))))schedule()
     })
-    changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open','aria-expanded','disabled','class']})
+    changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open','aria-expanded','disabled','class','style']})
     scheduleRef.current=schedule
     resize.observe(document.documentElement)
     resize.observe(node)
@@ -306,15 +307,26 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
 
 function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   const {t}=useLocale()
-  const target=useNoticeTarget()
+  const [expandedHost,setExpandedHost]=useState<HTMLElement|null>(null)
+  const [focusedId,setFocusedId]=useState<number|null>(null)
+  const onHostMove=useCallback(()=>{setExpandedHost(null);setFocusedId(null)},[])
+  const {target,destination}=useNoticeTarget(onHostMove)
+  const expanded=expandedHost!==null&&expandedHost===destination
   const host=useRef<HTMLDivElement>(null),stack=useRef<HTMLDivElement>(null)
   const [count,setCount]=useState(1)
-  const [expanded,setExpanded]=useState(false)
-  const [focusedId,setFocusedId]=useState<number|null>(null)
   const [overflowing,setOverflowing]=useState(false)
   const positions=useRef(new Map<number,number>())
   const listId=useId()
-  const mode=useNoticeGeometry(target,host,queue.length>0,expanded,queue.length)
+  const mode=useNoticeGeometry(target,host,queue.length>0,expandedHost,queue.length)
+  const previousModalFocus=useRef<HTMLElement|null>(null)
+  useEffect(()=>{
+    const remember=(event:FocusEvent)=>{
+      const node=event.target
+      if(node instanceof HTMLElement&&!target.contains(node)&&node.closest('dialog:modal'))previousModalFocus.current=node
+    }
+    document.addEventListener('focusin',remember)
+    return ()=>document.removeEventListener('focusin',remember)
+  },[target])
   useLayoutEffect(()=>{
     const node=host.current, list=stack.current
     if(!node||!list||!queue.length)return
@@ -325,7 +337,7 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
       const indicator=node.querySelector<HTMLElement>('[data-notice-more]')
       const selected=visibleNoticeCount(heights,max,gap,indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))
       setCount(selected)
-      if(selected>=heights.length&&mode==='full')setExpanded(false)
+      if(selected>=heights.length&&mode==='full')setExpandedHost(null)
       const needed=heights.slice(-selected).reduce((a,b)=>a+b,0)+Math.max(0,selected-1)*gap+(selected<heights.length?(indicator?.offsetHeight??(parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48))+gap:0)
       setOverflowing(needed>max)
     }
@@ -340,15 +352,28 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
   const visibleCount=mode==='full'?count:0
   const hidden=Math.max(0,queue.length-visibleCount)
   const focusedHidden=focusedId!==null&&queue.slice(0,hidden).some(n=>n.id===focusedId)
-  const showingAll=(expanded||focusedHidden)&&hidden>0
+  const showingAll=(expanded||mode==='full'&&focusedHidden)&&hidden>0
   const compactMode=mode==='compact'
   const latest=queue.at(-1)
   const compactMessage=compactMode&&latest?renderMessage(t,latest.message):undefined
   useLayoutEffect(()=>{
+    if(mode==='full'||expanded||focusedId===null)return
+    // A passive resize cannot silently turn a focused card into an overlay
+    // that covers form controls. Retain focus on the disclosure or restore
+    // the previous modal focus if no physical touch target fits.
+    const modal=target.parentElement
+    const previous=previousModalFocus.current
+    const fallback=previous&&modal?.contains(previous)&&previous.isConnected&&!previous.matches(':disabled')&&!previous.closest('[hidden],[inert]')
+      ?previous:modal?.querySelector<HTMLElement>('h2[tabindex],button:not(:disabled),input:not(:disabled)')
+    const next=mode==='compact'?host.current?.querySelector<HTMLElement>('[data-notice-more]'):fallback
+    next?.focus({preventScroll:true})
+    queueMicrotask(()=>setFocusedId(current=>current===focusedId?null:current))
+  },[mode,expanded,focusedId,target])
+  useLayoutEffect(()=>{
     const next=new Map<number,number>()
     const old=positions.current
     const cards=stack.current?.querySelectorAll<HTMLElement>('[data-notice-visible="true"]')??[]
-    const animate=old.size>queue.length&&!hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches
+    const animate=target.parentElement===document.body&&old.size>queue.length&&!hidden&&!matchMedia('(prefers-reduced-motion: reduce)').matches
     for(const card of cards){
       const id=Number(card.dataset.noticeId),y=card.getBoundingClientRect().top
       const previous=old.get(id)
@@ -367,13 +392,13 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
         if(button.top<bounds.top)stack.current.scrollTop-=bounds.top-button.top
       }
     }
-  },[queue,hidden,showingAll,focusedHidden])
+  },[queue,hidden,showingAll,focusedHidden,target])
 
   useEffect(()=>{
-    if(!showingAll||target.parentElement===document.body)return
+    if(!showingAll)return
     const collapse=(event:KeyboardEvent)=>{
-      if(event.key!=='Escape')return
-      event.preventDefault();event.stopImmediatePropagation();setExpanded(false)
+      if(event.key!=='Escape'||target.parentElement===document.body)return
+      event.preventDefault();event.stopImmediatePropagation();setExpandedHost(null)
       host.current?.querySelector<HTMLElement>('[data-notice-more]')?.focus({preventScroll:true})
     }
     document.addEventListener('keydown',collapse,true)
@@ -392,8 +417,8 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
     <div ref={host} className={styles.host} data-notification-host hidden={!queue.length} data-expanded={showingAll} data-placement={mode}
       onFocusCapture={event=>{const card=(event.target as HTMLElement).closest<HTMLElement>('[data-notice-id]');setFocusedId(card?Number(card.dataset.noticeId):null)}}
       onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocusedId(null)}}>
-      {!!hidden&&<Button data-notice-more data-testid="shared.notice.expand" variant="secondary" className={styles.more} data-notice-tone={compactMode&&!showingAll?latest?.tone:undefined} data-glass-surface={compactMode&&!showingAll||undefined} title={!showingAll?compactMessage:undefined} aria-expanded={showingAll} aria-controls={listId}
-        aria-label={showingAll?t('notice.collapse'):t('notice.moreAria',{count:hidden})} onClick={()=>setExpanded(value=>!value)}>{showingAll?t('notice.collapseShort'):compactMode?<><Icon name={latest?.tone==='error'?'error':latest?.tone==='success'?'check':'info'} size={20}/><span className={styles.compactMessage}>{compactMessage}</span><span>{hidden>1?`+${hidden}`:''}</span></>:`+${hidden}`}</Button>}
+      {!!hidden&&<Button data-notice-more data-testid="shared.notice.expand" variant="secondary" className={styles.more} data-notice-tone={compactMode&&!showingAll?latest?.tone:undefined} data-glass-surface={compactMode&&!showingAll||undefined} title={!showingAll?compactMessage:undefined} aria-description={!showingAll?compactMessage:undefined} aria-expanded={showingAll} aria-controls={listId}
+        aria-label={showingAll?t('notice.collapse'):t('notice.moreAria',{count:hidden})} onClick={()=>{setExpandedHost(showingAll?null:destination);if(showingAll)setFocusedId(null)}}>{showingAll?t('notice.collapseShort'):compactMode?<><Icon name={latest?.tone==='error'?'error':latest?.tone==='success'?'check':'info'} size={20}/><span className={styles.compactMessage}>{compactMessage}</span><span>{hidden>1?`+${hidden}`:''}</span></>:`+${hidden}`}</Button>}
       <div id={listId} ref={stack} className={styles.stack} data-notice-stack data-expanded={showingAll} data-scrollable={showingAll||overflowing}>
         {[...queue].reverse().map((notice,index)=><NoticeCard key={notice.id} notice={notice} visible={showingAll||index<visibleCount} expanded={showingAll} scrollRoot={stack} dismiss={dismiss}/>)}
       </div>

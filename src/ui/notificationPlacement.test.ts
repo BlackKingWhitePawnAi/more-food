@@ -27,5 +27,7 @@ describe('passive notification placement',()=>{
   it('keeps announcements queued when no touch target can physically fit',()=>{
     const viewport=rect(12,24,308,160)
     expect(chooseNoticePlacement(viewport,viewport,[viewport],420,180,112,48,8).mode).toBe('deferred')
+    const narrow=rect(12,24,52,344)
+    expect(chooseNoticePlacement(narrow,narrow,[],420,180,112,48,8).mode).toBe('deferred')
   })
 })

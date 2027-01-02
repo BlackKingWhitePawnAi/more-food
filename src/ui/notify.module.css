@@ -55,9 +55,10 @@
 }
 /* Painted modal overlays intercept only their real card surfaces. The host
    and transparent gaps remain pointer-transparent. */
-:global(dialog:modal) .notice[data-notice-visible=true] { pointer-events:auto; }
+:global(dialog:modal) .notice[data-notice-visible=true] { pointer-events:auto; animation-name:noticeFade; }
+@keyframes noticeFade { from {opacity:0} to {opacity:1} }
 @keyframes noticeIn { from { opacity:0;transform:translateY(var(--space-1)); } to { opacity:1;transform:none; } }
-@media(prefers-reduced-motion:reduce){ .notice[data-notice-visible=true] { animation:none; } }
+@media(prefers-reduced-motion:reduce){ .notice[data-notice-visible=true],:global(dialog:modal) .notice[data-notice-visible=true] { animation:none; } }
 .stack[data-scrollable=false]{overflow:visible}
 .stack[data-scrollable=true]{overflow:auto;pointer-events:none}
 .stack[data-scrollable=true] .notice[data-notice-visible=true] .message{pointer-events:auto}
@@ -86,7 +87,7 @@
 .host[data-placement=compact][data-expanded=false] .more svg{flex:none}
 .host[data-placement=compact][data-expanded=false]{gap:0}
 .host[data-placement=compact][data-expanded=false] .more{
-  block-size:var(--target);min-block-size:var(--target);padding-block:0
+  block-size:var(--target);min-block-size:var(--target);padding-block:0;padding-inline:var(--space-1)
 }
 
 .host[data-placement=compact][data-expanded=false] .more{
