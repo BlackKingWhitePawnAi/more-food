@@ -20,7 +20,16 @@ test('changed templates, keys, binding and kind are drift; unknown, malformed an
  const r=compareRows([HEADER,row,row,['private id','private label','Button','private binding','src/example','private key'],[42]],snapshot)
  assert.equal(r.duplicate,1);assert.equal(r.unknown,1);assert.equal(r.invalid,1);assert.doesNotMatch(JSON.stringify(r),/private/i)
  assert.throws(()=>compareRows([['bad header']],snapshot),/schema/)
- assert.throws(()=>compareRows([HEADER,...Array.from({length:999},()=>row)],snapshot),/schema/)
+ assert.throws(()=>compareRows([HEADER,...Array.from({length:999},()=>row)],snapshot),/CONTROLS_RANGE_LIMIT/)
+})
+test('populated boundary or cap prevents claiming synchronization; diagnostics contain no cells',async()=>{
+ const log=[]
+ const capped=[HEADER,row,added,...Array.from({length:996},()=>[]),['PRIVATE_FIXTURE']]
+ assert.equal(capped.length,1000)
+ assert.equal(await run(env,[],v=>log.push(v),async()=>response(capped),()=>JSON.stringify(snapshot)),1)
+ assert.match(log.join(' '),/authenticated.*CONTROLS_RANGE_LIMIT/)
+ assert.doesNotMatch(log.join(' '),/PRIVATE_FIXTURE|No drift/)
+ assert.throws(()=>compareRows([...capped,[]],snapshot),/CONTROLS_RANGE_LIMIT/)
 })
 test('preflight rejects any other repo, refs, event, workflow or spreadsheet; no network before validation',async()=>{
  for(const key of ['GITHUB_REPOSITORY_ID','GITHUB_REF','GITHUB_EVENT_NAME','GITHUB_WORKFLOW_REF','UX_SPREADSHEET_ID','GCP_WIF_PROVIDER','GCP_SERVICE_ACCOUNT'])assert.throws(()=>validateConfig({...env,[key]:'bad'}))

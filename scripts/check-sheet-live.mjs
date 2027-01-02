@@ -16,7 +16,9 @@ export function validateConfig(env){
  if(!/^projects\/[0-9]+\/locations\/global\/workloadIdentityPools\/[a-z0-9-]+\/providers\/[a-z0-9-]+$/.test(env.GCP_WIF_PROVIDER??'')||!/^[-a-z0-9]+@[-a-z0-9]+\.iam\.gserviceaccount\.com$/.test(env.GCP_SERVICE_ACCOUNT??''))throw new SafeError('WIF configuration missing or invalid')
 }
 export function compareRows(values,snapshot){
- if(!Array.isArray(values)||values.length>=1000||!same(values[0],HEADER))throw new SafeError('Unexpected controls tab schema')
+ if(!Array.isArray(values)||!same(values[0],HEADER))throw new SafeError('Unexpected controls tab schema')
+ // The API omits trailing empty rows; reaching the boundary is inconclusive.
+ if(values.length>=1000)throw new SafeError('CONTROLS_RANGE_LIMIT: bounded comparison incomplete')
  const expected=new Map(),additions=new Set()
  for(const r of snapshot.controls){if(expected.has(r.id))throw new SafeError('Invalid reviewed snapshot');expected.set(r.id,r)}
  for(const r of snapshot.repositoryAdditions??[]){if(expected.has(r.id))throw new SafeError('Invalid reviewed snapshot');expected.set(r.id,r);additions.add(r.id)}
