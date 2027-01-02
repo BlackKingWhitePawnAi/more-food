@@ -188,11 +188,14 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
  expect(await records(page)).toEqual(before)
  await qty.fill('125');await expect(qty).not.toHaveAttribute('aria-invalid','true')
  const errorNotice=page.getByRole('button',{name:s.closeNotice}).first();if(await errorNotice.isVisible())await errorNotice.click()
- // Receipt-specific edited display copy must use the stable typed reason,
- // not the generic producer diagnostic; nothing is committed on rejection.
+ // Receipt-specific edited display copy applies to the existing native min
+ // rejection as well as typed repository errors; no record is committed.
  await expiry.fill('2026-12-27');await submit.click()
  await expect(expiry).toHaveAttribute('aria-invalid','true')
- await expect(dialog.getByText(locale==='ru'?'Срок годности не может быть раньше даты покупки.':"The expiry date can't be before the purchase date.",{exact:true})).toBeVisible()
+ const expiryError=locale==='ru'?'Срок годности не может быть раньше даты покупки.':"The expiry date can't be before the purchase date."
+ const inline=dialog.locator('[data-mf-validation-message]').filter({hasText:expiryError})
+ await expect(inline).toBeVisible();await expect(inline).toHaveText(expiryError)
+ await expect(dialog.getByRole('alert').filter({hasText:expiryError})).toHaveText(expiryError)
  expect(await records(page)).toEqual(before)
  await expiry.fill('2026-12-30');await expect(expiry).not.toHaveAttribute('aria-invalid','true')
  if(await errorNotice.isVisible())await errorNotice.click()

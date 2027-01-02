@@ -23,7 +23,7 @@ import {normalizeQuantity} from '../../domain/quantities'
 import {Button} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {clearFieldError,markFieldError,validateRequiredFieldsMessage} from '../../ui/formValidation'
+import {clearFieldError,markFieldError,validateRequiredFieldsMessage,type NativeValidationMessage} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {amountInput,useAction,useCurrentLocalDate} from './common'
 import {onePurchaseUnit} from './receiptQuantity'
@@ -129,10 +129,16 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const submitLabel=kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')
   const quantityLabel=quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'&&!allowKindChange?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('common.quantity'))
   const names={quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}
+  const nativeMessageFor:NativeValidationMessage=(control,issue)=>{
+    if(issue!=='validation.range')return undefined
+    if(control.name==='expires'&&control.validity.rangeUnderflow)return message(kind==='home'?'stockReceipt.errorExpiryHome':'stockReceipt.errorExpiryPurchase')
+    if(control.name==='purchased'&&control.validity.rangeOverflow)return message(kind==='home'?'stockReceipt.errorFutureHome':'stockReceipt.errorFuturePurchase')
+    return undefined
+  }
   return <EntityDialogShell testId="shopping.receipt.dialog" title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
-    {close=><><form ref={formRef} className={allowKindChange?`${styles.screen} ${styles.receiptForm}`:styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names)} onSubmit={e=>{
+    {close=><><form ref={formRef} className={allowKindChange?`${styles.screen} ${styles.receiptForm}`:styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names,nativeMessageFor)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget
-      const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(product&&ingredient)})
+      const invalid=validateRequiredFieldsMessage(form,{names,focus:Boolean(product&&ingredient),messageFor:nativeMessageFor})
       if(!product||!ingredient){a.fail(message('stockReceipt.chooseProduct'),form,document.getElementById(controlId)??undefined);return}
       if(invalid){a.fail(invalid);return}
       let quantity:number

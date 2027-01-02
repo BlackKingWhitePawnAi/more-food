@@ -7,7 +7,7 @@ import {message as describeMessage,renderMessage,type MessageInput} from '../../
 import {planningFailureMessage} from '../../i18n/planningFailure'
 import {useLocale} from '../../i18n/react'
 import {journal} from '../../infrastructure/diagnostics/journal'
-import { markFieldError, refreshFieldError, validateRequiredFieldsMessage } from '../../ui/formValidation'
+import { markFieldError, refreshFieldError,type NativeValidationMessage, validateRequiredFieldsMessage } from '../../ui/formValidation'
 import { trackAppOperation } from '../../app/updateGuard'
 import { useEffect, useRef, useState } from 'react'
 import { localToday,planning } from '../../infrastructure/planning/repository'
@@ -47,8 +47,8 @@ export function useAction(describeError?:(error:unknown)=>MessageInput,describeC
     if(message){fail(message);return false}
     return true
   }
-  const refresh=(scope:HTMLElement,target:EventTarget,names:Record<string,string>={})=>{
-    if(target instanceof HTMLElement)queueMicrotask(()=>{if(scope.contains(target))refreshFieldError(scope,target,names)})
+  const refresh=(scope:HTMLElement,target:EventTarget,names:Record<string,string>={},messageFor?:NativeValidationMessage)=>{
+    if(target instanceof HTMLElement)queueMicrotask(()=>{if(scope.contains(target))refreshFieldError(scope,target,names,messageFor)})
   }
   return {busy,error:renderMessage(t,errorDescription),run,fail,validate,refresh}
 }

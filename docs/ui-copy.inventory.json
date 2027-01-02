@@ -4457,10 +4457,10 @@
         "stockReceipt.errorAmountType": 1,
         "stockReceipt.errorDate": 2,
         "stockReceipt.errorDenominator": 1,
-        "stockReceipt.errorExpiryHome": 2,
-        "stockReceipt.errorExpiryPurchase": 2,
-        "stockReceipt.errorFutureHome": 2,
-        "stockReceipt.errorFuturePurchase": 2,
+        "stockReceipt.errorExpiryHome": 3,
+        "stockReceipt.errorExpiryPurchase": 3,
+        "stockReceipt.errorFutureHome": 3,
+        "stockReceipt.errorFuturePurchase": 3,
         "stockReceipt.errorInvalidDensity": 1,
         "stockReceipt.errorInvalidPackage": 1,
         "stockReceipt.errorInvalidPieceWeight": 1,
@@ -4498,10 +4498,13 @@
         "stockReceipt.stockQuantityUnit": 1,
         "stockReceipt.unavailable": 1,
         "stockReceipt.unitChanged": 1,
-        "stockReceipt.wholePackages": 2
+        "stockReceipt.wholePackages": 2,
+        "validation.range": 1
       },
       "dynamic": {
-        "message: key": 1
+        "message: key": 1,
+        "message: kind==='home'?'stockReceipt.errorExpiryHome':'stockReceipt.errorExpiryPurchase'": 1,
+        "message: kind==='home'?'stockReceipt.errorFutureHome':'stockReceipt.errorFuturePurchase'": 1
       },
       "attributes": {
         "aria-label": 2,

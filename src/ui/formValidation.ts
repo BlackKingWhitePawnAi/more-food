@@ -4,7 +4,7 @@ import type {BuiltInLocale} from '../i18n/locale'
 import type {MessageKey,TranslationArgs} from '../i18n/types'
 import {journal} from '../infrastructure/diagnostics/journal'
 type NativeControl = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string>;descriptor?:MessageDescriptor }
+type Mark = { id:string; message:HTMLElement; previousInvalid:string|null;nativeNames?:Record<string,string>;nativeMessageFor?:NativeValidationMessage;descriptor?:MessageDescriptor }
 const marks = new WeakMap<HTMLElement,Mark>()
 let nextMessage=0
 
@@ -92,8 +92,11 @@ function nameOf(control:NativeControl,names:Record<string,string>):string {
 function documentLocale():BuiltInLocale{return document.documentElement.lang==='en'?'en':'ru'}
 type PlainMessageKey={ [K in MessageKey]:TranslationArgs<K> extends []?K:never }[MessageKey]
 type FieldLabelKeys=Readonly<Record<string,PlainMessageKey>>
-type NativeValidationOptions={names?:Record<string,string>;focus?:boolean;labelKeys?:FieldLabelKeys}
+type NativeValidationOptions={names?:Record<string,string>;focus?:boolean;labelKeys?:FieldLabelKeys;messageFor?:NativeValidationMessage}
 type NativeIssueKey='validation.invalidValue'|'validation.confirm'|'validation.required'|'validation.range'|'validation.precision'|'validation.check'
+/** Optional presentation override for an already-invalid native control. It
+ * cannot turn a valid field into an error or bypass a native constraint. */
+export type NativeValidationMessage=(control:NativeControl,issue:NativeIssueKey)=>MessageDescriptor|undefined
 function issueKey(control:NativeControl):NativeIssueKey|undefined {
   if(!control.willValidate)return
   const emptyText=control.required&&!control.matches('input[type=checkbox],input[type=radio],input[type=file]')&&!control.value.trim()
@@ -140,20 +143,21 @@ export function refreshNativeValidationLanguage(locale:BuiltInLocale):void{
 }
 /** Validate all native fields in document order, only on explicit submit.
  * Owning forms still validate domain invariants and custom selectors. */
-export function validateRequiredFieldsMessage(form:HTMLFormElement,{names={},focus=true,labelKeys={}}:NativeValidationOptions={}):MessageDescriptor|undefined {
+export function validateRequiredFieldsMessage(form:HTMLFormElement,{names={},focus=true,labelKeys={},messageFor}:NativeValidationOptions={}):MessageDescriptor|undefined {
   clearFieldError(form)
   const locale=documentLocale(),t=createTranslator(locale)
   let first:{control:NativeControl;description:MessageDescriptor}|undefined
   const radioNames=new Set<string>()
   for(const control of form.querySelectorAll<NativeControl>('input,select,textarea')){
-    const description=issueDescription(control,names,locale,labelKeys)
+    const key=issueKey(control),specific=key?messageFor?.(control,key):undefined
+    const description=specific??issueDescription(control,names,locale,labelKeys)
     if(!description)continue
     if(control.matches('input[type=radio]')&&control.name){
       if(radioNames.has(control.name))continue
       radioNames.add(control.name)
     }
-    markFieldError(form,control,renderMessage(t,description),{focus:false})
-    const mark=marks.get(control);if(mark)mark.nativeNames={...names}
+    markFieldError(form,control,specific??renderMessage(t,description),{focus:false})
+    const mark=marks.get(control);if(mark){mark.nativeNames={...names};mark.nativeMessageFor=messageFor}
     first??={control,description}
   }
   if(first){journal.record('ui','validation','rejected',undefined,'invalid');if(focus)focusField(first.control)}
@@ -167,10 +171,11 @@ export function validateRequiredFields(form:HTMLFormElement,options?:NativeValid
 
 /** A previously marked native field remains highlighted while still invalid.
  * Do not mark pristine unrelated controls during ordinary typing. */
-export function refreshFieldError(scope:HTMLElement,target:HTMLElement,names:Record<string,string>={}):void {
+export function refreshFieldError(scope:HTMLElement,target:HTMLElement,names:Record<string,string>={},messageFor?:NativeValidationMessage):void {
   if(marks.has(target)&&isNative(target)){
-    const message=issue(target,names,documentLocale())
-    if(message){markFieldError(scope,target,message,{focus:false});const mark=marks.get(target);if(mark)mark.nativeNames={...names};return}
+    const contextual=messageFor??marks.get(target)?.nativeMessageFor,key=issueKey(target)
+    const message=(key?contextual?.(target,key):undefined)??issue(target,names,documentLocale())
+    if(message){markFieldError(scope,target,message,{focus:false});const mark=marks.get(target);if(mark){mark.nativeNames={...names};mark.nativeMessageFor=contextual}return}
   }
   clearFieldError(scope,target)
 }
