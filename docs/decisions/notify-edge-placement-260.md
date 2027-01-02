@@ -9,7 +9,8 @@ a free bottom edge, then a compact disclosure at either edge. If no physical
 target is available at an edge, defer painted output (keep queue/live messages).
 A free interior hole is not eligible. A small edge margin may clear one or two
 dense control rows, bounded by a quarter of the visible viewport. Explicit
-disclosure opens from the top edge. Ordinary pages retain the existing bottom
+disclosure keeps a safe full anchor when available; the compact fallback opens
+from the top edge. Ordinary pages retain the existing bottom
 safe region above the navigation/FAB. No new runtime dependency.
 
 ## Bounded actual browser PoC
