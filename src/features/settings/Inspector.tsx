@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom'
 import {useLocale} from '../../i18n/react'
 import {APP_VERSION} from '../../app/appVersion'
 import {FloatingLabel} from '../../ui/FloatingLabel'
-import {Button} from '../../ui/components'
+import {Button,IconButton} from '../../ui/components'
 import index from './inspectorIndex.generated.json'
 import styles from './Inspector.module.css'
 
@@ -191,7 +191,7 @@ export function Inspector({onExit}:{onExit:()=>void}){
  return createPortal(<>
   {inspect&&<div className={styles.overlay} aria-hidden="true">{marks.map(m=><div key={m.key} className={styles.mark} style={{left:m.left,top:m.top,width:m.width,height:m.height}}><span>{m.label}</span></div>)}</div>}
   <div className={styles.toolbar} data-inspector-toolbar data-dock-bottom={dockBottom||undefined}>
-   <div className={styles.actions} onPointerDown={e=>{if(e.target instanceof HTMLElement&&e.target.closest('button'))e.preventDefault()}}><Button variant={inspect?'tonal':'outlined'} data-testid="settings.inspector.mode" type="button" aria-pressed={inspect} onClick={()=>{choose.current++;setSelected('');setSelectedEntry(undefined);setCopied(false);setFallback(false);setInspect(v=>!v)}}>{t(inspect?'inspector.interact':'inspector.inspect')}</Button><Button variant="text" data-testid="settings.inspector.move" type="button" aria-label={t('inspector.move')} onClick={()=>setDockBottom(v=>!v)}>↕</Button><Button variant="outlined" data-testid="settings.inspector.exit" type="button" onClick={onExit}>{t('inspector.exit')}</Button></div>
+   <div className={styles.actions} onPointerDown={e=>{if(e.target instanceof HTMLElement&&e.target.closest('button'))e.preventDefault()}}><Button variant={inspect?'tonal':'outlined'} data-testid="settings.inspector.mode" type="button" aria-pressed={inspect} onClick={()=>{choose.current++;setSelected('');setSelectedEntry(undefined);setCopied(false);setFallback(false);setInspect(v=>!v)}}>{t(inspect?'inspector.interact':'inspector.inspect')}</Button><IconButton className={styles.compactAction} variant="text" icon="chevron-down" data-testid="settings.inspector.move" label={t('inspector.move')} onClick={()=>setDockBottom(v=>!v)}/><IconButton className={styles.compactAction} variant="outlined" icon="close" data-testid="settings.inspector.exit" label={t('inspector.exit')} onClick={onExit}/></div>
    {inspect&&selected&&<div aria-live="polite" className={styles.result}>{selected==='?'?t('inspector.unregistered'):copied?t('inspector.copied'):fallback?t('inspector.copyFallback'):selected}</div>}
    {inspect&&selectedEntry&&<div className={styles.result}><code>{selected}</code><br/><code>{selectedEntry.anchor}</code><br/><code>{selectedEntry.path}</code></div>}
    {inspect&&fallback&&selected!=='?'&&<FloatingLabel caption={t('inspector.reference')}><textarea data-testid="settings.inspector.reference" readOnly value={selected} onFocus={e=>e.currentTarget.select()}/></FloatingLabel>}

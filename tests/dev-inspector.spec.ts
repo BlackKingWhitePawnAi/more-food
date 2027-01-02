@@ -250,7 +250,7 @@ test('non-primary mouse presses do not copy; two real touch contacts do not acti
  await expect(form.getByRole('alert')).toHaveCount(0)
  const exit=bar.getByRole('button',{name:'Выйти из инспектора',exact:true})
  if(isMobile){
-  const geometry=await exit.evaluate(el=>{const r=el.getBoundingClientRect(),v=visualViewport!;return {x:r.x+r.width/2-v.offsetLeft,y:r.y+r.height/2-v.offsetTop,hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el,width:v.width,height:v.height}})
+  const geometry=await exit.evaluate(el=>{const r=el.getBoundingClientRect(),v=visualViewport!;return {x:r.x+r.width/2-v.offsetLeft,y:r.y+r.height/2-v.offsetTop,hit:el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)),width:v.width,height:v.height}})
   expect(geometry.hit).toBe(true)
   expect(geometry.x).toBeGreaterThan(0);expect(geometry.x).toBeLessThan(geometry.width)
   expect(geometry.y).toBeGreaterThan(0);expect(geometry.y).toBeLessThan(geometry.height)
