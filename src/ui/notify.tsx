@@ -374,10 +374,15 @@ function NoticeHost({queue,dismiss}:{queue:Notice[];dismiss:(id:number)=>void}){
     // A passive resize cannot silently turn a focused card into an overlay
     // that covers form controls. Retain focus on the disclosure or restore
     // the previous modal focus if no physical touch target fits.
-    if(mode==='compact')host.current?.querySelector<HTMLElement>('[data-notice-more]')?.focus({preventScroll:true})
-    else restoreModalFocus()
+    // A dismissed card can leave its focusedId queued for one render.
+    // Never steal a real form focus that has already moved in the meantime.
+    const active=document.activeElement
+    if(queue.some(notice=>notice.id===focusedId)&&(active===document.body||active===null||host.current?.contains(active))){
+      if(mode==='compact')host.current?.querySelector<HTMLElement>('[data-notice-more]')?.focus({preventScroll:true})
+      else restoreModalFocus()
+    }
     queueMicrotask(()=>setFocusedId(current=>current===focusedId?null:current))
-  },[mode,expanded,focusedId,restoreModalFocus])
+  },[mode,expanded,focusedId,restoreModalFocus,queue])
   useLayoutEffect(()=>{
     const next=new Map<number,number>()
     const old=positions.current
