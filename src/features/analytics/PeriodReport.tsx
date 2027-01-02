@@ -67,7 +67,7 @@ const blocks:ReportBlocks={nutrition:true,actions:true}
 export function PeriodReport({report,onBack}:{report:PeriodSummary;onBack:()=>void}){
  const {t}=useLocale()
  const [busy,setBusy]=useState(false)
- return <section data-testid="analytics.report.screen" className={styles.screen} aria-label={t('report.periodTitle')}>
+ return <section data-section-content data-section-ready="true" data-testid="analytics.report.screen" className={styles.screen} aria-label={t('report.periodTitle')}>
   <Card className={styles.card}>
    <div className={styles.heading}><IconButton data-testid="analytics.report.back" icon="back" label={t('report.backCharts')} autoFocus onClick={onBack} disabled={busy}/><h2>{t('report.periodTitle')}</h2></div>
    <ReportPreview report={report} blocks={blocks} busy={busy} setBusy={setBusy}/>

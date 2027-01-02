@@ -51,9 +51,10 @@ export function SectionPanel({id,visible,motion,blocked,label,onRetain,children}
       for(const animation of host?.getAnimations?.()??[])animation.cancel()
     }
     function attempt(){
-      if(stopped||media.matches){cancel();return}
-      const root=host!.querySelector<HTMLElement>('[data-section-content][data-section-ready="true"]')
-      if(!root||root.getClientRects().length===0)return
+      if(stopped)return
+      if(media.matches){cancel();return}
+      const root=Array.from(host!.querySelectorAll<HTMLElement>('[data-section-content][data-section-ready="true"]')).find(el=>el.getClientRects().length>0)
+      if(!root)return
       observer.disconnect()
       stopped=true
       if(typeof root.animate==='function')animations=animateArrival(root)
