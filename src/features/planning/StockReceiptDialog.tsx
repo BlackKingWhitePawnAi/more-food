@@ -10,7 +10,7 @@ import {SegmentedControl} from '../../ui/SegmentedControl'
 import {InfoBadgePopover} from '../../ui/InfoBadgePopover'
 import type {DiagnosticTrace} from '../../infrastructure/diagnostics/journal'
 import { FloatingLabel } from '../../ui/FloatingLabel'
-import {useId,useRef,useState} from 'react'
+import {useCallback,useId,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {useLiveQuery} from 'dexie-react-hooks'
 import {catalogue} from '../../infrastructure/catalogue/repository'
 import {planning} from '../../infrastructure/planning/repository'
@@ -23,7 +23,7 @@ import {normalizeQuantity} from '../../domain/quantities'
 import {Button} from '../../ui/components'
 import {useNotify} from '../../ui/notify'
 import {useQuestion} from '../../ui/QuestionDialog'
-import {clearFieldError,markFieldError,validateRequiredFieldsMessage,type NativeValidationMessage} from '../../ui/formValidation'
+import {clearFieldError,markFieldError,refreshFieldError,validateRequiredFieldsMessage,type NativeValidationMessage} from '../../ui/formValidation'
 import {ProductFormDialog} from '../catalogue/CatalogueScreen'
 import {amountInput,useAction,useCurrentLocalDate} from './common'
 import {onePurchaseUnit} from './receiptQuantity'
@@ -90,6 +90,7 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const [date,setDate]=useState(today),[expiry,setExpiry]=useState<string|undefined>(undefined),[create,setCreate]=useState(false)
   const [key]=useState(()=>crypto.randomUUID())
   const formRef=useRef<HTMLFormElement>(null),createTrigger=useRef<HTMLButtonElement|null>(null)
+  const previousDateContext=useRef({kind,date})
   const controlId=useId()
   const product=products.find(p=>p.id===productId),ingredient=ingredients.find(i=>i.id===product?.ingredientId)
   // Initial forecast quantity is authoritative prefill; an explicit selection
@@ -128,13 +129,26 @@ export function StockReceiptDialog({initialKind='purchase',initialProductId='',i
   const dateLabel=kind==='home'?t('stockReceipt.addedDate'):t('receipt.purchasedOn')
   const submitLabel=kind==='purchase'?t('stockReceipt.confirmPurchase'):t('stockReceipt.confirmHome')
   const quantityLabel=quantityMode==='package'?t('stockReceipt.packageCount'):kind==='home'&&!allowKindChange?(ingredient?t('stockReceipt.stockQuantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('stockReceipt.stockQuantity')):(ingredient?t('stockReceipt.quantityUnit',{unit:unitLabel(ingredient.baseUnit)}):t('common.quantity'))
-  const names={quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}
-  const nativeMessageFor:NativeValidationMessage=(control,issue)=>{
+  const names=useMemo(()=>({quantity:legacyT('stockReceipt.quantityField'),purchased:legacyT(kind==='home'?'stockReceipt.addedDateField':'stockReceipt.purchaseDateField'),expires:legacyT('stockReceipt.expiryField')}),[kind])
+  const nativeMessageFor=useCallback<NativeValidationMessage>((control,issue)=>{
     if(issue!=='validation.range')return undefined
     if(control.name==='expires'&&control.validity.rangeUnderflow)return message(kind==='home'?'stockReceipt.errorExpiryHome':'stockReceipt.errorExpiryPurchase')
     if(control.name==='purchased'&&control.validity.rangeOverflow)return message(kind==='home'?'stockReceipt.errorFutureHome':'stockReceipt.errorFuturePurchase')
     return undefined
-  }
+  },[kind])
+  // After the new mode and date constraints reach the DOM, update only
+  // validation markers we already own. No re-submit, notification or focus move.
+  useLayoutEffect(()=>{
+    const previous=previousDateContext.current
+    previousDateContext.current={kind,date}
+    const form=formRef.current
+    if(!form||previous.kind===kind&&previous.date===date)return
+    const fields=previous.kind!==kind?['purchased','expires']:['expires']
+    for(const name of fields){
+      const control=form.elements.namedItem(name)
+      if(control instanceof HTMLElement&&control.hasAttribute('data-mf-invalid'))refreshFieldError(form,control,names,nativeMessageFor)
+    }
+  },[kind,date,names,nativeMessageFor])
   return <EntityDialogShell testId="shopping.receipt.dialog" title={title??(allowKindChange?t('stockReceipt.addStock'):kind==='purchase'?t('stockReceipt.addPurchase'):t('stockReceipt.home'))} closeLabel={t('stockReceipt.close')} returnFocusRef={returnFocusRef} onCancel={onCancel} operation={{status:a.busy?'running':'draft'}}>
     {close=><><form ref={formRef} className={allowKindChange?`${styles.screen} ${styles.receiptForm}`:styles.screen} noValidate aria-busy={a.busy} onChange={e=>a.refresh(e.currentTarget,e.target,names,nativeMessageFor)} onSubmit={e=>{
       e.preventDefault();const form=e.currentTarget

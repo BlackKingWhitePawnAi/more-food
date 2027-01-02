@@ -197,6 +197,39 @@ export async function receiptConsistency(page:Page,locale:Locale,theme:Theme){
  await expect(inline).toBeVisible();await expect(inline).toHaveText(expiryError)
  await expect(dialog.getByRole('alert').filter({hasText:expiryError})).toHaveText(expiryError)
  expect(await records(page)).toEqual(before)
+ const homeExpiryError=locale==='ru'?'Срок годности не может быть раньше даты добавления запаса.':"The expiry date can't be before the date stock was added."
+ const inlineFor=(copy:string)=>dialog.locator('[data-mf-validation-message]').filter({hasText:copy})
+ // The already-invalid field changes context without re-submission, a new
+ // notification or a focus move; all manually entered values survive.
+ await purchase.focus();await purchase.press('ArrowRight')
+ await expect(home).toHaveAttribute('aria-pressed','true');await expect(home).toBeFocused()
+ await expect(inlineFor(homeExpiryError)).toHaveText(homeExpiryError)
+ await expect(inlineFor(expiryError)).toHaveCount(0)
+ await expect(dialog.getByRole('alert').filter({hasText:homeExpiryError})).toHaveCount(0)
+ await expect(expiry).toHaveAttribute('aria-invalid','true');await expect(expiry).toHaveValue('2026-12-27');await expect(date).toHaveValue('2026-12-28');await expect(qty).toHaveValue('125')
+ await expect(expiry).toHaveAttribute('min','2026-12-28');expect(await records(page)).toEqual(before)
+ await home.press('ArrowLeft');await expect(purchase).toBeFocused()
+ await expect(inlineFor(expiryError)).toHaveText(expiryError);await expect(inlineFor(homeExpiryError)).toHaveCount(0)
+ // A changed dependent minimum clears an existing now-valid mark, but
+ // never proactively marks a pristine field when it becomes invalid again.
+ await date.fill('2026-12-27');await expect(expiry).not.toHaveAttribute('aria-invalid','true');await expect(inlineFor(expiryError)).toHaveCount(0)
+ await date.fill('2026-12-28');await expect(expiry).not.toHaveAttribute('aria-invalid','true')
+ await expiry.fill('2026-12-31')
+ if(await errorNotice.isVisible())await errorNotice.click()
+ // Also exercise the other marked field: the upper date limit stays
+ // the same, while its existing wording follows the selected source.
+ await date.fill('2026-12-30');await submit.click();await expect(date).toHaveAttribute('aria-invalid','true')
+ const purchaseDateError=locale==='ru'?'Укажите сегодняшнюю или прошедшую дату покупки.':'Use today or a past purchase date.'
+ const homeDateError=locale==='ru'?'Укажите сегодняшнюю или прошедшую дату добавления запаса.':'Use today or a past date for adding stock.'
+ await expect(inlineFor(purchaseDateError)).toHaveText(purchaseDateError)
+ await expect(dialog.getByRole('alert').filter({hasText:purchaseDateError})).toHaveText(purchaseDateError)
+ await purchase.focus();await purchase.press('ArrowRight')
+ await expect(home).toBeFocused();await expect(inlineFor(homeDateError)).toHaveText(homeDateError);await expect(inlineFor(purchaseDateError)).toHaveCount(0)
+ await expect(dialog.getByRole('alert').filter({hasText:homeDateError})).toHaveCount(0)
+ await expect(date).toHaveValue('2026-12-30');await expect(date).toHaveAttribute('max','2026-12-29');await expect(expiry).toHaveValue('2026-12-31');await expect(qty).toHaveValue('125')
+ expect(await records(page)).toEqual(before)
+ await home.press('ArrowLeft');await expect(purchase).toBeFocused();await expect(inlineFor(purchaseDateError)).toHaveText(purchaseDateError)
+ await date.fill('2026-12-28');await expect(date).not.toHaveAttribute('aria-invalid','true')
  await expiry.fill('2026-12-30');await expect(expiry).not.toHaveAttribute('aria-invalid','true')
  if(await errorNotice.isVisible())await errorNotice.click()
  await submit.click();await expect(dialog).toHaveCount(0)
