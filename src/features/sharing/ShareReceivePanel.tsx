@@ -35,7 +35,7 @@ export function SharePayloadPreview({envelope}:{envelope:ShareEnvelopeV1}){
   if(envelope.kind==='recipe'){
     const recipe=envelope.payload.recipe,nutrition=calculateNutrition({servings:recipe.servings,items:recipe.items.map((item,i)=>({id:String(i),normalizedQty:item.normalizedQty,conversionFactors:item.conversionFactors,nutritionSources:item.nutritionSources})),cookedYield:recipe.cookedYield,ingredientIntents:recipe.ingredientIntents?.map(({itemIndex,...intent})=>({...intent,id:String(itemIndex),status:'resolved' as const}))})
     return <div className={styles.body}><h3>{recipe.title}</h3><p>{t('qr.recipeCopy',{servings:fmt(recipe.servings)})}</p>{recipe.recipeOrigin&&<p>{t('qr.adaptedCopy',{attribution:recipe.recipeOrigin.attribution,license:recipe.recipeOrigin.license})}</p>}<ul>{recipe.items.map((row,i)=><li key={i}>{ingredients.get(row.ingredientRef)?.name}{row.productRef?' · '+products.get(row.productRef)?.name:''} · {quantityText(row.normalizedQty.milli,row.normalizedQty.unit)}{recipe.ingredientIntents?.find(intent=>intent.itemIndex===i)&&<small> · {recipe.ingredientIntents.find(intent=>intent.itemIndex===i)!.rawText}</small>}</li>)}</ul>
-      {recipe.instructions&&<ExpansionItem heading={t('qr.instructions')}><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></ExpansionItem>}
+      {recipe.instructions&&<ExpansionItem data-testid="sharing.shareReceivePanel.instructions" heading={t('qr.instructions')}><p style={{whiteSpace:'pre-wrap'}}>{recipe.instructions}</p></ExpansionItem>}
       {nutrition.ok&&<><strong>{t('qr.nutritionServing')}</strong><FrozenNutrition totals={nutrition.value.perServing}/></>}
     </div>
   }

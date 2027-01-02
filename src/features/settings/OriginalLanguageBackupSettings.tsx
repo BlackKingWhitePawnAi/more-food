@@ -44,8 +44,8 @@ export function OriginalLanguageBackupSettings({disabled=false,onBusyChange}:{di
  return <ExpansionItem heading={t('sourceLanguage.archiveTitle')} data-testid="original-language-backup">
   <div className={styles.header}><InfoBadgePopover variant="question" label={t('sourceLanguage.archiveTitle')}>{t('sourceLanguage.archiveHelp')}</InfoBadgePopover></div>
   <div className={styles.actions}>
-   <Button variant="tonal" icon="download" disabled={locked} onClick={download}>{t('sourceLanguage.archiveDownload')}</Button>
-   <Button variant="secondary" icon="upload" disabled={locked} onClick={()=>input.current?.click()}>{t('sourceLanguage.archiveImport')}</Button>
+   <Button data-testid="settings.originalLanguageBackupSettings.archiveDownload" variant="tonal" icon="download" disabled={locked} onClick={download}>{t('sourceLanguage.archiveDownload')}</Button>
+   <Button data-testid="settings.originalLanguageBackupSettings.archiveImport" variant="secondary" icon="upload" disabled={locked} onClick={()=>input.current?.click()}>{t('sourceLanguage.archiveImport')}</Button>
    <input hidden ref={input} type="file" accept=".json,application/json" disabled={locked} aria-label={t('sourceLanguage.archiveImport')} data-testid="original-language-import-file" onChange={importFile}/>
   </div>
  </ExpansionItem>

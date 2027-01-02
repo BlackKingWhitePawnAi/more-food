@@ -819,6 +819,16 @@
     "kind": "Button",
     "path": "src/features/scanner/ScannerDialog.tsx"
   },
+  "settings.inspector.mode": {
+    "id": "settings.inspector.mode",
+    "kind": "Button",
+    "path": "src/features/settings/Inspector.tsx"
+  },
+  "settings.inspector.move": {
+    "id": "settings.inspector.move",
+    "kind": "Button",
+    "path": "src/features/settings/Inspector.tsx"
+  },
   "settings.inspector.enable": {
     "id": "settings.inspector.enable",
     "kind": "Button",
@@ -1118,5 +1128,1400 @@
     "id": "shopping.stock.toggle",
     "kind": "DisclosureButton",
     "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shell.app.skip": {
+    "id": "shell.app.skip",
+    "kind": "Link",
+    "path": "src/app/App.tsx"
+  },
+  "shell.app.install": {
+    "id": "shell.app.install",
+    "kind": "Button",
+    "path": "src/app/App.tsx"
+  },
+  "shell.app.installPhone": {
+    "id": "shell.app.installPhone",
+    "kind": "Disclosure",
+    "path": "src/app/App.tsx"
+  },
+  "shell.app.offlineWorks": {
+    "id": "shell.app.offlineWorks",
+    "kind": "Disclosure",
+    "path": "src/app/App.tsx"
+  },
+  "shell.app.licenses": {
+    "id": "shell.app.licenses",
+    "kind": "Link",
+    "path": "src/app/App.tsx"
+  },
+  "analytics.analytics.comparePrevious": {
+    "id": "analytics.analytics.comparePrevious",
+    "kind": "Disclosure",
+    "path": "src/features/analytics/Analytics.tsx"
+  },
+  "analytics.analytics.allFoods": {
+    "id": "analytics.analytics.allFoods",
+    "kind": "Disclosure",
+    "path": "src/features/analytics/Analytics.tsx"
+  },
+  "analytics.analytics.apply": {
+    "id": "analytics.analytics.apply",
+    "kind": "Button",
+    "path": "src/features/analytics/Analytics.tsx"
+  },
+  "analytics.periodReport.retryPreview": {
+    "id": "analytics.periodReport.retryPreview",
+    "kind": "Button",
+    "path": "src/features/analytics/PeriodReport.tsx"
+  },
+  "catalogue.catalogueScreen.recognizeLabel": {
+    "id": "catalogue.catalogueScreen.recognizeLabel",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.recognizedText": {
+    "id": "catalogue.catalogueScreen.recognizedText",
+    "kind": "Disclosure",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.retainField": {
+    "id": "catalogue.catalogueScreen.retainField",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.removeBarcode": {
+    "id": "catalogue.catalogueScreen.removeBarcode",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.composition": {
+    "id": "catalogue.catalogueScreen.composition",
+    "kind": "Textarea",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.useLabelPhoto": {
+    "id": "catalogue.catalogueScreen.useLabelPhoto",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.retainOffPhoto": {
+    "id": "catalogue.catalogueScreen.retainOffPhoto",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.removeSelectedPhoto": {
+    "id": "catalogue.catalogueScreen.removeSelectedPhoto",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.confirmedOffBasis": {
+    "id": "catalogue.catalogueScreen.confirmedOffBasis",
+    "kind": "SegmentedControl",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.confirmReplaceNutrition": {
+    "id": "catalogue.catalogueScreen.confirmReplaceNutrition",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.confirmImportNutrition": {
+    "id": "catalogue.catalogueScreen.confirmImportNutrition",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.skipOffNutrition": {
+    "id": "catalogue.catalogueScreen.skipOffNutrition",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.catalogueScreen.delete": {
+    "id": "catalogue.catalogueScreen.delete",
+    "kind": "Button",
+    "path": "src/features/catalogue/CatalogueScreen.tsx"
+  },
+  "catalogue.offPhotoImport.photoOriginal": {
+    "id": "catalogue.offPhotoImport.photoOriginal",
+    "kind": "Link",
+    "path": "src/features/catalogue/OffPhotoImport.tsx"
+  },
+  "catalogue.offPhotoImport.photoDownload": {
+    "id": "catalogue.offPhotoImport.photoDownload",
+    "kind": "Button",
+    "path": "src/features/catalogue/OffPhotoImport.tsx"
+  },
+  "catalogue.offPhotoImport.photoCancelDownload": {
+    "id": "catalogue.offPhotoImport.photoCancelDownload",
+    "kind": "Button",
+    "path": "src/features/catalogue/OffPhotoImport.tsx"
+  },
+  "catalogue.offPhotoImport.photoUse": {
+    "id": "catalogue.offPhotoImport.photoUse",
+    "kind": "Button",
+    "path": "src/features/catalogue/OffPhotoImport.tsx"
+  },
+  "catalogue.offPhotoImport.photoSkip": {
+    "id": "catalogue.offPhotoImport.photoSkip",
+    "kind": "Button",
+    "path": "src/features/catalogue/OffPhotoImport.tsx"
+  },
+  "catalogue.productOffLookup.offSearch": {
+    "id": "catalogue.productOffLookup.offSearch",
+    "kind": "Button",
+    "path": "src/features/catalogue/ProductOffLookup.tsx"
+  },
+  "catalogue.productOffLookup.cancelLookup": {
+    "id": "catalogue.productOffLookup.cancelLookup",
+    "kind": "Button",
+    "path": "src/features/catalogue/ProductOffLookup.tsx"
+  },
+  "catalogue.productOffLookup.transfer": {
+    "id": "catalogue.productOffLookup.transfer",
+    "kind": "Button",
+    "path": "src/features/catalogue/ProductOffLookup.tsx"
+  },
+  "catalogue.productOffLookup.skipTransfer": {
+    "id": "catalogue.productOffLookup.skipTransfer",
+    "kind": "Button",
+    "path": "src/features/catalogue/ProductOffLookup.tsx"
+  },
+  "diagnostics.errorReportDialog.view": {
+    "id": "diagnostics.errorReportDialog.view",
+    "kind": "Disclosure",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.copyAddress": {
+    "id": "diagnostics.errorReportDialog.copyAddress",
+    "kind": "Button",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.download": {
+    "id": "diagnostics.errorReportDialog.download",
+    "kind": "Button",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.emailDetails": {
+    "id": "diagnostics.errorReportDialog.emailDetails",
+    "kind": "Disclosure",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.copySubject": {
+    "id": "diagnostics.errorReportDialog.copySubject",
+    "kind": "Button",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.copyBody": {
+    "id": "diagnostics.errorReportDialog.copyBody",
+    "kind": "Button",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "diagnostics.errorReportDialog.cancel": {
+    "id": "diagnostics.errorReportDialog.cancel",
+    "kind": "Button",
+    "path": "src/features/diagnostics/ErrorReportDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.showPhoto": {
+    "id": "labelOcr.labelOcrDialog.showPhoto",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.chooseOption": {
+    "id": "labelOcr.labelOcrDialog.chooseOption",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.recognizeRegion": {
+    "id": "labelOcr.labelOcrDialog.recognizeRegion",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.deletePhotoSlot": {
+    "id": "labelOcr.labelOcrDialog.deletePhotoSlot",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.addPhoto": {
+    "id": "labelOcr.labelOcrDialog.addPhoto",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.recognizeText": {
+    "id": "labelOcr.labelOcrDialog.recognizeText",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.newText": {
+    "id": "labelOcr.labelOcrDialog.newText",
+    "kind": "Disclosure",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.replaceByOCR": {
+    "id": "labelOcr.labelOcrDialog.replaceByOCR",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.extract": {
+    "id": "labelOcr.labelOcrDialog.extract",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.apply": {
+    "id": "labelOcr.labelOcrDialog.apply",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelOcrDialog.cancel": {
+    "id": "labelOcr.labelOcrDialog.cancel",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelOcrDialog.tsx"
+  },
+  "labelOcr.labelPhotoCapture.current": {
+    "id": "labelOcr.labelPhotoCapture.current",
+    "kind": "Select",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.retry": {
+    "id": "labelOcr.labelPhotoCapture.retry",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.capture": {
+    "id": "labelOcr.labelPhotoCapture.capture",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.close": {
+    "id": "labelOcr.labelPhotoCapture.close",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.rotate": {
+    "id": "labelOcr.labelPhotoCapture.rotate",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.remove": {
+    "id": "labelOcr.labelPhotoCapture.remove",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.cropZoom": {
+    "id": "labelOcr.labelPhotoCapture.cropZoom",
+    "kind": "Disclosure",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.labelPhotoCapture.open": {
+    "id": "labelOcr.labelPhotoCapture.open",
+    "kind": "Button",
+    "path": "src/features/label-ocr/LabelPhotoCapture.tsx"
+  },
+  "labelOcr.ocrLanguagePicker.primary": {
+    "id": "labelOcr.ocrLanguagePicker.primary",
+    "kind": "SearchSelect",
+    "path": "src/features/label-ocr/OcrLanguagePicker.tsx"
+  },
+  "labelOcr.ocrLanguagePicker.secondary": {
+    "id": "labelOcr.ocrLanguagePicker.secondary",
+    "kind": "SearchSelect",
+    "path": "src/features/label-ocr/OcrLanguagePicker.tsx"
+  },
+  "map.mapScreen.closeCard": {
+    "id": "map.mapScreen.closeCard",
+    "kind": "IconButton",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.website": {
+    "id": "map.mapScreen.website",
+    "kind": "Link",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.restore": {
+    "id": "map.mapScreen.restore",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.edit": {
+    "id": "map.mapScreen.edit",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.toArchive": {
+    "id": "map.mapScreen.toArchive",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.viewShopping": {
+    "id": "map.mapScreen.viewShopping",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.editDish": {
+    "id": "map.mapScreen.editDish",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.plan": {
+    "id": "map.mapScreen.plan",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.searchName": {
+    "id": "map.mapScreen.searchName",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.cancelSearch": {
+    "id": "map.mapScreen.cancelSearch",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.withMenu": {
+    "id": "map.mapScreen.withMenu",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.archiveLabel": {
+    "id": "map.mapScreen.archiveLabel",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.termsPrivateCoffee": {
+    "id": "map.mapScreen.termsPrivateCoffee",
+    "kind": "Link",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.termsDresel": {
+    "id": "map.mapScreen.termsDresel",
+    "kind": "Link",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.retryCities": {
+    "id": "map.mapScreen.retryCities",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.resetLocation": {
+    "id": "map.mapScreen.resetLocation",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.clearCache": {
+    "id": "map.mapScreen.clearCache",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.mapScreen.retryTiles": {
+    "id": "map.mapScreen.retryTiles",
+    "kind": "Button",
+    "path": "src/features/map/MapScreen.tsx"
+  },
+  "map.menuDialog.heading": {
+    "id": "map.menuDialog.heading",
+    "kind": "Disclosure",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.removeRow": {
+    "id": "map.menuDialog.removeRow",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.addIngredient": {
+    "id": "map.menuDialog.addIngredient",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.checkNutrition": {
+    "id": "map.menuDialog.checkNutrition",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.copyPrompt": {
+    "id": "map.menuDialog.copyPrompt",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.recognize": {
+    "id": "map.menuDialog.recognize",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.cancelRecognition": {
+    "id": "map.menuDialog.cancelRecognition",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.preview": {
+    "id": "map.menuDialog.preview",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.restartReview": {
+    "id": "map.menuDialog.restartReview",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.editDraft": {
+    "id": "map.menuDialog.editDraft",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.addMissing": {
+    "id": "map.menuDialog.addMissing",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.confirmDishes": {
+    "id": "map.menuDialog.confirmDishes",
+    "kind": "Button",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.menuDialog.unparsed": {
+    "id": "map.menuDialog.unparsed",
+    "kind": "Disclosure",
+    "path": "src/features/map/MenuDialog.tsx"
+  },
+  "map.restaurantEatingForm.eatingType": {
+    "id": "map.restaurantEatingForm.eatingType",
+    "kind": "SegmentedControl",
+    "path": "src/features/map/RestaurantEatingForm.tsx"
+  },
+  "map.restaurantEatingForm.cancel": {
+    "id": "map.restaurantEatingForm.cancel",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantEatingForm.tsx"
+  },
+  "map.restaurantRecipes.edit": {
+    "id": "map.restaurantRecipes.edit",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantRecipes.tsx"
+  },
+  "map.restaurantRecipes.schedule": {
+    "id": "map.restaurantRecipes.schedule",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantRecipes.tsx"
+  },
+  "map.restaurantRecipes.homeClone": {
+    "id": "map.restaurantRecipes.homeClone",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantRecipes.tsx"
+  },
+  "map.restaurantRecipes.archive": {
+    "id": "map.restaurantRecipes.archive",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantRecipes.tsx"
+  },
+  "map.restaurantRecipes.mapHint": {
+    "id": "map.restaurantRecipes.mapHint",
+    "kind": "Button",
+    "path": "src/features/map/RestaurantRecipes.tsx"
+  },
+  "map.venueEditor.cancel": {
+    "id": "map.venueEditor.cancel",
+    "kind": "Button",
+    "path": "src/features/map/VenueEditor.tsx"
+  },
+  "mealPlan.batchExpiryField.field": {
+    "id": "mealPlan.batchExpiryField.field",
+    "kind": "Input",
+    "path": "src/features/meal-plan/BatchExpiryField.tsx"
+  },
+  "mealPlan.cookingStock.receipt": {
+    "id": "mealPlan.cookingStock.receipt",
+    "kind": "IconButton",
+    "path": "src/features/meal-plan/CookingStock.tsx"
+  },
+  "mealPlan.dayRationDashboard.setGoal": {
+    "id": "mealPlan.dayRationDashboard.setGoal",
+    "kind": "Button",
+    "path": "src/features/meal-plan/DayRationDashboard.tsx"
+  },
+  "mealPlan.directEatingForm.dateChange": {
+    "id": "mealPlan.directEatingForm.dateChange",
+    "kind": "Button",
+    "path": "src/features/meal-plan/DirectEatingForm.tsx"
+  },
+  "mealPlan.expiredBatchActions.alreadyEaten": {
+    "id": "mealPlan.expiredBatchActions.alreadyEaten",
+    "kind": "Input",
+    "path": "src/features/meal-plan/ExpiredBatchActions.tsx"
+  },
+  "mealPlan.expiredBatchActions.eatConfirm": {
+    "id": "mealPlan.expiredBatchActions.eatConfirm",
+    "kind": "Button",
+    "path": "src/features/meal-plan/ExpiredBatchActions.tsx"
+  },
+  "mealPlan.expiredBatchActions.discard": {
+    "id": "mealPlan.expiredBatchActions.discard",
+    "kind": "Button",
+    "path": "src/features/meal-plan/ExpiredBatchActions.tsx"
+  },
+  "mealPlan.mealPlan.expiryFor": {
+    "id": "mealPlan.mealPlan.expiryFor",
+    "kind": "Input",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.eventActions": {
+    "id": "mealPlan.mealPlan.eventActions",
+    "kind": "ActionMenu",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.activeSeries": {
+    "id": "mealPlan.mealPlan.activeSeries",
+    "kind": "Disclosure",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.stopConfirm": {
+    "id": "mealPlan.mealPlan.stopConfirm",
+    "kind": "Button",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.expiryMinimize": {
+    "id": "mealPlan.mealPlan.expiryMinimize",
+    "kind": "Button",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.createCopy": {
+    "id": "mealPlan.mealPlan.createCopy",
+    "kind": "Button",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.saveMove": {
+    "id": "mealPlan.mealPlan.saveMove",
+    "kind": "Button",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.share": {
+    "id": "mealPlan.mealPlan.share",
+    "kind": "Button",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.mealPlan.discardedBatches": {
+    "id": "mealPlan.mealPlan.discardedBatches",
+    "kind": "Disclosure",
+    "path": "src/features/meal-plan/MealPlan.tsx"
+  },
+  "mealPlan.plannedCookingDialog.refineRecipe": {
+    "id": "mealPlan.plannedCookingDialog.refineRecipe",
+    "kind": "Button",
+    "path": "src/features/meal-plan/PlannedCookingDialog.tsx"
+  },
+  "mealPlan.plannedCookingDialog.retry": {
+    "id": "mealPlan.plannedCookingDialog.retry",
+    "kind": "Button",
+    "path": "src/features/meal-plan/PlannedCookingDialog.tsx"
+  },
+  "mealPlan.plannedCookingDialog.cancel": {
+    "id": "mealPlan.plannedCookingDialog.cancel",
+    "kind": "Button",
+    "path": "src/features/meal-plan/PlannedCookingDialog.tsx"
+  },
+  "mealPlan.plannedEatingDialog.planEatAria": {
+    "id": "mealPlan.plannedEatingDialog.planEatAria",
+    "kind": "Button",
+    "path": "src/features/meal-plan/PlannedEatingDialog.tsx"
+  },
+  "mealPlan.plannedEatingDialog.cancel": {
+    "id": "mealPlan.plannedEatingDialog.cancel",
+    "kind": "Button",
+    "path": "src/features/meal-plan/PlannedEatingDialog.tsx"
+  },
+  "mealPlan.readyFoodCarousel.shareBatch": {
+    "id": "mealPlan.readyFoodCarousel.shareBatch",
+    "kind": "IconButton",
+    "path": "src/features/meal-plan/ReadyFoodCarousel.tsx"
+  },
+  "mealPlan.readyFoodCarousel.clearSelection": {
+    "id": "mealPlan.readyFoodCarousel.clearSelection",
+    "kind": "IconButton",
+    "path": "src/features/meal-plan/ReadyFoodCarousel.tsx"
+  },
+  "mealPlan.readyFoodCarousel.share": {
+    "id": "mealPlan.readyFoodCarousel.share",
+    "kind": "IconButton",
+    "path": "src/features/meal-plan/ReadyFoodCarousel.tsx"
+  },
+  "mealPlan.readyFoodCarousel.eat": {
+    "id": "mealPlan.readyFoodCarousel.eat",
+    "kind": "IconButton",
+    "path": "src/features/meal-plan/ReadyFoodCarousel.tsx"
+  },
+  "notifications.notifications.unread": {
+    "id": "notifications.notifications.unread",
+    "kind": "Button",
+    "path": "src/features/notifications/Notifications.tsx"
+  },
+  "notifications.notifications.later": {
+    "id": "notifications.notifications.later",
+    "kind": "Button",
+    "path": "src/features/notifications/Notifications.tsx"
+  },
+  "notifications.notifications.allow": {
+    "id": "notifications.notifications.allow",
+    "kind": "Button",
+    "path": "src/features/notifications/Notifications.tsx"
+  },
+  "notifications.notifications.timeFor": {
+    "id": "notifications.notifications.timeFor",
+    "kind": "Input",
+    "path": "src/features/notifications/Notifications.tsx"
+  },
+  "planning.actualNutritionCorrection.apply": {
+    "id": "planning.actualNutritionCorrection.apply",
+    "kind": "Button",
+    "path": "src/features/planning/ActualNutritionCorrection.tsx"
+  },
+  "planning.actualNutritionCorrection.refresh": {
+    "id": "planning.actualNutritionCorrection.refresh",
+    "kind": "Button",
+    "path": "src/features/planning/ActualNutritionCorrection.tsx"
+  },
+  "planning.actualNutritionCorrection.cancel": {
+    "id": "planning.actualNutritionCorrection.cancel",
+    "kind": "Button",
+    "path": "src/features/planning/ActualNutritionCorrection.tsx"
+  },
+  "planning.dateNavigation.previous": {
+    "id": "planning.dateNavigation.previous",
+    "kind": "IconButton",
+    "path": "src/features/planning/DateNavigation.tsx"
+  },
+  "planning.dateNavigation.selected": {
+    "id": "planning.dateNavigation.selected",
+    "kind": "Input",
+    "path": "src/features/planning/DateNavigation.tsx"
+  },
+  "planning.dateNavigation.next": {
+    "id": "planning.dateNavigation.next",
+    "kind": "IconButton",
+    "path": "src/features/planning/DateNavigation.tsx"
+  },
+  "planning.productHistoryCorrectionDialog.bulkNotNow": {
+    "id": "planning.productHistoryCorrectionDialog.bulkNotNow",
+    "kind": "Button",
+    "path": "src/features/planning/ProductHistoryCorrectionDialog.tsx"
+  },
+  "planning.productHistoryCorrectionDialog.refresh": {
+    "id": "planning.productHistoryCorrectionDialog.refresh",
+    "kind": "Button",
+    "path": "src/features/planning/ProductHistoryCorrectionDialog.tsx"
+  },
+  "planning.productHistoryCorrectionDialog.bulkApply": {
+    "id": "planning.productHistoryCorrectionDialog.bulkApply",
+    "kind": "Button",
+    "path": "src/features/planning/ProductHistoryCorrectionDialog.tsx"
+  },
+  "planning.productNutritionPreview.correctProduct": {
+    "id": "planning.productNutritionPreview.correctProduct",
+    "kind": "Button",
+    "path": "src/features/planning/ProductNutritionPreview.tsx"
+  },
+  "recipes.recipeImport.restoreIngredient": {
+    "id": "recipes.recipeImport.restoreIngredient",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.fromData": {
+    "id": "recipes.recipeImport.fromData",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.fromText": {
+    "id": "recipes.recipeImport.fromText",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.enterManually": {
+    "id": "recipes.recipeImport.enterManually",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.specifyPackage": {
+    "id": "recipes.recipeImport.specifyPackage",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.includeCalculation": {
+    "id": "recipes.recipeImport.includeCalculation",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.removeFromRecipe": {
+    "id": "recipes.recipeImport.removeFromRecipe",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.checkedOpen": {
+    "id": "recipes.recipeImport.checkedOpen",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.errorDetails": {
+    "id": "recipes.recipeImport.errorDetails",
+    "kind": "Disclosure",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.copyRepair": {
+    "id": "recipes.recipeImport.copyRepair",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.example": {
+    "id": "recipes.recipeImport.example",
+    "kind": "Textarea",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.pasteClipboard": {
+    "id": "recipes.recipeImport.pasteClipboard",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.copyInstruction": {
+    "id": "recipes.recipeImport.copyInstruction",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.viewInstruction": {
+    "id": "recipes.recipeImport.viewInstruction",
+    "kind": "Disclosure",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.openFile": {
+    "id": "recipes.recipeImport.openFile",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.pasteJSON": {
+    "id": "recipes.recipeImport.pasteJSON",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.publicLink": {
+    "id": "recipes.recipeImport.publicLink",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.cancelLoad": {
+    "id": "recipes.recipeImport.cancelLoad",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.checkRecipe": {
+    "id": "recipes.recipeImport.checkRecipe",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.unknown": {
+    "id": "recipes.recipeImport.unknown",
+    "kind": "Input",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.viewSource": {
+    "id": "recipes.recipeImport.viewSource",
+    "kind": "Disclosure",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.instructions": {
+    "id": "recipes.recipeImport.instructions",
+    "kind": "Disclosure",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.editDetails": {
+    "id": "recipes.recipeImport.editDetails",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.openRecipe": {
+    "id": "recipes.recipeImport.openRecipe",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeImport.cancel": {
+    "id": "recipes.recipeImport.cancel",
+    "kind": "Button",
+    "path": "src/features/recipes/RecipeImport.tsx"
+  },
+  "recipes.recipeSortControl.recipes": {
+    "id": "recipes.recipeSortControl.recipes",
+    "kind": "Select",
+    "path": "src/features/recipes/RecipeSortControl.tsx"
+  },
+  "recipes.recipes.packRefresh": {
+    "id": "recipes.recipes.packRefresh",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.scan": {
+    "id": "recipes.recipes.scan",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.remove": {
+    "id": "recipes.recipes.remove",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.original": {
+    "id": "recipes.recipes.original",
+    "kind": "Link",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.noCategory": {
+    "id": "recipes.recipes.noCategory",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.refineQuantity": {
+    "id": "recipes.recipes.refineQuantity",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.removeFromRecipe": {
+    "id": "recipes.recipes.removeFromRecipe",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.returnUncalculated": {
+    "id": "recipes.recipes.returnUncalculated",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.sourceData": {
+    "id": "recipes.recipes.sourceData",
+    "kind": "Disclosure",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.refineRecipe": {
+    "id": "recipes.recipes.refineRecipe",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.deleteConfirm": {
+    "id": "recipes.recipes.deleteConfirm",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.resetSearch": {
+    "id": "recipes.recipes.resetSearch",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.recipes.resetCount": {
+    "id": "recipes.recipes.resetCount",
+    "kind": "Button",
+    "path": "src/features/recipes/Recipes.tsx"
+  },
+  "recipes.starterRecipeLibrary.retry": {
+    "id": "recipes.starterRecipeLibrary.retry",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.search": {
+    "id": "recipes.starterRecipeLibrary.search",
+    "kind": "SearchField",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.reset": {
+    "id": "recipes.starterRecipeLibrary.reset",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.open": {
+    "id": "recipes.starterRecipeLibrary.open",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.more": {
+    "id": "recipes.starterRecipeLibrary.more",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.save": {
+    "id": "recipes.starterRecipeLibrary.save",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "recipes.starterRecipeLibrary.originalMeasures": {
+    "id": "recipes.starterRecipeLibrary.originalMeasures",
+    "kind": "Button",
+    "path": "src/features/recipes/StarterRecipeLibrary.tsx"
+  },
+  "scanner.scannerDialog.offSource": {
+    "id": "scanner.scannerDialog.offSource",
+    "kind": "Link",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.noOffData": {
+    "id": "scanner.scannerDialog.noOffData",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.minimize": {
+    "id": "scanner.scannerDialog.minimize",
+    "kind": "IconButton",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.cameraSettings": {
+    "id": "scanner.scannerDialog.cameraSettings",
+    "kind": "Disclosure",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.otherMethods": {
+    "id": "scanner.scannerDialog.otherMethods",
+    "kind": "Disclosure",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.noBarcode": {
+    "id": "scanner.scannerDialog.noBarcode",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.labelNoBarcode": {
+    "id": "scanner.scannerDialog.labelNoBarcode",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.buy": {
+    "id": "scanner.scannerDialog.buy",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.otherFood": {
+    "id": "scanner.scannerDialog.otherFood",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.cancelTransfer": {
+    "id": "scanner.scannerDialog.cancelTransfer",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.useBarcode": {
+    "id": "scanner.scannerDialog.useBarcode",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.selectFound": {
+    "id": "scanner.scannerDialog.selectFound",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.supplementLabel": {
+    "id": "scanner.scannerDialog.supplementLabel",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.cancelOffSearch": {
+    "id": "scanner.scannerDialog.cancelOffSearch",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.offSearch": {
+    "id": "scanner.scannerDialog.offSearch",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.openOffDraft": {
+    "id": "scanner.scannerDialog.openOffDraft",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.createCard": {
+    "id": "scanner.scannerDialog.createCard",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.recognizeLabel": {
+    "id": "scanner.scannerDialog.recognizeLabel",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "scanner.scannerDialog.addReceiptItems": {
+    "id": "scanner.scannerDialog.addReceiptItems",
+    "kind": "Button",
+    "path": "src/features/scanner/ScannerDialog.tsx"
+  },
+  "settings.backupSettings.cancel": {
+    "id": "settings.backupSettings.cancel",
+    "kind": "Button",
+    "path": "src/features/settings/BackupSettings.tsx"
+  },
+  "settings.backupSettings.save": {
+    "id": "settings.backupSettings.save",
+    "kind": "Button",
+    "path": "src/features/settings/BackupSettings.tsx"
+  },
+  "settings.diagnosticsSettings.latestError": {
+    "id": "settings.diagnosticsSettings.latestError",
+    "kind": "Button",
+    "path": "src/features/settings/DiagnosticsSettings.tsx"
+  },
+  "settings.diagnosticsSettings.recentErrors": {
+    "id": "settings.diagnosticsSettings.recentErrors",
+    "kind": "Disclosure",
+    "path": "src/features/settings/DiagnosticsSettings.tsx"
+  },
+  "settings.diagnosticsSettings.supportHeading": {
+    "id": "settings.diagnosticsSettings.supportHeading",
+    "kind": "Disclosure",
+    "path": "src/features/settings/DiagnosticsSettings.tsx"
+  },
+  "settings.inspector.exit": {
+    "id": "settings.inspector.exit",
+    "kind": "Button",
+    "path": "src/features/settings/Inspector.tsx"
+  },
+  "settings.inspector.reference": {
+    "id": "settings.inspector.reference",
+    "kind": "Textarea",
+    "path": "src/features/settings/Inspector.tsx"
+  },
+  "settings.nutritionNorms.method": {
+    "id": "settings.nutritionNorms.method",
+    "kind": "Disclosure",
+    "path": "src/features/settings/NutritionNorms.tsx"
+  },
+  "settings.nutritionNorms.mifflinSource": {
+    "id": "settings.nutritionNorms.mifflinSource",
+    "kind": "Link",
+    "path": "src/features/settings/NutritionNorms.tsx"
+  },
+  "settings.nutritionNorms.driSource": {
+    "id": "settings.nutritionNorms.driSource",
+    "kind": "Link",
+    "path": "src/features/settings/NutritionNorms.tsx"
+  },
+  "settings.nutritionNorms.nihSource": {
+    "id": "settings.nutritionNorms.nihSource",
+    "kind": "Link",
+    "path": "src/features/settings/NutritionNorms.tsx"
+  },
+  "settings.nutritionNorms.activityFactor": {
+    "id": "settings.nutritionNorms.activityFactor",
+    "kind": "Select",
+    "path": "src/features/settings/NutritionNorms.tsx"
+  },
+  "settings.originalLanguageBackupSettings.archiveDownload": {
+    "id": "settings.originalLanguageBackupSettings.archiveDownload",
+    "kind": "Button",
+    "path": "src/features/settings/OriginalLanguageBackupSettings.tsx"
+  },
+  "settings.originalLanguageBackupSettings.archiveImport": {
+    "id": "settings.originalLanguageBackupSettings.archiveImport",
+    "kind": "Button",
+    "path": "src/features/settings/OriginalLanguageBackupSettings.tsx"
+  },
+  "sharing.shareDialog.retry": {
+    "id": "sharing.shareDialog.retry",
+    "kind": "Button",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.back": {
+    "id": "sharing.shareDialog.back",
+    "kind": "Button",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.next": {
+    "id": "sharing.shareDialog.next",
+    "kind": "Button",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.regenerate": {
+    "id": "sharing.shareDialog.regenerate",
+    "kind": "Button",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.close": {
+    "id": "sharing.shareDialog.close",
+    "kind": "Button",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.exactStockQuantity": {
+    "id": "sharing.shareDialog.exactStockQuantity",
+    "kind": "Input",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareDialog.stockQuantity": {
+    "id": "sharing.shareDialog.stockQuantity",
+    "kind": "Input",
+    "path": "src/features/sharing/ShareDialog.tsx"
+  },
+  "sharing.shareReceivePanel.instructions": {
+    "id": "sharing.shareReceivePanel.instructions",
+    "kind": "Disclosure",
+    "path": "src/features/sharing/ShareReceivePanel.tsx"
+  },
+  "shopping.readyStock.count": {
+    "id": "shopping.readyStock.count",
+    "kind": "Input",
+    "path": "src/features/shopping/ReadyStock.tsx"
+  },
+  "shopping.readyStock.cancel": {
+    "id": "shopping.readyStock.cancel",
+    "kind": "Button",
+    "path": "src/features/shopping/ReadyStock.tsx"
+  },
+  "shopping.shopping.done": {
+    "id": "shopping.shopping.done",
+    "kind": "Button",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.resetFilter": {
+    "id": "shopping.shopping.resetFilter",
+    "kind": "Button",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.expectedExpiry": {
+    "id": "shopping.shopping.expectedExpiry",
+    "kind": "Input",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.dailyNeeds": {
+    "id": "shopping.shopping.dailyNeeds",
+    "kind": "Disclosure",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.buy": {
+    "id": "shopping.shopping.buy",
+    "kind": "IconButton",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.share": {
+    "id": "shopping.shopping.share",
+    "kind": "IconButton",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.cancel": {
+    "id": "shopping.shopping.cancel",
+    "kind": "Button",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.today": {
+    "id": "shopping.shopping.today",
+    "kind": "Button",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "shopping.shopping.reverseAction": {
+    "id": "shopping.shopping.reverseAction",
+    "kind": "Button",
+    "path": "src/features/shopping/Shopping.tsx"
+  },
+  "smartScanner.consumptionAmountFields.amountShare": {
+    "id": "smartScanner.consumptionAmountFields.amountShare",
+    "kind": "Input",
+    "path": "src/features/smart-scanner/ConsumptionAmountFields.tsx"
+  },
+  "smartScanner.eatScannedProduct.recordDiary": {
+    "id": "smartScanner.eatScannedProduct.recordDiary",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/EatScannedProduct.tsx"
+  },
+  "smartScanner.eatScannedProduct.cancel": {
+    "id": "smartScanner.eatScannedProduct.cancel",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/EatScannedProduct.tsx"
+  },
+  "smartScanner.eatUnknownScannedProduct.recordDiary": {
+    "id": "smartScanner.eatUnknownScannedProduct.recordDiary",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/EatUnknownScannedProduct.tsx"
+  },
+  "smartScanner.eatUnknownScannedProduct.cancel": {
+    "id": "smartScanner.eatUnknownScannedProduct.cancel",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/EatUnknownScannedProduct.tsx"
+  },
+  "smartScanner.ingredientScanActionDialog.cancel": {
+    "id": "smartScanner.ingredientScanActionDialog.cancel",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/IngredientScanActionDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.recognizePhoto": {
+    "id": "smartScanner.receiptImportDialog.recognizePhoto",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.manualItem": {
+    "id": "smartScanner.receiptImportDialog.manualItem",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.cancelOcr": {
+    "id": "smartScanner.receiptImportDialog.cancelOcr",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.restoreText": {
+    "id": "smartScanner.receiptImportDialog.restoreText",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.keepSource": {
+    "id": "smartScanner.receiptImportDialog.keepSource",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.restoreJson": {
+    "id": "smartScanner.receiptImportDialog.restoreJson",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.validateJson": {
+    "id": "smartScanner.receiptImportDialog.validateJson",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.chooseJsonFile": {
+    "id": "smartScanner.receiptImportDialog.chooseJsonFile",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.jsonFormat": {
+    "id": "smartScanner.receiptImportDialog.jsonFormat",
+    "kind": "Disclosure",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.catalogueProduct": {
+    "id": "smartScanner.receiptImportDialog.catalogueProduct",
+    "kind": "SearchSelect",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.addToPurchases": {
+    "id": "smartScanner.receiptImportDialog.addToPurchases",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.receiptImportDialog.backScanner": {
+    "id": "smartScanner.receiptImportDialog.backScanner",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/ReceiptImportDialog.tsx"
+  },
+  "smartScanner.smartScannerFlow.openProductCard": {
+    "id": "smartScanner.smartScannerFlow.openProductCard",
+    "kind": "Button",
+    "path": "src/features/smart-scanner/SmartScannerFlow.tsx"
+  },
+  "scanner.foodVisionPanel.cancel": {
+    "id": "scanner.foodVisionPanel.cancel",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.retry": {
+    "id": "scanner.foodVisionPanel.retry",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.closeCandidates": {
+    "id": "scanner.foodVisionPanel.closeCandidates",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.searchOwnCatalogue": {
+    "id": "scanner.foodVisionPanel.searchOwnCatalogue",
+    "kind": "SearchField",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.reference": {
+    "id": "scanner.foodVisionPanel.reference",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.continueProduct": {
+    "id": "scanner.foodVisionPanel.continueProduct",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.buy": {
+    "id": "scanner.foodVisionPanel.buy",
+    "kind": "Button",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "scanner.foodVisionPanel.licences": {
+    "id": "scanner.foodVisionPanel.licences",
+    "kind": "Disclosure",
+    "path": "src/features/scanner/vision/FoodVisionPanel.tsx"
+  },
+  "shared.dialog.minimize": {
+    "id": "shared.dialog.minimize",
+    "kind": "IconButton",
+    "path": "src/ui/EntityDialogShell.tsx"
+  },
+  "shared.dialog.close": {
+    "id": "shared.dialog.close",
+    "kind": "IconButton",
+    "path": "src/ui/EntityDialogShell.tsx"
+  },
+  "shared.search.clear": {
+    "id": "shared.search.clear",
+    "kind": "Button",
+    "path": "src/ui/SearchField.tsx"
+  },
+  "shared.portion.decrease": {
+    "id": "shared.portion.decrease",
+    "kind": "IconButton",
+    "path": "src/ui/PortionStepper.tsx"
+  },
+  "shared.portion.increase": {
+    "id": "shared.portion.increase",
+    "kind": "IconButton",
+    "path": "src/ui/PortionStepper.tsx"
+  },
+  "shared.photo.choose": {
+    "id": "shared.photo.choose",
+    "kind": "Button",
+    "path": "src/ui/PhotoInput.tsx"
+  },
+  "shared.photo.capture": {
+    "id": "shared.photo.capture",
+    "kind": "Button",
+    "path": "src/ui/PhotoInput.tsx"
+  },
+  "shared.info.open": {
+    "id": "shared.info.open",
+    "kind": "Button",
+    "path": "src/ui/InfoBadgePopover.tsx"
+  },
+  "shared.operation.hide": {
+    "id": "shared.operation.hide",
+    "kind": "IconButton",
+    "path": "src/ui/OperationFab.tsx"
+  },
+  "shared.select.option": {
+    "id": "shared.select.option",
+    "kind": "Option",
+    "path": "src/ui/SearchSelect.tsx"
+  },
+  "shared.autocomplete.option": {
+    "id": "shared.autocomplete.option",
+    "kind": "Option",
+    "path": "src/ui/FreeTextAutocomplete.tsx"
+  },
+  "shared.crop.edge": {
+    "id": "shared.crop.edge",
+    "kind": "Input",
+    "path": "src/ui/ImageCropDialog.tsx"
+  },
+  "shared.crop.rotate": {
+    "id": "shared.crop.rotate",
+    "kind": "Button",
+    "path": "src/ui/ImageCropDialog.tsx"
+  },
+  "shared.crop.reset": {
+    "id": "shared.crop.reset",
+    "kind": "Button",
+    "path": "src/ui/ImageCropDialog.tsx"
+  },
+  "shared.crop.apply": {
+    "id": "shared.crop.apply",
+    "kind": "Button",
+    "path": "src/ui/ImageCropDialog.tsx"
+  },
+  "shared.crop.skip": {
+    "id": "shared.crop.skip",
+    "kind": "Button",
+    "path": "src/ui/ImageCropDialog.tsx"
+  },
+  "shared.crop.cancel": {
+    "id": "shared.crop.cancel",
+    "kind": "Button",
+    "path": "src/ui/ImageCropDialog.tsx"
   }
 }

@@ -13,7 +13,7 @@ export function ConsumptionAmountFields({quantity,onQuantity,packageMilli,unitLa
  let fraction=.01
  if(packageMilli&&packageMilli>0){try{fraction=Math.max(.01,Math.min(1,amountInput(quantity)/packageMilli))}catch{/* incomplete amount */}}
  return <>
-  {packageMilli!==undefined&&packageMilli>0&&<FloatingLabel caption={t('scanEat.amountShare')}><input aria-label={t('scanEat.amountShare')} type="range" min=".01" max="1" step=".01" disabled={busy} value={fraction} onChange={e=>onQuantity(String(Math.round(Number(e.target.value)*packageMilli)/1000))}/></FloatingLabel>}
+  {packageMilli!==undefined&&packageMilli>0&&<FloatingLabel caption={t('scanEat.amountShare')}><input data-testid="smartScanner.consumptionAmountFields.amountShare" aria-label={t('scanEat.amountShare')} type="range" min=".01" max="1" step=".01" disabled={busy} value={fraction} onChange={e=>onQuantity(String(Math.round(Number(e.target.value)*packageMilli)/1000))}/></FloatingLabel>}
   <div className={styles.grid}>
    <FloatingLabel caption={<RequiredText>{unitLabel?t('scanEat.quantityWithUnit',{unit:unitLabel}):t('scanEat.quantity')}</RequiredText>}><input ref={amountRef} name="quantity" required inputMode="decimal" value={quantity} disabled={busy} onChange={e=>onQuantity(e.target.value)}/></FloatingLabel>
    {unitControl}

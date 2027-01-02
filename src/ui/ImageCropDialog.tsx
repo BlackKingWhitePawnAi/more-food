@@ -92,12 +92,12 @@ export function ImageCropDialog({file,onSelect,onCancel,onTransformSelect}:Props
      <div className={styles.rectangle} aria-hidden="true" style={{insetInlineStart:rect.x*100+'%',insetBlockStart:rect.y*100+'%',inlineSize:rect.width*100+'%',blockSize:rect.height*100+'%'}}/>
    </div></div>:!error?<p role="status">{t('crop.preparing')}</p>:null}
    {preview&&<><p className={styles.hint}>{t('crop.hint')}</p>
-   <div className={styles.edges}>{edges.map(key=><label key={key}>{labels[key]} <input type="range" aria-label={t('crop.edgeAria',{edge:labels[key]})} min={0} max={90} step={1} value={Math.round(selected[key]*100)} disabled={busy} onChange={e=>setRect(cropEdge(rectRef.current,key,Number(e.target.value)/100))}/></label>)}</div>
-   <div className={styles.actions}><Button variant="text" disabled={busy} onClick={()=>setRotation(previous=>((previous+90)%360) as PictureTransform['rotate'])}>{t('crop.rotate')}</Button><Button variant="text" disabled={busy} onClick={()=>{setRect(fullCrop());setRotation(0)}}>{t('crop.reset')}</Button></div>
+   <div className={styles.edges}>{edges.map(key=><label key={key}>{labels[key]} <input data-testid="shared.crop.edge" type="range" aria-label={t('crop.edgeAria',{edge:labels[key]})} min={0} max={90} step={1} value={Math.round(selected[key]*100)} disabled={busy} onChange={e=>setRect(cropEdge(rectRef.current,key,Number(e.target.value)/100))}/></label>)}</div>
+   <div className={styles.actions}><Button data-testid="shared.crop.rotate" variant="text" disabled={busy} onClick={()=>setRotation(previous=>((previous+90)%360) as PictureTransform['rotate'])}>{t('crop.rotate')}</Button><Button data-testid="shared.crop.reset" variant="text" disabled={busy} onClick={()=>{setRect(fullCrop());setRotation(0)}}>{t('crop.reset')}</Button></div>
    {rotation!==0&&<p role="status" className={styles.hint}>{t('crop.rotation',{rotation})}</p>}</>}
    {error&&<p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
    {busy&&<progress aria-label={t('crop.progress')}/>}
-   <div className={styles.actions}><Button disabled={!preview||busy} onClick={()=>void apply()} >{onTransformSelect?t('crop.apply'):t('crop.recognize')}</Button><Button variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>{t('crop.skip')}</Button><Button variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
+   <div className={styles.actions}><Button data-testid="shared.crop.apply" disabled={!preview||busy} onClick={()=>void apply()} >{onTransformSelect?t('crop.apply'):t('crop.recognize')}</Button><Button data-testid="shared.crop.skip" variant="outlined" disabled={busy} onClick={()=>onSelect(file)}>{t('crop.skip')}</Button><Button data-testid="shared.crop.cancel" variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
   </div>
  </EntityDialogShell>
 }

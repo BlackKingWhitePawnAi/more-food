@@ -130,8 +130,8 @@ export function EntityDialogShell({title,testId,onCancel,children,returnFocusRef
     onCancel={event=>{event.preventDefault();event.stopPropagation();close()}} onSubmit={event=>event.stopPropagation()}>
     <header className={styles.header}><h2 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h2>
       <div className={styles.headerActions}>
-        {registration.managed&&<IconButton icon="minimize" label={t('dialog.minimize')} onClick={minimize}/>}
-        <IconButton icon="close" label={closeLabel??t('dialog.close')} onClick={close}/>
+        {registration.managed&&<IconButton data-testid="shared.dialog.minimize" icon="minimize" label={t('dialog.minimize')} onClick={minimize}/>}
+        <IconButton data-testid="shared.dialog.close" icon="close" label={closeLabel??t('dialog.close')} onClick={close}/>
       </div></header>
     {presentation==='fullscreen'?<div className={styles.fullscreenContent}>{content}</div>:content}
   </dialog>

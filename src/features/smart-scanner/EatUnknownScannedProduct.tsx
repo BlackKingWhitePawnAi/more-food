@@ -47,6 +47,6 @@ export function EatUnknownScannedProduct({gtin,off,onDone,onCancel,diagnosticTra
     {preview&&<section className={styles.summary} aria-label={t('scanEat.amountNutrition')}>{NUTRIENT_KEYS.map(k=><small key={k}>{t(`scanEat.short.${k}`)}: {preview!.perServing[k].status==='unknown'?'?':formatNumber(locale,preview!.perServing[k].known,{maximumFractionDigits:3})+(k==='kcal'?'':' '+t('starter.grams'))}</small>)}</section>}
     {NUTRIENT_KEYS.some(k=>fields[k]==='')&&<small>{t('scanEat.unknownNutrients')}</small>}
     {action.error&&<p role="alert">{action.error}</p>}
-    <div className={styles.actions}><Button icon="check" type="submit" disabled={action.busy}>{t('scanEat.recordDiary')}</Button><Button variant="text" disabled={action.busy} onClick={close}>{t('common.cancel')}</Button></div>
+    <div className={styles.actions}><Button data-testid="smartScanner.eatUnknownScannedProduct.recordDiary" icon="check" type="submit" disabled={action.busy}>{t('scanEat.recordDiary')}</Button><Button data-testid="smartScanner.eatUnknownScannedProduct.cancel" variant="text" disabled={action.busy} onClick={close}>{t('common.cancel')}</Button></div>
   </form>}</EntityDialogShell>
 }

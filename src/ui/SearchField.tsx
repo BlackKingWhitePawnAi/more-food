@@ -10,7 +10,7 @@ export function SearchField({label,hint,value,onChange,inputRef,testId}:{testId?
  const hintId=useId()
  const input=useRef<HTMLInputElement>(null)
  useImperativeHandle(inputRef,()=>input.current!,[])
- return <div className={styles.search}>
+ return <div className={styles.search} data-inspector-scope={testId}>
   <label className={styles.label}>
    <Icon name="search"/>
    <span className={styles.content}>
@@ -27,7 +27,7 @@ export function SearchField({label,hint,value,onChange,inputRef,testId}:{testId?
 
 /** The same keyboard/touch action for filters and editable search drafts. */
 export function SearchClearButton({label,onClear,className='',disabled=false}:{label:string;onClear:()=>void;className?:string;disabled?:boolean}){
- return <button type="button" className={styles.clear+' '+className} aria-label={label} disabled={disabled}
+ return <button data-testid="shared.search.clear" type="button" className={styles.clear+' '+className} aria-label={label} disabled={disabled}
   onPointerDown={event=>{if(event.isPrimary&&event.button===0)event.preventDefault()}} onClick={onClear}><Icon name="close"/></button>
 }
 
@@ -35,7 +35,7 @@ export function SearchClearButton({label,onClear,className='',disabled=false}:{l
  * The clear action is outside the label and never submits the form. */
 export function OutlinedSearchField({label,clearLabel,value,onChange,...inputProps}:{label:string;clearLabel:string;value:string;onChange:(value:string)=>void}&Omit<InputHTMLAttributes<HTMLInputElement>,'value'|'onChange'|'type'>){
  const input=useRef<HTMLInputElement>(null)
- return <div className={styles.outlinedRow}>
+ return <div className={styles.outlinedRow} data-inspector-scope={(inputProps as {'data-testid'?:string})['data-testid']}>
   <FloatingLabel caption={label}><input {...inputProps} ref={input} type="search" className={styles.nativeSearch} value={value} onChange={event=>onChange(event.target.value)}/></FloatingLabel>
   {value&&!inputProps.disabled&&<SearchClearButton label={clearLabel} onClear={()=>{input.current?.focus();onChange('')}}/>}
  </div>

@@ -1,0 +1,4634 @@
+{
+  "source": "Google Sheet Контролы A2:F223, 2027-01-02; reviewed public metadata only",
+  "controls": [
+    {
+      "id": "analytics.period.select",
+      "label": "Период графиков / Неделя / Месяц",
+      "kind": "SegmentedControl",
+      "anchor": "tour-analytics-period",
+      "keys": [
+        "analytics.chartPeriod",
+        "analytics.week",
+        "analytics.month"
+      ]
+    },
+    {
+      "id": "analytics.report.back",
+      "label": "Назад к графикам",
+      "kind": "IconButton",
+      "anchor": "analytics.report.back",
+      "keys": [
+        "report.backCharts"
+      ]
+    },
+    {
+      "id": "analytics.report.open",
+      "label": "Итоги периода",
+      "kind": "Button",
+      "anchor": "open-period-report",
+      "keys": [
+        "analytics.periodReport"
+      ]
+    },
+    {
+      "id": "analytics.report.preview",
+      "label": "{title}. {period}. Дневник: {recorded} из {elapsed}; полные КБЖУ: {complete}. Подробности — «Итоги текстом».",
+      "kind": "Image",
+      "anchor": "period-report-preview",
+      "keys": [
+        "report.previewAlt"
+      ]
+    },
+    {
+      "id": "analytics.report.save",
+      "label": "Сохранить изображение",
+      "kind": "Button",
+      "anchor": "analytics.report.save",
+      "keys": [
+        "report.saveImage"
+      ]
+    },
+    {
+      "id": "analytics.report.screen",
+      "label": "Итоги периода",
+      "kind": "Screen",
+      "anchor": "analytics.report.screen",
+      "keys": [
+        "report.periodTitle"
+      ]
+    },
+    {
+      "id": "analytics.report.share",
+      "label": "Поделиться",
+      "kind": "Button",
+      "anchor": "analytics.report.share",
+      "keys": [
+        "report.share"
+      ]
+    },
+    {
+      "id": "analytics.trend.data",
+      "label": "Данные динамики / Факт / План",
+      "kind": "SegmentedControl",
+      "anchor": "analytics.trend.data",
+      "keys": [
+        "analytics.trendData",
+        "analytics.actual",
+        "analytics.planned"
+      ]
+    },
+    {
+      "id": "analytics.trend.mode",
+      "label": "Режим динамики / По дням / Среднее 7 дней",
+      "kind": "SegmentedControl",
+      "anchor": "analytics.trend.mode",
+      "keys": [
+        "analytics.trendMode",
+        "analytics.daily",
+        "analytics.rolling"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.actions",
+      "label": "Действия ингредиента {name}",
+      "kind": "ActionMenu",
+      "anchor": "catalogue.ingredient.actions",
+      "keys": [
+        "catalogue.ingredientActions"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.basis",
+      "label": "На",
+      "kind": "Select",
+      "anchor": "catalogue.ingredient.basis",
+      "keys": [
+        "catalogue.basis"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.copy",
+      "label": "Копировать",
+      "kind": "MenuItem",
+      "anchor": "catalogue.ingredient.copy",
+      "keys": [
+        "catalogue.copy"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.density",
+      "label": "Плотность, г/мл (необязательно)",
+      "kind": "Input",
+      "anchor": "catalogue.ingredient.density",
+      "keys": [
+        "catalogue.density"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.edit",
+      "label": "Изменить",
+      "kind": "MenuItem",
+      "anchor": "catalogue.ingredient.edit",
+      "keys": [
+        "catalogue.edit"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.editor",
+      "label": "Редактировать ингредиент / Копия ингредиента / Новый ингредиент",
+      "kind": "Dialog",
+      "anchor": "catalogue.ingredient.editor",
+      "keys": [
+        "catalogue.editIngredient",
+        "catalogue.copyIngredient",
+        "catalogue.newIngredient"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.name",
+      "label": "Название",
+      "kind": "Input",
+      "anchor": "catalogue.ingredient.name",
+      "keys": [
+        "catalogue.name"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.pieceWeight",
+      "label": "Вес съедобной части штуки, г",
+      "kind": "Input",
+      "anchor": "catalogue.ingredient.pieceWeight",
+      "keys": [
+        "catalogue.pieceWeight"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.save",
+      "label": "Сохранить / Сохранение…",
+      "kind": "Button",
+      "anchor": "catalogue.ingredient.save",
+      "keys": [
+        "catalogue.save",
+        "catalogue.saving"
+      ]
+    },
+    {
+      "id": "catalogue.ingredient.unit",
+      "label": "Базовая единица",
+      "kind": "Select",
+      "anchor": "catalogue.ingredient.unit",
+      "keys": [
+        "catalogue.baseUnit"
+      ]
+    },
+    {
+      "id": "catalogue.label.dialog",
+      "label": "Распознавание этикетки",
+      "kind": "Dialog",
+      "anchor": "catalogue.label.dialog",
+      "keys": [
+        "catalogue.ocrTitle"
+      ]
+    },
+    {
+      "id": "catalogue.list.add",
+      "label": "Добавить",
+      "kind": "ActionMenu",
+      "anchor": "tour-products-add",
+      "keys": [
+        "catalogue.add"
+      ]
+    },
+    {
+      "id": "catalogue.list.ingredient",
+      "label": "Добавить ингредиент",
+      "kind": "MenuItem",
+      "anchor": "catalogue.list.ingredient",
+      "keys": [
+        "catalogue.addIngredient"
+      ]
+    },
+    {
+      "id": "catalogue.list.label",
+      "label": "Распознать фото этикетки / Этикетка",
+      "kind": "Button",
+      "anchor": "catalogue.list.label",
+      "keys": [
+        "catalogue.recognizeLabel",
+        "catalogue.label"
+      ]
+    },
+    {
+      "id": "catalogue.list.product",
+      "label": "Добавить товар",
+      "kind": "MenuItem",
+      "anchor": "catalogue.list.product",
+      "keys": [
+        "catalogue.addProduct"
+      ]
+    },
+    {
+      "id": "catalogue.list.scanner",
+      "label": "Сканировать товар / Сканировать",
+      "kind": "Button",
+      "anchor": "catalogue.list.scanner",
+      "keys": [
+        "catalogue.scanProduct",
+        "catalogue.scan"
+      ]
+    },
+    {
+      "id": "catalogue.list.search",
+      "label": "Поиск в каталоге",
+      "kind": "SearchField",
+      "anchor": "catalogue.list.search",
+      "keys": [
+        "catalogue.search"
+      ]
+    },
+    {
+      "id": "catalogue.list.tabs",
+      "label": "Вид каталога / Ингредиенты ({value}) / Товары ({value})",
+      "kind": "SegmentedControl",
+      "anchor": "tour-products-tabs",
+      "keys": [
+        "catalogue.view",
+        "catalogue.ingredientCount",
+        "catalogue.productCount"
+      ]
+    },
+    {
+      "id": "catalogue.product.actions",
+      "label": "Действия товара {name}",
+      "kind": "ActionMenu",
+      "anchor": "catalogue.product.actions",
+      "keys": [
+        "catalogue.productActions"
+      ]
+    },
+    {
+      "id": "catalogue.product.barcode",
+      "label": "Сканировать заново / Сканировать штрихкод",
+      "kind": "Button",
+      "anchor": "catalogue.product.barcode",
+      "keys": [
+        "catalogue.rescan",
+        "catalogue.scanBarcode"
+      ]
+    },
+    {
+      "id": "catalogue.product.basis",
+      "label": "На",
+      "kind": "Select",
+      "anchor": "catalogue.product.basis",
+      "keys": [
+        "catalogue.basis"
+      ]
+    },
+    {
+      "id": "catalogue.product.brand",
+      "label": "Бренд",
+      "kind": "Combobox",
+      "anchor": "catalogue.product.brand",
+      "keys": [
+        "catalogue.brand"
+      ]
+    },
+    {
+      "id": "catalogue.product.createIngredient",
+      "label": "Создать ингредиент",
+      "kind": "IconButton",
+      "anchor": "catalogue.product.createIngredient",
+      "keys": [
+        "catalogue.createIngredient"
+      ]
+    },
+    {
+      "id": "catalogue.product.edit",
+      "label": "Изменить",
+      "kind": "MenuItem",
+      "anchor": "catalogue.product.edit",
+      "keys": [
+        "catalogue.edit"
+      ]
+    },
+    {
+      "id": "catalogue.product.editor",
+      "label": "Редактировать товар / Новый товар",
+      "kind": "Dialog",
+      "anchor": "catalogue.product.editor",
+      "keys": [
+        "catalogue.editProduct",
+        "catalogue.newProduct"
+      ]
+    },
+    {
+      "id": "catalogue.product.ingredient",
+      "label": "Ингредиент",
+      "kind": "SearchSelect",
+      "anchor": "catalogue.product.ingredient",
+      "keys": [
+        "catalogue.ingredient"
+      ]
+    },
+    {
+      "id": "catalogue.product.name",
+      "label": "Название",
+      "kind": "Input",
+      "anchor": "catalogue.product.name",
+      "keys": [
+        "catalogue.name"
+      ]
+    },
+    {
+      "id": "catalogue.product.packageQty",
+      "label": "Размер упаковки",
+      "kind": "Input",
+      "anchor": "catalogue.product.packageQty",
+      "keys": [
+        "catalogue.packageSize"
+      ]
+    },
+    {
+      "id": "catalogue.product.packageUnit",
+      "label": "Единица фасовки",
+      "kind": "Select",
+      "anchor": "catalogue.product.packageUnit",
+      "keys": [
+        "catalogue.packageUnit"
+      ]
+    },
+    {
+      "id": "catalogue.product.save",
+      "label": "Сохранить / Сохранение…",
+      "kind": "Button",
+      "anchor": "catalogue.product.save",
+      "keys": [
+        "catalogue.save",
+        "catalogue.saving"
+      ]
+    },
+    {
+      "id": "catalogue.product.shelfLife",
+      "label": "Расчётный срок хранения, дней",
+      "kind": "Input",
+      "anchor": "catalogue.product.shelfLife",
+      "keys": [
+        "catalogue.shelfLife"
+      ]
+    },
+    {
+      "id": "header.map.back",
+      "label": "Назад к разделу",
+      "kind": "IconButton",
+      "anchor": "header.map.back",
+      "keys": [
+        "nav.back"
+      ]
+    },
+    {
+      "id": "header.map.open",
+      "label": "Карта",
+      "kind": "IconButton",
+      "anchor": "tour-map",
+      "keys": [
+        "nav.map"
+      ]
+    },
+    {
+      "id": "header.notifications.open",
+      "label": "Уведомления, непрочитанных: {count} / Уведомления",
+      "kind": "IconButton",
+      "anchor": "tour-notifications",
+      "keys": [
+        "notifications.unreadCount",
+        "notifications.title"
+      ]
+    },
+    {
+      "id": "header.scanner.open",
+      "label": "Открыть сканер",
+      "kind": "IconButton",
+      "anchor": "tour-scanner",
+      "keys": [
+        "shell.scanner"
+      ]
+    },
+    {
+      "id": "header.settings.open",
+      "label": "Настройки",
+      "kind": "Button",
+      "anchor": "tour-settings",
+      "keys": [
+        "nav.settings"
+      ]
+    },
+    {
+      "id": "map.city.search",
+      "label": "Найти город",
+      "kind": "SearchField",
+      "anchor": "tour-map-city",
+      "keys": [
+        "map.findCity"
+      ]
+    },
+    {
+      "id": "map.menu.dish",
+      "label": "Добавить блюдо вручную",
+      "kind": "Button",
+      "anchor": "map.menu.dish",
+      "keys": [
+        "map.addDish"
+      ]
+    },
+    {
+      "id": "map.menu.import",
+      "label": "Импортировать меню",
+      "kind": "Button",
+      "anchor": "map.menu.import",
+      "keys": [
+        "map.importMenu"
+      ]
+    },
+    {
+      "id": "map.places.category",
+      "label": "Категория места / Все / Магазины / Кафе и рестораны / Избранное",
+      "kind": "SegmentedControl",
+      "anchor": "map.places.category",
+      "keys": [
+        "map.category",
+        "recipe.all",
+        "map.stores",
+        "map.foodPlaces",
+        "map.favorites"
+      ]
+    },
+    {
+      "id": "map.places.nearby",
+      "label": "Искать здесь / Ищем…",
+      "kind": "Button",
+      "anchor": "tour-map-search",
+      "keys": [
+        "map.searchHere",
+        "map.searching"
+      ]
+    },
+    {
+      "id": "map.places.new",
+      "label": "Добавить вручную",
+      "kind": "Button",
+      "anchor": "map.places.new",
+      "keys": [
+        "map.addManual"
+      ]
+    },
+    {
+      "id": "map.places.search",
+      "label": "Поиск мест",
+      "kind": "SearchField",
+      "anchor": "map.places.search",
+      "keys": [
+        "map.searchPlaces"
+      ]
+    },
+    {
+      "id": "map.screen.root",
+      "label": "Карта заведений",
+      "kind": "Screen",
+      "anchor": "map.screen.root",
+      "keys": [
+        "map.title"
+      ]
+    },
+    {
+      "id": "map.sheet.toggle",
+      "label": "Свернуть панель / Развернуть панель",
+      "kind": "Button",
+      "anchor": "map.sheet.toggle",
+      "keys": [
+        "map.collapsePanel",
+        "map.expandPanel"
+      ]
+    },
+    {
+      "id": "map.venue.editor",
+      "label": "Редактировать заведение / Добавить заведение",
+      "kind": "Dialog",
+      "anchor": "map.venue.editor",
+      "keys": [
+        "map.editVenue",
+        "map.addVenue"
+      ]
+    },
+    {
+      "id": "map.venue.kind",
+      "label": "Тип заведения",
+      "kind": "Select",
+      "anchor": "map.venue.kind",
+      "keys": [
+        "map.kind"
+      ]
+    },
+    {
+      "id": "map.venue.latitude",
+      "label": "Широта",
+      "kind": "Input",
+      "anchor": "map.venue.latitude",
+      "keys": [
+        "map.latitude"
+      ]
+    },
+    {
+      "id": "map.venue.longitude",
+      "label": "Долгота",
+      "kind": "Input",
+      "anchor": "map.venue.longitude",
+      "keys": [
+        "map.longitude"
+      ]
+    },
+    {
+      "id": "map.venue.name",
+      "label": "Название",
+      "kind": "Input",
+      "anchor": "map.venue.name",
+      "keys": [
+        "map.name"
+      ]
+    },
+    {
+      "id": "map.venue.save",
+      "label": "Сохранить заведение",
+      "kind": "Button",
+      "anchor": "map.venue.save",
+      "keys": [
+        "map.saveVenue"
+      ]
+    },
+    {
+      "id": "meal.actual.time",
+      "label": "Время употребления",
+      "kind": "Input",
+      "anchor": "meal.actual.time",
+      "keys": [
+        "scanEat.time"
+      ]
+    },
+    {
+      "id": "meal.composer.cook",
+      "label": "Запланировать приготовление / Готовить",
+      "kind": "Button",
+      "anchor": "tour-plan-cook",
+      "keys": [
+        "meal.planCookAria",
+        "meal.cook"
+      ]
+    },
+    {
+      "id": "meal.composer.eat",
+      "label": "Добавить употребление / Запланировать съесть / Съесть / Запланировать",
+      "kind": "Button",
+      "anchor": "tour-plan-eat",
+      "keys": [
+        "meal.addConsumption",
+        "meal.planEatAria",
+        "meal.eat",
+        "meal.plan"
+      ]
+    },
+    {
+      "id": "meal.cooking.createRecipe",
+      "label": "Создать рецепт",
+      "kind": "IconButton",
+      "anchor": "meal.cooking.createRecipe",
+      "keys": [
+        "planCooking.createRecipe"
+      ]
+    },
+    {
+      "id": "meal.cooking.date",
+      "label": "Дата",
+      "kind": "Input",
+      "anchor": "meal.cooking.date",
+      "keys": [
+        "directMeal.date"
+      ]
+    },
+    {
+      "id": "meal.cooking.dialog",
+      "label": "Добавить готовую партию / Запланировать готовую партию / Новое приготовление",
+      "kind": "Dialog",
+      "anchor": "meal.cooking.dialog",
+      "keys": [
+        "readyStock.createTitle",
+        "planCooking.titleBatch",
+        "planCooking.title"
+      ]
+    },
+    {
+      "id": "meal.cooking.expiry",
+      "label": "Срок хранения",
+      "kind": "Input",
+      "anchor": "meal.cooking.expiry",
+      "keys": [
+        "readyStock.expiry"
+      ]
+    },
+    {
+      "id": "meal.cooking.recipe",
+      "label": "Рецепт",
+      "kind": "SearchSelect",
+      "anchor": "meal.cooking.recipe",
+      "keys": [
+        "planCooking.recipe"
+      ]
+    },
+    {
+      "id": "meal.cooking.servings",
+      "label": "Приготовить порций",
+      "kind": "Input",
+      "anchor": "meal.cooking.servings",
+      "keys": [
+        "planCooking.servings"
+      ]
+    },
+    {
+      "id": "meal.eating.batch",
+      "label": "Партия",
+      "kind": "SearchSelect",
+      "anchor": "meal.eating.batch",
+      "keys": [
+        "planEating.batch"
+      ]
+    },
+    {
+      "id": "meal.eating.createBatch",
+      "label": "Создать готовую партию / Запланировать приготовление партии",
+      "kind": "IconButton",
+      "anchor": "meal.eating.createBatch",
+      "keys": [
+        "readyStock.createBatch",
+        "planEating.createBatch"
+      ]
+    },
+    {
+      "id": "meal.eating.date",
+      "label": "Дата",
+      "kind": "Input",
+      "anchor": "meal.eating.date",
+      "keys": [
+        "directMeal.date"
+      ]
+    },
+    {
+      "id": "meal.eating.dialog",
+      "label": "Добавить употребление / Запланировать употребление",
+      "kind": "Dialog",
+      "anchor": "meal.eating.dialog",
+      "keys": [
+        "meal.addConsumption",
+        "planEating.title"
+      ]
+    },
+    {
+      "id": "meal.eating.servings",
+      "label": "Порций",
+      "kind": "Input",
+      "anchor": "meal.eating.servings",
+      "keys": [
+        "planEating.count"
+      ]
+    },
+    {
+      "id": "meal.eating.source",
+      "label": "Источник употребления / Готовое блюдо / Товар из запасов / Рестораны",
+      "kind": "SegmentedControl",
+      "anchor": "meal.eating.source",
+      "keys": [
+        "planEating.source",
+        "planEating.batchSource",
+        "planEating.stockSource",
+        "recipe.restaurant"
+      ]
+    },
+    {
+      "id": "meal.event.copy",
+      "label": "Копировать событие",
+      "kind": "Dialog",
+      "anchor": "meal.event.copy",
+      "keys": [
+        "meal.copyEvent"
+      ]
+    },
+    {
+      "id": "meal.event.move",
+      "label": "Перенести событие",
+      "kind": "Dialog",
+      "anchor": "meal.event.move",
+      "keys": [
+        "meal.moveEvent"
+      ]
+    },
+    {
+      "id": "meal.ration.summary",
+      "label": "Дневной прогресс КБЖУ",
+      "kind": "Card",
+      "anchor": "day-ration-dashboard",
+      "keys": [
+        "ration.dailyProgress"
+      ]
+    },
+    {
+      "id": "meal.ready.card",
+      "label": "[Описание] Карточка партии для группового выбора",
+      "kind": "Card",
+      "anchor": "ready-food-card",
+      "keys": []
+    },
+    {
+      "id": "meal.ready.eat",
+      "label": "Съесть",
+      "kind": "Button",
+      "anchor": "ready-food-eat",
+      "keys": [
+        "readyFood.eat"
+      ]
+    },
+    {
+      "id": "meal.restaurant.createDish",
+      "label": "Добавить ресторанное блюдо",
+      "kind": "IconButton",
+      "anchor": "restaurant-eating-create-dish",
+      "keys": [
+        "restaurant.createDish"
+      ]
+    },
+    {
+      "id": "meal.restaurant.date",
+      "label": "Дата",
+      "kind": "Input",
+      "anchor": "meal.restaurant.date",
+      "keys": [
+        "restaurant.date"
+      ]
+    },
+    {
+      "id": "meal.restaurant.dish",
+      "label": "Ресторанное блюдо",
+      "kind": "SearchSelect",
+      "anchor": "restaurant-eating-dish",
+      "keys": [
+        "restaurant.dish"
+      ]
+    },
+    {
+      "id": "meal.restaurant.quantity",
+      "label": "Выпитое количество / Съеденное количество / Порций",
+      "kind": "Input",
+      "anchor": "meal.restaurant.quantity",
+      "keys": [
+        "restaurant.amountDrunk",
+        "restaurant.amountEaten",
+        "restaurant.servingCount"
+      ]
+    },
+    {
+      "id": "meal.restaurant.quantityMode",
+      "label": "Способ указания количества / Порции / Количество ({unit})",
+      "kind": "SegmentedControl",
+      "anchor": "meal.restaurant.quantityMode",
+      "keys": [
+        "restaurant.quantityMode",
+        "restaurant.servings",
+        "restaurant.amountWithUnit"
+      ]
+    },
+    {
+      "id": "meal.restaurant.slot",
+      "label": "Приём пищи (необязательно)",
+      "kind": "Input",
+      "anchor": "meal.restaurant.slot",
+      "keys": [
+        "restaurant.optionalSlot"
+      ]
+    },
+    {
+      "id": "meal.restaurant.submit",
+      "label": "Записать в дневник / Выпить / Съесть / Добавить в рацион",
+      "kind": "Button",
+      "anchor": "meal.restaurant.submit",
+      "keys": [
+        "restaurant.record",
+        "scanner.drink",
+        "meal.eat",
+        "restaurant.addPlan"
+      ]
+    },
+    {
+      "id": "meal.restaurant.venue",
+      "label": "Заведение (необязательно)",
+      "kind": "SearchSelect",
+      "anchor": "restaurant-eating-venue",
+      "keys": [
+        "restaurant.optionalVenue"
+      ]
+    },
+    {
+      "id": "meal.stock.createLot",
+      "label": "Добавить партию товара",
+      "kind": "IconButton",
+      "anchor": "meal.stock.createLot",
+      "keys": [
+        "directMeal.addLot"
+      ]
+    },
+    {
+      "id": "meal.stock.date",
+      "label": "Дата",
+      "kind": "Input",
+      "anchor": "meal.stock.date",
+      "keys": [
+        "directMeal.date"
+      ]
+    },
+    {
+      "id": "meal.stock.lot",
+      "label": "Партия товара",
+      "kind": "SearchSelect",
+      "anchor": "meal.stock.lot",
+      "keys": [
+        "directMeal.lot"
+      ]
+    },
+    {
+      "id": "meal.stock.quantity",
+      "label": "Количество товара",
+      "kind": "Input",
+      "anchor": "meal.stock.quantity",
+      "keys": [
+        "directMeal.quantity"
+      ]
+    },
+    {
+      "id": "meal.stock.submit",
+      "label": "Записать в дневник / Запланировать употребление товара",
+      "kind": "Button",
+      "anchor": "meal.stock.submit",
+      "keys": [
+        "directMeal.record",
+        "directMeal.schedule"
+      ]
+    },
+    {
+      "id": "navigation.section.analytics",
+      "label": "Графики",
+      "kind": "Button",
+      "anchor": "tour-nav-analytics",
+      "keys": [
+        "nav.analytics"
+      ]
+    },
+    {
+      "id": "navigation.section.mealPlan",
+      "label": "Рацион",
+      "kind": "Button",
+      "anchor": "tour-nav-meal-plan",
+      "keys": [
+        "nav.mealPlan"
+      ]
+    },
+    {
+      "id": "navigation.section.products",
+      "label": "Продукты",
+      "kind": "Button",
+      "anchor": "tour-nav-products",
+      "keys": [
+        "nav.products"
+      ]
+    },
+    {
+      "id": "navigation.section.recipes",
+      "label": "Рецепты",
+      "kind": "Button",
+      "anchor": "tour-nav-recipes",
+      "keys": [
+        "nav.recipes"
+      ]
+    },
+    {
+      "id": "navigation.section.shopping",
+      "label": "Закупки",
+      "kind": "Button",
+      "anchor": "tour-nav-shopping",
+      "keys": [
+        "nav.shopping"
+      ]
+    },
+    {
+      "id": "notifications.dialog.close",
+      "label": "Закрыть уведомления",
+      "kind": "IconButton",
+      "anchor": "notifications.dialog.close",
+      "keys": [
+        "notifications.close"
+      ]
+    },
+    {
+      "id": "notifications.dialog.readAll",
+      "label": "Прочитать все",
+      "kind": "Button",
+      "anchor": "notifications.dialog.readAll",
+      "keys": [
+        "notifications.readAll"
+      ]
+    },
+    {
+      "id": "notifications.dialog.root",
+      "label": "Центр уведомлений / Уведомления",
+      "kind": "Dialog",
+      "anchor": "notifications.dialog.root",
+      "keys": [
+        "notifications.center",
+        "notifications.title"
+      ]
+    },
+    {
+      "id": "onboarding.coach.next",
+      "label": "Далее в обзоре / Завершить обзор / Готово / Далее",
+      "kind": "Button",
+      "anchor": "tour-forward",
+      "keys": [
+        "tour.nextAria",
+        "tour.finish",
+        "settings.done",
+        "tour.next"
+      ]
+    },
+    {
+      "id": "onboarding.coach.return",
+      "label": "Вернуться к обзору / К обзору",
+      "kind": "Button",
+      "anchor": "tour-return",
+      "keys": [
+        "tour.backToTourAria",
+        "tour.backToTour"
+      ]
+    },
+    {
+      "id": "recipes.card.copy",
+      "label": "Создать копию",
+      "kind": "Button",
+      "anchor": "recipes.card.copy",
+      "keys": [
+        "recipe.card.copy"
+      ]
+    },
+    {
+      "id": "recipes.card.delete",
+      "label": "Удалить рецепт",
+      "kind": "IconButton",
+      "anchor": "recipes.card.delete",
+      "keys": [
+        "recipe.card.delete"
+      ]
+    },
+    {
+      "id": "recipes.card.edit",
+      "label": "Редактировать рецепт",
+      "kind": "IconButton",
+      "anchor": "recipes.card.edit",
+      "keys": [
+        "recipe.card.edit"
+      ]
+    },
+    {
+      "id": "recipes.card.share",
+      "label": "Поделиться",
+      "kind": "IconButton",
+      "anchor": "recipes.card.share",
+      "keys": [
+        "recipe.card.share"
+      ]
+    },
+    {
+      "id": "recipes.editor.addRow",
+      "label": "Добавить ингредиент",
+      "kind": "Button",
+      "anchor": "recipes.editor.addRow",
+      "keys": [
+        "recipe.form.addIngredient"
+      ]
+    },
+    {
+      "id": "recipes.editor.amount",
+      "label": "Количество {count}",
+      "kind": "Input",
+      "anchor": "recipes.editor.amount",
+      "keys": [
+        "recipe.row.amount"
+      ]
+    },
+    {
+      "id": "recipes.editor.createIngredient",
+      "label": "Создать ингредиент {count}",
+      "kind": "IconButton",
+      "anchor": "recipes.editor.createIngredient",
+      "keys": [
+        "recipe.row.createIngredient"
+      ]
+    },
+    {
+      "id": "recipes.editor.createProduct",
+      "label": "Создать товар {count}",
+      "kind": "IconButton",
+      "anchor": "recipes.editor.createProduct",
+      "keys": [
+        "recipe.row.createProduct"
+      ]
+    },
+    {
+      "id": "recipes.editor.dialog",
+      "label": "Новый рецепт / Редактировать рецепт / Проверка рецепта / Импорт с ИИ / Импорт рецепта",
+      "kind": "Dialog",
+      "anchor": "recipes.editor.dialog",
+      "keys": [
+        "recipe.dialog.new",
+        "recipe.card.edit",
+        "recipeIntegration.review",
+        "recipeIntegration.ai",
+        "recipeIntegration.import"
+      ]
+    },
+    {
+      "id": "recipes.editor.ingredient",
+      "label": "Ингредиент {count}",
+      "kind": "SearchSelect",
+      "anchor": "recipes.editor.ingredient",
+      "keys": [
+        "recipe.row.ingredient"
+      ]
+    },
+    {
+      "id": "recipes.editor.instructions",
+      "label": "Приготовление (необязательно)",
+      "kind": "Textarea",
+      "anchor": "recipes.editor.instructions",
+      "keys": [
+        "recipe.form.instructions"
+      ]
+    },
+    {
+      "id": "recipes.editor.name",
+      "label": "Название рецепта",
+      "kind": "Input",
+      "anchor": "recipes.editor.name",
+      "keys": [
+        "recipe.form.name"
+      ]
+    },
+    {
+      "id": "recipes.editor.product",
+      "label": "Товар {count}",
+      "kind": "SearchSelect",
+      "anchor": "recipes.editor.product",
+      "keys": [
+        "recipe.row.product"
+      ]
+    },
+    {
+      "id": "recipes.editor.save",
+      "label": "Сохранение… / Сохранить рецепт",
+      "kind": "Button",
+      "anchor": "recipes.editor.save",
+      "keys": [
+        "recipe.form.savingShort",
+        "recipe.form.save"
+      ]
+    },
+    {
+      "id": "recipes.editor.servings",
+      "label": "Порции",
+      "kind": "Input",
+      "anchor": "recipes.editor.servings",
+      "keys": [
+        "recipe.form.servings"
+      ]
+    },
+    {
+      "id": "recipes.editor.unit",
+      "label": "Единица {count}",
+      "kind": "Select",
+      "anchor": "recipes.editor.unit",
+      "keys": [
+        "recipe.row.unit"
+      ]
+    },
+    {
+      "id": "recipes.editor.yield",
+      "label": "Масса готового блюда, г (необязательно)",
+      "kind": "Input",
+      "anchor": "recipes.editor.yield",
+      "keys": [
+        "recipe.form.yield"
+      ]
+    },
+    {
+      "id": "recipes.import.back",
+      "label": "Назад",
+      "kind": "Button",
+      "anchor": "recipes.import.back",
+      "keys": [
+        "recipeIntegration.back"
+      ]
+    },
+    {
+      "id": "recipes.import.next",
+      "label": "Распознать рецепт / Проверить JSON / Загрузить JSON / К ингредиентам / К итогам / Подтвердить и далее / Сохранение… / Сохранить рецепт / Продолжить / К рецептам / Готово",
+      "kind": "Button",
+      "anchor": "recipes.import.next",
+      "keys": [
+        "recipeIntegration.recognizeRecipe",
+        "importAi.check",
+        "importAi.load",
+        "recipeIntegration.toIngredients",
+        "recipeIntegration.toSummary",
+        "recipeIntegration.confirmNext",
+        "recipe.form.savingShort",
+        "recipe.form.save",
+        "recipeIntegration.continue",
+        "recipeIntegration.toRecipes",
+        "importAi.done"
+      ]
+    },
+    {
+      "id": "recipes.import.wizard",
+      "label": "Проверка рецепта / Импорт с ИИ / Импорт завершён / Импорт рецепта",
+      "kind": "Wizard",
+      "anchor": "recipe-import-wizard",
+      "keys": [
+        "recipeIntegration.review",
+        "recipeIntegration.ai",
+        "recipeIntegration.complete",
+        "recipeIntegration.import"
+      ]
+    },
+    {
+      "id": "recipes.list.add",
+      "label": "Добавить",
+      "kind": "ActionMenu",
+      "anchor": "tour-recipes-new",
+      "keys": [
+        "recipe.add"
+      ]
+    },
+    {
+      "id": "recipes.list.ai",
+      "label": "Импорт с ИИ",
+      "kind": "Button",
+      "anchor": "recipes.list.ai",
+      "keys": [
+        "recipe.ai"
+      ]
+    },
+    {
+      "id": "recipes.list.import",
+      "label": "Импорт рецепта / Импорт",
+      "kind": "Button",
+      "anchor": "recipes.list.import",
+      "keys": [
+        "recipeIntegration.import",
+        "recipeIntegration.importShort"
+      ]
+    },
+    {
+      "id": "recipes.list.library",
+      "label": "Раздел рецептов / Мои рецепты ({count}) / Готовые рецепты",
+      "kind": "SegmentedControl",
+      "anchor": "recipes.list.library",
+      "keys": [
+        "recipe.libraryTab",
+        "recipe.mine",
+        "recipe.starter"
+      ]
+    },
+    {
+      "id": "recipes.list.map",
+      "label": "Меню заведения через карту",
+      "kind": "MenuItem",
+      "anchor": "recipes.list.map",
+      "keys": [
+        "recipe.map"
+      ]
+    },
+    {
+      "id": "recipes.list.new",
+      "label": "Добавить рецепт",
+      "kind": "MenuItem",
+      "anchor": "recipes.list.new",
+      "keys": [
+        "recipe.addRecipe"
+      ]
+    },
+    {
+      "id": "recipes.list.scope",
+      "label": "Область рецептов / Все / Домашние / Рестораны",
+      "kind": "SegmentedControl",
+      "anchor": "recipes.list.scope",
+      "keys": [
+        "recipe.scope",
+        "recipe.all",
+        "recipe.home",
+        "recipe.restaurant"
+      ]
+    },
+    {
+      "id": "recipes.list.search",
+      "label": "Поиск рецептов",
+      "kind": "SearchField",
+      "anchor": "recipes.list.search",
+      "keys": [
+        "recipe.search"
+      ]
+    },
+    {
+      "id": "recipes.list.starter",
+      "label": "Готовые рецепты",
+      "kind": "SegmentOption",
+      "anchor": "tour-recipes-library",
+      "keys": [
+        "recipe.starter"
+      ]
+    },
+    {
+      "id": "recipes.starter.card",
+      "label": "[Описание] Карточка готового рецепта",
+      "kind": "Card",
+      "anchor": "starter-recipe-card",
+      "keys": []
+    },
+    {
+      "id": "recipes.starter.preview",
+      "label": "[Описание] Показывает проверенный готовый рецепт",
+      "kind": "Dialog",
+      "anchor": "recipes.starter.preview",
+      "keys": []
+    },
+    {
+      "id": "restaurant.dish.createIngredient",
+      "label": "Добавить ингредиент",
+      "kind": "IconButton",
+      "anchor": "restaurant.dish.createIngredient",
+      "keys": [
+        "restaurant.addIngredient"
+      ]
+    },
+    {
+      "id": "restaurant.dish.createVenue",
+      "label": "Добавить заведение",
+      "kind": "IconButton",
+      "anchor": "restaurant-dish-create-venue",
+      "keys": [
+        "map.addVenue"
+      ]
+    },
+    {
+      "id": "restaurant.dish.editor",
+      "label": "Карточка ресторанного блюда",
+      "kind": "Dialog",
+      "anchor": "restaurant.dish.editor",
+      "keys": [
+        "restaurant.dishTitle"
+      ]
+    },
+    {
+      "id": "restaurant.dish.ingredient",
+      "label": "Каталог {count}",
+      "kind": "SearchSelect",
+      "anchor": "restaurant.dish.ingredient",
+      "keys": [
+        "restaurant.catalogueRow"
+      ]
+    },
+    {
+      "id": "restaurant.dish.manualNutrition",
+      "label": "Ручное уточнение КБЖУ на порцию",
+      "kind": "Disclosure",
+      "anchor": "restaurant.dish.manualNutrition",
+      "keys": [
+        "restaurant.manualNutrition"
+      ]
+    },
+    {
+      "id": "restaurant.dish.name",
+      "label": "Название блюда",
+      "kind": "Input",
+      "anchor": "restaurant.dish.name",
+      "keys": [
+        "restaurant.dishName"
+      ]
+    },
+    {
+      "id": "restaurant.dish.portion",
+      "label": "Выход порции",
+      "kind": "Input",
+      "anchor": "restaurant.dish.portion",
+      "keys": [
+        "restaurant.portionYield"
+      ]
+    },
+    {
+      "id": "restaurant.dish.printedNutrition",
+      "label": "КБЖУ из меню",
+      "kind": "Disclosure",
+      "anchor": "restaurant.dish.printedNutrition",
+      "keys": [
+        "restaurant.menuNutrition"
+      ]
+    },
+    {
+      "id": "restaurant.dish.save",
+      "label": "Сохранить блюдо",
+      "kind": "Button",
+      "anchor": "restaurant.dish.save",
+      "keys": [
+        "restaurant.saveDish"
+      ]
+    },
+    {
+      "id": "restaurant.dish.venue",
+      "label": "Заведение",
+      "kind": "SearchSelect",
+      "anchor": "restaurant-dish-venue",
+      "keys": [
+        "restaurant.venue"
+      ]
+    },
+    {
+      "id": "restaurant.eating.dialog",
+      "label": "Ресторанное употребление",
+      "kind": "Dialog",
+      "anchor": "restaurant.eating.dialog",
+      "keys": [
+        "restaurant.eatingTitle"
+      ]
+    },
+    {
+      "id": "restaurant.list.dish",
+      "label": "Поиск ресторанных блюд",
+      "kind": "SearchSelect",
+      "anchor": "restaurant.list.dish",
+      "keys": [
+        "restaurant.searchDishes"
+      ]
+    },
+    {
+      "id": "restaurant.list.screen",
+      "label": "Ресторанные рецепты",
+      "kind": "Screen",
+      "anchor": "restaurant-recipes",
+      "keys": [
+        "restaurant.recipes"
+      ]
+    },
+    {
+      "id": "restaurant.list.venue",
+      "label": "Фильтр по заведению",
+      "kind": "SearchSelect",
+      "anchor": "restaurant.list.venue",
+      "keys": [
+        "restaurant.filterVenue"
+      ]
+    },
+    {
+      "id": "restaurant.menu.import",
+      "label": "Импорт меню",
+      "kind": "Dialog",
+      "anchor": "restaurant.menu.import",
+      "keys": [
+        "restaurant.importTitle"
+      ]
+    },
+    {
+      "id": "scanner.camera.enable",
+      "label": "Включить камеру",
+      "kind": "Button",
+      "anchor": "scanner.camera.enable",
+      "keys": [
+        "scanner.enableCamera"
+      ]
+    },
+    {
+      "id": "scanner.camera.torch",
+      "label": "Включить фонарь / Выключить фонарь",
+      "kind": "IconButton",
+      "anchor": "scanner.camera.torch",
+      "keys": [
+        "scanner.torchOn",
+        "scanner.torchOff"
+      ]
+    },
+    {
+      "id": "scanner.dialog.close",
+      "label": "Закрыть сканер",
+      "kind": "IconButton",
+      "anchor": "scanner-close",
+      "keys": [
+        "scanner.close"
+      ]
+    },
+    {
+      "id": "scanner.dialog.root",
+      "label": "Сканер / Сканировать товар",
+      "kind": "Dialog",
+      "anchor": "scanner.dialog.root",
+      "keys": [
+        "scanner.scanner",
+        "scanner.scanProduct"
+      ]
+    },
+    {
+      "id": "scanner.food.candidates",
+      "label": "Варианты распознавания еды / Еда · вариантов: {count}",
+      "kind": "Button",
+      "anchor": "food-candidates-trigger",
+      "keys": [
+        "vision.candidates",
+        "vision.candidateCount"
+      ]
+    },
+    {
+      "id": "scanner.food.popup",
+      "label": "Варианты распознавания еды",
+      "kind": "Popover",
+      "anchor": "food-candidates-popup",
+      "keys": [
+        "vision.candidates"
+      ]
+    },
+    {
+      "id": "scanner.known.buy",
+      "label": "Купил",
+      "kind": "Button",
+      "anchor": "scanner.known.buy",
+      "keys": [
+        "scanner.bought"
+      ]
+    },
+    {
+      "id": "scanner.known.eat",
+      "label": "Выпить сейчас / Съесть сейчас",
+      "kind": "Dialog",
+      "anchor": "scanner.known.eat",
+      "keys": [
+        "scanEat.drinkNow",
+        "scanEat.eatNow"
+      ]
+    },
+    {
+      "id": "scanner.known.eatAction",
+      "label": "Выпить сейчас / Употребить сейчас / Съесть сейчас",
+      "kind": "Button",
+      "anchor": "scanner.known.eatAction",
+      "keys": [
+        "scanEat.drinkNow",
+        "scanEat.consumeNow",
+        "scanEat.eatNow"
+      ]
+    },
+    {
+      "id": "scanner.photo.upload",
+      "label": "Загрузить фото",
+      "kind": "Button",
+      "anchor": "food-photo-trigger",
+      "keys": [
+        "scanner.uploadPhoto"
+      ]
+    },
+    {
+      "id": "scanner.receipt.dialog",
+      "label": "Импорт чека",
+      "kind": "Dialog",
+      "anchor": "scanner.receipt.dialog",
+      "keys": [
+        "receipt.title"
+      ]
+    },
+    {
+      "id": "scanner.unknown.buy",
+      "label": "Купить",
+      "kind": "Button",
+      "anchor": "scanner.unknown.buy",
+      "keys": [
+        "scanner.buy"
+      ]
+    },
+    {
+      "id": "scanner.unknown.consume",
+      "label": "Выпить сейчас / Съесть сейчас / Употребить сейчас",
+      "kind": "Dialog",
+      "anchor": "scanner.unknown.consume",
+      "keys": [
+        "scanEat.drinkNow",
+        "scanEat.eatNow",
+        "scanEat.consumeNow"
+      ]
+    },
+    {
+      "id": "scanner.unknown.create",
+      "label": "Создать товар",
+      "kind": "Button",
+      "anchor": "scanner.unknown.create",
+      "keys": [
+        "scanner.createProduct"
+      ]
+    },
+    {
+      "id": "scanner.unknown.eat",
+      "label": "Употребить сейчас",
+      "kind": "Button",
+      "anchor": "scanner.unknown.eat",
+      "keys": [
+        "scanEat.consumeNow"
+      ]
+    },
+    {
+      "id": "settings.app.share",
+      "label": "Поделиться приложением",
+      "kind": "Button",
+      "anchor": "settings.app.share",
+      "keys": [
+        "share.app"
+      ]
+    },
+    {
+      "id": "settings.backup.choose",
+      "label": "Выбрать резервную копию для восстановления",
+      "kind": "FileInput",
+      "anchor": "settings.backup.choose",
+      "keys": [
+        "backup.choose"
+      ]
+    },
+    {
+      "id": "settings.backup.download",
+      "label": "Скачать копию",
+      "kind": "Button",
+      "anchor": "settings.backup.download",
+      "keys": [
+        "backup.download"
+      ]
+    },
+    {
+      "id": "settings.backup.restore",
+      "label": "Заменить данные",
+      "kind": "Button",
+      "anchor": "settings.backup.restore",
+      "keys": [
+        "backup.replace"
+      ]
+    },
+    {
+      "id": "settings.diagnostics.clear",
+      "label": "Очистить журнал",
+      "kind": "Button",
+      "anchor": "settings.diagnostics.clear",
+      "keys": [
+        "diagnostics.clear"
+      ]
+    },
+    {
+      "id": "settings.diagnostics.dialog",
+      "label": "Сообщить об ошибке",
+      "kind": "Dialog",
+      "anchor": "settings.diagnostics.dialog",
+      "keys": [
+        "diagnostics.reportError"
+      ]
+    },
+    {
+      "id": "settings.diagnostics.download",
+      "label": "Скачать журнал",
+      "kind": "Button",
+      "anchor": "settings.diagnostics.download",
+      "keys": [
+        "diagnostics.download"
+      ]
+    },
+    {
+      "id": "settings.diagnostics.report",
+      "label": "Сообщить об ошибке",
+      "kind": "Button",
+      "anchor": "settings.diagnostics.report",
+      "keys": [
+        "diagnostics.reportError"
+      ]
+    },
+    {
+      "id": "settings.dialog.close",
+      "label": "Закрыть настройки",
+      "kind": "IconButton",
+      "anchor": "settings.dialog.close",
+      "keys": [
+        "settings.close"
+      ]
+    },
+    {
+      "id": "settings.dialog.done",
+      "label": "Готово",
+      "kind": "Button",
+      "anchor": "settings.dialog.done",
+      "keys": [
+        "settings.done"
+      ]
+    },
+    {
+      "id": "settings.dialog.repeatTour",
+      "label": "Повторить обзор",
+      "kind": "Button",
+      "anchor": "settings.dialog.repeatTour",
+      "keys": [
+        "settings.repeatTour"
+      ]
+    },
+    {
+      "id": "settings.dialog.root",
+      "label": "Настройки",
+      "kind": "Dialog",
+      "anchor": "settings.dialog.root",
+      "keys": [
+        "nav.settings"
+      ]
+    },
+    {
+      "id": "settings.language.choose",
+      "label": "Выберите язык / Как в системе",
+      "kind": "SegmentedControl",
+      "anchor": "settings.language.choose",
+      "keys": [
+        "language.choose",
+        "language.system"
+      ]
+    },
+    {
+      "id": "settings.notifications.save",
+      "label": "Сохранить напоминания",
+      "kind": "Button",
+      "anchor": "settings.notifications.save",
+      "keys": [
+        "notifications.saveReminders"
+      ]
+    },
+    {
+      "id": "settings.nutrition.calculate",
+      "label": "Рассчитать норму",
+      "kind": "Button",
+      "anchor": "settings.nutrition.calculate",
+      "keys": [
+        "norm.calculateButton"
+      ]
+    },
+    {
+      "id": "settings.nutrition.calculatorDialog",
+      "label": "Расчёт суточной нормы КБЖУ",
+      "kind": "Dialog",
+      "anchor": "settings.nutrition.calculatorDialog",
+      "keys": [
+        "norm.calculatorTitle"
+      ]
+    },
+    {
+      "id": "settings.nutrition.manual",
+      "label": "Задать вручную",
+      "kind": "Button",
+      "anchor": "settings.nutrition.manual",
+      "keys": [
+        "norm.manualButton"
+      ]
+    },
+    {
+      "id": "settings.nutrition.manualDialog",
+      "label": "Ручная настройка нормы КБЖУ",
+      "kind": "Dialog",
+      "anchor": "settings.nutrition.manualDialog",
+      "keys": [
+        "norm.manualTitle"
+      ]
+    },
+    {
+      "id": "settings.theme.choose",
+      "label": "Режим темы / Светлая / Тёмная / По расписанию",
+      "kind": "SegmentedControl",
+      "anchor": "settings.theme.choose",
+      "keys": [
+        "theme.mode",
+        "theme.light",
+        "theme.dark",
+        "theme.schedule"
+      ]
+    },
+    {
+      "id": "shared.image.crop",
+      "label": "Обрезать фото",
+      "kind": "Dialog",
+      "anchor": "shared.image.crop",
+      "keys": [
+        "crop.title"
+      ]
+    },
+    {
+      "id": "shared.notice.action",
+      "label": "[Описание] Выполняет действие уведомления с его semantic descriptor",
+      "kind": "IconButton",
+      "anchor": "shared.notice.action",
+      "keys": []
+    },
+    {
+      "id": "shared.notice.close",
+      "label": "Закрыть уведомление",
+      "kind": "IconButton",
+      "anchor": "shared.notice.close",
+      "keys": [
+        "notice.close"
+      ]
+    },
+    {
+      "id": "shared.operation.cancel",
+      "label": "Отменить",
+      "kind": "Button",
+      "anchor": "shared.operation.cancel",
+      "keys": [
+        "operation.cancel"
+      ]
+    },
+    {
+      "id": "shared.operation.open",
+      "label": "Незавершённые операции: {count}",
+      "kind": "Button",
+      "anchor": "shared.operation.open",
+      "keys": [
+        "operation.count"
+      ]
+    },
+    {
+      "id": "shared.operation.resume",
+      "label": "Продолжить",
+      "kind": "Button",
+      "anchor": "shared.operation.resume",
+      "keys": [
+        "operation.resume"
+      ]
+    },
+    {
+      "id": "shared.question.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "shared.question.cancel",
+      "keys": [
+        "question.cancel"
+      ]
+    },
+    {
+      "id": "shared.question.confirm",
+      "label": "Подтвердить",
+      "kind": "Button",
+      "anchor": "shared.question.confirm",
+      "keys": [
+        "question.confirm"
+      ]
+    },
+    {
+      "id": "shared.question.dialog",
+      "label": "[Описание] Запрашивает подтверждение; заголовок и сообщение задаёт вызывающая операция",
+      "kind": "Dialog",
+      "anchor": "shared.question.dialog",
+      "keys": []
+    },
+    {
+      "id": "sharing.dialog.commit",
+      "label": "Сохранение… / Поделился",
+      "kind": "Button",
+      "anchor": "sharing.dialog.commit",
+      "keys": [
+        "qr.saving",
+        "qr.shared"
+      ]
+    },
+    {
+      "id": "sharing.dialog.root",
+      "label": "Поделиться через QR",
+      "kind": "Dialog",
+      "anchor": "sharing.dialog.root",
+      "keys": [
+        "qr.shareTitle"
+      ]
+    },
+    {
+      "id": "sharing.dialog.show",
+      "label": "Показать QR",
+      "kind": "Button",
+      "anchor": "sharing.dialog.show",
+      "keys": [
+        "qr.show"
+      ]
+    },
+    {
+      "id": "shopping.days.dialog",
+      "label": "Дни покупок",
+      "kind": "Dialog",
+      "anchor": "shopping.days.dialog",
+      "keys": [
+        "shopping.shoppingDays"
+      ]
+    },
+    {
+      "id": "shopping.forecast.settings",
+      "label": "Дни покупок",
+      "kind": "IconButton",
+      "anchor": "shopping.forecast.settings",
+      "keys": [
+        "shopping.shoppingDays"
+      ]
+    },
+    {
+      "id": "shopping.forecast.toggle",
+      "label": "План закупок",
+      "kind": "DisclosureButton",
+      "anchor": "tour-shopping-plan",
+      "keys": [
+        "shopping.plan"
+      ]
+    },
+    {
+      "id": "shopping.history.toggle",
+      "label": "История запасов",
+      "kind": "DisclosureButton",
+      "anchor": "shopping.history.toggle",
+      "keys": [
+        "shopping.stockHistory"
+      ]
+    },
+    {
+      "id": "shopping.purchase.open",
+      "label": "Добавить покупку",
+      "kind": "Button",
+      "anchor": "tour-shopping-buy",
+      "keys": [
+        "shopping.addPurchase"
+      ]
+    },
+    {
+      "id": "shopping.ready.actions",
+      "label": "Действия: {name}",
+      "kind": "ActionMenu",
+      "anchor": "shopping.ready.actions",
+      "keys": [
+        "readyStock.actions"
+      ]
+    },
+    {
+      "id": "shopping.ready.amount",
+      "label": "Списать готовое блюдо / Съесть готовое блюдо",
+      "kind": "Dialog",
+      "anchor": "shopping.ready.amount",
+      "keys": [
+        "readyStock.discardTitle",
+        "readyStock.eatTitle"
+      ]
+    },
+    {
+      "id": "shopping.ready.card",
+      "label": "[Описание] Карточка готовой партии",
+      "kind": "Card",
+      "anchor": "ready-stock-card",
+      "keys": []
+    },
+    {
+      "id": "shopping.ready.discard",
+      "label": "Списать",
+      "kind": "MenuItem",
+      "anchor": "shopping.ready.discard",
+      "keys": [
+        "shopping.discard"
+      ]
+    },
+    {
+      "id": "shopping.ready.eat",
+      "label": "Съесть",
+      "kind": "MenuItem",
+      "anchor": "shopping.ready.eat",
+      "keys": [
+        "readyStock.eat"
+      ]
+    },
+    {
+      "id": "shopping.ready.share",
+      "label": "Поделиться",
+      "kind": "MenuItem",
+      "anchor": "shopping.ready.share",
+      "keys": [
+        "shopping.share"
+      ]
+    },
+    {
+      "id": "shopping.ready.toggle",
+      "label": "Готовые блюда",
+      "kind": "DisclosureButton",
+      "anchor": "shopping.ready.toggle",
+      "keys": [
+        "readyStock.title"
+      ]
+    },
+    {
+      "id": "shopping.receipt.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "stock-receipt-cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "shopping.receipt.createProduct",
+      "label": "Создать товар",
+      "kind": "IconButton",
+      "anchor": "stock-receipt-create-product",
+      "keys": [
+        "receipt.createProduct"
+      ]
+    },
+    {
+      "id": "shopping.receipt.date",
+      "label": "Дата / Дата добавления / Дата покупки",
+      "kind": "Input",
+      "anchor": "stock-receipt-date",
+      "keys": [
+        "stockReceipt.date",
+        "stockReceipt.addedDate",
+        "receipt.purchasedOn"
+      ]
+    },
+    {
+      "id": "shopping.receipt.dialog",
+      "label": "Добавить в запасы / Добавить покупку / Запас дома",
+      "kind": "Dialog",
+      "anchor": "shopping.receipt.dialog",
+      "keys": [
+        "stockReceipt.addStock",
+        "stockReceipt.addPurchase",
+        "stockReceipt.home"
+      ]
+    },
+    {
+      "id": "shopping.receipt.expiry",
+      "label": "Годен до",
+      "kind": "Input",
+      "anchor": "stock-receipt-expiry",
+      "keys": [
+        "expiry.goodUntil"
+      ]
+    },
+    {
+      "id": "shopping.receipt.home",
+      "label": "Запас дома",
+      "kind": "SegmentOption",
+      "anchor": "stock-receipt-home",
+      "keys": [
+        "stockReceipt.home"
+      ]
+    },
+    {
+      "id": "shopping.receipt.import",
+      "label": "Импорт чека",
+      "kind": "IconButton",
+      "anchor": "shopping.receipt.import",
+      "keys": [
+        "shopping.receiptImport"
+      ]
+    },
+    {
+      "id": "shopping.receipt.product",
+      "label": "Товар",
+      "kind": "SearchSelect",
+      "anchor": "stock-receipt-product",
+      "keys": [
+        "stockReceipt.product"
+      ]
+    },
+    {
+      "id": "shopping.receipt.purchase",
+      "label": "Покупка",
+      "kind": "SegmentOption",
+      "anchor": "stock-receipt-purchase",
+      "keys": [
+        "stockReceipt.purchase"
+      ]
+    },
+    {
+      "id": "shopping.receipt.quantity",
+      "label": "Количество упаковок / Количество в запасе, {unit} / Количество в запасе / Количество ({unit}) / Количество",
+      "kind": "Input",
+      "anchor": "stock-receipt-quantity",
+      "keys": [
+        "stockReceipt.packageCount",
+        "stockReceipt.stockQuantityUnit",
+        "stockReceipt.stockQuantity",
+        "stockReceipt.quantityUnit",
+        "receipt.quantity"
+      ]
+    },
+    {
+      "id": "shopping.receipt.source",
+      "label": "Источник запаса / Покупка / Запас дома",
+      "kind": "SegmentedControl",
+      "anchor": "stock-receipt-source",
+      "keys": [
+        "stockReceipt.source",
+        "stockReceipt.purchase",
+        "stockReceipt.home"
+      ]
+    },
+    {
+      "id": "shopping.receipt.submit",
+      "label": "Подтвердить / Подтвердить покупку / Подтвердить запас дома",
+      "kind": "Button",
+      "anchor": "stock-receipt-submit",
+      "keys": [
+        "stockReceipt.confirm",
+        "stockReceipt.confirmPurchase",
+        "stockReceipt.confirmHome"
+      ]
+    },
+    {
+      "id": "shopping.stock.adjust",
+      "label": "Коррекция остатка",
+      "kind": "Dialog",
+      "anchor": "shopping.stock.adjust",
+      "keys": [
+        "shopping.adjust"
+      ]
+    },
+    {
+      "id": "shopping.stock.group",
+      "label": "[Описание] Раскрывает партии товара",
+      "kind": "Disclosure",
+      "anchor": "stock-product-group",
+      "keys": []
+    },
+    {
+      "id": "shopping.stock.toggle",
+      "label": "В наличии",
+      "kind": "DisclosureButton",
+      "anchor": "shopping.stock.toggle",
+      "keys": [
+        "shopping.available"
+      ]
+    }
+  ],
+  "repositoryAdditions": [
+    {
+      "id": "settings.inspector.enable",
+      "label": "Включить инспектор / Выключить инспектор",
+      "kind": "Button",
+      "anchor": "settings.inspector.enable",
+      "keys": [
+        "inspector.enable",
+        "inspector.disable"
+      ]
+    },
+    {
+      "id": "shared.notice.expand",
+      "label": "Показать ещё уведомления: {count} / Свернуть уведомления",
+      "kind": "Button",
+      "anchor": "shared.notice.expand",
+      "keys": [
+        "notice.moreAria",
+        "notice.collapse"
+      ]
+    },
+    {
+      "id": "shell.app.skip",
+      "label": "Перейти к содержимому",
+      "kind": "Link",
+      "anchor": "shell.app.skip",
+      "keys": [
+        "shell.skip"
+      ]
+    },
+    {
+      "id": "shell.app.install",
+      "label": "Установить More Food",
+      "kind": "Button",
+      "anchor": "shell.app.install",
+      "keys": [
+        "settings.install"
+      ]
+    },
+    {
+      "id": "shell.app.installPhone",
+      "label": "Как установить на телефон",
+      "kind": "Disclosure",
+      "anchor": "shell.app.installPhone",
+      "keys": [
+        "settings.installPhone"
+      ]
+    },
+    {
+      "id": "shell.app.offlineWorks",
+      "label": "Что работает без сети",
+      "kind": "Disclosure",
+      "anchor": "shell.app.offlineWorks",
+      "keys": [
+        "settings.offlineWorks"
+      ]
+    },
+    {
+      "id": "shell.app.licenses",
+      "label": "Лицензии и источники",
+      "kind": "Link",
+      "anchor": "shell.app.licenses",
+      "keys": [
+        "settings.licenses"
+      ]
+    },
+    {
+      "id": "analytics.analytics.comparePrevious",
+      "label": "Сравнение с предыдущим периодом",
+      "kind": "Disclosure",
+      "anchor": "analytics.analytics.comparePrevious",
+      "keys": [
+        "analytics.comparePrevious"
+      ]
+    },
+    {
+      "id": "analytics.analytics.allFoods",
+      "label": "Все съеденные блюда и товары ({count})",
+      "kind": "Disclosure",
+      "anchor": "analytics.analytics.allFoods",
+      "keys": [
+        "analytics.allFoods"
+      ]
+    },
+    {
+      "id": "analytics.analytics.apply",
+      "label": "Применить",
+      "kind": "Button",
+      "anchor": "analytics.analytics.apply",
+      "keys": [
+        "norm.apply"
+      ]
+    },
+    {
+      "id": "analytics.periodReport.retryPreview",
+      "label": "Повторить предпросмотр",
+      "kind": "Button",
+      "anchor": "analytics.periodReport.retryPreview",
+      "keys": [
+        "report.retryPreview"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.recognizeLabel",
+      "label": "Распознать фото этикетки",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.recognizeLabel",
+      "keys": [
+        "catalogue.recognizeLabel"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.recognizedText",
+      "label": "Распознанный текст (для проверки, не сохраняется)",
+      "kind": "Disclosure",
+      "anchor": "catalogue.catalogueScreen.recognizedText",
+      "keys": [
+        "catalogue.recognizedText"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.retainField",
+      "label": "Оставить: {field}",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.retainField",
+      "keys": [
+        "catalogue.retainField"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.removeBarcode",
+      "label": "Удалить штрихкод",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.removeBarcode",
+      "keys": [
+        "catalogue.removeBarcode"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.composition",
+      "label": "Состав",
+      "kind": "Textarea",
+      "anchor": "catalogue.catalogueScreen.composition",
+      "keys": [
+        "catalogue.composition"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.useLabelPhoto",
+      "label": "Использовать фото этикетки вместо OFF",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.useLabelPhoto",
+      "keys": [
+        "catalogue.useLabelPhoto"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.retainOffPhoto",
+      "label": "Оставить фото OFF",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.retainOffPhoto",
+      "keys": [
+        "catalogue.retainOffPhoto"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.removeSelectedPhoto",
+      "label": "Убрать выбранное фото",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.removeSelectedPhoto",
+      "keys": [
+        "catalogue.removeSelectedPhoto"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.confirmedOffBasis",
+      "label": "Подтверждённая база OFF",
+      "kind": "SegmentedControl",
+      "anchor": "catalogue.catalogueScreen.confirmedOffBasis",
+      "keys": [
+        "catalogue.confirmedOffBasis"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.confirmReplaceNutrition",
+      "label": "Подтвердить базу и заменить КБЖУ",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.confirmReplaceNutrition",
+      "keys": [
+        "catalogue.confirmReplaceNutrition"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.confirmImportNutrition",
+      "label": "Подтвердить базу и перенести КБЖУ OFF",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.confirmImportNutrition",
+      "keys": [
+        "catalogue.confirmImportNutrition"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.skipOffNutrition",
+      "label": "Не переносить КБЖУ OFF",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.skipOffNutrition",
+      "keys": [
+        "catalogue.skipOffNutrition"
+      ]
+    },
+    {
+      "id": "catalogue.catalogueScreen.delete",
+      "label": "Удалить",
+      "kind": "Button",
+      "anchor": "catalogue.catalogueScreen.delete",
+      "keys": [
+        "catalogue.delete"
+      ]
+    },
+    {
+      "id": "catalogue.offPhotoImport.photoOriginal",
+      "label": "Оригинал фото",
+      "kind": "Link",
+      "anchor": "catalogue.offPhotoImport.photoOriginal",
+      "keys": [
+        "off.photoOriginal"
+      ]
+    },
+    {
+      "id": "catalogue.offPhotoImport.photoDownload",
+      "label": "Загрузить фото OFF",
+      "kind": "Button",
+      "anchor": "catalogue.offPhotoImport.photoDownload",
+      "keys": [
+        "off.photoDownload"
+      ]
+    },
+    {
+      "id": "catalogue.offPhotoImport.photoCancelDownload",
+      "label": "Отменить загрузку фото",
+      "kind": "Button",
+      "anchor": "catalogue.offPhotoImport.photoCancelDownload",
+      "keys": [
+        "off.photoCancelDownload"
+      ]
+    },
+    {
+      "id": "catalogue.offPhotoImport.photoUse",
+      "label": "Использовать фото OFF",
+      "kind": "Button",
+      "anchor": "catalogue.offPhotoImport.photoUse",
+      "keys": [
+        "off.photoUse"
+      ]
+    },
+    {
+      "id": "catalogue.offPhotoImport.photoSkip",
+      "label": "Не использовать фото OFF",
+      "kind": "Button",
+      "anchor": "catalogue.offPhotoImport.photoSkip",
+      "keys": [
+        "off.photoSkip"
+      ]
+    },
+    {
+      "id": "catalogue.productOffLookup.offSearch",
+      "label": "Найти в Open Food Facts",
+      "kind": "Button",
+      "anchor": "catalogue.productOffLookup.offSearch",
+      "keys": [
+        "scanner.offSearch"
+      ]
+    },
+    {
+      "id": "catalogue.productOffLookup.cancelLookup",
+      "label": "Отменить поиск",
+      "kind": "Button",
+      "anchor": "catalogue.productOffLookup.cancelLookup",
+      "keys": [
+        "off.cancelLookup"
+      ]
+    },
+    {
+      "id": "catalogue.productOffLookup.transfer",
+      "label": "Перенести найденные данные",
+      "kind": "Button",
+      "anchor": "catalogue.productOffLookup.transfer",
+      "keys": [
+        "off.transfer"
+      ]
+    },
+    {
+      "id": "catalogue.productOffLookup.skipTransfer",
+      "label": "Не переносить",
+      "kind": "Button",
+      "anchor": "catalogue.productOffLookup.skipTransfer",
+      "keys": [
+        "off.skipTransfer"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.view",
+      "label": "Посмотреть отчёт",
+      "kind": "Disclosure",
+      "anchor": "diagnostics.errorReportDialog.view",
+      "keys": [
+        "errorReport.view"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.copyAddress",
+      "label": "Копировать адрес",
+      "kind": "Button",
+      "anchor": "diagnostics.errorReportDialog.copyAddress",
+      "keys": [
+        "errorReport.copyAddress"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.download",
+      "label": "1. Скачать отчёт",
+      "kind": "Button",
+      "anchor": "diagnostics.errorReportDialog.download",
+      "keys": [
+        "errorReport.download"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.emailDetails",
+      "label": "Тема и текст письма",
+      "kind": "Disclosure",
+      "anchor": "diagnostics.errorReportDialog.emailDetails",
+      "keys": [
+        "errorReport.emailDetails"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.copySubject",
+      "label": "Копировать тему",
+      "kind": "Button",
+      "anchor": "diagnostics.errorReportDialog.copySubject",
+      "keys": [
+        "errorReport.copySubject"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.copyBody",
+      "label": "Копировать текст",
+      "kind": "Button",
+      "anchor": "diagnostics.errorReportDialog.copyBody",
+      "keys": [
+        "errorReport.copyBody"
+      ]
+    },
+    {
+      "id": "diagnostics.errorReportDialog.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "diagnostics.errorReportDialog.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.showPhoto",
+      "label": "Показать на фото",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.showPhoto",
+      "keys": [
+        "ocr.showPhoto"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.chooseOption",
+      "label": "Выбрать: {label}",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.chooseOption",
+      "keys": [
+        "ocr.chooseOption"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.recognizeRegion",
+      "label": "Распознать участок",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.recognizeRegion",
+      "keys": [
+        "ocr.recognizeRegion"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.deletePhotoSlot",
+      "label": "Удалить слот фото",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.deletePhotoSlot",
+      "keys": [
+        "ocr.deletePhotoSlot"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.addPhoto",
+      "label": "Добавить фото",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.addPhoto",
+      "keys": [
+        "ocr.addPhoto"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.recognizeText",
+      "label": "Распознать текст",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.recognizeText",
+      "keys": [
+        "ocr.recognizeText"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.newText",
+      "label": "Текст нового распознавания",
+      "kind": "Disclosure",
+      "anchor": "labelOcr.labelOcrDialog.newText",
+      "keys": [
+        "ocr.newText"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.replaceByOCR",
+      "label": "Заменить ручной текст результатом OCR",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.replaceByOCR",
+      "keys": [
+        "ocr.replaceByOCR"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.extract",
+      "label": "Извлечь поля из текста",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.extract",
+      "keys": [
+        "ocr.extract"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.apply",
+      "label": "Подтвердить и открыть карточку товара",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.apply",
+      "keys": [
+        "ocr.apply"
+      ]
+    },
+    {
+      "id": "labelOcr.labelOcrDialog.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "labelOcr.labelOcrDialog.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.current",
+      "label": "Текущая камера",
+      "kind": "Select",
+      "anchor": "labelOcr.labelPhotoCapture.current",
+      "keys": [
+        "ocr.camera.current"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.retry",
+      "label": "Повторить попытку",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.retry",
+      "keys": [
+        "ocr.camera.retry"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.capture",
+      "label": "Сделать снимок",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.capture",
+      "keys": [
+        "ocr.camera.capture"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.close",
+      "label": "Закрыть камеру",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.close",
+      "keys": [
+        "ocr.camera.close"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.rotate",
+      "label": "Повернуть 90°",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.rotate",
+      "keys": [
+        "ocr.photo.rotate"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.remove",
+      "label": "Убрать кадр",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.remove",
+      "keys": [
+        "ocr.photo.remove"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.cropZoom",
+      "label": "Кадрирование и приближение",
+      "kind": "Disclosure",
+      "anchor": "labelOcr.labelPhotoCapture.cropZoom",
+      "keys": [
+        "ocr.photo.cropZoom"
+      ]
+    },
+    {
+      "id": "labelOcr.labelPhotoCapture.open",
+      "label": "Открыть камеру",
+      "kind": "Button",
+      "anchor": "labelOcr.labelPhotoCapture.open",
+      "keys": [
+        "ocr.camera.open"
+      ]
+    },
+    {
+      "id": "labelOcr.ocrLanguagePicker.primary",
+      "label": "Язык текста",
+      "kind": "SearchSelect",
+      "anchor": "labelOcr.ocrLanguagePicker.primary",
+      "keys": [
+        "ocr.language.primary"
+      ]
+    },
+    {
+      "id": "labelOcr.ocrLanguagePicker.secondary",
+      "label": "Второй язык (необязательно)",
+      "kind": "SearchSelect",
+      "anchor": "labelOcr.ocrLanguagePicker.secondary",
+      "keys": [
+        "ocr.language.secondary"
+      ]
+    },
+    {
+      "id": "map.mapScreen.closeCard",
+      "label": "Закрыть карточку заведения",
+      "kind": "IconButton",
+      "anchor": "map.mapScreen.closeCard",
+      "keys": [
+        "map.closeCard"
+      ]
+    },
+    {
+      "id": "map.mapScreen.website",
+      "label": "Сайт заведения",
+      "kind": "Link",
+      "anchor": "map.mapScreen.website",
+      "keys": [
+        "map.website"
+      ]
+    },
+    {
+      "id": "map.mapScreen.restore",
+      "label": "Восстановить",
+      "kind": "Button",
+      "anchor": "map.mapScreen.restore",
+      "keys": [
+        "map.restore"
+      ]
+    },
+    {
+      "id": "map.mapScreen.edit",
+      "label": "Редактировать",
+      "kind": "Button",
+      "anchor": "map.mapScreen.edit",
+      "keys": [
+        "map.edit"
+      ]
+    },
+    {
+      "id": "map.mapScreen.toArchive",
+      "label": "В архив",
+      "kind": "Button",
+      "anchor": "map.mapScreen.toArchive",
+      "keys": [
+        "map.toArchive"
+      ]
+    },
+    {
+      "id": "map.mapScreen.viewShopping",
+      "label": "Посмотреть закупки",
+      "kind": "Button",
+      "anchor": "map.mapScreen.viewShopping",
+      "keys": [
+        "map.viewShopping"
+      ]
+    },
+    {
+      "id": "map.mapScreen.editDish",
+      "label": "Редактировать блюдо",
+      "kind": "Button",
+      "anchor": "map.mapScreen.editDish",
+      "keys": [
+        "map.editDish"
+      ]
+    },
+    {
+      "id": "map.mapScreen.plan",
+      "label": "Запланировать",
+      "kind": "Button",
+      "anchor": "map.mapScreen.plan",
+      "keys": [
+        "meal.plan"
+      ]
+    },
+    {
+      "id": "map.mapScreen.searchName",
+      "label": "Искать по названию",
+      "kind": "Button",
+      "anchor": "map.mapScreen.searchName",
+      "keys": [
+        "map.searchName"
+      ]
+    },
+    {
+      "id": "map.mapScreen.cancelSearch",
+      "label": "Отменить поиск",
+      "kind": "Button",
+      "anchor": "map.mapScreen.cancelSearch",
+      "keys": [
+        "map.cancelSearch"
+      ]
+    },
+    {
+      "id": "map.mapScreen.withMenu",
+      "label": "С меню",
+      "kind": "Button",
+      "anchor": "map.mapScreen.withMenu",
+      "keys": [
+        "map.withMenu"
+      ]
+    },
+    {
+      "id": "map.mapScreen.archiveLabel",
+      "label": "Архив",
+      "kind": "Button",
+      "anchor": "map.mapScreen.archiveLabel",
+      "keys": [
+        "map.archiveLabel"
+      ]
+    },
+    {
+      "id": "map.mapScreen.termsPrivateCoffee",
+      "label": "Условия и приватность Private.coffee",
+      "kind": "Link",
+      "anchor": "map.mapScreen.termsPrivateCoffee",
+      "keys": [
+        "map.termsPrivateCoffee"
+      ]
+    },
+    {
+      "id": "map.mapScreen.termsDresel",
+      "label": "Условия и приватность Dresel",
+      "kind": "Link",
+      "anchor": "map.mapScreen.termsDresel",
+      "keys": [
+        "map.termsDresel"
+      ]
+    },
+    {
+      "id": "map.mapScreen.retryCities",
+      "label": "Повторить загрузку городов",
+      "kind": "Button",
+      "anchor": "map.mapScreen.retryCities",
+      "keys": [
+        "map.retryCities"
+      ]
+    },
+    {
+      "id": "map.mapScreen.resetLocation",
+      "label": "Сбросить местоположение",
+      "kind": "Button",
+      "anchor": "map.mapScreen.resetLocation",
+      "keys": [
+        "map.resetLocation"
+      ]
+    },
+    {
+      "id": "map.mapScreen.clearCache",
+      "label": "Очистить кэш поиска",
+      "kind": "Button",
+      "anchor": "map.mapScreen.clearCache",
+      "keys": [
+        "map.clearCache"
+      ]
+    },
+    {
+      "id": "map.mapScreen.retryTiles",
+      "label": "Повторить подложку",
+      "kind": "Button",
+      "anchor": "map.mapScreen.retryTiles",
+      "keys": [
+        "map.retryTiles"
+      ]
+    },
+    {
+      "id": "map.menuDialog.heading",
+      "label": "Язык исходного текста",
+      "kind": "Disclosure",
+      "anchor": "map.menuDialog.heading",
+      "keys": [
+        "sourceLanguage.heading"
+      ]
+    },
+    {
+      "id": "map.menuDialog.removeRow",
+      "label": "Убрать строку",
+      "kind": "Button",
+      "anchor": "map.menuDialog.removeRow",
+      "keys": [
+        "restaurant.removeRow"
+      ]
+    },
+    {
+      "id": "map.menuDialog.addIngredient",
+      "label": "Добавить ингредиент",
+      "kind": "Button",
+      "anchor": "map.menuDialog.addIngredient",
+      "keys": [
+        "restaurant.addIngredient"
+      ]
+    },
+    {
+      "id": "map.menuDialog.checkNutrition",
+      "label": "Проверить КБЖУ",
+      "kind": "Button",
+      "anchor": "map.menuDialog.checkNutrition",
+      "keys": [
+        "restaurant.checkNutrition"
+      ]
+    },
+    {
+      "id": "map.menuDialog.copyPrompt",
+      "label": "Скопировать промпт",
+      "kind": "Button",
+      "anchor": "map.menuDialog.copyPrompt",
+      "keys": [
+        "restaurant.copyPrompt"
+      ]
+    },
+    {
+      "id": "map.menuDialog.recognize",
+      "label": "Распознать меню",
+      "kind": "Button",
+      "anchor": "map.menuDialog.recognize",
+      "keys": [
+        "restaurant.recognize"
+      ]
+    },
+    {
+      "id": "map.menuDialog.cancelRecognition",
+      "label": "Отменить распознавание",
+      "kind": "Button",
+      "anchor": "map.menuDialog.cancelRecognition",
+      "keys": [
+        "restaurant.cancelRecognition"
+      ]
+    },
+    {
+      "id": "map.menuDialog.preview",
+      "label": "Предпросмотр",
+      "kind": "Button",
+      "anchor": "map.menuDialog.preview",
+      "keys": [
+        "restaurant.preview"
+      ]
+    },
+    {
+      "id": "map.menuDialog.restartReview",
+      "label": "Начать разбор заново",
+      "kind": "Button",
+      "anchor": "map.menuDialog.restartReview",
+      "keys": [
+        "restaurant.restartReview"
+      ]
+    },
+    {
+      "id": "map.menuDialog.editDraft",
+      "label": "Редактировать черновик",
+      "kind": "Button",
+      "anchor": "map.menuDialog.editDraft",
+      "keys": [
+        "restaurant.editDraft"
+      ]
+    },
+    {
+      "id": "map.menuDialog.addMissing",
+      "label": "Добавить пропущенное блюдо",
+      "kind": "Button",
+      "anchor": "map.menuDialog.addMissing",
+      "keys": [
+        "restaurant.addMissing"
+      ]
+    },
+    {
+      "id": "map.menuDialog.confirmDishes",
+      "label": "Подтвердить выбранные блюда",
+      "kind": "Button",
+      "anchor": "map.menuDialog.confirmDishes",
+      "keys": [
+        "restaurant.confirmDishes"
+      ]
+    },
+    {
+      "id": "map.menuDialog.unparsed",
+      "label": "Неразобранные строки: {count}",
+      "kind": "Disclosure",
+      "anchor": "map.menuDialog.unparsed",
+      "keys": [
+        "restaurant.unparsed"
+      ]
+    },
+    {
+      "id": "map.restaurantEatingForm.eatingType",
+      "label": "Тип употребления",
+      "kind": "SegmentedControl",
+      "anchor": "map.restaurantEatingForm.eatingType",
+      "keys": [
+        "restaurant.eatingType"
+      ]
+    },
+    {
+      "id": "map.restaurantEatingForm.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "map.restaurantEatingForm.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "map.restaurantRecipes.edit",
+      "label": "Редактировать",
+      "kind": "Button",
+      "anchor": "map.restaurantRecipes.edit",
+      "keys": [
+        "restaurant.edit"
+      ]
+    },
+    {
+      "id": "map.restaurantRecipes.schedule",
+      "label": "Запланировать",
+      "kind": "Button",
+      "anchor": "map.restaurantRecipes.schedule",
+      "keys": [
+        "restaurant.schedule"
+      ]
+    },
+    {
+      "id": "map.restaurantRecipes.homeClone",
+      "label": "Создать домашнюю копию",
+      "kind": "Button",
+      "anchor": "map.restaurantRecipes.homeClone",
+      "keys": [
+        "restaurant.homeClone"
+      ]
+    },
+    {
+      "id": "map.restaurantRecipes.archive",
+      "label": "В архив",
+      "kind": "Button",
+      "anchor": "map.restaurantRecipes.archive",
+      "keys": [
+        "restaurant.archive"
+      ]
+    },
+    {
+      "id": "map.restaurantRecipes.mapHint",
+      "label": "Добавьте меню заведения через Карту.",
+      "kind": "Button",
+      "anchor": "map.restaurantRecipes.mapHint",
+      "keys": [
+        "restaurant.mapHint"
+      ]
+    },
+    {
+      "id": "map.venueEditor.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "map.venueEditor.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "mealPlan.batchExpiryField.field",
+      "label": "Срок хранения партии {name} {date}",
+      "kind": "Input",
+      "anchor": "mealPlan.batchExpiryField.field",
+      "keys": [
+        "expiry.field"
+      ]
+    },
+    {
+      "id": "mealPlan.cookingStock.receipt",
+      "label": "Есть дома · Добавить в запасы {name}",
+      "kind": "IconButton",
+      "anchor": "mealPlan.cookingStock.receipt",
+      "keys": [
+        "cookStock.receipt"
+      ]
+    },
+    {
+      "id": "mealPlan.dayRationDashboard.setGoal",
+      "label": "Задать цель",
+      "kind": "Button",
+      "anchor": "mealPlan.dayRationDashboard.setGoal",
+      "keys": [
+        "ration.setGoal"
+      ]
+    },
+    {
+      "id": "mealPlan.directEatingForm.dateChange",
+      "label": "Использовать выбранную дату",
+      "kind": "Button",
+      "anchor": "mealPlan.directEatingForm.dateChange",
+      "keys": [
+        "directMeal.dateChange"
+      ]
+    },
+    {
+      "id": "mealPlan.expiredBatchActions.alreadyEaten",
+      "label": "Количество уже съеденных порций",
+      "kind": "Input",
+      "anchor": "mealPlan.expiredBatchActions.alreadyEaten",
+      "keys": [
+        "expiry.alreadyEaten"
+      ]
+    },
+    {
+      "id": "mealPlan.expiredBatchActions.eatConfirm",
+      "label": "Записать употребление",
+      "kind": "Button",
+      "anchor": "mealPlan.expiredBatchActions.eatConfirm",
+      "keys": [
+        "expiry.eatConfirm"
+      ]
+    },
+    {
+      "id": "mealPlan.expiredBatchActions.discard",
+      "label": "Выкинуть",
+      "kind": "Button",
+      "anchor": "mealPlan.expiredBatchActions.discard",
+      "keys": [
+        "expiry.discard"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.expiryFor",
+      "label": "Годен до для {name} {date}",
+      "kind": "Input",
+      "anchor": "mealPlan.mealPlan.expiryFor",
+      "keys": [
+        "meal.expiryFor"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.eventActions",
+      "label": "Действия события",
+      "kind": "ActionMenu",
+      "anchor": "mealPlan.mealPlan.eventActions",
+      "keys": [
+        "meal.eventActions"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.activeSeries",
+      "label": "Еженедельные повторения · активных: {count}",
+      "kind": "Disclosure",
+      "anchor": "mealPlan.mealPlan.activeSeries",
+      "keys": [
+        "meal.activeSeries"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.stopConfirm",
+      "label": "Остановить повторение",
+      "kind": "Button",
+      "anchor": "mealPlan.mealPlan.stopConfirm",
+      "keys": [
+        "meal.stopConfirm"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.expiryMinimize",
+      "label": "Свернуть срок хранения",
+      "kind": "Button",
+      "anchor": "mealPlan.mealPlan.expiryMinimize",
+      "keys": [
+        "meal.expiryMinimize"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.createCopy",
+      "label": "Создать копию",
+      "kind": "Button",
+      "anchor": "mealPlan.mealPlan.createCopy",
+      "keys": [
+        "meal.createCopy"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.saveMove",
+      "label": "Сохранить перенос",
+      "kind": "Button",
+      "anchor": "mealPlan.mealPlan.saveMove",
+      "keys": [
+        "meal.saveMove"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.share",
+      "label": "Поделиться",
+      "kind": "Button",
+      "anchor": "mealPlan.mealPlan.share",
+      "keys": [
+        "meal.share"
+      ]
+    },
+    {
+      "id": "mealPlan.mealPlan.discardedBatches",
+      "label": "Списанные готовые партии",
+      "kind": "Disclosure",
+      "anchor": "mealPlan.mealPlan.discardedBatches",
+      "keys": [
+        "meal.discardedBatches"
+      ]
+    },
+    {
+      "id": "mealPlan.plannedCookingDialog.refineRecipe",
+      "label": "Уточнить рецепт",
+      "kind": "Button",
+      "anchor": "mealPlan.plannedCookingDialog.refineRecipe",
+      "keys": [
+        "meal.refineRecipe"
+      ]
+    },
+    {
+      "id": "mealPlan.plannedCookingDialog.retry",
+      "label": "Повторить",
+      "kind": "Button",
+      "anchor": "mealPlan.plannedCookingDialog.retry",
+      "keys": [
+        "planCooking.retry"
+      ]
+    },
+    {
+      "id": "mealPlan.plannedCookingDialog.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "mealPlan.plannedCookingDialog.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "mealPlan.plannedEatingDialog.planEatAria",
+      "label": "Запланировать съесть",
+      "kind": "Button",
+      "anchor": "mealPlan.plannedEatingDialog.planEatAria",
+      "keys": [
+        "meal.planEatAria"
+      ]
+    },
+    {
+      "id": "mealPlan.plannedEatingDialog.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "mealPlan.plannedEatingDialog.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "mealPlan.readyFoodCarousel.shareBatch",
+      "label": "Поделиться готовой партией",
+      "kind": "IconButton",
+      "anchor": "mealPlan.readyFoodCarousel.shareBatch",
+      "keys": [
+        "readyFood.shareBatch"
+      ]
+    },
+    {
+      "id": "mealPlan.readyFoodCarousel.clearSelection",
+      "label": "Снять выбор",
+      "kind": "IconButton",
+      "anchor": "mealPlan.readyFoodCarousel.clearSelection",
+      "keys": [
+        "readyFood.clearSelection"
+      ]
+    },
+    {
+      "id": "mealPlan.readyFoodCarousel.share",
+      "label": "Поделиться",
+      "kind": "IconButton",
+      "anchor": "mealPlan.readyFoodCarousel.share",
+      "keys": [
+        "readyFood.share"
+      ]
+    },
+    {
+      "id": "mealPlan.readyFoodCarousel.eat",
+      "label": "Съесть",
+      "kind": "IconButton",
+      "anchor": "mealPlan.readyFoodCarousel.eat",
+      "keys": [
+        "readyFood.eat"
+      ]
+    },
+    {
+      "id": "notifications.notifications.unread",
+      "label": "Непрочитано",
+      "kind": "Button",
+      "anchor": "notifications.notifications.unread",
+      "keys": [
+        "notifications.unread"
+      ]
+    },
+    {
+      "id": "notifications.notifications.later",
+      "label": "Позже",
+      "kind": "Button",
+      "anchor": "notifications.notifications.later",
+      "keys": [
+        "notifications.later"
+      ]
+    },
+    {
+      "id": "notifications.notifications.allow",
+      "label": "Разрешить",
+      "kind": "Button",
+      "anchor": "notifications.notifications.allow",
+      "keys": [
+        "notifications.allow"
+      ]
+    },
+    {
+      "id": "notifications.notifications.timeFor",
+      "label": "Время: {name}",
+      "kind": "Input",
+      "anchor": "notifications.notifications.timeFor",
+      "keys": [
+        "notifications.timeFor"
+      ]
+    },
+    {
+      "id": "planning.actualNutritionCorrection.apply",
+      "label": "Применить уточнение",
+      "kind": "Button",
+      "anchor": "planning.actualNutritionCorrection.apply",
+      "keys": [
+        "correction.apply"
+      ]
+    },
+    {
+      "id": "planning.actualNutritionCorrection.refresh",
+      "label": "Обновить просмотр",
+      "kind": "Button",
+      "anchor": "planning.actualNutritionCorrection.refresh",
+      "keys": [
+        "correction.refresh"
+      ]
+    },
+    {
+      "id": "planning.actualNutritionCorrection.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "planning.actualNutritionCorrection.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "planning.dateNavigation.previous",
+      "label": "Предыдущий день",
+      "kind": "IconButton",
+      "anchor": "planning.dateNavigation.previous",
+      "keys": [
+        "calendar.previous"
+      ]
+    },
+    {
+      "id": "planning.dateNavigation.selected",
+      "label": "Выбранная дата",
+      "kind": "Input",
+      "anchor": "planning.dateNavigation.selected",
+      "keys": [
+        "calendar.selected"
+      ]
+    },
+    {
+      "id": "planning.dateNavigation.next",
+      "label": "Следующий день",
+      "kind": "IconButton",
+      "anchor": "planning.dateNavigation.next",
+      "keys": [
+        "calendar.next"
+      ]
+    },
+    {
+      "id": "planning.productHistoryCorrectionDialog.bulkNotNow",
+      "label": "Не сейчас",
+      "kind": "Button",
+      "anchor": "planning.productHistoryCorrectionDialog.bulkNotNow",
+      "keys": [
+        "correction.bulkNotNow"
+      ]
+    },
+    {
+      "id": "planning.productHistoryCorrectionDialog.refresh",
+      "label": "Обновить просмотр",
+      "kind": "Button",
+      "anchor": "planning.productHistoryCorrectionDialog.refresh",
+      "keys": [
+        "correction.refresh"
+      ]
+    },
+    {
+      "id": "planning.productHistoryCorrectionDialog.bulkApply",
+      "label": "Уточнить все",
+      "kind": "Button",
+      "anchor": "planning.productHistoryCorrectionDialog.bulkApply",
+      "keys": [
+        "correction.bulkApply"
+      ]
+    },
+    {
+      "id": "planning.productNutritionPreview.correctProduct",
+      "label": "Исправить данные товара",
+      "kind": "Button",
+      "anchor": "planning.productNutritionPreview.correctProduct",
+      "keys": [
+        "scanEat.correctProduct"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.restoreIngredient",
+      "label": "Вернуть ингредиент",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.restoreIngredient",
+      "keys": [
+        "recipeIntegration.restoreIngredient"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.fromData",
+      "label": "Из данных: {value}",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.fromData",
+      "keys": [
+        "recipeIntegration.fromData"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.fromText",
+      "label": "Из текста: {value}",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.fromText",
+      "keys": [
+        "recipeIntegration.fromText"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.enterManually",
+      "label": "Уточнить вручную",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.enterManually",
+      "keys": [
+        "recipeIntegration.enterManually"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.specifyPackage",
+      "label": "Указать конкретную упаковку",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.specifyPackage",
+      "keys": [
+        "recipeIntegration.specifyPackage"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.includeCalculation",
+      "label": "Учитывать в расчётах",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.includeCalculation",
+      "keys": [
+        "recipeIntegration.includeCalculation"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.removeFromRecipe",
+      "label": "Убрать из рецепта",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.removeFromRecipe",
+      "keys": [
+        "recipeIntegration.removeFromRecipe"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.checkedOpen",
+      "label": "Проверено {done} из {total}. Открыть список ингредиентов",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.checkedOpen",
+      "keys": [
+        "recipeIntegration.checkedOpen"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.errorDetails",
+      "label": "Подробности ошибки",
+      "kind": "Disclosure",
+      "anchor": "recipes.recipeImport.errorDetails",
+      "keys": [
+        "recipeIntegration.errorDetails"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.copyRepair",
+      "label": "Скопировать запрос на исправление",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.copyRepair",
+      "keys": [
+        "recipeIntegration.copyRepair"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.example",
+      "label": "Блюдо (2 порции)\nГречка — 100 г\nСоль — по вкусу",
+      "kind": "Textarea",
+      "anchor": "recipes.recipeImport.example",
+      "keys": [
+        "importText.example"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.pasteClipboard",
+      "label": "Вставить из буфера",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.pasteClipboard",
+      "keys": [
+        "recipeIntegration.pasteClipboard"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.copyInstruction",
+      "label": "Скопировать инструкцию",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.copyInstruction",
+      "keys": [
+        "recipeIntegration.copyInstruction"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.viewInstruction",
+      "label": "Посмотреть инструкцию",
+      "kind": "Disclosure",
+      "anchor": "recipes.recipeImport.viewInstruction",
+      "keys": [
+        "recipeIntegration.viewInstruction"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.openFile",
+      "label": "Открыть JSON-файл",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.openFile",
+      "keys": [
+        "importAi.openFile"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.pasteJSON",
+      "label": "Вставить JSON",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.pasteJSON",
+      "keys": [
+        "recipeIntegration.pasteJSON"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.publicLink",
+      "label": "По публичной ссылке",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.publicLink",
+      "keys": [
+        "recipeIntegration.publicLink"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.cancelLoad",
+      "label": "Отменить загрузку",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.cancelLoad",
+      "keys": [
+        "importAi.cancelLoad"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.checkRecipe",
+      "label": "Проверить",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.checkRecipe",
+      "keys": [
+        "recipeIntegration.checkRecipe"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.unknown",
+      "label": "Неизвестно",
+      "kind": "Input",
+      "anchor": "recipes.recipeImport.unknown",
+      "keys": [
+        "recipeIntegration.unknown"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.viewSource",
+      "label": "Посмотреть текст рецепта",
+      "kind": "Disclosure",
+      "anchor": "recipes.recipeImport.viewSource",
+      "keys": [
+        "recipeIntegration.viewSource"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.instructions",
+      "label": "Приготовление",
+      "kind": "Disclosure",
+      "anchor": "recipes.recipeImport.instructions",
+      "keys": [
+        "recipe.card.instructions"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.editDetails",
+      "label": "Изменить данные рецепта",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.editDetails",
+      "keys": [
+        "recipeIntegration.editDetails"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.openRecipe",
+      "label": "Открыть рецепт",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.openRecipe",
+      "keys": [
+        "recipeIntegration.openRecipe"
+      ]
+    },
+    {
+      "id": "recipes.recipeImport.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "recipes.recipeImport.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "recipes.recipeSortControl.recipes",
+      "label": "Сортировка рецептов",
+      "kind": "Select",
+      "anchor": "recipes.recipeSortControl.recipes",
+      "keys": [
+        "sort.recipes"
+      ]
+    },
+    {
+      "id": "recipes.recipes.packRefresh",
+      "label": "Применить текущую фасовку {count}",
+      "kind": "Button",
+      "anchor": "recipes.recipes.packRefresh",
+      "keys": [
+        "recipe.row.packRefresh"
+      ]
+    },
+    {
+      "id": "recipes.recipes.scan",
+      "label": "Сканировать товар {count}",
+      "kind": "Button",
+      "anchor": "recipes.recipes.scan",
+      "keys": [
+        "recipe.row.scan"
+      ]
+    },
+    {
+      "id": "recipes.recipes.remove",
+      "label": "Убрать ингредиент {count}",
+      "kind": "Button",
+      "anchor": "recipes.recipes.remove",
+      "keys": [
+        "recipe.row.remove"
+      ]
+    },
+    {
+      "id": "recipes.recipes.original",
+      "label": "Оригинал",
+      "kind": "Link",
+      "anchor": "recipes.recipes.original",
+      "keys": [
+        "recipe.credit.original"
+      ]
+    },
+    {
+      "id": "recipes.recipes.noCategory",
+      "label": "Без категории",
+      "kind": "Button",
+      "anchor": "recipes.recipes.noCategory",
+      "keys": [
+        "recipe.form.noCategory"
+      ]
+    },
+    {
+      "id": "recipes.recipes.refineQuantity",
+      "label": "Уточнить количество",
+      "kind": "Button",
+      "anchor": "recipes.recipes.refineQuantity",
+      "keys": [
+        "recipeIntegration.refineQuantity"
+      ]
+    },
+    {
+      "id": "recipes.recipes.removeFromRecipe",
+      "label": "Убрать из рецепта",
+      "kind": "Button",
+      "anchor": "recipes.recipes.removeFromRecipe",
+      "keys": [
+        "recipeIntegration.removeFromRecipe"
+      ]
+    },
+    {
+      "id": "recipes.recipes.returnUncalculated",
+      "label": "Вернуть без расчёта",
+      "kind": "Button",
+      "anchor": "recipes.recipes.returnUncalculated",
+      "keys": [
+        "recipeIntegration.returnUncalculated"
+      ]
+    },
+    {
+      "id": "recipes.recipes.sourceData",
+      "label": "Данные из рецепта",
+      "kind": "Disclosure",
+      "anchor": "recipes.recipes.sourceData",
+      "keys": [
+        "recipeIntegration.sourceData"
+      ]
+    },
+    {
+      "id": "recipes.recipes.refineRecipe",
+      "label": "Уточнить рецепт",
+      "kind": "Button",
+      "anchor": "recipes.recipes.refineRecipe",
+      "keys": [
+        "recipeIntegration.refineRecipe"
+      ]
+    },
+    {
+      "id": "recipes.recipes.deleteConfirm",
+      "label": "Да, удалить рецепт",
+      "kind": "Button",
+      "anchor": "recipes.recipes.deleteConfirm",
+      "keys": [
+        "recipe.card.deleteConfirm"
+      ]
+    },
+    {
+      "id": "recipes.recipes.resetSearch",
+      "label": "Сбросить поиск",
+      "kind": "Button",
+      "anchor": "recipes.recipes.resetSearch",
+      "keys": [
+        "recipe.resetSearch"
+      ]
+    },
+    {
+      "id": "recipes.recipes.resetCount",
+      "label": "Сбросить ({count})",
+      "kind": "Button",
+      "anchor": "recipes.recipes.resetCount",
+      "keys": [
+        "recipe.resetCount"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.retry",
+      "label": "Повторить загрузку",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.retry",
+      "keys": [
+        "starter.retry"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.search",
+      "label": "Поиск готовых рецептов",
+      "kind": "SearchField",
+      "anchor": "recipes.starterRecipeLibrary.search",
+      "keys": [
+        "starter.search"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.reset",
+      "label": "Сбросить фильтры",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.reset",
+      "keys": [
+        "starter.reset"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.open",
+      "label": "Открыть рецепт {name}",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.open",
+      "keys": [
+        "starter.open"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.more",
+      "label": "Показать ещё ({count})",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.more",
+      "keys": [
+        "starter.more"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.save",
+      "label": "Перенести в мои рецепты",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.save",
+      "keys": [
+        "starter.save"
+      ]
+    },
+    {
+      "id": "recipes.starterRecipeLibrary.originalMeasures",
+      "label": "Проверить исходные меры",
+      "kind": "Button",
+      "anchor": "recipes.starterRecipeLibrary.originalMeasures",
+      "keys": [
+        "starter.originalMeasures"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.offSource",
+      "label": "Open Food Facts (открыть источник)",
+      "kind": "Link",
+      "anchor": "scanner.scannerDialog.offSource",
+      "keys": [
+        "scanner.offSource"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.noOffData",
+      "label": "Без данных OFF",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.noOffData",
+      "keys": [
+        "scanner.noOffData"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.minimize",
+      "label": "Свернуть",
+      "kind": "IconButton",
+      "anchor": "scanner.scannerDialog.minimize",
+      "keys": [
+        "scanner.minimize"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.cameraSettings",
+      "label": "Настройки камеры",
+      "kind": "Disclosure",
+      "anchor": "scanner.scannerDialog.cameraSettings",
+      "keys": [
+        "scanner.cameraSettings"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.otherMethods",
+      "label": "Другие способы",
+      "kind": "Disclosure",
+      "anchor": "scanner.scannerDialog.otherMethods",
+      "keys": [
+        "scanner.otherMethods"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.noBarcode",
+      "label": "Без штрихкода",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.noBarcode",
+      "keys": [
+        "scanner.noBarcode"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.labelNoBarcode",
+      "label": "Фото этикетки без штрихкода",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.labelNoBarcode",
+      "keys": [
+        "scanner.labelNoBarcode"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.buy",
+      "label": "Купить",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.buy",
+      "keys": [
+        "scanner.buy"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.otherFood",
+      "label": "Выбрать другую еду",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.otherFood",
+      "keys": [
+        "scanner.otherFood"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.cancelTransfer",
+      "label": "Отменить передачу",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.cancelTransfer",
+      "keys": [
+        "scanner.cancelTransfer"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.useBarcode",
+      "label": "Использовать штрихкод",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.useBarcode",
+      "keys": [
+        "scanner.useBarcode"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.selectFound",
+      "label": "Выбрать найденный товар",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.selectFound",
+      "keys": [
+        "scanner.selectFound"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.supplementLabel",
+      "label": "Дополнить по фото этикетки",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.supplementLabel",
+      "keys": [
+        "scanner.supplementLabel"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.cancelOffSearch",
+      "label": "Отменить онлайн-поиск",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.cancelOffSearch",
+      "keys": [
+        "scanner.cancelOffSearch"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.offSearch",
+      "label": "Найти в Open Food Facts",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.offSearch",
+      "keys": [
+        "scanner.offSearch"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.openOffDraft",
+      "label": "Открыть черновик с данными OFF",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.openOffDraft",
+      "keys": [
+        "scanner.openOffDraft"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.createCard",
+      "label": "Создать карточку товара",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.createCard",
+      "keys": [
+        "scanner.createCard"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.recognizeLabel",
+      "label": "Распознать фото этикетки",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.recognizeLabel",
+      "keys": [
+        "scanner.recognizeLabel"
+      ]
+    },
+    {
+      "id": "scanner.scannerDialog.addReceiptItems",
+      "label": "Добавить позиции чека",
+      "kind": "Button",
+      "anchor": "scanner.scannerDialog.addReceiptItems",
+      "keys": [
+        "scanner.addReceiptItems"
+      ]
+    },
+    {
+      "id": "settings.backupSettings.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "settings.backupSettings.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "settings.backupSettings.save",
+      "label": "Сохранить расписание",
+      "kind": "Button",
+      "anchor": "settings.backupSettings.save",
+      "keys": [
+        "backup.schedule.save"
+      ]
+    },
+    {
+      "id": "settings.diagnosticsSettings.latestError",
+      "label": "Последняя техническая ошибка",
+      "kind": "Button",
+      "anchor": "settings.diagnosticsSettings.latestError",
+      "keys": [
+        "diagnostics.latestError"
+      ]
+    },
+    {
+      "id": "settings.diagnosticsSettings.recentErrors",
+      "label": "Другие недавние ошибки",
+      "kind": "Disclosure",
+      "anchor": "settings.diagnosticsSettings.recentErrors",
+      "keys": [
+        "diagnostics.recentErrors"
+      ]
+    },
+    {
+      "id": "settings.diagnosticsSettings.supportHeading",
+      "label": "Поддержка и пользовательское соглашение",
+      "kind": "Disclosure",
+      "anchor": "settings.diagnosticsSettings.supportHeading",
+      "keys": [
+        "diagnostics.supportHeading"
+      ]
+    },
+    {
+      "id": "settings.inspector.exit",
+      "label": "Выйти из инспектора",
+      "kind": "Button",
+      "anchor": "settings.inspector.exit",
+      "keys": [
+        "inspector.exit"
+      ]
+    },
+    {
+      "id": "settings.inspector.reference",
+      "label": "Ссылка на контрол",
+      "kind": "Textarea",
+      "anchor": "settings.inspector.reference",
+      "keys": [
+        "inspector.reference"
+      ]
+    },
+    {
+      "id": "settings.nutritionNorms.method",
+      "label": "Как рассчитано",
+      "kind": "Disclosure",
+      "anchor": "settings.nutritionNorms.method",
+      "keys": [
+        "norm.method"
+      ]
+    },
+    {
+      "id": "settings.nutritionNorms.mifflinSource",
+      "label": "Mifflin et al., исследование REE (1990), DOI 10.1093/ajcn/51.2.241",
+      "kind": "Link",
+      "anchor": "settings.nutritionNorms.mifflinSource",
+      "keys": [
+        "norm.mifflinSource"
+      ]
+    },
+    {
+      "id": "settings.nutritionNorms.driSource",
+      "label": "National Academies, таблицы DRI: AMDR и ориентир белка для взрослых",
+      "kind": "Link",
+      "anchor": "settings.nutritionNorms.driSource",
+      "keys": [
+        "norm.driSource"
+      ]
+    },
+    {
+      "id": "settings.nutritionNorms.nihSource",
+      "label": "NIH/NIDDK Body Weight Planner — ограничения применимости (другая модель)",
+      "kind": "Link",
+      "anchor": "settings.nutritionNorms.nihSource",
+      "keys": [
+        "norm.nihSource"
+      ]
+    },
+    {
+      "id": "settings.nutritionNorms.activityFactor",
+      "label": "{name} (×{factor})",
+      "kind": "Select",
+      "anchor": "settings.nutritionNorms.activityFactor",
+      "keys": [
+        "norm.activityFactor"
+      ]
+    },
+    {
+      "id": "settings.originalLanguageBackupSettings.archiveDownload",
+      "label": "Скачать пометки",
+      "kind": "Button",
+      "anchor": "settings.originalLanguageBackupSettings.archiveDownload",
+      "keys": [
+        "sourceLanguage.archiveDownload"
+      ]
+    },
+    {
+      "id": "settings.originalLanguageBackupSettings.archiveImport",
+      "label": "Загрузить пометки",
+      "kind": "Button",
+      "anchor": "settings.originalLanguageBackupSettings.archiveImport",
+      "keys": [
+        "sourceLanguage.archiveImport"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.retry",
+      "label": "Повторить",
+      "kind": "Button",
+      "anchor": "sharing.shareDialog.retry",
+      "keys": [
+        "qr.retry"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.back",
+      "label": "Назад",
+      "kind": "Button",
+      "anchor": "sharing.shareDialog.back",
+      "keys": [
+        "qr.back"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.next",
+      "label": "Далее",
+      "kind": "Button",
+      "anchor": "sharing.shareDialog.next",
+      "keys": [
+        "qr.next"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.regenerate",
+      "label": "Сформировать новый QR (старый не отзывается)",
+      "kind": "Button",
+      "anchor": "sharing.shareDialog.regenerate",
+      "keys": [
+        "qr.regenerate"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.close",
+      "label": "Закрыть",
+      "kind": "Button",
+      "anchor": "sharing.shareDialog.close",
+      "keys": [
+        "qr.close"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.exactStockQuantity",
+      "label": "Точное количество: {label}, {unit}, партия {index}",
+      "kind": "Input",
+      "anchor": "sharing.shareDialog.exactStockQuantity",
+      "keys": [
+        "qr.exactStockQuantity"
+      ]
+    },
+    {
+      "id": "sharing.shareDialog.stockQuantity",
+      "label": "Количество: {label}, партия {index}",
+      "kind": "Input",
+      "anchor": "sharing.shareDialog.stockQuantity",
+      "keys": [
+        "qr.stockQuantity"
+      ]
+    },
+    {
+      "id": "sharing.shareReceivePanel.instructions",
+      "label": "Приготовление",
+      "kind": "Disclosure",
+      "anchor": "sharing.shareReceivePanel.instructions",
+      "keys": [
+        "qr.instructions"
+      ]
+    },
+    {
+      "id": "shopping.readyStock.count",
+      "label": "Количество порций",
+      "kind": "Input",
+      "anchor": "shopping.readyStock.count",
+      "keys": [
+        "readyStock.count"
+      ]
+    },
+    {
+      "id": "shopping.readyStock.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "shopping.readyStock.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "shopping.shopping.done",
+      "label": "Готово",
+      "kind": "Button",
+      "anchor": "shopping.shopping.done",
+      "keys": [
+        "settings.done"
+      ]
+    },
+    {
+      "id": "shopping.shopping.resetFilter",
+      "label": "Сбросить фильтр",
+      "kind": "Button",
+      "anchor": "shopping.shopping.resetFilter",
+      "keys": [
+        "shopping.resetFilter"
+      ]
+    },
+    {
+      "id": "shopping.shopping.expectedExpiry",
+      "label": "Ожидаемый срок годности — {name}",
+      "kind": "Input",
+      "anchor": "shopping.shopping.expectedExpiry",
+      "keys": [
+        "shopping.expectedExpiry"
+      ]
+    },
+    {
+      "id": "shopping.shopping.dailyNeeds",
+      "label": "Что нужно по дням",
+      "kind": "Disclosure",
+      "anchor": "shopping.shopping.dailyNeeds",
+      "keys": [
+        "shopping.dailyNeeds"
+      ]
+    },
+    {
+      "id": "shopping.shopping.buy",
+      "label": "Купить {name} · {quantity}",
+      "kind": "IconButton",
+      "anchor": "shopping.shopping.buy",
+      "keys": [
+        "shopping.buy"
+      ]
+    },
+    {
+      "id": "shopping.shopping.share",
+      "label": "Поделиться",
+      "kind": "IconButton",
+      "anchor": "shopping.shopping.share",
+      "keys": [
+        "shopping.share"
+      ]
+    },
+    {
+      "id": "shopping.shopping.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "shopping.shopping.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "shopping.shopping.today",
+      "label": "Сегодня",
+      "kind": "Button",
+      "anchor": "shopping.shopping.today",
+      "keys": [
+        "calendar.today"
+      ]
+    },
+    {
+      "id": "shopping.shopping.reverseAction",
+      "label": "Отменить операцию",
+      "kind": "Button",
+      "anchor": "shopping.shopping.reverseAction",
+      "keys": [
+        "shopping.reverseAction"
+      ]
+    },
+    {
+      "id": "smartScanner.consumptionAmountFields.amountShare",
+      "label": "Количество от упаковки",
+      "kind": "Input",
+      "anchor": "smartScanner.consumptionAmountFields.amountShare",
+      "keys": [
+        "scanEat.amountShare"
+      ]
+    },
+    {
+      "id": "smartScanner.eatScannedProduct.recordDiary",
+      "label": "Записать в дневник",
+      "kind": "Button",
+      "anchor": "smartScanner.eatScannedProduct.recordDiary",
+      "keys": [
+        "scanEat.recordDiary"
+      ]
+    },
+    {
+      "id": "smartScanner.eatScannedProduct.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "smartScanner.eatScannedProduct.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "smartScanner.eatUnknownScannedProduct.recordDiary",
+      "label": "Записать в дневник",
+      "kind": "Button",
+      "anchor": "smartScanner.eatUnknownScannedProduct.recordDiary",
+      "keys": [
+        "scanEat.recordDiary"
+      ]
+    },
+    {
+      "id": "smartScanner.eatUnknownScannedProduct.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "smartScanner.eatUnknownScannedProduct.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "smartScanner.ingredientScanActionDialog.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "smartScanner.ingredientScanActionDialog.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.recognizePhoto",
+      "label": "Распознать фото чека",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.recognizePhoto",
+      "keys": [
+        "receipt.recognizePhoto"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.manualItem",
+      "label": "Ввести позицию вручную",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.manualItem",
+      "keys": [
+        "receipt.manualItem"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.cancelOcr",
+      "label": "Отменить OCR",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.cancelOcr",
+      "keys": [
+        "receipt.cancelOcr"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.restoreText",
+      "label": "Вернуть прежний текст",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.restoreText",
+      "keys": [
+        "receipt.restoreText"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.keepSource",
+      "label": "Оставить прежний источник",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.keepSource",
+      "keys": [
+        "receipt.keepSource"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.restoreJson",
+      "label": "Вернуть прежний JSON",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.restoreJson",
+      "keys": [
+        "receipt.restoreJson"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.validateJson",
+      "label": "Проверить JSON чека",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.validateJson",
+      "keys": [
+        "receipt.validateJson"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.chooseJsonFile",
+      "label": "Выбрать JSON-файл чека",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.chooseJsonFile",
+      "keys": [
+        "receipt.chooseJsonFile"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.jsonFormat",
+      "label": "Формат JSON v1",
+      "kind": "Disclosure",
+      "anchor": "smartScanner.receiptImportDialog.jsonFormat",
+      "keys": [
+        "receipt.jsonFormat"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.catalogueProduct",
+      "label": "Товар из каталога",
+      "kind": "SearchSelect",
+      "anchor": "smartScanner.receiptImportDialog.catalogueProduct",
+      "keys": [
+        "receipt.catalogueProduct"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.addToPurchases",
+      "label": "Добавить в покупки",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.addToPurchases",
+      "keys": [
+        "receipt.addToPurchases"
+      ]
+    },
+    {
+      "id": "smartScanner.receiptImportDialog.backScanner",
+      "label": "Вернуться к сканеру",
+      "kind": "Button",
+      "anchor": "smartScanner.receiptImportDialog.backScanner",
+      "keys": [
+        "receipt.backScanner"
+      ]
+    },
+    {
+      "id": "smartScanner.smartScannerFlow.openProductCard",
+      "label": "Открыть карточку товара",
+      "kind": "Button",
+      "anchor": "smartScanner.smartScannerFlow.openProductCard",
+      "keys": [
+        "vision.openProductCard"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.cancel",
+      "label": "Отменить распознавание еды",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.cancel",
+      "keys": [
+        "vision.cancel"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.retry",
+      "label": "Повторить загрузку моделей",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.retry",
+      "keys": [
+        "vision.retry"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.closeCandidates",
+      "label": "Закрыть варианты",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.closeCandidates",
+      "keys": [
+        "vision.closeCandidates"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.searchOwnCatalogue",
+      "label": "Поиск в своём каталоге",
+      "kind": "SearchField",
+      "anchor": "scanner.foodVisionPanel.searchOwnCatalogue",
+      "keys": [
+        "vision.searchOwnCatalogue"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.reference",
+      "label": "{kind}: {name}",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.reference",
+      "keys": [
+        "vision.reference"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.continueProduct",
+      "label": "Продолжить с выбранным товаром",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.continueProduct",
+      "keys": [
+        "vision.continueProduct"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.buy",
+      "label": "Купить",
+      "kind": "Button",
+      "anchor": "scanner.foodVisionPanel.buy",
+      "keys": [
+        "scanner.buy"
+      ]
+    },
+    {
+      "id": "scanner.foodVisionPanel.licences",
+      "label": "Модели и лицензии",
+      "kind": "Disclosure",
+      "anchor": "scanner.foodVisionPanel.licences",
+      "keys": [
+        "vision.licences"
+      ]
+    },
+    {
+      "id": "shared.dialog.minimize",
+      "label": "Свернуть",
+      "kind": "IconButton",
+      "anchor": "shared.dialog.minimize",
+      "keys": [
+        "dialog.minimize"
+      ]
+    },
+    {
+      "id": "shared.dialog.close",
+      "label": "Закрыть диалог",
+      "kind": "IconButton",
+      "anchor": "shared.dialog.close",
+      "keys": [
+        "dialog.close"
+      ]
+    },
+    {
+      "id": "shared.search.clear",
+      "label": "[Описание] Очищает поисковый черновик",
+      "kind": "Button",
+      "anchor": "shared.search.clear",
+      "keys": []
+    },
+    {
+      "id": "shared.portion.decrease",
+      "label": "Меньше порций",
+      "kind": "IconButton",
+      "anchor": "shared.portion.decrease",
+      "keys": [
+        "portion.decrease"
+      ]
+    },
+    {
+      "id": "shared.portion.increase",
+      "label": "Больше порций",
+      "kind": "IconButton",
+      "anchor": "shared.portion.increase",
+      "keys": [
+        "portion.increase"
+      ]
+    },
+    {
+      "id": "shared.photo.choose",
+      "label": "Выбрать файл",
+      "kind": "Button",
+      "anchor": "shared.photo.choose",
+      "keys": [
+        "photo.choose"
+      ]
+    },
+    {
+      "id": "shared.photo.capture",
+      "label": "Снять фото",
+      "kind": "Button",
+      "anchor": "shared.photo.capture",
+      "keys": [
+        "photo.capture"
+      ]
+    },
+    {
+      "id": "shared.info.open",
+      "label": "{label} — пояснение",
+      "kind": "Button",
+      "anchor": "shared.info.open",
+      "keys": [
+        "popover.explanation"
+      ]
+    },
+    {
+      "id": "shared.operation.hide",
+      "label": "Скрыть список операций",
+      "kind": "IconButton",
+      "anchor": "shared.operation.hide",
+      "keys": [
+        "operation.hide"
+      ]
+    },
+    {
+      "id": "shared.select.option",
+      "label": "[Описание] Выбирает вариант справочника",
+      "kind": "Option",
+      "anchor": "shared.select.option",
+      "keys": []
+    },
+    {
+      "id": "shared.autocomplete.option",
+      "label": "[Описание] Выбирает подсказку ввода",
+      "kind": "Option",
+      "anchor": "shared.autocomplete.option",
+      "keys": []
+    },
+    {
+      "id": "shared.crop.edge",
+      "label": "{edge} обрезка, %",
+      "kind": "Input",
+      "anchor": "shared.crop.edge",
+      "keys": [
+        "crop.edgeAria"
+      ]
+    },
+    {
+      "id": "shared.crop.rotate",
+      "label": "Повернуть результат 90°",
+      "kind": "Button",
+      "anchor": "shared.crop.rotate",
+      "keys": [
+        "crop.rotate"
+      ]
+    },
+    {
+      "id": "shared.crop.reset",
+      "label": "Сбросить",
+      "kind": "Button",
+      "anchor": "shared.crop.reset",
+      "keys": [
+        "crop.reset"
+      ]
+    },
+    {
+      "id": "shared.crop.apply",
+      "label": "Применить / Распознать",
+      "kind": "Button",
+      "anchor": "shared.crop.apply",
+      "keys": [
+        "crop.apply",
+        "crop.recognize"
+      ]
+    },
+    {
+      "id": "shared.crop.skip",
+      "label": "Без обрезки",
+      "kind": "Button",
+      "anchor": "shared.crop.skip",
+      "keys": [
+        "crop.skip"
+      ]
+    },
+    {
+      "id": "shared.crop.cancel",
+      "label": "Отмена",
+      "kind": "Button",
+      "anchor": "shared.crop.cancel",
+      "keys": [
+        "common.cancel"
+      ]
+    },
+    {
+      "id": "settings.inspector.mode",
+      "label": "Инспекция / Взаимодействие",
+      "kind": "Button",
+      "anchor": "settings.inspector.mode",
+      "keys": [
+        "inspector.inspect",
+        "inspector.interact"
+      ]
+    },
+    {
+      "id": "settings.inspector.move",
+      "label": "Переместить панель инспектора",
+      "kind": "Button",
+      "anchor": "settings.inspector.move",
+      "keys": [
+        "inspector.move"
+      ]
+    }
+  ]
+}

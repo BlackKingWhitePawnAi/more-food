@@ -84,5 +84,5 @@ export function SmartScannerFlow({ onClose, trigger }: {
   const ingredient = ingredients.find(item => item.id === stage.product.ingredientId)??stage.ingredient
   return ingredient
     ? <EatScannedProduct diagnosticTrace={trace} product={stage.product} ingredient={ingredient} onDone={()=>{completed('eat');close()}} onCancel={()=>{cancelled('eat');recognizeAgain(stage.product)}} />
-    : <EntityDialogShell title={t('scanEat.consumeNow')} onCancel={()=>recognizeAgain(stage.product)}><p role="status">{t('vision.missingIngredient')}</p><Button onClick={()=>setStage({kind:'edit',product:stage.product})}>{t('vision.openProductCard')}</Button></EntityDialogShell>
+    : <EntityDialogShell title={t('scanEat.consumeNow')} onCancel={()=>recognizeAgain(stage.product)}><p role="status">{t('vision.missingIngredient')}</p><Button data-testid="smartScanner.smartScannerFlow.openProductCard" onClick={()=>setStage({kind:'edit',product:stage.product})}>{t('vision.openProductCard')}</Button></EntityDialogShell>
 }

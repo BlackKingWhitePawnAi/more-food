@@ -41,9 +41,9 @@ export function ProductHistoryCorrectionDialog({repository,productId,title,initi
       {loadError&&<p className={styles.error}>{renderMessage(t,loadError)}</p>}
       {stale&&!loadError&&<p className={styles.error}>{t('correction.bulkStale')}</p>}
       <div className={styles.actions}>
-        <Button data-history-safe variant="secondary" disabled={action.busy||loading} onClick={dismiss}>{t('correction.bulkNotNow')}</Button>
-        {stale?<Button variant="tonal" disabled={action.busy||loading} onClick={()=>void refresh()}>{t('correction.refresh')}</Button>:
-          <Button icon="check" disabled={action.busy||loading||!rows.length} onClick={()=>void action.run(async()=>{await repository.applyProductNutritionCorrections(productId,rows);onCancel()},message('correction.bulkApplied'),()=>{setStale(true);return true})}>{t('correction.bulkApply')}</Button>}
+        <Button data-testid="planning.productHistoryCorrectionDialog.bulkNotNow" data-history-safe variant="secondary" disabled={action.busy||loading} onClick={dismiss}>{t('correction.bulkNotNow')}</Button>
+        {stale?<Button data-testid="planning.productHistoryCorrectionDialog.refresh" variant="tonal" disabled={action.busy||loading} onClick={()=>void refresh()}>{t('correction.refresh')}</Button>:
+          <Button data-testid="planning.productHistoryCorrectionDialog.bulkApply" icon="check" disabled={action.busy||loading||!rows.length} onClick={()=>void action.run(async()=>{await repository.applyProductNutritionCorrections(productId,rows);onCancel()},message('correction.bulkApplied'),()=>{setStale(true);return true})}>{t('correction.bulkApply')}</Button>}
       </div>
     </div>}</EntityDialogShell>
 }

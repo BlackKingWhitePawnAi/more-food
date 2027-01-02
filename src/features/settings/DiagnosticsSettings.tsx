@@ -48,9 +48,9 @@ export function DiagnosticsSettings(){
   {lastCount!==undefined&&<small role="status">{t('diagnostics.lastCount',{count:lastCount})}</small>}
   <small>{t('diagnostics.local')}</small>
   <Button data-testid="settings.diagnostics.report" icon="info" variant="tonal" onClick={()=>report?.openManual()}>{t('diagnostics.reportError')}</Button>
-  {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
-  {incidents.length>1&&<ExpansionItem heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
-  <ExpansionItem heading={t('diagnostics.supportHeading')}>
+  {latest&&<Button data-testid="settings.diagnosticsSettings.latestError" variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
+  {incidents.length>1&&<ExpansionItem data-testid="settings.diagnosticsSettings.recentErrors" heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
+  <ExpansionItem data-testid="settings.diagnosticsSettings.supportHeading" heading={t('diagnostics.supportHeading')}>
    <p>{t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{t('diagnostics.supportAgreementEnd')}</p>
   </ExpansionItem>
  </Card>

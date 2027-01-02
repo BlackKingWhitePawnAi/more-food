@@ -56,7 +56,7 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onPro
   {(vision.busy||vision.progress)&&<div role="status" className={styles.foodProgress}>
    <p>{progress?.mode?t('vision.sourceProgress',{source:t(visionSourceKey[progress.mode]),progress:progressText}):progressText}</p>
    {vision.progress?.total!==undefined?<progress max={vision.progress.total} value={vision.progress.done??0} aria-label={t('vision.progress')}/>:<progress aria-label={t('vision.progress')}/>}
-   {!cameraActive&&<Button variant="tonal" onClick={onCancelPhoto}>{t('vision.cancel')}</Button>}
+   {!cameraActive&&<Button data-testid="scanner.foodVisionPanel.cancel" variant="tonal" onClick={onCancelPhoto}>{t('vision.cancel')}</Button>}
   </div>}
   {ready&&!vision.busy&&<span className={styles.hint} role="status">{t('vision.ready')}</span>}
   {!!failed.length&&<div role="status" className={styles.foodUnavailable}>
@@ -64,7 +64,7 @@ export function FoodVisionPanel({vision,popupId,cameraActive,onCancelPhoto,onPro
    {failed.map(([mode,value])=><p key={mode}>{t('vision.statusDetail',{source:t(visionSourceKey[mode as keyof typeof visionSourceKey]),detail:renderMessage(t,value.message===undefined?message('vision.noResponse'):visionStatusMessage(value.message,value.reason))})}</p>)}
   </div>}
   {vision.error&&<p role="alert" className={styles.error}>{renderMessage(t,vision.error)}</p>}
-  {(failed.length>0||vision.error)&&<Button variant="tonal" disabled={vision.busy} onClick={vision.retry}>{t('vision.retry')}</Button>}
+  {(failed.length>0||vision.error)&&<Button data-testid="scanner.foodVisionPanel.retry" variant="tonal" disabled={vision.busy} onClick={vision.retry}>{t('vision.retry')}</Button>}
   {vision.completed&&!vision.result?.candidates.length&&!vision.busy&&<p role="status">{t('vision.notConfident')}</p>}
   {!cameraActive&&!vision.popupOpen&&<FoodCandidateTrigger vision={vision} popupId={popupId} onClick={onOpenPopup}/>}
   {vision.popupOpen&&<FoodCandidatesPopup id={popupId} vision={vision} onClose={onClosePopup} onProduct={onProduct} onIngredient={onIngredient}/>}
@@ -93,7 +93,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
  return <section className={styles.foodPopup} id={id} aria-labelledby={titleId} data-testid="food-candidates-popup">
   <header className={styles.foodPopupHeader}>
    <h3 id={titleId} ref={title} tabIndex={-1}>{t('vision.candidates')}</h3>
-   <Button variant="text" onClick={onClose}>{t('vision.closeCandidates')}</Button>
+   <Button data-testid="scanner.foodVisionPanel.closeCandidates" variant="text" onClick={onClose}>{t('vision.closeCandidates')}</Button>
   </header>
   <p className={styles.hint}>{t('vision.candidateHint')}</p>
   {candidates.map(c=><div className={styles.foodCandidate} key={c.id} data-testid="food-candidate" data-candidate-id={c.id}>
@@ -101,14 +101,14 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
    <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{t(visionSourceKey[mode])}</Badge>)}</div>
   </div>)}
   {!candidates.length&&<p>{t('vision.noConfidentCandidates')}</p>}
-  <SearchField label={t('vision.searchOwnCatalogue')} hint={t('vision.searchOwnCatalogueHint')} value={search} onChange={choose}/>
-  {options.map(r=><Button key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{t('vision.reference',{kind:t(kindLabel[r.kind]),name:referenceName(r)})}</Button>)}
+  <SearchField testId="scanner.foodVisionPanel.searchOwnCatalogue" label={t('vision.searchOwnCatalogue')} hint={t('vision.searchOwnCatalogueHint')} value={search} onChange={choose}/>
+  {options.map(r=><Button data-testid="scanner.foodVisionPanel.reference" key={r.kind+':'+r.id} variant={selected?.id===r.id&&selected.kind===r.kind?'primary':'tonal'} onClick={()=>setSelected(r)}>{t('vision.reference',{kind:t(kindLabel[r.kind]),name:referenceName(r)})}</Button>)}
   {Boolean(search.trim()&&!options.length)&&<p>{t('vision.noCatalogueMatches')}</p>}
   {selected&&<div>
    <p>{t('vision.selected',{name:referenceName(selected)})}</p>
-   {selected.product?<Button variant="primary" onClick={()=>onProduct(selected.product!)}>{t('vision.continueProduct')}</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{t(selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat')}</Button><Button variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>{t('scanner.buy')}</Button></div>:<p className={styles.hint}>{t('vision.mealHint')}</p>}
+   {selected.product?<Button data-testid="scanner.foodVisionPanel.continueProduct" variant="primary" onClick={()=>onProduct(selected.product!)}>{t('vision.continueProduct')}</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{t(selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat')}</Button><Button data-testid="scanner.foodVisionPanel.buy" variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>{t('scanner.buy')}</Button></div>:<p className={styles.hint}>{t('vision.mealHint')}</p>}
   </div>}
   {error&&<p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
-  <ExpansionItem heading={t('vision.licences')}><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.products)}</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.dishes)}</a></p></ExpansionItem>
+  <ExpansionItem data-testid="scanner.foodVisionPanel.licences" heading={t('vision.licences')}><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.products)}</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.dishes)}</a></p></ExpansionItem>
  </section>
 }

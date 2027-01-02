@@ -276,7 +276,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
     {!ready && !error && <p role="status">{t('ocr.camera.opening')}</p>}
     {error && <p role="status">{renderMessage(t,error)}</p>}
     {resolution && <p>{t('ocr.camera.resolution',resolution)}</p>}
-    {choices.length > 1 && <FloatingLabel caption={<>{t('ocr.camera.label')}</>}><select value={active} disabled={!ready || capture} onChange={event => {
+    {choices.length > 1 && <FloatingLabel caption={<>{t('ocr.camera.label')}</>}><select data-testid="labelOcr.labelPhotoCapture.current" value={active} disabled={!ready || capture} onChange={event => {
         const requested = event.currentTarget.value
         if (requested && requested !== active) void start(requested, true)
       }}>
@@ -287,10 +287,10 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
     <PhotoWarnings quality={quality} />
     <div className={styles.actions}>
       {error && !ready
-        ? <Button type="button" icon="repeat" variant="tonal" onClick={() => { void start() }}>{t('ocr.camera.retry')}</Button>
-        : <Button type="button" icon="camera" disabled={!ready || capture} onClick={() => { void takePhoto() }}>{t('ocr.camera.capture')}</Button>}
+        ? <Button data-testid="labelOcr.labelPhotoCapture.retry" type="button" icon="repeat" variant="tonal" onClick={() => { void start() }}>{t('ocr.camera.retry')}</Button>
+        : <Button data-testid="labelOcr.labelPhotoCapture.capture" type="button" icon="camera" disabled={!ready || capture} onClick={() => { void takePhoto() }}>{t('ocr.camera.capture')}</Button>}
       {torchAvailable && <Button type="button" aria-pressed={torch} variant="tonal" disabled={capture} onClick={() => { void toggleTorch() }}>{torch ? t('ocr.camera.torchOff') : t('ocr.camera.torchOn')}</Button>}
-      <Button type="button" variant="text" onClick={() => { stop(); onClose() }}>{t('ocr.camera.close')}</Button>
+      <Button data-testid="labelOcr.labelPhotoCapture.close" type="button" variant="text" onClick={() => { stop(); onClose() }}>{t('ocr.camera.close')}</Button>
     </div>
   </div>
 }
@@ -393,12 +393,12 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
     {error && <p role="status">{renderMessage(t,error)}</p>}
     {preview && <PhotoWarnings quality={quality} />}
     <div className={styles.actions}>
-      <Button type="button" icon="repeat" variant="tonal" disabled={disabled || !preview} onClick={() => onTransform({
+      <Button data-testid="labelOcr.labelPhotoCapture.rotate" type="button" icon="repeat" variant="tonal" disabled={disabled || !preview} onClick={() => onTransform({
         ...transform, rotate: ((transform.rotate + 90) % 360) as PictureTransform['rotate'],
       })}>{t('ocr.photo.rotate')}</Button>
-      <Button type="button" icon="delete" variant="text" disabled={disabled} onClick={onRemove}>{t('ocr.photo.remove')}</Button>
+      <Button data-testid="labelOcr.labelPhotoCapture.remove" type="button" icon="delete" variant="text" disabled={disabled} onClick={onRemove}>{t('ocr.photo.remove')}</Button>
     </div>
-    {preview && <ExpansionItem heading={<>{t('ocr.photo.cropZoom')}</>}>
+    {preview && <ExpansionItem data-testid="labelOcr.labelPhotoCapture.cropZoom" heading={<>{t('ocr.photo.cropZoom')}</>}>
       <div className={styles.crop}>
         {cropEdges.map((edge, index) => {
           const sourceEdge = cropEdges[(index + 4 - transform.rotate / 90) % 4]!
@@ -435,7 +435,7 @@ export function LabelPhotoCapture({
     {visible&&cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>setCropFile(undefined)} onSelect={file=>{setCropFile(undefined);choose(file)}} onTransformSelect={(file,transform)=>{setCropFile(undefined);choose(file,transform)}}/>}
     {cameraOpen && !disabled
       ? <LiveLabelCamera onClose={() => onCameraOpenChange(false)} onPhoto={choose} />
-      : <Button type="button" icon="camera" variant="tonal" disabled={disabled} onClick={() => onCameraOpenChange(true)}>{t('ocr.camera.open')}</Button>}
+      : <Button data-testid="labelOcr.labelPhotoCapture.open" type="button" icon="camera" variant="tonal" disabled={disabled} onClick={() => onCameraOpenChange(true)}>{t('ocr.camera.open')}</Button>}
     {picture && <FramePreview key={picture.url} picture={picture} label={label} disabled={disabled} onTransform={onTransform} onRemove={onRemove} highlight={highlight} />}
   </div>
 }

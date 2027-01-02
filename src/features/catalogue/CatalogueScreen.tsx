@@ -445,10 +445,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         {offWarnings.map(warning=><p className={styles.note} key={messageIdentity(warning)}>{renderMessage(t,warning)}</p>)}
       </div>}
       {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>{t('catalogue.labelSource')}</Badge></div>}
-      <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
+      <div className={styles.labelAction}><Button data-testid="catalogue.catalogueScreen.recognizeLabel" data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
         <InfoBadgePopover variant="question" label={t('catalogue.labelFill')}>{t('catalogue.labelFillHelp')}</InfoBadgePopover>
       </div>
-      {lastLabel&&<ExpansionItem heading={<>{t('catalogue.recognizedText')}</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
+      {lastLabel&&<ExpansionItem data-testid="catalogue.catalogueScreen.recognizedText" heading={<>{t('catalogue.recognizedText')}</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
       {(['label','off'] as const).map(source=>{
         const options=conflicts.filter(item=>(item.source??'label')===source)
         if(!options.length)return null
@@ -457,7 +457,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <h4>{title}</h4><p>{t('catalogue.conflictHelp')}</p>
           {options.map(conflict=><div key={conflict.field} className={styles.conflict}>
             <strong>{fieldLabel(t,conflict.field)}</strong><p>{t('catalogue.currentValue',{value:renderConflictValue(t,conflict,'current')})}</p><p>{t('catalogue.proposedValue',{source:source==='off'?'Open Food Facts':t('catalogue.label'),value:renderConflictValue(t,conflict,'proposed')})}</p>
-            <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
+            <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button data-testid="catalogue.catalogueScreen.retainField" variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
           </div>)}
         </section>
       })}
@@ -476,7 +476,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <input type="hidden" name="gtin" value={values.gtin}/>
           <div className={styles.actions}>
             <Button data-testid="catalogue.product.barcode" data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?t('catalogue.rescan'):t('catalogue.scanBarcode')}</Button>
-            {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
+            {values.gtin&&<Button data-testid="catalogue.catalogueScreen.removeBarcode" variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
           </div>
         </div>
         {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy} active={!labelOpen}
@@ -492,7 +492,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
         <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input data-testid="catalogue.product.shelfLife" name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
-      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea data-testid="catalogue.catalogueScreen.composition" name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       <OriginalLanguageEditor controller={sourceLanguage} fields={[
         {field:'name',label:t('catalogue.name'),text:values.name.trim()},
         {field:'composition',label:t('catalogue.composition'),text:values.composition.trim()}
@@ -501,9 +501,9 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote([])}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label={t('catalogue.choosePhoto')}>
         <p>{t('catalogue.photoConflict')}</p>
-        <div className={styles.actions}><Button variant="tonal" disabled={busy} onClick={()=>{
+        <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.useLabelPhoto" variant="tonal" disabled={busy} onClick={()=>{
           setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.labelPhotoSelected')])
-        }}>{t('catalogue.useLabelPhoto')}</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote([message('catalogue.offPhotoSelected')])}}>{t('catalogue.retainOffPhoto')}</Button></div>
+        }}>{t('catalogue.useLabelPhoto')}</Button><Button data-testid="catalogue.catalogueScreen.retainOffPhoto" variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote([message('catalogue.offPhotoSelected')])}}>{t('catalogue.retainOffPhoto')}</Button></div>
       </section>}
       <label>{t('catalogue.labelPhotoLimit')} <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
         onChange={event=>{
@@ -511,7 +511,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           setManualPhotoChosen(chosen)
           if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.manualPhotoReplaces')])}}
         }}/></label>
-      {manualPhotoChosen&&<Button variant="secondary" disabled={busy} onClick={()=>{
+      {manualPhotoChosen&&<Button data-testid="catalogue.catalogueScreen.removeSelectedPhoto" variant="secondary" disabled={busy} onClick={()=>{
         const file=formRef.current?.querySelector<HTMLInputElement>('input[name=photo]')
         if(file)file.value=''
         setManualPhotoChosen(false);setPhotoNote([])
@@ -522,14 +522,14 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         <h4>{t('catalogue.unconfirmedBasis')}</h4>
         <p>{t('catalogue.unconfirmedHelp')}</p>
         <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabel(t,key)}</dt><dd>{unconfirmedNutrition[key]===null?t('catalogue.unknown'):unconfirmedNutrition[key].toLocaleString(locale)}</dd></div>)}</dl>
-        <div className={styles.actions}><SegmentedControl label={t('catalogue.confirmedOffBasis')} value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:t('catalogue.on100g')},{value:'per100ml',label:t('catalogue.on100ml')}]}/>
+        <div className={styles.actions}><SegmentedControl testId="catalogue.catalogueScreen.confirmedOffBasis" label={t('catalogue.confirmedOffBasis')} value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:t('catalogue.on100g')},{value:'per100ml',label:t('catalogue.on100ml')}]}/>
         </div>
         {needsBasisReplacement?<p>{t('catalogue.basisReplacement',{basis:values.basis==='per100g'?t('catalogue.per100g'):t('catalogue.per100ml')})}</p>:
           <p>{t('catalogue.retainNutrition')}</p>}
         <div className={styles.actions}>
-          {needsBasisReplacement?<Button variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>{t('catalogue.confirmReplaceNutrition')}</Button>:
-            <Button variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>{t('catalogue.confirmImportNutrition')}</Button>}
-          <Button variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>{t('catalogue.skipOffNutrition')}</Button>
+          {needsBasisReplacement?<Button data-testid="catalogue.catalogueScreen.confirmReplaceNutrition" variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>{t('catalogue.confirmReplaceNutrition')}</Button>:
+            <Button data-testid="catalogue.catalogueScreen.confirmImportNutrition" variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>{t('catalogue.confirmImportNutrition')}</Button>}
+          <Button data-testid="catalogue.catalogueScreen.skipOffNutrition" variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>{t('catalogue.skipOffNutrition')}</Button>
         </div>
       </section>}
       <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
@@ -893,7 +893,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label={t('catalogue.deleteTitle')} aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>{t('catalogue.confirmDelete')}</h3><p>{t('catalogue.deleteMessage',{name:remove.name})}</p>
       {removeError&&<p className={styles.error}>{renderMessage(t,removeError)}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
+      <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.delete" variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
     </dialog>}
     {viewPending&&<p role="status">{t('common.openingSection')}</p>}
     <div className={styles.listContent} hidden={viewPending} inert={viewPending} aria-busy={viewPending}>{list}</div>

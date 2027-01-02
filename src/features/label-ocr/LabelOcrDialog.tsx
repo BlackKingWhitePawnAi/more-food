@@ -502,7 +502,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       return <>
         <p>{frame?.result ? t('ocr.sourcePhoto',{label:frameLabel(frame)}) : frame ? t('ocr.sourceText',{label:frameLabel(frame)}) : t('ocr.deletedFrame')}{evidence.derived ? t('ocr.derived') : ''}</p>
         <p className={styles.sourceText}>{evidence.rawText}</p>
-        {polygon.length > 0 && <Button variant="text" onClick={() => showSource(evidence, polygon)}>{t('ocr.showPhoto')}</Button>}
+        {polygon.length > 0 && <Button data-testid="labelOcr.labelOcrDialog.showPhoto" variant="text" onClick={() => showSource(evidence, polygon)}>{t('ocr.showPhoto')}</Button>}
       </>
     }
     return <ExpansionItem key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? t('ocr.nutritionOptions') : t('ocr.nutritionSource')) : t(offersChoice?'ocr.fieldOptions':'ocr.fieldSource',{field})}</>}>
@@ -525,7 +525,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           return <div key={key}>
             {offersChoice && <p>{option.label}</p>}
             {matching.map((item, index) => <div key={item.evidence.photoId + '-' + index}>{renderEvidence(item.evidence)}</div>)}
-            {offersChoice && <Button variant="tonal" disabled={optionMatches(option, values) && option.preparation === selection?.preparation} onClick={() => chooseOption(group, option)}>
+            {offersChoice && <Button data-testid="labelOcr.labelOcrDialog.chooseOption" variant="tonal" disabled={optionMatches(option, values) && option.preparation === selection?.preparation} onClick={() => chooseOption(group, option)}>
               {t('ocr.chooseOption',{label:option.label})}
             </Button>}
           </div>
@@ -592,8 +592,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
             onRemove={() => removePhoto(frame.id)} cameraOpen={cameraFrame === frame.id}
             onCameraOpenChange={open => setCameraFrame(current => open ? frame.id : current === frame.id ? undefined : current)}
             highlight={highlight?.frameId === frame.id ? highlight.polygon : undefined} />
-          {frame.picture && <Button variant="secondary" onClick={() => void recognize(frame.id)}>{t('ocr.recognizeRegion')}</Button>}
-          {frame.id.startsWith('frame-') && <Button variant="text" onClick={() => removeFrame(frame.id)}>{t('ocr.deletePhotoSlot')}</Button>}
+          {frame.picture && <Button data-testid="labelOcr.labelOcrDialog.recognizeRegion" variant="secondary" onClick={() => void recognize(frame.id)}>{t('ocr.recognizeRegion')}</Button>}
+          {frame.id.startsWith('frame-') && <Button data-testid="labelOcr.labelOcrDialog.deletePhotoSlot" variant="text" onClick={() => removeFrame(frame.id)}>{t('ocr.deletePhotoSlot')}</Button>}
         </fieldset>)}
       </div>
       <ChoiceGroup className={styles.choiceGroup} label={t('ocr.engine')} name={scopeId+'-engine'} value={engine} disabled={busy}
@@ -605,8 +605,8 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         saveOcrLanguagePreference(next)
       }} />}
       <div className={styles.actions}>
-        <Button variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>{t('ocr.addPhoto')}</Button>
-        <Button icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>{t('ocr.recognizeText')}</Button>
+        <Button data-testid="labelOcr.labelOcrDialog.addPhoto" variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>{t('ocr.addPhoto')}</Button>
+        <Button data-testid="labelOcr.labelOcrDialog.recognizeText" icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>{t('ocr.recognizeText')}</Button>
         {busy && <Button icon="close" variant="tonal" aria-label={t('ocr.stopAria')} onClick={stopRecognition}>{t('ocr.stop')}</Button>}
       </div>
       {progress && <div className={styles.progressPanel}>
@@ -627,12 +627,12 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>{t('ocr.manualInput')}</legend>
         {frames.map(frame => <div key={frame.id}>
           <FloatingLabel caption={<>{renderMessage(t,frame.textLabel)}</>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
-          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem heading={<>{t('ocr.newText')}</>}>
+          {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem data-testid="labelOcr.labelOcrDialog.newText" heading={<>{t('ocr.newText')}</>}>
             <p className={styles.sourceText}>{frame.result.text}</p>
-            <Button variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>{t('ocr.replaceByOCR')}</Button>
+            <Button data-testid="labelOcr.labelOcrDialog.replaceByOCR" variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>{t('ocr.replaceByOCR')}</Button>
           </ExpansionItem>}
         </div>)}
-        <Button icon="edit" variant="secondary" onClick={extract}>{t('ocr.extract')}</Button>
+        <Button data-testid="labelOcr.labelOcrDialog.extract" icon="edit" variant="secondary" onClick={extract}>{t('ocr.extract')}</Button>
         {rawDirty && <p role="status">{t('ocr.rawDirty')}</p>}
         {draft.issues.length > 0 && <ul className={styles.warnings}>{draft.issues.map((issue,index) => <li key={index}>{renderMessage(t,labelIssueMessage(draft.issueCodes?.[index],issue))}</li>)}</ul>}
       </fieldset>
@@ -665,7 +665,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map((warning,index) => <li key={warning}>{renderMessage(t,labelIssueMessage(validationWarningCodes?.[index],warning))}</li>)}</ul>
             <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>{t('ocr.confirmWarnings')} <RequiredMark/></span></label></>}
         </fieldset>
-        <div className={styles.actions}><Button icon="check" type="submit" disabled={busy}>{t('ocr.apply')}</Button><Button variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
+        <div className={styles.actions}><Button data-testid="labelOcr.labelOcrDialog.apply" icon="check" type="submit" disabled={busy}>{t('ocr.apply')}</Button><Button data-testid="labelOcr.labelOcrDialog.cancel" variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
         <p>{t('ocr.applyHelp')}</p>
       </form>
     </Card>

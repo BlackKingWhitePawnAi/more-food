@@ -72,10 +72,10 @@ export function ReadyStockAmountDialog({batch,meals,kind,today,returnFocusRef,on
    {batch&&<strong>{batch.snapshot.title}</strong>}
    <Badge>{t('readyStock.free',{quantity:fmt(free/1000,locale)})}</Badge>
    {expired&&<p className={styles.error} role="status">{t('readyStock.expiredWarning')}</p>}
-   <FloatingLabel caption={t('planEating.count')}><input aria-label={t('readyStock.count')} type="number" min="0.001" step="0.001" max={free/1000} disabled={busy} value={raw} onChange={event=>setRaw(event.target.value)}/></FloatingLabel>
+   <FloatingLabel caption={t('planEating.count')}><input data-testid="shopping.readyStock.count" aria-label={t('readyStock.count')} type="number" min="0.001" step="0.001" max={free/1000} disabled={busy} value={raw} onChange={event=>setRaw(event.target.value)}/></FloatingLabel>
    <PortionStepper label={t('readyStock.changeCount')} min={1} max={free} value={Number.isSafeInteger(milli)?milli:0} disabled={busy||free<=0} onChange={next=>setRaw(String(next/1000))}/>
    {a.error&&<p role="alert" className={styles.error}>{a.error}</p>}
-   <div className={styles.actions}><Button type="submit" variant={kind==='discard'?'danger':'primary'} disabled={!valid||busy}>{t(kind==='discard'?'shopping.discard':'readyStock.eat')}</Button><Button variant="text" disabled={busy} onClick={close}>{t('common.cancel')}</Button></div>
+   <div className={styles.actions}><Button type="submit" variant={kind==='discard'?'danger':'primary'} disabled={!valid||busy}>{t(kind==='discard'?'shopping.discard':'readyStock.eat')}</Button><Button data-testid="shopping.readyStock.cancel" variant="text" disabled={busy} onClick={close}>{t('common.cancel')}</Button></div>
   </form>}
  </EntityDialogShell>
 }

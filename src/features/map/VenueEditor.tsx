@@ -37,5 +37,5 @@ export function VenueEditor({draft,editing,onSaved,onCancel,restaurantOnly=false
   <div className={styles.coords}><FloatingLabel caption={<><RequiredText>{t('map.latitude')}</RequiredText></>}><input data-testid="map.venue.latitude" required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></FloatingLabel><FloatingLabel caption={<><RequiredText>{t('map.longitude')}</RequiredText></>}><input data-testid="map.venue.longitude" required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></FloatingLabel></div>
   {(draft.source==='osm'||tileProvenance(draft))&&<small>{tileProvenance(draft)?t('map.osmTileSource'):t('map.osmSource')}</small>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
-  <div className={styles.actions}><Button data-testid="map.venue.save" disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
+  <div className={styles.actions}><Button data-testid="map.venue.save" disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button data-testid="map.venueEditor.cancel" variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
 }

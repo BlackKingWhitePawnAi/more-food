@@ -59,7 +59,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
       else close()
     }
   }
-  return <div ref={root} className={styles.root} data-no-swipe={expanded||undefined} onBlur={event=>{
+  return <div ref={root} data-inspector-scope={testId} className={styles.root} data-no-swipe={expanded||undefined} onBlur={event=>{
     if(!(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget)))close()
   }}>
     <div className={styles.freeTextRow}><FloatingLabel caption={label}>
@@ -75,7 +75,7 @@ export function FreeTextAutocomplete({label,name,value,onChange,options,describe
     {expanded&&<div ref={menu} popover="manual" className={styles.popup} data-has-options>
       <div ref={list} id={listId} role="listbox" aria-label={label} className={styles.list}
         onMouseDown={event=>{if(event.target instanceof Element&&event.target.closest('[role=option]'))event.preventDefault()}}>
-        {options.map((brand,index)=><div key={brand} id={listId+'-'+index} role="option" aria-selected={activeIndex===index}
+        {options.map((brand,index)=><div key={brand} id={listId+'-'+index} role="option" data-testid="shared.autocomplete.option" aria-selected={activeIndex===index}
           data-active={activeIndex===index||undefined} className={styles.option} onClick={()=>choose(brand)}><span>{brand}</span></div>)}
       </div>
     </div>}

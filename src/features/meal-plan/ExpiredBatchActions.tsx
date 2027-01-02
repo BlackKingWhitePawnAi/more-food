@@ -35,7 +35,7 @@ export function ExpiredBatchActions({batch,meals,today}:{batch:CookedBatchRecord
   return <div className={styles.panel} data-testid="expired-batch-actions">
     <p className={styles.error} role="status">{t('expiry.warning')}</p>
     {free<batch.remainingServings&&<small>{t('expiry.reserved')}</small>}
-    {free>0&&<FloatingLabel caption={t('expiry.servings')}><input aria-label={t('expiry.alreadyEaten')} type="number" min="0.001" max={free} step="0.001" value={raw} disabled={pending||a.busy} onChange={e=>setRaw(e.target.value)}/></FloatingLabel>}
-    <div className={styles.actions}><Button variant="tonal" disabled={pending||a.busy||!valid} onClick={()=>void commit('eat')}>{t('expiry.eatConfirm')}</Button><Button variant="danger" disabled={pending||a.busy||free!==batch.remainingServings} onClick={()=>void commit('discard')}>{t('expiry.discard')}</Button></div>
+    {free>0&&<FloatingLabel caption={t('expiry.servings')}><input data-testid="mealPlan.expiredBatchActions.alreadyEaten" aria-label={t('expiry.alreadyEaten')} type="number" min="0.001" max={free} step="0.001" value={raw} disabled={pending||a.busy} onChange={e=>setRaw(e.target.value)}/></FloatingLabel>}
+    <div className={styles.actions}><Button data-testid="mealPlan.expiredBatchActions.eatConfirm" variant="tonal" disabled={pending||a.busy||!valid} onClick={()=>void commit('eat')}>{t('expiry.eatConfirm')}</Button><Button data-testid="mealPlan.expiredBatchActions.discard" variant="danger" disabled={pending||a.busy||free!==batch.remainingServings} onClick={()=>void commit('discard')}>{t('expiry.discard')}</Button></div>
   </div>
 }

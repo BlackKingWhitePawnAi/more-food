@@ -166,7 +166,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
       {restoreBlocked&&<p role="status">{t('backup.restoreBlocked')}</p>}
       <div className={styles.actions}>
         <Button data-testid="settings.backup.restore" variant="danger" icon="upload" disabled={!confirmed || busy || restoreBlocked} onClick={() => void restore()}>{t('backup.replace')}</Button>
-        <Button variant="text" disabled={busy} onClick={cancelPreview}>{t('common.cancel')}</Button>
+        <Button data-testid="settings.backupSettings.cancel" variant="text" disabled={busy} onClick={cancelPreview}>{t('common.cancel')}</Button>
       </div>
     </div>}
     {busy && <p role="status">{t('backup.processing')}</p>}
@@ -191,7 +191,7 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
  return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>
    <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/><span>{t('backup.schedule.enabled')}</span></label>
    {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
-   <Button variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
+   <Button data-testid="settings.backupSettings.save" variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
    {!remindersEnabled&&schedule.enabled&&<small>{t('backup.schedule.remindersDisabled')}</small>}
    <p>{t('backup.schedule.next',{when:schedule.enabled&&schedule.nextDate?formatBackupScheduleDateTime(locale,schedule.nextDate,schedule.time):t('backup.schedule.disabled')})}</p>
    <p>{t('backup.schedule.last',{when:schedule.lastExportAt?new Date(schedule.lastExportAt).toLocaleString(locale):t('backup.schedule.never')})}</p>

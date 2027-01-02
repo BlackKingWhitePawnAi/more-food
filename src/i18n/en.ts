@@ -15,7 +15,7 @@ import {backupIntegrationEn} from './messages/backup-integration.en'
 import {analyticsIntegrationEn} from './messages/analytics-integration.en'
 /** Canonical English source. Keep semantic keys stable across wording edits. */
 export const en={
- 'inspector.title':'Developer','inspector.enable':'Enable inspector','inspector.disable':'Disable inspector','inspector.inspect':'Inspect controls','inspector.interact':'Interact','inspector.exit':'Exit inspector','inspector.copied':'Reference copied','inspector.unregistered':'Unregistered control','inspector.copyFallback':'Copy this reference manually','inspector.reference':'Control reference',
+ 'inspector.move':'Move inspector panel','inspector.title':'Developer','inspector.enable':'Enable inspector','inspector.disable':'Disable inspector','inspector.inspect':'Inspect controls','inspector.interact':'Interact','inspector.exit':'Exit inspector','inspector.copied':'Reference copied','inspector.unregistered':'Unregistered control','inspector.copyFallback':'Copy this reference manually','inspector.reference':'Control reference',
 
  ...planningErrorsEn,
  ...diagnosticsGeoEn,

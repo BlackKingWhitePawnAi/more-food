@@ -106,7 +106,7 @@ export function CookingStockReceipts({meal,ingredients,products,stock,held,today
       const available=active.reduce((sum,lot)=>sum+lot.remainingQty-(held.get(lot.id)??0),0)
       return <div className={styles.cookStockRow+' '+styles.cookReceiptRow} key={product.id}>
         <strong>{name}</strong><Coverage available={available} needed={need.quantity} unit={need.unit}/>
-        <IconButton id={'meal-receipt-'+meal.id+'-'+product.id} label={t('cookStock.receipt',{name})} variant="tonal" icon="add" disabled={busy} onClick={event=>onReceipt(product.id,need.quantity,event.currentTarget)}/>
+        <IconButton data-testid="mealPlan.cookingStock.receipt" id={'meal-receipt-'+meal.id+'-'+product.id} label={t('cookStock.receipt',{name})} variant="tonal" icon="add" disabled={busy} onClick={event=>onReceipt(product.id,need.quantity,event.currentTarget)}/>
       </div>
     })}
   </section>

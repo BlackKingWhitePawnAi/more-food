@@ -121,8 +121,8 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
   return <section className={styles.lookup} aria-label={t('off.ariaLookup')} aria-busy={loading}>
     <p>{barcode.trim()?t('off.privacyCode',{code:barcode.trim()}):t('off.privacy')}</p>
     <div className={styles.actions}>
-      <Button icon="search" variant="tonal" disabled={disabled||loading||!barcode.trim()||Boolean(draft)} onClick={()=>void search()}>{t('scanner.offSearch')}</Button>
-      {loading&&<Button variant="secondary" onClick={cancel}>{t('off.cancelLookup')}</Button>}
+      <Button data-testid="catalogue.productOffLookup.offSearch" icon="search" variant="tonal" disabled={disabled||loading||!barcode.trim()||Boolean(draft)} onClick={()=>void search()}>{t('scanner.offSearch')}</Button>
+      {loading&&<Button data-testid="catalogue.productOffLookup.cancelLookup" variant="secondary" onClick={cancel}>{t('off.cancelLookup')}</Button>}
     </div>
     {loading&&<p role="status">{t('off.searching')}</p>}
     {result?.kind==='message'&&<p>{renderMessage(t,result.message)}</p>}
@@ -144,10 +144,10 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
       {draft.missing.length>0&&<p>{t('catalogue.offMissing',{fields:draft.missing.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'missing',index)):legacyField(t,value)).join(', ')})}</p>}
       {draft.ambiguous.length>0&&<p>{t('catalogue.offAmbiguous',{fields:draft.ambiguous.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'ambiguous',index)):legacyField(t,value)).join(', ')})}</p>}
       <p>{t('off.saveHelp')}</p>
-      <div className={styles.actions}><Button icon="check" disabled={disabled} onClick={()=>{
+      <div className={styles.actions}><Button data-testid="catalogue.productOffLookup.transfer" icon="check" disabled={disabled} onClick={()=>{
         const error=onApply(draft,result.requestedGtin)
         if(error){const failure=error;setResult({kind:'message',message:failure});notifyVisible(failure,'error')}
-      }}>{t('off.transfer')}</Button><Button variant="secondary" onClick={()=>setResult(undefined)}>{t('off.skipTransfer')}</Button></div>
+      }}>{t('off.transfer')}</Button><Button data-testid="catalogue.productOffLookup.skipTransfer" variant="secondary" onClick={()=>setResult(undefined)}>{t('off.skipTransfer')}</Button></div>
     </section>}
   </section>
 }

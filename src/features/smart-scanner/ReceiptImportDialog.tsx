@@ -401,7 +401,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
       {(!fiscal||fiscal.operation==='sale')&&<>
         <FloatingLabel caption={t('receipt.electronicText')}><textarea ref={sourceInput} rows={5} value={text} disabled={busy} onPaste={()=>{pastePending.current=true}} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=true;setText(event.target.value)}} /></FloatingLabel>
         <div className={styles.actions}>
-          <Button icon="camera" variant="tonal" disabled={busy} onClick={()=>{if(mutationLock.current||activeCrop.current||activeRun.current||action.busy)return;chooserGeneration.current=fileGeneration.current;fileInput.current?.click()}}>{t('receipt.recognizePhoto')}</Button>
+          <Button data-testid="smartScanner.receiptImportDialog.recognizePhoto" icon="camera" variant="tonal" disabled={busy} onClick={()=>{if(mutationLock.current||activeCrop.current||activeRun.current||action.busy)return;chooserGeneration.current=fileGeneration.current;fileInput.current?.click()}}>{t('receipt.recognizePhoto')}</Button>
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
             const files=Array.from(event.currentTarget.files??[])
             event.currentTarget.value=''
@@ -410,20 +410,20 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
             const queue={files,index:0,selected:[],generation:++fileGeneration.current}
             activeCrop.current=queue;setCropQueue(queue)
           }} />
-          <Button variant="text" disabled={busy||unresolvedSource} onClick={addItem}>{t('receipt.manualItem')}</Button>
-          {ocr&&<Button variant="text" onClick={()=>activeRun.current?.abort()}>{t('receipt.cancelOcr')}</Button>}
+          <Button data-testid="smartScanner.receiptImportDialog.manualItem" variant="text" disabled={busy||unresolvedSource} onClick={addItem}>{t('receipt.manualItem')}</Button>
+          {ocr&&<Button data-testid="smartScanner.receiptImportDialog.cancelOcr" variant="text" onClick={()=>activeRun.current?.abort()}>{t('receipt.cancelOcr')}</Button>}
         </div>
         {ocr&&progress&&<div className={receiptStyles.progress}><div className={receiptStyles.progressLabel}><span role="status">{renderMessage(t,progress.labelMessage??progress.label)}</span>{progress.fraction!==undefined&&<span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div><progress aria-label={t('receipt.progress')} max={1} value={progress.fraction}/></div>}
         {sourceError&&<p role="alert" className={styles.error}>{renderMessage(t,sourceError)}</p>}
-        {staleText&&<p>{t('receipt.staleText')}{' '}<Button variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreText')}</Button>.</p>}
-        {sourceError&&!staleText&&!staleJson&&<Button variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.keepSource')}</Button>}
+        {staleText&&<p>{t('receipt.staleText')}{' '}<Button data-testid="smartScanner.receiptImportDialog.restoreText" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreText')}</Button>.</p>}
+        {sourceError&&!staleText&&!staleJson&&<Button data-testid="smartScanner.receiptImportDialog.keepSource" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.keepSource')}</Button>}
         <ExpansionItem heading={t('receipt.jsonImport')}><p>{t('receipt.jsonPrivacy')}</p>
           <FloatingLabel caption={t('receipt.jsonField')}><textarea rows={4} value={json} disabled={busy} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=false;setJson(event.target.value)}} /></FloatingLabel>
-          {staleJson&&<p>{t('receipt.staleJson')}{' '}<Button variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreJson')}</Button>.</p>}
-          <Button variant="tonal" disabled={busy} onClick={()=>void parseJson(json)}>{t('receipt.validateJson')}</Button>
-          <Button variant="secondary" disabled={busy} onClick={()=>jsonInput.current?.click()}>{t('receipt.chooseJsonFile')}</Button>
+          {staleJson&&<p>{t('receipt.staleJson')}{' '}<Button data-testid="smartScanner.receiptImportDialog.restoreJson" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreJson')}</Button>.</p>}
+          <Button data-testid="smartScanner.receiptImportDialog.validateJson" variant="tonal" disabled={busy} onClick={()=>void parseJson(json)}>{t('receipt.validateJson')}</Button>
+          <Button data-testid="smartScanner.receiptImportDialog.chooseJsonFile" variant="secondary" disabled={busy} onClick={()=>jsonInput.current?.click()}>{t('receipt.chooseJsonFile')}</Button>
           <input ref={jsonInput} type="file" hidden accept="application/json,.json" onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';void readJson(file)}}/>
-          <ExpansionItem heading={t('receipt.jsonFormat')}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE.replace('"Название позиции"',JSON.stringify(t('receipt.exampleName'))).replace('"Исходная строка"',JSON.stringify(t('receipt.exampleRaw')))}</pre></ExpansionItem>
+          <ExpansionItem data-testid="smartScanner.receiptImportDialog.jsonFormat" heading={t('receipt.jsonFormat')}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{RECEIPT_JSON_EXAMPLE.replace('"Название позиции"',JSON.stringify(t('receipt.exampleName'))).replace('"Исходная строка"',JSON.stringify(t('receipt.exampleRaw')))}</pre></ExpansionItem>
         </ExpansionItem>
         {fiscal&&!receiptProviderConfig.available&&<p className={styles.muted}>{t('receipt.providerUnavailable')}</p>}
         {receipt.items.length>0&&<div className={styles.grid}>
@@ -457,7 +457,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
                   <option value="">{t('receipt.choose')}</option>{units.map(unit=><option key={unit} value={unit}>{symbols[unit]}</option>)}
                 </select></FloatingLabel>
               </div>
-              <SearchSelect label={t('receipt.catalogueProduct')} value={productId} options={productOptions}
+              <SearchSelect testId="smartScanner.receiptImportDialog.catalogueProduct" label={t('receipt.catalogueProduct')} value={productId} options={productOptions}
                 onChange={id=>update(item.id,{productId:id})} onCreate={()=>{if(!busy&&beginMutation())setCreateItem(item)}} createLabel={t('receipt.createProduct')} />
               {Boolean(matched?.candidates.length)&&!productId&&<p>{t('receipt.candidates',{names:matched?.candidates.flatMap(id=>{const product=products.find(p=>p.id===id);return product?[productPresentation(product,ingredients.find(i=>i.id===product.ingredientId),locale).name]:[]}).join(', ')??''})}</p>}
               {productId&&(receipt.merchant||receipt.inn)&&<label className={receiptStyles.check}><input type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> {t('receipt.rememberAlias')}</label>}
@@ -468,12 +468,12 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           <FloatingLabel caption={t('receipt.purchasedOn')}><input type="date" max={today} value={date} disabled={busy} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></FloatingLabel>
           <label className={receiptStyles.check}><input type="checkbox" checked={overlap} disabled={busy} onChange={event=>setOverlap(event.target.checked)} /> {t('receipt.confirmOverlap')}</label>
           {receipt.operation==='unknown'&&<label className={receiptStyles.check}><input type="checkbox" disabled={busy} checked={unknownSale} onChange={event=>setUnknownSale(event.target.checked)}/> {t('receipt.confirmUnknown')}</label>}
-          <Button icon="check" disabled={!supported||busy||unresolvedSource||summaryMismatch&&!summaryChecked||receipt.operation==='unknown'&&!unknownSale} onClick={save}>{t('receipt.addToPurchases')}</Button>
+          <Button data-testid="smartScanner.receiptImportDialog.addToPurchases" icon="check" disabled={!supported||busy||unresolvedSource||summaryMismatch&&!summaryChecked||receipt.operation==='unknown'&&!unknownSale} onClick={save}>{t('receipt.addToPurchases')}</Button>
         </>}
       </>}
       {!supported&&!fiscal&&<p>{t('receipt.checkUnsupported')}</p>}
       {action.error&&<p className={styles.error}>{renderMessage(t,saveError??action.error)}</p>}
-      <Button variant="text" disabled={action.busy} onClick={close}>{t('receipt.backScanner')}</Button>
+      <Button data-testid="smartScanner.receiptImportDialog.backScanner" variant="text" disabled={action.busy} onClick={close}>{t('receipt.backScanner')}</Button>
       {cropQueue&&<ImageCropDialog key={cropQueue.index} file={cropQueue.files[cropQueue.index]!} onCancel={()=>{
         if(activeCrop.current!==cropQueue||mutationLock.current||cropQueue.generation!==fileGeneration.current||!screen.current?.closest('dialog')?.open)return
         activeCrop.current=undefined;setCropQueue(undefined)

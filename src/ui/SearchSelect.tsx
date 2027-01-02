@@ -123,7 +123,7 @@ export function SearchSelect({
     if(item)setPopup({query:popup?.query??null,active:item.index})
   }
   const count=matches.length
-  return <div ref={root} className={styles.root} data-no-swipe={expanded||undefined} onBlur={event=>{
+  return <div ref={root} data-inspector-scope={testId} className={styles.root} data-no-swipe={expanded||undefined} onBlur={event=>{
     if(event.relatedTarget instanceof Node&&root.current?.contains(event.relatedTarget))return
     close()
   }}>
@@ -152,7 +152,7 @@ export function SearchSelect({
       <p className={styles.count} id={countId} role="status">{count?t('select.count',{count}):t('select.empty')}</p>
       <div ref={list} id={listId} role="listbox" aria-labelledby={labelId} className={styles.list} onMouseDown={event=>{if(event.target instanceof Element&&event.target.closest('[role=option]'))event.preventDefault()}}>
         {groups.map(([group,items],groupIndex)=>{
-          const rows=items.map(({option,index})=><div key={option.value} id={listId+'-'+index} role="option"
+          const rows=items.map(({option,index})=><div key={option.value} id={listId+'-'+index} role="option" data-testid="shared.select.option"
             aria-selected={option.value===value} data-active={index===active?.index||undefined}
             className={styles.option} onClick={()=>choose(option)}>
             <span>{option.label}</span>{option.value===value&&<Icon name="check" size={20}/>}

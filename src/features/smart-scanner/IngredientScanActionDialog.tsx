@@ -49,7 +49,7 @@ export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDo
    </div>
    {!buy&&<ProductNutritionPreview product={genericPreview} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit}/>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
-   <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{buy?t('scanEat.confirmPurchase'):t('scanEat.recordDiary')}</Button><Button variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
+   <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{buy?t('scanEat.confirmPurchase'):t('scanEat.recordDiary')}</Button><Button data-testid="smartScanner.ingredientScanActionDialog.cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
   </form>}
  </EntityDialogShell>
 }

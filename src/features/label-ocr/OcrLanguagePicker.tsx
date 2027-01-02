@@ -14,10 +14,10 @@ export function OcrLanguagePicker({languages,onChange,disabled=false}:{languages
   const extraOptions:SearchOption[]=[{value:'',label:t('ocr.language.none')},...options.filter(option=>option.value!==primary)]
   return <div className={styles.languageSettings} role="group" aria-label={t('ocr.language.group')}>
     <div className={styles.languageChoices}>
-      <SearchSelect label={t('ocr.language.primary')} required options={options} value={primary??''} disabled={disabled} onChange={value=>{
+      <SearchSelect testId="labelOcr.ocrLanguagePicker.primary" label={t('ocr.language.primary')} required options={options} value={primary??''} disabled={disabled} onChange={value=>{
         if(isOcrLanguage(value))onChange(secondary&&secondary!==value?[value,secondary]:[value])
       }}/>
-      <SearchSelect label={t('ocr.language.secondary')} options={extraOptions} value={secondary??''} disabled={disabled} onChange={value=>{
+      <SearchSelect testId="labelOcr.ocrLanguagePicker.secondary" label={t('ocr.language.secondary')} options={extraOptions} value={secondary??''} disabled={disabled} onChange={value=>{
         if(!primary)return
         if(!value)onChange([primary])
         else if(isOcrLanguage(value)&&value!==primary)onChange([primary,value])

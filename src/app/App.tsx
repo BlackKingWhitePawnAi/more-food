@@ -319,7 +319,7 @@ function AppShell() {
   }
   return (
     <div ref={shellRef} className={styles.shell} data-ready-fab-root data-map-open={mapOpen||undefined}>
-      <a className={styles.skipLink} href="#main-content">{t('shell.skip')}</a>
+      <a data-testid="shell.app.skip" className={styles.skipLink} href="#main-content">{t('shell.skip')}</a>
       <aside ref={sidebarRef} className={styles.sidebar} inert={pwa.updating||mapOpen}>
         <div className={styles.brand}>
           <div className={styles.brandIcon}><Icon name="brand" size={28} /></div>
@@ -406,10 +406,10 @@ function AppShell() {
         <Card variant="outlined" className={styles.settingsCard} aria-label={t('settings.installOffline')}>
           <div className={styles.settingsHeading}><h3>{t('settings.installTitle')}</h3><Badge tone={pwa.installed ? "success" : "info"}>{t(pwa.installed?'settings.installed':'settings.inBrowser')}</Badge></div>
           {!pwa.installed && <>
-            {pwa.canInstall && <Button icon="download" onClick={() => void pwa.install()}>{t('settings.install')}</Button>}
-            <ExpansionItem heading={<>{t('settings.installPhone')}</>}><p>{t('settings.installInstructions')}</p></ExpansionItem>
+            {pwa.canInstall && <Button data-testid="shell.app.install" icon="download" onClick={() => void pwa.install()}>{t('settings.install')}</Button>}
+            <ExpansionItem data-testid="shell.app.installPhone" heading={<>{t('settings.installPhone')}</>}><p>{t('settings.installInstructions')}</p></ExpansionItem>
           </>}
-          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{t(pwa.state==='ready'||pwa.state==='waiting'?'pwa.ready':pwa.state==='unsupported'?'settings.offlineUnsupported':pwa.state==='checking'?'settings.offlinePreparing':'settings.offlineNotReady')}</Badge><ExpansionItem heading={<>{t('settings.offlineWorks')}</>}><p>{t('settings.offlineDescription')}</p></ExpansionItem>
+          <Badge icon={pwa.online ? "cloud-done" : "offline"} tone={pwa.state==="ready"||pwa.state==="waiting" ? "success" : "neutral"}>{t(pwa.state==='ready'||pwa.state==='waiting'?'pwa.ready':pwa.state==='unsupported'?'settings.offlineUnsupported':pwa.state==='checking'?'settings.offlinePreparing':'settings.offlineNotReady')}</Badge><ExpansionItem data-testid="shell.app.offlineWorks" heading={<>{t('settings.offlineWorks')}</>}><p>{t('settings.offlineDescription')}</p></ExpansionItem>
         </Card>
         <LanguageSettings/>
         <ThemeSettings/>
@@ -422,7 +422,7 @@ function AppShell() {
         <Card variant="outlined" className={styles.settingsCard}><h3>{t('settings.about')}</h3><p data-testid="app-version" className={styles.footer}>{t('settings.version',{version:APP_VERSION})}</p><ShareApp key={backupSession}/><Button data-testid="settings.dialog.repeatTour" variant="tonal" disabled={!database.ready||unfinished||backupBusy||languageBackupBusy||pwa.updating||Boolean(scannerSection)} onClick={()=>{
           if(scannerOpening.current||operations.hasUnfinished()||hasBusyAppOperation())return
           settingsDialog.current?.close();const trigger=settingsTrigger.current;requestAnimationFrame(()=>startTour(trigger))
-        }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
+        }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a data-testid="shell.app.licenses" href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
         <form method="dialog"><Button data-testid="settings.dialog.done" type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
       </dialog>
       {developerMode&&<Inspector onExit={()=>setDeveloperMode(false)}/>}

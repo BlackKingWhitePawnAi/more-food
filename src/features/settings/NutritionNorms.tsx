@@ -89,7 +89,7 @@ function completeProfile(partial:Partial<NutritionProfile>):NutritionProfile|und
 function MethodDetails({draft}:{draft:FormDraft}){
   const {locale,t}=useLocale()
   const sexConstant=draft.sex?SEX_CONSTANTS[draft.sex]:undefined
-  return <ExpansionItem className={styles.method} heading={<>{t('norm.method')}</>}>
+  return <ExpansionItem data-testid="settings.nutritionNorms.method" className={styles.method} heading={<>{t('norm.method')}</>}>
     <div className={styles.methodContent}>
       <p>{sexConstant===undefined?t('norm.formula',{male:SEX_CONSTANTS.male,female:SEX_CONSTANTS.female}):t('norm.formulaSelected',{male:SEX_CONSTANTS.male,female:SEX_CONSTANTS.female,selected:sexConstant})}</p>
       <p>{draft.activity?t('norm.activityFormulaSelected',{activity:formatNumber(locale,ACTIVITY_FACTORS[draft.activity],{maximumFractionDigits:3}),goal:formatNumber(locale,GOAL_FACTORS[draft.goal],{maximumFractionDigits:3})}):t('norm.activityFormula',{goal:formatNumber(locale,GOAL_FACTORS[draft.goal],{maximumFractionDigits:3})})}</p>
@@ -97,9 +97,9 @@ function MethodDetails({draft}:{draft:FormDraft}){
       <p>{t('norm.calculatorLimits')}</p>
       <p>{t('norm.sources')}</p>
       <ul>
-        <li><a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener noreferrer">{t('norm.mifflinSource')}</a></li>
-        <li><a href="https://www.nationalacademies.org/read/10872/chapter/13" target="_blank" rel="noopener noreferrer">{t('norm.driSource')}</a></li>
-        <li><a href="https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner" target="_blank" rel="noopener noreferrer">{t('norm.nihSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.mifflinSource" href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener noreferrer">{t('norm.mifflinSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.driSource" href="https://www.nationalacademies.org/read/10872/chapter/13" target="_blank" rel="noopener noreferrer">{t('norm.driSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.nihSource" href="https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner" target="_blank" rel="noopener noreferrer">{t('norm.nihSource')}</a></li>
       </ul>
     </div>
   </ExpansionItem>
@@ -157,7 +157,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
           {weekdays.map((day,index)=><Chip key={index} disabled={busy} selected={draft.trainingDays.includes(index+1)} onClick={()=>change('trainingDays',draft.trainingDays.includes(index+1)?draft.trainingDays.filter(d=>d!==index+1):[...draft.trainingDays,index+1].sort((a,b)=>a-b))}>{day}</Chip>)}
         </div>
         {draft.trainingDays.length>0&&<Field label={t('norm.trainingActivity')} error={translateError('training')}>
-          <select name="trainingActivity" required disabled={busy} value={draft.trainingActivity} onChange={event=>change('trainingActivity',event.target.value as FormDraft['trainingActivity'])}>
+          <select data-testid="settings.nutritionNorms.activityFactor" name="trainingActivity" required disabled={busy} value={draft.trainingActivity} onChange={event=>change('trainingActivity',event.target.value as FormDraft['trainingActivity'])}>
             <option value="">{t('norm.notSelectedActivity')}</option>{activityKeys.map(key=><option key={key} value={key}>{t('norm.activityFactor',{name:t(`norm.activity.${key}`),factor:factor.format(ACTIVITY_FACTORS[key])})}</option>)}
           </select>
         </Field>}
