@@ -11,8 +11,23 @@ function animateArrival(root:HTMLElement){
   const duration=parseFloat(tokens.getPropertyValue('--motion-appear'))
   const step=parseFloat(tokens.getPropertyValue('--motion-section-stagger'))
   if(!Number.isFinite(duration)||!Number.isFinite(step))return []
-  return Array.from(root.children).filter((element):element is HTMLElement=>element instanceof HTMLElement&&!element.matches('dialog,[hidden],[data-section-placeholder]')&&element.getClientRects().length>0)
-    .slice(0,5).map((element,index)=>element.animate([{transform:'translateY(var(--motion-section-offset))',opacity:.85},{transform:'none',opacity:1}],{
+  const viewport=window.visualViewport?.height??window.innerHeight
+  const blocks:HTMLElement[]=[]
+  function collect(parent:HTMLElement,depth=0){
+    let inspected=0
+    for(const element of parent.children){
+      if(blocks.length===5||inspected++===24)break
+      if(!(element instanceof HTMLElement)||element.matches('dialog,[hidden],[data-section-placeholder]'))continue
+      const box=element.getBoundingClientRect()
+      if(!box.height||box.bottom<0||box.top>viewport)continue
+      // Don't promote a large list/chart collection to one moving layer.
+      // Descend into its first visible blocks, still with the same small cap.
+      if(box.height>viewport&&depth<3){collect(element,depth+1);continue}
+      if(box.height<=viewport)blocks.push(element)
+    }
+  }
+  collect(root)
+  return blocks.map((element,index)=>element.animate([{transform:'translateY(var(--motion-section-offset))',opacity:.85},{transform:'none',opacity:1}],{
       duration,delay:index*step,easing:'ease-out',fill:'backwards'
     }))
 }
@@ -31,6 +46,9 @@ export function SectionPanel({id,visible,motion,blocked,label,onRetain,children}
       stopped=true;observer.disconnect()
       for(const animation of animations)animation.cancel()
       animations=[]
+      // The existing section-level CSS transition must also yield to an
+      // interaction immediately; never keep a moving hit target.
+      for(const animation of host?.getAnimations?.()??[])animation.cancel()
     }
     function attempt(){
       if(stopped||media.matches){cancel();return}
