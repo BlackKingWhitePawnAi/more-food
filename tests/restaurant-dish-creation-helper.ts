@@ -4,8 +4,8 @@ import type {RestaurantRecipeRecord,VenueRecord} from '../src/domain/venues'
 import type {MealPlanRecord} from '../src/infrastructure/planning/types'
 
 export const restaurantCopy={
- ru:{eat:'Добавить употребление',restaurants:'Рестораны',dish:'Ресторанное блюдо',plus:'Добавить ресторанное блюдо',editor:'Карточка ресторанного блюда',venue:'Заведение',allVenues:'Заведение (необязательно)',createVenue:'Добавить заведение',venueName:'Название',venueKind:'Тип заведения',latitude:'Широта',longitude:'Долгота',saveVenue:'Сохранить заведение',title:'Название блюда',save:'Сохранить блюдо',cancel:'Отмена',question:'Закрыть без сохранения?',continue:'Продолжить редактирование',discard:'Не сохранять',date:'Дата',time:'Время употребления',servings:'Порций',slot:'Приём пищи (необязательно)',manual:'Ручное уточнение КБЖУ на порцию',kcal:'ккал',record:'Записать в дневник',closeToast:'Закрыть уведомление',planSwitch:'Запланировать съесть',plan:'Запланировать употребление',addPlan:'Добавить в рацион',duplicate:'Такое блюдо уже есть; выберите вариант или обновление.'},
- en:{eat:'Add consumption',restaurants:'Restaurants',dish:'Restaurant dish',plus:'Add restaurant dish',editor:'Restaurant dish',venue:'Venue',allVenues:'Venue (optional)',createVenue:'Add venue',venueName:'Name',venueKind:'Venue type',latitude:'Latitude',longitude:'Longitude',saveVenue:'Save venue',title:'Dish name',save:'Save dish',cancel:'Cancel',question:'Close without saving?',continue:'Continue editing',discard:"Don't save",date:'Date',time:'Consumption time',servings:'Servings',slot:'Meal (optional)',manual:'Manual nutrition adjustment per serving',kcal:'kcal',record:'Record in diary',closeToast:'Close notification',planSwitch:'Plan a meal',plan:'Schedule consumption',addPlan:'Add to meal plan',duplicate:'This dish already exists; choose a variant or update.'},
+ ru:{eat:'Добавить употребление',restaurants:'Рестораны',dish:'Ресторанное блюдо',plus:'Добавить ресторанное блюдо',editor:'Карточка ресторанного блюда',venue:'Заведение',allVenues:'Заведение (необязательно)',createVenue:'Добавить заведение',venueName:'Название',venueKind:'Тип заведения',latitude:'Широта',longitude:'Долгота',saveVenue:'Сохранить заведение',title:'Название блюда',save:'Сохранить блюдо',cancel:'Отмена',question:'Закрыть без сохранения?',continue:'Продолжить редактирование',discard:'Не сохранять',date:'Дата',time:'Время употребления',servings:'Порций',slot:'Приём пищи (необязательно)',manual:'Ручное уточнение КБЖУ на порцию',kcal:'ккал',record:'Записать в дневник',closeToast:'Закрыть уведомление',dishSaved:'Блюдо сохранено.',planSwitch:'Запланировать съесть',plan:'Запланировать употребление',addPlan:'Добавить в рацион',duplicate:'Такое блюдо уже есть; выберите вариант или обновление.'},
+ en:{eat:'Add consumption',restaurants:'Restaurants',dish:'Restaurant dish',plus:'Add restaurant dish',editor:'Restaurant dish',venue:'Venue',allVenues:'Venue (optional)',createVenue:'Add venue',venueName:'Name',venueKind:'Venue type',latitude:'Latitude',longitude:'Longitude',saveVenue:'Save venue',title:'Dish name',save:'Save dish',cancel:'Cancel',question:'Close without saving?',continue:'Continue editing',discard:"Don't save",date:'Date',time:'Consumption time',servings:'Servings',slot:'Meal (optional)',manual:'Manual nutrition adjustment per serving',kcal:'kcal',record:'Record in diary',closeToast:'Close notification',dishSaved:'Dish saved.',planSwitch:'Plan a meal',plan:'Schedule consumption',addPlan:'Add to meal plan',duplicate:'This dish already exists; choose a variant or update.'},
 } as const
 
 type State={venues:VenueRecord[];recipes:RestaurantRecipeRecord[];recipeItems:unknown[];menuImports:unknown[];mealPlans:MealPlanRecord[];stockLots:unknown[];cookedBatches:unknown[];stockOperations:unknown[]}
@@ -113,9 +113,38 @@ export async function emptyRestaurantFlow(page:Page,isMobile:boolean,lang:'ru'|'
  const host=eat.locator('[data-notification-host]')
  await expect(host).toBeVisible()
  await unchangedFrame()
- const close=host.getByRole('button',{name:l.closeToast,exact:true}).first()
- await expect.poll(()=>close.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)})).toBe(true)
- await dismiss(page,l.closeToast)
+ const queued=host.locator('[data-notice-id]')
+ const saved=queued.filter({hasText:l.dishSaved})
+ await expect(saved).toHaveCount(1)
+ const hit=async(button:Locator)=>{
+  await expect(button).toBeVisible()
+  await button.scrollIntoViewIfNeeded()
+  await expect.poll(()=>button.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)})).toBe(true)
+ }
+ const closeQueued=async(card:Locator)=>{
+  const close=card.getByRole('button',{name:l.closeToast,exact:true})
+  if(!await close.isVisible()){
+   // A dense dialog can offer only the real compact disclosure. Open it
+   // explicitly, as a user would, without moving/resizing the parent form.
+   const disclosure=host.getByTestId('shared.notice.expand')
+   await expect(disclosure).toHaveAttribute('aria-expanded','false')
+   await hit(disclosure);await disclosure.click()
+   await expect(disclosure).toHaveAttribute('aria-expanded','true')
+   await unchangedFrame()
+  }
+  await hit(close);await unchangedFrame()
+  await close.click()
+  await expect(card).toHaveCount(0)
+  await unchangedFrame()
+ }
+ await closeQueued(saved)
+ // Previously queued errors/success remain independently dismissible.
+ // Use each actual card ID so a different notice cannot satisfy removal.
+ for(let i=0;i<6&&await queued.count();i++){
+  const id=await queued.first().getAttribute('data-notice-id')
+  await closeQueued(host.locator(`[data-notice-id="${id}"]`))
+ }
+ await expect(queued).toHaveCount(0)
  await expect(host).toBeHidden()
  await unchangedFrame()
  await eat.getByTestId('meal.restaurant.submit').and(eat.getByRole('button',{name:l.record,exact:true})).click()
