@@ -128,7 +128,7 @@ function ImportedReceiptText({receiptId,itemId,text}:{receiptId:string;itemId:st
 }
 export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported,onCancelled }: { fiscal?: FiscalIdentity; onClose: () => void; diagnosticTrace?:DiagnosticTrace; onImported?:()=>void; onCancelled?:()=>void }) {
   const {t,locale}=useLocale()
-  const symbols:Record<typeof units[number],string>={g:t('recipe.unit.g'),kg:t('recipe.unit.kg'),ml:t('recipe.unit.ml'),l:t('recipe.unit.l'),pcs:t('receipt.pieces'),pack:t('receipt.packs')}
+  const symbols:Record<typeof units[number],string>={g:t('common.unit.g'),kg:t('common.unit.kg'),ml:t('common.unit.ml'),l:t('common.unit.l'),pcs:t('receipt.pieces'),pack:t('receipt.packs')}
   const today=useCurrentLocalDate(), action=useAction(describeReceiptError), notify=useNotify(),ask=useQuestion()
   const products=useLiveQuery(()=>catalogue.products(),[],[])
   const ingredients=useLiveQuery(()=>catalogue.ingredients(),[],[])
@@ -361,7 +361,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           fromUnit=sourceUnit==='kg'?'g':sourceUnit==='l'?'ml':sourceUnit as 'g'|'ml'|'pcs'
         }
         const converted=convertQuantity({milli,unit:fromUnit},ingredient.baseUnit,ingredient)
-        if (!converted.ok) failSave(messageWith('receipt.quantityInUnit',{name,unit:message(`recipe.unit.${ingredient.baseUnit}`)}))
+        if (!converted.ok) failSave(messageWith('receipt.quantityInUnit',{name,unit:message(`common.unit.${ingredient.baseUnit}`)}))
         const reviewedItem:ReceiptItem={...item,rawName:name,rawText:item.rawText||name,
           kind:row.food?'item':item.kind}
         reviewed.set(item.id,reviewedItem)
@@ -452,13 +452,13 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
               {originalLineText&&<ReceiptLineLanguageEditor key={JSON.stringify([sourceRevision,item.id,originalLineText])} itemId={item.id} text={originalLineText} drafts={sourceLanguageDrafts.current} disabled={busy} label={t('receipt.item')} showOriginal={Boolean(item.rawText)}/>}
               <div className={styles.grid}>
                 <FloatingLabel caption={t('receipt.itemName')}><input data-testid="smartScanner.receiptImportDialog.itemName" value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></FloatingLabel>
-                <FloatingLabel caption={t('receipt.quantity')}><input data-testid="smartScanner.receiptImportDialog.quantity" inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={t('common.quantity')}><input data-testid="smartScanner.receiptImportDialog.quantity" inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>
                 <FloatingLabel caption={t('receipt.unit')}><select data-testid="smartScanner.receiptImportDialog.unit" value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
                   <option value="">{t('receipt.choose')}</option>{units.map(unit=><option key={unit} value={unit}>{symbols[unit]}</option>)}
                 </select></FloatingLabel>
               </div>
               <SearchSelect testId="smartScanner.receiptImportDialog.catalogueProduct" label={t('receipt.catalogueProduct')} value={productId} options={productOptions}
-                onChange={id=>update(item.id,{productId:id})} onCreate={()=>{if(!busy&&beginMutation())setCreateItem(item)}} createLabel={t('receipt.createProduct')} />
+                onChange={id=>update(item.id,{productId:id})} onCreate={()=>{if(!busy&&beginMutation())setCreateItem(item)}} createLabel={t('common.createProduct')} />
               {Boolean(matched?.candidates.length)&&!productId&&<p>{t('receipt.candidates',{names:matched?.candidates.flatMap(id=>{const product=products.find(p=>p.id===id);return product?[productPresentation(product,ingredients.find(i=>i.id===product.ingredientId),locale).name]:[]}).join(', ')??''})}</p>}
               {productId&&(receipt.merchant||receipt.inn)&&<label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.rememberAlias" type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> {t('receipt.rememberAlias')}</label>}
             </>}
@@ -492,7 +492,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           const product=await catalogue.saveProduct(draft,photo,diagnosticTrace)
           update(createItem.id,{productId:product.id})
           setCreateItem(undefined);endMutation()
-          notify(message('receipt.productSaved'))
+          notify(message('common.productSaved'))
         }} />}
     </div>}
   </EntityDialogShell>

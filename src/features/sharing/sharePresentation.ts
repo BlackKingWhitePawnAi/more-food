@@ -22,5 +22,5 @@ export function shareTargetTitle(target:{title:string;titleMessage?:MessageDescr
 }
 export function shareUnitLabel(target:{unitLabel?:string;purchaseMode?:'packaged'|'loose'},locale:BuiltInLocale):string{
  const t=createTranslator(locale)
- return target.purchaseMode?t(target.purchaseMode==='packaged'?'shopping.pack':'shopping.pcs'):target.unitLabel??''
+ return target.purchaseMode?t(target.purchaseMode==='packaged'?'shopping.pack':'common.unit.pcs'):target.unitLabel??''
 }

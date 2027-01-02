@@ -38,7 +38,7 @@ type Bucket=NutritionAnalytics['summary']['actual']
 type Group=NutritionAnalytics['groups']['foods'][number]
 function usePresentation(){
   const {locale,t}=useLocale()
-  const labels=Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,{name:key==='kcal'?t('analytics.energy'):t(`norm.metric.${key}`),unit:key==='kcal'?t('starter.kcal'):t('starter.grams')}])) as Record<NutrientKey,{name:string;unit:string}>
+  const labels=Object.fromEntries(NUTRIENT_KEYS.map(key=>[key,{name:key==='kcal'?t('analytics.energy'):t(`common.nutrient.${key}`),unit:key==='kcal'?t('common.kcal'):t('common.unit.g')}])) as Record<NutrientKey,{name:string;unit:string}>
   const number=new Intl.NumberFormat(locale,{maximumFractionDigits:1})
   const periodText=(p:Period)=>formatChartDateRange(p.start,p.end,locale)
   const dateShort=(day:string)=>formatCivilDate(locale,day,{day:'2-digit',month:'2-digit'})
@@ -49,8 +49,8 @@ function usePresentation(){
   }
   const formatGoal=(value:number|null,key:NutrientKey)=>value===null?t('analytics.noTarget'):number.format(value)+' '+labels[key].unit
   const signed=(delta:number|null,unit:string)=>delta===null?t('analytics.insufficient'):(delta>0?'+':'')+number.format(delta)+' '+unit
-  const quantityText=(quantity:number,unit:string)=>new Intl.NumberFormat(locale,{maximumFractionDigits:3}).format(quantity/1000)+' '+(unit==='g'?t('starter.grams'):unit==='ml'?t('shopping.ml'):unit==='pcs'?t('shopping.pcs'):unit)
-  const metricChoices=(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string)=><SegmentedControl testId="analytics.metric.select" label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?t('starter.kcal'):labels[key].name}))}/>
+  const quantityText=(quantity:number,unit:string)=>new Intl.NumberFormat(locale,{maximumFractionDigits:3}).format(quantity/1000)+' '+(unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):unit==='pcs'?t('common.unit.pcs'):unit)
+  const metricChoices=(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string)=><SegmentedControl testId="analytics.metric.select" label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?t('common.kcal'):labels[key].name}))}/>
   return {locale,t,labels,number,periodText,dateShort,formatTotal,formatGoal,signed,quantityText,metricChoices}
 }
 
@@ -291,7 +291,7 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
       {noRecords?<Card className={styles.card}><HelpHeading title={t('analytics.noDataYet')}>{t('analytics.unknownNotZero')}</HelpHeading><p className={styles.muted}>{t('analytics.addOrPeriod')}</p></Card>:<>
         <Card className={styles.card} aria-label={t('analytics.energyDaily')}>
           <HelpHeading title={t('analytics.caloriesActualPlan')}>{t('analytics.caloriesHelp')}</HelpHeading>
-          <TrendChart key={range.start+range.end} title={t('analytics.caloriesDaily')} unit={t('starter.kcal')} mode="lines" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} points={analytics.days.map(d=>{
+          <TrendChart key={range.start+range.end} title={t('analytics.caloriesDaily')} unit={t('common.kcal')} mode="lines" selectedIndex={analytics.days.findIndex(d=>d.date===focusedDay)} points={analytics.days.map(d=>{
             const p=goals.days[d.date]!.target.kcal,a=keyPoint(d.actual,'kcal')
             return {label:d.date,planned:p,actual:a.value,actualPartial:a.partial,actualEstimated:a.estimated,actualEmpty:a.empty,actualEvents:a.events}
           })} onSelect={index=>setDay(analytics.days[index]!.date)}/>
@@ -312,10 +312,10 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
         </Card>
         <Card className={styles.card} aria-label={t('analytics.macroRatio')}>
           <HelpHeading title={t('analytics.macroEnergy')}>{t('analytics.macroEnergyHelp')}</HelpHeading>
-          {analytics.summary.actual.macroEnergy?<><DistributionChart title={t('analytics.macroEnergyRatio')} unit={t('starter.kcal')} donut items={[
-            {label:t('starter.protein'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.proteinPct/100,estimated:true},
-            {label:t('starter.fat'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.fatPct/100,estimated:true},
-            {label:t('starter.carbs'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.carbsPct/100,estimated:true}
+          {analytics.summary.actual.macroEnergy?<><DistributionChart title={t('analytics.macroEnergyRatio')} unit={t('common.kcal')} donut items={[
+            {label:t('common.nutrient.proteinG'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.proteinPct/100,estimated:true},
+            {label:t('common.nutrient.fatG'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.fatPct/100,estimated:true},
+            {label:t('common.nutrient.carbsG'),value:analytics.summary.actual.macroEnergy.kcal*analytics.summary.actual.macroEnergy.carbsPct/100,estimated:true}
           ]}/><p className={styles.muted}>{t('analytics.macroFormula',{value:number.format(analytics.summary.actual.macroEnergy.kcal)})}</p></>:<p className={styles.empty}>{t('analytics.macroUnavailable')}</p>}
         </Card>
         <Card className={styles.card} aria-label={t('analytics.foodCalendar')}>

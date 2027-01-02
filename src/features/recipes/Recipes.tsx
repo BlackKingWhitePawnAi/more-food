@@ -58,7 +58,7 @@ import { EntityDialogShell } from '../../ui/EntityDialogShell'
 const units: readonly InputUnit[] = ['g','kg','ml','l','pcs','package','percent']
 function formatQuantity(quantity: Quantity,locale:BuiltInLocale): string {
   const t=createTranslator(locale)
-  return t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:t(`recipe.unit.${quantity.unit}`)})
+  return t('shopping.quantity',{quantity:formatNumber(locale,quantity.milli/1000,{maximumFractionDigits:3}),unit:t(`common.unit.${quantity.unit}`)})
 }
 function errorMessage(error: unknown): MessageInput {
   return recipeFailureMessage(error,message('recipeIntegration.saveFailed'))
@@ -119,7 +119,7 @@ function NewScannedProduct({ gtin, offDraft, startWithLabel, initialIngredientId
     lookupLocal={code=>repository.findByBarcode(code)} save={async(draft,photo)=>{
       const ingredient=(await repository.ingredients()).find(item=>item.id===draft.ingredientId)
       const product=await repository.saveProduct(draft,photo)
-      onSelect(product,ingredient);notify(message('recipe.dialog.productSaved'))
+      onSelect(product,ingredient);notify(message('common.productSaved'))
     }} cancel={onClose}/>
 }
 
@@ -234,7 +234,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         }}/>
       <FloatingLabel caption={<><RequiredText>{t('recipe.row.amount',{count:number})}</RequiredText></>}><input data-testid="recipes.editor.amount" required data-recipe-field={'row-'+row.id+'-amount'} aria-invalid={Boolean(rowError && invalidControl === 'amount')} aria-describedby={rowError && invalidControl === 'amount' ? errorId : undefined} value={String(row.inputAmount)} onChange={event => { setQuantityReset(false);setAutoAmount(false);change({ ...row, inputAmount: event.target.value }) }} placeholder={row.inputUnit === 'package' ? t('recipe.row.fractionPlaceholder') : '100'} autoComplete="off" />{rowError&&invalidControl==='amount'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</FloatingLabel>
       <FloatingLabel caption={<><RequiredText>{t('recipe.row.unit',{count:number})}</RequiredText></>}><select data-testid="recipes.editor.unit" required data-recipe-field={'row-'+row.id+'-unit'} aria-invalid={Boolean(rowError&&invalidControl==='unit')} aria-describedby={rowError&&invalidControl==='unit'?errorId:undefined} value={row.inputUnit} onChange={event => {const inputUnit=event.target.value as InputUnit;if(autoAmount&&String(row.inputAmount).trim()){setAutoAmount(false);setQuantityReset(true);change({...row,inputUnit,inputAmount:''})}else{setAutoAmount(false);change({...row,inputUnit})}}}>
-        {units.map(id => <option key={id} value={id} disabled={isPackageUnit(id) && !packageAvailable}>{t(`recipe.unit.${id}`)}</option>)}
+        {units.map(id => <option key={id} value={id} disabled={isPackageUnit(id) && !packageAvailable}>{t(`common.unit.${id}`)}</option>)}
       </select>{rowError&&invalidControl==='unit'&&<small aria-hidden="true" id={errorId} className="mf-field-error">{rowError}</small>}</FloatingLabel>
     </div>
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
@@ -378,7 +378,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       <legend className={styles.visuallyHidden}>{t('recipe.form.data')}</legend>
       <div className={styles.metaGrid}>
         <FloatingLabel caption={<><RequiredText>{t('recipe.form.name')}</RequiredText></>}><input data-testid="recipes.editor.name" data-recipe-field="title" aria-required="true" aria-invalid={submitted && Boolean(titleError)} aria-describedby={submitted&&titleError?'recipe-title-error':undefined} value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event => setTitle(event.target.value)} required placeholder={t('recipe.form.nameHint')} />{submitted&&titleError&&<span aria-hidden="true" className="mf-field-error" id="recipe-title-error">{renderMessage(t,titleError)}</span>}</FloatingLabel>
-        <FloatingLabel caption={sourceRecipe?.servings===null?t('recipe.form.servings'):<RequiredText>{t('recipe.form.servings')}</RequiredText>}><input data-testid="recipes.editor.servings" required={sourceRecipe?.servings!==null} data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')} />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{renderMessage(t,servingsError)}</span>}</FloatingLabel>
+        <FloatingLabel caption={sourceRecipe?.servings===null?t('common.servings'):<RequiredText>{t('common.servings')}</RequiredText>}><input data-testid="recipes.editor.servings" required={sourceRecipe?.servings!==null} data-recipe-field="servings" aria-invalid={submitted&&Boolean(servingsError)} aria-describedby={submitted&&servingsError?'recipe-servings-error':undefined} value={servings} onChange={event => setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')} />{submitted&&servingsError&&<span aria-hidden="true" className="mf-field-error" id="recipe-servings-error">{renderMessage(t,servingsError)}</span>}</FloatingLabel>
         <FloatingLabel caption={<>{t('recipe.form.yield')}</>}><input data-testid="recipes.editor.yield" data-recipe-field="yield" aria-invalid={submitted&&Boolean(yieldError)} aria-describedby={submitted&&yieldError?'recipe-yield-error':undefined} value={cookedYield} onChange={event => setCookedYield(event.target.value)} inputMode="decimal" />{submitted&&yieldError&&<span aria-hidden="true" className="mf-field-error" id="recipe-yield-error">{renderMessage(t,yieldError)}</span>}</FloatingLabel>
       </div>
       <fieldset className={styles.categoryField}>
@@ -518,7 +518,7 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
       {recipe.category&&<Badge>{t(`recipe.category.${recipe.category}`)}</Badge>}
       <Badge>{recipe.servings===null?t('recipeIntegration.unknownServings'):t('recipe.card.servings',{count:recipe.servings})}</Badge><Badge>{t('recipe.card.ingredients',{count:recipe.items.length+unresolved.length})}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{t(complete?'recipe.card.complete':'recipe.card.partial')}</Badge>
-    </div></div><IconButton data-testid="recipes.card.share" density="card" className={styles.recipeShare} icon="share" label={t('recipe.card.share')} variant="tonal" disabled={blocked||Boolean(shareBlock)} title={shareBlock??t('recipe.card.share')} onClick={event=>share(event.currentTarget)}/></div>
+    </div></div><IconButton data-testid="recipes.card.share" density="card" className={styles.recipeShare} icon="share" label={t('common.share')} variant="tonal" disabled={blocked||Boolean(shareBlock)} title={shareBlock??t('common.share')} onClick={event=>share(event.currentTarget)}/></div>
     {canToggleOriginal&&<Button data-testid="recipes.recipes.showOriginal" variant="text" aria-pressed={showOriginal} onClick={()=>setShowOriginal(previous=>!previous)}>{t(showOriginal?'sourceLanguage.showTranslation':'sourceLanguage.showOriginal')}</Button>}
     <ul className={styles.itemList}>
       {orderedIds.map(id => {
@@ -538,7 +538,7 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
         </li>
       })}
     </ul>
-    {Boolean(recipe.ingredientIntents?.length)&&<ExpansionItem data-testid="recipes.recipes.sourceData" heading={t('recipeIntegration.sourceData')}><ul className={styles.itemList}>{recipe.ingredientIntents!.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??t('recipeIntegration.ingredient')}</strong><small data-selectable-text>{intent.rawText}</small>{intent.section&&<small>{intent.section}</small>}{intent.note&&<small>{intent.note}</small>}{intent.selectedAmount!==undefined&&<small>{t('recipeIntegration.selected',{amount:String(intent.selectedAmount),unit:displayIntentUnit(intent.selectedUnit,t)})}</small>}</span></li>)}</ul></ExpansionItem>}
+    {Boolean(recipe.ingredientIntents?.length)&&<ExpansionItem data-testid="recipes.recipes.sourceData" heading={t('recipeIntegration.sourceData')}><ul className={styles.itemList}>{recipe.ingredientIntents!.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??t('common.ingredient')}</strong><small data-selectable-text>{intent.rawText}</small>{intent.section&&<small>{intent.section}</small>}{intent.note&&<small>{intent.note}</small>}{intent.selectedAmount!==undefined&&<small>{t('recipeIntegration.selected',{amount:String(intent.selectedAmount),unit:displayIntentUnit(intent.selectedUnit,t)})}</small>}</span></li>)}</ul></ExpansionItem>}
     {operationBlock&&<p className={styles.hint}>{operationBlock}<Button data-testid="recipes.recipes.refineRecipe" variant="text" disabled={blocked} onClick={event=>edit(event.currentTarget)}>{t('recipeIntegration.refineRecipe')}</Button></p>}
     {displayed.instructions && <ExpansionItem data-testid="recipes.recipes.badge" heading={<>{t('recipe.card.instructions')}{instructionLanguage&&instructionLanguage!==titleLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(instructionLanguage)})}</Badge>}</>}><p lang={translated?'en':instructionLanguage} dir="auto" data-selectable-text className={styles.instructions}>{displayed.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}

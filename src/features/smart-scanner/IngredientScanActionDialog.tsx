@@ -18,7 +18,7 @@ import styles from '../planning/Planning.module.css'
  * No persistent data is written by opening the scanner or this form. */
 export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDone,diagnosticTrace}:{ingredient:Ingredient;kind:'buy'|'eat';onDone:()=>void;onCancel?:()=>void;diagnosticTrace?:DiagnosticTrace}){
  const {locale,t}=useLocale()
- const unitLabel=ingredient.baseUnit==='g'?t('starter.grams'):ingredient.baseUnit==='ml'?t('shopping.ml'):t('shopping.pcs')
+ const unitLabel=ingredient.baseUnit==='g'?t('common.unit.g'):ingredient.baseUnit==='ml'?t('common.unit.ml'):t('common.unit.pcs')
  const today=useCurrentLocalDate(),a=useAction(),[key]=useState(()=>crypto.randomUUID())
  const [quantity,setQuantity]=useState(''),[date,setDate]=useState(today),[expiry,setExpiry]=useState('')
  const actualTime=useActualTime(today,today)

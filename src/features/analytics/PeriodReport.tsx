@@ -57,7 +57,7 @@ function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks
   {failed===src&&<><p role="alert">{t('report.imageFailed')}</p><Button data-testid="analytics.periodReport.retryPreview" variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>{t('report.retryPreview')}</Button></>}
   <ReportDescription report={report} blocks={blocks}/>
   <div className={styles.buttons}>
-   <Button data-testid="analytics.report.share" icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('report.share')}</Button>
+   <Button data-testid="analytics.report.share" icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('common.share')}</Button>
    <Button data-testid="analytics.report.save" icon="download" variant="outlined" disabled={!ready||busy} onClick={()=>void output(false)}>{t('report.saveImage')}</Button>
   </div>
  </>

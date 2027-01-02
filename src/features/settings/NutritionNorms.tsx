@@ -29,7 +29,7 @@ function NormGrid({targets,label}:{targets:NutritionTargets;label:string}){
   const {locale,t}=useLocale()
   return <dl className={styles.metrics} aria-label={label} data-testid="nutrition-norm-grid">
     {metricKeys.map(key=><div key={key} className={styles.metric} data-testid={'norm-'+key}>
-      <dt>{t(`norm.metric.${key}`)}</dt><dd>{formatNumber(locale,Math.round(targets[key]))}</dd><small className={styles.unit}>{key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')}</small>
+      <dt>{t(`common.nutrient.${key}`)}</dt><dd>{formatNumber(locale,Math.round(targets[key]))}</dd><small className={styles.unit}>{key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')}</small>
     </div>)}
   </dl>
 }
@@ -215,7 +215,7 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
   return <EntityDialogShell testId="settings.nutrition.manualDialog" title={t('norm.manualTitle')} onCancel={onDone} returnFocusRef={returnFocusRef} closeLabel={t('norm.manualClose')}>
     {close=><form className={styles.form} noValidate onSubmit={submit} aria-busy={busy}>
       <p>{t('norm.manualIntro')}</p>
-      <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={t('norm.metricWithUnit',{name:t(`norm.metric.${key}`),unit:key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')})} error={fieldError(key)}>
+      <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={t('norm.metricWithUnit',{name:t(`common.nutrient.${key}`),unit:key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')})} error={fieldError(key)}>
         <input data-testid="settings.nutrition.manualMetric" data-inspector-variant={key} name={key} required disabled={busy} inputMode="decimal" value={draft[key]} onBlur={()=>setTouched(old=>({...old,[key]:true}))} onChange={event=>{setDraft(old=>({...old,[key]:event.target.value}));setSaveError('')}} autoComplete="off"/>
       </Field>)}</div>
       {saveError&&<p className={styles.error}>{renderMessage(t,saveError)}</p>}

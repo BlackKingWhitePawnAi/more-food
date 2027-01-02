@@ -31,7 +31,7 @@ function Nutrition({template}:{template:StarterRecipeTemplate}){
   const {locale,t}=useLocale()
   const n=template.nutritionPerServing
   return <div className={styles.metrics} aria-label={t('starter.nutritionAria')}>
-    {([[t('starter.calories'),n.calories,t('starter.kcal')],[t('starter.protein'),n.protein,t('starter.grams')],[t('starter.fat'),n.fat,t('starter.grams')],[t('starter.carbs'),n.carbs,t('starter.grams')]] as const).map(([label,value,unit])=><div className={styles.metric} key={label}><small>{label}</small><div className={styles.metricValue}><strong>{formatNumber(locale,value)}</strong> {unit}</div></div>)}
+    {([[t('common.nutrient.kcal'),n.calories,t('common.kcal')],[t('common.nutrient.proteinG'),n.protein,t('common.unit.g')],[t('common.nutrient.fatG'),n.fat,t('common.unit.g')],[t('common.nutrient.carbsG'),n.carbs,t('common.unit.g')]] as const).map(([label,value,unit])=><div className={styles.metric} key={label}><small>{label}</small><div className={styles.metricValue}><strong>{formatNumber(locale,value)}</strong> {unit}</div></div>)}
   </div>
 }
 function Attribution(){

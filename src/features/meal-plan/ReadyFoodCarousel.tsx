@@ -126,7 +126,7 @@ export function ReadyFoodCarousel({batches,meals,today,active,onEaten,onShare,on
  // The selected rail continues to own all quantities and transaction guards.
  const groupDock=active&&mode?<div className={styles.groupDock} ref={dockRef} data-ready-group-fab data-no-swipe role="group" aria-label={t('readyFood.selectedDishes')} style={{'--fab-keyboard':dockOffsets.keyboard+'px','--fab-operation-height':dockOffsets.operation+'px'} as CSSProperties}>
   <div className={styles.selectionBadge}><strong role="status">{t('readyFood.selectedCount',{count:selectedIds.length})}</strong><IconButton data-testid="mealPlan.readyFoodCarousel.clearSelection" icon="close" label={t('readyFood.clearSelection')} disabled={busy} onClick={()=>setSelection({})}/></div>
-  <IconButton data-testid="mealPlan.readyFoodCarousel.share" className={styles.secondaryFab} icon="share" label={t('readyFood.share')} variant="tonal" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}/>
+  <IconButton data-testid="mealPlan.readyFoodCarousel.share" className={styles.secondaryFab} icon="share" label={t('common.share')} variant="tonal" disabled={!qrValid||busy||shareBlocked} onClick={event=>onGroupShare(chosen.map(lot=>({batchId:lot.batchId,portions:lot.servings})),event.currentTarget)}/>
   <IconButton data-testid="mealPlan.readyFoodCarousel.eat" className={styles.primaryFab} icon="check" label={t('readyFood.eat')} variant="primary" disabled={!valid||busy||shareBlocked} onClick={()=>void eatGroup()}/>
  </div>:null
  const dockRoot=groupDock?document.querySelector<HTMLElement>('[data-ready-fab-root]'):null

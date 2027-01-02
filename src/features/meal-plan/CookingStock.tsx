@@ -16,7 +16,7 @@ import { InfoBadgePopover } from '../../ui/InfoBadgePopover'
 import { SearchSelect } from '../../ui/SearchSelect'
 import styles from '../planning/Planning.module.css'
 
-const unitLabel=(t:Translate,unit:string)=>unit==='g'||unit==='ml'||unit==='pcs'?t(`recipe.unit.${unit}`):unit
+const unitLabel=(t:Translate,unit:string)=>unit==='g'||unit==='ml'||unit==='pcs'?t(`common.unit.${unit}`):unit
 const fmt=(locale:BuiltInLocale,value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
 const quantityText=(t:Translate,locale:BuiltInLocale,quantity:number,unit:string)=>`${fmt(locale,quantity/1000)} ${unitLabel(t,unit)}`
 function coverageText(t:Translate,locale:BuiltInLocale,available:number,needed:number,unit:string){return fmt(locale,available/1000)+'/'+fmt(locale,needed/1000)+' '+unitLabel(t,unit)}
@@ -72,7 +72,7 @@ export function GenericCookedSummary({meal,ingredients,operations}:{meal:MealPla
  // journal intact, but do not show historical shortages in the diary.
  if(rows.some(row=>row.notTracked>0))return null
  const renderRow=(row:typeof rows[number])=><small className={styles.cookedGenericRow} key={row.ingredientId+row.unit}>
-  <span>{(()=>{const ingredient=ingredients.find(i=>i.id===row.ingredientId);return ingredient?ingredientPresentation(ingredient,locale).name:t('cookStock.ingredient')})()}</span>
+  <span>{(()=>{const ingredient=ingredients.find(i=>i.id===row.ingredientId);return ingredient?ingredientPresentation(ingredient,locale).name:t('common.ingredient')})()}</span>
   <Coverage available={row.fromStock} needed={row.quantity} unit={row.unit}/>
  </small>
  // The historic journal is the source of truth, including a successful

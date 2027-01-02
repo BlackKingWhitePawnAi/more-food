@@ -4,7 +4,7 @@ import type {BuiltInLocale} from '../../i18n/locale'
 
 function display(locale:BuiltInLocale){
  const t=createTranslator(locale),fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
- const quantityText=(qty:number,unit:string)=>t('shopping.quantity',{quantity:fmt(qty/1000),unit:unit==='g'?t('starter.grams'):unit==='ml'?t('shopping.ml'):unit==='pcs'?t('shopping.pcs'):unit})
+ const quantityText=(qty:number,unit:string)=>t('shopping.quantity',{quantity:fmt(qty/1000),unit:unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):unit==='pcs'?t('common.unit.pcs'):unit})
  return {t,fmt,quantityText}
 }
 

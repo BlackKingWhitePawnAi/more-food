@@ -15,6 +15,29 @@ import {backupIntegrationEn} from './messages/backup-integration.en'
 import {analyticsIntegrationEn} from './messages/analytics-integration.en'
 /** Canonical English source. Keep semantic keys stable across wording edits. */
 export const en={
+ "common.nutrient.kcal":"Calories",
+ "common.nutrient.carbsG":"Carbohydrates",
+ "common.nutrient.fatG":"Fat",
+ "common.nutrient.proteinG":"Protein",
+ "common.productSaved":"Product saved.",
+ "common.createProduct":"Create product",
+ "common.ingredient":"Ingredient",
+ "common.servings":"Servings",
+ "common.share":"Share",
+ "common.brand":"Brand",
+ "common.name":"Name",
+ "common.unit.percent":"% of package",
+ "common.unit.package":"Fraction of package",
+ "common.unit.pcs":"pcs",
+ "common.unit.l":"L",
+ "common.unit.ml":"ml",
+ "common.unit.kg":"kg",
+ "common.unit.g":"g",
+ "common.kcal":"kcal",
+ "common.edit":"Edit",
+ "common.save":"Save",
+ "common.quantity":"Quantity",
+ "common.date":"Date",
  'inspector.move':'Move inspector panel','inspector.title':'Developer','inspector.enable':'Enable inspector','inspector.disable':'Disable inspector','inspector.inspect':'Inspect controls','inspector.interact':'Interact','inspector.exit':'Exit inspector','inspector.copied':'Reference copied','inspector.unregistered':'Unregistered control','inspector.copyFallback':'Copy this reference manually','inspector.reference':'Control reference',
 
  ...planningErrorsEn,
@@ -53,12 +76,9 @@ export const en={
  'common.clear':'Clear','common.cancel':'Cancel',
  'backup.localeUnsaved':'Data was restored, but the language preference could not be saved. It applies for this session.',
  "starter.nutritionAria":"Reference nutrition per serving (estimate)",
- "starter.calories":"Calories",
- "starter.protein":"Protein",
- "starter.fat":"Fat",
- "starter.carbs":"Carbohydrates",
- "starter.kcal":"kcal",
- "starter.grams":"g",
+
+
+
  "starter.credit":"Nutrition is the source estimate per serving.",
  "starter.library":"Ready recipes from UniTools",
  "starter.title":"Ready recipes",
@@ -194,10 +214,8 @@ export const en={
  "backup.count.settings":"Shopping settings",
  "backup.count.shareTransfers":"QR transfers",
  "backup.count.notifications":"Notifications",
- "norm.metric.kcal":"Calories",
- "norm.metric.proteinG":"Protein",
- "norm.metric.fatG":"Fat",
- "norm.metric.carbsG":"Carbohydrates",
+
+
  "norm.kcalDay":"kcal/day",
  "norm.gramsDay":"g/day",
  "norm.metricWithUnit":"{name}, {unit}",
@@ -359,7 +377,7 @@ export const en={
  "meal.cookedDate":"Cooking date",
  "meal.noExpiry":"Shelf life not specified",
  "meal.receivedQR":"Received via QR",
- "meal.share":"Share",
+
  "meal.discardedBatches":"Discarded prepared batches",
  "meal.copyEvent":"Copy event",
  "meal.copyAdded":"Copy added to calendar.",
@@ -392,8 +410,7 @@ export const en={
  "meal.sourceOtherDate":"Another day is selected in the calendar. This form still edits the selected original event.",
  "meal.sourceUnplanned":"The original event is no longer planned. Close the form and choose another event.",
  "shopping.quantity":"{quantity} {unit}",
- "shopping.ml":"ml",
- "shopping.pcs":"pcs",
+
  "shopping.bought":"Purchased: {name} · {quantity}.",
  "shopping.batchFrom":"Lot from {date}",
  "shopping.title":"Shopping and stock",
@@ -461,7 +478,7 @@ export const en={
  "shopping.noLotsDate":"No lots with remaining stock on this date.",
  "shopping.emptyStock":"Stock is empty. Confirm your first purchase.",
  "shopping.total":"Total {quantity}",
- "shopping.share":"Share",
+
  "shopping.discarded":"Discarded",
  "shopping.stocked":"In stock",
  "shopping.depleted":"Depleted",
@@ -480,7 +497,7 @@ export const en={
  "shopping.newRemainder":"New remainder",
  "shopping.reason":"Reason",
  "shopping.saveAdjustment":"Save stock adjustment",
- "shopping.save":"Save",
+
  "shopping.stockHistory":"Stock history",
  "shopping.operationCount":"Operations for selected day: {count}",
  "shopping.historyChoose":"Choose history day",
@@ -643,7 +660,7 @@ export const en={
  "validation.precision":"Check the number precision: {field}.",
  "validation.check":"Check {field}.",
  "scanEat.amountShare":"Amount from package",
- "scanEat.quantity":"Quantity",
+
  "scanEat.quantityWithUnit":"Quantity, {unit}",
  "scanEat.consumptionDate":"Consumption date",
  "scanEat.chooseUnitBasis":"Specify the quantity unit and nutrition basis.",
@@ -654,7 +671,7 @@ export const en={
  "scanEat.checkData":"Check the data.",
  "scanEat.source":"Source:",
  "scanEat.verifyPackage":"Check against the package.",
- "scanEat.name":"Name",
+
  "scanEat.unitBasis":"Unit and nutrition basis",
  "scanEat.chooseUnit":"Choose a unit",
  "scanEat.gramBasis":"g / 100 g",
@@ -761,7 +778,7 @@ export const en={
  "scanner.transferConfirm":"I want to copy these data to the draft and check them against the package.",
  "scanner.openOffDraft":"Open draft with OFF data",
  "scanner.createCard":"Create product card",
- "scanner.createProduct":"Create product",
+
  "scanner.recognizeLabel":"Recognize label photo",
  "scanner.noAuthenticity":"Scanning does not verify product marking authenticity or add it to stock automatically.",
  "scanner.otherCode":"Scan another code",
@@ -926,7 +943,7 @@ export const en={
  "map.saved":"Venue saved.",
  "map.editVenue":"Edit venue",
  "map.addVenue":"Add venue",
- "map.name":"Name",
+
  "map.kind":"Venue type",
  "map.chooseKind":"Choose type",
  "map.address":"Address",
@@ -968,7 +985,7 @@ export const en={
  "map.favoriteUpdated":"Favorites updated.",
  "map.removeFavorite":"Remove from favorites",
  "map.addFavorite":"Add to favorites",
- "map.edit":"Edit",
+
  "map.archiveQuestion":"Archive venue?",
  "map.archiveMessage":"Menu and history will remain.",
  "map.archive":"Archive",
@@ -1113,7 +1130,7 @@ export const en={
  "report.previewAlt":"{title}. {period}. Diary: {recorded} of {elapsed}; complete nutrition: {complete}. Details — Text summary.",
  "report.previewDimensions":"PNG preview · {width} × {height}",
  "report.retryPreview":"Retry preview",
- "report.share":"Share",
+
  "report.saveImage":"Download",
  "report.periodTitle":"Summary",
  "report.backCharts":"Back to charts",
@@ -1133,7 +1150,7 @@ export const en={
  "notice.collapseShort":"Collapse",
  "notice.saved":"Saved.",
  "notice.saveFailed":"Could not save data.",
- "directMeal.date":"Date",
+
  "directMeal.lot":"Product batch",
  "directMeal.chooseLot":"Select a product batch",
  "directMeal.lotGone":"The selected stock is no longer available. Choose another.",
@@ -1227,7 +1244,7 @@ export const en={
  "recipe.card.ingredients":"Ingredients: {count}",
  "recipe.card.complete":"Nutrition calculated",
  "recipe.card.partial":"Incomplete nutrition",
- "recipe.card.share":"Share",
+
  "recipe.card.missingIngredient":"Ingredient not found",
  "recipe.card.packageBasis":"Pinned packaging: {quantity}",
  "recipe.card.editIngredient":"Edit ingredient: {name}, {quantity}",
@@ -1249,14 +1266,8 @@ export const en={
  "recipe.dialog.close":"Close recipe",
  "recipe.dialog.loading":"Loading catalogue…",
  "recipe.dialog.scanAdd":"Add product to recipe",
- "recipe.dialog.productSaved":"Product saved.",
- "recipe.unit.g":"g",
- "recipe.unit.kg":"kg",
- "recipe.unit.ml":"ml",
- "recipe.unit.l":"L",
- "recipe.unit.pcs":"pcs",
- "recipe.unit.package":"Fraction of package",
- "recipe.unit.percent":"% of package",
+
+
  "recipe.row.loose":"Loose / individual units",
  "recipe.row.none":"No specific product",
  "recipe.row.preferred":"{name} (preferred)",
@@ -1294,7 +1305,7 @@ export const en={
  "recipe.form.data":"Recipe details",
  "recipe.form.name":"Recipe name",
  "recipe.form.nameHint":"For example, buckwheat with chicken",
- "recipe.form.servings":"Servings",
+
  "recipe.form.yield":"Cooked dish weight, g (optional)",
  "recipe.form.category":"Category (optional)",
  "recipe.form.noCategory":"No category",
@@ -1511,13 +1522,13 @@ export const en={
  "receipt.removeItemLabel":"Remove item: {name}",
  "receipt.foodItem":"This is a food item",
  "receipt.itemName":"Receipt item name",
- "receipt.quantity":"Quantity",
+
  "receipt.unit":"Unit",
  "receipt.choose":"Choose",
  "receipt.pieces":"product pcs",
  "receipt.packs":"packs",
  "receipt.catalogueProduct":"Product from catalogue",
- "receipt.createProduct":"Create product",
+
  "receipt.candidates":"Possible products: {names}",
  "receipt.rememberAlias":"Remember this match for this store",
  "receipt.purchasedOn":"Purchase date",
@@ -1526,7 +1537,7 @@ export const en={
  "receipt.checkUnsupported":"This transaction type cannot be added as a purchase. Check the original receipt.",
  "receipt.backScanner":"Return to scanner",
  "receipt.newProduct":"New product",
- "receipt.productSaved":"Product saved.",
+
  "receipt.jsonMalformed":"Invalid receipt JSON.",
  "receipt.jsonWrongFiscal":"The JSON has different or invalid fiscal details.",
  "receipt.jsonNeedFiscal":"For the selected QR, the JSON must contain matching fiscal details or the receipt date and total.",
@@ -1659,8 +1670,7 @@ export const en={
  "ocr.basis100g":"Per 100 g",
  "ocr.basis100ml":"Per 100 ml",
  "ocr.basisServing":"Per serving",
- "ocr.fieldName":"Name",
- "ocr.brand":"Brand",
+
  "ocr.net":"Net amount",
  "ocr.frameNumber":"Photo {count}",
  "ocr.frameText":"Frame {count} text",
@@ -1950,7 +1960,7 @@ export const en={
  "readyFood.selectedDishes":"Selected dishes",
  "readyFood.selectedCount":"Selected: {count}",
  "readyFood.clearSelection":"Deselect all",
- "readyFood.share":"Share",
+
  "readyFood.invalidSelection":"The quantity changed, or a batch is depleted or expired. Check your selection.",
  "readyFood.dishes":"Prepared dishes",
  "expiry.eatTitle":"Record consumption of expired food?",
@@ -1963,7 +1973,7 @@ export const en={
  "expiry.discarded":"Batch discarded.",
  "expiry.warning":"The expiry date passed. We do not recommend eating this food.",
  "expiry.reserved":"Reserved servings cannot be discarded. Cancel their plan first.",
- "expiry.servings":"Servings",
+
  "expiry.alreadyEaten":"Number of servings already eaten",
  "expiry.beforeCooking":"Expiry cannot be before cooking.",
  "expiry.updated":"Expiry date updated.",
@@ -1979,14 +1989,14 @@ export const en={
  "catalogue.copyIngredient":"Copy of ingredient",
  "catalogue.newIngredient":"New ingredient",
  "catalogue.copyNote":"A separate new ingredient will be saved. Aliases and product links are not copied; add aliases if needed. The original reference source is retained but has not verified your changes.",
- "catalogue.name":"Name",
+
  "catalogue.aliases":"Aliases, separated by commas",
  "catalogue.category":"Category",
  "catalogue.baseUnit":"Base unit",
  "catalogue.density":"Density, g/ml (optional)",
  "catalogue.pieceWeight":"Edible weight per piece, g",
  "catalogue.saving":"Saving…",
- "catalogue.save":"Save",
+
  "catalogue.closeIngredient":"Close ingredient card",
  "catalogue.ingredientSaved":"Ingredient saved.",
  "catalogue.ingredientSaveError":"Could not save ingredient.",
@@ -2013,10 +2023,10 @@ export const en={
  "catalogue.offConflicts":"Differences with Open Food Facts",
  "catalogue.labelConflicts":"Differences with label",
  "catalogue.conflictHelp":"Current values are retained. Apply a suggested value only after checking it.",
- "catalogue.ingredient":"Ingredient",
+
  "catalogue.chooseIngredient":"Select ingredient",
  "catalogue.createIngredient":"Create ingredient",
- "catalogue.brand":"Brand",
+
  "catalogue.barcodeOptional":"GTIN barcode (optional)",
  "catalogue.rescan":"Scan again",
  "catalogue.scanBarcode":"Scan barcode",
@@ -2086,7 +2096,7 @@ export const en={
  "catalogue.addProduct":"Add product",
  "catalogue.scanProduct":"Scan product",
  "catalogue.scan":"Scan",
- "catalogue.productSaved":"Product saved.",
+
  "catalogue.ocrTitle":"Label recognition",
  "catalogue.deleteTitle":"Delete entry",
  "catalogue.confirmDelete":"Delete entry?",
@@ -2140,7 +2150,7 @@ export const en={
  "catalogue.linkedIngredient":"Ingredient: {name}",
  "catalogue.invalidNumber":"Enter a valid number.",
  "question.confirm":"Confirm",
- "question.cancel":"Cancel",
+
  "question.discardTitle":"Close without saving?",
  "question.discardMessage":"Unsaved changes will be lost.",
  "question.discardConfirm":"Don't save",
@@ -2242,7 +2252,7 @@ export const en={
  "cookStock.createProduct":"Create product for {name}",
  "cookStock.unbrandedCount":"Unbranded: {count}",
  "cookStock.shortage":{"kind":"plural","one":"{count} ingredient was insufficient","other":"{count} ingredients were insufficient"},
- "cookStock.ingredient":"Ingredient",
+
  "cookStock.receipt":"At home · Add {name} to stock",
  "cookStock.unallocated":"Ingredients without a selected product",
  "cookStock.ingredients":"Ingredients",
@@ -2299,11 +2309,9 @@ export const en={
  "qr.offlineFailed":"Could not generate QR. Check that app files are available offline.",
  "qr.noSpace":"Not enough space to display QR without distortion.",
  "qr.rendering":"Generating QR…",
- "qr.nutrient.kcal":"Calories",
- "qr.nutrient.protein":"Protein",
- "qr.nutrient.fat":"Fat",
- "qr.nutrient.carbs":"Carbohydrates",
- "qr.kcal":"kcal",
+
+
+
  "qr.recipeCopy":"{servings} serv. · recipe copy",
  "qr.adaptedCopy":"Adapted copy: {attribution} · {license}. The source estimate may differ from the nutrition for the selected products.",
  "qr.instructions":"Preparation",
@@ -2432,14 +2440,12 @@ export const en={
  "off.reason.photoUnavailable":"Open Food Facts photo unavailable. You can add your own photo.",
  "off.reason.photoInvalidUrl":"No safe photo URL is available for this product.",
  "off.reason.photoActive":"A photo download is already in progress. Wait for the result.",
- "off.field.name":"Name",
- "off.field.brand":"Brand",
+
  "off.field.composition":"Ingredients",
  "off.field.packaging":"Package size and unit",
  "off.field.nutrition":"Nutrition",
  "off.field.kcal":"Calories",
- "off.field.protein":"Protein",
- "off.field.fat":"Fat",
+
  "off.field.carbs":"Carbs",
  "off.ambiguous.packaging":"Packaging: check size or unit against the package.",
  "off.ambiguous.nutritionMissing":"Nutrition: no confirmed data per 100 g or 100 ml for the product as sold.",
@@ -2486,7 +2492,7 @@ export const en={
  "restaurant.price":"Menu price",
  "restaurant.currency":"Currency",
  "restaurant.composition":"Ingredients",
- "restaurant.quantity":"Quantity",
+
  "restaurant.menuNutrition":"Menu nutrition",
  "restaurant.menuNutritionInfo":"Use only published values from the menu; enter estimates under manual adjustment or ingredients.",
  "restaurant.basis":"Basis",
@@ -2543,7 +2549,7 @@ export const en={
  "restaurant.choosePositive":"Choose a dish and a positive quantity.",
  "restaurant.eatingSaved":"Consumption saved.",
  "restaurant.noStock":"Restaurant consumption does not use your home stock.",
- "restaurant.date":"Date",
+
  "restaurant.lastDate":"Last date",
  "restaurant.optionalSlot":"Meal (optional)",
  "restaurant.partialNutrition":"Nutrition is incomplete; the daily total will also be incomplete.",
@@ -2555,7 +2561,7 @@ export const en={
  "restaurant.allVenues":"All venues",
  "restaurant.schedule":"Schedule",
  "restaurant.actual":"Actual consumption",
- "restaurant.servings":"Servings",
+
  "restaurant.amountDrunk":"Amount drunk",
  "restaurant.amountEaten":"Amount eaten",
  "restaurant.servingCount":"Servings",
@@ -2578,7 +2584,7 @@ export const en={
  "restaurant.allDishes":"All dishes",
  "restaurant.venue":"Venue",
  "restaurant.restaurants":"Restaurants",
- "restaurant.edit":"Edit",
+
  "restaurant.homeClone":"Create home copy",
  "restaurant.archive":"Archive",
  "restaurant.mapHint":"Add a venue menu via Map.",
@@ -2674,13 +2680,7 @@ export const en={
  "importIssue.text.conversion-required":"A confirmed conversion factor or quantity correction is needed.",
  "importIssue.text.optional-quantity":"Clarify the quantity or explicitly exclude the optional row.",
  "importIssue.text.ambiguous-amount":"Another numeric fragment was found in this row; check the quantity.",
- "importText.unit.g":"g",
- "importText.unit.kg":"kg",
- "importText.unit.ml":"ml",
- "importText.unit.l":"L",
- "importText.unit.pcs":"pcs.",
- "importText.unit.package":"Fraction of package",
- "importText.unit.percent":"% of package",
+
  "importText.bulk":"By weight / per item",
  "importText.positiveMass":"Enter a positive mass in grams.",
  "importText.nonzeroMass":"Mass must be greater than zero.",
@@ -2731,7 +2731,7 @@ export const en={
  "importText.confirmPackage":"I confirm the package size change for row {number} if it differs from the source",
  "importText.newIngredient":"New ingredient",
  "importText.newProduct":"Add product to recipe",
- "importText.productSaved":"Product saved.",
+
  "importText.operationNamed":"Import: {name}",
  "importText.title":"Import a recipe from text",
  "importText.replaceTitle":"Replace recipe draft?",
@@ -2837,7 +2837,7 @@ export const en={
  "shopping.operation.reversal":"Reversal",
  "shopping.operation.share_in":"Received via QR",
  "shopping.operation.share_out":"Shared via QR",
- "stockReceipt.date":"Date",
+
  "stockReceipt.confirm":"Confirm",
  "stockReceipt.sourceHelp":"Purchase: add a product you bought. The quantity and expiry may be suggested from the package size and shelf life. Stock at home: enter the amount you already have; enter the expiry yourself if known.",
  "stockReceipt.expiryCheck":"Check the date on the package.",
@@ -3005,7 +3005,7 @@ export const en={
  "charts.category":"Category",
  "charts.heatLegend":"— no entries · ? unknown · * partial",
  "charts.heatHelp":"Darker means a higher value in the selected period; — no entries, ? entry exists but calories unknown, * known part.",
- "charts.date":"Date",
+
  "charts.dateValue":"{date}:",
  "charts.value":"Value",
  "charts.entries":"Entries",

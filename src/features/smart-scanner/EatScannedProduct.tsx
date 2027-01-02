@@ -21,7 +21,7 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
   diagnosticTrace?:DiagnosticTrace;product: Product; ingredient: Ingredient; onDone: (product?:Product) => void;onCancel?:()=>void
 }) {
   const {t,locale}=useLocale()
-  const unitLabel=ingredient.baseUnit==='g'?t('starter.grams'):ingredient.baseUnit==='ml'?t('shopping.ml'):t('shopping.pcs')
+  const unitLabel=ingredient.baseUnit==='g'?t('common.unit.g'):ingredient.baseUnit==='ml'?t('common.unit.ml'):t('common.unit.pcs')
   const [product,setProduct]=useState(initialProduct),[editing,setEditing]=useState(false)
   const editTrigger=useRef<HTMLButtonElement|null>(null),amountRef=useRef<HTMLInputElement|null>(null),notify=useNotify()
   const today = useCurrentLocalDate()

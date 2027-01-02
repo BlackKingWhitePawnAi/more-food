@@ -30,3 +30,14 @@ test('rejects direct captured translations in queued notices, questions and asyn
  const result=scanSource('x.tsx',`notify(t('a.key'),'error'); notifyError(renderMessage(t,reason),error); a.fail(t('b.key')); a.run(save,t('c.key')); ask(flag?{title:t('d.key'),message:message('e.key') }:{title:message('f.key'),confirmLabel:t('g.key')}); notify(message('h.key')); ask({title:messageWith('i.key',{value:message('j.key')})}); const x=<p>{t('k.key')}</p>`)
  assert.deepEqual(result.map(x=>x.kind),['captured-translation:notify','captured-translation:notifyError','captured-translation:fail','captured-translation:run','captured-translation:ask.title','captured-translation:ask.confirmLabel'])
 })
+
+test('covers English custom component and queued message copy without treating conditional selectors as labels',()=>{
+ const result=scanSource('x.tsx',`const x=<Panel createLabel="Add another" emptyText="Nothing yet" error={field==='email' ? 'Enter email' : undefined} confirmLabel="Confirm" tooltipText="Details"/>; notifyError('Could not save',err); a.fail('Oops'); a.run(save,kind==='purchase'?message('receipt.saved'):'Saved')`)
+ assert.deepEqual(result.map(x=>x.value),['Add another','Nothing yet','Enter email','Confirm','Details','Could not save','Oops','Saved'])
+})
+
+test('finds unbound English prose in UI helper functions and not generic domain diagnostic files',()=>{
+ const code="export const getLabel=()=> 'Could not load items'; const x=<P>{getLabel()}</P>"
+ assert.deepEqual(scanSource('src/features/example/Screen.tsx',code).map(x=>x.kind),['rendering-prose'])
+ assert.deepEqual(scanSource('src/domain/example.ts',code),[])
+})

@@ -12786,6 +12786,150 @@
       "fingerprint": "d3ca5d48403a4e7469158dd4",
       "count": 1,
       "reason": "Typed PlanningFailure with stable reason, planningFailureMessage resolves localized descriptor. Original compatibility diagnostic only; no raw text in UI or diagnostics payload. Exact candidate: Готовая партия недоступна.."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "1c2d91ef82230a118e4a4118",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path inn; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "212528c13f0e1e3100847ca5",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path fiscalQr; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "381e11cbd851c6fd9f18784b",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path schemaVersion; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "781820bc4a5220d27db30cea",
+      "count": 2,
+      "reason": "Invariant receipt JSON schema path .gtin14; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "96816952eed33f50bdaed4a9",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path .quantity; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "9b654a557a96026c7bfd900f",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path operation; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "c7892153f59db1ff161e49ac",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path date; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "c896b821b7a02089fbca1a24",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path .kind; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "cca3cc0735af26df7373b697",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path items (1–300); a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/domain/receipt/json.ts",
+      "fingerprint": "fc5c965374fa70113db295fd",
+      "count": 1,
+      "reason": "Invariant receipt JSON schema path .unit; a typed ReceiptInputFailure reason is rendered by receiptFailureMessage using receipt.jsonPath and preserves the actual machine-readable field identifier as a parameter."
+    },
+    {
+      "path": "src/app/minimizeMotion.ts",
+      "fingerprint": "e079ba13bc127673f3e6a41a",
+      "count": 1,
+      "reason": "CSS border declaration using established theme tokens, not displayed text. Exact literal: var(--stroke-hairline) solid var(--outline-variant)"
+    },
+    {
+      "path": "src/features/catalogue/CatalogueScreen.tsx",
+      "fingerprint": "9f8d7f05469f0f8b57c80521",
+      "count": 4,
+      "reason": "Invariant proper name of Open Food Facts source organisation, retained for provenance, licensing and attribution in both languages. Exact literal: Open Food Facts"
+    },
+    {
+      "path": "src/features/catalogue/productDraftMerge.ts",
+      "fingerprint": "9f8d7f05469f0f8b57c80521",
+      "count": 1,
+      "reason": "Invariant proper name of Open Food Facts source organisation; provenance display is not translated. Exact literal: Open Food Facts"
+    },
+    {
+      "path": "src/features/label-ocr/recognitionProgress.ts",
+      "fingerprint": "99f69545e6a9b3c4f9fc59aa",
+      "count": 1,
+      "reason": "Tesseract worker protocol status token used only to choose a typed localized progress message. Exact literal: recognizing text"
+    },
+    {
+      "path": "src/features/map/vectorBasemap.ts",
+      "fingerprint": "5f67a8f5ad761af06abdae17",
+      "count": 1,
+      "reason": "Internal vector configuration rejection or official OpenStreetMap copyright HTML attribution; failure UI uses typed map status, source attribution must remain exact. Exact literal: Map configuration unavailable"
+    },
+    {
+      "path": "src/features/map/vectorBasemap.ts",
+      "fingerprint": "dee8892f6038fa7c6d15a711",
+      "count": 1,
+      "reason": "Internal vector configuration rejection or official OpenStreetMap copyright HTML attribution; failure UI uses typed map status, source attribution must remain exact. Exact literal: Map configuration invalid"
+    },
+    {
+      "path": "src/features/map/vectorBasemap.ts",
+      "fingerprint": "e941fbf989c4a9ead5cc1fb4",
+      "count": 1,
+      "reason": "Internal vector configuration rejection or official OpenStreetMap copyright HTML attribution; failure UI uses typed map status, source attribution must remain exact. Exact literal: © <a href=\"https://www.openstreetmap.org/copyright\" target=\"_blank\" rel=\"noopener noreferrer\">OpenStreetMap contributors</a>"
+    },
+    {
+      "path": "src/features/planning/calendar.ts",
+      "fingerprint": "5d759b01b1ef8c68e9c2b5a2",
+      "count": 1,
+      "reason": "Internal RangeError invariant for invalid calendar arguments, not a display message; callers use validated dates or fallback. Exact literal: Invalid calendar month"
+    },
+    {
+      "path": "src/features/planning/calendar.ts",
+      "fingerprint": "02eb319cbca41b3d4f36cb0f",
+      "count": 1,
+      "reason": "Internal RangeError invariant for invalid calendar arguments, not a display message; callers use validated dates or fallback. Exact literal: Invalid date"
+    },
+    {
+      "path": "src/features/scanner/ScannerDialog.tsx",
+      "fingerprint": "d018dcb4ef227afaf2aa209f",
+      "count": 3,
+      "reason": "Internal camera initialization invariant error caught by scanner flow; user sees localized camera failure descriptors. Exact literal: Camera track unavailable"
+    },
+    {
+      "path": "src/features/scanner/ScannerDialog.tsx",
+      "fingerprint": "7f8a30792bdaa3d7cf600137",
+      "count": 1,
+      "reason": "Internal camera initialization invariant error caught by scanner flow; user sees localized camera failure descriptors. Exact literal: Video element unavailable"
+    },
+    {
+      "path": "src/features/scanner/vision/useFoodVision.ts",
+      "fingerprint": "d6ccbcdc185deff2fc38d690",
+      "count": 1,
+      "reason": "Exact legacy worker error protocol signature matched to typed vision.xhrRefused descriptor, never displayed directly. Exact literal: XHR refused"
+    },
+    {
+      "path": "src/ui/QuestionDialog.tsx",
+      "fingerprint": "1a05d0e2c3f3deb2454e717b",
+      "count": 1,
+      "reason": "Internal missing React provider programming invariant; app boundary uses localized fallback, not raw Error.message. Exact literal: QuestionProvider missing"
+    },
+    {
+      "path": "src/ui/notify.tsx",
+      "fingerprint": "159cc8bf83f743988da7b43f",
+      "count": 1,
+      "reason": "Internal missing React provider programming invariant; app boundary uses localized fallback, not raw Error.message. Exact literal: useNotify must be used inside NotifyProvider"
     }
   ]
 }

@@ -9,7 +9,7 @@ export const mealConsumptionUnit=(meal:MealPlanRecord)=>meal.scannedConsumption?
 function eatingSummary(meal:MealPlanRecord,locale:BuiltInLocale,omitStatus=false):string {
   const t=createTranslator(locale),unit=mealConsumptionUnit(meal)
   const label=t(isVoidedConsumption(meal)?'meal.cancelled':isActualConsumption(meal)?(unit==='ml'?'meal.drunk':'meal.eaten'):(unit==='ml'?'scanner.drink':'meal.eat'))
-  const quantityText=(qty:number,unit:string)=>t('shopping.quantity',{quantity:formatNumber(locale,qty/1000,{maximumFractionDigits:3}),unit:unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):unit==='pcs'?t('recipe.unit.pcs'):unit})
+  const quantityText=(qty:number,unit:string)=>t('shopping.quantity',{quantity:formatNumber(locale,qty/1000,{maximumFractionDigits:3}),unit:unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):unit==='pcs'?t('common.unit.pcs'):unit})
   let amount:string
   if(meal.scannedConsumption)amount=t('mealSummary.outside',{quantity:quantityText(meal.scannedConsumption.quantity,meal.scannedConsumption.unit)})
   else if(meal.fromOutsideStock){

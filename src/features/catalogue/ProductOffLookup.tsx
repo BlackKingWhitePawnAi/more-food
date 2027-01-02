@@ -21,14 +21,14 @@ const legacyT=createTranslator('ru')
 
 function legacyField(t:Translate,value:string):string{
   switch(value){
-    case legacyT('off.field.name'):return t('off.field.name')
-    case legacyT('off.field.brand'):return t('off.field.brand')
+    case legacyT('common.name'):return t('common.name')
+    case legacyT('common.brand'):return t('common.brand')
     case legacyT('off.field.composition'):return t('off.field.composition')
     case legacyT('off.field.packaging'):return t('off.field.packaging')
     case legacyT('off.field.nutrition'):return t('off.field.nutrition')
     case legacyT('off.field.kcal'):return t('off.field.kcal')
-    case legacyT('off.field.protein'):return t('off.field.protein')
-    case legacyT('off.field.fat'):return t('off.field.fat')
+    case legacyT('common.nutrient.proteinG'):return t('common.nutrient.proteinG')
+    case legacyT('common.nutrient.fatG'):return t('common.nutrient.fatG')
     case legacyT('off.field.carbs'):return t('off.field.carbs')
     case legacyT('off.ambiguous.packaging'):return t('off.ambiguous.packaging')
     case legacyT('off.ambiguous.nutritionMissing'):return t('off.ambiguous.nutritionMissing')
@@ -36,8 +36,8 @@ function legacyField(t:Translate,value:string):string{
     case legacyT('off.ambiguous.energy'):return t('off.ambiguous.energy')
     case legacyT('off.ambiguous.basisUnknown'):return t('off.ambiguous.basisUnknown')
     case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.kcal')}):return t('off.ambiguous.conflict',{field:t('off.field.kcal')})
-    case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.protein')}):return t('off.ambiguous.conflict',{field:t('off.field.protein')})
-    case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.fat')}):return t('off.ambiguous.conflict',{field:t('off.field.fat')})
+    case legacyT('off.ambiguous.conflict',{field:legacyT('common.nutrient.proteinG')}):return t('off.ambiguous.conflict',{field:t('common.nutrient.proteinG')})
+    case legacyT('off.ambiguous.conflict',{field:legacyT('common.nutrient.fatG')}):return t('off.ambiguous.conflict',{field:t('common.nutrient.fatG')})
     case legacyT('off.ambiguous.conflict',{field:legacyT('off.field.carbs')}):return t('off.ambiguous.conflict',{field:t('off.field.carbs')})
     default:return t('catalogue.unknown')
   }
@@ -131,7 +131,7 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
       <strong>{draft.name??t('scanner.nameMissing')}</strong>
       <p>{t('off.barcode',{code:displayGTIN(draft.gtin14)})}</p>
       <p>{t('scanner.brand',{value:draft.brand??t('scanner.notSpecified')})}</p>
-      <p>{t('off.packaging',{value:draft.packageQty!==undefined&&draft.packageUnit?t('off.quantity',{quantity:draft.packageQty/1000,unit:t(`recipe.unit.${draft.packageUnit}`)}):t('off.packageMissing')})}</p>
+      <p>{t('off.packaging',{value:draft.packageQty!==undefined&&draft.packageUnit?t('off.quantity',{quantity:draft.packageQty/1000,unit:t(`common.unit.${draft.packageUnit}`)}):t('off.packageMissing')})}</p>
       {nutrition&&<>
         <p>{draft.nutrition?t(draft.nutrition.basis==='per100g'?'catalogue.nutrition100g':'catalogue.nutrition100ml'):t('catalogue.unconfirmedBasis')}</p>
         <dl className={styles.metrics}>{([

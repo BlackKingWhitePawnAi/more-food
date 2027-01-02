@@ -70,7 +70,7 @@ export function SmartScannerFlow({ onClose, trigger }: {
       const linked=stage.intent==='buy'||stage.intent==='eat'?await catalogue.db.ingredients.get(draft.ingredientId):undefined
       const product = await catalogue.saveProduct(draft, photo,trace)
       if(stage.intent!=='buy'&&stage.intent!=='eat')completed(stage.product?'edit':'create')
-      notify(message('catalogue.productSaved'))
+      notify(message('common.productSaved'))
       if((stage.intent==='buy'||stage.intent==='eat')&&product.gtin14===stage.gtin)setStage({kind:stage.intent,product,ingredient:linked})
       else recognizeAgain(product)
     }} />

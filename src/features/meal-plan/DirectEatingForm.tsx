@@ -72,7 +72,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
   }}>
     <p className={styles.muted}>{actual?t('directMeal.actualHelp'):current?t(current.lot.unit==='ml'?'directMeal.planDrinkHelp':'directMeal.planEatHelp'):t('directMeal.planHelp')}</p>
     {date&&date!==selected&&<div className={styles.warning}><p>{t('directMeal.otherDate',{date:displayDate(date)})}</p><Button data-testid="mealPlan.directEatingForm.dateChange" variant="tonal" disabled={busy||actual&&selected>today} onClick={()=>changeDate(selected)}>{t('directMeal.dateChange')}</Button></div>}
-    <FloatingLabel caption={<><RequiredText>{t('directMeal.date')}</RequiredText></>}><input data-testid="meal.stock.date" name="date" required type="date" max={actual?today:undefined} disabled={busy} value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{t('common.date')}</RequiredText></>}><input data-testid="meal.stock.date" name="date" required type="date" max={actual?today:undefined} disabled={busy} value={date} onChange={event=>changeDate(event.target.value)}/></FloatingLabel>
     {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={busy}/>}
     <SearchSelect testId="meal.stock.lot" id={lotControlId} label={t('directMeal.lot')} required value={lotId} options={choices} disabled={busy}
       placeholder={t('directMeal.chooseLot')} error={lotId&&!current?t('directMeal.lotGone'):undefined}

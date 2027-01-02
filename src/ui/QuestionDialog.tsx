@@ -23,7 +23,7 @@ export function useQuestion():Ask {
 
 /** Independent native top layer: no operation registration, no mutations until
  * the affirmative action; Escape, backdrop and cancellation are refusal. */
-export function QuestionDialog({title,message,confirmLabel=describeMessage('question.confirm'),cancelLabel=describeMessage('question.cancel'),danger=true,onAnswer}:QuestionOptions&{onAnswer:(answer:boolean)=>void}){
+export function QuestionDialog({title,message,confirmLabel=describeMessage('question.confirm'),cancelLabel=describeMessage('common.cancel'),danger=true,onAnswer}:QuestionOptions&{onAnswer:(answer:boolean)=>void}){
   const {t}=useLocale()
   const body=message&&typeof message==='object'&&Object.hasOwn(message,'key')&&Object.keys(message).every(key=>key==='key'||key==='args')?renderMessage(t,message as MessageDescriptor):message as ReactNode
   const dialog=useRef<HTMLDialogElement>(null)

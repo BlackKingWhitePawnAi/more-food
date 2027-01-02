@@ -65,7 +65,7 @@ function weekly(report:PeriodSummary,y:number,p:ReturnType<typeof reportPresenta
  const x=left+52,plotW=right-x,slot=plotW/7,top=y+54,base=y+176,plotH=base-top
  const numeric=report.days.flatMap(day=>day.kcal&&day.kcal.status!=='unknown'?[day.kcal.known]:[])
  const max=scaleFor(Math.max(0,...numeric))
- return panel(y,264)+text(left,y+28,tr('report.dailyCalories'),t.heading,c.ink,w.heading)+text(right,y+28,tr('starter.kcal'),t.label,c.muted,w.regular,'end')+
+ return panel(y,264)+text(left,y+28,tr('report.dailyCalories'),t.heading,c.ink,w.heading)+text(right,y+28,tr('common.kcal'),t.label,c.muted,w.regular,'end')+
  (numeric.length?[0,.5,1].map(n=>line(x,base-plotH*n,right,base-plotH*n)+text(x-5,base-plotH*n+4,p.number(max*n),t.chart,c.muted,w.regular,'end',48)).join(''):text((x+right)/2,top+plotH/2,tr('report.noNumeric'),t.body,c.muted,w.regular,'middle'))+
  report.days.map(day=>{
   const cx=x+slot*(day.weekday-.5),barW=slot*.55,known=day.kcal&&day.kcal.status!=='unknown'?day.kcal:null

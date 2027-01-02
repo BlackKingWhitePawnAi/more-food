@@ -46,12 +46,12 @@ import { groupFieldSources } from './provenanceDisplay'
 import { ProductOffLookup } from './ProductOffLookup'
 import { initialProductState, mergeLabel, mergeOffDraft, renderConflictValue, applyUnconfirmedOffNutrition, safeOffProductLink, productNutrientKeys, type ProductValues, type ProductFieldSources, type LabelConflict } from './productDraftMerge'
 
-const unitLabel=(t:Translate,unit:BaseUnit)=>t(`recipe.unit.${unit}`)
+const unitLabel=(t:Translate,unit:BaseUnit)=>t(`common.unit.${unit}`)
 const LabelOcrDialog = lazy(() => import('../label-ocr/LabelOcrDialog').then(module => ({ default:module.LabelOcrDialog })))
 const defaultNutrition: Nutrition = { basis: 'per100g', kcal: null, proteinG: null, fatG: null, carbsG: null }
 const nutrientKeys=productNutrientKeys
 const nutrientLabel=(t:Translate,key:NutrientKey)=>key==='kcal'?t('catalogue.metric.kcal'):t(`recipe.nutrition.${key}`)
-const fieldLabel=(t:Translate,field:ProductField)=>field==='name'?t('catalogue.name'):field==='brand'?t('catalogue.brand'):field==='package'?t('catalogue.packageField'):field==='composition'?t('catalogue.composition'):field==='basis'?t('catalogue.basisField'):nutrientLabel(t,field)
+const fieldLabel=(t:Translate,field:ProductField)=>field==='name'?t('common.name'):field==='brand'?t('common.brand'):field==='package'?t('catalogue.packageField'):field==='composition'?t('catalogue.composition'):field==='basis'?t('catalogue.basisField'):nutrientLabel(t,field)
 const fieldSourceLabel=(t:Translate,source:'off'|'label'|'manual')=>source==='off'?'Open Food Facts':source==='label'?t('catalogue.label'):t('catalogue.manualField')
 
 function value(form: FormData, name: string): string {
@@ -118,7 +118,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
     event.preventDefault();event.stopPropagation()
     if (saving.current) return
     const form=event.currentTarget
-    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'catalogue.name',unit:'catalogue.baseUnit',density:'catalogue.density',weight:'catalogue.pieceWeight'}})
+    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'common.name',unit:'catalogue.baseUnit',density:'catalogue.density',weight:'catalogue.pieceWeight'}})
     if(invalid){notify(invalid,'error');return}
     saving.current=true
     setBusy(true)
@@ -152,7 +152,7 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
   return <form onSubmit={submit} className={styles.form} noValidate aria-busy={busy} data-draft-dirty={sourceLanguage.dirty||undefined} onChange={event=>refreshCatalogueError(event.currentTarget,event.target)}>
     {!hideTitle&&<h3>{initial ? t('catalogue.editIngredient') : copy ? t('catalogue.copyIngredient') : t('catalogue.newIngredient')}</h3>}
     {copy && <p className={styles.note}>{t('catalogue.copyNote')}</p>}
-    <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input data-testid="catalogue.ingredient.name" ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{t('common.name')}</RequiredText></>}><input data-testid="catalogue.ingredient.name" ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
     <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input data-testid="catalogue.catalogueScreen.aliases" name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
       <FloatingLabel caption={<>{t('catalogue.category')}</>}><input data-testid="catalogue.catalogueScreen.category" name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
@@ -161,8 +161,8 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
       <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input data-testid="catalogue.ingredient.pieceWeight" name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
-    <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('catalogue.name'),text:originalName.trim()}]} disabled={busy}/>
-    <div className={styles.actions}><Button data-testid="catalogue.ingredient.save" disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button data-testid="catalogue.ingredient.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+    <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('common.name'),text:originalName.trim()}]} disabled={busy}/>
+    <div className={styles.actions}><Button data-testid="catalogue.ingredient.save" disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('common.save')}</Button><Button data-testid="catalogue.ingredient.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -371,7 +371,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
     if(saving.current||labelOpen||barcodeOpen||ingredientOpen)return
     if(hasBusyAppOperation(event.currentTarget)){notify(message('catalogue.waitOperation'),'info');return}
     const form=event.currentTarget
-    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'catalogue.name',ingredientId:'catalogue.ingredient',qty:'catalogue.packageSize',unit:'catalogue.packageUnit',shelfLife:'catalogue.shelfLife'},focus:Boolean(ingredient)})
+    const invalid=validateRequiredFieldsMessage(form,{names:fieldNames,labelKeys:{name:'common.name',ingredientId:'common.ingredient',qty:'catalogue.packageSize',unit:'catalogue.packageUnit',shelfLife:'catalogue.shelfLife'},focus:Boolean(ingredient)})
     if(!ingredient){
       const errorMessage=message('catalogue.chooseIngredientError')
       setValidationError(true)
@@ -462,14 +462,14 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         </section>
       })}
       {photoNote.length>0&&<p className={styles.note}>{photoNote.map(note=>renderMessage(t,note)).join(' ')}</p>}
-      <SearchSelect testId="catalogue.product.ingredient" label={t('catalogue.ingredient')} id={ingredientControlId} name="ingredientId" required
+      <SearchSelect testId="catalogue.product.ingredient" label={t('common.ingredient')} id={ingredientControlId} name="ingredientId" required
         value={ingredientId} disabled={Boolean(initial)} options={ingredientOptions(ingredients,undefined,locale)}
         placeholder={t('catalogue.chooseIngredient')} error={validationError?t('catalogue.chooseIngredientError'):undefined}
         createLabel={t('catalogue.createIngredient')} createTestId="catalogue.product.createIngredient" onCreate={!initial&&allowIngredientCreate?trigger=>{ingredientCreateTrigger.current=trigger;setIngredientOpen(true)}:undefined}
         onChange={nextId=>selectIngredient(nextId,ingredients.find(item=>item.id===nextId))} />
       <div className={styles.grid}>
-        <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input data-testid="catalogue.product.name" name="name" lang={sourceLanguage.language('name',values.name.trim())} dir="auto" aria-label={t('catalogue.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
-        <FreeTextAutocomplete testId="catalogue.product.brand" label={t('catalogue.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
+        <FloatingLabel caption={<><RequiredText>{t('common.name')}</RequiredText></>}><input data-testid="catalogue.product.name" name="name" lang={sourceLanguage.language('name',values.name.trim())} dir="auto" aria-label={t('common.name')} aria-describedby={describeSource('name')} value={values.name} onChange={event=>update('name',event.target.value,'name')} required />{sourceHint('name')}</FloatingLabel>
+        <FreeTextAutocomplete testId="catalogue.product.brand" label={t('common.brand')} name="brand" describedBy={describeSource('brand')} value={values.brand} options={brands}
           onChange={brand=>update('brand',brand,'brand')} hint={sourceHint('brand')} disabled={busy}/>
         <div className={styles.sourceNotice} role="group" aria-label={t('catalogue.barcodeOptional')}>
           <span>{values.gtin?t('catalogue.barcodeValue',{code:displayGTIN(values.gtin)}):t('catalogue.barcodeMissing')}</span>
@@ -494,7 +494,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
       </div>
       <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea data-testid="catalogue.catalogueScreen.composition" name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       <OriginalLanguageEditor controller={sourceLanguage} fields={[
-        {field:'name',label:t('catalogue.name'),text:values.name.trim()},
+        {field:'name',label:t('common.name'),text:values.name.trim()},
         {field:'composition',label:t('catalogue.composition'),text:values.composition.trim()}
       ]} disabled={busy}/>
       {offDraft&&<OffPhotoImport diagnosticTrace={diagnosticTrace} draft={offDraft} selected={offPhoto} manualPhotoChosen={manualPhotoChosen} disabled={busy} active={!labelOpen}
@@ -538,7 +538,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         {basisHint&&<p className={styles.note}>{t(`catalogue.basisHint.${basisHint}`)}</p>}
         <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input data-testid="catalogue.product.nutrient" data-inspector-variant={key} name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
-      <div className={styles.actions}><Button data-testid="catalogue.product.save" type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button data-testid="catalogue.product.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+      <div className={styles.actions}><Button data-testid="catalogue.product.save" type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('common.save')}</Button><Button data-testid="catalogue.product.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
@@ -693,7 +693,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       <div className={styles.thumbnail} data-testid="ingredient-category-icon"><Icon name="brand" size={25}/></div>
       <div className={styles.rowText}>
         <h4 lang={display.vocabulary?locale:originalLanguage} dir={display.vocabulary?undefined:'auto'}>{display.name}</h4>
-        <p>{display.category||t('catalogue.ingredient')}{'\u00a0·\u00a0'}{unitLabel(t,ingredient.baseUnit)}</p>
+        <p>{display.category||t('common.ingredient')}{'\u00a0·\u00a0'}{unitLabel(t,ingredient.baseUnit)}</p>
         <div className={styles.badges}><NutritionBadge nutrition={nutrition}/>{originalLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(originalLanguage)})}</Badge>}</div>
       </div>
     </div>
@@ -874,7 +874,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
             if(rows.length)setHistoryOffer({repository:historyRepository,productId:saved.id,title:saved.name,rows})
           }catch{/* the per-fact correction remains available in the diary */}
         }
-        setView('product');setQuery('');setForm(null);notify(message('catalogue.productSaved'))
+        setView('product');setQuery('');setForm(null);notify(message('common.productSaved'))
       }} cancel={()=>setForm(null)} />}
     {historyOffer&&!form&&<ProductHistoryCorrectionDialog repository={historyOffer.repository} productId={historyOffer.productId} title={historyOffer.title} initial={historyOffer.rows} onCancel={()=>setHistoryOffer(null)} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}/>}
     {labelOpen && <EntityDialogShell testId="catalogue.label.dialog" title={t('catalogue.ocrTitle')} portal={false} returnFocusRef={productTrigger} fallbackFocusRef={catalogueSearch}

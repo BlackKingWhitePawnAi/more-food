@@ -92,9 +92,9 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
   const {t}=useLocale()
   const frameKinds=[{value:'front',label:t('ocr.front')},{value:'nutrition',label:t('ocr.nutrition')},{value:'composition',label:t('ocr.composition')},{value:'other',label:t('ocr.other')}] as const
   const nutrientLabels={kcal:t('ocr.energy'),proteinG:t('recipe.nutrition.proteinG'),fatG:t('recipe.nutrition.fatG'),carbsG:t('recipe.nutrition.carbsG')}
-  const unitText={g:t('recipe.unit.g'),ml:t('recipe.unit.ml'),pcs:t('recipe.unit.pcs')}
+  const unitText={g:t('common.unit.g'),ml:t('common.unit.ml'),pcs:t('common.unit.pcs')}
   const basisText={per100g:t('ocr.basis100g'),per100ml:t('ocr.basis100ml'),perServing:t('ocr.basisServing')}
-  const fieldLabels={name:t('ocr.fieldName'),brand:t('ocr.brand'),package:t('ocr.net'),composition:t('ocr.composition')}
+  const fieldLabels={name:t('common.name'),brand:t('common.brand'),package:t('ocr.net'),composition:t('ocr.composition')}
   const frameLabel=(frame:Frame)=>renderMessage(t,frame.label)
   const notify = useNotify(),ask=useQuestion()
   const closing=useRef(false),mounted=useRef(true)
@@ -642,9 +642,9 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         <fieldset disabled={busy} className={styles.plainFields}><legend>{t('ocr.reviewDraft')}</legend>
           <div className={styles.grid}>
             <FloatingLabel caption={<><RequiredText>{t('ocr.productName')}</RequiredText></>}><input data-testid="labelOcr.labelOcrDialog.productName" name="name" required defaultValue={values.name} /></FloatingLabel>
-            <FloatingLabel caption={<>{t('ocr.brand')}</>}><input data-testid="labelOcr.labelOcrDialog.brand" name="brand" defaultValue={values.brand} /></FloatingLabel>
+            <FloatingLabel caption={<>{t('common.brand')}</>}><input data-testid="labelOcr.labelOcrDialog.brand" name="brand" defaultValue={values.brand} /></FloatingLabel>
             <FloatingLabel caption={<>{requireNet ? <RequiredText>{t('ocr.net')}</RequiredText> : t('ocr.net')}</>}><input data-testid="labelOcr.labelOcrDialog.net" name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
-            <ChoiceGroup testId="labelOcr.review.netUnit" className={styles.choiceGroup} label={t('ocr.netUnit')} name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')},{value:'pcs',label:t('recipe.unit.pcs')}]} />
+            <ChoiceGroup testId="labelOcr.review.netUnit" className={styles.choiceGroup} label={t('ocr.netUnit')} name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:t('common.unit.g')},{value:'ml',label:t('common.unit.ml')},{value:'pcs',label:t('common.unit.pcs')}]} />
           </div>
           {(!draft.name && existing?.name && !selections.name || !draft.net && existingNet && !selections.package) &&
             <p>{t('ocr.existingFields')}</p>}
@@ -656,7 +656,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           <div className={styles.grid}>
             <FloatingLabel caption={<>{needsServing ? <RequiredText>{t('ocr.servingSize')}</RequiredText> : t('ocr.servingSize')}</>}><input data-testid="labelOcr.labelOcrDialog.servingSize" name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
             </FloatingLabel>
-            <ChoiceGroup testId="labelOcr.review.servingUnit" className={styles.choiceGroup} label={t('ocr.servingUnit')} name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')}]} />
+            <ChoiceGroup testId="labelOcr.review.servingUnit" className={styles.choiceGroup} label={t('ocr.servingUnit')} name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:t('common.unit.g')},{value:'ml',label:t('common.unit.ml')}]} />
           </div>
           {renderSources('nutrition')}
           <ChoiceGroup testId="labelOcr.review.primaryPhoto" className={styles.choiceGroup} label={t('ocr.primaryPhoto')} name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}

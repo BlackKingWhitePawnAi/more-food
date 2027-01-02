@@ -18,7 +18,7 @@ export const recipeIntegrationRu = {
   "recipeIntegration.returnUncalculated": "Вернуть без расчёта",
   "recipeIntegration.unknownServings": "Порции: Неизвестно",
   "recipeIntegration.sourceData": "Данные из рецепта",
-  "recipeIntegration.ingredient": "Ингредиент",
+
   "recipeIntegration.selected": "Выбрано: {amount} {unit}",
   "recipeIntegration.refineRecipe": "Уточнить рецепт",
   "recipeIntegration.blockServings": "Уточните количество порций в рецепте.",
@@ -117,7 +117,7 @@ export const recipeIntegrationRu = {
   "recipeIntegration.enterVolume": "Ввести объём целиком",
   "recipeIntegration.enterMass": "Ввести вес целиком",
   "recipeIntegration.specificPackage": "Конкретная упаковка",
-  "recipeIntegration.createProduct": "Создать товар",
+
   "recipeIntegration.specifyPackage": "Указать конкретную упаковку",
   "recipeIntegration.confirmPackageDifference": "Подтвердить отличие фасовки от рецепта",
   "recipeIntegration.includeCalculation": "Учитывать в расчётах",
@@ -189,8 +189,7 @@ export const recipeIntegrationRu = {
   "recipeIntegration.noAIUpload": "More Food не отправляет данные в ИИ автоматически.",
   "recipeIntegration.linkHint": "Ссылка должна быть публичной, HTTPS, без входа и перенаправлений. Не публикуйте личные данные.",
   "recipeIntegration.loadingRecipe": "Загрузка рецепта",
-  "recipeIntegration.name": "Название",
-  "recipeIntegration.servings": "Порции",
+
   "recipeIntegration.category": "Категория",
   "recipeIntegration.noCategory": "Без категории",
   "recipeIntegration.reviewEach": "Проверим каждый по очереди.",

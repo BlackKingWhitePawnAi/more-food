@@ -111,7 +111,7 @@ function SourcePreview({provenance}: {provenance: Provenance}) {
 
 export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCreateLabel, onSupplementLabel, onBarcode, onClose, smart,diagnosticTrace }: ScannerDialogProps) {
   const {locale,t}=useLocale()
-  const unitLabels={g:t('starter.grams'),ml:t('shopping.ml'),pcs:t('shopping.pcs')}
+  const unitLabels={g:t('common.unit.g'),ml:t('common.unit.ml'),pcs:t('common.unit.pcs')}
   const notify = useNotify(),ask=useQuestion()
   const errorId=useId()
   const shown=useRef(true)
@@ -775,7 +775,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
   }, [])
 
   const unknownActions=smart?.onUnknownAction&&candidate&&!candidate.product?<div className={styles.controls} aria-label={t('scanner.productActions')}>
-          <Button data-testid="scanner.unknown.create" icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>{t('scanner.createProduct')}</Button>
+          <Button data-testid="scanner.unknown.create" icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>{t('common.createProduct')}</Button>
           <Button data-testid="scanner.unknown.buy" icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>{t('scanner.buy')}</Button>
           <Button data-testid="scanner.unknown.eat" icon="meal-plan" variant="secondary" disabled={offLoading} onClick={()=>openUnknownAction('eat')}>{t('scanEat.consumeNow')}</Button>
           {offResult?.status==='found'&&<Button data-testid="scanner.scannerDialog.noOffData" variant="text" onClick={()=>openDraft(candidate.gtin)}>{t('scanner.noOffData')}</Button>}

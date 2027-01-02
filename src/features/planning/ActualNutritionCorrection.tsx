@@ -17,7 +17,7 @@ import styles from './Planning.module.css'
 export const correctionLabel=(t:Translate,key:NutrientKey)=>key==='kcal'?t('correction.energy'):t(`recipe.nutrition.${key}`)
 const fmt=(locale:BuiltInLocale,value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
 export const correctionDate=(locale:BuiltInLocale,date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
-export const correctionQuantity=(t:Translate,locale:BuiltInLocale,qty:number,unit:string)=>`${fmt(locale,qty/1000)} ${unit==='g'||unit==='ml'||unit==='pcs'?t(`recipe.unit.${unit}`):unit}`
+export const correctionQuantity=(t:Translate,locale:BuiltInLocale,qty:number,unit:string)=>`${fmt(locale,qty/1000)} ${unit==='g'||unit==='ml'||unit==='pcs'?t(`common.unit.${unit}`):unit}`
 export function correctionEvidenceText(t:Translate,locale:BuiltInLocale,e:CorrectionEvidence){
   const source=e.fieldSource??e.sourceKind
   const sourceText=source==='off'?t('scanner.source.off'):source==='manual'?t('correction.manual'):source==='label'?t('correction.label'):t('correction.seed')

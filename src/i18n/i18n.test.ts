@@ -81,3 +81,19 @@ describe('bundled message contracts',()=>{
   expect(formatNumber('ru',1234.5)).toBe('1 234,5')
  })
 })
+
+describe('common copy semantics',()=>{
+ it('shares invariant labels and units but preserves contextual actions and grammatical forms',()=>{
+  const ru=createTranslator('ru'),en=createTranslator('en')
+  expect([ru('common.date'),ru('common.quantity'),ru('common.unit.g'),ru('common.unit.pcs'),ru('common.nutrient.proteinG')]).toEqual(['Дата','Количество','г','шт.','Белки'])
+  expect([en('common.date'),en('common.quantity'),en('common.unit.g'),en('common.unit.pcs'),en('common.nutrient.proteinG')]).toEqual(['Date','Quantity','g','pcs','Protein'])
+  expect(ru('common.cancel')).toBe('Отмена')
+  expect(ru('shopping.operation.reversal')).toBe('Отмена')
+  expect(en('shopping.operation.reversal')).not.toBe(en('common.cancel'))
+  expect(ru('directMeal.dateField')).toBe('дату')
+  expect(ru('analytics.periodReport')).toBe('Итоги')
+  expect(en('report.periodTitle')).toBe('Summary')
+  expect(ru('report.saveImage')).toBe('Скачать')
+  expect(en('report.saveImage')).toBe('Download')
+ })
+})

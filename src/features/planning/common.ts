@@ -17,7 +17,7 @@ import type { Weekday } from '../../domain/forecast'
 export const weekdays:{id:Weekday;label:string}[]=[{id:1,label:'Пн'},{id:2,label:'Вт'},{id:3,label:'Ср'},{id:4,label:'Чт'},{id:5,label:'Пт'},{id:6,label:'Сб'},{id:7,label:'Вс'}]
 export const displayDate=(date:string,locale:BuiltInLocale='ru')=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
 export const fmt=(n:number,locale:BuiltInLocale='ru')=>formatNumber(locale,n,{maximumFractionDigits:3})
-export const unitLabel=(unit:string,locale:BuiltInLocale='ru')=>unit==='g'||unit==='ml'||unit==='pcs'?createTranslator(locale)(`recipe.unit.${unit}`):unit
+export const unitLabel=(unit:string,locale:BuiltInLocale='ru')=>unit==='g'||unit==='ml'||unit==='pcs'?createTranslator(locale)(`common.unit.${unit}`):unit
 export const quantityText=(qty:number,unit:string,locale:BuiltInLocale='ru')=>`${fmt(qty/1000,locale)} ${unitLabel(unit,locale)}`
 export function amountInput(raw:string):number {const n=Number(raw.replace(',','.')); if(!Number.isFinite(n)||Math.round(n*1000)/1000!==n||!Number.isSafeInteger(Math.round(n*1000))||n<0)throw new PlanningDetailError('Введите неотрицательное количество (до трёх знаков после запятой).',describeMessage('directMeal.amountFormat'));return Math.round(n*1000)}
 export function consumptionUndoAction(id:string,notify:(message:MessageInput,tone?:NotificationTone,action?:NoticeAction)=>void,notifyError:(message:MessageInput,error:unknown)=>void):NoticeAction{

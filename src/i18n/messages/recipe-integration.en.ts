@@ -18,7 +18,7 @@ export const recipeIntegrationEn = {
   "recipeIntegration.returnUncalculated": "Return without calculation",
   "recipeIntegration.unknownServings": "Servings: Unknown",
   "recipeIntegration.sourceData": "Recipe source data",
-  "recipeIntegration.ingredient": "Ingredient",
+
   "recipeIntegration.selected": "Selected: {amount} {unit}",
   "recipeIntegration.refineRecipe": "Refine recipe",
   "recipeIntegration.blockServings": "Specify the number of servings in the recipe.",
@@ -117,7 +117,7 @@ export const recipeIntegrationEn = {
   "recipeIntegration.enterVolume": "Enter total volume",
   "recipeIntegration.enterMass": "Enter total weight",
   "recipeIntegration.specificPackage": "Specific package",
-  "recipeIntegration.createProduct": "Create product",
+
   "recipeIntegration.specifyPackage": "Specify a package",
   "recipeIntegration.confirmPackageDifference": "Confirm the package differs from the recipe",
   "recipeIntegration.includeCalculation": "Include in calculations",
@@ -189,8 +189,7 @@ export const recipeIntegrationEn = {
   "recipeIntegration.noAIUpload": "More Food does not send data to AI automatically.",
   "recipeIntegration.linkHint": "The link must be public HTTPS, without login or redirects. Do not publish personal data.",
   "recipeIntegration.loadingRecipe": "Loading recipe",
-  "recipeIntegration.name": "Name",
-  "recipeIntegration.servings": "Servings",
+
   "recipeIntegration.category": "Category",
   "recipeIntegration.noCategory": "No category",
   "recipeIntegration.reviewEach": "We will review each ingredient in turn.",

@@ -19,7 +19,7 @@ export function ProductNutritionPreview({product,ingredient,quantity,unit,onEdit
   const mismatch=unit==='ml'&&(product.nutrition??ingredient.defaultNutrition)?.basis==='per100g'?t('nutritionPreview.mismatchG'):unit==='g'&&(product.nutrition??ingredient.defaultNutrition)?.basis==='per100ml'?t('nutritionPreview.mismatchMl'):unit==='pcs'?t('nutritionPreview.mismatchPcs'):t('nutritionPreview.mismatchOther')
   return <section className={styles.panel} aria-label={t('scanEat.amountNutrition')}>
     <strong>{t('scanEat.amountNutrition')}</strong>
-    <div className={styles.summary}>{NUTRIENT_KEYS.map((key,i)=>{const v=totals[key];return <small key={key}>{t(`meal.total.${key}`)+': '+(v.status==='unknown'?'?':(v.estimated?'≈ ':'')+formatNumber(locale,v.known,{maximumFractionDigits:3})+(i?' '+t('starter.grams'):''))}</small>})}</div>
+    <div className={styles.summary}>{NUTRIENT_KEYS.map((key,i)=>{const v=totals[key];return <small key={key}>{t(`meal.total.${key}`)+': '+(v.status==='unknown'?'?':(v.estimated?'≈ ':'')+formatNumber(locale,v.known,{maximumFractionDigits:3})+(i?' '+t('common.unit.g'):''))}</small>})}</div>
     {unknown.length>0&&<p className={styles.muted}>{unknown.length===4?t('nutritionPreview.allUnknown'):t('nutritionPreview.partUnknown')} {unavailable?mismatch:t('nutritionPreview.checkLabel')} {t('nutritionPreview.allowUnknown')}</p>}
     {unavailable&&onEdit&&<Button data-testid="planning.productNutritionPreview.correctProduct" variant="tonal" icon="edit" onClick={event=>onEdit(event.currentTarget)}>{t('scanEat.correctProduct')}</Button>}
   </section>

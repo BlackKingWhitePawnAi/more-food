@@ -63,7 +63,7 @@
       "kind": "Button",
       "anchor": "analytics.report.share",
       "keys": [
-        "report.share"
+        "common.share"
       ]
     },
     {
@@ -150,7 +150,7 @@
       "kind": "Input",
       "anchor": "catalogue.ingredient.name",
       "keys": [
-        "catalogue.name"
+        "common.name"
       ]
     },
     {
@@ -168,7 +168,7 @@
       "kind": "Button",
       "anchor": "catalogue.ingredient.save",
       "keys": [
-        "catalogue.save",
+        "common.save",
         "catalogue.saving"
       ]
     },
@@ -291,7 +291,7 @@
       "kind": "Combobox",
       "anchor": "catalogue.product.brand",
       "keys": [
-        "catalogue.brand"
+        "common.brand"
       ]
     },
     {
@@ -328,7 +328,7 @@
       "kind": "SearchSelect",
       "anchor": "catalogue.product.ingredient",
       "keys": [
-        "catalogue.ingredient"
+        "common.ingredient"
       ]
     },
     {
@@ -337,7 +337,7 @@
       "kind": "Input",
       "anchor": "catalogue.product.name",
       "keys": [
-        "catalogue.name"
+        "common.name"
       ]
     },
     {
@@ -364,7 +364,7 @@
       "kind": "Button",
       "anchor": "catalogue.product.save",
       "keys": [
-        "catalogue.save",
+        "common.save",
         "catalogue.saving"
       ]
     },
@@ -553,7 +553,7 @@
       "kind": "Input",
       "anchor": "map.venue.name",
       "keys": [
-        "map.name"
+        "common.name"
       ]
     },
     {
@@ -611,7 +611,7 @@
       "kind": "Input",
       "anchor": "meal.cooking.date",
       "keys": [
-        "directMeal.date"
+        "common.date"
       ]
     },
     {
@@ -677,7 +677,7 @@
       "kind": "Input",
       "anchor": "meal.eating.date",
       "keys": [
-        "directMeal.date"
+        "common.date"
       ]
     },
     {
@@ -769,7 +769,7 @@
       "kind": "Input",
       "anchor": "meal.restaurant.date",
       "keys": [
-        "restaurant.date"
+        "common.date"
       ]
     },
     {
@@ -799,7 +799,7 @@
       "anchor": "meal.restaurant.quantityMode",
       "keys": [
         "restaurant.quantityMode",
-        "restaurant.servings",
+        "common.servings",
         "restaurant.amountWithUnit"
       ]
     },
@@ -848,7 +848,7 @@
       "kind": "Input",
       "anchor": "meal.stock.date",
       "keys": [
-        "directMeal.date"
+        "common.date"
       ]
     },
     {
@@ -1007,7 +1007,7 @@
       "kind": "IconButton",
       "anchor": "recipes.card.share",
       "keys": [
-        "recipe.card.share"
+        "common.share"
       ]
     },
     {
@@ -1111,7 +1111,7 @@
       "kind": "Input",
       "anchor": "recipes.editor.servings",
       "keys": [
-        "recipe.form.servings"
+        "common.servings"
       ]
     },
     {
@@ -1539,7 +1539,7 @@
       "kind": "Button",
       "anchor": "scanner.unknown.create",
       "keys": [
-        "scanner.createProduct"
+        "common.createProduct"
       ]
     },
     {
@@ -1784,7 +1784,7 @@
       "kind": "Button",
       "anchor": "shared.question.cancel",
       "keys": [
-        "question.cancel"
+        "common.cancel"
       ]
     },
     {
@@ -1926,7 +1926,7 @@
       "kind": "MenuItem",
       "anchor": "shopping.ready.share",
       "keys": [
-        "shopping.share"
+        "common.share"
       ]
     },
     {
@@ -1953,7 +1953,7 @@
       "kind": "IconButton",
       "anchor": "stock-receipt-create-product",
       "keys": [
-        "receipt.createProduct"
+        "common.createProduct"
       ]
     },
     {
@@ -1962,7 +1962,7 @@
       "kind": "Input",
       "anchor": "stock-receipt-date",
       "keys": [
-        "stockReceipt.date",
+        "common.date",
         "stockReceipt.addedDate",
         "receipt.purchasedOn"
       ]
@@ -2033,7 +2033,7 @@
         "stockReceipt.stockQuantityUnit",
         "stockReceipt.stockQuantity",
         "stockReceipt.quantityUnit",
-        "receipt.quantity"
+        "common.quantity"
       ]
     },
     {
@@ -2669,7 +2669,7 @@
       "kind": "Button",
       "anchor": "map.mapScreen.edit",
       "keys": [
-        "map.edit"
+        "common.edit"
       ]
     },
     {
@@ -2939,7 +2939,7 @@
       "kind": "Button",
       "anchor": "map.restaurantRecipes.edit",
       "keys": [
-        "restaurant.edit"
+        "common.edit"
       ]
     },
     {
@@ -3119,7 +3119,7 @@
       "kind": "Button",
       "anchor": "mealPlan.mealPlan.share",
       "keys": [
-        "meal.share"
+        "common.share"
       ]
     },
     {
@@ -3200,7 +3200,7 @@
       "kind": "IconButton",
       "anchor": "mealPlan.readyFoodCarousel.share",
       "keys": [
-        "readyFood.share"
+        "common.share"
       ]
     },
     {
@@ -4190,7 +4190,7 @@
       "kind": "IconButton",
       "anchor": "shopping.shopping.share",
       "keys": [
-        "shopping.share"
+        "common.share"
       ]
     },
     {
@@ -4792,7 +4792,7 @@
       "kind": "Input",
       "anchor": "labelOcr.labelOcrDialog.brand",
       "keys": [
-        "ocr.brand"
+        "common.brand"
       ]
     },
     {
@@ -4927,7 +4927,7 @@
       "kind": "Input",
       "anchor": "map.menuDialog.quantity",
       "keys": [
-        "restaurant.quantity"
+        "common.quantity"
       ]
     },
     {
@@ -5152,7 +5152,7 @@
       "kind": "Input",
       "anchor": "recipes.recipeImport.name",
       "keys": [
-        "recipeIntegration.name"
+        "common.name"
       ]
     },
     {
@@ -5341,7 +5341,7 @@
       "kind": "Input",
       "anchor": "smartScanner.eatUnknownScannedProduct.name",
       "keys": [
-        "scanEat.name"
+        "common.name"
       ]
     },
     {
@@ -5440,7 +5440,7 @@
       "kind": "Input",
       "anchor": "smartScanner.receiptImportDialog.quantity",
       "keys": [
-        "receipt.quantity"
+        "common.quantity"
       ]
     },
     {
@@ -5821,7 +5821,7 @@
       "kind": "SearchSelect",
       "anchor": "recipes.recipeImport.findCatalogue",
       "keys": [
-        "recipeIntegration.ingredient",
+        "common.ingredient",
         "recipeIntegration.findCatalogue"
       ]
     },

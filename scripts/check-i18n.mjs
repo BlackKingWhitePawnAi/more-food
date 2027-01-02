@@ -15,6 +15,9 @@ const letters=/\p{L}/u
 const visibleAttributes=new Set(['aria-label','aria-description','aria-valuetext','title','placeholder','alt','label','hint','caption'])
 const visibleObjectProperties=new Set(['label','title','caption','placeholder','description','tooltip','message','hint','ariaLabel','heading'])
 const visibleCallNames=new Set(['notify','setNotice','setMessage','setError','setFileError','setHint','setWarning','setStatusText'])
+const additionalVisibleAttributes=new Set(['heading','description','tooltip','ariaLabel','confirmLabel','cancelLabel','emptyLabel','emptyText','loadingLabel','loadingText','error','errorMessage','searchLabel','noResultsLabel','buttonLabel','actionLabel','legend','message','fallbackLabel','createLabel','removeLabel','closeLabel','clearLabel','resetLabel','retryLabel','uploadLabel','cameraLabel','selectLabel','triggerLabel','searchPlaceholder','helperText','supportingText','successMessage','failureMessage','emptyMessage','prompt','tooltipText','children','text','labelText','statusText','valueText','subtitle','actionText','inputPlaceholder'])
+const additionalVisibleProperties=new Set(['confirmLabel','cancelLabel','emptyLabel','emptyText','loadingLabel','loadingText','errorMessage','searchLabel','noResultsLabel','buttonLabel','actionLabel','legend','fallbackLabel','createLabel','removeLabel','closeLabel','clearLabel','resetLabel','retryLabel','uploadLabel','cameraLabel','selectLabel','triggerLabel','searchPlaceholder','helperText','supportingText','successMessage','failureMessage','emptyMessage','prompt','tooltipText','children','text','labelText','statusText','valueText','subtitle','actionText','inputPlaceholder'])
+const additionalVisibleCalls=new Set(['notifyError','setFormError','setValidationError','setShareError','setImportError','setSearchError','setScanError'])
 const technicalExact=new Set(['More Food'])
 function paths(dir){
  return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?paths(join(dir,entry.name)):/\.(tsx?|jsx?)$/.test(entry.name)&&!/\.(test|spec)\./.test(entry.name)?[join(dir,entry.name)]:[])
@@ -62,10 +65,10 @@ export function scanSource(name,text){
   else if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node)||ts.isTemplateHead(node)||ts.isTemplateMiddle(node)||ts.isTemplateTail(node)){
    const parent=node.parent
    if(ts.isImportDeclaration(parent)||ts.isExportDeclaration(parent)||ts.isLiteralTypeNode(parent)||ts.isPropertyAssignment(parent)&&parent.name===node)return
-   let context=parent,expression=node
+   let context=parent,expression=node,nonDisplayCondition=false
    // Follow interpolation/conditional branches within a JSX expression or
    // user-facing call, but never arbitrary function bodies or object trees.
-   while(ts.isConditionalExpression(context)||ts.isBinaryExpression(context)||ts.isParenthesizedExpression(context)||ts.isTemplateExpression(context)||ts.isTemplateSpan(context)){expression=context;context=context.parent}
+   while(ts.isConditionalExpression(context)||ts.isBinaryExpression(context)||ts.isParenthesizedExpression(context)||ts.isTemplateExpression(context)||ts.isTemplateSpan(context)){if(ts.isConditionalExpression(context)&&context.condition===expression)nonDisplayCondition=true;expression=context;context=context.parent}
    const attr=ts.isJsxAttribute(context)?context.name.getText(source):ts.isJsxExpression(context)&&ts.isJsxAttribute(context.parent)?context.parent.name.getText(source):undefined
    const call=ts.isCallExpression(context)?context.expression.getText(source):undefined
    const object=ts.isPropertyAssignment(context)&&!ts.isComputedPropertyName(context.name)?context.name.getText(source).replace(/^['"]|['"]$/g,''):undefined
@@ -74,6 +77,13 @@ export function scanSource(name,text){
    else if(call&&visibleCallNames.has(call)&&ts.isCallExpression(context)&&context.arguments[0]===expression)add(node,'message:'+call,node.text)
    else if(object&&visibleObjectProperties.has(object))add(node,'property:'+object,node.text)
    else if(cyrillic.test(node.text))add(node,'cyrillic',node.text)
+   else if(!nonDisplayCondition&&attr&&additionalVisibleAttributes.has(attr))add(node,'attribute:'+attr,node.text)
+   else if(!nonDisplayCondition&&object&&additionalVisibleProperties.has(object))add(node,'property:'+object,node.text)
+   else if(!nonDisplayCondition&&call&&ts.isCallExpression(context)&&((additionalVisibleCalls.has(call)&&context.arguments[0]===expression)||(/(?:^|\.)fail$/.test(call)&&context.arguments[0]===expression)||(/(?:^|\.)run$/.test(call)&&context.arguments[1]===expression)))add(node,'message:'+call,node.text)
+   // Catch English prose in rendering modules even when a helper/variable
+   // rather than an immediately visible JSX attribute carries it to the UI.
+   // Exact technical exceptions remain required; never whitelist a file.
+   else if(/^src\/(?:app|features|ui)\//.test(name)&&!nonDisplayCondition&&!attr&&/[A-Za-z]{2,}\s+[A-Za-z]{2,}/.test(node.text))add(node,'rendering-prose',node.text)
   }
   ts.forEachChild(node,inspect)
  }

@@ -20,7 +20,7 @@ export interface ProductDraftState { values:ProductValues; sources:ProductFieldS
 // as the localized conflict presentation below.
 const legacyRu=createTranslator('ru')
 export const fieldLabels:Record<ProductField,string> = {
-  name:legacyRu('catalogue.name'),brand:legacyRu('catalogue.brand'),package:legacyRu('catalogue.packageField'),
+  name:legacyRu('common.name'),brand:legacyRu('common.brand'),package:legacyRu('catalogue.packageField'),
   composition:legacyRu('catalogue.composition'),basis:legacyRu('catalogue.basisField'),
   kcal:legacyRu('catalogue.metric.kcal'),proteinG:legacyRu('recipe.nutrition.proteinG'),fatG:legacyRu('recipe.nutrition.fatG'),carbsG:legacyRu('recipe.nutrition.carbsG'),
 }
@@ -101,7 +101,7 @@ const nutritionValue=(values:ProductValues,preparation?:LabelReviewDraft['nutrit
 function renderConflictSnapshot(t:Translate,value:ConflictValue):string{
   if(typeof value==='string')return value
   if(value.kind==='package')return t('catalogue.merge.packageValue',{
-    quantity:value.qty||t('catalogue.merge.notSpecified'),unit:t(`recipe.unit.${value.unit}`),
+    quantity:value.qty||t('catalogue.merge.notSpecified'),unit:t(`common.unit.${value.unit}`),
   })
   const params={
     basis:value.basis==='per100g'?t('catalogue.merge.per100g'):t('catalogue.merge.per100ml'),

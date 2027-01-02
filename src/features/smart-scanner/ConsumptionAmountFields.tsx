@@ -15,7 +15,7 @@ export function ConsumptionAmountFields({quantity,onQuantity,packageMilli,unitLa
  return <>
   {packageMilli!==undefined&&packageMilli>0&&<FloatingLabel caption={t('scanEat.amountShare')}><input data-testid="smartScanner.consumptionAmountFields.amountShare" aria-label={t('scanEat.amountShare')} type="range" min=".01" max="1" step=".01" disabled={busy} value={fraction} onChange={e=>onQuantity(String(Math.round(Number(e.target.value)*packageMilli)/1000))}/></FloatingLabel>}
   <div className={styles.grid}>
-   <FloatingLabel caption={<RequiredText>{unitLabel?t('scanEat.quantityWithUnit',{unit:unitLabel}):t('scanEat.quantity')}</RequiredText>}><input data-testid="scanner.consumption.quantity" ref={amountRef} name="quantity" required inputMode="decimal" value={quantity} disabled={busy} onChange={e=>onQuantity(e.target.value)}/></FloatingLabel>
+   <FloatingLabel caption={<RequiredText>{unitLabel?t('scanEat.quantityWithUnit',{unit:unitLabel}):t('common.quantity')}</RequiredText>}><input data-testid="scanner.consumption.quantity" ref={amountRef} name="quantity" required inputMode="decimal" value={quantity} disabled={busy} onChange={e=>onQuantity(e.target.value)}/></FloatingLabel>
    {unitControl}
    <FloatingLabel caption={<RequiredText>{t('scanEat.consumptionDate')}</RequiredText>}><input data-testid="smartScanner.consumptionAmountFields.consumptionDate" name="date" type="date" max={today} required value={date} disabled={busy} onChange={e=>onDate(e.target.value)}/></FloatingLabel>
    <ActualTimeField time={time} onTime={onTime} busy={busy}/>

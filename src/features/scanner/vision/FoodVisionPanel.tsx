@@ -31,7 +31,7 @@ async function localReferences():Promise<Reference[]>{
   ...ingredients.map(i=>({id:i.id,name:i.name,kind:'ingredient' as const,ingredient:i,names:[...ingredientPresentation(i,'en').searchFields]})),
  ]
 }
-const kindLabel={product:'vision.kind.product',ingredient:'catalogue.ingredient',recipe:'vision.kind.recipe',prepared:'vision.kind.prepared'} as const
+const kindLabel={product:'vision.kind.product',ingredient:'common.ingredient',recipe:'vision.kind.recipe',prepared:'vision.kind.prepared'} as const
 
 export function FoodCandidateTrigger({vision,popupId,onClick}:{vision:FoodVisionController;popupId:string;onClick:()=>void}){
  const {t}=useLocale()

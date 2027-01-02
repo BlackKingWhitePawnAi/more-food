@@ -17,6 +17,29 @@ import type {en} from './en'
 import type {MessageValue} from './types'
 /** Editor-reviewed Russian source for migrated keys; not model output. */
 export const ru={
+ "common.nutrient.kcal":"Калории",
+ "common.nutrient.carbsG":"Углеводы",
+ "common.nutrient.fatG":"Жиры",
+ "common.nutrient.proteinG":"Белки",
+ "common.productSaved":"Товар сохранён.",
+ "common.createProduct":"Создать товар",
+ "common.ingredient":"Ингредиент",
+ "common.servings":"Порции",
+ "common.share":"Поделиться",
+ "common.brand":"Бренд",
+ "common.name":"Название",
+ "common.unit.percent":"% упаковки",
+ "common.unit.package":"Доля упаковки",
+ "common.unit.pcs":"шт.",
+ "common.unit.l":"л",
+ "common.unit.ml":"мл",
+ "common.unit.kg":"кг",
+ "common.unit.g":"г",
+ "common.kcal":"ккал",
+ "common.edit":"Редактировать",
+ "common.save":"Сохранить",
+ "common.quantity":"Количество",
+ "common.date":"Дата",
  'inspector.move':'Переместить панель инспектора','inspector.title':'Для разработчика','inspector.enable':'Включить инспектор','inspector.disable':'Выключить инспектор','inspector.inspect':'Инспекция','inspector.interact':'Взаимодействие','inspector.exit':'Выйти из инспектора','inspector.copied':'Ссылка скопирована','inspector.unregistered':'Контрол не зарегистрирован','inspector.copyFallback':'Скопируйте ссылку вручную','inspector.reference':'Ссылка на контрол',
 
  ...planningErrorsRu,
@@ -55,12 +78,9 @@ export const ru={
  'common.clear':'Очистить','common.cancel':'Отмена',
  'backup.localeUnsaved':'Данные восстановлены, но язык не удалось сохранить. Он действует до закрытия приложения.',
  "starter.nutritionAria":"Справочное КБЖУ на порцию (оценка)",
- "starter.calories":"Калории",
- "starter.protein":"Белки",
- "starter.fat":"Жиры",
- "starter.carbs":"Углеводы",
- "starter.kcal":"ккал",
- "starter.grams":"г",
+
+
+
  "starter.credit":"КБЖУ — оценка источника на порцию.",
  "starter.library":"Готовые рецепты UniTools",
  "starter.title":"Готовые рецепты",
@@ -196,10 +216,8 @@ export const ru={
  "backup.count.settings":"Настройки закупок",
  "backup.count.shareTransfers":"Передачи QR",
  "backup.count.notifications":"Уведомления",
- "norm.metric.kcal":"Калории",
- "norm.metric.proteinG":"Белки",
- "norm.metric.fatG":"Жиры",
- "norm.metric.carbsG":"Углеводы",
+
+
  "norm.kcalDay":"ккал/сут",
  "norm.gramsDay":"г/сут",
  "norm.metricWithUnit":"{name}, {unit}",
@@ -361,7 +379,7 @@ export const ru={
  "meal.cookedDate":"Дата приготовления",
  "meal.noExpiry":"Срок не указан",
  "meal.receivedQR":"Получено через QR",
- "meal.share":"Поделиться",
+
  "meal.discardedBatches":"Списанные готовые партии",
  "meal.copyEvent":"Копировать событие",
  "meal.copyAdded":"Копия добавлена в календарь.",
@@ -394,8 +412,7 @@ export const ru={
  "meal.sourceOtherDate":"В календаре выбран другой день. Форма продолжает редактировать указанное исходное событие.",
  "meal.sourceUnplanned":"Исходное событие больше не запланировано. Закройте форму и выберите другое событие.",
  "shopping.quantity":"{quantity} {unit}",
- "shopping.ml":"мл",
- "shopping.pcs":"шт.",
+
  "shopping.bought":"Куплено: {name} · {quantity}.",
  "shopping.batchFrom":"Партия от {date}",
  "shopping.title":"Закупки и запасы",
@@ -463,7 +480,7 @@ export const ru={
  "shopping.noLotsDate":"Нет партий с остатком на эту дату.",
  "shopping.emptyStock":"Запас пуст. Подтвердите первую покупку.",
  "shopping.total":"Всего {quantity}",
- "shopping.share":"Поделиться",
+
  "shopping.discarded":"Списано",
  "shopping.stocked":"В запасе",
  "shopping.depleted":"Исчерпано",
@@ -482,7 +499,7 @@ export const ru={
  "shopping.newRemainder":"Новый остаток",
  "shopping.reason":"Причина",
  "shopping.saveAdjustment":"Сохранить коррекцию остатка",
- "shopping.save":"Сохранить",
+
  "shopping.stockHistory":"История запасов",
  "shopping.operationCount":"Операций за выбранный день: {count}",
  "shopping.historyChoose":"Выбор дня истории",
@@ -645,7 +662,7 @@ export const ru={
  "validation.precision":"Проверьте точность числа: {field}.",
  "validation.check":"Проверьте {field}.",
  "scanEat.amountShare":"Количество от упаковки",
- "scanEat.quantity":"Количество",
+
  "scanEat.quantityWithUnit":"Количество, {unit}",
  "scanEat.consumptionDate":"Дата употребления",
  "scanEat.chooseUnitBasis":"Укажите единицу количества и базу КБЖУ.",
@@ -656,7 +673,7 @@ export const ru={
  "scanEat.checkData":"Проверьте данные.",
  "scanEat.source":"Источник:",
  "scanEat.verifyPackage":"Проверьте по упаковке.",
- "scanEat.name":"Название",
+
  "scanEat.unitBasis":"Единица и база КБЖУ",
  "scanEat.chooseUnit":"Выберите единицу",
  "scanEat.gramBasis":"г / 100 г",
@@ -763,7 +780,7 @@ export const ru={
  "scanner.transferConfirm":"Хочу перенести эти данные в черновик и проверить их по упаковке.",
  "scanner.openOffDraft":"Открыть черновик с данными OFF",
  "scanner.createCard":"Создать карточку товара",
- "scanner.createProduct":"Создать товар",
+
  "scanner.recognizeLabel":"Распознать фото этикетки",
  "scanner.noAuthenticity":"Сканирование не проверяет подлинность маркировки и не добавляет товар в запасы автоматически.",
  "scanner.otherCode":"Сканировать другой код",
@@ -928,7 +945,7 @@ export const ru={
  "map.saved":"Заведение сохранено.",
  "map.editVenue":"Редактировать заведение",
  "map.addVenue":"Добавить заведение",
- "map.name":"Название",
+
  "map.kind":"Тип заведения",
  "map.chooseKind":"Выберите тип",
  "map.address":"Адрес",
@@ -970,7 +987,7 @@ export const ru={
  "map.favoriteUpdated":"Избранное обновлено.",
  "map.removeFavorite":"Убрать из избранного",
  "map.addFavorite":"В избранное",
- "map.edit":"Редактировать",
+
  "map.archiveQuestion":"Архивировать заведение?",
  "map.archiveMessage":"Меню и история сохранятся.",
  "map.archive":"Архивировать",
@@ -1115,7 +1132,7 @@ export const ru={
  "report.previewAlt":"{title}. {period}. Дневник: {recorded} из {elapsed}; полные КБЖУ: {complete}. Подробности — «Итоги текстом».",
  "report.previewDimensions":"Предпросмотр PNG · {width} × {height}",
  "report.retryPreview":"Повторить предпросмотр",
- "report.share":"Поделиться",
+
  "report.saveImage":"Скачать",
  "report.periodTitle":"Итоги",
  "report.backCharts":"Назад к графикам",
@@ -1135,7 +1152,7 @@ export const ru={
  "notice.collapseShort":"Свернуть",
  "notice.saved":"Сохранено.",
  "notice.saveFailed":"Не удалось сохранить данные.",
- "directMeal.date":"Дата",
+
  "directMeal.lot":"Партия товара",
  "directMeal.chooseLot":"Выберите партию товара",
  "directMeal.lotGone":"Выбранный запас больше недоступен. Выберите другой.",
@@ -1229,7 +1246,7 @@ export const ru={
  "recipe.card.ingredients":"Ингредиенты: {count}",
  "recipe.card.complete":"КБЖУ рассчитаны",
  "recipe.card.partial":"Неполные КБЖУ",
- "recipe.card.share":"Поделиться",
+
  "recipe.card.missingIngredient":"Ингредиент не найден",
  "recipe.card.packageBasis":"Зафиксированная фасовка: {quantity}",
  "recipe.card.editIngredient":"Редактировать ингредиент: {name}, {quantity}",
@@ -1251,14 +1268,8 @@ export const ru={
  "recipe.dialog.close":"Закрыть рецепт",
  "recipe.dialog.loading":"Загрузка каталога…",
  "recipe.dialog.scanAdd":"Добавить товар в рецепт",
- "recipe.dialog.productSaved":"Товар сохранён.",
- "recipe.unit.g":"г",
- "recipe.unit.kg":"кг",
- "recipe.unit.ml":"мл",
- "recipe.unit.l":"л",
- "recipe.unit.pcs":"шт.",
- "recipe.unit.package":"Доля упаковки",
- "recipe.unit.percent":"% упаковки",
+
+
  "recipe.row.loose":"На развес / поштучно",
  "recipe.row.none":"Без конкретного товара",
  "recipe.row.preferred":"{name} (предпочитаемый)",
@@ -1296,7 +1307,7 @@ export const ru={
  "recipe.form.data":"Данные рецепта",
  "recipe.form.name":"Название рецепта",
  "recipe.form.nameHint":"Например, гречка с курицей",
- "recipe.form.servings":"Порции",
+
  "recipe.form.yield":"Масса готового блюда, г (необязательно)",
  "recipe.form.category":"Категория (необязательно)",
  "recipe.form.noCategory":"Без категории",
@@ -1513,13 +1524,13 @@ export const ru={
  "receipt.removeItemLabel":"Удалить позицию: {name}",
  "receipt.foodItem":"Это пищевая позиция",
  "receipt.itemName":"Название в чеке",
- "receipt.quantity":"Количество",
+
  "receipt.unit":"Единица",
  "receipt.choose":"Выберите",
  "receipt.pieces":"шт. товара",
  "receipt.packs":"упак.",
  "receipt.catalogueProduct":"Товар из каталога",
- "receipt.createProduct":"Создать товар",
+
  "receipt.candidates":"Возможные товары: {names}",
  "receipt.rememberAlias":"Запомнить соответствие для этого магазина",
  "receipt.purchasedOn":"Дата покупки",
@@ -1528,7 +1539,7 @@ export const ru={
  "receipt.checkUnsupported":"Этот вид расчёта не создаёт приход товаров. Проверьте исходный чек.",
  "receipt.backScanner":"Вернуться к сканеру",
  "receipt.newProduct":"Новый товар",
- "receipt.productSaved":"Товар сохранён.",
+
  "receipt.jsonMalformed":"Некорректный JSON чека.",
  "receipt.jsonWrongFiscal":"JSON относится к другим или неверным фискальным реквизитам.",
  "receipt.jsonNeedFiscal":"Для выбранного QR JSON должен содержать совпадающие реквизиты либо дату и итог чека.",
@@ -1661,8 +1672,7 @@ export const ru={
  "ocr.basis100g":"На 100 г",
  "ocr.basis100ml":"На 100 мл",
  "ocr.basisServing":"На порцию",
- "ocr.fieldName":"Название",
- "ocr.brand":"Бренд",
+
  "ocr.net":"Нетто",
  "ocr.frameNumber":"Фото {count}",
  "ocr.frameText":"Текст кадра {count}",
@@ -1952,7 +1962,7 @@ export const ru={
  "readyFood.selectedDishes":"Выбранные блюда",
  "readyFood.selectedCount":"Выбрано: {count}",
  "readyFood.clearSelection":"Снять выбор",
- "readyFood.share":"Поделиться",
+
  "readyFood.invalidSelection":"Количество изменилось, или партия закончилась/просрочена. Проверьте выбор.",
  "readyFood.dishes":"Готовые блюда",
  "expiry.eatTitle":"Записать употребление просроченной еды?",
@@ -1965,7 +1975,7 @@ export const ru={
  "expiry.discarded":"Партия списана.",
  "expiry.warning":"Срок хранения истёк. Не рекомендуем употреблять.",
  "expiry.reserved":"Зарезервированные порции нельзя списать. Сначала отмените их план.",
- "expiry.servings":"Порции",
+
  "expiry.alreadyEaten":"Количество уже съеденных порций",
  "expiry.beforeCooking":"Срок хранения не может быть раньше приготовления.",
  "expiry.updated":"Срок хранения обновлён.",
@@ -1981,14 +1991,14 @@ export const ru={
  "catalogue.copyIngredient":"Копия ингредиента",
  "catalogue.newIngredient":"Новый ингредиент",
  "catalogue.copyNote":"Сохранится новый независимый ингредиент. Синонимы и связи с товарами не копируются; при необходимости добавьте свои синонимы. Исходный справочный источник сохраняется, но ваши изменения им не проверены.",
- "catalogue.name":"Название",
+
  "catalogue.aliases":"Синонимы через запятую",
  "catalogue.category":"Категория",
  "catalogue.baseUnit":"Базовая единица",
  "catalogue.density":"Плотность, г/мл (необязательно)",
  "catalogue.pieceWeight":"Вес съедобной части штуки, г",
  "catalogue.saving":"Сохранение…",
- "catalogue.save":"Сохранить",
+
  "catalogue.closeIngredient":"Закрыть карточку ингредиента",
  "catalogue.ingredientSaved":"Ингредиент сохранён.",
  "catalogue.ingredientSaveError":"Не удалось сохранить ингредиент.",
@@ -2015,10 +2025,10 @@ export const ru={
  "catalogue.offConflicts":"Расхождения с Open Food Facts",
  "catalogue.labelConflicts":"Расхождения с этикеткой",
  "catalogue.conflictHelp":"Текущие значения сохранены. Примените предложенное значение только после проверки.",
- "catalogue.ingredient":"Ингредиент",
+
  "catalogue.chooseIngredient":"Выберите ингредиент",
  "catalogue.createIngredient":"Создать ингредиент",
- "catalogue.brand":"Бренд",
+
  "catalogue.barcodeOptional":"Штрихкод GTIN (необязательно)",
  "catalogue.rescan":"Сканировать заново",
  "catalogue.scanBarcode":"Сканировать штрихкод",
@@ -2088,7 +2098,7 @@ export const ru={
  "catalogue.addProduct":"Добавить товар",
  "catalogue.scanProduct":"Сканировать товар",
  "catalogue.scan":"Сканировать",
- "catalogue.productSaved":"Товар сохранён.",
+
  "catalogue.ocrTitle":"Распознавание этикетки",
  "catalogue.deleteTitle":"Удаление записи",
  "catalogue.confirmDelete":"Удалить запись?",
@@ -2142,7 +2152,7 @@ export const ru={
  "catalogue.linkedIngredient":"Ингредиент: {name}",
  "catalogue.invalidNumber":"Введите корректное число.",
  "question.confirm":"Подтвердить",
- "question.cancel":"Отмена",
+
  "question.discardTitle":"Закрыть без сохранения?",
  "question.discardMessage":"Несохранённые изменения будут потеряны.",
  "question.discardConfirm":"Не сохранять",
@@ -2244,7 +2254,7 @@ export const ru={
  "cookStock.createProduct":"Создать товар для {name}",
  "cookStock.unbrandedCount":"Без марки: {count}",
  "cookStock.shortage":{"kind":"plural","one":"Не хватило {count} ингредиента","few":"Не хватило {count} ингредиентов","many":"Не хватило {count} ингредиентов","other":"Не хватило {count} ингредиентов"},
- "cookStock.ingredient":"Ингредиент",
+
  "cookStock.receipt":"Есть дома · Добавить в запасы {name}",
  "cookStock.unallocated":"Ингредиенты без выбранного товара",
  "cookStock.ingredients":"Ингредиенты",
@@ -2301,11 +2311,9 @@ export const ru={
  "qr.offlineFailed":"Не удалось сформировать QR. Проверьте, что файлы приложения доступны офлайн.",
  "qr.noSpace":"Недостаточно места для показа QR без искажений.",
  "qr.rendering":"Формируем QR…",
- "qr.nutrient.kcal":"Калории",
- "qr.nutrient.protein":"Белки",
- "qr.nutrient.fat":"Жиры",
- "qr.nutrient.carbs":"Углеводы",
- "qr.kcal":"ккал",
+
+
+
  "qr.recipeCopy":"{servings} порц. · копия рецепта",
  "qr.adaptedCopy":"Адаптированная копия: {attribution} · {license}. Оценка из источника может отличаться от КБЖУ по выбранным продуктам.",
  "qr.instructions":"Приготовление",
@@ -2434,14 +2442,12 @@ export const ru={
  "off.reason.photoUnavailable":"Фото Open Food Facts недоступно. Можно добавить своё фото.",
  "off.reason.photoInvalidUrl":"Безопасная ссылка на фото этого товара отсутствует.",
  "off.reason.photoActive":"Фото уже загружается. Дождитесь результата.",
- "off.field.name":"Название",
- "off.field.brand":"Бренд",
+
  "off.field.composition":"Состав",
  "off.field.packaging":"Размер и единица упаковки",
  "off.field.nutrition":"КБЖУ",
  "off.field.kcal":"Калорийность",
- "off.field.protein":"Белки",
- "off.field.fat":"Жиры",
+
  "off.field.carbs":"Углеводы",
  "off.ambiguous.packaging":"Фасовка: размер или единица требуют проверки по упаковке.",
  "off.ambiguous.nutritionMissing":"КБЖУ: нет подтверждённых данных на 100 г или 100 мл для продукта в продаваемом виде.",
@@ -2488,7 +2494,7 @@ export const ru={
  "restaurant.price":"Цена меню",
  "restaurant.currency":"Валюта",
  "restaurant.composition":"Состав",
- "restaurant.quantity":"Количество",
+
  "restaurant.menuNutrition":"КБЖУ из меню",
  "restaurant.menuNutritionInfo":"Только опубликованные значения с меню; оценки вводите в ручном уточнении или составе.",
  "restaurant.basis":"База",
@@ -2545,7 +2551,7 @@ export const ru={
  "restaurant.choosePositive":"Выберите блюдо и положительное количество.",
  "restaurant.eatingSaved":"Употребление сохранено.",
  "restaurant.noStock":"Ресторанное употребление не расходует домашние запасы.",
- "restaurant.date":"Дата",
+
  "restaurant.lastDate":"Последняя дата",
  "restaurant.optionalSlot":"Приём пищи (необязательно)",
  "restaurant.partialNutrition":"КБЖУ неполны; итог дня также будет неполным.",
@@ -2557,7 +2563,7 @@ export const ru={
  "restaurant.allVenues":"Все заведения",
  "restaurant.schedule":"Запланировать",
  "restaurant.actual":"Факт употребления",
- "restaurant.servings":"Порции",
+
  "restaurant.amountDrunk":"Выпитое количество",
  "restaurant.amountEaten":"Съеденное количество",
  "restaurant.servingCount":"Порций",
@@ -2580,7 +2586,7 @@ export const ru={
  "restaurant.allDishes":"Все блюда",
  "restaurant.venue":"Заведение",
  "restaurant.restaurants":"Рестораны",
- "restaurant.edit":"Редактировать",
+
  "restaurant.homeClone":"Создать домашнюю копию",
  "restaurant.archive":"В архив",
  "restaurant.mapHint":"Добавьте меню заведения через Карту.",
@@ -2676,13 +2682,7 @@ export const ru={
  "importIssue.text.conversion-required":"Нужен подтверждённый коэффициент или корректировка количества.",
  "importIssue.text.optional-quantity":"Уточните количество или явно исключите необязательную строку.",
  "importIssue.text.ambiguous-amount":"В строке найден дополнительный числовой фрагмент; проверьте количество.",
- "importText.unit.g":"г",
- "importText.unit.kg":"кг",
- "importText.unit.ml":"мл",
- "importText.unit.l":"л",
- "importText.unit.pcs":"шт.",
- "importText.unit.package":"Доля упаковки",
- "importText.unit.percent":"% упаковки",
+
  "importText.bulk":"На развес / поштучно",
  "importText.positiveMass":"Укажите положительную массу в граммах.",
  "importText.nonzeroMass":"Масса должна быть больше нуля.",
@@ -2733,7 +2733,7 @@ export const ru={
  "importText.confirmPackage":"Я подтверждаю изменение фасовки строки {number}, если она отличается от указанной в исходнике",
  "importText.newIngredient":"Новый ингредиент",
  "importText.newProduct":"Добавить товар в рецепт",
- "importText.productSaved":"Товар сохранён.",
+
  "importText.operationNamed":"Импорт: {name}",
  "importText.title":"Импорт рецепта из текста",
  "importText.replaceTitle":"Заменить черновик рецепта?",
@@ -2839,7 +2839,7 @@ export const ru={
  "shopping.operation.reversal":"Отмена",
  "shopping.operation.share_in":"Получено через QR",
  "shopping.operation.share_out":"Передано через QR",
- "stockReceipt.date":"Дата",
+
  "stockReceipt.confirm":"Подтвердить",
  "stockReceipt.sourceHelp":"Покупка: добавьте купленный товар. Количество и срок могут заполниться по фасовке и сроку хранения. Запас дома: укажите, сколько уже есть, и срок, если он известен.",
  "stockReceipt.expiryCheck":"Проверьте срок на упаковке.",
@@ -3007,7 +3007,7 @@ export const ru={
  "charts.category":"Категория",
  "charts.heatLegend":"— нет записей · ? неизвестно · * часть",
  "charts.heatHelp":"Темнее — большее значение в выбранном периоде; — нет записей, ? запись есть, калории неизвестны, * известная часть.",
- "charts.date":"Дата",
+
  "charts.dateValue":"{date}:",
  "charts.value":"Значение",
  "charts.entries":"Записей",

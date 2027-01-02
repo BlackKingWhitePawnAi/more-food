@@ -46,7 +46,7 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
   const wholeUnit=target.kind==='product_stock'?shareUnitLabel(target,locale):''
   const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
   const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
-  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
+  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):t('common.unit.pcs')
   const quantityText=(qty:number,unit:'g'|'ml'|'pcs')=>fmt(qty/1000)+' '+unitLabel(unit)
   const expiryText=(date:string|undefined)=>date?t('qr.expiry',{date:displayDate(date)}):t('qr.expiryUnknown')
   const today=useCurrentLocalDate(),hintId=useId()

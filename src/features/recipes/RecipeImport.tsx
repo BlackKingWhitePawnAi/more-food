@@ -36,7 +36,7 @@ import { ingredientOptions } from '../catalogue/ingredientOptions'
 import { IngredientFormDialog, ProductFormDialog } from '../catalogue/CatalogueScreen'
 import { catalogue, type CatalogueRepository } from '../../infrastructure/catalogue/repository'
 
-const units={g:'importText.unit.g',kg:'importText.unit.kg',ml:'importText.unit.ml',l:'importText.unit.l',pcs:'importText.unit.pcs',package:'importText.unit.package',percent:'importText.unit.percent'} as const satisfies Record<InputUnit,MessageKey>
+const units={g:'common.unit.g',kg:'common.unit.kg',ml:'common.unit.ml',l:'common.unit.l',pcs:'common.unit.pcs',package:'common.unit.package',percent:'common.unit.percent'} as const satisfies Record<InputUnit,MessageKey>
 
 type RowMode = 'calculate'|'kept'|'removed'
 interface RowState {
@@ -69,7 +69,7 @@ function initialRow(source:ExtractedItem):RowState{
     amount:ambiguous?'':suggested,unit:source.unit??'',mode:'calculate',reason:'',confirmPackageSizeCorrection:false,
     crossCheckAccepted:!source.quantityCrossCheck,provenance:range?'estimate':'source'}
 }
-function sourceName(source:ExtractedItem,t:Translate){const value=source.name?.trim()||source.rawText.trim()||t('recipeIntegration.ingredient');return value.length>120?value.slice(0,120)+'…':value}
+function sourceName(source:ExtractedItem,t:Translate){const value=source.name?.trim()||source.rawText.trim()||t('common.ingredient');return value.length>120?value.slice(0,120)+'…':value}
 function displayAmount(row:RowState,source:ExtractedItem,t:Translate,locale:BuiltInLocale){
   if(row.amount.trim())return row.amount+(row.unit?' '+((locale==='ru'&&row.unit===source.unit&&source.rawUnitText)||displayIntentUnit(row.unit,t)):'')
   return source.quantity?.kind==='to_taste'?t('recipeIntegration.taste'):t('recipeIntegration.noAmount')
@@ -220,7 +220,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
     {source.issues.some(issue=>issue.code==='ambiguous-amount')&&<p className={styles.warning}>{t('recipeIntegration.ambiguousAmount')}</p>}
     {source.issues.some(issue=>issue.code==='duplicate-source-fragment')&&<p className={styles.warning}>{t('recipeIntegration.duplicate')}</p>}
     {row.mode==='removed'?<><Badge tone="info">{t('recipeIntegration.removed')}</Badge><p>{row.reason}</p><Button data-testid="recipes.recipeImport.restoreIngredient" variant="tonal" icon="undo" onClick={()=>edit({mode:'calculate',reason:''})}>{t('recipeIntegration.restoreIngredient')}</Button></>:<>
-    <SearchSelect testId="recipes.recipeImport.findCatalogue" id="import-ingredient" label={t('recipeIntegration.ingredient')} value={row.ingredientId} options={ingredientOptions(ingredients,source.candidateIds,locale)} placeholder={t('recipeIntegration.findCatalogue')}
+    <SearchSelect testId="recipes.recipeImport.findCatalogue" id="import-ingredient" label={t('common.ingredient')} value={row.ingredientId} options={ingredientOptions(ingredients,source.candidateIds,locale)} placeholder={t('recipeIntegration.findCatalogue')}
       createLabel={t('recipeIntegration.createIngredient')} onCreate={trigger=>{entityTrigger.current=trigger;notify(message('recipeIntegration.independentCard'),'info');setCreateEntity('ingredient')}}
       onChange={ingredientId=>edit({ingredientId,productId:'',confirmPackageSizeCorrection:false})}/>
     <p className={styles.match}>{t(source.matchStatus==='exact'?'recipeIntegration.exactMatch':row.ingredientId?'recipeIntegration.selectedCatalogue':'recipeIntegration.chooseOrKeep')}</p>
@@ -250,7 +250,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
     {measure&&<PieceMassRemedy amount={row.unit==='pcs'?row.amount:''} target={measureTarget} onApply={(grams,note,estimated)=>{edit({amount:grams,unit:measureTarget,mode:'calculate',provenance:estimated?'estimate':'user',conversionNote:note,confirmPackageSizeCorrection:false});setMeasure(false)}}/>}
     {row.conversionNote&&<p className={styles.hint}>{row.conversionNote}</p>}
     {packageMode||showProduct?<SearchSelect testId="recipes.recipeImport.noProduct" id="import-product" label={t('recipeIntegration.specificPackage')} required={packageMode&&row.mode==='calculate'} options={productOptions} value={row.productId} placeholder={t('importText.noProduct')}
-      createLabel={t('recipeIntegration.createProduct')} onCreate={trigger=>{entityTrigger.current=trigger;notify(message('recipeIntegration.independentCard'),'info');setCreateEntity('product')}} onChange={id=>{const found=products.find(item=>item.id===id);if(found)selectProduct(found);else edit({productId:'',confirmPackageSizeCorrection:false})}}/>:
+      createLabel={t('common.createProduct')} onCreate={trigger=>{entityTrigger.current=trigger;notify(message('recipeIntegration.independentCard'),'info');setCreateEntity('product')}} onChange={id=>{const found=products.find(item=>item.id===id);if(found)selectProduct(found);else edit({productId:'',confirmPackageSizeCorrection:false})}}/>:
       <Button data-testid="recipes.recipeImport.specifyPackage" variant="text" icon="add" onClick={()=>setShowProduct(true)}>{t('recipeIntegration.specifyPackage')}</Button>}
     {mismatch&&<label className={styles.check}><input data-testid="recipes.recipeImport.confirmPackageDifference" id="import-package" type="checkbox" checked={row.confirmPackageSizeCorrection} onChange={event=>edit({confirmPackageSizeCorrection:event.target.checked})}/>{t('recipeIntegration.confirmPackageDifference')}</label>}
     <div className={styles.options}>
@@ -263,7 +263,7 @@ function IngredientStep({source,row,ingredients,products,catalogueRepository,cha
     </>}
     {createEntity==='ingredient'&&<IngredientFormDialog title={t('importText.newIngredient')} repository={catalogueRepository} returnFocusRef={entityTrigger} cancel={()=>setCreateEntity(null)} onSaved={saved=>{edit({ingredientId:saved.id,productId:'',confirmPackageSizeCorrection:false});setCreateEntity(null)}}/>}
     {createEntity==='product'&&<ProductFormDialog portal title={t('importText.newProduct')} repository={catalogueRepository} returnFocusRef={entityTrigger} initialIngredientId={row.ingredientId} ingredients={[...ingredients]}
-      lookupLocal={code=>catalogueRepository.findByBarcode(code)} cancel={()=>setCreateEntity(null)} save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);selectProduct(saved);setCreateEntity(null);notify(message('importText.productSaved'))}}/>}
+      lookupLocal={code=>catalogueRepository.findByBarcode(code)} cancel={()=>setCreateEntity(null)} save={async(draft,photo)=>{const saved=await catalogueRepository.saveProduct(draft,photo);selectProduct(saved);setCreateEntity(null);notify(message('common.productSaved'))}}/>}
   </section>
 }
 
@@ -297,7 +297,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
   const [category,setCategory]=useState<RecipeCategory|null>(initialDraft?.category??null)
   const [instructions,setInstructions]=useState([initialDraft?.instructions,initialDraft?.notes].filter(Boolean).join('\n\n'))
   const originalLanguages=useOriginalTextLanguages({kind:'recipe'})
-  const languageFields=[{field:'title' as const,label:t('recipeIntegration.name'),text:title.trim()},...(instructions.trim()?[{field:'instructions' as const,label:t('recipeIntegration.instruction'),text:instructions.trim()}]:[])]
+  const languageFields=[{field:'title' as const,label:t('common.name'),text:title.trim()},...(instructions.trim()?[{field:'instructions' as const,label:t('recipeIntegration.instruction'),text:instructions.trim()}]:[])]
   const [rows,setRows]=useState<Record<string,RowState>>(()=>Object.fromEntries(initialDraft?.items.map(item=>[item.id,initialRow(item)])??[]))
   const [confirmed,setConfirmed]=useState<Record<string,true>>({})
   const [activeId,setActiveId]=useState('')
@@ -470,7 +470,7 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
     else if(screen==='json'||screen==='file'||screen==='link'||screen==='ai'||screen==='text')transition('source')
     else if(screen==='select')transition(lastSource.current)
   }
-  const headings:Record<Screen,string>={source:t('recipeIntegration.headingMethods'),text:t('recipeIntegration.headingText'),ai:t('recipeIntegration.headingAI'),json:t('recipeIntegration.headingJSON'),file:t('recipeIntegration.headingFile'),link:t('recipeIntegration.headingLink'),select:t('recipeIntegration.headingSelect'),meta:t('recipeIntegration.headingMeta'),ingredient:active?sourceName(active,t):t('recipeIntegration.ingredient'),navigator:t('recipeIntegration.headingNavigator'),summary:t('recipeIntegration.headingSummary'),success:t('recipeIntegration.headingSaved')}
+  const headings:Record<Screen,string>={source:t('recipeIntegration.headingMethods'),text:t('recipeIntegration.headingText'),ai:t('recipeIntegration.headingAI'),json:t('recipeIntegration.headingJSON'),file:t('recipeIntegration.headingFile'),link:t('recipeIntegration.headingLink'),select:t('recipeIntegration.headingSelect'),meta:t('recipeIntegration.headingMeta'),ingredient:active?sourceName(active,t):t('common.ingredient'),navigator:t('recipeIntegration.headingNavigator'),summary:t('recipeIntegration.headingSummary'),success:t('recipeIntegration.headingSaved')}
   const primaryLabel=screen==='text'?t('recipeIntegration.recognizeRecipe'):screen==='json'?t('importAi.check'):screen==='link'?t('importAi.load'):screen==='meta'?t('recipeIntegration.toIngredients'):screen==='ingredient'?t(items.every(item=>item.id===activeId||confirmed[item.id])?'recipeIntegration.toSummary':'recipeIntegration.confirmNext'):screen==='summary'?t(saving?'recipe.form.savingShort':'recipe.form.save'):screen==='navigator'?t('recipeIntegration.continue'):screen==='success'?t(entries.length>storedIndices.length?'recipeIntegration.toRecipes':'importAi.done'):null
   const primaryDisabled=screen==='text'?!raw.trim():screen==='json'?!json.trim():screen==='link'?!url.trim():screen==='summary'?checked!==items.length:false
   // Keep rendering data independent from event-only handlers and their refs.
@@ -508,8 +508,8 @@ export function RecipeImport({ingredients,products,catalogueRepository=catalogue
       {canResume&&!busy&&!error&&<Button data-testid="recipes.import.returnDraft" variant="text" onClick={()=>transition(draft?'meta':'select')}>{t('recipeIntegration.returnDraft')}</Button>}
       {busy&&<><progress aria-label={t('recipeIntegration.loadingRecipe')}/><Button data-testid="recipes.recipeImport.cancelLoad" variant="outlined" onClick={cancelLoad}>{t('importAi.cancelLoad')}</Button></>}
       {screen==='select'&&<>{entries.map((entry,i)=><article className={styles.method} key={i}><span><strong>{entry.title??t('importAi.untitled')}</strong><small>{entry.servings??t('recipeIntegration.unknown')} · {t('importAi.ingredientCount',{count:entry.items.length})}</small></span>{storedIndices.includes(i)?<Badge tone="success">{t('importAi.saved')}</Badge>:<Button data-testid="recipes.recipeImport.checkRecipe" variant="outlined" onClick={()=>void chooseEntry(entry,i)}>{t('recipeIntegration.checkRecipe')}</Button>}</article>)}</>}
-      {screen==='meta'&&<><FloatingLabel caption={<RequiredText>{t('recipeIntegration.name')}</RequiredText>}><input data-testid="recipes.recipeImport.name" id="import-title" required value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
-        <div className={styles.rowGrid}><FloatingLabel caption={t('recipeIntegration.servings')}><input data-testid="recipes.recipeImport.unknown" id="import-servings" value={servings} onChange={event=>setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')}/></FloatingLabel><FloatingLabel caption={t('recipeIntegration.category')}><select data-testid="recipes.recipeImport.category" value={category??''} onChange={event=>setCategory((event.target.value||null) as RecipeCategory|null)}><option value="">{t('recipeIntegration.noCategory')}</option>{RECIPE_CATEGORIES.map(value=><option value={value} key={value}>{t(`recipe.category.${value}`)}</option>)}</select></FloatingLabel></div>
+      {screen==='meta'&&<><FloatingLabel caption={<RequiredText>{t('common.name')}</RequiredText>}><input data-testid="recipes.recipeImport.name" id="import-title" required value={title} lang={originalLanguages.language('title',title.trim())} dir="auto" onChange={event=>setTitle(event.target.value)}/></FloatingLabel>
+        <div className={styles.rowGrid}><FloatingLabel caption={t('common.servings')}><input data-testid="recipes.recipeImport.unknown" id="import-servings" value={servings} onChange={event=>setServings(event.target.value)} inputMode="decimal" placeholder={t('recipeIntegration.unknown')}/></FloatingLabel><FloatingLabel caption={t('recipeIntegration.category')}><select data-testid="recipes.recipeImport.category" value={category??''} onChange={event=>setCategory((event.target.value||null) as RecipeCategory|null)}><option value="">{t('recipeIntegration.noCategory')}</option>{RECIPE_CATEGORIES.map(value=><option value={value} key={value}>{t(`recipe.category.${value}`)}</option>)}</select></FloatingLabel></div>
         <OriginalLanguageEditor controller={originalLanguages} fields={languageFields} disabled={saving||busy}/>
         <div className={styles.source}><strong>{t('importAi.ingredientCount',{count:items.length})}</strong><p>{t('recipeIntegration.reviewEach')}</p></div>{originPreview}<ExpansionItem data-testid="recipes.recipeImport.viewSource" heading={t('recipeIntegration.viewSource')}><p data-selectable-text className={styles.raw}>{draft?.rawText}</p></ExpansionItem></>}
       {screen==='ingredient'&&active&&rows[active.id]&&<IngredientStep key={active.id} source={active} row={rows[active.id]!} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} change={row=>editRow(active.id,row)}/>}

@@ -33,7 +33,7 @@ export function ReadyStock({batches,meals,today,expanded,onToggle,onAction,onSha
        <ActionMenu testId="shopping.ready.actions" label={t('readyStock.actions',{name:batch.snapshot.title})} cardTrigger disabled={blocked} actions={[
         {testId:'shopping.ready.discard',label:t('shopping.discard'),icon:'delete',danger:true,disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'discard',trigger)},
         {testId:'shopping.ready.eat',label:t('readyStock.eat'),icon:'check',disabled:free<=0||batch.cookedDate>today,onSelect:trigger=>onAction(batch,'eat',trigger)},
-        {testId:'shopping.ready.share',label:t('shopping.share'),icon:'share',disabled:expired||free<1||batch.cookedDate>today,onSelect:trigger=>onShare(batch,trigger)}
+        {testId:'shopping.ready.share',label:t('common.share'),icon:'share',disabled:expired||free<1||batch.cookedDate>today,onSelect:trigger=>onShare(batch,trigger)}
        ]}/>
       </div>
       <div className={styles.categoryRow}><Badge tone="success">{t('readyStock.servings',{count:batch.remainingServings})}</Badge><Badge icon="meal-plan" title={t('readyStock.cookedDate')}>{displayDate(batch.cookedDate,locale)}</Badge><Badge tone={expired?'error':batch.expiresOn?'success':'neutral'}>{batch.expiresOn?t('readyStock.until',{date:displayDate(batch.expiresOn,locale)}):t('readyStock.noExpiry')}</Badge>{expired&&<Badge tone="error">{t('readyStock.expired')}</Badge>}{free<batch.remainingServings&&<Badge>{t('readyStock.free',{quantity:fmt(free,locale)})}</Badge>}</div>

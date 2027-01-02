@@ -14,15 +14,15 @@ import { message, renderMessage, type MessageInput } from '../../i18n/message'
 import { formatCivilDate, formatNumber } from '../../i18n/translate'
 import { sharing } from './ShareDialog'
 import styles from './ShareDialog.module.css'
-const labels={kcal:'qr.nutrient.kcal',proteinG:'qr.nutrient.protein',fatG:'qr.nutrient.fat',carbsG:'qr.nutrient.carbs'} as const
+const labels={kcal:'common.nutrient.kcal',proteinG:'common.nutrient.proteinG',fatG:'common.nutrient.fatG',carbsG:'common.nutrient.carbsG'} as const
 function useSharePresentation(){
   const {locale,t}=useLocale()
   const displayDate=(date:string)=>formatCivilDate(locale,date,{weekday:'short',day:'numeric',month:'short'})
   const fmt=(value:number)=>formatNumber(locale,value,{maximumFractionDigits:3})
-  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('recipe.unit.g'):unit==='ml'?t('recipe.unit.ml'):t('recipe.unit.pcs')
+  const unitLabel=(unit:'g'|'ml'|'pcs')=>unit==='g'?t('common.unit.g'):unit==='ml'?t('common.unit.ml'):t('common.unit.pcs')
   const quantityText=(qty:number,unit:'g'|'ml'|'pcs')=>fmt(qty/1000)+' '+unitLabel(unit)
   const expires=(date:string|undefined)=>date?t('qr.expiry',{date:displayDate(date)}):t('qr.expiryUnknown')
-  const nutrientValue=(key:typeof NUTRIENT_KEYS[number],value:number)=>fmt(value)+' '+(key==='kcal'?t('qr.kcal'):t('recipe.unit.g'))
+  const nutrientValue=(key:typeof NUTRIENT_KEYS[number],value:number)=>fmt(value)+' '+(key==='kcal'?t('common.kcal'):t('common.unit.g'))
   return {t,displayDate,fmt,quantityText,expires,nutrientValue}
 }
 function FrozenNutrition({totals}:{totals:NutritionTotals}){
@@ -42,8 +42,8 @@ export function SharePayloadPreview({envelope}:{envelope:ShareEnvelopeV1}){
   if(envelope.kind==='cooked_batch')return <div className={styles.body}><h3>{envelope.payload.lots[0]?.snapshot.title}</h3><p>{t('qr.totalServings',{count:envelope.payload.lots.reduce((sum,row)=>sum+row.portions,0)})}</p>{envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{lot.snapshot.title} · {fmt(lot.portions)} {t('qr.servingShort')}</strong><p>{t('qr.cookedDate',{date:displayDate(lot.cookedDate),expiry:expires(lot.expiresOn)})}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">{t('qr.expiredCooked')}</p>}{lot.snapshot.recipeOrigin?<p>{t('qr.snapshotOrigin',{attribution:lot.snapshot.recipeOrigin.attribution,license:lot.snapshot.recipeOrigin.license})}</p>:<small>{t('qr.noSnapshotOrigin')}</small>}<strong>{t('qr.frozenNutrition')}</strong><FrozenNutrition totals={lot.snapshot.perServing}/></div>)}</div>
   const product=products.get(envelope.payload.productRef)!,ingredient=ingredients.get(product.ingredientRef)!
   return <div className={styles.body}><h3>{product.name}</h3>{product.brand&&<p>{product.brand}</p>}{product.gtin14&&<small>{t('qr.gtin',{gtin:product.gtin14})}</small>}
-    <p>{t('qr.totalProduct',{quantity:(envelope.payload.lots.every(row=>row.units!==undefined)?fmt(envelope.payload.lots.reduce((sum,row)=>sum+(row.units??0),0))+' '+(product.purchaseMode==='packaged'?t('shopping.pack'):t('recipe.unit.pcs'))+' · ':'')+quantityText(envelope.payload.lots.reduce((sum,row)=>sum+row.quantity,0),ingredient.baseUnit)})}</p>
-    {product.nutrition?<><strong>{t('qr.nutritionBasis',{unit:product.nutrition.basis==='per100g'?t('recipe.unit.g'):t('recipe.unit.ml')})}</strong><dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{t(labels[key])}</dt><dd>{product.nutrition![key]===null?t('recipe.nutrition.unknown'):nutrientValue(key,product.nutrition![key]!)}</dd></div>)}</dl></>:<p>{t('qr.noNutrition')}</p>}
+    <p>{t('qr.totalProduct',{quantity:(envelope.payload.lots.every(row=>row.units!==undefined)?fmt(envelope.payload.lots.reduce((sum,row)=>sum+(row.units??0),0))+' '+(product.purchaseMode==='packaged'?t('shopping.pack'):t('common.unit.pcs'))+' · ':'')+quantityText(envelope.payload.lots.reduce((sum,row)=>sum+row.quantity,0),ingredient.baseUnit)})}</p>
+    {product.nutrition?<><strong>{t('qr.nutritionBasis',{unit:product.nutrition.basis==='per100g'?t('common.unit.g'):t('common.unit.ml')})}</strong><dl className={styles.metrics}>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{t(labels[key])}</dt><dd>{product.nutrition![key]===null?t('recipe.nutrition.unknown'):nutrientValue(key,product.nutrition![key]!)}</dd></div>)}</dl></>:<p>{t('qr.noNutrition')}</p>}
     {envelope.payload.lots.map((lot,i)=><div key={i} className={styles.preview}><strong>{quantityText(lot.quantity,ingredient.baseUnit)}</strong><p>{t('qr.originalPurchase',{date:displayDate(lot.purchasedOn),expiry:expires(lot.expiresOn)})}</p>{lot.expiresOn&&lot.expiresOn<today&&<p role="status">{t('qr.expiredStock')}</p>}</div>)}
   </div>
 }

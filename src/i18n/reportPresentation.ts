@@ -14,8 +14,8 @@ export function reportPresentation(locale:BuiltInLocale='ru'){
  const dateLabel=(date:string)=>formatCivilDate(locale,date,{day:'numeric',month:'long',year:'numeric'})
  const title=(kind:ReportKind)=>kind==='week'?t('report.weekTitle'):kind==='month'?t('report.monthTitle'):kind==='90'?t('report.days90Title'):t('report.periodTitle')
  const period=(report:Pick<PeriodSummary,'start'|'end'>)=>dateLabel(report.start)+' — '+dateLabel(report.end)
- const label=(key:NutrientKey)=>t(`norm.metric.${key}`)
- const unit=(key:NutrientKey)=>key==='kcal'?t('starter.kcal'):t('starter.grams')
+ const label=(key:NutrientKey)=>t(`common.nutrient.${key}`)
+ const unit=(key:NutrientKey)=>key==='kcal'?t('common.kcal'):t('common.unit.g')
  const average=(report:PeriodSummary,key:NutrientKey)=>{
   const value=report.averages[key]
   return value.average===null?t('scanner.noData'):(value.estimatedCompleteDays?'≈ ':'')+number(value.average)+' '+unit(key)
