@@ -27,7 +27,7 @@ export function scanCopy(path,source,keys){
   if(ts.isCallExpression(node)){
    const name=ts.isIdentifier(node.expression)?node.expression.text:ts.isPropertyAccessExpression(node.expression)?node.expression.name.text:''
    if(descriptors.has(name)){
-    const argument=node.arguments[0]
+    const argument=node.arguments[name==='renderMessage'?1:0]
     if(argument&&!(ts.isStringLiteral(argument)||ts.isNoSubstitutionTemplateLiteral(argument))){const expression=argument.getText(file).replace(/\s+/g,' ');count(dynamic,name+': '+expression)}
    }
   }
@@ -43,10 +43,10 @@ function generate(){
  const read=path=>readFileSync(join(root,path),'utf8')
  const keys=dictionaryKeys('src/i18n/en.ts',read),ru=dictionaryKeys('src/i18n/ru.ts',read)
  if(keys.size!==ru.size||[...keys].some(key=>!ru.has(key)))throw Error('UI copy dictionary parity mismatch')
- const sources={},references=new Set(),prefixes=new Set(),noCopyReferenceFiles=[]
+ const sources={},references=new Set(),prefixes=new Set(),noCopyReferenceFiles=[],excludedSourceFiles={}
  for(const full of files(join(root,'src')).sort()){
   const path=relative(root,full).replaceAll('\\','/')
-  if(dictionarySource(path))continue
+  if(dictionarySource(path)){excludedSourceFiles[path]=path.startsWith('src/i18n/content/')?'Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.':'Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.';continue}
   const inventory=scanCopy(path,read(path),keys)
   for(const key of Object.keys(inventory.refs))references.add(key)
   for(const prefix of Object.keys(inventory.templateFamilies))prefixes.add(prefix)
@@ -64,12 +64,12 @@ function generate(){
   'public/licenses/en.html':'English explicit legal/source page; source names, original licence notices and links retained.'
  }
  const staticAssets=Object.fromEntries(Object.entries(assets).map(([path,reason])=>[path,{sha256:createHash('sha256').update(read(path)).digest('hex'),reason}]))
- return {version:1,scannedSourceFiles:Object.keys(sources).length+noCopyReferenceFiles.length,sourceFiles:Object.keys(sources).length,dictionaryKeys:keys.size,referencedLiteralKeys:references.size,dynamicTemplateKeys,dictionaryOnly:[...keys].filter(key=>!references.has(key)&&!dynamicTemplateSet.has(key)).sort(),staticAssets,noCopyReferenceFiles,sources}
+ return {version:1,scannedSourceFiles:Object.keys(sources).length+noCopyReferenceFiles.length,sourceFiles:Object.keys(sources).length,dictionaryKeys:keys.size,referencedLiteralKeys:references.size,dynamicTemplateKeys,dictionaryOnly:[...keys].filter(key=>!references.has(key)&&!dynamicTemplateSet.has(key)).sort(),staticAssets,excludedSourceFiles,noCopyReferenceFiles,sources}
 }
 function run(){
  const result=generate(),output=JSON.stringify(result,null,2)+'\n',path=join(root,snapshot)
  if(process.argv.includes('--check')){if(readFileSync(path,'utf8')!==output)throw Error('UI copy inventory stale; review actual source paths/keys and run node scripts/audit-ui-copy.mjs')}
  else writeFileSync(path,output)
- console.log('UI copy inventory:',result.sourceFiles,'source files,',result.dictionaryKeys,'dictionary keys,',result.referencedLiteralKeys,'literal referenced keys,',result.dictionaryOnly.length,'dictionary-only/dynamic keys.')
+ console.log('UI copy inventory:',result.sourceFiles,'source files,',result.dictionaryKeys,'dictionary keys,',result.referencedLiteralKeys,'literal referenced keys,',result.dynamicTemplateKeys.length,'potential template-only keys,',result.dictionaryOnly.length,'dictionary-only keys.')
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))run()

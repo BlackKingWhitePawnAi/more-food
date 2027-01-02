@@ -162,7 +162,7 @@
 | scanner.dialog.close | scanner-close | IconButton | src/features/scanner/ScannerDialog.tsx | scanner.close | Закрывает сканер с существующим guard | Один видимый контрол |
 | scanner.dialog.root | scanner.dialog.root | Dialog | src/features/scanner/ScannerDialog.tsx | scanner.scanner, scanner.scanProduct | Общий камерный диалог | Один видимый контрол |
 | scanner.food.candidates | food-candidates-trigger | Button | src/features/scanner/vision/FoodVisionPanel.tsx | vision.candidates, vision.candidateCount | Открывает список кандидатов еды; подпись зависит от контекста | Один видимый контрол |
-| scanner.food.popup | food-candidates-popup | Popover | src/features/scanner/vision/FoodVisionPanel.tsx | vision.candidates | Список кандидатов с явным выбором; заголовок через titleId | Один видимый контрол |
+| scanner.food.popup | food-candidates-popup | Popover | src/features/scanner/vision/FoodVisionPanel.tsx | vision.popupTitle | Список кандидатов с явным выбором; заголовок через titleId | Один видимый контрол |
 | scanner.known.buy | scanner.known.buy | Button | src/features/scanner/ScannerDialog.tsx | scanner.bought | Открывает покупку найденного товара | Видимое поле открытой формы |
 | scanner.known.eat | scanner.known.eat | Dialog | src/features/smart-scanner/EatScannedProduct.tsx | scanEat.drinkNow, scanEat.eatNow | Прямое употребление товара, не из запасов | Диалог; только открытый экземпляр |
 | scanner.known.eatAction | scanner.known.eatAction | Button | src/features/scanner/ScannerDialog.tsx | scanEat.drinkNow, scanEat.consumeNow, scanEat.eatNow | Открывает быстрое употребление найденного товара | Видимое поле открытой формы |

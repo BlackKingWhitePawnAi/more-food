@@ -27,7 +27,7 @@ export const recipeIntegrationEn = {
   "recipeIntegration.import": "Import recipe",
   "recipeIntegration.importShort": "Import",
   "recipeIntegration.ai": "Import with AI",
-  "recipeIntegration.review": "Review recipe",
+  "recipeIntegration.review": "Review the recipe",
   "recipeIntegration.complete": "Import complete",
   "recipeIntegration.unknown": "Unknown",
   "recipeIntegration.saveFailed": "Could not save the recipe.",

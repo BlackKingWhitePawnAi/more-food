@@ -3,7 +3,7 @@
   "controls": [
     {
       "id": "analytics.period.select",
-      "label": "Период графиков / Неделя / Месяц",
+      "label": "Период / Неделя / Месяц",
       "kind": "SegmentedControl",
       "anchor": "tour-analytics-period",
       "keys": [
@@ -68,7 +68,7 @@
     },
     {
       "id": "analytics.trend.data",
-      "label": "Данные динамики / Факт / План",
+      "label": "Что показать / Факт / План",
       "kind": "SegmentedControl",
       "anchor": "analytics.trend.data",
       "keys": [
@@ -79,7 +79,7 @@
     },
     {
       "id": "analytics.trend.mode",
-      "label": "Режим динамики / По дням / Среднее 7 дней",
+      "label": "Как показать / По дням / Среднее за 7 дней",
       "kind": "SegmentedControl",
       "anchor": "analytics.trend.mode",
       "keys": [
@@ -90,7 +90,7 @@
     },
     {
       "id": "catalogue.ingredient.actions",
-      "label": "Действия ингредиента {name}",
+      "label": "Действия с ингредиентом {name}",
       "kind": "ActionMenu",
       "anchor": "catalogue.ingredient.actions",
       "keys": [
@@ -117,7 +117,7 @@
     },
     {
       "id": "catalogue.ingredient.density",
-      "label": "Плотность, г/мл (необязательно)",
+      "label": "Граммов в 1 мл (необязательно)",
       "kind": "Input",
       "anchor": "catalogue.ingredient.density",
       "keys": [
@@ -155,7 +155,7 @@
     },
     {
       "id": "catalogue.ingredient.pieceWeight",
-      "label": "Вес съедобной части штуки, г",
+      "label": "Вес съедобной части одной штуки, г",
       "kind": "Input",
       "anchor": "catalogue.ingredient.pieceWeight",
       "keys": [
@@ -164,7 +164,7 @@
     },
     {
       "id": "catalogue.ingredient.save",
-      "label": "Сохранить / Сохранение…",
+      "label": "Сохранить / Сохраняем…",
       "kind": "Button",
       "anchor": "catalogue.ingredient.save",
       "keys": [
@@ -174,7 +174,7 @@
     },
     {
       "id": "catalogue.ingredient.unit",
-      "label": "Базовая единица",
+      "label": "Основная единица измерения",
       "kind": "Select",
       "anchor": "catalogue.ingredient.unit",
       "keys": [
@@ -210,7 +210,7 @@
     },
     {
       "id": "catalogue.list.label",
-      "label": "Распознать фото этикетки / Этикетка",
+      "label": "Распознать этикетку по фото / Этикетка",
       "kind": "Button",
       "anchor": "catalogue.list.label",
       "keys": [
@@ -239,7 +239,7 @@
     },
     {
       "id": "catalogue.list.search",
-      "label": "Поиск в каталоге",
+      "label": "Найти в каталоге",
       "kind": "SearchField",
       "anchor": "catalogue.list.search",
       "keys": [
@@ -248,7 +248,7 @@
     },
     {
       "id": "catalogue.list.tabs",
-      "label": "Вид каталога / Ингредиенты ({value}) / Товары ({value})",
+      "label": "Каталог / Ингредиенты ({value}) / Товары ({value})",
       "kind": "SegmentedControl",
       "anchor": "tour-products-tabs",
       "keys": [
@@ -259,7 +259,7 @@
     },
     {
       "id": "catalogue.product.actions",
-      "label": "Действия товара {name}",
+      "label": "Действия с товаром {name}",
       "kind": "ActionMenu",
       "anchor": "catalogue.product.actions",
       "keys": [
@@ -268,7 +268,7 @@
     },
     {
       "id": "catalogue.product.barcode",
-      "label": "Сканировать заново / Сканировать штрихкод",
+      "label": "Сканировать снова / Сканировать штрихкод",
       "kind": "Button",
       "anchor": "catalogue.product.barcode",
       "keys": [
@@ -296,7 +296,7 @@
     },
     {
       "id": "catalogue.product.createIngredient",
-      "label": "Создать ингредиент",
+      "label": "Добавить ингредиент",
       "kind": "IconButton",
       "anchor": "catalogue.product.createIngredient",
       "keys": [
@@ -351,7 +351,7 @@
     },
     {
       "id": "catalogue.product.packageUnit",
-      "label": "Единица фасовки",
+      "label": "Единица измерения упаковки",
       "kind": "Select",
       "anchor": "catalogue.product.packageUnit",
       "keys": [
@@ -360,7 +360,7 @@
     },
     {
       "id": "catalogue.product.save",
-      "label": "Сохранить / Сохранение…",
+      "label": "Сохранить / Сохраняем…",
       "kind": "Button",
       "anchor": "catalogue.product.save",
       "keys": [
@@ -370,7 +370,7 @@
     },
     {
       "id": "catalogue.product.shelfLife",
-      "label": "Расчётный срок хранения, дней",
+      "label": "Примерный срок хранения, дней",
       "kind": "Input",
       "anchor": "catalogue.product.shelfLife",
       "keys": [
@@ -397,7 +397,7 @@
     },
     {
       "id": "header.notifications.open",
-      "label": "Уведомления, непрочитанных: {count} / Уведомления",
+      "label": "Уведомления: {count} непрочитанных / Уведомления",
       "kind": "IconButton",
       "anchor": "tour-notifications",
       "keys": [
@@ -452,7 +452,7 @@
     },
     {
       "id": "map.places.category",
-      "label": "Категория места / Все / Магазины / Кафе и рестораны / Избранное",
+      "label": "Места / Все / Магазины / Кафе и рестораны / Избранное",
       "kind": "SegmentedControl",
       "anchor": "map.places.category",
       "keys": [
@@ -484,7 +484,7 @@
     },
     {
       "id": "map.places.search",
-      "label": "Поиск мест",
+      "label": "Найти место",
       "kind": "SearchField",
       "anchor": "map.places.search",
       "keys": [
@@ -493,7 +493,7 @@
     },
     {
       "id": "map.screen.root",
-      "label": "Карта заведений",
+      "label": "Карта",
       "kind": "Screen",
       "anchor": "map.screen.root",
       "keys": [
@@ -522,7 +522,7 @@
     },
     {
       "id": "map.venue.kind",
-      "label": "Тип заведения",
+      "label": "Что за заведение",
       "kind": "Select",
       "anchor": "map.venue.kind",
       "keys": [
@@ -567,7 +567,7 @@
     },
     {
       "id": "meal.actual.time",
-      "label": "Время употребления",
+      "label": "Время приёма пищи",
       "kind": "Input",
       "anchor": "meal.actual.time",
       "keys": [
@@ -576,7 +576,7 @@
     },
     {
       "id": "meal.composer.cook",
-      "label": "Запланировать приготовление / Готовить",
+      "label": "Запланировать приготовление / Приготовить",
       "kind": "Button",
       "anchor": "tour-plan-cook",
       "keys": [
@@ -586,7 +586,7 @@
     },
     {
       "id": "meal.composer.eat",
-      "label": "Добавить употребление / Запланировать съесть / Съесть / Запланировать",
+      "label": "Записать приём пищи / Запланировать приём пищи / Съесть / Запланировать",
       "kind": "Button",
       "anchor": "tour-plan-eat",
       "keys": [
@@ -598,7 +598,7 @@
     },
     {
       "id": "meal.cooking.createRecipe",
-      "label": "Создать рецепт",
+      "label": "Добавить рецепт",
       "kind": "IconButton",
       "anchor": "meal.cooking.createRecipe",
       "keys": [
@@ -616,7 +616,7 @@
     },
     {
       "id": "meal.cooking.dialog",
-      "label": "Добавить готовую партию / Запланировать готовую партию / Новое приготовление",
+      "label": "Добавить готовые порции / Запланировать приготовление / Приготовить блюдо",
       "kind": "Dialog",
       "anchor": "meal.cooking.dialog",
       "keys": [
@@ -645,7 +645,7 @@
     },
     {
       "id": "meal.cooking.servings",
-      "label": "Приготовить порций",
+      "label": "Сколько порций приготовить",
       "kind": "Input",
       "anchor": "meal.cooking.servings",
       "keys": [
@@ -663,7 +663,7 @@
     },
     {
       "id": "meal.eating.createBatch",
-      "label": "Создать готовую партию / Запланировать приготовление партии",
+      "label": "Добавить готовые порции / Запланировать приготовление",
       "kind": "IconButton",
       "anchor": "meal.eating.createBatch",
       "keys": [
@@ -682,7 +682,7 @@
     },
     {
       "id": "meal.eating.dialog",
-      "label": "Добавить употребление / Запланировать употребление",
+      "label": "Записать приём пищи / Запланировать приём пищи",
       "kind": "Dialog",
       "anchor": "meal.eating.dialog",
       "keys": [
@@ -692,7 +692,7 @@
     },
     {
       "id": "meal.eating.servings",
-      "label": "Порций",
+      "label": "Порции",
       "kind": "Input",
       "anchor": "meal.eating.servings",
       "keys": [
@@ -701,7 +701,7 @@
     },
     {
       "id": "meal.eating.source",
-      "label": "Источник употребления / Готовое блюдо / Товар из запасов / Рестораны",
+      "label": "Что добавить в рацион / Готовое блюдо / Товар из запасов / Рестораны",
       "kind": "SegmentedControl",
       "anchor": "meal.eating.source",
       "keys": [
@@ -713,7 +713,7 @@
     },
     {
       "id": "meal.event.copy",
-      "label": "Копировать событие",
+      "label": "Копировать запись",
       "kind": "Dialog",
       "anchor": "meal.event.copy",
       "keys": [
@@ -722,7 +722,7 @@
     },
     {
       "id": "meal.event.move",
-      "label": "Перенести событие",
+      "label": "Перенести запись",
       "kind": "Dialog",
       "anchor": "meal.event.move",
       "keys": [
@@ -731,7 +731,7 @@
     },
     {
       "id": "meal.ration.summary",
-      "label": "Дневной прогресс КБЖУ",
+      "label": "КБЖУ за день",
       "kind": "Card",
       "anchor": "day-ration-dashboard",
       "keys": [
@@ -756,7 +756,7 @@
     },
     {
       "id": "meal.restaurant.createDish",
-      "label": "Добавить ресторанное блюдо",
+      "label": "Добавить блюдо из ресторана",
       "kind": "IconButton",
       "anchor": "restaurant-eating-create-dish",
       "keys": [
@@ -774,7 +774,7 @@
     },
     {
       "id": "meal.restaurant.dish",
-      "label": "Ресторанное блюдо",
+      "label": "Блюдо из ресторана",
       "kind": "SearchSelect",
       "anchor": "restaurant-eating-dish",
       "keys": [
@@ -783,7 +783,7 @@
     },
     {
       "id": "meal.restaurant.quantity",
-      "label": "Выпитое количество / Съеденное количество / Порций",
+      "label": "Сколько выпили / Сколько съели / Порции",
       "kind": "Input",
       "anchor": "meal.restaurant.quantity",
       "keys": [
@@ -794,7 +794,7 @@
     },
     {
       "id": "meal.restaurant.quantityMode",
-      "label": "Способ указания количества / Порции / Количество ({unit})",
+      "label": "Как указать количество / Порции / Количество ({unit})",
       "kind": "SegmentedControl",
       "anchor": "meal.restaurant.quantityMode",
       "keys": [
@@ -871,7 +871,7 @@
     },
     {
       "id": "meal.stock.submit",
-      "label": "Записать в дневник / Запланировать употребление товара",
+      "label": "Записать в дневник / Запланировать приём пищи",
       "kind": "Button",
       "anchor": "meal.stock.submit",
       "keys": [
@@ -944,7 +944,7 @@
     },
     {
       "id": "notifications.dialog.root",
-      "label": "Центр уведомлений / Уведомления",
+      "label": "Уведомления",
       "kind": "Dialog",
       "anchor": "notifications.dialog.root",
       "keys": [
@@ -954,7 +954,7 @@
     },
     {
       "id": "onboarding.coach.next",
-      "label": "Далее в обзоре / Завершить обзор / Готово / Далее",
+      "label": "Продолжить обзор / Завершить обзор / Готово / Далее",
       "kind": "Button",
       "anchor": "tour-forward",
       "keys": [
@@ -994,7 +994,7 @@
     },
     {
       "id": "recipes.card.edit",
-      "label": "Редактировать рецепт",
+      "label": "Изменить рецепт",
       "kind": "IconButton",
       "anchor": "recipes.card.edit",
       "keys": [
@@ -1030,7 +1030,7 @@
     },
     {
       "id": "recipes.editor.createIngredient",
-      "label": "Создать ингредиент {count}",
+      "label": "Добавить ингредиент {count}",
       "kind": "IconButton",
       "anchor": "recipes.editor.createIngredient",
       "keys": [
@@ -1039,7 +1039,7 @@
     },
     {
       "id": "recipes.editor.createProduct",
-      "label": "Создать товар {count}",
+      "label": "Добавить товар {count}",
       "kind": "IconButton",
       "anchor": "recipes.editor.createProduct",
       "keys": [
@@ -1048,7 +1048,7 @@
     },
     {
       "id": "recipes.editor.dialog",
-      "label": "Новый рецепт / Редактировать рецепт / Проверка рецепта / Импорт с ИИ / Импорт рецепта",
+      "label": "Новый рецепт / Изменить рецепт / Проверьте рецепт / Импорт с ИИ / Импорт рецепта",
       "kind": "Dialog",
       "anchor": "recipes.editor.dialog",
       "keys": [
@@ -1097,7 +1097,7 @@
     },
     {
       "id": "recipes.editor.save",
-      "label": "Сохранение… / Сохранить рецепт",
+      "label": "Сохраняем… / Сохранить рецепт",
       "kind": "Button",
       "anchor": "recipes.editor.save",
       "keys": [
@@ -1125,7 +1125,7 @@
     },
     {
       "id": "recipes.editor.yield",
-      "label": "Масса готового блюда, г (необязательно)",
+      "label": "Вес готового блюда, г (необязательно)",
       "kind": "Input",
       "anchor": "recipes.editor.yield",
       "keys": [
@@ -1143,7 +1143,7 @@
     },
     {
       "id": "recipes.import.next",
-      "label": "Распознать рецепт / Проверить JSON / Загрузить JSON / К ингредиентам / К итогам / Подтвердить и далее / Сохранение… / Сохранить рецепт / Продолжить / К рецептам / Готово",
+      "label": "Распознать рецепт / Проверить JSON / Загрузить JSON / К ингредиентам / К итогам / Подтвердить и продолжить / Сохраняем… / Сохранить рецепт / Продолжить / К рецептам / Готово",
       "kind": "Button",
       "anchor": "recipes.import.next",
       "keys": [
@@ -1162,7 +1162,7 @@
     },
     {
       "id": "recipes.import.wizard",
-      "label": "Проверка рецепта / Импорт с ИИ / Импорт завершён / Импорт рецепта",
+      "label": "Проверьте рецепт / Импорт с ИИ / Импорт завершён / Импорт рецепта",
       "kind": "Wizard",
       "anchor": "recipe-import-wizard",
       "keys": [
@@ -1213,7 +1213,7 @@
     },
     {
       "id": "recipes.list.map",
-      "label": "Меню заведения через карту",
+      "label": "Найти меню заведения на карте",
       "kind": "MenuItem",
       "anchor": "recipes.list.map",
       "keys": [
@@ -1231,7 +1231,7 @@
     },
     {
       "id": "recipes.list.scope",
-      "label": "Область рецептов / Все / Домашние / Рестораны",
+      "label": "Какие рецепты показать / Все / Домашние / Рестораны",
       "kind": "SegmentedControl",
       "anchor": "recipes.list.scope",
       "keys": [
@@ -1243,7 +1243,7 @@
     },
     {
       "id": "recipes.list.search",
-      "label": "Поиск рецептов",
+      "label": "Найти рецепт",
       "kind": "SearchField",
       "anchor": "recipes.list.search",
       "keys": [
@@ -1293,7 +1293,7 @@
     },
     {
       "id": "restaurant.dish.editor",
-      "label": "Карточка ресторанного блюда",
+      "label": "Блюдо из ресторана",
       "kind": "Dialog",
       "anchor": "restaurant.dish.editor",
       "keys": [
@@ -1302,7 +1302,7 @@
     },
     {
       "id": "restaurant.dish.ingredient",
-      "label": "Каталог {count}",
+      "label": "Ингредиент из каталога {count}",
       "kind": "SearchSelect",
       "anchor": "restaurant.dish.ingredient",
       "keys": [
@@ -1311,7 +1311,7 @@
     },
     {
       "id": "restaurant.dish.manualNutrition",
-      "label": "Ручное уточнение КБЖУ на порцию",
+      "label": "Уточнить КБЖУ на порцию вручную",
       "kind": "Disclosure",
       "anchor": "restaurant.dish.manualNutrition",
       "keys": [
@@ -1329,7 +1329,7 @@
     },
     {
       "id": "restaurant.dish.portion",
-      "label": "Выход порции",
+      "label": "Размер порции",
       "kind": "Input",
       "anchor": "restaurant.dish.portion",
       "keys": [
@@ -1365,7 +1365,7 @@
     },
     {
       "id": "restaurant.eating.dialog",
-      "label": "Ресторанное употребление",
+      "label": "Приём пищи в ресторане",
       "kind": "Dialog",
       "anchor": "restaurant.eating.dialog",
       "keys": [
@@ -1374,7 +1374,7 @@
     },
     {
       "id": "restaurant.list.dish",
-      "label": "Поиск ресторанных блюд",
+      "label": "Найти блюдо из ресторана",
       "kind": "SearchSelect",
       "anchor": "restaurant.list.dish",
       "keys": [
@@ -1383,7 +1383,7 @@
     },
     {
       "id": "restaurant.list.screen",
-      "label": "Ресторанные рецепты",
+      "label": "Рецепты из ресторанов",
       "kind": "Screen",
       "anchor": "restaurant-recipes",
       "keys": [
@@ -1392,7 +1392,7 @@
     },
     {
       "id": "restaurant.list.venue",
-      "label": "Фильтр по заведению",
+      "label": "Заведение",
       "kind": "SearchSelect",
       "anchor": "restaurant.list.venue",
       "keys": [
@@ -1448,7 +1448,7 @@
     },
     {
       "id": "scanner.food.candidates",
-      "label": "Варианты распознавания еды / Еда · вариантов: {count}",
+      "label": "Что это за блюдо / Еда · вариантов: {count}",
       "kind": "Button",
       "anchor": "food-candidates-trigger",
       "keys": [
@@ -1458,11 +1458,11 @@
     },
     {
       "id": "scanner.food.popup",
-      "label": "Варианты распознавания еды",
+      "label": "На что похоже блюдо",
       "kind": "Popover",
       "anchor": "food-candidates-popup",
       "keys": [
-        "vision.candidates"
+        "vision.popupTitle"
       ]
     },
     {
@@ -1486,7 +1486,7 @@
     },
     {
       "id": "scanner.known.eatAction",
-      "label": "Выпить сейчас / Употребить сейчас / Съесть сейчас",
+      "label": "Выпить сейчас / Записать в дневник / Съесть сейчас",
       "kind": "Button",
       "anchor": "scanner.known.eatAction",
       "keys": [
@@ -1524,7 +1524,7 @@
     },
     {
       "id": "scanner.unknown.consume",
-      "label": "Выпить сейчас / Съесть сейчас / Употребить сейчас",
+      "label": "Выпить сейчас / Съесть сейчас / Записать в дневник",
       "kind": "Dialog",
       "anchor": "scanner.unknown.consume",
       "keys": [
@@ -1535,7 +1535,7 @@
     },
     {
       "id": "scanner.unknown.create",
-      "label": "Создать товар",
+      "label": "Добавить товар",
       "kind": "Button",
       "anchor": "scanner.unknown.create",
       "keys": [
@@ -1544,7 +1544,7 @@
     },
     {
       "id": "scanner.unknown.eat",
-      "label": "Употребить сейчас",
+      "label": "Записать в дневник",
       "kind": "Button",
       "anchor": "scanner.unknown.eat",
       "keys": [
@@ -1562,7 +1562,7 @@
     },
     {
       "id": "settings.backup.choose",
-      "label": "Выбрать резервную копию для восстановления",
+      "label": "Выбрать резервную копию",
       "kind": "FileInput",
       "anchor": "settings.backup.choose",
       "keys": [
@@ -1689,7 +1689,7 @@
     },
     {
       "id": "settings.nutrition.calculatorDialog",
-      "label": "Расчёт суточной нормы КБЖУ",
+      "label": "Рассчитать дневную норму КБЖУ",
       "kind": "Dialog",
       "anchor": "settings.nutrition.calculatorDialog",
       "keys": [
@@ -1707,7 +1707,7 @@
     },
     {
       "id": "settings.nutrition.manualDialog",
-      "label": "Ручная настройка нормы КБЖУ",
+      "label": "Задать норму КБЖУ вручную",
       "kind": "Dialog",
       "anchor": "settings.nutrition.manualDialog",
       "keys": [
@@ -1716,7 +1716,7 @@
     },
     {
       "id": "settings.theme.choose",
-      "label": "Режим темы / Светлая / Тёмная / По расписанию",
+      "label": "Тема / Светлая / Тёмная / По расписанию",
       "kind": "SegmentedControl",
       "anchor": "settings.theme.choose",
       "keys": [
@@ -1762,7 +1762,7 @@
     },
     {
       "id": "shared.operation.open",
-      "label": "Незавершённые операции: {count}",
+      "label": "Незавершённые дела: {count}",
       "kind": "Button",
       "anchor": "shared.operation.open",
       "keys": [
@@ -1805,7 +1805,7 @@
     },
     {
       "id": "sharing.dialog.commit",
-      "label": "Сохранение… / Поделился",
+      "label": "Сохраняем… / Поделился",
       "kind": "Button",
       "anchor": "sharing.dialog.commit",
       "keys": [
@@ -1949,7 +1949,7 @@
     },
     {
       "id": "shopping.receipt.createProduct",
-      "label": "Создать товар",
+      "label": "Добавить товар",
       "kind": "IconButton",
       "anchor": "stock-receipt-create-product",
       "keys": [
@@ -2038,7 +2038,7 @@
     },
     {
       "id": "shopping.receipt.source",
-      "label": "Источник запаса / Покупка / Запас дома",
+      "label": "Откуда товар / Покупка / Запас дома",
       "kind": "SegmentedControl",
       "anchor": "stock-receipt-source",
       "keys": [
@@ -2049,7 +2049,7 @@
     },
     {
       "id": "shopping.receipt.submit",
-      "label": "Подтвердить / Подтвердить покупку / Подтвердить запас дома",
+      "label": "Подтвердить / Подтвердить покупку / Добавить в запасы",
       "kind": "Button",
       "anchor": "stock-receipt-submit",
       "keys": [
@@ -2060,7 +2060,7 @@
     },
     {
       "id": "shopping.stock.adjust",
-      "label": "Коррекция остатка",
+      "label": "Изменить остаток",
       "kind": "Dialog",
       "anchor": "shopping.stock.adjust",
       "keys": [
@@ -2188,7 +2188,7 @@
     },
     {
       "id": "catalogue.catalogueScreen.recognizeLabel",
-      "label": "Распознать фото этикетки",
+      "label": "Распознать этикетку по фото",
       "kind": "Button",
       "anchor": "catalogue.catalogueScreen.recognizeLabel",
       "keys": [
@@ -3160,7 +3160,7 @@
     },
     {
       "id": "mealPlan.plannedEatingDialog.planEatAria",
-      "label": "Запланировать съесть",
+      "label": "Запланировать приём пищи",
       "kind": "Button",
       "anchor": "mealPlan.plannedEatingDialog.planEatAria",
       "keys": [
@@ -5721,7 +5721,7 @@
     },
     {
       "id": "mealPlan.plannedEatingDialog.title",
-      "label": "Записать в дневник / Запланировать употребление",
+      "label": "Записать в дневник / Запланировать приём пищи",
       "kind": "Button",
       "anchor": "mealPlan.plannedEatingDialog.title",
       "keys": [
@@ -5978,7 +5978,7 @@
     },
     {
       "id": "sharing.shareReceivePanel.addStock",
-      "label": "Сохранение… / Сохранить рецепт / Добавить в запасы",
+      "label": "Сохраняем… / Сохранить рецепт / Добавить в запасы",
       "kind": "Button",
       "anchor": "sharing.shareReceivePanel.addStock",
       "keys": [
@@ -6027,7 +6027,7 @@
     },
     {
       "id": "shopping.shopping.adjust",
-      "label": "Коррекция остатка",
+      "label": "Изменить остаток",
       "kind": "Button",
       "anchor": "shopping.shopping.adjust",
       "keys": [

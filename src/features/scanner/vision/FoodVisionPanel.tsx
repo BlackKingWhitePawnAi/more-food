@@ -92,7 +92,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
  function choose(text:string){setSearch(text);setSelected(undefined)}
  return <section className={styles.foodPopup} id={id} aria-labelledby={titleId} data-testid="food-candidates-popup">
   <header className={styles.foodPopupHeader}>
-   <h3 id={titleId} ref={title} tabIndex={-1}>{t('vision.candidates')}</h3>
+   <h3 id={titleId} ref={title} tabIndex={-1}>{t('vision.popupTitle')}</h3>
    <Button data-testid="scanner.foodVisionPanel.closeCandidates" variant="text" onClick={onClose}>{t('vision.closeCandidates')}</Button>
   </header>
   <p className={styles.hint}>{t('vision.candidateHint')}</p>

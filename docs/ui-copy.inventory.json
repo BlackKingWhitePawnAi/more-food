@@ -2,8 +2,8 @@
   "version": 1,
   "scannedSourceFiles": 297,
   "sourceFiles": 131,
-  "dictionaryKeys": 4801,
-  "referencedLiteralKeys": 3038,
+  "dictionaryKeys": 4802,
+  "referencedLiteralKeys": 3039,
   "dynamicTemplateKeys": [
     "backup.failure.file.array",
     "backup.failure.file.baseUnit",
@@ -1789,6 +1789,46 @@
       "reason": "English explicit legal/source page; source names, original licence notices and links retained."
     }
   },
+  "excludedSourceFiles": {
+    "src/i18n/content/diagnosticsAgreement.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/content/ingredients.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/content/products.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/content/savedStarter.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/content/starter.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/content/vision.ts": "Source-derived data projection; separate content inventory and generate-ready-i18n --check, not UI message usage.",
+    "src/i18n/en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/analytics-domain.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/analytics-domain.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/analytics-integration.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/analytics-integration.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/backup-integration.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/backup-integration.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/backup-phase-c.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/backup-phase-c.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/catalogue-errors.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/catalogue-errors.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/diagnostics-geo.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/diagnostics-geo.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/meal-integration.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/meal-integration.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/nutrition-domain.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/nutrition-domain.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/planning-errors.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/planning-errors.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/quantity-errors.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/quantity-errors.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/recipe-integration.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/recipe-integration.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/share-phase-c.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/share-phase-c.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/source-language.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/source-language.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/starter-integration.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/starter-integration.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/venue-domain.en.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/messages/venue-domain.ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site.",
+    "src/i18n/ru.ts": "Canonical EN/RU dictionary definition, verified by exact parity and typed message tests; not a UI reference site."
+  },
   "noCopyReferenceFiles": [
     "src/app/appVersion.ts",
     "src/app/minimizeMotion.ts",
@@ -2193,7 +2233,7 @@
         "nutrition.targets.shape": 1
       },
       "dynamic": {
-        "renderMessage: canonical": 1
+        "renderMessage: description": 1
       },
       "attributes": {},
       "templateFamilies": {
@@ -2265,7 +2305,7 @@
         "message: `venue.validation.fields.${path}`": 1,
         "message: `venue.validation.text.${path}`": 1,
         "message: key": 1,
-        "renderMessage: canonical": 1
+        "renderMessage: description": 1
       },
       "attributes": {},
       "templateFamilies": {
@@ -2655,7 +2695,10 @@
         "sourceLanguage.saveFailed": 2
       },
       "dynamic": {
-        "renderMessage: t": 4,
+        "renderMessage: error": 1,
+        "renderMessage: note": 1,
+        "renderMessage: removeError": 1,
+        "renderMessage: warning": 1,
         "t: `catalogue.basisHint.${basisHint}`": 1,
         "t: `common.unit.${unit}`": 1,
         "t: `recipe.nutrition.${key}`": 1
@@ -2710,7 +2753,7 @@
         "off.reason.photoUnavailable": 1
       },
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: notice": 1
       },
       "attributes": {
         "alt": 1,
@@ -2776,7 +2819,9 @@
         "scanner.offSearch": 1
       },
       "dynamic": {
-        "renderMessage: t": 3,
+        "renderMessage: offDraftIssueMessage(draft,'ambiguous',index)": 1,
+        "renderMessage: offDraftIssueMessage(draft,'missing',index)": 1,
+        "renderMessage: result.message": 1,
         "t: `common.unit.${draft.packageUnit}`": 1,
         "t: `recipe.nutrition.${key}`": 1,
         "t: draft.nutrition.basis==='per100g'?'catalogue.nutrition100g':'catalogue.nutrition100ml'": 1
@@ -2833,7 +2878,8 @@
         "recipe.nutrition.proteinG": 1
       },
       "dynamic": {
-        "renderMessage: legacyRu": 2,
+        "renderMessage: item": 1,
+        "renderMessage: reasonMessage": 1,
         "t: `common.unit.${value.unit}`": 1,
         "t: value.preparation==='dry'?'catalogue.merge.nutritionDry':value.preparation==='prepared'?'catalogue.merge.nutritionPrepared':'catalogue.merge.nutrition'": 1
       },
@@ -2877,7 +2923,7 @@
       },
       "dynamic": {
         "describeMessage: `errorReport.copied.${field}`": 1,
-        "renderMessage: t": 1,
+        "renderMessage: feedback": 1,
         "t: `errorReport.code.${report.code}`": 1,
         "t: report.available?'errorReport.openMailFile':'errorReport.openMail'": 1
       },
@@ -3020,7 +3066,12 @@
         "recipe.nutrition.proteinG": 1
       },
       "dynamic": {
-        "renderMessage: t": 6,
+        "renderMessage: error": 1,
+        "renderMessage: frame.label": 1,
+        "renderMessage: frame.textLabel": 1,
+        "renderMessage: labelIssueMessage(draft.issueCodes?.[index],issue)": 1,
+        "renderMessage: labelIssueMessage(validationWarningCodes?.[index],warning)": 1,
+        "renderMessage: progress.labelMessage??progress.label": 1,
         "t: offersChoice?'ocr.fieldOptions':'ocr.fieldSource'": 1,
         "t: selection.manual.length?'ocr.currentManual':'ocr.currentConfirmed'": 1
       },
@@ -3076,7 +3127,7 @@
         "ocr.quality.overexposed": 1
       },
       "dynamic": {
-        "renderMessage: t": 2
+        "renderMessage: error": 2
       },
       "attributes": {
         "alt": 1,
@@ -3122,7 +3173,7 @@
         "ocr.progress.setup": 1
       },
       "dynamic": {
-        "renderMessage: t??defaultT": 1
+        "renderMessage: labelMessage": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -3145,7 +3196,7 @@
         "ocr.validation.whole": 1
       },
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: description": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -3328,7 +3379,8 @@
       "dynamic": {
         "describeMessage: `map.${error.reason}`": 1,
         "describeMessage: error instanceof CityLoadError?`map.${error.reason}`:'map.cityLoadError'": 1,
-        "renderMessage: t": 2,
+        "renderMessage: cityErrorMessage": 1,
+        "renderMessage: errorState.message": 1,
         "t: `map.kind.${(place??candidate)!.kind}`": 1,
         "t: `map.kind.${v.kind}`": 3,
         "t: `map.match.${matchMenuNutrition(n,thresholds)}`": 1,
@@ -3446,7 +3498,8 @@
         "venue.menu.unparsedLine": 1
       },
       "dynamic": {
-        "renderMessage: t": 2,
+        "renderMessage: parserMenuWarning(w)??w": 1,
+        "renderMessage: restaurantNutritionWarning(w)??w": 1,
         "t: `common.unit.${unit}`": 1,
         "t: `restaurant.nutrient.${k}`": 3,
         "t: `restaurant.source.${r.amountSource}`": 1,
@@ -3963,7 +4016,7 @@
         "starter.title": 2
       },
       "dynamic": {
-        "renderMessage: t": 1,
+        "renderMessage: blockedMessage??describeMessage('recipeIntegration.blockInvalid')": 1,
         "t: `planCooking.weekday.${d.id}`": 1,
         "t: `recipe.category.${r.category}`": 2,
         "t: `recipe.category.${selectedCategory}`": 1
@@ -4266,7 +4319,7 @@
         "scanner.source.off": 1
       },
       "dynamic": {
-        "renderMessage: t": 1,
+        "renderMessage: loadError": 1,
         "t: `common.unit.${unit}`": 1,
         "t: `recipe.nutrition.${key}`": 1,
         "t: e.basis==='per100ml'?'catalogue.per100ml':'catalogue.per100g'": 1,
@@ -4330,7 +4383,7 @@
         "correction.refresh": 1
       },
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: loadError": 1
       },
       "attributes": {
         "aria-label": 1,
@@ -4473,7 +4526,8 @@
         "notice.undoConsumptionFailed": 1
       },
       "dynamic": {
-        "renderMessage: t": 2
+        "renderMessage: description": 1,
+        "renderMessage: errorDescription": 1
       },
       "attributes": {},
       "templateFamilies": {
@@ -4716,7 +4770,8 @@
         "message: !row.crossCheckAccepted?'recipeIntegration.chooseRightAmount':'recipeIntegration.amountUnitRequired'": 1,
         "message: target==='g'?'recipeIntegration.massNonzero':'recipeIntegration.volumeNonzero'": 1,
         "message: target==='g'?'recipeIntegration.massPositive':'recipeIntegration.volumePositive'": 1,
-        "renderMessage: t": 5,
+        "renderMessage: domainImportError(preview.error)": 1,
+        "renderMessage: error": 4,
         "t: `recipe.category.${category}`": 1,
         "t: `recipe.category.${value}`": 1,
         "t: `recipe.nutrition.${key}`": 1,
@@ -4932,7 +4987,12 @@
         "sourceLanguage.showTranslation": 1
       },
       "dynamic": {
-        "renderMessage: t": 9,
+        "renderMessage: error": 3,
+        "renderMessage: recipeDomainMessage(nutrition.error)": 1,
+        "renderMessage: recipeDomainMessage(preview.error)": 2,
+        "renderMessage: servingsError": 1,
+        "renderMessage: titleError": 1,
+        "renderMessage: yieldError": 1,
         "t: `common.unit.${id}`": 1,
         "t: `common.unit.${quantity.unit}`": 1,
         "t: `recipe.category.${category}`": 1,
@@ -5239,7 +5299,11 @@
         "shopping.quantity": 2
       },
       "dynamic": {
-        "renderMessage: t": 5,
+        "renderMessage: cameraWarningMessage": 1,
+        "renderMessage: errorMessage": 1,
+        "renderMessage: offDraftIssueMessage(offResult.draft,'ambiguous',index)": 1,
+        "renderMessage: offDraftIssueMessage(offResult.draft,'missing',index)": 1,
+        "renderMessage: offFailureMessage(offResult)": 1,
         "t: `scanner.source.${provenance.source}`": 1
       },
       "attributes": {
@@ -5263,7 +5327,7 @@
         "vision.cancel": 1,
         "vision.candidateCount": 1,
         "vision.candidateHint": 1,
-        "vision.candidates": 2,
+        "vision.candidates": 1,
         "vision.closeCandidates": 1,
         "vision.continueProduct": 1,
         "vision.kind.prepared": 1,
@@ -5276,6 +5340,7 @@
         "vision.noModels": 1,
         "vision.noResponse": 1,
         "vision.notConfident": 1,
+        "vision.popupTitle": 1,
         "vision.progress": 2,
         "vision.ready": 1,
         "vision.recognizing": 2,
@@ -5289,7 +5354,10 @@
         "vision.statusDetail": 1
       },
       "dynamic": {
-        "renderMessage: t": 4,
+        "renderMessage: error": 1,
+        "renderMessage: progress.message": 1,
+        "renderMessage: value.message===undefined?message('vision.noResponse'):visionStatusMessage(value.message,value.reason)": 1,
+        "renderMessage: vision.error": 1,
         "t: failed.length===2?'vision.noModels':'vision.someUnavailable'": 1,
         "t: kindLabel[r.kind]": 1,
         "t: selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat'": 1,
@@ -5424,7 +5492,8 @@
         "common.cancel": 1
       },
       "dynamic": {
-        "renderMessage: t": 2,
+        "renderMessage: error": 1,
+        "renderMessage: fileError": 1,
         "t: messageKey": 1,
         "t: notice": 1
       },
@@ -5595,7 +5664,8 @@
         "norm.yesApplicable": 1
       },
       "dynamic": {
-        "renderMessage: t": 3,
+        "renderMessage: data.error": 1,
+        "renderMessage: saveError": 2,
         "t: `common.nutrient.${key}`": 2,
         "t: `norm.activity.${key}`": 3,
         "t: `norm.activityHint.${draft.activity}`": 1,
@@ -5699,7 +5769,7 @@
         "qr.rendering": 1
       },
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: error": 1
       },
       "attributes": {
         "aria-label": 1
@@ -5761,7 +5831,7 @@
         "qr.wholeServingsHint": 1
       },
       "dynamic": {
-        "renderMessage: t": 1,
+        "renderMessage: error": 1,
         "t: target.kind==='cooked_batch'?'qr.availabilityChanged':'qr.stockAvailabilityChanged'": 1,
         "t: target.kind==='cooked_batch'?'qr.checkingServings':'qr.checkingStock'": 1
       },
@@ -5830,7 +5900,9 @@
         "shopping.pack": 1
       },
       "dynamic": {
-        "renderMessage: t": 3,
+        "renderMessage: data.error": 1,
+        "renderMessage: error": 1,
+        "renderMessage: shareFailureMessage(preview.conflict)??message('share.failure.raw.catalogueConflict')": 1,
         "t: labels[key]": 2
       },
       "attributes": {
@@ -5851,7 +5923,7 @@
         "shopping.pack": 1
       },
       "dynamic": {
-        "renderMessage: createTranslator(locale)": 1,
+        "renderMessage: target.titleMessage": 1,
         "t: p.kind==='cooked-date'?'meal.batchFrom':'shopping.batchFrom'": 1,
         "t: target.purchaseMode==='packaged'?'shopping.pack':'common.unit.pcs'": 1
       },
@@ -6062,7 +6134,7 @@
         "localizedValue: (_t,locale)=>{const item=ingredientsById.get(row.ingredientId);return item?ingredientPresentation(item,locale).name:row.ingredientId}": 1,
         "localizedValue: (_t,locale)=>formatPlanningQuantity(l.remainingQty,l.unit,locale)": 1,
         "localizedValue: (_t,locale)=>formatPlanningQuantity(row.additionalShort,row.unit,locale)": 1,
-        "renderMessage: t": 1,
+        "renderMessage: forecast.error": 1,
         "t: `shopping.operation.${operationLabelCode(o)}`": 1,
         "t: `shopping.reversal.${reason}`": 1,
         "t: `shopping.warning.${w.code}`": 1,
@@ -6377,7 +6449,10 @@
       "dynamic": {
         "message: `common.unit.${ingredient.baseUnit}`": 1,
         "message: key": 1,
-        "renderMessage: t": 4
+        "renderMessage: describeReceiptMessage(warning)??warning": 1,
+        "renderMessage: progress.labelMessage??progress.label": 1,
+        "renderMessage: saveError??action.error": 1,
+        "renderMessage: sourceError": 1
       },
       "attributes": {
         "aria-label": 2,
@@ -6459,7 +6534,7 @@
     "src/i18n/message.ts": {
       "refs": {},
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: value": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -6809,7 +6884,7 @@
       },
       "dynamic": {
         "message: key": 1,
-        "renderMessage: canonical": 1
+        "renderMessage: description": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -6881,7 +6956,7 @@
         "venue.repository.venueUnavailable": 2
       },
       "dynamic": {
-        "renderMessage: createTranslator('ru')": 1
+        "renderMessage: description": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -6990,7 +7065,7 @@
         "crop.top": 1
       },
       "dynamic": {
-        "renderMessage: t": 1
+        "renderMessage: error": 1
       },
       "attributes": {
         "alt": 1,
@@ -7153,7 +7228,10 @@
         "question.discardTitle": 1
       },
       "dynamic": {
-        "renderMessage: t": 4
+        "renderMessage: cancelLabel": 1,
+        "renderMessage: confirmLabel": 1,
+        "renderMessage: message as MessageDescriptor": 1,
+        "renderMessage: title": 1
       },
       "attributes": {},
       "templateFamilies": {},
@@ -7240,9 +7318,9 @@
       "dynamic": {
         "localizedValue: (_t,locale)=>issueField(control,names,locale,key,sourceLocale,labelKeys[control.name])": 1,
         "messageWith: key": 1,
-        "renderMessage: createTranslator(documentLocale())": 2,
-        "renderMessage: createTranslator(locale)": 1,
-        "renderMessage: t": 1,
+        "renderMessage: description": 2,
+        "renderMessage: mark.descriptor": 1,
+        "renderMessage: message": 1,
         "t: labelKey": 1
       },
       "attributes": {},
@@ -7258,7 +7336,10 @@
         "notice.moreAria": 1
       },
       "dynamic": {
-        "renderMessage: t": 5
+        "renderMessage: latest.message": 1,
+        "renderMessage: n.message": 2,
+        "renderMessage: notice.action.label": 1,
+        "renderMessage: notice.message": 1
       },
       "attributes": {
         "aria-description": 1,
