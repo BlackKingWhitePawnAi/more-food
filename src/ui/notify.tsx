@@ -88,13 +88,6 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     const observed=new Set<Element>()
     const resize=new ResizeObserver(schedule)
     const positionChanges=new MutationObserver(schedule)
-    let reserved:HTMLDialogElement|null=null
-    function clearReservation(){
-      if(!reserved)return
-      reserved.removeAttribute('data-notice-reserved')
-      for(const key of ['--notice-dialog-top','--notice-dialog-bottom','--notice-dialog-height'])reserved.style.removeProperty(key)
-      reserved=null
-    }
     const root=document.documentElement
     function clearPageReservation(){
       root.removeAttribute('data-notice-page-reserved')
@@ -130,19 +123,9 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       node.style.setProperty('--notice-viewport-height',height+'px')
       node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-bottom)+'px')
       node.style.setProperty('--notice-available-height',Math.max(0,bottom-top)+'px')
-      // A modal must have its own unoccluded scrollport above the fixed
-      // notification band. Transparent hit testing alone cannot protect QR
-      // pixels or the notification's own interactive controls.
-      const modal=target.parentElement instanceof HTMLDialogElement?target.parentElement:null
-      if(reserved!==modal)clearReservation()
-      if(modal&&isModal(modal)){
-        const edge=node.getBoundingClientRect().top
-        reserved=modal
-        modal.style.setProperty('--notice-dialog-top',top+'px')
-        modal.style.setProperty('--notice-dialog-bottom',Math.max(0,window.innerHeight-edge)+'px')
-        modal.style.setProperty('--notice-dialog-height',Math.max(0,edge-top)+'px')
-        if(!modal.hasAttribute('data-notice-reserved'))modal.setAttribute('data-notice-reserved','')
-      }else clearReservation()
+      // The stable portal is already in the active native modal's top layer.
+      // Keep the fixed overlay out of its layout: a notification must never
+      // resize the modal or its scrollport, even when the queue grows.
       if(inPage&&main&&!main.closest('[data-map-open=true]')){
         const edge=node.getBoundingClientRect().top
         root.style.setProperty('--notice-page-extra',Math.max(0,bottom-edge)+'px')
@@ -151,7 +134,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       // Preserve the last document reserve while a native modal is open.
       // Removing body padding during the top-layer transition can move the
       // background scroll anchor even though root overflow is locked.
-      }else if(!modal)clearPageReservation()
+      }else if(inPage)clearPageReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
     const changes=new MutationObserver(schedule)
@@ -164,7 +147,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     update()
     return ()=>{
       if(pending)cancelAnimationFrame(pending)
-      changes.disconnect();positionChanges.disconnect();resize.disconnect();clearReservation();clearPageReservation()
+      changes.disconnect();positionChanges.disconnect();resize.disconnect();clearPageReservation()
       window.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)

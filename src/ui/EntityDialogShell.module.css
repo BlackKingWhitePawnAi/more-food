@@ -25,12 +25,3 @@
   width:min(100%,var(--size-entity-dialog));
   margin-inline:auto;
 }
-/* The shared Notify provider owns the measured reserved band. Keep the
-   fullscreen dialog flush to the available top with no centering margin. */
-.dialog.fullscreen[data-notice-reserved]:modal {
-  inset-block-start:var(--notice-dialog-top);
-  inset-block-end:auto;
-  margin-block:0;
-  height:max(0px,calc(var(--notice-dialog-height) - var(--space-2)));
-  max-block-size:var(--entity-viewport-height,100dvh);
-}

@@ -13,24 +13,13 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   useEffect(() => {
     const element = host.current
     if (!element) return
-    const dialog = element.closest('dialog')
-    const measure = () => {
-      let available = element.clientWidth
-      // A notification band may reduce the modal viewport. Re-render at an
-      // integer module size rather than cropping or scaling the QR pixels.
-      if (dialog?.hasAttribute('data-notice-reserved')) {
-        const style = getComputedStyle(dialog)
-        const inner = dialog.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
-        available = Math.min(available, inner)
-      }
-      setWidth(Math.max(0, Math.floor(available)))
-    }
+    // Native notification overlays do not change the available QR width.
+    // Keep integer modules and quiet zone unchanged; dismiss an overlapping
+    // notice before scanning rather than changing the displayed code.
+    const measure = () => setWidth(Math.max(0, Math.floor(element.clientWidth)))
     measure()
     const observer = new ResizeObserver(measure); observer.observe(element)
-    if (dialog) observer.observe(dialog)
-    const reservation = new MutationObserver(measure)
-    if (dialog) reservation.observe(dialog, { attributes: true, attributeFilter: ['data-notice-reserved'] })
-    return () => { observer.disconnect(); reservation.disconnect() }
+    return () => observer.disconnect()
   }, [])
   useEffect(() => {
     let active = true

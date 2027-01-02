@@ -192,8 +192,8 @@
 | settings.nutrition.manualDialog | settings.nutrition.manualDialog | Dialog | src/features/settings/NutritionNorms.tsx | norm.manualTitle | Ручная настройка цели | Диалог; только открытый экземпляр |
 | settings.theme.choose | settings.theme.choose | SegmentedControl | src/features/settings/ThemeSettings.tsx | theme.mode, theme.light, theme.dark, theme.schedule | Выбор темы | Один видимый контрол |
 | shared.image.crop | shared.image.crop | Dialog | src/ui/ImageCropDialog.tsx | crop.title | Кадрирование и поворот фото; отмена сохраняет исходный файл | Диалог; только открытый экземпляр |
-| shared.notice.action | shared.notice.action | IconButton | src/ui/notify.tsx | - | Выполняет действие уведомления с его semantic descriptor | Повторяемое видимое уведомление; подпись из descriptor |
-| shared.notice.close | shared.notice.close | IconButton | src/ui/notify.tsx | notice.close | Закрывает конкретное уведомление | Повторяемое видимое уведомление |
+| shared.notice.action | shared.notice.action | IconButton | src/ui/notify.tsx | - | Выполняет действие уведомления с его semantic descriptor поверх активного диалога без изменения его размеров | Повторяемое видимое уведомление; подпись из descriptor |
+| shared.notice.close | shared.notice.close | IconButton | src/ui/notify.tsx | notice.close | Закрывает конкретное уведомление без изменения размеров активного диалога | Повторяемое видимое уведомление |
 | shared.operation.cancel | shared.operation.cancel | Button | src/ui/OperationFab.tsx | operation.cancel | Question перед отменой выбранного черновика | Повторяемый контрол строки операции |
 | shared.operation.open | shared.operation.open | Button | src/ui/OperationFab.tsx | operation.count | Раскрывает незавершённые операции | Один видимый контрол |
 | shared.operation.resume | shared.operation.resume | Button | src/ui/OperationFab.tsx | operation.resume | Возобновляет выбранную операцию | Повторяемый контрол строки операции |
