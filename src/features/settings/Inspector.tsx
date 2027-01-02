@@ -2,6 +2,7 @@ import {useEffect,useLayoutEffect,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {useLocale} from '../../i18n/react'
 import {APP_VERSION} from '../../app/appVersion'
+import {FloatingLabel} from '../../ui/FloatingLabel'
 import index from './inspectorIndex.generated.json'
 import styles from './Inspector.module.css'
 
@@ -191,7 +192,7 @@ export function Inspector({onExit}:{onExit:()=>void}){
    <div className={styles.actions} onPointerDown={e=>{if(e.target instanceof HTMLElement&&e.target.closest('button'))e.preventDefault()}}><button data-testid="settings.inspector.mode" type="button" aria-pressed={inspect} onClick={()=>{choose.current++;setSelected('');setSelectedEntry(undefined);setCopied(false);setFallback(false);setInspect(v=>!v)}}>{t(inspect?'inspector.interact':'inspector.inspect')}</button><button data-testid="settings.inspector.move" type="button" aria-label={t('inspector.move')} onClick={()=>setDockBottom(v=>!v)}>↕</button><button data-testid="settings.inspector.exit" type="button" onClick={onExit}>{t('inspector.exit')}</button></div>
    {inspect&&selected&&<div aria-live="polite" className={styles.result}>{selected==='?'?t('inspector.unregistered'):copied?t('inspector.copied'):fallback?t('inspector.copyFallback'):selected}</div>}
    {inspect&&selectedEntry&&<div className={styles.result}><code>{selected}</code><br/><code>{selectedEntry.anchor}</code><br/><code>{selectedEntry.path}</code></div>}
-   {inspect&&fallback&&selected!=='?'&&<textarea data-testid="settings.inspector.reference" readOnly value={selected} aria-label={t('inspector.reference')} onFocus={e=>e.currentTarget.select()}/>}
+   {inspect&&fallback&&selected!=='?'&&<FloatingLabel caption={t('inspector.reference')}><textarea data-testid="settings.inspector.reference" readOnly value={selected} onFocus={e=>e.currentTarget.select()}/></FloatingLabel>}
   </div>
  </>,target)
 }
