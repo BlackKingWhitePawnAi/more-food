@@ -142,6 +142,12 @@ test('English support consent and local diagnostics report hide exception secret
  const json=JSON.parse(heading!.slice(heading!.indexOf('{\n')))
  expect(json.reportFormatVersion).toBe(1)
  expect(json.journal.records.some((row:{action:string})=>row.action==='uncaughtError')).toBe(true)
+ // The technical incident remains a visible top-layer notification in
+ // the report modal. Dismissing it never submits, sends or deletes data.
+ const technical=report.locator('[data-notice-visible=true]').filter({hasText:'A technical error occurred.'})
+ await expect(technical).toBeVisible()
+ await technical.getByRole('button',{name:'Close notification',exact:true}).click()
+ await expect(technical).toHaveCount(0)
  await report.getByRole('button',{name:'Cancel',exact:true}).click()
  await expect(report).not.toBeVisible()
  await settings.getByRole('button',{name:'Close settings'}).click()

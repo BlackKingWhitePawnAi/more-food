@@ -55,6 +55,13 @@ test('English purchase and immediate diary update keep original seed identity an
  await expect(qty).toHaveAttribute('aria-invalid','true')
  await expect(page.getByText('Check the allowed range: field “Product quantity, g”.',{exact:true}).first()).toBeVisible()
  expect(await records(page)).toEqual(stocked)
+ // The modal notice is intentionally above pointer targets; dismiss the
+ // verified range error through its real control, then retry on-screen.
+ const rangeNotice=meal.locator('[data-notice-visible=true]').filter({hasText:'Check the allowed range: field “Product quantity, g”.'})
+ await expect(rangeNotice).toBeVisible()
+ await rangeNotice.getByRole('button',{name:'Close notification',exact:true}).click()
+ await expect(rangeNotice).toHaveCount(0)
+ expect(await records(page)).toEqual(stocked)
  await qty.fill('250');await meal.getByRole('button',{name:'Record in diary',exact:true}).click();await expect(meal).toHaveCount(0)
  await expect(page.getByRole('status').getByText('Consumption recorded.',{exact:true})).toBeVisible()
  const dashboard=page.getByTestId('day-ration-dashboard');await expect(dashboard.getByTestId('day-kcal-actual')).toHaveText('150')

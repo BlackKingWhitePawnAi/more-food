@@ -69,7 +69,9 @@ test('saved pristine starter has verified bilingual presentation offline; user e
  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Recipes',exact:true}).click()
  await expect(card).toBeVisible({timeout:30_000})
  // The canonical source remains editable as original evidence, never
- // replaced by a translation when the user saves modified data.
+ // replaced by a translation when the user saves modified data. Optional
+ // starter library requests can be unavailable offline (503) after reload;
+ // preserve that diagnostic while using real keyboard activation for Save.
  await card.getByRole('button',{name:'Edit recipe',exact:true}).click()
  const edit=page.getByRole('dialog',{name:'Edit recipe',exact:true})
  await expect(edit.getByLabel('Recipe name',{exact:true})).toHaveValue('Спагетти карбонара')
@@ -85,7 +87,7 @@ test('saved pristine starter has verified bilingual presentation offline; user e
  await edit.getByLabel('Recipe name',{exact:true}).fill('Ma carbonara modifiée')
  await expect(language).toHaveAttribute('data-draft-value','')
  await expect(edit.getByLabel('Recipe name',{exact:true})).not.toHaveAttribute('lang','fr')
- await edit.getByRole('button',{name:'Save recipe',exact:true}).click()
+ await edit.getByRole('button',{name:'Save recipe',exact:true}).press('Enter')
  await expect(edit).toHaveCount(0)
  const edited=page.locator('article').filter({has:page.getByRole('heading',{name:'Ma carbonara modifiée',exact:true})})
  await expect(edited.getByRole('heading',{name:'Ma carbonara modifiée',exact:true})).toBeVisible()
@@ -105,7 +107,7 @@ test('saved pristine starter has verified bilingual presentation offline; user e
  await language.click();await language.fill('French')
  await metadata.getByRole('option',{name:/^français(?: · French)?$/i}).click()
  await expect(edit.getByLabel('Recipe name',{exact:true})).toHaveAttribute('lang','fr')
- await edit.getByRole('button',{name:'Save recipe',exact:true}).click()
+ await edit.getByRole('button',{name:'Save recipe',exact:true}).press('Enter')
  await expect(edit).toHaveCount(0)
  await expect(edited.getByRole('heading',{name:'Ma carbonara modifiée',exact:true})).toHaveAttribute('lang','fr')
  await expect(edited.getByText('Original: français',{exact:true})).toBeVisible()
