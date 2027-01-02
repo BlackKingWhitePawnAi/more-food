@@ -48,7 +48,7 @@ export function ActualNutritionCorrectionAction({meal,disabled=false}:{meal:Meal
   if(!eligible&&!applied&&!open)return null
   const current=effectiveActualNutrition(meal),item=meal.snapshot.items[0]
   return <>
-    {(eligible||applied)&&<Button variant="text" disabled={disabled||open} onClick={event=>{trigger.current=event.currentTarget;setOpen(true);void load()}}>{eligible?t('correction.action'):t('correction.historyAction')}</Button>}
+    {(eligible||applied)&&<Button data-testid="planning.actualNutritionCorrection.historyAction" variant="text" disabled={disabled||open} onClick={event=>{trigger.current=event.currentTarget;setOpen(true);void load()}}>{eligible?t('correction.action'):t('correction.historyAction')}</Button>}
     {open&&<EntityDialogShell title={t('correction.title')} returnFocusRef={trigger} onCancel={close} dirtyOnClose={false} operation={{dirty:false,status:action.busy?'running':'ready'}}>{dismiss=><div className={styles.screen}>
       <div className={styles.panel}><strong>{meal.snapshot.title}</strong>
         <small>{meal.actualDate?correctionDate(locale,meal.actualDate):''}{item?.normalizedQty!==undefined&&item.normalizedUnit?' · '+correctionQuantity(t,locale,item.normalizedQty,item.normalizedUnit):''}</small>

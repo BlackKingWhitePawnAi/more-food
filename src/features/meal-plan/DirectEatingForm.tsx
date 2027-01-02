@@ -81,7 +81,7 @@ export function DirectEatingForm({actual,date,selected,busy,run,fail,onDate,onSa
     {current&&<p className={styles.muted}>{t('directMeal.available',{quantity:quantityText(current.availableQty,current.lot.unit)})}</p>}
     <div className={styles.grid}>
       <FloatingLabel caption={<><RequiredText>{t('directMeal.quantity')}{current?', '+unitLabel(current.lot.unit):''}</RequiredText></>}><input data-testid="meal.stock.quantity" name="quantity" ref={amountRef} required type="number" disabled={busy} min="0.001" max={current?current.availableQty/1000:undefined} step="0.001" value={amount} onChange={event=>setAmount(event.target.value)}/></FloatingLabel>
-      <FloatingLabel caption={<>{t('directMeal.slot')}</>}><input disabled={busy} value={slot} onChange={event=>setSlot(event.target.value)}/></FloatingLabel>
+      <FloatingLabel caption={<>{t('directMeal.slot')}</>}><input data-testid="mealPlan.directEatingForm.slot" disabled={busy} value={slot} onChange={event=>setSlot(event.target.value)}/></FloatingLabel>
     </div>
     {current&&<ProductNutritionPreview product={current.product} ingredient={current.ingredient} quantity={previewQuantity} unit={current.lot.unit} onEdit={busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(current)}}/>}
     <Button data-testid="meal.stock.submit" icon="add" type="submit" disabled={busy||loading}>{actual?t('directMeal.record'):t('directMeal.schedule')}</Button>

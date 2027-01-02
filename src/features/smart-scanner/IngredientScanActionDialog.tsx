@@ -42,14 +42,14 @@ export function IngredientScanActionDialog({ingredient,kind,onDone,onCancel=onDo
    <strong>{t('scanEat.unbranded',{name:ingredientPresentation(ingredient,locale).name})}</strong>
    <p className={styles.muted}>{buy?t('scanEat.confirmUnbrandedPurchase'):t('scanEat.ingredientEstimate')}</p>
    <div className={styles.grid}>
-    <FloatingLabel caption={<><RequiredText>{t('scanEat.quantityWithUnit',{unit:unitLabel})}</RequiredText></>}><input name="quantity" inputMode="decimal" required value={quantity} disabled={a.busy} onChange={e=>setQuantity(e.currentTarget.value)}/></FloatingLabel>
-    <FloatingLabel caption={<><RequiredText>{buy?t('scanEat.purchaseDate'):t('scanEat.consumptionDate')}</RequiredText></>}><input name="date" type="date" max={today} required value={date} disabled={a.busy} onChange={e=>{setDate(e.currentTarget.value);actualTime.forDate(e.currentTarget.value,today)}}/></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{t('scanEat.quantityWithUnit',{unit:unitLabel})}</RequiredText></>}><input data-testid="smartScanner.ingredientScanActionDialog.quantityWithUnit" name="quantity" inputMode="decimal" required value={quantity} disabled={a.busy} onChange={e=>setQuantity(e.currentTarget.value)}/></FloatingLabel>
+    <FloatingLabel caption={<><RequiredText>{buy?t('scanEat.purchaseDate'):t('scanEat.consumptionDate')}</RequiredText></>}><input data-testid="scanner.ingredient.actionDate" name="date" type="date" max={today} required value={date} disabled={a.busy} onChange={e=>{setDate(e.currentTarget.value);actualTime.forDate(e.currentTarget.value,today)}}/></FloatingLabel>
     {!buy&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={a.busy}/>}
-    {buy&&<FloatingLabel caption={t('scanEat.bestBefore')}><input name="expires" type="date" min={date} value={expiry} disabled={a.busy} onChange={e=>setExpiry(e.currentTarget.value)}/></FloatingLabel>}
+    {buy&&<FloatingLabel caption={t('scanEat.bestBefore')}><input data-testid="smartScanner.ingredientScanActionDialog.bestBefore" name="expires" type="date" min={date} value={expiry} disabled={a.busy} onChange={e=>setExpiry(e.currentTarget.value)}/></FloatingLabel>}
    </div>
    {!buy&&<ProductNutritionPreview product={genericPreview} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit}/>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
-   <div className={styles.actions}><Button icon="check" type="submit" disabled={a.busy}>{buy?t('scanEat.confirmPurchase'):t('scanEat.recordDiary')}</Button><Button data-testid="smartScanner.ingredientScanActionDialog.cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
+   <div className={styles.actions}><Button data-testid="smartScanner.ingredientScanActionDialog.recordDiary" icon="check" type="submit" disabled={a.busy}>{buy?t('scanEat.confirmPurchase'):t('scanEat.recordDiary')}</Button><Button data-testid="smartScanner.ingredientScanActionDialog.cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
   </form>}
  </EntityDialogShell>
 }

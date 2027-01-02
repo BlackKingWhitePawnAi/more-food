@@ -139,7 +139,7 @@ export function ProductOffLookup({barcode,lookupLocal,disabled,active=true,onApp
         ] as const).map(([key,value])=><div key={key}><dt>{key==='kcal'?t('catalogue.metric.kcal'):t(`recipe.nutrition.${key}`)}</dt><dd>{value===null?t('catalogue.unknown'):value.toLocaleString(locale)}</dd></div>)}</dl>
       </>}
       <p>{t('scanner.composition',{value:draft.composition??t('scanner.notSpecified')})}</p>
-      <p>{t('catalogue.sourcePrefix')} {link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'} · {draft.provenance.license}</p>
+      <p>{t('catalogue.sourcePrefix')} {link?<a data-testid="catalogue.lookup.source" href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'} · {draft.provenance.license}</p>
       {draft.imageUrl&&<p>{t('off.photoAvailable')}</p>}
       {draft.missing.length>0&&<p>{t('catalogue.offMissing',{fields:draft.missing.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'missing',index)):legacyField(t,value)).join(', ')})}</p>}
       {draft.ambiguous.length>0&&<p>{t('catalogue.offAmbiguous',{fields:draft.ambiguous.map((value,index)=>draft.issues?renderMessage(t,offDraftIssueMessage(draft,'ambiguous',index)):legacyField(t,value)).join(', ')})}</p>}

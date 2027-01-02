@@ -505,7 +505,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
         {polygon.length > 0 && <Button data-testid="labelOcr.labelOcrDialog.showPhoto" variant="text" onClick={() => showSource(evidence, polygon)}>{t('ocr.showPhoto')}</Button>}
       </>
     }
-    return <ExpansionItem key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? t('ocr.nutritionOptions') : t('ocr.nutritionSource')) : t(offersChoice?'ocr.fieldOptions':'ocr.fieldSource',{field})}</>}>
+    return <ExpansionItem data-testid="labelOcr.labelOcrDialog.fieldSource" key={group} className={styles.sources} open={offersChoice || undefined} heading={<>{group === 'nutrition' ? (offersChoice ? t('ocr.nutritionOptions') : t('ocr.nutritionSource')) : t(offersChoice?'ocr.fieldOptions':'ocr.fieldSource',{field})}</>}>
       <div role="group" aria-label={group === 'nutrition' ? t('ocr.nutritionOptions') : t('ocr.fieldOptionsAria',{field})}>
         {selection && <div>
           <p>{t(selection.manual.length?'ocr.currentManual':'ocr.currentConfirmed')}</p>
@@ -581,7 +581,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <div className={styles.pictures}>
         {frames.map(frame => <fieldset id={scopeId + frame.id} key={frame.id} tabIndex={-1} disabled={busy}>
           <legend>{frameLabel(frame)}</legend>
-          <FloatingLabel caption={<>{t('ocr.frameType')}</>}><select value={frame.kind} onChange={event => {
+          <FloatingLabel caption={<>{t('ocr.frameType')}</>}><select data-testid="labelOcr.labelOcrDialog.frameType" value={frame.kind} onChange={event => {
             const kind = event.currentTarget.value as Frame['kind']
             const next = updateFrame(frame.id, previous => ({ ...previous, kind }))
             if (frame.parsed.trim()) reparse(next)
@@ -596,7 +596,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
           {frame.id.startsWith('frame-') && <Button data-testid="labelOcr.labelOcrDialog.deletePhotoSlot" variant="text" onClick={() => removeFrame(frame.id)}>{t('ocr.deletePhotoSlot')}</Button>}
         </fieldset>)}
       </div>
-      <ChoiceGroup className={styles.choiceGroup} label={t('ocr.engine')} name={scopeId+'-engine'} value={engine} disabled={busy}
+      <ChoiceGroup testId="labelOcr.review.engine" className={styles.choiceGroup} label={t('ocr.engine')} name={scopeId+'-engine'} value={engine} disabled={busy}
         options={[{value:'tesseract',label:t('ocr.defaultEngine')},{value:'paddle',label:t('ocr.experimentalEngine')}]}
         onChange={value=>setEngine(value==='paddle'?'paddle':'tesseract')}/>
       {engine==='paddle'&&<p className={styles.hint}>{t('ocr.paddleHelp')}</p>}
@@ -607,14 +607,14 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <div className={styles.actions}>
         <Button data-testid="labelOcr.labelOcrDialog.addPhoto" variant="tonal" icon="add" disabled={busy || frames.length >= maxFrames} onClick={addFrame}>{t('ocr.addPhoto')}</Button>
         <Button data-testid="labelOcr.labelOcrDialog.recognizeText" icon="scanner" disabled={busy || !selectedPhotos.length} onClick={() => void recognize()}>{t('ocr.recognizeText')}</Button>
-        {busy && <Button icon="close" variant="tonal" aria-label={t('ocr.stopAria')} onClick={stopRecognition}>{t('ocr.stop')}</Button>}
+        {busy && <Button data-testid="labelOcr.labelOcrDialog.stopAria" icon="close" variant="tonal" aria-label={t('ocr.stopAria')} onClick={stopRecognition}>{t('ocr.stop')}</Button>}
       </div>
       {progress && <div className={styles.progressPanel}>
         <div className={styles.progressHeading}><span role="status">{renderMessage(t,progress.labelMessage??progress.label)}</span>{progress.fraction !== undefined && <span aria-hidden="true">{Math.floor(progress.fraction*100)}%</span>}</div>
         <progress aria-label={t('ocr.progressAria')} max={1} value={progress.fraction} />
       </div>}
       {error && <p data-testid="ocr-error" role={announcedError ? undefined : 'status'} className={styles.photoMessage}>{renderMessage(t,error)}</p>}
-      {frames.some(frame => frame.diagnostics && frame.result) && <ExpansionItem heading={<>{t('ocr.diagnostics')}</>}>
+      {frames.some(frame => frame.diagnostics && frame.result) && <ExpansionItem data-testid="labelOcr.labelOcrDialog.diagnostics" heading={<>{t('ocr.diagnostics')}</>}>
         {frames.map(frame => frame.diagnostics && frame.result && <div key={frame.id} className={styles.diagnostics}>
           <p>{frameLabel(frame)} · {frame.result.engine==='paddle'?'PaddleOCR':'Tesseract'} {frame.result.engineVersion} · WASM</p>
           <p>{t('ocr.diagnostics.models',{version:frame.result.modelVersion,prep:Math.round(frame.diagnostics.preparationMs),start:Math.round(frame.result.initializationMs),elapsed:Math.round(frame.result.elapsedMs)})}</p>
@@ -626,7 +626,7 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
     <Card className={styles.step}><div className={styles.stepTitle}><h3>{t('ocr.manualInput')}</h3></div>
       <fieldset disabled={busy} className={styles.plainFields}><legend className={styles.srOnly}>{t('ocr.manualInput')}</legend>
         {frames.map(frame => <div key={frame.id}>
-          <FloatingLabel caption={<>{renderMessage(t,frame.textLabel)}</>}><textarea rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
+          <FloatingLabel caption={<>{renderMessage(t,frame.textLabel)}</>}><textarea data-testid="labelOcr.review.rawText" rows={frame.id === 'back' ? 5 : 4} value={frame.raw} onChange={event => changeRawText(frame.id,event.currentTarget.value)} /></FloatingLabel>
           {frame.rawManual && frame.result?.text.trim() && frame.raw !== frame.result.text && <ExpansionItem data-testid="labelOcr.labelOcrDialog.newText" heading={<>{t('ocr.newText')}</>}>
             <p className={styles.sourceText}>{frame.result.text}</p>
             <Button data-testid="labelOcr.labelOcrDialog.replaceByOCR" variant="tonal" onClick={() => replaceRawWithRecognition(frame.id, frame.result!.text)}>{t('ocr.replaceByOCR')}</Button>
@@ -641,29 +641,29 @@ export function LabelOcrDialog({ onApply, onCancel, onDraftChange, existing, req
       <form ref={reviewFormRef} key={revision} noValidate onSubmit={confirm} className={styles.form} onChange={updateReview}>
         <fieldset disabled={busy} className={styles.plainFields}><legend>{t('ocr.reviewDraft')}</legend>
           <div className={styles.grid}>
-            <FloatingLabel caption={<><RequiredText>{t('ocr.productName')}</RequiredText></>}><input name="name" required defaultValue={values.name} /></FloatingLabel>
-            <FloatingLabel caption={<>{t('ocr.brand')}</>}><input name="brand" defaultValue={values.brand} /></FloatingLabel>
-            <FloatingLabel caption={<>{requireNet ? <RequiredText>{t('ocr.net')}</RequiredText> : t('ocr.net')}</>}><input name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
-            <ChoiceGroup className={styles.choiceGroup} label={t('ocr.netUnit')} name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')},{value:'pcs',label:t('recipe.unit.pcs')}]} />
+            <FloatingLabel caption={<><RequiredText>{t('ocr.productName')}</RequiredText></>}><input data-testid="labelOcr.labelOcrDialog.productName" name="name" required defaultValue={values.name} /></FloatingLabel>
+            <FloatingLabel caption={<>{t('ocr.brand')}</>}><input data-testid="labelOcr.labelOcrDialog.brand" name="brand" defaultValue={values.brand} /></FloatingLabel>
+            <FloatingLabel caption={<>{requireNet ? <RequiredText>{t('ocr.net')}</RequiredText> : t('ocr.net')}</>}><input data-testid="labelOcr.labelOcrDialog.net" name="нетто" inputMode="decimal" required={requireNet} defaultValue={values['нетто']} /></FloatingLabel>
+            <ChoiceGroup testId="labelOcr.review.netUnit" className={styles.choiceGroup} label={t('ocr.netUnit')} name="netUnit" required={requireNet} defaultValue={values.netUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')},{value:'pcs',label:t('recipe.unit.pcs')}]} />
           </div>
           {(!draft.name && existing?.name && !selections.name || !draft.net && existingNet && !selections.package) &&
             <p>{t('ocr.existingFields')}</p>}
-          <FloatingLabel caption={<>{t('ocr.composition')}</>}><textarea name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
+          <FloatingLabel caption={<>{t('ocr.composition')}</>}><textarea data-testid="labelOcr.labelOcrDialog.composition" name="composition" rows={3} defaultValue={values.composition} /></FloatingLabel>
           {candidateGroups.map(renderSources)}
-          <ChoiceGroup className={styles.choiceGroup} label={t('ocr.basis')} name="basis" required={hasNutrition}
+          <ChoiceGroup testId="labelOcr.review.basis" className={styles.choiceGroup} label={t('ocr.basis')} name="basis" required={hasNutrition}
             defaultValue={values.basis} options={[{value:'',label:t('ocr.basisUndefined')},{value:'per100g',label:t('ocr.basis100g')},{value:'per100ml',label:t('ocr.basis100ml')},{value:'perServing',label:t('ocr.basisServing')}]} />
-          <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input name={key} inputMode="decimal" defaultValue={values[key]} /></FloatingLabel>)}</div>
+          <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabels[key]}</>}><input data-testid="labelOcr.review.nutrient" data-inspector-variant={key} name={key} inputMode="decimal" defaultValue={values[key]} /></FloatingLabel>)}</div>
           <div className={styles.grid}>
-            <FloatingLabel caption={<>{needsServing ? <RequiredText>{t('ocr.servingSize')}</RequiredText> : t('ocr.servingSize')}</>}><input name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
+            <FloatingLabel caption={<>{needsServing ? <RequiredText>{t('ocr.servingSize')}</RequiredText> : t('ocr.servingSize')}</>}><input data-testid="labelOcr.labelOcrDialog.servingSize" name="размер порции" required={needsServing} inputMode="decimal" defaultValue={values['размер порции']} />
             </FloatingLabel>
-            <ChoiceGroup className={styles.choiceGroup} label={t('ocr.servingUnit')} name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')}]} />
+            <ChoiceGroup testId="labelOcr.review.servingUnit" className={styles.choiceGroup} label={t('ocr.servingUnit')} name="servingUnit" required={needsServing} defaultValue={values.servingUnit} options={[{value:'g',label:t('recipe.unit.g')},{value:'ml',label:t('recipe.unit.ml')}]} />
           </div>
           {renderSources('nutrition')}
-          <ChoiceGroup className={styles.choiceGroup} label={t('ocr.primaryPhoto')} name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
+          <ChoiceGroup testId="labelOcr.review.primaryPhoto" className={styles.choiceGroup} label={t('ocr.primaryPhoto')} name="primary" value={photoChoice ?? selectedPhotos[0]?.id ?? 'none'} onChange={setPhotoChoice}
             options={[{ value:'none',label:t('ocr.skipPhoto') }, ...selectedPhotos.map(frame => ({ value:frame.id,label:frameLabel(frame) }))]} />
-          <label className={styles.check}><input name="confirmed" type="checkbox" required /><span>{t('ocr.confirmReview')} <RequiredMark/></span></label>
+          <label className={styles.check}><input data-testid="labelOcr.review.confirmed" name="confirmed" type="checkbox" required /><span>{t('ocr.confirmReview')} <RequiredMark/></span></label>
           {validationWarnings.length > 0 && <><ul className={styles.warnings}>{validationWarnings.map((warning,index) => <li key={warning}>{renderMessage(t,labelIssueMessage(validationWarningCodes?.[index],warning))}</li>)}</ul>
-            <label className={styles.check}><input name="acceptWarnings" type="checkbox" required /><span>{t('ocr.confirmWarnings')} <RequiredMark/></span></label></>}
+            <label className={styles.check}><input data-testid="labelOcr.review.acceptWarnings" name="acceptWarnings" type="checkbox" required /><span>{t('ocr.confirmWarnings')} <RequiredMark/></span></label></>}
         </fieldset>
         <div className={styles.actions}><Button data-testid="labelOcr.labelOcrDialog.apply" icon="check" type="submit" disabled={busy}>{t('ocr.apply')}</Button><Button data-testid="labelOcr.labelOcrDialog.cancel" variant="text" onClick={cancel}>{t('common.cancel')}</Button></div>
         <p>{t('ocr.applyHelp')}</p>

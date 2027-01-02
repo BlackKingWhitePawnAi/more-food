@@ -97,7 +97,7 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
   </header>
   <p className={styles.hint}>{t('vision.candidateHint')}</p>
   {candidates.map(c=><div className={styles.foodCandidate} key={c.id} data-testid="food-candidate" data-candidate-id={c.id}>
-   <Button variant="tonal" onClick={()=>choose(visionCandidateName(c,locale))}>{visionCandidateName(c,locale)}</Button>
+   <Button data-testid="scanner.food.selectCandidate" variant="tonal" onClick={()=>choose(visionCandidateName(c,locale))}>{visionCandidateName(c,locale)}</Button>
    <div className={styles.badges}>{c.sources.map(mode=><Badge key={mode}>{t(visionSourceKey[mode])}</Badge>)}</div>
   </div>)}
   {!candidates.length&&<p>{t('vision.noConfidentCandidates')}</p>}
@@ -106,9 +106,9 @@ function FoodCandidatesPopup({id,vision,onClose,onProduct,onIngredient}:{id:stri
   {Boolean(search.trim()&&!options.length)&&<p>{t('vision.noCatalogueMatches')}</p>}
   {selected&&<div>
    <p>{t('vision.selected',{name:referenceName(selected)})}</p>
-   {selected.product?<Button data-testid="scanner.foodVisionPanel.continueProduct" variant="primary" onClick={()=>onProduct(selected.product!)}>{t('vision.continueProduct')}</Button>:selected.ingredient?<div className={styles.controls}><Button variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{t(selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat')}</Button><Button data-testid="scanner.foodVisionPanel.buy" variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>{t('scanner.buy')}</Button></div>:<p className={styles.hint}>{t('vision.mealHint')}</p>}
+   {selected.product?<Button data-testid="scanner.foodVisionPanel.continueProduct" variant="primary" onClick={()=>onProduct(selected.product!)}>{t('vision.continueProduct')}</Button>:selected.ingredient?<div className={styles.controls}><Button data-testid="scanner.foodVisionPanel.eat" variant="primary" onClick={()=>onIngredient(selected.ingredient!,'eat')}>{t(selected.ingredient.baseUnit==='ml'?'scanner.drink':'meal.eat')}</Button><Button data-testid="scanner.foodVisionPanel.buy" variant="secondary" onClick={()=>onIngredient(selected.ingredient!,'buy')}>{t('scanner.buy')}</Button></div>:<p className={styles.hint}>{t('vision.mealHint')}</p>}
   </div>}
   {error&&<p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
-  <ExpansionItem data-testid="scanner.foodVisionPanel.licences" heading={t('vision.licences')}><p><a href={visionModels.products.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.products)}</a></p><p><a href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.dishes)}</a></p></ExpansionItem>
+  <ExpansionItem data-testid="scanner.foodVisionPanel.licences" heading={t('vision.licences')}><p><a data-testid="scanner.food.productModelSource" href={visionModels.products.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.products)}</a></p><p><a data-testid="scanner.food.dishModelSource" href={visionModels.dishes.source} target="_blank" rel="noopener noreferrer">{t(visionSourceKey.dishes)}</a></p></ExpansionItem>
  </section>
 }

@@ -78,12 +78,12 @@ export function ShareReceivePanel({envelope,onDone,onBusyChange,repository=shari
       <h3>{t('qr.catalogConflict')}</h3><p>{renderMessage(t,shareFailureMessage(preview.conflict)??message('share.failure.raw.catalogueConflict'))} {t('qr.catalogPreserved')}</p>
       {preview.conflict.compatible.map(id=>{
         const row=local?.ingredients.find(item=>item.id===id)??local?.products.find(item=>item.id===id)
-        return <Button key={id} variant="tonal" onClick={()=>choice(preview.conflict.ref,id)}>{t('qr.useCard',{name:row?.name??t('qr.compatibleCard')})}</Button>
+        return <Button data-testid="sharing.shareReceivePanel.compatibleCard" key={id} variant="tonal" onClick={()=>choice(preview.conflict.ref,id)}>{t('qr.useCard',{name:row?.name??t('qr.compatibleCard')})}</Button>
       })}
-      {preview.conflict.canCreateSeparate&&<Button variant="tonal" onClick={()=>choice(preview.conflict.ref,{createSeparate:true})}>{preview.conflict.ref.startsWith('p')?t('qr.separateProduct'):t('qr.separateCard')}</Button>}
+      {preview.conflict.canCreateSeparate&&<Button data-testid="sharing.shareReceivePanel.separateCard" variant="tonal" onClick={()=>choice(preview.conflict.ref,{createSeparate:true})}>{preview.conflict.ref.startsWith('p')?t('qr.separateProduct'):t('qr.separateCard')}</Button>}
       {preview.conflict.ref.startsWith('p')&&<p>{t('qr.barcodeConflict')}</p>}
     </section>}
     {error&&<p role="alert">{renderMessage(t,error)}</p>}
-    {preview?.status==='ready'&&<Button icon="check" disabled={busy} onClick={()=>void save()}>{busy?t('qr.saving'):envelope.kind==='recipe'?t('qr.saveRecipe'):t('qr.addStock')}</Button>}
+    {preview?.status==='ready'&&<Button data-testid="sharing.shareReceivePanel.addStock" icon="check" disabled={busy} onClick={()=>void save()}>{busy?t('qr.saving'):envelope.kind==='recipe'?t('qr.saveRecipe'):t('qr.addStock')}</Button>}
   </Card>
 }

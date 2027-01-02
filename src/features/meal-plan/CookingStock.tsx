@@ -53,7 +53,7 @@ export function UnallocatedIngredients({meal,ingredients,products,stock,held,tod
       const resolved=coverage.filter(row=>row.ingredientId===id)
       return <div className={styles.cookStockRow} key={id}>
         <div className={styles.cookIngredientTitle}><strong>{name}</strong>{resolved.length?resolved.map(row=><Coverage key={row.unit} available={row.fromStock} needed={row.quantity} unit={row.unit}/>):<Badge>{qty}</Badge>}</div>
-        <SearchSelect id={'meal-sku-'+meal.id+'-'+id} label={t('cookStock.productFor',{name})} visibleLabel={t('cookStock.product')} value="" disabled={busy}
+        <SearchSelect testId="mealPlan.cookingStock.unbranded" id={'meal-sku-'+meal.id+'-'+id} label={t('cookStock.productFor',{name})} visibleLabel={t('cookStock.product')} value="" disabled={busy}
           options={options.map(p=>({value:p.id,label:[productPresentation(p,ingredient,locale).name,p.brand,p.purchaseMode==='packaged'&&p.packageQty?quantityText(t,locale,p.packageQty,p.packageUnit):''].filter(Boolean).join(' · '),keywords:[p.gtin14??'']}))}
           placeholder={t('cookStock.unbranded')} onChange={value=>{if(value)void onAssign(id,value)}}
           onCreate={ingredient?trigger=>onCreate(ingredient,trigger):undefined} createLabel={t('cookStock.createProduct',{name})}/>

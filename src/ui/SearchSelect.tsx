@@ -138,7 +138,7 @@ export function SearchSelect({
         onFocus={()=>open()} onClick={()=>{if(!expanded)open();else if(popup?.query===null)input.current?.select()}}
         onChange={event=>{event.stopPropagation();setPopup({query:event.target.value,active:-1})}} onKeyDown={keyDown}/>
       {expanded&&query?<SearchClearButton label={t('select.clearSearch',{label})} className={styles.queryClear} onClear={()=>{input.current?.focus({preventScroll:true});setPopup({query:'',active:-1})}}/>:<span className={styles.chevron} aria-hidden="true"><Icon name="chevron" size={20}/></span>}
-      {onCreate&&<IconButton className={styles.create} data-testid={createTestId} icon="add" variant="tonal" label={createLabel??t('select.create')}
+      {onCreate&&<IconButton className={styles.create} data-testid={createTestId?createTestId:'shared.select.create'} icon="add" variant="tonal" label={createLabel??t('select.create')}
         disabled={disabled||createDisabled} onClick={event=>{
           close()
           input.current?.blur()

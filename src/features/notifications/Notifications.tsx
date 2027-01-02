@@ -166,13 +166,13 @@ function SettingsEditor({settings}:{settings:NotificationSettings}){
  }
  return <Card variant="outlined" className={styles.settings} aria-label={t('notifications.settings')}>
   <h3>{t('notifications.title')}</h3>
-  <label className={styles.check}><input type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>{t('notifications.reminders')}</label>
+  <label className={styles.check}><input data-testid="notifications.notifications.reminders" type="checkbox" checked={draft.enabled} disabled={busy} onChange={e=>setDraft({...draft,enabled:e.target.checked})}/>{t('notifications.reminders')}</label>
   {NOTIFICATION_TYPES.map(type=><div className={styles.rule} key={type}>
-   <label className={styles.check}><input type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{t(`notifications.label.${type}`)}</label>
+   <label className={styles.check}><input data-testid="settings.notifications.typeEnabled" type="checkbox" disabled={busy} checked={draft.perType[type].enabled} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],enabled:e.target.checked}}})}/>{t(`notifications.label.${type}`)}</label>
    <label className={styles.timeField}><span aria-hidden="true" className={styles.timeLabel}>{t('notifications.time')}</span><input data-testid="notifications.notifications.timeFor" type="time" aria-label={t('notifications.timeFor',{name:t(`notifications.label.${type}`).toLocaleLowerCase(locale)})} required disabled={busy} value={draft.perType[type].time} onChange={e=>setDraft({...draft,perType:{...draft.perType,[type]:{...draft.perType[type],time:e.target.value}}})}/></label>
   </div>)}
   <Button data-testid="settings.notifications.save" variant="tonal" disabled={busy} onClick={()=>void save()}>{t('notifications.saveReminders')}</Button>
-  <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?t('notifications.systemOn'):t('notifications.onlyInApp')}</Badge><Button variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?t('notifications.disableSystem'):t('notifications.allowSystem')}</Button></div>
+  <div className={styles.system}><Badge tone={settings.systemEnabled&&permission==='granted'?'success':'neutral'}>{settings.systemEnabled&&permission==='granted'?t('notifications.systemOn'):t('notifications.onlyInApp')}</Badge><Button data-testid="notifications.notifications.allowSystem" variant="text" disabled={busy} onClick={()=>void enableSystem()}>{settings.systemEnabled?t('notifications.disableSystem'):t('notifications.allowSystem')}</Button></div>
   <p className={styles.hint}>{t('notifications.closedHint')}</p>
   {firstBackup?.deliveryStatus==='uncertain'&&<p className={styles.hint}>{t('notifications.backupUncertain')}</p>}
  </Card>

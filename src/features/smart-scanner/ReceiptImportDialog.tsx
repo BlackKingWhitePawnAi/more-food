@@ -399,7 +399,7 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
         <p>{supported?t('receipt.detailsRead'):t('receipt.notPurchase')}</p>
       </section>}
       {(!fiscal||fiscal.operation==='sale')&&<>
-        <FloatingLabel caption={t('receipt.electronicText')}><textarea ref={sourceInput} rows={5} value={text} disabled={busy} onPaste={()=>{pastePending.current=true}} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=true;setText(event.target.value)}} /></FloatingLabel>
+        <FloatingLabel caption={t('receipt.electronicText')}><textarea data-testid="smartScanner.receiptImportDialog.electronicText" ref={sourceInput} rows={5} value={text} disabled={busy} onPaste={()=>{pastePending.current=true}} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=true;setText(event.target.value)}} /></FloatingLabel>
         <div className={styles.actions}>
           <Button data-testid="smartScanner.receiptImportDialog.recognizePhoto" icon="camera" variant="tonal" disabled={busy} onClick={()=>{if(mutationLock.current||activeCrop.current||activeRun.current||action.busy)return;chooserGeneration.current=fileGeneration.current;fileInput.current?.click()}}>{t('receipt.recognizePhoto')}</Button>
           <input ref={fileInput} type="file" hidden multiple accept="image/jpeg,image/png,image/webp" onChange={event=>{
@@ -417,8 +417,8 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
         {sourceError&&<p role="alert" className={styles.error}>{renderMessage(t,sourceError)}</p>}
         {staleText&&<p>{t('receipt.staleText')}{' '}<Button data-testid="smartScanner.receiptImportDialog.restoreText" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreText')}</Button>.</p>}
         {sourceError&&!staleText&&!staleJson&&<Button data-testid="smartScanner.receiptImportDialog.keepSource" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.keepSource')}</Button>}
-        <ExpansionItem heading={t('receipt.jsonImport')}><p>{t('receipt.jsonPrivacy')}</p>
-          <FloatingLabel caption={t('receipt.jsonField')}><textarea rows={4} value={json} disabled={busy} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=false;setJson(event.target.value)}} /></FloatingLabel>
+        <ExpansionItem data-testid="smartScanner.receiptImportDialog.jsonImport" heading={t('receipt.jsonImport')}><p>{t('receipt.jsonPrivacy')}</p>
+          <FloatingLabel caption={t('receipt.jsonField')}><textarea data-testid="smartScanner.receiptImportDialog.jsonField" rows={4} value={json} disabled={busy} onChange={event=>{if(mutationLock.current)return;fileGeneration.current++;pendingText.current=false;setJson(event.target.value)}} /></FloatingLabel>
           {staleJson&&<p>{t('receipt.staleJson')}{' '}<Button data-testid="smartScanner.receiptImportDialog.restoreJson" variant="text" disabled={busy} onClick={restoreSource}>{t('receipt.restoreJson')}</Button>.</p>}
           <Button data-testid="smartScanner.receiptImportDialog.validateJson" variant="tonal" disabled={busy} onClick={()=>void parseJson(json)}>{t('receipt.validateJson')}</Button>
           <Button data-testid="smartScanner.receiptImportDialog.chooseJsonFile" variant="secondary" disabled={busy} onClick={()=>jsonInput.current?.click()}>{t('receipt.chooseJsonFile')}</Button>
@@ -427,11 +427,11 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
         </ExpansionItem>
         {fiscal&&!receiptProviderConfig.available&&<p className={styles.muted}>{t('receipt.providerUnavailable')}</p>}
         {receipt.items.length>0&&<div className={styles.grid}>
-          <FloatingLabel caption={t('receipt.merchant')}><input disabled={busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></FloatingLabel>
-          <FloatingLabel caption={t('receipt.merchantInn')}><input disabled={busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></FloatingLabel>
+          <FloatingLabel caption={t('receipt.merchant')}><input data-testid="smartScanner.receiptImportDialog.merchant" disabled={busy} value={receipt.merchant??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,merchant:value||null}))}} /></FloatingLabel>
+          <FloatingLabel caption={t('receipt.merchantInn')}><input data-testid="smartScanner.receiptImportDialog.merchantInn" disabled={busy} inputMode="numeric" value={receipt.inn??''} onChange={event=>{const value=event.currentTarget.value;setReceipt(previous=>({...previous,inn:value||null}))}} /></FloatingLabel>
         </div>}
         {receipt.warnings.map(warning=><p key={warning}>{renderMessage(t,describeReceiptMessage(warning)??warning)}</p>)}
-        {summaryMismatch&&<label className={receiptStyles.check}><input type="checkbox" disabled={busy} checked={summaryChecked} onChange={event=>setSummaryChecked(event.target.checked)}/> {t('receipt.confirmSummary')}</label>}
+        {summaryMismatch&&<label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.confirmSummary" type="checkbox" disabled={busy} checked={summaryChecked} onChange={event=>setSummaryChecked(event.target.checked)}/> {t('receipt.confirmSummary')}</label>}
         {visibleItems.length===0&&removedIds.length>0&&<p role="status">{t('receipt.allRemoved')}</p>}
         {visibleItems.map(item=>{
           const row=rows[item.id]??{}
@@ -446,28 +446,28 @@ export function ReceiptImportDialog({ fiscal, onClose,diagnosticTrace,onImported
           return <fieldset key={item.id} data-receipt-row disabled={busy||isImported}>
             <legend>{item.rawName||t('receipt.item')}</legend>
             {previousImport?<><p>{sourceChanged?t('receipt.changedImportedLine'):t('receipt.alreadyImported')}</p><ImportedReceiptText key={annotationRevision} receiptId={previousImport.receiptId} itemId={previousImport.itemId} text={previousImport.rawText}/></>:<>
-              <div className={receiptStyles.rowActions}><label className={receiptStyles.check}><input type="checkbox" disabled={item.kind==='excluded'&&!row.food} checked={row.enabled??false} onChange={event=>update(item.id,{enabled:event.target.checked})} /> <span>{t('receipt.addToPurchases')}</span></label><IconButton icon="delete" variant="text" label={t('receipt.removeItemLabel',{name:item.rawName||t('receipt.item')})} onClick={()=>void removeItem(item)}/></div>
-              {item.kind==='excluded'&&<label className={receiptStyles.check}><input type="checkbox" checked={row.food??false}
+              <div className={receiptStyles.rowActions}><label className={receiptStyles.check}><input data-testid="scanner.receipt.includeItem" type="checkbox" disabled={item.kind==='excluded'&&!row.food} checked={row.enabled??false} onChange={event=>update(item.id,{enabled:event.target.checked})} /> <span>{t('receipt.addToPurchases')}</span></label><IconButton data-testid="smartScanner.receiptImportDialog.item" icon="delete" variant="text" label={t('receipt.removeItemLabel',{name:item.rawName||t('receipt.item')})} onClick={()=>void removeItem(item)}/></div>
+              {item.kind==='excluded'&&<label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.foodItem" type="checkbox" checked={row.food??false}
                 onChange={event=>update(item.id,{food:event.target.checked,enabled:false})} /> {t('receipt.foodItem')}</label>}
               {originalLineText&&<ReceiptLineLanguageEditor key={JSON.stringify([sourceRevision,item.id,originalLineText])} itemId={item.id} text={originalLineText} drafts={sourceLanguageDrafts.current} disabled={busy} label={t('receipt.item')} showOriginal={Boolean(item.rawText)}/>}
               <div className={styles.grid}>
-                <FloatingLabel caption={t('receipt.itemName')}><input value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></FloatingLabel>
-                <FloatingLabel caption={t('receipt.quantity')}><input inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>
-                <FloatingLabel caption={t('receipt.unit')}><select value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
+                <FloatingLabel caption={t('receipt.itemName')}><input data-testid="smartScanner.receiptImportDialog.itemName" value={row.name??item.rawName} onChange={event=>update(item.id,{name:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={t('receipt.quantity')}><input data-testid="smartScanner.receiptImportDialog.quantity" inputMode="decimal" value={row.quantity??item.quantity??''} onChange={event=>update(item.id,{quantity:event.target.value})} /></FloatingLabel>
+                <FloatingLabel caption={t('receipt.unit')}><select data-testid="smartScanner.receiptImportDialog.unit" value={currentUnit} onChange={event=>update(item.id,{unit:event.target.value})}>
                   <option value="">{t('receipt.choose')}</option>{units.map(unit=><option key={unit} value={unit}>{symbols[unit]}</option>)}
                 </select></FloatingLabel>
               </div>
               <SearchSelect testId="smartScanner.receiptImportDialog.catalogueProduct" label={t('receipt.catalogueProduct')} value={productId} options={productOptions}
                 onChange={id=>update(item.id,{productId:id})} onCreate={()=>{if(!busy&&beginMutation())setCreateItem(item)}} createLabel={t('receipt.createProduct')} />
               {Boolean(matched?.candidates.length)&&!productId&&<p>{t('receipt.candidates',{names:matched?.candidates.flatMap(id=>{const product=products.find(p=>p.id===id);return product?[productPresentation(product,ingredients.find(i=>i.id===product.ingredientId),locale).name]:[]}).join(', ')??''})}</p>}
-              {productId&&(receipt.merchant||receipt.inn)&&<label className={receiptStyles.check}><input type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> {t('receipt.rememberAlias')}</label>}
+              {productId&&(receipt.merchant||receipt.inn)&&<label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.rememberAlias" type="checkbox" checked={row.alias??false} onChange={event=>update(item.id,{alias:event.target.checked})} /> {t('receipt.rememberAlias')}</label>}
             </>}
           </fieldset>
         })}
         {visibleItems.length>0&&<>
-          <FloatingLabel caption={t('receipt.purchasedOn')}><input type="date" max={today} value={date} disabled={busy} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></FloatingLabel>
-          <label className={receiptStyles.check}><input type="checkbox" checked={overlap} disabled={busy} onChange={event=>setOverlap(event.target.checked)} /> {t('receipt.confirmOverlap')}</label>
-          {receipt.operation==='unknown'&&<label className={receiptStyles.check}><input type="checkbox" disabled={busy} checked={unknownSale} onChange={event=>setUnknownSale(event.target.checked)}/> {t('receipt.confirmUnknown')}</label>}
+          <FloatingLabel caption={t('receipt.purchasedOn')}><input data-testid="smartScanner.receiptImportDialog.purchasedOn" type="date" max={today} value={date} disabled={busy} onChange={event=>{setDate(event.target.value);setOverlap(false)}} /></FloatingLabel>
+          <label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.confirmOverlap" type="checkbox" checked={overlap} disabled={busy} onChange={event=>setOverlap(event.target.checked)} /> {t('receipt.confirmOverlap')}</label>
+          {receipt.operation==='unknown'&&<label className={receiptStyles.check}><input data-testid="smartScanner.receiptImportDialog.confirmUnknown" type="checkbox" disabled={busy} checked={unknownSale} onChange={event=>setUnknownSale(event.target.checked)}/> {t('receipt.confirmUnknown')}</label>}
           <Button data-testid="smartScanner.receiptImportDialog.addToPurchases" icon="check" disabled={!supported||busy||unresolvedSource||summaryMismatch&&!summaryChecked||receipt.operation==='unknown'&&!unknownSale} onClick={save}>{t('receipt.addToPurchases')}</Button>
         </>}
       </>}

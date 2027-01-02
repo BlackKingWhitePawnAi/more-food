@@ -73,7 +73,7 @@ export function PlannedEatingDialog({actual,initialDate,selectedDate,source,onSo
    {actual&&<ActualTimeField time={actualTime.time} onTime={actualTime.setTime} busy={a.busy}/>}
    {actual&&!options.length&&<p className={styles.muted}>{t('planEating.noAvailable')}</p>}
    {a.error&&<p className={styles.error}>{a.error}</p>}
-   <div className={styles.actions}><Button icon="add" disabled={a.busy} type="submit">{actual?t('directMeal.record'):t('planEating.title')}</Button><Button data-testid="mealPlan.plannedEatingDialog.cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
+   <div className={styles.actions}><Button data-testid="mealPlan.plannedEatingDialog.title" icon="add" disabled={a.busy} type="submit">{actual?t('directMeal.record'):t('planEating.title')}</Button><Button data-testid="mealPlan.plannedEatingDialog.cancel" variant="text" disabled={a.busy} onClick={close}>{t('common.cancel')}</Button></div>
  </form>:source==='restaurant'?<RestaurantEatingForm initialDate={date} initialActual={actual} fixedActual={actual} action={a} onCancel={close} onSaved={onSaved}/>:<DirectEatingForm actual={actual} date={date} selected={selectedDate} busy={a.busy} run={a.run} fail={a.fail} onDate={setDate} onSaved={onSaved}/>}</div></div>{creating&&<PlannedCookingDialog forBatch actualBatch={actual} initialDate={date||initialDate} returnFocusRef={createTrigger} onCancel={()=>setCreating(false)} onSaved={rows=>{
    setCreating(false)
    void (async()=>{try{

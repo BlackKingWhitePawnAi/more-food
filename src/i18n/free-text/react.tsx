@@ -105,7 +105,7 @@ export function OriginalLanguageEditor({controller,fields,disabled=false}:{contr
  return <ExpansionItem heading={<>{t('sourceLanguage.heading')}{selected.some(Boolean)&&<Badge tone="info">{t('sourceLanguage.annotated')}</Badge>}</>} data-testid="original-language-editor" data-draft-ignore data-draft-dirty={controller.dirty||undefined}
    onToggle={event=>{if(event.target===event.currentTarget)setExpanded(event.currentTarget.open)}}>
   {expanded&&<div className={styles.fields}><small>{t('sourceLanguage.help')}</small>
-   {fields.map(field=><SearchSelect key={field.field} label={t('sourceLanguage.field',{field:field.label})} options={options} value={controller.language(field.field,field.text)??''} disabled={disabled||!field.text.trim()} onChange={value=>{const next=value||undefined;if(controller.language(field.field,field.text)!==next)controller.setLanguage(field.field,next,field.text)}}/>)}
+   {fields.map(field=><SearchSelect testId="shared.originalLanguage.field" key={field.field} label={t('sourceLanguage.field',{field:field.label})} options={options} value={controller.language(field.field,field.text)??''} disabled={disabled||!field.text.trim()} onChange={value=>{const next=value||undefined;if(controller.language(field.field,field.text)!==next)controller.setLanguage(field.field,next,field.text)}}/>)}
   </div>}
  </ExpansionItem>
 }

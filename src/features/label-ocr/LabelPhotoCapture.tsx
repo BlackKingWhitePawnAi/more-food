@@ -289,7 +289,7 @@ function LiveLabelCamera({ onClose, onPhoto }: { onClose(): void; onPhoto(file: 
       {error && !ready
         ? <Button data-testid="labelOcr.labelPhotoCapture.retry" type="button" icon="repeat" variant="tonal" onClick={() => { void start() }}>{t('ocr.camera.retry')}</Button>
         : <Button data-testid="labelOcr.labelPhotoCapture.capture" type="button" icon="camera" disabled={!ready || capture} onClick={() => { void takePhoto() }}>{t('ocr.camera.capture')}</Button>}
-      {torchAvailable && <Button type="button" aria-pressed={torch} variant="tonal" disabled={capture} onClick={() => { void toggleTorch() }}>{torch ? t('ocr.camera.torchOff') : t('ocr.camera.torchOn')}</Button>}
+      {torchAvailable && <Button data-testid="labelOcr.labelPhotoCapture.torchOn" type="button" aria-pressed={torch} variant="tonal" disabled={capture} onClick={() => { void toggleTorch() }}>{torch ? t('ocr.camera.torchOff') : t('ocr.camera.torchOn')}</Button>}
       <Button data-testid="labelOcr.labelPhotoCapture.close" type="button" variant="text" onClick={() => { stop(); onClose() }}>{t('ocr.camera.close')}</Button>
     </div>
   </div>
@@ -405,14 +405,14 @@ function FramePreview({ picture, label, disabled, onTransform, onRemove, highlig
           const oppositeEdge = cropEdges[(index + 6 - transform.rotate / 90) % 4]!
           const limit = Math.round((maxLabelCropFraction - transform.crop[oppositeEdge]) * 100)
           return <label key={edge}>{t('ocr.photo.cropPercent',{edge:cropNames[edge],percent:Math.round(transform.crop[sourceEdge]*100)})}
-            <input type="range" min="0" max={limit} step="1" value={Math.round(transform.crop[sourceEdge] * 100)} disabled={disabled}
+            <input data-testid="labelOcr.labelPhotoCapture.cropPercent" type="range" min="0" max={limit} step="1" value={Math.round(transform.crop[sourceEdge] * 100)} disabled={disabled}
               onChange={event => onTransform({
                 ...transform, crop: { ...transform.crop, [sourceEdge]: Number(event.currentTarget.value) / 100 },
               })} />
           </label>
         })}
         <label>{t('ocr.photo.zoom',{zoom})}
-          <input type="range" min="1" max="3" step=".5" value={zoom} disabled={disabled} onChange={event => setZoom(Number(event.currentTarget.value))} />
+          <input data-testid="labelOcr.labelPhotoCapture.zoom" type="range" min="1" max="3" step=".5" value={zoom} disabled={disabled} onChange={event => setZoom(Number(event.currentTarget.value))} />
         </label>
       </div>
     </ExpansionItem>}

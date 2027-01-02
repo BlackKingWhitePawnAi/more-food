@@ -145,12 +145,12 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       </div>
       {target.kind==='recipe'&&evidence&&<div className={styles.recipeCompatibility}>
         <small role="status">{compatible?t('qr.compatibleInfo'):evidence.blocked?t('qr.evidenceBlocked'):t('qr.evidenceVersionHint')}</small>
-        {!evidence.blocked&&<label className={styles.measureToggle}><input type="checkbox" aria-describedby={hintId} checked={compatible} disabled={busy} onChange={event=>changeRecipeCompatibility(event.target.checked)}/> {t('qr.compatibleToggle')}</label>}
+        {!evidence.blocked&&<label className={styles.measureToggle}><input data-testid="sharing.shareDialog.compatibleToggle" type="checkbox" aria-describedby={hintId} checked={compatible} disabled={busy} onChange={event=>changeRecipeCompatibility(event.target.checked)}/> {t('qr.compatibleToggle')}</label>}
         {!evidence.blocked&&<small id={hintId}>{t('qr.compatibleDetails')}</small>}
         {formatChanged&&shown&&<small>{t('qr.previousCodeValid')}</small>}
       </div>}
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
-        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label className={styles.measureToggle}><input type="checkbox" checked={measured} disabled={busy||waiting} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
+        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label className={styles.measureToggle}><input data-testid="sharing.quantity.measured" type="checkbox" checked={measured} disabled={busy||waiting} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
         {target.kind==='cooked_batch'&&<p>{t('qr.wholeServingsHint')} {t('qr.noDebitUntilConfirm')}</p>}
         {availabilityChanged&&<p role="status">{t(target.kind==='cooked_batch'?'qr.availabilityChanged':'qr.stockAvailabilityChanged')}</p>}
         {waiting&&<p role="status">{t(target.kind==='cooked_batch'?'qr.checkingServings':'qr.checkingStock')}</p>}

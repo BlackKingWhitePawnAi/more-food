@@ -50,7 +50,7 @@ function usePresentation(){
   const formatGoal=(value:number|null,key:NutrientKey)=>value===null?t('analytics.noTarget'):number.format(value)+' '+labels[key].unit
   const signed=(delta:number|null,unit:string)=>delta===null?t('analytics.insufficient'):(delta>0?'+':'')+number.format(delta)+' '+unit
   const quantityText=(quantity:number,unit:string)=>new Intl.NumberFormat(locale,{maximumFractionDigits:3}).format(quantity/1000)+' '+(unit==='g'?t('starter.grams'):unit==='ml'?t('shopping.ml'):unit==='pcs'?t('shopping.pcs'):unit)
-  const metricChoices=(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string)=><SegmentedControl label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?t('starter.kcal'):labels[key].name}))}/>
+  const metricChoices=(value:NutrientKey,onChange:(key:NutrientKey)=>void,label:string)=><SegmentedControl testId="analytics.metric.select" label={label} value={value} onChange={onChange} options={NUTRIENT_KEYS.map(key=>({value:key,label:key==='kcal'?t('starter.kcal'):labels[key].name}))}/>
   return {locale,t,labels,number,periodText,dateShort,formatTotal,formatGoal,signed,quantityText,metricChoices}
 }
 
@@ -276,8 +276,8 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
       <HelpHeading title={t('analytics.period')}>{t('analytics.periodHelp')}</HelpHeading>
       <SegmentedControl testId="tour-analytics-period" label={t('analytics.chartPeriod')} value={period} onChange={choosePeriod} options={[{value:'week',label:t('analytics.week')},{value:'month',label:t('analytics.month')},{value:'90',label:t('analytics.days90')},{value:'custom',label:t('analytics.custom')}]}/>
       {period==='custom'&&<form className={styles.periodForm} onSubmit={event=>{event.preventDefault();applyCustom()}} noValidate>
-        <FloatingLabel caption={<><RequiredText>{t('analytics.fromDate')}</RequiredText></>}><input required type="date" value={draft.start} max={draft.end||undefined} onChange={event=>{setDraft(old=>({...old,start:event.target.value}));setPeriodErrorKey('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
-        <FloatingLabel caption={<><RequiredText>{t('analytics.toDate')}</RequiredText></>}><input required type="date" min={draft.start||undefined} value={draft.end} onChange={event=>{setDraft(old=>({...old,end:event.target.value}));setPeriodErrorKey('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('analytics.fromDate')}</RequiredText></>}><input data-testid="analytics.analytics.fromDate" required type="date" value={draft.start} max={draft.end||undefined} onChange={event=>{setDraft(old=>({...old,start:event.target.value}));setPeriodErrorKey('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('analytics.toDate')}</RequiredText></>}><input data-testid="analytics.analytics.toDate" required type="date" min={draft.start||undefined} value={draft.end} onChange={event=>{setDraft(old=>({...old,end:event.target.value}));setPeriodErrorKey('')}} aria-invalid={periodError?true:undefined} aria-describedby={periodError?'analytics-date-error':undefined}/></FloatingLabel>
         {periodError&&<small id="analytics-date-error" className={styles.error} role="alert">{periodError}</small>}
         <Button data-testid="analytics.analytics.apply" icon="check" type="submit" variant="tonal">{t('norm.apply')}</Button>
       </form>}

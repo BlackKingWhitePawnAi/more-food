@@ -49,12 +49,13 @@ export function labelFor(row,ru){
 export function validateSnapshot(rows,snapshot,en,ru){
  const entries=[...snapshot.controls,...(snapshot.repositoryAdditions??[])]
  const map=new Map(entries.map(r=>[r.id,r]))
+ const additions=new Set((snapshot.repositoryAdditions??[]).map(r=>r.id))
  if(map.size!==entries.length)throw Error('Duplicate snapshot IDs')
  for(const row of rows){
   const actual=map.get(row.id);if(!actual)throw Error('Missing snapshot ID '+row.id)
   if(actual.anchor!==row.anchor||actual.kind!==row.kind||JSON.stringify(actual.keys)!==JSON.stringify(row.keys))throw Error('Snapshot binding or keys changed: '+row.id)
   for(const key of row.keys)if(!en.has(key)||!ru.has(key))throw Error('Missing EN/RU key '+key)
-  if(row.keys.length ? normalize(actual.label)!==normalize(labelFor(row,ru)) : !actual.label.startsWith('[Описание] '))throw Error('Sheet RU label/template mismatch: '+row.id+' expected '+actual.label+' actual '+labelFor(row,ru))
+  if(row.keys.length ? normalize(actual.label)!==normalize(labelFor(row,ru)) : (!actual.label.startsWith('[Описание] ')||!actual.label.slice(11).trim()||(additions.has(row.id)&&normalize(actual.label)!==normalize(labelFor(row,ru)))))throw Error('Sheet RU label/template mismatch: '+row.id+' expected '+actual.label+' actual '+labelFor(row,ru))
   map.delete(row.id)
  }
  if(map.size)throw Error('Obsolete snapshot IDs: '+[...map.keys()].join(', '))
@@ -66,6 +67,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  if(process.argv.includes('--append-reviewed')){
   const present=new Set([...snapshot.controls,...(snapshot.repositoryAdditions??[])].map(r=>r.id))
   snapshot.repositoryAdditions=[...(snapshot.repositoryAdditions??[]),...rows.filter(r=>!present.has(r.id)).map(r=>({id:r.id,label:labelFor(r,ru),kind:r.kind,anchor:r.anchor,keys:r.keys}))]
+  validateSnapshot(rows,snapshot,en,ru)
   fs.writeFileSync(snapshotPath,JSON.stringify(snapshot,null,2)+'\n')
  }
  console.log('Sheet label contract: '+validateSnapshot(rows,snapshot,en,ru)+' controls verified; '+snapshot.controls.length+' imported, '+(snapshot.repositoryAdditions?.length??0)+' repository additions.')

@@ -18,3 +18,7 @@ test('nonlocalized descriptions are explicitly not a DOM label',()=>{
  assert.equal(labelFor(dynamic,ru),'[Описание] Описание')
  assert.equal(validateSnapshot([dynamic],{controls:[{...dynamic,label:'[Описание] Старое описание'}]},en,ru),1)
 })
+test('new no-key descriptions must match the reviewed registry',()=>{
+ const dynamic={...row,keys:[]}
+ assert.throws(()=>validateSnapshot([dynamic],{controls:[],repositoryAdditions:[{...dynamic,label:'[Описание] неверно'}]},en,ru),/mismatch/)
+})

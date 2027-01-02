@@ -160,7 +160,7 @@ export function BackupSettings({ db, onRestored, onBusyChange,restoreBlocked,can
       {preview.sourceVersion < 7 && <p>{t('backup.old')}</p>}
       <p className={styles.warning}>{t('backup.warning')}</p>
       <label className={styles.confirm}>
-        <input type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
+        <input data-testid="settings.backup.confirm" type="checkbox" required checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.currentTarget.checked)} />
         <RequiredText>{t('backup.confirm')}</RequiredText>
       </label>
       {restoreBlocked&&<p role="status">{t('backup.restoreBlocked')}</p>}
@@ -189,8 +189,8 @@ function BackupScheduleEditor({schedule,remindersEnabled,disabled,onSave}:{sched
   finally{setSaving(false)}
  }
  return <section className={styles.preview} aria-label={t('backup.schedule.title')} aria-busy={saving}>
-   <label className={styles.confirm}><input type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/><span>{t('backup.schedule.enabled')}</span></label>
-   {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
+   <label className={styles.confirm}><input data-testid="settings.backup.scheduleEnabled" type="checkbox" checked={enabled} disabled={locked} onChange={e=>setEnabled(e.target.checked)}/><span>{t('backup.schedule.enabled')}</span></label>
+   {enabled&&<><FloatingLabel caption={t('backup.schedule.everyDays')}><input data-testid="settings.backupSettings.everyDays" type="number" min="1" max="365" step="1" value={days} disabled={locked} onChange={e=>setDays(e.target.value)}/></FloatingLabel><FloatingLabel caption={t('backup.schedule.time')}><input data-testid="settings.backupSettings.time" type="time" value={time} disabled={locked} onChange={e=>setTime(e.target.value)}/></FloatingLabel></>}
    <Button data-testid="settings.backupSettings.save" variant="tonal" disabled={locked} onClick={()=>void save()}>{t('backup.schedule.save')}</Button>
    {!remindersEnabled&&schedule.enabled&&<small>{t('backup.schedule.remindersDisabled')}</small>}
    <p>{t('backup.schedule.next',{when:schedule.enabled&&schedule.nextDate?formatBackupScheduleDateTime(locale,schedule.nextDate,schedule.time):t('backup.schedule.disabled')})}</p>

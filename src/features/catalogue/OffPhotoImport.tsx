@@ -30,8 +30,8 @@ export function OffPhotoCredit({photo}:{photo:ImportedPhoto}){
   const productLink=safeOffProductLink(photo.productSourceUrl)
   const imageLink=photo.sourceId&&isSafeOffImageUrl(photo.sourceUrl,photo.sourceId)?photo.sourceUrl:undefined
   return <p className={styles.credit}>{t('off.photoCredit')} {productLink?
-    <a href={productLink} target="_blank" rel="noopener noreferrer">{photo.attribution??'Open Food Facts'}</a>:
-    photo.attribution??'Open Food Facts'} · {photo.license==='CC BY-SA 3.0'?<a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>:photo.license??t('off.licenseMissing')}{imageLink&&<> · <a data-testid="catalogue.offPhotoImport.photoOriginal" href={imageLink} target="_blank" rel="noopener noreferrer">{t('off.photoOriginal')}</a></>}</p>
+    <a data-testid="catalogue.offPhoto.product" href={productLink} target="_blank" rel="noopener noreferrer">{photo.attribution??'Open Food Facts'}</a>:
+    photo.attribution??'Open Food Facts'} · {photo.license==='CC BY-SA 3.0'?<a data-testid="catalogue.offPhoto.license" href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>:photo.license??t('off.licenseMissing')}{imageLink&&<> · <a data-testid="catalogue.offPhotoImport.photoOriginal" href={imageLink} target="_blank" rel="noopener noreferrer">{t('off.photoOriginal')}</a></>}</p>
 }
 
 function LocalPhotoPreview({photo,onReady,onInvalid}:{photo:ImportedPhoto;onReady:()=>void;onInvalid:()=>void}){

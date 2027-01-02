@@ -1,4 +1,3 @@
-import {Inspector} from '../features/settings/Inspector'
 import {OriginalLanguageBackupSettings} from '../features/settings/OriginalLanguageBackupSettings'
 import {useLocale} from '../i18n/react'
 import {message} from '../i18n/message'
@@ -40,6 +39,8 @@ import {validNotificationRoute,type NotificationRoute} from '../domain/notificat
 import {notifications} from '../infrastructure/notifications/repository'
 import {trustedNotificationMessage} from '../infrastructure/notifications/system'
 import {localToday} from '../infrastructure/planning/repository'
+
+const DeveloperInspector = lazy(() => import('../features/settings/Inspector').then(module=>({default:module.Inspector})))
 
 const SmartScannerFlow = lazy(() => import('../features/smart-scanner/SmartScannerFlow')
   .then(module => ({ default:module.SmartScannerFlow })))
@@ -369,7 +370,7 @@ function AppShell() {
         {database.ready&&<NotificationPermissionCue blocked={Boolean(tour)||tourSpace?.page===tourPage||Boolean(scannerSection)||pwa.updating||unfinished||backupBusy}/>}
         {(pwa.state==='waiting'||pwa.updating||pwa.updateError) && <section className={styles.update} aria-label={t('pwa.update')}>
           <p>{t('pwa.updateMessage')}</p>
-          <Button icon="download" disabled={pwa.updating} onClick={()=>{
+          <Button data-testid="shell.app.updateNow" icon="download" disabled={pwa.updating} onClick={()=>{
             if(!database.ready||!mainRef.current||(operations.hasUnfinished()||blocksAppUpdate(mainRef.current))){setUpdateBlocked(true);return}
             setUpdateBlocked(false);void pwa.update()
           }}>{t(pwa.updating?'pwa.updating':'pwa.updateNow')}</Button>
@@ -425,7 +426,7 @@ function AppShell() {
         }}>{t('settings.repeatTour')}</Button><p>{t('settings.shoppingDays')}</p><a data-testid="shell.app.licenses" href={import.meta.env.BASE_URL + (locale==='en'?'licenses/en.html':'licenses/index.html')} target="_blank" rel="noopener noreferrer">{t('settings.licenses')}</a></Card>
         <form method="dialog"><Button data-testid="settings.dialog.done" type="submit" disabled={backupBusy||languageBackupBusy}>{t('settings.done')}</Button></form>
       </dialog>
-      {developerMode&&<Inspector onExit={()=>setDeveloperMode(false)}/>}
+      {developerMode&&<Suspense fallback={null}><DeveloperInspector onExit={()=>setDeveloperMode(false)}/></Suspense>}
     </div>
   )
 }
