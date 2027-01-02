@@ -29,7 +29,7 @@ test('compact settings, scanner and inline OCR stay within a 320px mobile viewpo
   await scanner.getByRole('button', { name: 'Закрыть уведомление' }).tap()
   await scanner.getByRole('button', { name: 'Закрыть сканер' }).tap()
 
-  await page.getByRole('button', { name: 'Распознать фото этикетки', exact: true }).tap()
+  await page.getByRole('button', { name: 'Распознать этикетку по фото', exact: true }).tap()
   const ocr = page.getByRole('region', { name: 'Распознавание этикетки' })
   await expect(ocr).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)

@@ -71,7 +71,7 @@ test('major day and recipe raised, nested groups outlined, planned ingredient ro
   await flat(panel)
   // The #221 planned meal owns the outlined surface; ingredient rows and their
   // containing section are deliberately plain instead of nested panels.
-  const ingredientPanel=panel.getByRole('button',{name:/Создать товар для/}).locator('..')
+  const ingredientPanel=panel.getByRole('button',{name:/Добавить товар для/}).locator('..')
   expect((await visualSurface(ingredientPanel)).shadow).toBe('none')
   expect(await ingredientPanel.evaluate(el=>getComputedStyle(el).borderLeftWidth)).toBe('0px')
   await expect(meal.getByText('Запланировано',{exact:true})).toBeVisible()
@@ -87,7 +87,7 @@ test('major day and recipe raised, nested groups outlined, planned ingredient ro
   const product=page.getByRole('dialog',{name:'Новый товар'})
   await raised(product)
   await outlined(product.getByRole('group',{name:'КБЖУ (неизвестное оставьте пустым)'}))
-  await product.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await product.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   const ocr=product.getByRole('region',{name:'Распознавание этикетки'})
   // Reusable OCR step is raised on the main screen, outlined inside an overlay.
   await outlined(ocr.getByRole('heading',{name:'Фото этикетки',exact:true}).locator('../..'))

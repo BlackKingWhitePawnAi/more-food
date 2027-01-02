@@ -20,7 +20,7 @@ async function aligned(g:Locator){
 }
 test('one indicator interpolates position and width, retargets rapid selection, resize and reduced motion',async({page})=>{
  await setup(page);await page.setViewportSize({width:393,height:820})
- const scope=group(page,'Область рецептов'),all=scope.getByRole('button',{name:'Все',exact:true})
+ const scope=group(page,'Какие рецепты показать'),all=scope.getByRole('button',{name:'Все',exact:true})
  await aligned(scope)
  // Exercise a real DOM activation, then inspect its real CSS transitions
  // at controlled times rather than relying on wall-clock sleeps under CI load.
@@ -48,7 +48,7 @@ test('one indicator interpolates position and width, retargets rapid selection, 
  expect(motion.mid.w).toBeGreaterThan(Math.min(motion.first.w,motion.end.w))
  expect(motion.mid.w).toBeLessThan(Math.max(motion.first.w,motion.end.w))
  await expect(scope.getByRole('button',{name:'Рестораны'})).toHaveAttribute('aria-pressed','true')
- await expect(page.getByRole('region',{name:'Ресторанные рецепты'})).toBeVisible()
+ await expect(page.getByRole('region',{name:'Рецепты из ресторанов'})).toBeVisible()
  await scope.evaluate(async el=>{
   const buttons=Array.from(el.querySelectorAll('button'))
   for(const index of [0,1,2,0,1]){buttons[index]!.click();await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))}
@@ -82,7 +82,7 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
  await form.getByRole('button',{name:'Завтрак',exact:true}).click()
  await form.getByRole('button',{name:'Сохранить рецепт'}).click()
  await expect(form).toHaveCount(0)
- const search=page.getByRole('searchbox',{name:'Поиск рецептов'})
+ const search=page.getByRole('searchbox',{name:'Найти рецепт'})
  await search.fill('гречка');await expect(page.getByRole('heading',{name:'Каша проверки'})).toBeVisible()
  await search.fill('нет такого');await expect(page.getByText('Найдено: 0',{exact:true})).toBeVisible()
  await search.clear();await expect(page.getByText('Найдено: 1',{exact:true})).toBeVisible()
@@ -121,7 +121,7 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
   await page.evaluate(theme=>{document.documentElement.dataset.theme=theme},theme)
   for(const [width,scale] of [[360,'100%'],[393,'100%'],[430,'100%'],[320,'200%']] as const){
    await page.setViewportSize({width,height:820});await page.evaluate(scale=>document.documentElement.style.fontSize=scale,scale)
-   await aligned(library);await aligned(group(page,'Область рецептов'))
+   await aligned(library);await aligned(group(page,'Какие рецепты показать'))
    const metrics=await page.locator('[data-segmented-control]').evaluateAll(els=>els.flatMap(el=>Array.from(el.querySelectorAll('button')).filter(b=>b.getClientRects().length>0).map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height,overflow:b.scrollWidth-b.clientWidth}))))
    expect(metrics.every(m=>m.width>=48&&m.height>=48&&m.overflow<=1)).toBe(true)
    const rects=await page.getByTestId('recipe-header-actions').evaluate(root=>Array.from(root.querySelectorAll('button')).filter(b=>b.getClientRects().length).map(b=>{
@@ -141,18 +141,18 @@ test('recipes actions, live search, filters and AI shimmer work with the same co
 test('catalogue, settings and analytics share the same indicator and keyboard selection',async({page})=>{
  await setup(page)
  await nav(page,'Продукты').click()
- const cat=group(page,'Вид каталога')
+ const cat=group(page,'Каталог')
  await cat.getByRole('button',{name:/Ингредиенты/}).focus();await page.keyboard.press('End')
  await expect(cat.getByRole('button',{name:/Товары/})).toHaveAttribute('aria-pressed','true');await aligned(cat)
  await expect(page.getByRole('list',{name:'Товары'})).toBeAttached()
  await expect(page.getByText('Добавьте свою первую товарную карточку.',{exact:true})).toBeVisible()
  await cat.getByRole('button',{name:/Ингредиенты/}).click();await aligned(cat)
  await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
- const settings=page.getByRole('dialog',{name:'Настройки'}),theme=settings.getByRole('group',{name:'Режим темы'})
+ const settings=page.getByRole('dialog',{name:'Настройки'}),theme=settings.getByRole('group',{name:'Тема'})
  await theme.getByRole('button',{name:'Тёмная',exact:true}).click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');await aligned(theme)
  await settings.getByRole('button',{name:'Закрыть настройки'}).click()
  await nav(page,'Графики').click()
- const period=group(page,'Период графиков')
+ const period=group(page,'Период')
  await period.getByRole('button',{name:'Неделя'}).click();await aligned(period)
  await page.keyboard.press('End');await expect(period.getByRole('button',{name:'Свой период'})).toHaveAttribute('aria-pressed','true')
  await expect(page.getByRole('button',{name:'Применить'})).toBeVisible();await aligned(period)
@@ -177,7 +177,7 @@ test('recipe Add menu uses current viewport in the same activation turn after re
   expect(opening.fit,JSON.stringify({width,opening})).toBe(true);expect(opening.after).toBe(opening.before)
   await expect(menu.getByRole('menuitem',{name:'Добавить рецепт'})).toBeFocused()
   expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
-  await page.keyboard.press('End');await expect(menu.getByRole('menuitem',{name:'Меню заведения через карту'})).toBeFocused()
+  await page.keyboard.press('End');await expect(menu.getByRole('menuitem',{name:'Найти меню заведения на карте'})).toBeFocused()
   await page.keyboard.press('Escape');await expect(menu).toBeHidden();await expect(add).toBeFocused()
   expect(await page.evaluate(()=>scrollY)).toBe(opening.before)
  }

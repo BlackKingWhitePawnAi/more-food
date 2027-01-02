@@ -106,7 +106,7 @@ async function exercise(page:Page,search:Locator,filtered:()=>Promise<void>,rest
 test('catalogue live search has one contour, a 48px clear action and preserves the active segment',async({page,isMobile})=>{
  test.setTimeout(90000)
  await setup(page);await nav(page,'Продукты').click()
- const catalogue=page.getByRole('region',{name:'Каталог продуктов'}),search=catalogue.getByRole('searchbox',{name:'Поиск в каталоге'})
+ const catalogue=page.getByRole('region',{name:'Каталог продуктов'}),search=catalogue.getByRole('searchbox',{name:'Найти в каталоге'})
  const products=catalogue.getByRole('button',{name:/^Товары \(/})
  await openCatalogueCreate(catalogue,'product')
  const dialog=page.getByRole('dialog',{name:'Новый товар'})
@@ -133,7 +133,7 @@ test('recipe live search clears only its query and retains category and sort',as
  await dialog.getByLabel('Количество 1').fill('100')
  await dialog.getByRole('button',{name:'Завтрак',exact:true}).click()
  await dialog.getByRole('button',{name:'Сохранить рецепт'}).click();await expect(dialog).toHaveCount(0)
- const search=page.getByRole('searchbox',{name:'Поиск рецептов'})
+ const search=page.getByRole('searchbox',{name:'Найти рецепт'})
  const category=page.getByRole('region',{name:'Умные фильтры'}).getByRole('button',{name:'Завтрак',exact:true})
  const sort=page.getByRole('combobox',{name:'Сортировка моих рецептов'})
  await category.click();await sort.selectOption('title:asc')

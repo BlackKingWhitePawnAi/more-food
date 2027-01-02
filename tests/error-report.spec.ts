@@ -14,7 +14,7 @@ async function open(page:Page){
   localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))
  })
  await page.goto('./')
- await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()
+ await expect(page.getByRole('region',{name:'КБЖУ за день'})).toBeVisible()
 }
 async function showSettings(page:Page){
  await page.getByRole('button',{name:'Настройки',exact:true}).click()

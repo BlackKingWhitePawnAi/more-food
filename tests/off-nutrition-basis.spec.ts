@@ -122,7 +122,7 @@ test('unconfirmed legacy numbers wait for explicit basis, preserve manual value 
   await expect(fields.basis).toHaveValue('per100g')
   // OCR on the same basis fills only the missing carb value; existing numeric
   // differences are reviewed separately rather than overwritten.
-  await form.getByRole('button',{name:'Распознать фото этикетки'}).click()
+  await form.getByRole('button',{name:'Распознать этикетку по фото'}).click()
   const ocr=screen.getByRole('region',{name:'Распознавание этикетки'})
   await ocr.getByLabel('Текст лицевой стороны').fill('Наименование: Choco cookie\nМасса нетто: 100 г')
   await ocr.getByLabel('Текст оборотной стороны').fill('Пищевая ценность на 100 г\nЭнергия: 490 ккал\nБелки: 7 г\nЖиры: 4 г\nУглеводы: 60 г')

@@ -73,7 +73,7 @@ test('indefinite weekly cooking projects future months and shopping, remembers e
  await go('Рацион')
  await chooser.fill('2026-12-31')
  await selectPlannedAction(day,'Перенести')
- const move=page.getByTestId('meal.event.move').and(page.getByRole('dialog',{name:'Перенести событие'}))
+ const move=page.getByTestId('meal.event.move').and(page.getByRole('dialog',{name:'Перенести запись'}))
  await expect(move).toBeVisible()
  await move.getByLabel('Новая дата').fill('2027-01-01')
  await move.getByRole('button',{name:'Сохранить перенос'}).click()

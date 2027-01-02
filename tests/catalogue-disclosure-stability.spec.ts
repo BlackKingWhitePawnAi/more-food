@@ -59,7 +59,7 @@ for(const kind of ['ingredient','product'] as const)test(kind+' keeps nutrition 
     if(kind==='product')await screen.getByRole('button',{name:/^Товары \(/}).click()
     const list=screen.getByRole('list',{name:kind==='product'?'Товары':'Ингредиенты',exact:true})
     await expect(list).toBeVisible()
-    await screen.getByRole('searchbox',{name:'Поиск в каталоге'}).fill('Проверка КБЖУ')
+    await screen.getByRole('searchbox',{name:'Найти в каталоге'}).fill('Проверка КБЖУ')
     for(const width of [320,360,393,430])for(const scale of ['100%','200%']){
       await page.setViewportSize({width,height:900})
       await page.evaluate(scale=>{document.documentElement.style.fontSize=scale},scale)

@@ -12,7 +12,7 @@ async function openOcr(page: Page) {
   await page.goto(nested.href)
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('button', { name: 'Продукты', exact: true }).click()
   const catalogue = page.getByRole('region', {name:'Каталог продуктов'})
-  await catalogue.getByRole('button', {name:'Распознать фото этикетки',exact:true}).click()
+  await catalogue.getByRole('button', {name:'Распознать этикетку по фото',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 async function counts(page:Page) {

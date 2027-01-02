@@ -29,7 +29,7 @@ test('explicit minimize draws a noninteractive surface toward the measured FAB a
   const before=await dialog.boundingBox()
   await dialog.getByRole('button',{name:'Свернуть',exact:true}).click()
   await expect(page.locator('dialog[open]')).toHaveCount(0)
-  const fab=page.getByRole('button',{name:'Незавершённые операции: 1'})
+  const fab=page.getByRole('button',{name:'Незавершённые дела: 1'})
   await expect(fab).toBeFocused()
   await expect.poll(()=>page.evaluate(()=>Boolean((window as unknown as {minimizeMeasurement?:unknown}).minimizeMeasurement))).toBe(true)
   const measurement=await page.evaluate(()=>(window as unknown as {minimizeMeasurement:{
@@ -54,7 +54,7 @@ test('reduced motion skips the animation without changing draft or destination f
   const dialog=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
   await dialog.getByLabel('Название рецепта').fill('Сохранённый черновик')
   await dialog.getByRole('button',{name:'Свернуть',exact:true}).click()
-  const fab=page.getByRole('button',{name:'Незавершённые операции: 1'})
+  const fab=page.getByRole('button',{name:'Незавершённые дела: 1'})
   await expect(fab).toBeFocused()
   await expect(page.locator('[data-minimize-motion]')).toHaveCount(0)
   await fab.click()

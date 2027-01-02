@@ -77,7 +77,7 @@ for (const width of [320, 360, 393, 430]) {
         await scanner.locator('[data-notice-visible=true]').first().getByRole('button',{name:'Закрыть уведомление'}).click()
       }
       await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
-      await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+      await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
       const ocr = page.getByRole('region',{name:'Распознавание этикетки'})
       await ocr.getByLabel('Текст лицевой стороны').fill('Наименование: Тест\nМасса нетто: 250 г')
       await ocr.getByRole('button',{name:'Извлечь поля из текста'}).click()
@@ -97,7 +97,7 @@ for (const width of [320, 360]) {
     await page.goto('./')
     await page.evaluate(() => {document.documentElement.style.fontSize='200%'})
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     const ocr = page.getByRole('region',{name:'Распознавание этикетки'})
     await ocr.getByLabel('Текст лицевой стороны').fill('Наименование: Тест\nМасса нетто: 250 г')
     await ocr.getByRole('button',{name:'Извлечь поля из текста'}).click()

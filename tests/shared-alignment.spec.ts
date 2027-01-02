@@ -29,7 +29,7 @@ for (const width of [320,360,393,430,768]) {
     await page.goto('./')
     const nav = page.getByRole('navigation',{name:'Основная навигация'})
     const cook = page.getByRole('button',{name:'Запланировать приготовление'})
-    const eat = page.getByRole('button',{name:'Добавить употребление'})
+    const eat = page.getByRole('button',{name:'Записать приём пищи'})
     const badge = page.getByTestId('pwa-status')
     await expect(badge).toHaveText('Офлайн-доступ готов',{timeout:30000})
     // The ready announcement remains available to assistive technology, but

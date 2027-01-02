@@ -5,7 +5,7 @@ test.use({locale:'ru-RU',serviceWorkers:'block'})
 async function openOcr(page:Page) {
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 
@@ -261,7 +261,7 @@ test('label camera recovers after denial, switches actual devices and captures t
   const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
   await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
   await expect.poll(async()=>(await cameraState()).stopped.length).toBe(3)
-  await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
+  await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
   await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить',exact:true}).click()
   await expect(picture).toBeVisible()
   await expect(open).toBeVisible()

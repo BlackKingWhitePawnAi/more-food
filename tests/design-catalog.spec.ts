@@ -52,7 +52,7 @@ test('catalogue and recipe views are compact, searchable and preserve explicit c
   await expect(recipe.getByText('Ингредиенты: 1')).toBeVisible()
   await expect(recipe.getByText('Порции: 1')).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Рецепт «Дизайн тест» сохранён.')
-  const search=page.getByRole('searchbox',{name:'Поиск рецептов',exact:true})
+  const search=page.getByRole('searchbox',{name:'Найти рецепт',exact:true})
   await search.fill('не существует')
   await expect(page.getByText('Нет совпадений',{exact:true})).toBeVisible()
   await expect(recipe).toHaveCount(0)

@@ -242,7 +242,7 @@ test('OCR review does not replace selected OFF image without explicit photo choi
   const {screen,form,photo}=await openDraft(page)
   await photo.getByRole('button',{name:'Загрузить фото OFF'}).click()
   await photo.getByRole('button',{name:'Использовать фото OFF',exact:true}).click()
-  await form.getByRole('button',{name:'Распознать фото этикетки'}).click()
+  await form.getByRole('button',{name:'Распознать этикетку по фото'}).click()
   const review=screen.getByRole('region',{name:'Распознавание этикетки'})
   const picker=page.waitForEvent('filechooser')
   await review.getByRole('group',{name:'Лицевая сторона'}).getByRole('button',{name:'Выбрать файл'}).click()

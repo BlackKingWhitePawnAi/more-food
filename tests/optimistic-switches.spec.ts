@@ -8,12 +8,12 @@ async function setup(page:Page){
   localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))
  })
  await page.goto('./')
- await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()
+ await expect(page.getByRole('region',{name:'КБЖУ за день'})).toBeVisible()
 }
 test('catalogue changes selection before generating new card tree; rapid keyboard selection stays latest',async({page})=>{
  await setup(page)
  await nav(page,'Продукты').click()
- const cat=group(page,'Вид каталога')
+ const cat=group(page,'Каталог')
  await expect(page.getByRole('list',{name:'Ингредиенты'})).toBeVisible()
  const observed=await cat.evaluate(el=>new Promise<boolean>(resolve=>{
   const buttons=el.querySelectorAll('button'),old=document.querySelector('ul[aria-label="Ингредиенты"]')
@@ -65,7 +65,7 @@ async function captureAnalyticsTransactions(page:Page){
 test('slow real IndexedDB analytics request leaves indicator responsive, latest wins; current failure rolls back, empty success does not',async({page})=>{
  await captureAnalyticsTransactions(page)
  await setup(page);await nav(page,'Графики').click()
- const period=group(page,'Период графиков'),summary=page.getByRole('region',{name:'Итоги КБЖУ'})
+ const period=group(page,'Период'),summary=page.getByRole('region',{name:'Итоги КБЖУ'})
  await expect(summary).toBeVisible()
  // Hold the actual object store behind the analytics read transaction, using a
  // synthetic read/write transaction with read-only keepalive requests (no writes).
@@ -135,7 +135,7 @@ test('period report rolls back a failed requested read and rejects malformed dat
  await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
  await setup(page)
  await nav(page,'Графики').click()
- const charts=page.getByRole('region',{name:'Графики рациона'}),period=group(page,'Период графиков')
+ const charts=page.getByRole('region',{name:'Графики рациона'}),period=group(page,'Период')
  const week=period.getByRole('button',{name:'Неделя',exact:true})
  await week.click()
  const open=charts.getByTestId('open-period-report')
@@ -183,7 +183,7 @@ test('period report rolls back a failed requested read and rejects malformed dat
 test('theme is requested immediately and returns to confirmed preference on failed storage write',async({page})=>{
  await setup(page)
  await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click()
- const theme=group(page,'Режим темы'),dark=theme.getByRole('button',{name:'Тёмная',exact:true}),light=theme.getByRole('button',{name:'Светлая',exact:true})
+ const theme=group(page,'Тема'),dark=theme.getByRole('button',{name:'Тёмная',exact:true}),light=theme.getByRole('button',{name:'Светлая',exact:true})
  await expect(light).toHaveAttribute('aria-pressed','true')
  await page.evaluate(()=>{
   const original=Storage.prototype.setItem

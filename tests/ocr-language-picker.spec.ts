@@ -6,7 +6,7 @@ async function openOcr(page:Page,nested=false){
   if(nested){const url=new URL(test.info().project.use.baseURL!);url.port=String(Number(url.port)+1);url.pathname='/more-food/';await page.goto(url.href)}
   else await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 const primary=(dialog:Locator)=>dialog.getByRole('combobox',{name:'Язык текста',exact:true})
@@ -103,14 +103,14 @@ test.describe('language selection and preference',()=>{
     await page.reload()
     await assertRussianOcrUi(page,'uk-UA')
     await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     dialog=page.getByRole('region',{name:'Распознавание этикетки'})
     await expect(primary(dialog)).toHaveValue(/Украинский · українська/)
     await expect(secondary(dialog)).toHaveAttribute('placeholder','Не добавлять')
     // Malformed or obsolete preferences cannot become model paths.
     await page.evaluate(key=>localStorage.setItem(key,JSON.stringify({version:1,languages:['eng','not-a-real-model']})),key)
     await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
-    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     await expect(primary(dialog)).toHaveValue(/Украинский · українська/)
     await expect(secondary(dialog)).toHaveAttribute('placeholder','Не добавлять')
   })

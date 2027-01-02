@@ -28,7 +28,7 @@ test('compact visual system uses the existing palette, consistent rectangular co
  await page.setViewportSize(isMobile?{width:390,height:844}:{width:1280,height:900})
  await page.clock.setFixedTime(new Date('2026-03-15T10:00:00Z'))
  await page.goto('./')
- await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ',exact:true})).toBeVisible()
+ await expect(page.getByRole('region',{name:'КБЖУ за день',exact:true})).toBeVisible()
  const mode=baseline?'before':'after',metrics:Record<string,unknown>={}
  async function capture(name:string,scope?:Locator){
   await page.evaluate(()=>scrollTo(0,0))

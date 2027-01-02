@@ -6,7 +6,7 @@ const [lng,lat]=toLonLat([(extent[0]!+extent[2]!)/2,(extent[1]!+extent[3]!)/2])
 const point={lng:lng!,lat:lat!}
 const endpoint='https://overpass.private.coffee/api/interpreter'
 const third='https://ovp.dresel.systems/api-as/interpreter'
-const map=(page:Page)=>page.getByRole('region',{name:'Карта заведений'})
+const map=(page:Page)=>page.getByRole('region',{name:'Карта'})
 const places=(page:Page)=>map(page).getByRole('region',{name:'Места на карте'})
 const reportAction=(page:Page)=>page.locator('[data-notification-host]').getByRole('button',{name:'Сообщить об ошибке',exact:true})
 const incidentCount=(page:Page)=>page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('more-food:diagnostics:incident:v1:')).length)
@@ -61,7 +61,7 @@ test('automatic opening uses bounded provider then independent outage fallback t
  expect(await incidentCount(page)).toBe(1)
  await page.locator('[data-notification-host] [data-notice-id]').filter({has:page.getByRole('button',{name:'Сообщить об ошибке',exact:true})}).getByRole('button',{name:'Закрыть уведомление'}).click()
  const count=tiles.length
- const search=map(page).getByRole('searchbox',{name:'Поиск мест'})
+ const search=map(page).getByRole('searchbox',{name:'Найти место'})
  await search.fill('Кафе с карты');await expect(places(page).getByRole('button',{name:'Магазин с карты',exact:true})).toHaveCount(0)
  await search.clear();await expect(places(page).getByRole('button',{name:'Магазин с карты',exact:true})).toBeVisible()
  // Local filter/action never fetches a search endpoint or requests additional tiles.
@@ -90,8 +90,8 @@ test('initial nearby search caches and restores results, third-source attributio
  await expect(map(page).getByText(/Dresel · Получено/)).toBeVisible()
  await assertNoMapIncident(page)
  expect(calls).toEqual(['primary','dresel'])
- await map(page).getByRole('searchbox',{name:'Поиск мест'}).fill('Кафе')
- await map(page).getByRole('searchbox',{name:'Поиск мест'}).clear()
+ await map(page).getByRole('searchbox',{name:'Найти место'}).fill('Кафе')
+ await map(page).getByRole('searchbox',{name:'Найти место'}).clear()
  await page.getByRole('button',{name:'Назад к разделу'}).click()
  await open(page)
  await expect(map(page).getByRole('button',{name:'Кафе независимого поиска',exact:true})).toBeVisible()

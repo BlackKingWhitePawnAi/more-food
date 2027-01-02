@@ -11,7 +11,7 @@ test('recipe action groups and segmented scope have consistent compact geometry'
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рецепты',exact:true}).click()
   const toolbar=page.getByTestId('recipe-header-actions')
-  const scope=page.getByRole('group',{name:'Область рецептов'})
+  const scope=page.getByRole('group',{name:'Какие рецепты показать'})
   const buttons=toolbar.getByRole('button')
   await expect(buttons).toHaveCount(3)
   await expect(scope.locator('[data-segment-indicator]')).toHaveCount(1)

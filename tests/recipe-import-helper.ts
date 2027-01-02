@@ -23,7 +23,7 @@ export async function startIngredients(wizard:Locator):Promise<void>{
   await expect(wizard.getByRole('region',{name:'Проверка ингредиента'})).toHaveCount(1)
 }
 export async function confirmIngredient(wizard:Locator):Promise<void>{
-  await wizard.getByRole('button',{name:/^(Подтвердить и далее|К итогам)$/}).click()
+  await wizard.getByRole('button',{name:/^(Подтвердить и продолжить|К итогам)$/}).click()
 }
 export async function removeIngredient(page:Page,wizard:Locator,reason='Не нужен',comment?:string):Promise<void>{
   const heading=wizard.getByText('Убрать из рецепта',{exact:true}).first()

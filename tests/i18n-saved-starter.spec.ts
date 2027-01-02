@@ -46,7 +46,7 @@ test('saved pristine starter has verified bilingual presentation offline; user e
  await expect(card.getByRole('heading',{name:'Spaghetti carbonara',exact:true})).toHaveAttribute('lang','en')
  expect(await recipeRecords(page)).toEqual(before)
  // Search uses stable bilingual names and never inserts a second record.
- const search=page.getByLabel('Search recipes',{exact:true})
+ const search=page.getByLabel('Find a recipe',{exact:true})
  await search.fill('Спагетти карбонара')
  await expect(card).toBeVisible()
  await search.fill('Spaghetti carbonara')

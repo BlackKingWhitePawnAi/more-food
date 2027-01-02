@@ -58,8 +58,8 @@ test('imports confirmed package rows and explicit removal; direct save is the on
   }
   // Saving selects the newly imported recipe; clear the real search field
   // to inspect both independent persisted recipes rather than a hidden card.
-  await expect(page.getByRole('searchbox',{name:'Поиск рецептов'})).toHaveValue('Импортированный десерт')
-  await page.getByRole('searchbox',{name:'Поиск рецептов'}).clear()
+  await expect(page.getByRole('searchbox',{name:'Найти рецепт'})).toHaveValue('Импортированный десерт')
+  await page.getByRole('searchbox',{name:'Найти рецепт'}).clear()
   await expect(page.getByText('Найдено: 2',{exact:true})).toBeVisible()
   const assertSavedRecipe=async(title:string,amount:string)=>{
     const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})})
@@ -352,7 +352,7 @@ test('summary shows selected metadata, exact source approximation and catalogue 
     await openCatalogueCreate(page,'ingredient')
     const form=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
     await form.getByLabel('Название',{exact:true}).fill(name)
-    await form.getByLabel('Базовая единица',{exact:true}).selectOption(unit)
+    await form.getByLabel('Основная единица измерения',{exact:true}).selectOption(unit)
     if(density)await form.locator('input[name=density]').fill(density)
     for(const [key,value] of [['kcal','100'],['proteinG','10'],['fatG','5'],['carbsG','5']] as const)await form.locator('input[name='+key+']').fill(value)
     await form.getByRole('button',{name:'Сохранить',exact:true}).click()
@@ -436,9 +436,9 @@ test('explicitly replacing the last imported intent is saveable in editor and co
   expect(copy.ingredientIntents).toEqual([])
   expect(copy.instructions).toContain('Убрано при редактировании: Гречка — 100 г')
   expect(copied.items.filter(item=>item.recipeId===copy.id)).toMatchObject([{inputAmount:'80'}])
-  await page.getByRole('searchbox',{name:'Поиск рецептов'}).fill('')
-  await original().getByRole('button',{name:'Редактировать рецепт',exact:true}).click()
-  await replace('Редактировать рецепт')
+  await page.getByRole('searchbox',{name:'Найти рецепт'}).fill('')
+  await original().getByRole('button',{name:'Изменить рецепт',exact:true}).click()
+  await replace('Изменить рецепт')
   const after=await readRecords()
   expect(after.recipes.find(item=>item.id===originalId)?.ingredientIntents).toEqual([])
   expect(after.recipes.find(item=>item.id===originalId)?.instructions).toContain('Убрано при редактировании: Гречка — 100 г')

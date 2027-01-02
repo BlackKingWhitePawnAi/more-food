@@ -95,5 +95,8 @@ describe('common copy semantics',()=>{
   expect(en('report.periodTitle')).toBe('Summary')
   expect(ru('report.saveImage')).toBe('Скачать')
   expect(en('report.saveImage')).toBe('Download')
+  expect([ru('vision.candidates'),ru('vision.popupTitle')]).toEqual(['Что это за блюдо','На что похоже блюдо'])
+  expect([en('vision.candidates'),en('vision.popupTitle')]).toEqual(['What is this dish?','What does this dish look like?'])
+  expect([ru('common.createProduct'),en('common.createProduct')]).toEqual(['Добавить товар','Add product'])
  })
 })

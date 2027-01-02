@@ -31,7 +31,7 @@ test('journal survives reload, exports only recent structured events, and makes 
  await page.getByRole('button',{name:'Сохранить',exact:true}).click()
  await expect(page.getByText('SECRET_NAME для диагностического теста',{exact:true})).toBeVisible()
  await page.getByRole('button',{name:'Настройки',exact:true}).click()
- await page.getByRole('dialog',{name:'Настройки'}).getByLabel('Выбрать резервную копию для восстановления').setInputFiles({name:'SECRET_NAME.json',mimeType:'application/json',buffer:Buffer.from('{SECRET_NAME}')})
+ await page.getByRole('dialog',{name:'Настройки'}).getByLabel('Выбрать резервную копию').setInputFiles({name:'SECRET_NAME.json',mimeType:'application/json',buffer:Buffer.from('{SECRET_NAME}')})
  await expect(page.getByTestId('backup-error')).toContainText('Данные приложения не изменены')
  await page.reload()
  const requests:string[]=[]

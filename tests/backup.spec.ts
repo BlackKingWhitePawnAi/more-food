@@ -32,7 +32,7 @@ test('backs up local records, previews restore, and rejects a malformed file', a
   await expect(page.locator('[data-notification-host]')).toContainText('Ингредиент сохранён.')
   await page.getByRole('button', { name: 'Закрыть уведомление' }).click()
   await settings.click()
-  const file = dialog.getByLabel('Выбрать резервную копию для восстановления')
+  const file = dialog.getByLabel('Выбрать резервную копию')
   await file.setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{not JSON') })
   await expect(dialog.getByTestId('backup-error')).toContainText('Данные приложения не изменены')
   await expect(dialog.getByRole('alert')).toHaveCount(1)

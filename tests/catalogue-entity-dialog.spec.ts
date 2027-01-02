@@ -31,7 +31,7 @@ test('nested ingredient creation keeps product draft, selects committed ingredie
   const start=await records(page)
   await page.setViewportSize({width:320,height:740})
   await page.addStyleTag({content:'html{font-size:200%}'})
-  const plus=product.getByRole('button',{name:'Создать ингредиент',exact:true})
+  const plus=product.getByRole('button',{name:'Добавить ингредиент',exact:true})
   await plus.click()
   const ingredient=page.getByRole('dialog',{name:'Новый ингредиент',exact:true})
   await expect(ingredient).toBeVisible()

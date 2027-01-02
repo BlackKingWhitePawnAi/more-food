@@ -13,9 +13,9 @@ const openSettings=async(page:Page)=>{
 const openCalculator=async(page:Page,norms:Locator)=>{
   const trigger=norms.getByRole('button',{name:'Рассчитать норму',exact:true})
   await trigger.click()
-  const dialog=page.getByRole('dialog',{name:'Расчёт суточной нормы КБЖУ',exact:true})
+  const dialog=page.getByRole('dialog',{name:'Рассчитать дневную норму КБЖУ',exact:true})
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByRole('heading',{name:'Расчёт суточной нормы КБЖУ'})).toBeFocused()
+  await expect(dialog.getByRole('heading',{name:'Рассчитать дневную норму КБЖУ'})).toBeFocused()
   expect(await dialog.evaluate(el=>el.matches(':modal'))).toBe(true)
   return {trigger,dialog}
 }
@@ -33,7 +33,7 @@ async function records(page:Page){
 }
 async function manual(page:Page,norms:Locator,values:readonly string[]){
   await norms.getByRole('button',{name:'Задать вручную',exact:true}).click()
-  const form=page.getByRole('dialog',{name:'Ручная настройка нормы КБЖУ',exact:true})
+  const form=page.getByRole('dialog',{name:'Задать норму КБЖУ вручную',exact:true})
   const labels=['Калории, ккал/сут','Белки, г/сут','Жиры, г/сут','Углеводы, г/сут']
   for(let index=0;index<labels.length;index++)await form.getByLabel(labels[index]!,{exact:true}).fill(values[index]!)
   await form.getByRole('button',{name:'Сохранить нормы',exact:true}).click()
@@ -242,7 +242,7 @@ test('training days preserve weekly choices and change the target on the selecte
  await expect(dialog).toHaveCount(0)
  await expect(after.norms.getByTestId('norm-kcal')).toContainText(/3\s?071/)
  await after.norms.getByRole('button',{name:'Задать вручную',exact:true}).click()
- const manualDialog=page.getByRole('dialog',{name:'Ручная настройка нормы КБЖУ',exact:true})
+ const manualDialog=page.getByRole('dialog',{name:'Задать норму КБЖУ вручную',exact:true})
  const trainingTargets={kcal:3070.5,proteinG:3070.5*.2/4,fatG:3070.5*.3/9,carbsG:3070.5*.5/4}
  const manualInputs=[['Калории, ккал/сут',trainingTargets.kcal],['Белки, г/сут',trainingTargets.proteinG],['Жиры, г/сут',trainingTargets.fatG],['Углеводы, г/сут',trainingTargets.carbsG]] as const
  for(const [label,value] of manualInputs)await expect(manualDialog.getByLabel(label,{exact:true})).toHaveValue(String(value))

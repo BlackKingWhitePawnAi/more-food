@@ -8,7 +8,7 @@ async function openOcr(page:Page,browserLocale:string){
   await page.goto(nested.href)
   await assertRussianOcrUi(page,browserLocale)
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 async function syntheticLabel(page:Page,lines:string[]){

@@ -131,7 +131,7 @@ test.describe('responsive locale preview',()=>{
   await page.getByRole('dialog',{name:'Settings'}).getByRole('button',{name:'Close settings'}).click()
   for(const theme of ['Light','Dark'] as const){
    const dialog=await settings(page,'en')
-   await dialog.getByTestId('settings.theme.choose').and(dialog.getByRole('group',{name:'Theme mode'})).getByRole('button',{name:theme,exact:true}).click()
+   await dialog.getByTestId('settings.theme.choose').and(dialog.getByRole('group',{name:'Theme'})).getByRole('button',{name:theme,exact:true}).click()
    await expect(page.locator('html')).toHaveAttribute('data-theme',theme.toLowerCase())
    await dialog.getByRole('button',{name:'Close settings'}).click()
    for(const width of [320,360,393,430]){

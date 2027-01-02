@@ -19,7 +19,7 @@ async function counts(page:Page) {
 test('manual review after raw text edit requires fresh confirmation but never forces re-extraction',async({page})=>{
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   const dialog=page.getByRole('region',{name:'Распознавание этикетки'})
   await expect(dialog).toBeVisible()
   const baseline=await counts(page)

@@ -97,8 +97,8 @@ async function complete(page:Page){
    await expect(coach(page)).toHaveCount(0)
    return
   }
-  await expect(button(page,'Далее в обзоре')).toBeVisible()
-  await button(page,'Далее в обзоре').click()
+  await expect(button(page,'Продолжить обзор')).toBeVisible()
+  await button(page,'Продолжить обзор').click()
  }
  throw Error('Page tour did not reach completion within ten steps')
 }
@@ -112,7 +112,7 @@ async function verifyExplicitStep(page:Page,id:TourPage,index:number){
  const marker=page.getByTestId('tour-spotlight')
  const reveal=button(page,'Показать элемент обзора')
  const backToCoach=page.getByRole('button',{name:'Вернуться к обзору',exact:true})
- const forward=button(page,index===count[id]!-1?'Завершить обзор':'Далее в обзоре')
+ const forward=button(page,index===count[id]!-1?'Завершить обзор':'Продолжить обзор')
  await expect(coach(page)).toHaveAttribute('data-step-index',String(index+1))
  await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг '+(index+1)+' из '+count[id])
  await expect(target).toHaveCount(1);await expect(target).toBeVisible()
@@ -141,7 +141,7 @@ async function verifyExplicitStep(page:Page,id:TourPage,index:number){
    return returnReachable&&a.left<innerWidth&&a.right>0&&a.top<innerHeight&&a.bottom>0&&b.left<=Math.max(0,a.left)+2&&b.top<=Math.max(0,a.top)+2&&b.right>=Math.min(innerWidth,a.right)-2&&b.bottom>=Math.min(innerHeight,a.bottom)-2
   }
   return isReachable(target)&&b.left<=a.left+2&&b.top<=a.top+2&&b.right>=a.right-2&&b.bottom>=a.bottom-2
- },{targetId,forwardName:index===count[id]!-1?'Завершить обзор':'Далее в обзоре'})
+ },{targetId,forwardName:index===count[id]!-1?'Завершить обзор':'Продолжить обзор'})
  await expect.poll(reachable).toBe(true)
  if(await backToCoach.isVisible()){
   await backToCoach.focus();await page.keyboard.press('Enter')
@@ -159,7 +159,7 @@ test('automatic nonmodal guides follow all six actual pages, highlight real yell
  expect(await coach(page).evaluate(el=>el.contains(document.activeElement))).toBe(false)
  await expectMarker(page,false,'meal-plan')
  await page.screenshot({path:info.outputPath('page-tour-marker.png')})
- await button(page,'Далее в обзоре').click()
+ await button(page,'Продолжить обзор').click()
  await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
  await expect(button(page,'Назад в обзоре')).toBeVisible()
  await button(page,'Назад в обзоре').click()
@@ -195,24 +195,24 @@ test('keyboard progression keeps focus and every explicit step points to its rea
  const panel=await settings(page);await panel.getByRole('button',{name:'Повторить обзор'}).click()
  await expectCoach(page,'meal-plan')
  await expect(coach(page).getByRole('heading')).toBeFocused()
- await page.keyboard.press('Tab');await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await page.keyboard.press('Tab');await expect(button(page,'Продолжить обзор')).toBeFocused()
  await page.keyboard.press('Enter')
  await expect(coach(page)).toHaveAttribute('data-step-index','2')
- await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await expect(button(page,'Продолжить обзор')).toBeFocused()
  await button(page,'Назад в обзоре').focus();await page.keyboard.press('Enter')
  await expect(coach(page)).toHaveAttribute('data-step-index','1')
  // Back disappears at the first step. Its removal must not leave body focus.
- await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await expect(button(page,'Продолжить обзор')).toBeFocused()
  for(const [id] of pages){
   if(id!=='meal-plan'){await go(page,id);await expectCoach(page,id)}
   for(let i=0;i<count[id]!;i++){
    await verifyExplicitStep(page,id,i)
-   const forward=button(page,i===count[id]!-1?'Завершить обзор':'Далее в обзоре')
+   const forward=button(page,i===count[id]!-1?'Завершить обзор':'Продолжить обзор')
    await forward.focus();await page.keyboard.press('Enter')
    if(i<count[id]!-1){
     await expect(coach(page)).toHaveAttribute('data-step-index',String(i+2))
     // Next becomes Done in the last step; one stable control retains focus.
-    await expect(button(page,i===count[id]!-2?'Завершить обзор':'Далее в обзоре')).toBeFocused()
+    await expect(button(page,i===count[id]!-2?'Завершить обзор':'Продолжить обзор')).toBeFocused()
    }
   }
   await expect(coach(page)).toHaveCount(0)
@@ -299,7 +299,7 @@ test('large text and a short viewport use an explicit reveal with a reachable re
  await page.setViewportSize({width:320,height:500})
  await page.goto('./');await ready(page);await expectCoach(page,'meal-plan')
  await page.addStyleTag({content:'html{font-size:200%}'})
- await button(page,'Далее в обзоре').focus();await page.keyboard.press('Enter')
+ await button(page,'Продолжить обзор').focus();await page.keyboard.press('Enter')
  await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
  const target=page.getByTestId('day-ration-dashboard')
  const reveal=button(page,'Показать элемент обзора')
@@ -315,7 +315,7 @@ test('large text and a short viewport use an explicit reveal with a reachable re
  await returnButton.focus();await page.keyboard.press('Enter')
  await expect(coach(page).getByTestId('tour-progress')).toHaveText('Шаг 2 из 7')
  await expect(returnButton).toHaveCount(0)
- await expect(button(page,'Далее в обзоре')).toBeFocused()
+ await expect(button(page,'Продолжить обзор')).toBeFocused()
  await button(page,'Пропустить этот обзор').click();await expect(coach(page)).toHaveCount(0)
 })
 

@@ -19,7 +19,7 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   await dashboard.getByRole('button',{name:'Задать цель'}).click()
   const settings=page.getByRole('dialog',{name:'Настройки'})
   await settings.getByRole('region',{name:'Нормы КБЖУ'}).getByRole('button',{name:'Задать вручную'}).click()
-  const goals=page.getByRole('dialog',{name:'Ручная настройка нормы КБЖУ'})
+  const goals=page.getByRole('dialog',{name:'Задать норму КБЖУ вручную'})
   for(const [name,value] of [['Калории, ккал/сут','2000'],['Белки, г/сут','120'],['Жиры, г/сут','60'],['Углеводы, г/сут','300']])await goals.getByLabel(name!).fill(value!)
   await goals.getByRole('button',{name:'Сохранить нормы'}).click()
   await expect(goals).toHaveCount(0)
@@ -46,12 +46,12 @@ test('ration dashboard uses selected-day confirmed intake and current saved goal
   const day=page.getByRole('region',{name:'Блюда выбранной даты'})
   async function planEating(quantity:string){
     await openPlannedEating(page)
-    const form=page.getByRole('dialog',{name:'Запланировать употребление'})
+    const form=page.getByRole('dialog',{name:'Запланировать приём пищи'})
     await form.getByRole('button',{name:'Товар из запасов'}).click()
     const lot=form.getByRole('combobox',{name:'Партия товара',exact:true})
     await lot.click();await lot.fill('Продукт тестовый');await form.getByRole('option',{name:/Продукт тестовый/}).click()
     await form.getByLabel(/Количество товара/).fill(quantity)
-    await form.getByRole('button',{name:'Запланировать употребление товара'}).click()
+    await form.getByRole('button',{name:'Запланировать приём пищи'}).click()
     await expect(form).toHaveCount(0)
   }
   await planEating('1350')

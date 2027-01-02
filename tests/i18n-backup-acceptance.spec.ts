@@ -4,7 +4,7 @@ import {holdIngredientWrite} from './idb-write-lock'
 
 const localeKey='more-food:locale:v1'
 const tableNames=['ingredients','products','photos','catalogueMeta','recipes','recipeItems','mealPlans','cookedBatches','stockLots','stockOperations','settings','receiptImports','receiptAliases','venues','menuImports','shareTransfers','cookingSeries','notifications','notificationSettings']
-const labels={en:{settings:'Settings',close:'Close settings',choose:'Choose a backup to restore',verified:'Verified file:',confirm:'I confirm replacing all data',replace:'Replace data',outcome:'Backup restored.'},ru:{settings:'Настройки',close:'Закрыть настройки',choose:'Выбрать резервную копию для восстановления',verified:'Проверенный файл:',confirm:'Подтверждаю замену всех данных',replace:'Заменить данные',outcome:'Резервная копия восстановлена.'}} as const
+const labels={en:{settings:'Settings',close:'Close settings',choose:'Choose backup',verified:'Verified file:',confirm:'I confirm replacing all data',replace:'Replace data',outcome:'Backup restored.'},ru:{settings:'Настройки',close:'Закрыть настройки',choose:'Выбрать резервную копию',verified:'Проверенный файл:',confirm:'Подтверждаю замену всех данных',replace:'Заменить данные',outcome:'Резервная копия восстановлена.'}} as const
 const settings=(page:Page,locale:'en'|'ru')=>page.getByRole('dialog',{name:labels[locale].settings,exact:true})
 const preference=(page:Page)=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)??'null'),localeKey)
 async function records(page:Page,dbName:string,stores:readonly string[]){

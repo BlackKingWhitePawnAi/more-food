@@ -14,7 +14,7 @@ test('semantic typography, palette and responsive design visual matrix',async({p
   if(!localStorage.getItem('more-food:theme:v1'))localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'}))
  })
  await page.goto('./')
- await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()
+ await expect(page.getByRole('region',{name:'КБЖУ за день'})).toBeVisible()
  const sizes=isMobile?[{width:393,height:844,scale:100},{width:320,height:800,scale:200}]:[{width:1280,height:900,scale:100}]
  for(const theme of ['light','dark']){
   await page.evaluate(mode=>{localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode,start:'20:00',end:'07:00'}))},theme)

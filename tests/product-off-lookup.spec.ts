@@ -166,7 +166,7 @@ test('native product dialog at 320px/200% keeps draft when Escape closes OCR, an
   expect(box.scroll).toBeLessThanOrEqual(box.client+1);expect(box.width).toBeLessThanOrEqual(box.viewport);expect(box.document).toBeLessThanOrEqual(box.viewport+1)
   await page.mouse.click(2,2)
   await expect(dialog).toBeVisible()
-  await dialog.getByRole('button',{name:'Распознать фото этикетки'}).click()
+  await dialog.getByRole('button',{name:'Распознать этикетку по фото'}).click()
   await expect(dialog.getByRole('region',{name:'Распознавание этикетки'})).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog).toBeVisible()

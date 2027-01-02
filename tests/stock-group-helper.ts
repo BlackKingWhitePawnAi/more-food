@@ -13,7 +13,7 @@ export async function openShoppingSections(page:Page){
 export async function openHomeReceipt(page:Page){
  await page.getByRole('button',{name:'Добавить покупку',exact:true}).click()
  const dialog=page.getByRole('dialog',{name:'Добавить покупку',exact:true})
- await dialog.getByRole('group',{name:'Источник запаса'}).getByRole('button',{name:'Запас дома',exact:true}).click()
+ await dialog.getByRole('group',{name:'Откуда товар'}).getByRole('button',{name:'Запас дома',exact:true}).click()
  return dialog
 }
 

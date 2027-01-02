@@ -13,7 +13,7 @@ test('choose a ready recipe directly in cooking and indefinite repeat, no premat
  await page.goto('./')
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Рацион',exact:true}).click()
  const begin=()=>page.getByRole('button',{name:'Запланировать приготовление'}).click()
- const dialog=page.getByRole('dialog',{name:'Новое приготовление'})
+ const dialog=page.getByRole('dialog',{name:'Приготовить блюдо'})
  await begin()
  const before=await state(page)
  const select=async()=>{
@@ -28,7 +28,7 @@ test('choose a ready recipe directly in cooking and indefinite repeat, no premat
  await page.getByRole('dialog',{name:'Закрыть без сохранения?'}).getByRole('button',{name:'Не сохранять',exact:true}).click()
  expect(await state(page)).toEqual(before)
  await begin();await select()
- await dialog.getByLabel('Приготовить порций').fill('4')
+ await dialog.getByLabel('Сколько порций приготовить').fill('4')
  await dialog.getByRole('button',{name:'Добавить приготовление'}).click()
  await expect(dialog).toHaveCount(0)
  const first=await state(page)

@@ -328,7 +328,7 @@ test('recipe sorting orders each nutrient and title without writing data, catalo
  await expect(shelf.getByText('Категории источника — любые выбранные',{exact:false})).toHaveCount(0)
  if(isMobile){await page.addStyleTag({content:'html{font-size:200%}'});await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)}
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
- const group=page.getByRole('group',{name:'Вид каталога'})
+ const group=page.getByRole('group',{name:'Каталог'})
  await expect(group).toBeVisible()
  expect(await group.evaluate(el=>getComputedStyle(el).borderTopWidth)).toBe('0px')
  await group.getByRole('button',{name:/Товары/}).click()

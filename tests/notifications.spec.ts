@@ -33,7 +33,7 @@ async function allHistory(page:Page){return page.evaluate(()=>new Promise<Record
  }
 }))}
 async function history(page:Page){return (await allHistory(page)).filter(row=>row.type!=='backup_reminder')}
-async function center(page:Page){await page.getByRole('button',{name:/^Уведомления(?:, непрочитанных: \d+)?$/}).click();return page.getByRole('dialog',{name:'Центр уведомлений'})}
+async function center(page:Page){await page.getByRole('button',{name:/^Уведомления(?:, непрочитанных: \d+)?$/}).click();return page.getByRole('dialog',{name:'Уведомления'})}
 async function settings(page:Page){await page.getByRole('button',{name:'Настройки',exact:true}).filter({visible:true}).click();return page.getByRole('region',{name:'Настройки уведомлений'})}
 
 test('active app creates three today reminders, read-all persists, open dated stock and diary with 320/200 geometry',async({page,isMobile})=>{

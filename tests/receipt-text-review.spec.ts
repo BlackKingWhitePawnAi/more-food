@@ -49,7 +49,7 @@ test('receipt text input immediately previews candidates, selection stays a draf
  expect(count).toBe(0)
  // Creating a product saves the catalogue only; the checked remaining line
  // is imported by the actual final action, retaining the original line ID.
- await second.getByRole('button',{name:'Создать товар'}).click()
+ await second.getByRole('button',{name:'Добавить товар'}).click()
  const product=page.getByRole('dialog',{name:'Новый товар'})
  await expect(raw).toBeDisabled()
  await chooseIngredient(product,'Ингредиент','Гречневая крупа сухая','гречка')
@@ -96,7 +96,7 @@ test('receipt OCR worker reports progress, cancellation cannot insert a late res
  await expect(progress).toHaveAttribute('value','0.5')
  await dialog.getByRole('button',{name:'Свернуть'}).click()
  await expect(dialog).not.toBeVisible()
- await page.getByRole('button',{name:'Незавершённые операции: 1'}).click()
+ await page.getByRole('button',{name:'Незавершённые дела: 1'}).click()
  await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click()
  await expect(progress).toHaveAttribute('value','0.5')
  await dialog.getByRole('button',{name:'Отменить OCR'}).click()

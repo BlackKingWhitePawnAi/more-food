@@ -245,7 +245,7 @@ test('optional create action is adjacent, closes search without submitting, and 
   await page.goto(base+'/tests/fixtures/search-select-harness.html')
   await page.locator('html').evaluate(el=>el.style.fontSize='200%')
   const field=page.getByRole('combobox',{name:'Создаваемый ингредиент'})
-  const plus=page.getByRole('button',{name:'Создать ингредиент',exact:true})
+  const plus=page.getByRole('button',{name:'Добавить ингредиент',exact:true})
   const measure=async()=>{
     const [a,b]=await Promise.all([field.boundingBox(),plus.boundingBox()])
     expect(b!.width).toBeGreaterThanOrEqual(48);expect(b!.height).toBeGreaterThanOrEqual(48)
@@ -255,7 +255,7 @@ test('optional create action is adjacent, closes search without submitting, and 
   }
   await expect(plus).toHaveAttribute('type','button')
   await expect(field).toHaveValue('Свёкла свежая')
-  await expect(page.getByRole('button',{name:'Создать ингредиент',exact:true})).toHaveCount(1)
+  await expect(page.getByRole('button',{name:'Добавить ингредиент',exact:true})).toHaveCount(1)
   await measure()
   await field.click();await field.fill('не найдено')
   await measure()
@@ -280,5 +280,5 @@ test('optional create action is adjacent, closes search without submitting, and 
   await page.getByRole('button',{name:'Переключить доступность'}).click()
   await expect(plus).toBeDisabled()
   await expect(field).toBeDisabled()
-  await expect(page.getByRole('button',{name:'Создать ингредиент',exact:true})).toHaveCount(1)
+  await expect(page.getByRole('button',{name:'Добавить ингредиент',exact:true})).toHaveCount(1)
 })

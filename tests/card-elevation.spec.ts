@@ -51,7 +51,7 @@ for (const width of [320,393]) {
     expect(control.height).toBeGreaterThanOrEqual(48)
     await page.screenshot({path:info.outputPath(`scanner-${width}.png`)})
     await scanner.getByRole('button',{name:'Закрыть сканер'}).click()
-    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     const shell=page.getByRole('dialog',{name:'Распознавание этикетки'})
     await expectRaised(shell)
     const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})

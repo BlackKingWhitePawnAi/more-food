@@ -5,7 +5,7 @@ import {discardChangedDraft,fabDiscardQuestion} from './question-helper'
 import {expect,test,type Page} from '@playwright/test'
 
 const navigate=(page:Page,name:string)=>page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click()
-const fab=(page:Page)=>page.getByRole('button',{name:'Незавершённые операции: 1'})
+const fab=(page:Page)=>page.getByRole('button',{name:'Незавершённые дела: 1'})
 const panel=(page:Page)=>page.getByRole('region',{name:'Незавершённые операции'})
 async function resume(page:Page){await fab(page).click();await panel(page).getByRole('button',{name:'Продолжить'}).click()}
 async function counts(page:Page){
@@ -29,7 +29,7 @@ test.describe('OCR retained while minimized',()=>{
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.continue().catch(()=>{})})
     await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
     const screen=page.getByRole('region',{name:'Каталог продуктов'})
-    await screen.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await screen.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
     await expect(shell).toBeVisible()
     const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})
@@ -49,7 +49,7 @@ test.describe('OCR retained while minimized',()=>{
     await shell.getByRole('button',{name:'Свернуть',exact:true}).click()
     await expect(shell).not.toBeVisible()
     await expect(catalogueCreateTrigger(screen)).toBeDisabled()
-    await expect(screen.getByRole('button',{name:'Распознать фото этикетки',exact:true})).toBeDisabled()
+    await expect(screen.getByRole('button',{name:'Распознать этикетку по фото',exact:true})).toBeDisabled()
     await fab(page).click()
     await expect(panel(page).getByText('Выполняется',{exact:true})).toBeVisible()
     await navigate(page,'Рецепты')
@@ -86,7 +86,7 @@ test.describe('OCR retained while minimized',()=>{
     const requested=new Promise<void>(resolve=>arrived=resolve),gate=new Promise<void>(resolve=>release=resolve)
     await context.route('**/ocr/lang/eng.traineddata.gz',async route=>{arrived();await gate;await route.abort().catch(()=>{})})
     await page.goto('./');await assertRussianOcrUi(page,'en-US');await navigate(page,'Продукты')
-    await page.getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+    await page.getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
     const shell=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true})
     const ocr=shell.getByRole('region',{name:'Распознавание этикетки'})
     const bytes=Buffer.from(await page.evaluate(()=>{

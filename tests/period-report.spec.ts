@@ -15,12 +15,12 @@ async function open(page:Page,fixture=true,time=new Date('2026-12-30T10:00:00Z')
  await page.clock.setFixedTime(time)
  await page.addInitScript(()=>localStorage.setItem('more-food:theme:v1',JSON.stringify({version:1,mode:'light',start:'20:00',end:'07:00'})))
  await page.goto('./')
- await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()
+ await expect(page.getByRole('region',{name:'КБЖУ за день'})).toBeVisible()
  if(fixture)await page.evaluate(rows=>new Promise<void>((resolve,reject)=>{
   const req=indexedDB.open('more-food');req.onerror=()=>reject(req.error)
   req.onsuccess=()=>{const db=req.result,tx=db.transaction('mealPlans','readwrite');for(const row of rows)tx.objectStore('mealPlans').add(row);tx.oncomplete=()=>{db.close();resolve()};tx.onerror=()=>{db.close();reject(tx.error)}}
  }),records)
- if(fixture){await page.reload();await expect(page.getByRole('region',{name:'Дневной прогресс КБЖУ'})).toBeVisible()}
+ if(fixture){await page.reload();await expect(page.getByRole('region',{name:'КБЖУ за день'})).toBeVisible()}
  await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Графики',exact:true}).click()
  await selectReport(page,kind)
 }
@@ -176,4 +176,26 @@ test.describe('civil selected range',()=>{
   expect(await svg(page)).toContain('29 февраля 2024')
   expect(await svg(page)).toContain('0 из 91')
  })
+})
+
+test('owner-approved summary and download labels render in English through existing stable controls',async({page})=>{
+ await page.addInitScript(()=>localStorage.setItem('more-food:locale:v1',JSON.stringify({version:1,mode:'manual',locale:'en'})))
+ await page.clock.setFixedTime(new Date('2026-12-30T10:00:00Z'))
+ await page.goto('./')
+ await page.getByRole('navigation',{name:'Main navigation'}).getByRole('button',{name:'Charts',exact:true}).click()
+ const opener=page.getByTestId('open-period-report')
+ await expect(opener).toHaveText('Summary')
+ await expect(opener).toBeEnabled()
+ await opener.click()
+ const report=page.getByTestId('analytics.report.screen')
+ await expect(report).toHaveAccessibleName('Summary')
+ await expect(report.getByRole('heading',{name:'Summary',exact:true})).toBeVisible()
+ const download=report.getByTestId('analytics.report.save')
+ await expect(download).toHaveText('Download')
+ await expect(download).toBeEnabled()
+ const pending=page.waitForEvent('download')
+ await download.click()
+ const file=await pending
+ expect(file.suggestedFilename()).toMatch(/\.png$/)
+ expect((await readFile((await file.path())!)).subarray(0,8)).toEqual(Buffer.from([137,80,78,71,13,10,26,10]))
 })

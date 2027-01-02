@@ -85,8 +85,8 @@ test('held stock question and asynchronous notice follow cross-tab UI language w
  await expect(group.getByText(originalName+' · 1\u00a0250,5 г',{exact:true})).toBeVisible()
  // Start the real adjustment in Russian, block its stock transaction in the
  // other tab, then change language while the original asynchronous action runs.
- await group.getByRole('button',{name:'Коррекция остатка',exact:true}).click()
- const adjustment=page.getByRole('dialog',{name:'Коррекция остатка',exact:true}),quantity=adjustment.locator('input[name=remaining]')
+ await group.getByRole('button',{name:'Изменить остаток',exact:true}).click()
+ const adjustment=page.getByRole('dialog',{name:'Изменить остаток',exact:true}),quantity=adjustment.locator('input[name=remaining]')
  await quantity.fill('1000.25')
  const release=await holdStockWrite(other)
  try{

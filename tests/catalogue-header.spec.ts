@@ -22,7 +22,7 @@ async function counts(page:Page){return page.evaluate(()=>new Promise<number[]>(
 test('catalogue header opens both real editors, searches names aliases brands and GTIN, preserves counts and scanner/OCR flows',async({page,isMobile})=>{
  test.setTimeout(90000)
  await setup(page)
- const screen=catalogue(page),header=page.getByTestId('catalogue-header'),add=catalogueCreateTrigger(screen),search=screen.getByRole('searchbox',{name:'Поиск в каталоге'}),menu=screen.getByRole('menu',{name:'Добавить',exact:true})
+ const screen=catalogue(page),header=page.getByTestId('catalogue-header'),add=catalogueCreateTrigger(screen),search=screen.getByRole('searchbox',{name:'Найти в каталоге'}),menu=screen.getByRole('menu',{name:'Добавить',exact:true})
  const initial=await counts(page)
  await expect(search).toHaveAccessibleDescription('По названию, синониму, бренду или GTIN')
  await header.getByText('По названию, синониму, бренду или GTIN',{exact:true}).click();await expect(search).toBeFocused()
@@ -54,10 +54,10 @@ test('catalogue header opens both real editors, searches names aliases brands an
  const scanner=page.getByRole('dialog',{name:'Сканировать товар',exact:true});await scanCamera(page,'4006381333931',scanner);await expect(scanner.getByRole('region',{name:'Результат сканирования'})).toContainText('Пакет шапки')
  await scanner.getByRole('button',{name:'Закрыть сканер'}).click();await expect(scanner).toHaveCount(0);await expect(scan).toBeFocused();expect(await counts(page)).toEqual(saved)
  // OCR opens the same real photo/review flow and remains resumable through FAB.
- const label=header.getByRole('button',{name:'Распознать фото этикетки'});await label.click()
+ const label=header.getByRole('button',{name:'Распознать этикетку по фото'});await label.click()
  const ocr=page.getByRole('dialog',{name:'Распознавание этикетки',exact:true});await expect(ocr.getByRole('button',{name:'Распознать текст',exact:true})).toBeVisible()
  await ocr.getByRole('button',{name:'Свернуть'}).click();await expect(ocr).not.toBeVisible();await expect(add).toBeDisabled()
- await page.getByRole('button',{name:'Незавершённые операции: 1'}).click();await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click();await expect(ocr).toBeVisible()
+ await page.getByRole('button',{name:'Незавершённые дела: 1'}).click();await page.getByRole('region',{name:'Незавершённые операции'}).getByRole('button',{name:'Продолжить'}).click();await expect(ocr).toBeVisible()
  await ocr.getByRole('button',{name:'Закрыть распознавание'}).click();await expect(ocr).toHaveCount(0);await expect(label).toBeFocused();expect(await counts(page)).toEqual(saved)
 })
 

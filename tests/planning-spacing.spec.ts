@@ -121,7 +121,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   }
   await setSize(widths[0]!,100)
   await selectPlannedAction(page,'Копировать')
-  const copy=page.getByRole('form',{name:'Копировать событие'})
+  const copy=page.getByRole('form',{name:'Копировать запись'})
   const copyActions=groupFor(copy.getByRole('button',{name:'Создать копию'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(copyActions,'copy-actions',width,scale)}
   await setSize(widths[0]!,100)
@@ -131,8 +131,8 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   await chooseIngredient(page,'Товар','Продукт для проверки интервалов')
   await page.getByRole('dialog',{name:'Добавить покупку'}).getByLabel(/Количество/).fill('800')
   await page.getByRole('button',{name:'Подтвердить покупку'}).click()
-  await openStockGroup(page);await expect(page.getByRole('button',{name:'Коррекция остатка'})).toBeVisible();await dismiss()
-  const stockActions=groupFor(page.getByRole('button',{name:'Коррекция остатка'}))
+  await openStockGroup(page);await expect(page.getByRole('button',{name:'Изменить остаток'})).toBeVisible();await dismiss()
+  const stockActions=groupFor(page.getByRole('button',{name:'Изменить остаток'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(stockActions,'stock-actions',width,scale)}
   await page.getByRole('button',{name:'Дни покупок'}).click()
   const daysGroup=page.getByRole('checkbox',{name:'Пн',exact:true}).locator('../..')
@@ -143,7 +143,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   }
   await setSize(widths[0]!,100)
   await page.getByRole('button',{name:'Закрыть дни покупок'}).click()
-  await page.getByRole('button',{name:'Коррекция остатка'}).click()
+  await page.getByRole('button',{name:'Изменить остаток'}).click()
   const adjust=groupFor(page.getByRole('button',{name:'Сохранить коррекцию остатка'}))
   for(const width of widths)for(const scale of [100,200]){await setSize(width,scale);await groupMetrics(adjust,'adjust-actions',width,scale)}
   await setSize(widths[0]!,100)
@@ -152,7 +152,7 @@ test('planning and backup action groups use consistent touch spacing and stay wi
   const dialog=page.getByRole('dialog',{name:'Настройки'}),download=page.waitForEvent('download')
   await dialog.getByRole('button',{name:'Скачать копию'}).click()
   const file=await (await download).path();expect(file).toBeTruthy();await dismiss()
-  await dialog.getByLabel('Выбрать резервную копию для восстановления').setInputFiles(file!)
+  await dialog.getByLabel('Выбрать резервную копию').setInputFiles(file!)
   await expect(dialog.getByText('Проверенный файл:',{exact:false})).toBeVisible()
   const backupActions=groupFor(dialog.getByRole('button',{name:'Заменить данные'}))
   const backup=dialog.getByRole('region',{name:'Резервная копия'})

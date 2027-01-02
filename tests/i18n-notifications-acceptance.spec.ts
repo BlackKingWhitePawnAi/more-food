@@ -9,7 +9,7 @@ async function history(page:Page){return page.evaluate(()=>new Promise<Record<st
 type DisplayAttempt={title:string;options:NotificationOptions}
 const attempts=(page:Page)=>page.evaluate(()=> (window as unknown as {testNotificationAttempts:DisplayAttempt[]}).testNotificationAttempts)
 async function settings(page:Page){await page.getByRole('button',{name:'Settings',exact:true}).filter({visible:true}).click();return page.getByRole('dialog',{name:'Settings',exact:true})}
-async function center(page:Page,name='Notification center'){await page.getByTestId('tour-notifications').click();return page.getByRole('dialog',{name,exact:true})}
+async function center(page:Page,name='Notifications'){await page.getByTestId('tour-notifications').click();return page.getByRole('dialog',{name,exact:true})}
 
 test('English notification history and mocked system request derive from stable payload and relocalize without rewrites',async({page,isMobile})=>{
  test.setTimeout(90_000)
@@ -62,7 +62,7 @@ test('English notification history and mocked system request derive from stable 
  await en.getByRole('button',{name:'Close notifications'}).click()
  const locale=await settings(page);await locale.getByRole('button',{name:'Русский',exact:true}).click()
  await expect(page.locator('html')).toHaveAttribute('lang','ru');await page.getByRole('dialog',{name:'Настройки'}).getByRole('button',{name:'Закрыть настройки'}).click()
- const ru=await center(page,'Центр уведомлений')
+ const ru=await center(page,'Уведомления')
  for(const text of ['Создайте резервную копию','Истекает срок годности у: Мой товар','План калорий не выполнен','До цели осталось 600 ккал (30%).'])await expect(ru.getByText(text,{exact:true})).toBeVisible()
  expect(await history(page)).toEqual(rows);expect(await attempts(page)).toHaveLength(1)
 })

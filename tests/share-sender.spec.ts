@@ -164,7 +164,7 @@ test('actual recipe and cooked share QR preserve pinned content; no false consum
   await go('Закупки');await openShoppingSections(page);await page.getByRole('button',{name:'Добавить покупку',exact:true}).click();await chooseIngredient(page,'Товар','QR крупа');await page.getByLabel(/Количество/).fill('600');await page.getByRole('button',{name:'Подтвердить покупку'}).click()
   await openStockGroup(page,'QR крупа');await expect(page.getByText('QR крупа · 600 г',{exact:true})).toBeVisible()
   await go('Рацион');await page.getByRole('button',{name:'Запланировать приготовление',exact:true}).click();await chooseRecipe(page,'Рецепт','QR каша')
-  await page.getByLabel('Приготовить порций').fill('6');await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
+  await page.getByLabel('Сколько порций приготовить').fill('6');await expect(page.getByLabel('Съесть в этот день')).toHaveCount(0);await page.getByRole('button',{name:'Добавить приготовление'}).click()
   await page.getByRole('button',{name:'Приготовлено',exact:true}).click()
   await expect(page.getByRole('heading',{name:'Готовые партии'})).toBeVisible()
   const rawAfterCooking=await stock(page),mealsAfterCooking=await mealPlans(page)

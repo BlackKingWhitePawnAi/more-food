@@ -52,9 +52,9 @@ test('expired batch records only confirmed fact and discards remainder without m
   await go('Рацион')
   for(const n of [3]){
     await page.getByRole('button',{name:'Запланировать приготовление'}).click()
-    const cook=page.getByRole('dialog',{name:'Новое приготовление'})
+    const cook=page.getByRole('dialog',{name:'Приготовить блюдо'})
     await chooseRecipe(cook,'Рецепт','Готовое блюдо для теста')
-    await cook.getByLabel('Приготовить порций').fill(String(n))
+    await cook.getByLabel('Сколько порций приготовить').fill(String(n))
     await expect(cook.getByLabel('Съесть в этот день')).toHaveCount(0)
     await cook.getByRole('button',{name:'Добавить приготовление'}).click()
     await expect(cook).toHaveCount(0);await dismiss()

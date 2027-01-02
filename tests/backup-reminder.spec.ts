@@ -20,7 +20,7 @@ test('backup reminder first in-app, persisted schedule, manual export and no dup
  await page.goto('./')
  await expect.poll(async()=> (await rows(page)).filter(row=>row.id==='backup_reminder:first')).toEqual([expect.objectContaining({id:'backup_reminder:first',deliveryStatus:'not_requested'})])
  await page.getByRole('button',{name:/^Уведомления/}).click()
- const center=page.getByRole('dialog',{name:'Центр уведомлений'})
+ const center=page.getByRole('dialog',{name:'Уведомления'})
  await center.getByRole('button',{name:/Создайте резервную копию/}).click()
  const dialog=page.getByRole('dialog',{name:'Настройки'})
  await expect(dialog).toBeVisible()

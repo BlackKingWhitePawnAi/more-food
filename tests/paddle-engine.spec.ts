@@ -4,7 +4,7 @@ import {writeFile} from 'node:fs/promises'
 async function openOcr(page:Page){
   await page.goto('./')
   await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Продукты',exact:true}).click()
-  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать фото этикетки',exact:true}).click()
+  await page.getByRole('region',{name:'Каталог продуктов'}).getByRole('button',{name:'Распознать этикетку по фото',exact:true}).click()
   return page.getByRole('region',{name:'Распознавание этикетки'})
 }
 const syntheticLines=['MIXED MILK','МОЛОКО','МАССА НЕТТО 500 Г','БЕЛКИ 3.2 Г','ЖИРЫ 2.5 Г']

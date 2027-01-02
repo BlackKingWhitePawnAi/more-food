@@ -193,7 +193,7 @@ for(const width of [320,390]){
     const recipe=page.getByRole('dialog',{name:'Новый рецепт',exact:true})
     await recipe.getByLabel('Название рецепта').fill('Черновик при увеличении шрифта')
     await recipe.getByRole('button',{name:'Свернуть',exact:true}).click()
-    const fab=page.getByRole('button',{name:'Незавершённые операции: 1',exact:true})
+    const fab=page.getByRole('button',{name:'Незавершённые дела: 1',exact:true})
     await expect(fab).toBeVisible()
     await nav.getByRole('button',{name:'Графики',exact:true}).click()
     const heading=page.getByRole('heading',{name:'Графики',exact:true,level:1})

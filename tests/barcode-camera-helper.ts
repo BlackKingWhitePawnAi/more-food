@@ -91,7 +91,7 @@ export async function scanCamera(page:Page,code:string,scanner:Locator=page.getB
 }
 export async function scanProductBarcode(page:Page,code:string,scope:Locator=page.getByRole('dialog',{name:/товар/i})){
   await presentBarcode(page,code)
-  await scope.getByRole('button',{name:/^(Сканировать штрихкод|Сканировать заново)$/}).click()
+  await scope.getByRole('button',{name:/^(Сканировать штрихкод|Сканировать снова)$/}).click()
   const scanner=page.getByRole('dialog',{name:'Сканировать товар',exact:true})
   await scanCamera(page,code,scanner)
   await scanner.getByRole('button',{name:'Использовать штрихкод'}).click()
