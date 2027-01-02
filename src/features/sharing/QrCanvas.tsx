@@ -14,8 +14,8 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
     const element = host.current
     if (!element) return
     // Native notification overlays do not change the available QR width.
-    // Keep integer modules and quiet zone unchanged; dismiss an overlapping
-    // notice before scanning rather than changing the displayed code.
+    // Keep integer modules and quiet zone unchanged. Notify places its
+    // overlay outside the visible code when viewport space permits.
     const measure = () => setWidth(Math.max(0, Math.floor(element.clientWidth)))
     measure()
     const observer = new ResizeObserver(measure); observer.observe(element)
@@ -46,6 +46,6 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   }, [rendered,onReady])
   return <div ref={host} style={{ minWidth: 0, width: '100%', display: 'grid', justifyItems: 'center' }}>
     {error || rendered === null ? <p role="alert">{error?renderMessage(t,error):t('qr.noSpace')}</p> : !rendered ? <p role="status">{t('qr.rendering')}</p> :
-      <canvas ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
+      <canvas data-notice-protected ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
   </div>
 }

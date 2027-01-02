@@ -87,6 +87,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
     let pending=0
     const observed=new Set<Element>()
     const resize=new ResizeObserver(schedule)
+    let protectedNodes:HTMLElement[]=[]
     const positionChanges=new MutationObserver(schedule)
     const root=document.documentElement
     function clearPageReservation(){
@@ -99,6 +100,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       const top=vv?.offsetTop??0,height=vv?.height??window.innerHeight
       let left=vv?.offsetLeft??0,width=vv?.width??window.innerWidth
       let bottom=top+height
+      let availableTop=top
       const inPage=target.parentElement===document.body
       const main=inPage?document.querySelector<HTMLElement>('#main-content'):null
       if(main&&!main.closest('[data-map-open=true]')){
@@ -117,12 +119,35 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
           if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
+      // QR pixels must remain readable even while a notice overlays the
+      // dialog. Choose the larger visible band above/below the code, without
+      // moving, scrolling or resizing the dialog or the code. When the
+      // viewport is too short for either band, keep the dismissible overlay.
+      const modal=target.parentElement instanceof HTMLDialogElement?target.parentElement:null
+      const code=modal?.querySelector<HTMLElement>('[data-notice-protected]')
+      const nextProtected=modal&&code?[modal,code]:[]
+      for(const item of protectedNodes)if(!nextProtected.includes(item))resize.unobserve(item)
+      for(const item of nextProtected)if(!protectedNodes.includes(item))resize.observe(item)
+      protectedNodes=nextProtected
+      if(modal&&code){
+        const frame=modal.getBoundingClientRect(),box=code.getBoundingClientRect()
+        const codeTop=Math.max(top,frame.top,box.top),codeBottom=Math.min(bottom,frame.bottom,box.bottom)
+        if(codeBottom>codeTop&&box.right>left&&box.left<left+width){
+          const above=codeTop-top,below=bottom-codeBottom
+          const minimum=parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48
+          const gap=parseFloat(getComputedStyle(node).getPropertyValue('--space-2'))||8
+          if(Math.max(above,below)>=minimum+2*gap){
+            if(above>below)bottom=codeTop
+            else availableTop=codeBottom
+          }
+        }
+      }
       node.style.setProperty('--notice-viewport-left',left+'px')
       node.style.setProperty('--notice-viewport-width',width+'px')
       node.style.setProperty('--notice-viewport-top',top+'px')
       node.style.setProperty('--notice-viewport-height',height+'px')
       node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-bottom)+'px')
-      node.style.setProperty('--notice-available-height',Math.max(0,bottom-top)+'px')
+      node.style.setProperty('--notice-available-height',Math.max(0,bottom-availableTop)+'px')
       // The stable portal is already in the active native modal's top layer.
       // Keep the fixed overlay out of its layout: a notification must never
       // resize the modal or its scrollport, even when the queue grows.
@@ -137,11 +162,15 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       }else if(inPage)clearPageReservation()
     }
     function schedule(){if(!pending)pending=requestAnimationFrame(update)}
+    function codeScroll(event:Event){
+      if(event.target instanceof Node&&protectedNodes[0]?.contains(event.target))schedule()
+    }
     const changes=new MutationObserver(schedule)
     changes.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-map-open','aria-expanded']})
     resize.observe(document.documentElement)
     resize.observe(node)
     window.addEventListener('resize',schedule)
+    document.addEventListener('scroll',codeScroll,true)
     window.visualViewport?.addEventListener('resize',schedule)
     window.visualViewport?.addEventListener('scroll',schedule)
     update()
@@ -149,6 +178,7 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
       if(pending)cancelAnimationFrame(pending)
       changes.disconnect();positionChanges.disconnect();resize.disconnect();clearPageReservation()
       window.removeEventListener('resize',schedule)
+      document.removeEventListener('scroll',codeScroll,true)
       window.visualViewport?.removeEventListener('resize',schedule)
       window.visualViewport?.removeEventListener('scroll',schedule)
     }

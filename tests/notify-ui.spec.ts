@@ -282,3 +282,129 @@ for(const theme of ['light','dark'] as const){
     expect(await error.evaluate(card=>{const message=card.querySelector<HTMLElement>('[id]')!;return message.scrollHeight<=message.clientHeight+1&&message.scrollWidth<=message.clientWidth+1})).toBe(true)
   })
 }
+
+
+/** Observe the real scrollport and painted controls, not CSS declarations. */
+async function modalGeometry(dialog:import('@playwright/test').Locator){
+  return dialog.evaluate(el=>{
+    const rect=(node:Element)=>{const r=node.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}
+    const header=el.querySelector('header,h2')!,footer=Array.from(el.querySelectorAll('button')).find(b=>['Нижнее действие','Подтвердить'].includes(b.textContent?.trim()??''))!
+    return [...rect(el),...rect(header),...rect(footer),el.clientHeight,el.clientWidth,el.scrollHeight,el.scrollWidth,el.scrollTop,window.scrollY]
+  })
+}
+async function unchangedModal(dialog:import('@playwright/test').Locator,baseline:number[]){
+  await expect.poll(async()=>Math.max(...(await modalGeometry(dialog)).map((value,index)=>Math.abs(value-baseline[index]!)))).toBeLessThanOrEqual(1)
+}
+async function hitNotice(button:import('@playwright/test').Locator){
+  await expect(button).toBeVisible()
+  await expect.poll(()=>button.evaluate(el=>{
+    const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+    return hit===el||el.contains(hit)
+  })).toBe(true)
+}
+
+for(const [theme,width,font,presentation] of [
+  ['light',430,100,'standard'],['dark',320,200,'fullscreen'],['dark',1100,100,'fullscreen'],['light',320,200,'standard']
+] as const){
+  test(`Notify overlays ${presentation} modal without changing geometry (${theme} ${width}px ${font}%)`,async({page})=>{
+    await page.setViewportSize({width,height:900})
+    await page.goto(base+'/tests/fixtures/notify-harness.html')
+    await page.evaluate(({theme,font})=>{document.documentElement.dataset.theme=theme;document.documentElement.style.fontSize=font+'%'},{theme,font})
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.getByRole('button',{name:presentation==='fullscreen'?'Открыть полный диалог':'Открыть обычный диалог'}).click()
+    const dialog=page.getByRole('dialog',{name:'Диалог для наложения'}),host=dialog.locator('[data-notification-host]')
+    const errorButton=dialog.getByRole('button',{name:'Ошибка в диалоге',exact:true})
+    await errorButton.focus();await expect(errorButton).toBeFocused()
+    const baseline=await modalGeometry(dialog)
+    await errorButton.click()
+    const error=visibleCards(page).filter({hasText:'Ошибка в диалоге'})
+    await expect(error).toBeVisible()
+    await expect(errorButton).toBeFocused()
+    await unchangedModal(dialog,baseline)
+    // A real overlay overlaps the painted modal; its own close is above it.
+    await expect.poll(()=>host.evaluate(el=>{
+      const a=el.getBoundingClientRect(),b=el.closest('dialog')!.getBoundingClientRect()
+      return Math.min(a.bottom,b.bottom)>Math.max(a.top,b.top)&&Math.min(a.right,b.right)>Math.max(a.left,b.left)
+    })).toBe(true)
+    const close=error.getByRole('button',{name:'Закрыть уведомление'})
+    await hitNotice(close)
+    await close.click()
+    await expect(host).toBeHidden()
+    await unchangedModal(dialog,baseline)
+    // Independent action + error share the same portal without reserving space.
+    await errorButton.click()
+    const successButton=dialog.getByRole('button',{name:'Успех в диалоге',exact:true})
+    await successButton.click()
+    const undo=visibleCards(page).filter({hasText:'Успех в диалоге'}).getByRole('button',{name:'Отменить действие'})
+    await hitNotice(undo)
+    await unchangedModal(dialog,baseline)
+    await undo.click()
+    await expect(page.locator('[data-live-polite]')).toContainText('Действие отменено')
+    await expect(undo).toHaveCount(0)
+    await unchangedModal(dialog,baseline)
+    // Clear notices before testing the nested dialog's own before/after state.
+    for(let i=0;i<4&&await host.isVisible();i++)await visibleCards(page).first().getByRole('button',{name:'Закрыть уведомление'}).click()
+    await expect(host).toBeHidden()
+    await dialog.getByRole('button',{name:'Открыть вопрос'}).click()
+    const question=page.getByRole('dialog',{name:'Вложенный вопрос'}),questionHost=question.locator('[data-notification-host]')
+    await expect(question.getByRole('button',{name:'Продолжить'})).toBeFocused()
+    const questionBaseline=await modalGeometry(question)
+    await question.getByRole('button',{name:'Ошибка в вопросе'}).click()
+    const questionClose=questionHost.getByRole('button',{name:'Закрыть уведомление'})
+    await hitNotice(questionClose)
+    await unchangedModal(question,questionBaseline)
+    await questionClose.click()
+    await expect(questionHost).toBeHidden()
+    await unchangedModal(question,questionBaseline)
+    await question.getByRole('button',{name:'Продолжить'}).click()
+    await expect(question).toHaveCount(0)
+    await expect(dialog.getByRole('button',{name:'Открыть вопрос'})).toBeFocused()
+    if(presentation==='fullscreen'){
+      // Keyboard changes the viewport once; notices must not cause another resize.
+      await page.evaluate(()=>{
+        const viewport=window.visualViewport!
+        Object.defineProperties(viewport,{offsetTop:{configurable:true,value:24},height:{configurable:true,value:420}})
+        viewport.dispatchEvent(new Event('resize'));viewport.dispatchEvent(new Event('scroll'))
+      })
+      await expect.poll(()=>dialog.evaluate(el=>{const r=el.getBoundingClientRect();return [Math.round(r.top),Math.round(r.height)]})).toEqual([24,420])
+      await errorButton.focus()
+      const keyboardBaseline=await modalGeometry(dialog)
+      await errorButton.click()
+      await hitNotice(close)
+      await unchangedModal(dialog,keyboardBaseline)
+      await expect.poll(()=>host.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(444)
+      await close.click()
+      await expect(host).toBeHidden()
+      await unchangedModal(dialog,keyboardBaseline)
+    }
+  })
+}
+
+test('QR retains identical integer pixels when the visible notification band can avoid it',async({page})=>{
+  await page.setViewportSize({width:360,height:800})
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.getByRole('button',{name:'Открыть QR диалог'}).click()
+  const dialog=page.getByRole('dialog',{name:'Диалог для наложения'}),host=dialog.locator('[data-notification-host]')
+  await expect(dialog.getByText('QR готов',{exact:true})).toBeVisible()
+  const code=dialog.getByRole('img',{name:'Проверочный QR'})
+  const dimensions=()=>code.evaluate((canvas:HTMLCanvasElement)=>[canvas.width,canvas.height,canvas.toDataURL()])
+  const initial=await dimensions()
+  const trigger=dialog.getByRole('button',{name:'Ошибка в диалоге',exact:true})
+  await trigger.focus()
+  const baseline=await modalGeometry(dialog)
+  await trigger.click()
+  await expect(host).toBeVisible()
+  await unchangedModal(dialog,baseline)
+  await code.scrollIntoViewIfNeeded()
+  await expect.poll(()=>code.evaluate(el=>{
+    const a=el.getBoundingClientRect(),b=el.closest('dialog')!.querySelector('[data-notification-host]')!.getBoundingClientRect()
+    return a.top>=b.bottom-1||b.top>=a.bottom-1
+  })).toBe(true)
+  expect(await dimensions()).toEqual(initial)
+  const close=host.getByRole('button',{name:'Закрыть уведомление'})
+  await hitNotice(close)
+  await close.click()
+  await expect(host).toBeHidden()
+  expect(await dimensions()).toEqual(initial)
+})

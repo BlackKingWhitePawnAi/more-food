@@ -70,9 +70,11 @@ for(const theme of ['light','dark'] as const){
     await page.setViewportSize({width:780,height:360})
     await expect.poll(async()=>{const b=await host.boundingBox();return Boolean(b&&b.x>=0&&b.y>=0&&b.y+b.height<=360+1)}).toBe(true)
     await page.setViewportSize({width:430,height:1000})
-    // The active dialog scrollport must end above the notification band,
-    // including when the user scrolls its submit control into view.
-    await expect.poll(async()=>{const d=await dialog.boundingBox(),n=await host.boundingBox();return Boolean(d&&n&&d.y+d.height<=n.y+1)}).toBe(true)
+    // The stable top-layer overlay is allowed to overlap this dialog; it
+    // must not write a separate inset/height reservation (strict geometry
+    // before/during/after is checked in notify-ui).
+    await expect(dialog).not.toHaveAttribute('data-notice-reserved','')
+    await expect.poll(()=>host.evaluate(el=>Number(getComputedStyle(el).zIndex))).toBeGreaterThan(60)
     // Fix and save while all prior errors remain; no mandatory dismiss step.
     await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
     await dialog.getByLabel('Количество 1').fill('100')

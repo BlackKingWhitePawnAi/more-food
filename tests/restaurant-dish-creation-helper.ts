@@ -46,6 +46,11 @@ export async function checkDishValue(eat:Locator,label:string,title:string,venue
 
 export async function emptyRestaurantFlow(page:Page,isMobile:boolean,lang:'ru'|'en'){
  const {eat,trigger,l}=await prepare(page,isMobile,lang),before=await state(page)
+ const eatGeometry=()=>eat.evaluate(el=>{const r=el.getBoundingClientRect(),h=el.querySelector('header')!.getBoundingClientRect()
+  return [r.x,r.y,r.width,r.height,el.clientWidth,el.clientHeight,h.x-r.x,h.y-r.y+el.scrollTop,h.width,h.height]
+ })
+ const initialGeometry=await eatGeometry()
+ const unchangedFrame=async()=>expect.poll(async()=>Math.max(...(await eatGeometry()).map((value,index)=>Math.abs(value-initialGeometry[index]!)))).toBeLessThanOrEqual(1)
  await eat.getByTestId('meal.restaurant.date').and(eat.getByLabel(l.date,{exact:true})).fill('2026-12-28')
  await eat.getByTestId('meal.actual.time').and(eat.getByLabel(l.time,{exact:true})).fill('14:35')
  await eat.getByTestId('meal.restaurant.quantity').and(eat.getByLabel(l.servings,{exact:true})).fill('2')
@@ -103,7 +108,16 @@ export async function emptyRestaurantFlow(page:Page,isMobile:boolean,lang:'ru'|'
  const created=afterDish.recipes.find(d=>d.title==='New bowl test')!
  expect(created).toMatchObject({sourceKind:'restaurant',venueId:afterVenue.venues.find(v=>v.name==='Cafe test')!.id,nutritionOverrides:{kcal:240}})
  expect(created.nutritionOverrides).not.toHaveProperty('proteinG')
+ // Actual nested save emits a success notification in its parent fullscreen
+ // dialog. Both EN/RU must retain the same frame and accessible real action.
+ const host=eat.locator('[data-notification-host]')
+ await expect(host).toBeVisible()
+ await unchangedFrame()
+ const close=host.getByRole('button',{name:l.closeToast,exact:true}).first()
+ await expect.poll(()=>close.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)})).toBe(true)
  await dismiss(page,l.closeToast)
+ await expect(host).toBeHidden()
+ await unchangedFrame()
  await eat.getByTestId('meal.restaurant.submit').and(eat.getByRole('button',{name:l.record,exact:true})).click()
  await expect(eat).toHaveCount(0)
  const afterEat=await state(page)
