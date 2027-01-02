@@ -8,7 +8,7 @@ it('uses one localized report presentation without changing civil dates or plura
  expect(en.period(range)).toContain('December')
  expect(en.period(range)).toContain('January')
  expect(en.title('90')).toBe('90-day summary')
- expect(ru.title('custom')).toBe('Итоги периода')
+ expect(ru.title('custom')).toBe('Итоги')
  expect(ru.period(range)).toContain('декабря')
  expect(ru.period(range)).toContain('января')
  expect(en.days(2)).toBe('2 days')

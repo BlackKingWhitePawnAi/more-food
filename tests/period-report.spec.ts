@@ -9,7 +9,7 @@ const entry=(id:string,date:string,kcal:number|null,eatServings=1,cookServings=0
  snapshot:{servings:1,items:[],title:'PRIVATE TITLE '+id,perServing:{kcal:total(kcal),proteinG:total(10),fatG:total(2),carbsG:total(20)}}
 })
 const records=[entry('known','2026-12-28',200,1,2),entry('zero','2026-12-29',0),entry('partial1','2026-12-30',300),entry('partial2','2026-12-30',null),entry('cook-only','2026-12-29',400,0,3),entry('future','2026-12-31',500),entry('planned','2026-12-30',500,1,0,'planned')]
-const root=(page:Page)=>page.getByRole('region',{name:'Итоги периода',exact:true})
+const root=(page:Page)=>page.getByRole('region',{name:'Итоги',exact:true})
 const image=(page:Page)=>root(page).getByTestId('period-report-preview')
 async function open(page:Page,fixture=true,time=new Date('2026-12-30T10:00:00Z'),kind='Неделя'){
  await page.clock.setFixedTime(time)
@@ -26,8 +26,8 @@ async function open(page:Page,fixture=true,time=new Date('2026-12-30T10:00:00Z')
 }
 async function selectReport(page:Page,kind:string){
  await page.getByRole('region',{name:'Графики рациона'}).getByRole('button',{name:kind,exact:true}).click()
- await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
- await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+ await page.getByRole('button',{name:'Итоги',exact:true}).click()
+ await expect(root(page).getByRole('button',{name:'Скачать'})).toBeEnabled()
 }
 const svg=async(page:Page)=>decodeURIComponent((await image(page).getAttribute('src'))!.split(',')[1]!)
 async function actualData(page:Page){
@@ -76,7 +76,7 @@ test('week and month preview are historical/private, navigation and actual PNG d
  await context.setOffline(true)
  const requests:string[]=[];page.on('request',req=>{if(/^https?:/.test(req.url()))requests.push(req.url())})
  const downloadPromise=page.waitForEvent('download')
- await root(page).getByRole('button',{name:'Сохранить изображение'}).click()
+ await root(page).getByRole('button',{name:'Скачать'}).click()
  const download=await downloadPromise
  expect(download.suggestedFilename()).toBe('more-food-week-2026-12-28.png')
  const file=await download.path();expect(file).not.toBeNull()
@@ -86,7 +86,7 @@ test('week and month preview are historical/private, navigation and actual PNG d
  await info.attach('week.png',{body:bytes,contentType:'image/png'})
  await root(page).getByRole('button',{name:'Назад к графикам'}).click()
  await selectReport(page,'Месяц')
- const fullMonthPending=page.waitForEvent('download');await root(page).getByRole('button',{name:'Сохранить изображение'}).click()
+ const fullMonthPending=page.waitForEvent('download');await root(page).getByRole('button',{name:'Скачать'}).click()
  const fullMonth=await fullMonthPending;await fullMonth.saveAs(info.outputPath('month.png'))
  await validatePng(await readFile((await fullMonth.path())!),page)
  await expect(root(page).getByRole('checkbox')).toHaveCount(0)
@@ -133,7 +133,7 @@ test('preview controls and text are accessible at 200% and mobile/desktop, both 
   await page.addStyleTag({content:'html{font-size:200%}'})
   for(const width of isMobile?[320,360,393,430]:[1024]){
    await page.setViewportSize({width,height:850})
-   await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+   await expect(root(page).getByRole('button',{name:'Скачать'})).toBeEnabled()
    const metrics=await root(page).evaluate(el=>({root:document.documentElement.scrollWidth,viewport:document.documentElement.clientWidth,buttons:[...el.querySelectorAll('button')].map(b=>({width:b.getBoundingClientRect().width,height:b.getBoundingClientRect().height})),img:el.querySelector('img')!.getBoundingClientRect().toJSON()}))
    expect(metrics.root).toBeLessThanOrEqual(metrics.viewport+1)
    expect(metrics.buttons.every(b=>b.height>=48&&b.width>=48)).toBe(true)
@@ -170,8 +170,8 @@ test.describe('civil selected range',()=>{
   await charts.locator('input[type=date]').nth(0).fill('2023-12-01')
   await charts.locator('input[type=date]').nth(1).fill('2024-02-29')
   await charts.getByRole('button',{name:'Применить',exact:true}).click()
-  await page.getByRole('button',{name:'Итоги периода',exact:true}).click()
-  await expect(root(page).getByRole('button',{name:'Сохранить изображение'})).toBeEnabled()
+  await page.getByRole('button',{name:'Итоги',exact:true}).click()
+  await expect(root(page).getByRole('button',{name:'Скачать'})).toBeEnabled()
   expect(await svg(page)).toContain('1 декабря 2023')
   expect(await svg(page)).toContain('29 февраля 2024')
   expect(await svg(page)).toContain('0 из 91')

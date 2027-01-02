@@ -23,7 +23,7 @@
     },
     {
       "id": "analytics.report.open",
-      "label": "Итоги периода",
+      "label": "Итоги",
       "kind": "Button",
       "anchor": "open-period-report",
       "keys": [
@@ -41,7 +41,7 @@
     },
     {
       "id": "analytics.report.save",
-      "label": "Сохранить изображение",
+      "label": "Скачать",
       "kind": "Button",
       "anchor": "analytics.report.save",
       "keys": [
@@ -50,7 +50,7 @@
     },
     {
       "id": "analytics.report.screen",
-      "label": "Итоги периода",
+      "label": "Итоги",
       "kind": "Screen",
       "anchor": "analytics.report.screen",
       "keys": [
