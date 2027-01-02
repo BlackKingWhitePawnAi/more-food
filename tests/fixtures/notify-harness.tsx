@@ -1,11 +1,15 @@
 import { createRoot } from 'react-dom/client'
-import { useRef } from 'react'
+import { useRef,useState } from 'react'
 import { NotifyProvider,useNotify } from '../../src/ui/notify'
 import { Button,Field } from '../../src/ui/components'
+import { EntityDialogShell } from '../../src/ui/EntityDialogShell'
+import { QuestionProvider,useQuestion } from '../../src/ui/QuestionDialog'
+import { QrCanvas } from '../../src/features/sharing/QrCanvas'
 import '../../src/styles.css'
 
 function Harness(){
-  const notify=useNotify()
+  const notify=useNotify(),ask=useQuestion()
+  const [shell,setShell]=useState<'standard'|'fullscreen'|'qr'>(),[ready,setReady]=useState(false),[underlay,setUnderlay]=useState(0)
   const top=useRef<HTMLDialogElement>(null)
   const bottom=useRef<HTMLDialogElement>(null)
   const nonmodal=useRef<HTMLDialogElement>(null)
@@ -20,6 +24,18 @@ function Harness(){
     <Button onClick={()=>notify('Успех','success')}>Показать успех</Button>
     <Button onClick={()=>notify('Информация','info')}>Показать информацию</Button>
     <Button onClick={()=>{notify('Первый сбой','error');notify('Второй сбой','error');notify('Третий сбой','error')}}>Три ошибки</Button>
+    <Button onClick={()=>setShell('standard')}>Открыть обычный диалог</Button>
+    <Button onClick={()=>setShell('fullscreen')}>Открыть полный диалог</Button>
+    <Button onClick={()=>setShell('qr')}>Открыть QR диалог</Button>
+    {shell&&<EntityDialogShell title="Диалог для наложения" presentation={shell==='fullscreen'?'fullscreen':'standard'} onCancel={()=>setShell(undefined)} dirtyOnClose={false}>
+      <Button onClick={()=>notify('Ошибка в диалоге','error')}>Ошибка в диалоге</Button>
+      <Button onClick={()=>{notify('Ошибка A','error');notify('Ошибка B','error');notify('Ошибка C','error');notify('Ошибка D','error',{label:'Отменить действие',icon:'undo',dismissOnSelect:true,onSelect:()=>notify('Действие отменено','info')})}}>Несколько ошибок</Button>
+      <Button onClick={()=>notify('Успех в диалоге','success',{label:'Отменить действие',icon:'undo',dismissOnSelect:true,onSelect:()=>notify('Действие отменено','info')})}>Успех в диалоге</Button>
+      <Button onClick={()=>void ask({title:'Вложенный вопрос',message:<Button onClick={()=>notify('Ошибка в вопросе','error')}>Ошибка в вопросе</Button>,cancelLabel:'Продолжить',confirmLabel:'Подтвердить'})}>Открыть вопрос</Button>
+      {shell==='qr'&&<><QrCanvas frame="MF1:synthetic_test" label="Проверочный QR" onReady={setReady}/><output>{ready?'QR готов':'QR готовится'}</output></>}
+      <div style={{height:720}}>Прокручиваемое содержимое</div>
+      <Button onClick={()=>setUnderlay(value=>value+1)}>Нижнее действие</Button><output data-underlay-count>{underlay}</output>
+    </EntityDialogShell>}
     <Button onClick={()=>bottom.current?.showModal()}>Открыть нижний</Button>
     <Button onClick={()=>nonmodal.current?.show()}>Открыть немодальный</Button>
     <Field label="Точное поле" hint="Подсказка" error="Проверьте значение"><input defaultValue="?" /></Field>
@@ -38,4 +54,4 @@ function Harness(){
     </dialog>
   </>
 }
-createRoot(document.getElementById('root')!).render(<NotifyProvider><Harness/></NotifyProvider>)
+createRoot(document.getElementById('root')!).render(<NotifyProvider><QuestionProvider><Harness/></QuestionProvider></NotifyProvider>)

@@ -13,24 +13,13 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   useEffect(() => {
     const element = host.current
     if (!element) return
-    const dialog = element.closest('dialog')
-    const measure = () => {
-      let available = element.clientWidth
-      // A notification band may reduce the modal viewport. Re-render at an
-      // integer module size rather than cropping or scaling the QR pixels.
-      if (dialog?.hasAttribute('data-notice-reserved')) {
-        const style = getComputedStyle(dialog)
-        const inner = dialog.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
-        available = Math.min(available, inner)
-      }
-      setWidth(Math.max(0, Math.floor(available)))
-    }
+    // Native notification overlays do not change the available QR width.
+    // Keep integer modules and quiet zone unchanged. Notify places its
+    // overlay outside the visible code when viewport space permits.
+    const measure = () => setWidth(Math.max(0, Math.floor(element.clientWidth)))
     measure()
     const observer = new ResizeObserver(measure); observer.observe(element)
-    if (dialog) observer.observe(dialog)
-    const reservation = new MutationObserver(measure)
-    if (dialog) reservation.observe(dialog, { attributes: true, attributeFilter: ['data-notice-reserved'] })
-    return () => { observer.disconnect(); reservation.disconnect() }
+    return () => observer.disconnect()
   }, [])
   useEffect(() => {
     let active = true
@@ -57,6 +46,6 @@ export function QrCanvas({ frame, label, onReady }: { frame: string; label: stri
   }, [rendered,onReady])
   return <div ref={host} style={{ minWidth: 0, width: '100%', display: 'grid', justifyItems: 'center' }}>
     {error || rendered === null ? <p role="alert">{error?renderMessage(t,error):t('qr.noSpace')}</p> : !rendered ? <p role="status">{t('qr.rendering')}</p> :
-      <canvas ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
+      <canvas data-notice-protected ref={canvas} width={rendered.width} height={rendered.height} role="img" aria-label={label} style={{ display: 'block', imageRendering: 'pixelated', background: 'var(--qr-paper)' }}/>}
   </div>
 }

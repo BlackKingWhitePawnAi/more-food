@@ -95,17 +95,29 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
     // The fixed notice stays in the native dialog top layer and within
     // the visible viewport, including after a text resize.
     await host.scrollIntoViewIfNeeded()
+    const samples=await host.evaluate(async el=>{
+      const result:number[][]=[]
+      for(let i=0;i<12;i++){
+        await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()))
+        const b=el.getBoundingClientRect();result.push([b.x,b.y,b.width,b.height])
+      }
+      return result
+    })
+    expect(Math.max(...samples.flatMap(row=>row.map((value,index)=>Math.abs(value-samples[0]![index]!))))).toBeLessThanOrEqual(1)
+    const compact=host.locator('[data-notice-more]')
+    if(!await host.locator('[data-notice-visible=true]').count())await compact.click()
     const geometry=await host.evaluate(el=>{const dialog=el.closest('dialog')!
       return {top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom,modal:dialog.matches(':modal'),viewportHeight:window.visualViewport?.height??window.innerHeight,
       bodyPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true]')!).pointerEvents,dismissPointer:getComputedStyle(el.querySelector<HTMLElement>('[data-notice-visible=true] button')!).pointerEvents}})
     expect(geometry.modal).toBe(true)
     expect(geometry.top).toBeGreaterThanOrEqual(0)
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight+1)
-    expect(geometry.bodyPointer).toBe('none')
+    expect(geometry.bodyPointer).toBe('auto')
     expect(geometry.dismissPointer).toBe('auto')
+    if(await compact.count()&&await compact.getAttribute('aria-expanded')==='true')await compact.click()
   }
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('g')
-  // Persistent notice remains until dismissed; it must not block corrected Save.
+  // Persistent notice remains while the corrected form is available by pointer.
   await expect(page.getByRole('alert')).toContainText('плотность')
   expect(await count()).toBe(0)
   await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
