@@ -1,3 +1,4 @@
+import {SectionSkeleton,useInitialSectionReady} from '../../ui/SectionSkeleton'
 import {message} from '../../i18n/message'
 import {useLocale} from '../../i18n/react'
 import {formatCivilDate} from '../../i18n/translate'
@@ -270,7 +271,8 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
     catch{setPeriodErrorKey('max');return}
     setCustom({...draft});setRequest(value=>value+1);setPeriodErrorKey('');setDay('')
   }
-  return <section className={styles.screen} aria-label={t('analytics.title')}>
+  const initialReady=useInitialSectionReady(Boolean(loadError||analytics&&goals))
+  return <section data-section-content data-section-ready={initialReady} className={styles.screen} aria-label={t('analytics.title')}>
     <Button icon="share" variant="tonal" data-testid="open-period-report" disabled={!reportReady} onClick={()=>{if(!result?.meals||!analytics)return;try{onReport(buildPeriodSummary(result.meals,period,range.start,range.end,today))}catch{notify(message('report.calcFailed'),'error')}}}>{t('analytics.periodReport')}</Button>
     <Card className={styles.card}>
       <HelpHeading title={t('analytics.period')}>{t('analytics.periodHelp')}</HelpHeading>
@@ -284,7 +286,7 @@ function AnalyticsCharts({onReport,active,onReportReady}:{onReport:(report:Perio
       <strong aria-live="polite">{periodText(range)}</strong>
 
     </Card>
-    {(!result||result.meals&&!calculated)&&<p role="status">{t('analytics.calculating')}</p>}
+    {(!result||result.meals&&!calculated)&&<SectionSkeleton section="analytics" label={t('analytics.calculating')} bodyOnly/>}
     {loadError&&<p role="alert" className={styles.error}>{loadError?t(loadError):null}</p>}
     {analytics&&goals&&<>
       <Summary analytics={analytics} goals={goals}/>

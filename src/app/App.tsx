@@ -6,6 +6,8 @@ import {ErrorReportProvider} from '../features/diagnostics/ErrorReportProvider'
 import {APP_VERSION} from './appVersion'
 import {setDiagnosticRoute} from '../infrastructure/diagnostics/journal'
 import { lazy, memo, startTransition, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef, useState } from 'react'
+import {SectionPanel} from './SectionPanel'
+import {SectionSkeleton} from '../ui/SectionSkeleton'
 import { afterNavigationFrame, navigationReducer, initialNavigation, type NavigationSelection } from './navigationFrame'
 import { flushSync } from 'react-dom'
 import type { SectionId } from './navigation'
@@ -377,16 +379,16 @@ function AppShell() {
           <p aria-live="polite">{pwa.updating?t('pwa.checkingWindows'):updateBlocked?t('pwa.blocked'):pwa.updateError?(pwa.updateError.kind==='peers'?t('pwa.errorPeers',{count:pwa.updateError.count}):t(pwa.updateError.kind==='unavailable'?'pwa.errorUnavailable':pwa.updateError.kind==='timeout'?'pwa.errorTimeout':pwa.updateError.kind==='unsupported'?'pwa.errorUnsupported':'pwa.errorLaunch')):''}</p>
         </section>}
         {database.ready ? <>
-          {sectionPending&&!mapOpen&&<p role="status" data-testid="section-pending">{t('shell.openingSection')}</p>}
+          {sectionPending&&!mapOpen&&<SectionSkeleton section={activeSection} label={t('shell.loadingData')} testId="section-pending"/>}
           {mountedSections.map(id=>{
             const visible=!mapOpen&&!sectionPending&&id===activeSection
-            return <div ref={retainPanel} key={id} className={styles.screenTransition} hidden={!visible} data-no-swipe={pwa.updating||undefined} inert={pwa.updating||!visible} data-section={id} data-section-motion={visible?motion:undefined}>
+            return <SectionPanel key={id} id={id} visible={visible} motion={motion} blocked={pwa.updating} label={t('shell.loadingData')} onRetain={retainPanel}>
               <OperationScope section={id} active={visible}>
                 {id==='meal-plan'?<DayScreen key={revision} selectedDate={selectedDate} onSelectedDateChange={setSelectedDate} onOpenNutritionSettings={openNutritionSettings}/>:id==='shopping'?<StockScreen key={revision} notificationFilter={notificationFilter} onClearNotificationFilter={clearNotificationFilter}/>:id==='recipes'?<RecipeScreen key={revision} onHighlightMap={highlightMap}/>:id==='products'?<ProductScreen key={revision}/>:<ChartScreen key={revision}/>}
               </OperationScope>
-            </div>
+            </SectionPanel>
           })}
-        </> : <p role={database.failed ? 'alert' : 'status'}>{database.failed?t('shell.loadFailed'):t('shell.loadingData')}</p>}
+        </> : database.failed?<p role="alert">{t('shell.loadFailed')}</p>:<SectionSkeleton section={activeSection} label={t('shell.loadingData')} testId="section-data-skeleton"/>}
         {database.ready&&mapVisited&&<div className={styles.mapScreenTransition} hidden={!mapOpen} inert={!mapOpen||pwa.updating} data-no-swipe><OperationScope section="map" active={mapOpen}><Suspense fallback={<p role="status">{t('shell.loadingMap')}</p>}><MapScreen key={revision} active={mapOpen} onShopping={navigateShopping}/></Suspense></OperationScope></div>}
         </div>
       </main>

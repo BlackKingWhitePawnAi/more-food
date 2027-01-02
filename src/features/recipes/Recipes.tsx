@@ -1,3 +1,4 @@
+import {SectionSkeleton,useInitialSectionReady} from '../../ui/SectionSkeleton'
 import {originalTextStorage} from '../../i18n/free-text/storage'
 import {OriginalLanguageEditor,originalLanguageName,useOriginalTextLanguage,useOriginalTextLanguages} from '../../i18n/free-text/react'
 import {displayedStarterRecipe,type SavedStarterPresentation} from '../../i18n/content/savedStarter'
@@ -635,7 +636,8 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {filtersPending&&<p role="status">{t('common.updatingList')}</p>}
     <div hidden={filtersPending} inert={filtersPending}>{cards}</div>
     </div><Suspense fallback={<p role="status">{t('recipe.loadingRestaurant')}</p>}><RestaurantRecipes onHighlightMap={onHighlightMap} visible={contentScope!=='home'} onHomeClone={draft=>{if(form){notify(message('recipe.continueDraft'),'info');return}setRecipeScope('home');setForm({kind:'new',imported:draft})}}/></Suspense></>,[contentTab,contentScope,saved,ingredients,products,form,openForm,catalogueRepository,activeId,query,sort,categories,smartFilters,visible,onHighlightMap,notify,filtersPending,cards,t,locale,starterPresentations,setLibraryTab,setQuery,setCategories,setSmartFilters,setAwaitingSelection,setNotice,setSelectedId,setSort,setRecipeScope])
-  return <section className={styles.screen} aria-label={t('recipe.title')}>
+  const initialReady=useInitialSectionReady(Boolean(error||ingredients&&products&&saved))
+  return <section data-section-content data-section-ready={initialReady} className={styles.screen} aria-label={t('recipe.title')}>
     <header className={styles.toolbar}><h2 ref={heading} tabIndex={-1}>{t('recipe.title')}</h2>
       <div className={styles.toolbarActions} data-testid="recipe-header-actions">
         <ActionMenu label={t('recipe.add')} textTrigger={{icon:'add',testId:'tour-recipes-new'}} disabled={blocked} actions={[
@@ -651,7 +653,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
     {form&&<p className={styles.hint}>{t('recipe.draftHint')}</p>}
     {error && <p role="alert" className={styles.error}>{renderMessage(t,error)}</p>}
     {notice && <p className={styles.savedNotice}>{t('recipe.saved',{name:notice})}</p>}
-    {(scopePending||tabPending)&&<p role="status">{t('common.openingSection')}</p>}
+    {(scopePending||tabPending)&&<SectionSkeleton section="recipes" label={t('shell.loadingData')} bodyOnly/>}
     <div className={styles.libraryContent} hidden={scopePending||tabPending} inert={scopePending||tabPending} aria-busy={scopePending||tabPending}>{library}</div>
     {shareTarget&&<ShareDialog target={shareTarget} returnFocusRef={shareTrigger} repository={new ShareRepository(catalogueRepository.db)} onDone={()=>setShareTarget(undefined)}/>}
     {form?.kind==='ingredient'&&<IngredientFormDialog key={form.initial.id} initial={form.initial} refreshRecipeId={form.recipeId}

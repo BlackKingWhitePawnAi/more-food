@@ -1,3 +1,4 @@
+import {useInitialSectionReady} from '../../ui/SectionSkeleton'
 import {ReadyStock,ReadyStockAmountDialog,type ReadyStockAction} from './ReadyStock'
 import type {CookedBatchRecord} from '../../infrastructure/planning/types'
 import {freeCookedServings} from '../../infrastructure/sharing/snapshots'
@@ -190,7 +191,8 @@ export function Shopping({notificationFilter,onClearNotificationFilter}:{notific
       .map(row=>({id:row.id,presentation:{kind:'cooked-date' as const,date:row.cookedDate},max:row.cookedDate<=today&&(!row.expiresOn||row.expiresOn>=today)?Math.floor(freeCookedServings(row,readyMeals)):0,expiresOn:row.expiresOn}))
     shareTrigger.current=trigger;setShareTarget({kind:'cooked_batch',title:batch.snapshot.title,lots,selectedId:batch.id,initialPortions:1})
   }
-  return <section className={styles.screen} aria-label={t('shopping.title')} aria-busy={a.busy}>
+  const initialReady=useInitialSectionReady(Boolean(settings&&forecast))
+  return <section data-section-content data-section-ready={initialReady} className={styles.screen} aria-label={t('shopping.title')} aria-busy={a.busy}>
     {notificationFilter&&<Card className={styles.card} aria-label={t('shopping.filter')}>
       <div className={styles.headerRow}><h2>{notificationFilter.type==='expiring_today'?t('shopping.expiry'):t('shopping.foodNeed')} · {formatCivilDate(locale,notificationFilter.date,{day:'2-digit',month:'2-digit',year:'numeric'})}</h2><Button data-testid="shopping.shopping.resetFilter" variant="text" onClick={onClearNotificationFilter}>{t('shopping.resetFilter')}</Button></div>
       {notificationFilter.type==='shopping_needed'&&notice?.payload.type==='shopping_needed'?<><p className={styles.muted}>{t('shopping.savedNeed')}</p><ul className={styles.list}>{notice.payload.items.map(item=><li key={item.kind+item.id}><strong>{item.name}</strong><small>{quantityText(item.quantity,item.unit)}</small></li>)}</ul></>:notificationFilter.type==='shopping_needed'?<p>{t('shopping.missingNotice')}</p>:<>

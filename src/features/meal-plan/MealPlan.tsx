@@ -1,3 +1,4 @@
+import {useInitialSectionReady} from '../../ui/SectionSkeleton'
 import {planningFailureField,PlanningDetailError} from '../../infrastructure/planning/failures'
 import type {Translate} from '../../i18n/types'
 import type {BuiltInLocale} from '../../i18n/locale'
@@ -207,7 +208,8 @@ export function MealPlan({selectedDate,onSelectedDateChange,onOpenNutritionSetti
       {testId:'meal.event.copyAction',label:t('meal.copyAction'),icon:'repeat',onSelect:trigger=>openEdit('copy',m,trigger)}
     ]}/></div>}
 </li>
-  return <section className={styles.screen} aria-label={t('meal.calendar')} aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
+  const initialReady=useInitialSectionReady(calendarRows!==undefined&&settings!==undefined)
+  return <section data-section-content data-section-ready={initialReady} className={styles.screen} aria-label={t('meal.calendar')} aria-busy={a.busy} data-no-swipe={expiryIds.length>0&&expiryOperation.visible||a.busy||undefined}>
     <DayRationDashboard selected={selected} today={today} totals={dayActual} targets={nutritionTargetsForDate(settings?.nutritionGoals,selected)} loading={calendarRows===undefined||settings===undefined} settingsReady={settings!==undefined} onChange={chooseDate} onOpenSettings={onOpenNutritionSettings}/>
     {overdue.length>0&&<Badge tone="info" icon="error">{t('meal.missed',{count:overdue.length})}</Badge>}
     <div className={styles.composerActions} data-testid="meal-composer-actions">

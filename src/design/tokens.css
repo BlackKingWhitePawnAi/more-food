@@ -367,6 +367,8 @@
   --motion-quick: 150ms;
   --motion-appear: 160ms;
   --motion-navigation: 180ms;
+  --motion-section-stagger: 24ms;
+  --motion-section-offset: var(--space-1-5);
   --motion-sheet: 220ms;
   --motion-card: 230ms;
   --motion-segment: 240ms;

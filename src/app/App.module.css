@@ -126,14 +126,17 @@
 .screenTransition { min-width:0; }
 .screenTransition[data-section-motion="forward"] { animation: sectionForward var(--motion-navigation) ease-out; }
 .screenTransition[data-section-motion="backward"] { animation: sectionBackward var(--motion-navigation) ease-out; }
-@keyframes sectionForward { from { transform:translateX(12px); opacity:.55; } to { transform:none; opacity:1; } }
-@keyframes sectionBackward { from { transform:translateX(-12px); opacity:.55; } to { transform:none; opacity:1; } }
-@media(prefers-reduced-motion:reduce) { .screenTransition[data-section-motion] { animation:none; } }
+@keyframes sectionForward { from { transform:translateY(var(--space-1)); opacity:.95; } to { transform:none; opacity:1; } }
+@keyframes sectionBackward { from { transform:translateY(var(--space-1)); opacity:.95; } to { transform:none; opacity:1; } }
+@media(prefers-reduced-motion:reduce), (prefers-reduced-transparency:reduce) { .screenTransition[data-section-motion] { animation:none; } }
 
 .update > p { margin:0; min-inline-size:0; }
 .update > button { max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; }
 
 .screenTransition[hidden]{display:none}
+.sectionDataSkeleton{display:none}
+.screenTransition:has([data-section-content][data-section-ready="false"]) .sectionDataSkeleton{display:block}
+.screenTransition [data-section-content][data-section-ready="false"]{display:none}
 
 /* A user-requested map hint decorates the existing header action, never a second button. */
 .headerActions button[data-map-highlight] { box-shadow:var(--shadow-map-highlight); }

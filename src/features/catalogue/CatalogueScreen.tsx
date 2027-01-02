@@ -1,3 +1,4 @@
+import {SectionSkeleton,useInitialSectionReady} from '../../ui/SectionSkeleton'
 import {OriginalLanguageEditor,OriginalLanguageBadge,originalLanguageName,useOriginalTextLanguage,useOriginalTextLanguages} from '../../i18n/free-text/react'
 import {originalTextStorage} from '../../i18n/free-text/storage'
 import {productPresentation} from '../../i18n/content/products'
@@ -845,7 +846,8 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
           </li>
         })}</ul></>}
       </>,[ready,ingredients,products,error,contentView,visibleIngredients,visibleProducts,form,labelOpen,scannerOpen,repository,chooseFavorite,favoriteChoices,t,locale])
-  return <section className={styles.screen} aria-label={t('catalogue.screen')} aria-busy={actionCount>0}>
+  const initialReady=useInitialSectionReady(Boolean(error||ready&&ingredients&&products))
+  return <section data-section-content data-section-ready={initialReady} className={styles.screen} aria-label={t('catalogue.screen')} aria-busy={actionCount>0}>
     <div className={styles.catalogIntro} data-testid="catalogue-header">
       <div className={styles.introHeading}><h2>{t('catalogue.title')}</h2><InfoBadgePopover variant="question" label={t('catalogue.ingredientsProducts')}>{t('catalogue.intro')}</InfoBadgePopover></div>
       <SearchField testId="catalogue.list.search" label={t('catalogue.search')} hint={t('catalogue.searchHint')} value={query} onChange={setQuery} inputRef={catalogueSearch}/>
@@ -895,7 +897,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
       {removeError&&<p className={styles.error}>{renderMessage(t,removeError)}</p>}
       <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.delete" variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-testid="catalogue.delete.cancel" data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
     </dialog>}
-    {viewPending&&<p role="status">{t('common.openingSection')}</p>}
+    {viewPending&&<SectionSkeleton section="products" label={t('shell.loadingData')} bodyOnly/>}
     <div className={styles.listContent} hidden={viewPending} inert={viewPending} aria-busy={viewPending}>{list}</div>
   </section>
 }

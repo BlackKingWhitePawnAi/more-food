@@ -1,0 +1,20 @@
+.root{position:relative;min-inline-size:0}
+.stack{display:grid;gap:var(--space-2);min-inline-size:0;pointer-events:none;user-select:none}
+.card{display:grid;gap:var(--space-2);min-inline-size:0;padding:var(--space-3);border:var(--stroke-hairline) solid var(--card-outline);border-radius:var(--radius-card);background:var(--card-flat-surface)}
+.line,.controls>span,.ring,.field,.chart>span{display:block;background:var(--surface-container);border-radius:var(--radius-control)}
+.line{block-size:var(--type-body-size);inline-size:86%;max-inline-size:100%}
+.line[data-width=medium]{inline-size:60%}
+.line[data-width=short]{inline-size:36%}
+.controls,.metrics,.ration{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);min-inline-size:0}
+.controls>span,.field{block-size:var(--target)}
+.metric{display:grid;gap:var(--space-2);padding:var(--space-2);border-radius:var(--radius-control);border:var(--stroke-hairline) solid var(--card-outline);min-inline-size:0}
+.ration{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}
+.ration>div{display:grid;gap:var(--space-2);min-inline-size:0}
+.ring{inline-size:clamp(var(--space-16),24vw,var(--size-energy-ring-dense));aspect-ratio:1;border-radius:50%;background:transparent;border:var(--space-3) solid var(--surface-container)}
+.chart{display:flex;align-items:end;justify-content:space-around;gap:var(--space-2);block-size:var(--size-chart-min);min-inline-size:0}
+.chart>span{flex:1;max-inline-size:var(--space-6)}
+.srOnly{position:absolute;inset-inline-start:0;inset-block-start:0;inline-size:var(--stroke-hairline);block-size:var(--stroke-hairline);overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(forced-colors:active){.line,.controls>span,.field,.chart>span{background:GrayText}.ring{border-color:GrayText}.card,.metric{border-color:GrayText}}
+
+.disclosure{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:var(--space-2);align-items:center;min-inline-size:0;min-block-size:var(--target)}
+.disclosure>.line[data-width=short],.disclosure>.field{inline-size:var(--size-control-paint)}
