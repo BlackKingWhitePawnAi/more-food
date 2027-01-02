@@ -67,7 +67,7 @@ function Energy({data,settingsReady,onOpenSettings,readState}:{data:DayNutrientP
       </svg>
       <div className={styles.centerContent}><EnergyNumber testId="day-kcal-center" text={center.number}/><small>{center.label}</small></div>
     </div>
-    <div className={styles.side} data-side="target"><span className={styles.caption}>{t('ration.goal')}</span><EnergyNumber testId="day-kcal-target" text={target}/>{showGoalAction?<div className={styles.targetFooter}><small>{t('starter.kcal')}</small><Button variant="text" className={styles.goalLink} onClick={showGoalAction}>{t('ration.setGoal')}</Button></div>:<small>{t('starter.kcal')}</small>}</div>
+    <div className={styles.side} data-side="target"><span className={styles.caption}>{t('ration.goal')}</span><EnergyNumber testId="day-kcal-target" text={target}/>{showGoalAction?<div className={styles.targetFooter}><small>{t('starter.kcal')}</small><Button data-testid="mealPlan.dayRationDashboard.setGoal" variant="text" className={styles.goalLink} onClick={showGoalAction}>{t('ration.setGoal')}</Button></div>:<small>{t('starter.kcal')}</small>}</div>
   </div>
 }
 

@@ -39,6 +39,6 @@ export function InfoBadgePopover({label,children,variant='badge'}:{label:string;
     window.visualViewport?.addEventListener('scroll',position)
     return ()=>{node.removeEventListener('toggle',toggle);window.removeEventListener('resize',position);window.removeEventListener('scroll',position,true);window.visualViewport?.removeEventListener('resize',position);window.visualViewport?.removeEventListener('scroll',position)}
   },[locale])
-  return <><button ref={trigger} type="button" className={variant==='question'?styles.question:styles.trigger} popoverTarget={id} aria-expanded={open} aria-controls={id} aria-label={t('popover.explanation',{label})}>{variant==='question'?<Icon name="question" size={20}/>:<Badge tone="info" icon="info">{label}</Badge>}</button>
+  return <><button data-testid="shared.info.open" ref={trigger} type="button" className={variant==='question'?styles.question:styles.trigger} popoverTarget={id} aria-expanded={open} aria-controls={id} aria-label={t('popover.explanation',{label})}>{variant==='question'?<Icon name="question" size={20}/>:<Badge tone="info" icon="info">{label}</Badge>}</button>
     <div ref={panel} id={id} popover="auto" role="note" tabIndex={0} aria-label={t('popover.explanation',{label})} className={styles.popover}>{children}</div></>
 }

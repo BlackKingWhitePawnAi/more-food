@@ -41,17 +41,17 @@ export function DiagnosticsSettings(){
  }
  return <Card variant="outlined" className={styles.section} aria-labelledby="diagnostics-heading">
   <div className={styles.header}><h3 id="diagnostics-heading">{t('diagnostics.title')}</h3></div>
-  <FloatingLabel caption={t('diagnostics.level')}><select value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">{t('diagnostics.basic')}</option><option value="debug">{t('diagnostics.debug')}</option><option value="performance">{t('diagnostics.performance')}</option></select></FloatingLabel>
-  <FloatingLabel caption={t('diagnostics.period')}><select value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">{t('diagnostics.hour')}</option><option value="24">{t('diagnostics.day')}</option><option value="168">{t('diagnostics.week')}</option></select></FloatingLabel>
+  <FloatingLabel caption={t('diagnostics.level')}><select data-testid="settings.diagnosticsSettings.level" value={mode} onChange={e=>{const value=e.target.value as DiagnosticMode;journal.setMode(value);setMode(value)}}><option value="basic">{t('diagnostics.basic')}</option><option value="debug">{t('diagnostics.debug')}</option><option value="performance">{t('diagnostics.performance')}</option></select></FloatingLabel>
+  <FloatingLabel caption={t('diagnostics.period')}><select data-testid="settings.diagnosticsSettings.period" value={hours} onChange={e=>{setHours(Number(e.target.value) as WindowHours);setLastCount(undefined)}}><option value="1">{t('diagnostics.hour')}</option><option value="24">{t('diagnostics.day')}</option><option value="168">{t('diagnostics.week')}</option></select></FloatingLabel>
   <Button data-testid="settings.diagnostics.download" icon="download" onClick={download}>{t('diagnostics.download')}</Button>
   <Button data-testid="settings.diagnostics.clear" variant="text" onClick={()=>void clear()}>{t('diagnostics.clear')}</Button>
   {lastCount!==undefined&&<small role="status">{t('diagnostics.lastCount',{count:lastCount})}</small>}
   <small>{t('diagnostics.local')}</small>
   <Button data-testid="settings.diagnostics.report" icon="info" variant="tonal" onClick={()=>report?.openManual()}>{t('diagnostics.reportError')}</Button>
-  {latest&&<Button variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
-  {incidents.length>1&&<ExpansionItem heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
-  <ExpansionItem heading={t('diagnostics.supportHeading')}>
-   <p>{t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{t('diagnostics.supportAgreementEnd')}</p>
+  {latest&&<Button data-testid="settings.diagnosticsSettings.latestError" variant="text" onClick={()=>report?.openIncident(latest)}>{t('diagnostics.latestError')}</Button>}
+  {incidents.length>1&&<ExpansionItem data-testid="settings.diagnosticsSettings.recentErrors" heading={t('diagnostics.recentErrors')}>{incidents.slice(1).map(ref=><Button data-testid="settings.diagnostics.incident" key={ref.id} variant="text" onClick={()=>report?.openIncident(ref)}>{formatDiagnosticUtc(locale,ref.at)} UTC · {ref.code}</Button>)}</ExpansionItem>}
+  <ExpansionItem data-testid="settings.diagnosticsSettings.supportHeading" heading={t('diagnostics.supportHeading')}>
+   <p>{t('diagnostics.supportAgreement')}</p><p>{t('diagnostics.supportContact')} <a data-testid="settings.diagnostics.email" href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a>.</p><p>{t('diagnostics.supportAgreementEnd')}</p>
   </ExpansionItem>
  </Card>
 }

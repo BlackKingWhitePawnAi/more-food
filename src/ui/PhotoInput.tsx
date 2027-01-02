@@ -30,8 +30,8 @@ export function PhotoInput({ file, onSelect, disabled = false, accept = 'image/j
     <input ref={gallery} type="file" accept={accept} hidden disabled={disabled} onChange={selected} />
     <input ref={camera} type="file" accept={accept} capture="environment" hidden disabled={disabled} onChange={selected} />
     <div className={styles.actions}>
-      <Button className={styles.photoAction} icon="upload" variant="tonal" disabled={disabled} onClick={()=>gallery.current?.click()}>{t('photo.choose')}</Button>
-      <Button className={styles.photoAction} icon="camera" variant="secondary" disabled={disabled} onClick={()=>camera.current?.click()}>{t('photo.capture')}</Button>
+      <Button data-testid="shared.photo.choose" className={styles.photoAction} icon="upload" variant="tonal" disabled={disabled} onClick={()=>gallery.current?.click()}>{t('photo.choose')}</Button>
+      <Button data-testid="shared.photo.capture" className={styles.photoAction} icon="camera" variant="secondary" disabled={disabled} onClick={()=>camera.current?.click()}>{t('photo.capture')}</Button>
     </div>
     <small className={styles.filename} aria-live="polite">{file?t('photo.selected',{filename:file.name}):t('photo.none')}</small>
   </div>

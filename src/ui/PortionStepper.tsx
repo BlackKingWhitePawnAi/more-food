@@ -11,8 +11,8 @@ export function PortionStepper({label,value,min,max,disabled=false,onChange,desc
 }){
  const {locale,t}=useLocale()
  return <div className={styles.stepper+' '+className} role="group" aria-label={label} aria-describedby={describedBy} aria-invalid={value<min||value>max||undefined}>
-  <IconButton className={styles.control} icon="minus" label={t('portion.decrease')} variant="tonal" disabled={disabled||value<=min} onClick={()=>onChange(Math.max(min,Math.min(max,value-1000)))}/>
+  <IconButton data-testid="shared.portion.decrease" className={styles.control} icon="minus" label={t('portion.decrease')} variant="tonal" disabled={disabled||value<=min} onClick={()=>onChange(Math.max(min,Math.min(max,value-1000)))}/>
   <output aria-live="polite" aria-atomic="true" data-testid={valueTestId}>{formatNumber(locale,value/1000,{maximumFractionDigits:3})}</output>
-  <IconButton className={styles.control} icon="add" label={t('portion.increase')} variant="tonal" disabled={disabled||value>=max} onClick={()=>onChange(Math.min(max,value+1000))}/>
+  <IconButton data-testid="shared.portion.increase" className={styles.control} icon="add" label={t('portion.increase')} variant="tonal" disabled={disabled||value>=max} onClick={()=>onChange(Math.min(max,value+1000))}/>
  </div>
 }

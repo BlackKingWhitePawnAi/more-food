@@ -25,8 +25,8 @@ export function ThemeSettings(){
   <div className={styles.heading}><h3>{t('theme.title')}</h3><Badge tone="neutral">{t(resolved==='dark'?'theme.dark':'theme.light')}</Badge></div>
   <SegmentedControl testId="settings.theme.choose" label={t('theme.mode')} value={preference.mode} options={[{value:'light',label:t('theme.light')},{value:'dark',label:t('theme.dark')},{value:'schedule',label:t('theme.schedule')}]} onChange={mode=>void save({...preference,mode:mode as ThemeMode})}/>
   {preference.mode==='schedule'&&<div className={styles.times}>
-    <FloatingLabel caption={t('theme.start')}><input type="time" value={preference.start} onChange={e=>setTime('start',e.currentTarget.value)}/></FloatingLabel>
-    <FloatingLabel caption={t('theme.end')}><input type="time" value={preference.end} onChange={e=>setTime('end',e.currentTarget.value)}/></FloatingLabel>
+    <FloatingLabel caption={t('theme.start')}><input data-testid="settings.themeSettings.start" type="time" value={preference.start} onChange={e=>setTime('start',e.currentTarget.value)}/></FloatingLabel>
+    <FloatingLabel caption={t('theme.end')}><input data-testid="settings.themeSettings.end" type="time" value={preference.end} onChange={e=>setTime('end',e.currentTarget.value)}/></FloatingLabel>
   </div>}
   {notice&&<small role="status">{t(notice)}</small>}
  </Card>

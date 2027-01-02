@@ -37,21 +37,21 @@ function ErrorReportContent({incident,onClose}:{incident?:IncidentRef;onClose:()
     {(!report.storageAvailable||report.truncatedCount>0)&&<small>{report.truncatedCount>0?t('errorReport.truncated',{count:report.truncatedCount}):t('errorReport.partial')}</small>}</>:<p role="status">{t('errorReport.unavailable')}</p>}
   </div>
   <p>{t('errorReport.privacy')}</p>
-  {report.text&&<ExpansionItem heading={t('errorReport.view')}><pre className={styles.preview} tabIndex={0} aria-label={t('errorReport.preview')}>{report.text}</pre></ExpansionItem>}
-  <Field label={t('errorReport.whatHappened')} hint={t('errorReport.noteHint')}><textarea value={note} maxLength={800} rows={3} onChange={event=>setNote(event.target.value)}/></Field>
-  <div className={styles.address}><span>{t('errorReport.recipient')} <a href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a></span><Button variant="text" icon="copy" onClick={()=>void copy(SUPPORT_EMAIL,'address')}>{t('errorReport.copyAddress')}</Button></div>
+  {report.text&&<ExpansionItem data-testid="diagnostics.errorReportDialog.view" heading={t('errorReport.view')}><pre className={styles.preview} tabIndex={0} aria-label={t('errorReport.preview')}>{report.text}</pre></ExpansionItem>}
+  <Field label={t('errorReport.whatHappened')} hint={t('errorReport.noteHint')}><textarea data-testid="diagnostics.errorReport.note" value={note} maxLength={800} rows={3} onChange={event=>setNote(event.target.value)}/></Field>
+  <div className={styles.address}><span>{t('errorReport.recipient')} <a data-testid="diagnostics.errorReport.email" href={'mailto:'+SUPPORT_EMAIL}>{SUPPORT_EMAIL}</a></span><Button data-testid="diagnostics.errorReportDialog.copyAddress" variant="text" icon="copy" onClick={()=>void copy(SUPPORT_EMAIL,'address')}>{t('errorReport.copyAddress')}</Button></div>
   <div className={styles.actions}>
-   {report.available&&<Button icon="download" variant="tonal" onClick={download}>{t('errorReport.download')}</Button>}
-   <a className={styles.mail} href={message.mailto} onClick={()=>{setMailOpen(true);setFailed(false);setFeedback(describeMessage('errorReport.mailHint'))}}>{t(report.available?'errorReport.openMailFile':'errorReport.openMail')}</a>
+   {report.available&&<Button data-testid="diagnostics.errorReportDialog.download" icon="download" variant="tonal" onClick={download}>{t('errorReport.download')}</Button>}
+   <a data-testid="diagnostics.errorReportDialog.openMail" className={styles.mail} href={message.mailto} onClick={()=>{setMailOpen(true);setFailed(false);setFeedback(describeMessage('errorReport.mailHint'))}}>{t(report.available?'errorReport.openMailFile':'errorReport.openMail')}</a>
   </div>
   {feedback&&<p className={failed?styles.error:styles.feedback} role={failed?'alert':'status'}>{renderMessage(t,feedback)}</p>}
-  <ExpansionItem heading={t('errorReport.emailDetails')} open={mailOpen} onToggle={event=>setMailOpen(event.currentTarget.open)}>
-   <Field label={t('errorReport.subject')}><textarea readOnly value={message.subject} rows={2}/></Field>
-   <Button icon="copy" variant="text" onClick={()=>void copy(message.subject,'subject')}>{t('errorReport.copySubject')}</Button>
-   <Field label={t('errorReport.body')}><textarea readOnly value={message.body} rows={8}/></Field>
-   <Button icon="copy" variant="text" onClick={()=>void copy(message.body,'body')}>{t('errorReport.copyBody')}</Button>
+  <ExpansionItem data-testid="diagnostics.errorReportDialog.emailDetails" heading={t('errorReport.emailDetails')} open={mailOpen} onToggle={event=>setMailOpen(event.currentTarget.open)}>
+   <Field label={t('errorReport.subject')}><textarea data-testid="diagnostics.errorReportDialog.subject" readOnly value={message.subject} rows={2}/></Field>
+   <Button data-testid="diagnostics.errorReportDialog.copySubject" icon="copy" variant="text" onClick={()=>void copy(message.subject,'subject')}>{t('errorReport.copySubject')}</Button>
+   <Field label={t('errorReport.body')}><textarea data-testid="diagnostics.errorReportDialog.body" readOnly value={message.body} rows={8}/></Field>
+   <Button data-testid="diagnostics.errorReportDialog.copyBody" icon="copy" variant="text" onClick={()=>void copy(message.body,'body')}>{t('errorReport.copyBody')}</Button>
   </ExpansionItem>
-  <Button variant="text" onClick={onClose}>{t('common.cancel')}</Button>
+  <Button data-testid="diagnostics.errorReportDialog.cancel" variant="text" onClick={onClose}>{t('common.cancel')}</Button>
  </div>
 }
 export function ErrorReportDialog({incident,onClose}:{incident?:IncidentRef;onClose:()=>void}){

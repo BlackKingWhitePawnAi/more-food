@@ -240,7 +240,7 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
     {isPackageUnit(row.inputUnit) && <div className={styles.packaging}>
       {(pinned || packaging) && <p>{t('recipe.row.packBasis',{quantity:formatQuantity(pinned?.quantity ?? packaging!,locale)})}</p>}
       {currentDiffers && <p>{packaging?t('recipe.row.packChanged',{quantity:formatQuantity(packaging,locale)}):t('recipe.row.packGone')}</p>}
-      {currentDiffers && packaging && <button className={styles.secondary} type="button" onClick={refreshPackage}>{t('recipe.row.packRefresh',{count:number})}</button>}
+      {currentDiffers && packaging && <button data-testid="recipes.recipes.packRefresh" className={styles.secondary} type="button" onClick={refreshPackage}>{t('recipe.row.packRefresh',{count:number})}</button>}
       <p className={styles.hint}>{t('recipe.row.packFraction')}</p>
     </div>}
     {autoAmount&&row.productId&&String(row.inputAmount).trim()&&<p className={styles.hint}>{t('recipe.row.packDefault')}</p>}
@@ -251,8 +251,8 @@ function RecipeRow({ row, index, ingredients, products, catalogueRepository, sav
         : rowError?null:<p className={styles.hint}>{renderMessage(t,recipeDomainMessage(preview.error))}</p>
     )}
     <div className={styles.actions}>
-      <button className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('recipe.row.scan',{count:number})}</button>
-      <button className={styles.textDanger} type="button" onClick={remove}>{t('recipe.row.remove',{count:number})}</button>
+      <button data-testid="recipes.recipes.scan" className={styles.secondary} type="button" onClick={event=>{scannerTrigger.current=event.currentTarget;setScannerOpen(true)}}>{t('recipe.row.scan',{count:number})}</button>
+      <button data-testid="recipes.recipes.remove" className={styles.textDanger} type="button" onClick={remove}>{t('recipe.row.remove',{count:number})}</button>
     </div>
     {scannerOpen && <ScannerDialog lookup={gtin => catalogueRepository.findByBarcode(gtin)}
       onClose={() => setScannerOpen(false)} onSelect={selectScannedProduct}
@@ -270,7 +270,7 @@ function RecipeOriginCredit({origin}:{origin:RecipeOrigin}){
   const reference=origin.originNutrition,{locale,t}=useLocale()
   return <aside className={styles.originCredit} aria-label={t('recipe.credit.source')}>
     <strong>{t('recipe.credit.source')}</strong>
-    <span>{origin.attribution} · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">{origin.license}</a> · <a href={origin.sourceUrl} target="_blank" rel="noopener noreferrer">{t('recipe.credit.original')}</a></span>
+    <span>{origin.attribution} · <a data-testid="recipes.editor.sourceLicense" href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">{origin.license}</a> · <a data-testid="recipes.recipes.original" href={origin.sourceUrl} target="_blank" rel="noopener noreferrer">{t('recipe.credit.original')}</a></span>
     <small>{t('recipe.credit.adapted')}</small>
     <small>{t('recipe.credit.reference',{values:NUTRIENT_KEYS.map(key=>t(`recipe.nutrition.${key}`)+': '+(reference[key]===null?'—':formatNumber(locale,reference[key],{maximumFractionDigits:3}))).join(' · ')})}</small>
   </aside>
@@ -384,22 +384,22 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       <fieldset className={styles.categoryField}>
         <legend>{t('recipe.form.category')}</legend>
         <div className={styles.categoryChoices}>
-          <Chip selected={!category} onClick={()=>setCategory(undefined)}>{t('recipe.form.noCategory')}</Chip>
-          {RECIPE_CATEGORIES.map(option=><Chip key={option} selected={category===option} icon={recipeCategoryIcons[option]}
+          <Chip data-testid="recipes.recipes.noCategory" selected={!category} onClick={()=>setCategory(undefined)}>{t('recipe.form.noCategory')}</Chip>
+          {RECIPE_CATEGORIES.map(option=><Chip data-testid="recipes.editor.category" data-inspector-variant={option} key={option} selected={category===option} icon={recipeCategoryIcons[option]}
             onClick={()=>setCategory(previous=>previous===option?undefined:option)}>{t(`recipe.category.${option}`)}</Chip>)}
         </div>
       </fieldset>
       {unresolvedIntents.map(intent=><section key={intent.id} className={styles.row}>
         <Badge tone="info">{t('recipeIntegration.uncalculated')}</Badge><strong>{intent.name??intent.rawText}</strong><p data-selectable-text className={styles.hint}>{intent.rawText}</p>
-        <Button variant="tonal" icon="edit" onClick={()=>setRows(current=>[...current,{id:intent.id,ingredientId:intent.ingredientId??'',productId:intent.productId,inputAmount:intent.selectedUnit&&units.includes(intent.selectedUnit as InputUnit)?intent.selectedAmount??'':'',inputUnit:intent.selectedUnit&&units.includes(intent.selectedUnit as InputUnit)?intent.selectedUnit as InputUnit:'g',rawText:intent.rawText}])}>{t('recipeIntegration.refineQuantity')}</Button>
-      <Button variant="text" icon="delete" onClick={()=>void removeIngredient(intent.id)}>{t('recipeIntegration.removeFromRecipe')}</Button>
+        <Button data-testid="recipes.recipes.refineQuantity" variant="tonal" icon="edit" onClick={()=>setRows(current=>[...current,{id:intent.id,ingredientId:intent.ingredientId??'',productId:intent.productId,inputAmount:intent.selectedUnit&&units.includes(intent.selectedUnit as InputUnit)?intent.selectedAmount??'':'',inputUnit:intent.selectedUnit&&units.includes(intent.selectedUnit as InputUnit)?intent.selectedUnit as InputUnit:'g',rawText:intent.rawText}])}>{t('recipeIntegration.refineQuantity')}</Button>
+      <Button data-testid="recipes.recipes.removeFromRecipe" variant="text" icon="delete" onClick={()=>void removeIngredient(intent.id)}>{t('recipeIntegration.removeFromRecipe')}</Button>
       </section>)}
       {rows.map((row, index) => <div key={row.id}><RecipeRow row={row} index={index} ingredients={ingredients} products={products} catalogueRepository={catalogueRepository} savedRows={savedRows}
         refresh={refreshIds.includes(row.id)} preserveCopySnapshot={Boolean(copyFrom)} submitted={submitted}
         refreshPackage={() => setRefreshIds(ids => [...new Set([...ids, row.id])])}
         change={next => setRows(current => current.map(item => item.id === row.id ? next : item))}
         remove={()=>void removeIngredient(row.id)}
-      />{intents.some(intent=>intent.id===row.id&&intent.status==='kept_unresolved')&&<Button variant="text" icon="undo" onClick={()=>setRows(current=>current.filter(item=>item.id!==row.id))}>{t('recipeIntegration.returnUncalculated')}</Button>}</div>)}
+      />{intents.some(intent=>intent.id===row.id&&intent.status==='kept_unresolved')&&<Button data-testid="recipes.recipes.returnUncalculated" variant="text" icon="undo" onClick={()=>setRows(current=>current.filter(item=>item.id!==row.id))}>{t('recipeIntegration.returnUncalculated')}</Button>}</div>)}
       {rows.length===0&&unresolvedIntents.length===0&&!submitted&&<p className={styles.hint}>{t('recipe.form.addRequired')}</p>}
       <button data-testid="recipes.editor.addRow" type="button" data-recipe-field="add" aria-invalid={submitted&&rows.length===0&&unresolvedIntents.length===0} aria-describedby={submitted&&rows.length===0&&unresolvedIntents.length===0?'recipe-add-error':undefined} className={styles.secondary} onClick={() => setRows(current => [...current, newItem()])}>{t('recipe.form.addIngredient')}</button>
       {submitted&&rows.length===0&&unresolvedIntents.length===0&&<small id="recipe-add-error" className="mf-field-error">{t('recipe.form.addRequired')}</small>}
@@ -411,7 +411,7 @@ function RecipeForm({ initial, copyFrom, imported, ingredients, products, reposi
       </div>
     </fieldset>
     {busy && <p role="status" className={styles.hint}>{t('recipe.form.saving')}</p>}
-    <div className={styles.actions}><Button data-testid="recipes.editor.save" type="submit" icon="check" disabled={busy}>{t(busy?'recipe.form.savingShort':'recipe.form.save')}</Button><Button variant="secondary" disabled={busy} onClick={onFinish}>{t('common.cancel')}</Button></div>
+    <div className={styles.actions}><Button data-testid="recipes.editor.save" type="submit" icon="check" disabled={busy}>{t(busy?'recipe.form.savingShort':'recipe.form.save')}</Button><Button data-testid="recipes.editor.cancel" variant="secondary" disabled={busy} onClick={onFinish}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -519,7 +519,7 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
       <Badge>{recipe.servings===null?t('recipeIntegration.unknownServings'):t('recipe.card.servings',{count:recipe.servings})}</Badge><Badge>{t('recipe.card.ingredients',{count:recipe.items.length+unresolved.length})}</Badge>
       <Badge tone={complete?'success':'info'} icon={complete?'check':'info'}>{t(complete?'recipe.card.complete':'recipe.card.partial')}</Badge>
     </div></div><IconButton data-testid="recipes.card.share" density="card" className={styles.recipeShare} icon="share" label={t('recipe.card.share')} variant="tonal" disabled={blocked||Boolean(shareBlock)} title={shareBlock??t('recipe.card.share')} onClick={event=>share(event.currentTarget)}/></div>
-    {canToggleOriginal&&<Button variant="text" aria-pressed={showOriginal} onClick={()=>setShowOriginal(previous=>!previous)}>{t(showOriginal?'sourceLanguage.showTranslation':'sourceLanguage.showOriginal')}</Button>}
+    {canToggleOriginal&&<Button data-testid="recipes.recipes.showOriginal" variant="text" aria-pressed={showOriginal} onClick={()=>setShowOriginal(previous=>!previous)}>{t(showOriginal?'sourceLanguage.showTranslation':'sourceLanguage.showOriginal')}</Button>}
     <ul className={styles.itemList}>
       {orderedIds.map(id => {
         const item=byRow.get(id),intent=intentById.get(id)
@@ -533,14 +533,14 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
           {item.packageBasis && <small>{t('recipe.card.packageBasis',{quantity:localizedQty(item.packageBasis.quantity)})}</small>}
         </span><span className={styles.itemQuantity}>{localizedQty(item.normalizedQty)}</span></>
         return <li key={item.id}>
-          {ingredient?<button type="button" className={styles.itemEdit} disabled={blocked} aria-label={product?t('recipe.card.editIngredientProduct',{name:ingredientName,quantity:localizedQty(item.normalizedQty),product:productPresentation(product,ingredient,locale).name}):t('recipe.card.editIngredient',{name:ingredientName,quantity:localizedQty(item.normalizedQty)})}
+          {ingredient?<button data-testid="recipes.recipes.editIngredient" type="button" className={styles.itemEdit} disabled={blocked} aria-label={product?t('recipe.card.editIngredientProduct',{name:ingredientName,quantity:localizedQty(item.normalizedQty),product:productPresentation(product,ingredient,locale).name}):t('recipe.card.editIngredient',{name:ingredientName,quantity:localizedQty(item.normalizedQty)})}
             onClick={event=>editIngredient(ingredient,event.currentTarget)}>{content}</button>:content}
         </li>
       })}
     </ul>
-    {Boolean(recipe.ingredientIntents?.length)&&<ExpansionItem heading={t('recipeIntegration.sourceData')}><ul className={styles.itemList}>{recipe.ingredientIntents!.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??t('recipeIntegration.ingredient')}</strong><small data-selectable-text>{intent.rawText}</small>{intent.section&&<small>{intent.section}</small>}{intent.note&&<small>{intent.note}</small>}{intent.selectedAmount!==undefined&&<small>{t('recipeIntegration.selected',{amount:String(intent.selectedAmount),unit:displayIntentUnit(intent.selectedUnit,t)})}</small>}</span></li>)}</ul></ExpansionItem>}
-    {operationBlock&&<p className={styles.hint}>{operationBlock}<Button variant="text" disabled={blocked} onClick={event=>edit(event.currentTarget)}>{t('recipeIntegration.refineRecipe')}</Button></p>}
-    {displayed.instructions && <ExpansionItem heading={<>{t('recipe.card.instructions')}{instructionLanguage&&instructionLanguage!==titleLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(instructionLanguage)})}</Badge>}</>}><p lang={translated?'en':instructionLanguage} dir="auto" data-selectable-text className={styles.instructions}>{displayed.instructions}</p></ExpansionItem>}
+    {Boolean(recipe.ingredientIntents?.length)&&<ExpansionItem data-testid="recipes.recipes.sourceData" heading={t('recipeIntegration.sourceData')}><ul className={styles.itemList}>{recipe.ingredientIntents!.map(intent=><li key={intent.id}><span className={styles.itemText}><strong>{intent.name??t('recipeIntegration.ingredient')}</strong><small data-selectable-text>{intent.rawText}</small>{intent.section&&<small>{intent.section}</small>}{intent.note&&<small>{intent.note}</small>}{intent.selectedAmount!==undefined&&<small>{t('recipeIntegration.selected',{amount:String(intent.selectedAmount),unit:displayIntentUnit(intent.selectedUnit,t)})}</small>}</span></li>)}</ul></ExpansionItem>}
+    {operationBlock&&<p className={styles.hint}>{operationBlock}<Button data-testid="recipes.recipes.refineRecipe" variant="text" disabled={blocked} onClick={event=>edit(event.currentTarget)}>{t('recipeIntegration.refineRecipe')}</Button></p>}
+    {displayed.instructions && <ExpansionItem data-testid="recipes.recipes.badge" heading={<>{t('recipe.card.instructions')}{instructionLanguage&&instructionLanguage!==titleLanguage&&<Badge tone="neutral">{t('sourceLanguage.badge',{language:originalLanguageName(instructionLanguage)})}</Badge>}</>}><p lang={translated?'en':instructionLanguage} dir="auto" data-selectable-text className={styles.instructions}>{displayed.instructions}</p></ExpansionItem>}
     {recipe.recipeOrigin&&<RecipeOriginCredit origin={recipe.recipeOrigin}/>}
     {nutrition.ok ? <NutritionSummary nutrition={nutrition.value} /> : <p className={styles.error}>{renderMessage(t,recipeDomainMessage(nutrition.error))}</p>}
     {error && !confirm && <p className={styles.error}>{renderMessage(t,error)}</p>}
@@ -548,8 +548,8 @@ function RecipeCard({ recipe, presentation, ingredients, products, edit, editIng
     {confirm && <dialog ref={confirmation} className={styles.productDialog} aria-label={t('recipe.card.deleteTitle')} aria-busy={busy} onCancel={event=>{event.preventDefault();if(!busy)cancelDelete()}}>
       <div className={styles.confirm}><h3>{t('recipe.card.deleteQuestion')}</h3><p>{t('recipe.card.deleteMessage',{name:displayed.title})}</p>
       {error && <p className={styles.error}>{renderMessage(t,error)}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>{t('recipe.card.deleteConfirm')}</Button>
-      <Button data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>{t('common.cancel')}</Button></div></div></dialog>}
+      <div className={styles.actions}><Button data-testid="recipes.recipes.deleteConfirm" variant="danger" icon="delete" disabled={busy} onClick={() => void deleteRecipe()}>{t('recipe.card.deleteConfirm')}</Button>
+      <Button data-testid="recipes.delete.cancel" data-safe-cancel variant="secondary" disabled={busy} onClick={cancelDelete}>{t('common.cancel')}</Button></div></div></dialog>}
   </article>
 }
 
@@ -619,7 +619,7 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
         <RecipeCard key={recipe.id} recipe={recipe} presentation={starterPresentations.get(recipe)} ingredients={ingredients} products={products}
           blocked={Boolean(form)||Boolean(shareTarget)} editIngredient={(ingredient,trigger)=>openForm({kind:'ingredient',initial:ingredient,recipeId:recipe.id},trigger)} share={trigger=>{shareTrigger.current=trigger;setShareTarget({kind:'recipe',recipeId:recipe.id,title:displayedStarterRecipe(recipe,starterPresentations.get(recipe),locale).title})}} edit={trigger=>openForm({kind:'edit',initial:recipe},trigger)} copy={trigger=>openForm({kind:'copy',source:structuredClone(recipe)},trigger)}
           remove={()=>repository.delete(recipe.id)} onDeleted={()=>{setSelectedId(current=>current===recipe.id?'':current);requestAnimationFrame(()=>heading.current?.focus())}}/>
-      )}</div>:<div className={styles.empty}><h3>{t('recipe.empty')}</h3><Button variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>{t('recipe.resetSearch')}</Button></div>):
+      )}</div>:<div className={styles.empty}><h3>{t('recipe.empty')}</h3><Button data-testid="recipes.recipes.resetSearch" variant="secondary" onClick={()=>{setSelectedId('');setQuery('');setCategories([]);setSmartFilters([])}}>{t('recipe.resetSearch')}</Button></div>):
       <div className={styles.empty}><h3>{t('recipe.intro')}</h3><p>{t('recipe.introText')}</p></div>,[ingredients,products,saved,contentTab,visible,form,shareTarget,openForm,repository,t,locale,starterPresentations])
   const library=useMemo(()=><>    <div className={styles.libraryBody} hidden={contentScope==='restaurant'}>
     {saved&&contentTab==='starter'&&<StarterRecipeLibrary blocked={Boolean(form)||!ingredients||!products} onChoose={(template,trigger)=>openForm({kind:'starter',template},trigger)} onSaveReady={async selection=>{const savedRecipe=await new ReadyStarterRepository(catalogueRepository.db).save(selection);setLibraryTab('mine');setQuery('');setCategories([]);setSmartFilters([]);setAwaitingSelection(savedRecipe.id);setNotice(selection.template.name[locale]);requestAnimationFrame(()=>heading.current?.focus())}}/>}
@@ -628,9 +628,9 @@ export function Recipes({ repository = recipes, catalogueRepository = catalogue,
       <RecipeSortControl compact label={t('recipe.sort')} value={sort} onChange={setSort}/>
     </div>}
     {saved&&contentTab==='mine'&&<section className={styles.smartFilters} aria-label={t('recipe.smart')}><div className={styles.filterRail} data-no-swipe-start>
-      {RECIPE_CATEGORIES.map(category=><Chip key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{t(`recipe.category.${category}`)}</Chip>)}
-      {(['light','protein','meatless','quick'] as const).map(key=><Chip key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{t(`starter.filter.${key}`)}</Chip>)}
-      {(categories.length+smartFilters.length)>0&&<Button variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>{t('recipe.resetCount',{count:categories.length+smartFilters.length})}</Button>}
+      {RECIPE_CATEGORIES.map(category=><Chip data-testid="recipes.list.categoryFilter" data-inspector-variant={category} key={category} selected={categories.includes(category)} icon={recipeCategoryIcons[category]} onClick={()=>setCategories(previous=>previous.includes(category)?previous.filter(value=>value!==category):[...previous,category])}>{t(`recipe.category.${category}`)}</Chip>)}
+      {(['light','protein','meatless','quick'] as const).map(key=><Chip data-testid="recipes.list.smartFilter" key={key} selected={smartFilters.includes(key)} onClick={()=>setSmartFilters(previous=>previous.includes(key)?previous.filter(value=>value!==key):[...previous,key])}>{t(`starter.filter.${key}`)}</Chip>)}
+      {(categories.length+smartFilters.length)>0&&<Button data-testid="recipes.recipes.resetCount" variant="text" onClick={()=>{setCategories([]);setSmartFilters([])}}>{t('recipe.resetCount',{count:categories.length+smartFilters.length})}</Button>}
       </div><p className={styles.count} aria-live="polite">{filtersPending?t('common.updatingList'):t('recipe.count',{count:visible.length})}</p></section>}
     {filtersPending&&<p role="status">{t('common.updatingList')}</p>}
     <div hidden={filtersPending} inert={filtersPending}>{cards}</div>

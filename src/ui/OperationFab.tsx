@@ -54,7 +54,7 @@ export function OperationFab({onResume,disabled}:{onResume:(section:OperationLoc
   }
   return <div ref={host} data-operation-fab className={styles.host} style={{"--fab-keyboard":`${offset}px`} as CSSProperties} data-no-swipe>
     {expanded&&<section id={panelId} className={styles.panel} data-glass-surface aria-label={t('operation.unfinished')}>
-      <header><h2>{t('operation.unfinished')}</h2><IconButton icon="close" label={t('operation.hide')} onClick={()=>{setExpanded(false);trigger.current?.focus()}}/></header>
+      <header><h2>{t('operation.unfinished')}</h2><IconButton data-testid="shared.operation.hide" icon="close" label={t('operation.hide')} onClick={()=>{setExpanded(false);trigger.current?.focus()}}/></header>
       <ul>{items.map(item=>{
         const stack=store.stack(item.id),deepest=store.details(stack.at(-1)?.id??item.id),root=store.details(item.id)
         const status=deepest.status??'draft'

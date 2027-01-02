@@ -21,6 +21,6 @@ export function ProductNutritionPreview({product,ingredient,quantity,unit,onEdit
     <strong>{t('scanEat.amountNutrition')}</strong>
     <div className={styles.summary}>{NUTRIENT_KEYS.map((key,i)=>{const v=totals[key];return <small key={key}>{t(`meal.total.${key}`)+': '+(v.status==='unknown'?'?':(v.estimated?'≈ ':'')+formatNumber(locale,v.known,{maximumFractionDigits:3})+(i?' '+t('starter.grams'):''))}</small>})}</div>
     {unknown.length>0&&<p className={styles.muted}>{unknown.length===4?t('nutritionPreview.allUnknown'):t('nutritionPreview.partUnknown')} {unavailable?mismatch:t('nutritionPreview.checkLabel')} {t('nutritionPreview.allowUnknown')}</p>}
-    {unavailable&&onEdit&&<Button variant="tonal" icon="edit" onClick={event=>onEdit(event.currentTarget)}>{t('scanEat.correctProduct')}</Button>}
+    {unavailable&&onEdit&&<Button data-testid="planning.productNutritionPreview.correctProduct" variant="tonal" icon="edit" onClick={event=>onEdit(event.currentTarget)}>{t('scanEat.correctProduct')}</Button>}
   </section>
 }

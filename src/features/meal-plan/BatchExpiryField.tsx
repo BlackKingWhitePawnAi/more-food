@@ -40,7 +40,7 @@ export function BatchExpiryField({batch,disabled}:{batch:CookedBatchRecord;disab
       notifyError(planningFailureMessage(error)??message('expiry.saveFailed'),error)
     }finally{restore(field);pending.current=undefined;lock.current=false;setBusy(false)}
   }
-  return <FloatingLabel caption={t('expiry.goodUntil')}><input ref={input} name="batchExpiry" id={'batch-expiry-'+batch.id}
+  return <FloatingLabel caption={t('expiry.goodUntil')}><input data-testid="mealPlan.batchExpiryField.field" ref={input} name="batchExpiry" id={'batch-expiry-'+batch.id}
     aria-label={t('expiry.field',{name:batch.snapshot.title,date:formatCivilDate(locale,batch.cookedDate,{weekday:'short',day:'numeric',month:'short'})})} type="date"
     min={batch.cookedDate} defaultValue={batch.expiresOn??''} disabled={disabled||busy} aria-busy={busy||undefined}
     onChange={event=>void save(event)} onBlur={event=>{if(event.currentTarget.validity.badInput){restore(event.currentTarget);notify(message('expiry.fullDate'),'error')}}}/></FloatingLabel>

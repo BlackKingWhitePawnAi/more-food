@@ -110,10 +110,10 @@ export function ActionMenu({label,actions,disabled=false,textTrigger,cardTrigger
   event.preventDefault();options[index]?.focus()
  }
  const triggerProps={disabled,popoverTarget:id,'aria-haspopup':'menu' as const,'aria-expanded':open,'aria-controls':id,onKeyDown:triggerKey,onClick:triggerClick}
- return <div ref={root} className={styles.root} data-text-trigger={Boolean(textTrigger)||undefined}>
+ return <div ref={root} className={styles.root} data-inspector-scope={textTrigger?.testId??testId} data-text-trigger={Boolean(textTrigger)||undefined}>
   {textTrigger?<Button icon={textTrigger.icon} trailingIcon="chevron-down" data-testid={textTrigger.testId??testId} {...triggerProps}>{label}</Button>:<IconButton density={cardTrigger?'card':'standard'} icon="more-vertical" label={label} data-testid={testId} {...triggerProps}/> }
   <div ref={panel} id={id} popover="auto" role="menu" aria-label={label} className={styles.panel} onKeyDown={menuKey} data-no-swipe>
-   {actions.map(action=><button key={action.label} data-testid={action.testId} type="button" role="menuitem" tabIndex={-1} disabled={action.disabled} className={styles.item} data-danger={action.danger||undefined} onClick={()=>{
+   {actions.map(action=><button key={action.label} data-testid={action.testId?action.testId:'shared.actionMenu.item'} type="button" role="menuitem" tabIndex={-1} disabled={action.disabled} className={styles.item} data-danger={action.danger||undefined} onClick={()=>{
     const anchor=trigger()
     if(!anchor||disabled||action.disabled)return
     close(true);action.onSelect(anchor)

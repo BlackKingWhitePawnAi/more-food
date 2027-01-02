@@ -177,6 +177,10 @@
   /* Native modal stacking is managed by the stable portal; this layer
      positions the notice above ordinary content within that top layer. */
   --layer-notify: 80;
+  --layer-inspector: 90;
+  --inspector-label-max: 15rem;
+  --inspector-toolbar-max: 20rem;
+  --inspector-detail-max: 4em;
   --notice-viewport-share: .45;
   --shadow-2: 0 3px 10px rgb(24 43 27 / 14%), 0 12px 28px rgb(24 43 27 / 15%);
   --card-elevation: var(--shadow-1);

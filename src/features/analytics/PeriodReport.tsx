@@ -12,7 +12,7 @@ import styles from './PeriodReport.module.css'
 
 export function ReportDescription({report,blocks}:{report:PeriodSummary;blocks:ReportBlocks}){
  const {locale,t}=useLocale(),p=reportPresentation(locale)
- return <ExpansionItem heading={t('report.textSummary')} className={styles.description}>
+ return <ExpansionItem data-testid="analytics.periodReport.textSummary" heading={t('report.textSummary')} className={styles.description}>
   <p>{t('report.coverageText',{recorded:report.recordedDays,elapsed:report.elapsedDays,days:p.days(report.completeDays)})}</p>
   {blocks.nutrition&&<><h3>{t('report.average')}</h3><p>{t('report.averageText')}</p>
    <dl>{NUTRIENT_KEYS.map(key=><div key={key}><dt>{p.label(key)}</dt><dd>{t('report.averageDays',{value:p.average(report,key),count:report.averages[key].completeDays})}</dd></div>)}</dl></>}
@@ -54,7 +54,7 @@ function ReportPreview({report,blocks,busy,setBusy}:{report:PeriodSummary;blocks
    {!ready&&failed!==src&&<p role="status">{t('report.imagePreparing')}</p>}
    <figcaption>{t('report.previewDimensions',{width:String(reportRender.width),height:String(reportRender.height)})}</figcaption>
   </figure>
-  {failed===src&&<><p role="alert">{t('report.imageFailed')}</p><Button variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>{t('report.retryPreview')}</Button></>}
+  {failed===src&&<><p role="alert">{t('report.imageFailed')}</p><Button data-testid="analytics.periodReport.retryPreview" variant="outlined" onClick={()=>{setLoaded('');setFailed('');setRetry(n=>n+1)}}>{t('report.retryPreview')}</Button></>}
   <ReportDescription report={report} blocks={blocks}/>
   <div className={styles.buttons}>
    <Button data-testid="analytics.report.share" icon="share" disabled={!ready||busy} onClick={()=>void output(true)}>{t('report.share')}</Button>

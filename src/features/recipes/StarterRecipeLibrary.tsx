@@ -36,7 +36,7 @@ function Nutrition({template}:{template:StarterRecipeTemplate}){
 }
 function Attribution(){
   const {t}=useLocale()
-  return <p className={styles.credit}><a href={STARTER_SOURCE.homepage} target="_blank" rel="noopener noreferrer">{STARTER_SOURCE.attribution}</a> · <a href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.{' '}{t('starter.credit')}</p>
+  return <p className={styles.credit}><a data-testid="recipes.starter.source" href={STARTER_SOURCE.homepage} target="_blank" rel="noopener noreferrer">{STARTER_SOURCE.attribution}</a> · <a data-testid="recipes.starter.license" href={import.meta.env.BASE_URL+STARTER_LICENSE_FILE} target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.{' '}{t('starter.credit')}</p>
 }
 export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onChoose:(template:StarterRecipeTemplate,trigger:HTMLButtonElement|null)=>void;onSaveReady:(selection:ReadyStarterSelection)=>Promise<void>;blocked?:boolean}){
   const {locale,t}=useLocale()
@@ -97,12 +97,12 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
   return <section className={styles.library} aria-label={t('starter.library')}>
     <header className={styles.header}><div><h2>{t('starter.title')}</h2><p>{t('starter.subtitle')}</p></div><InfoBadgePopover label={t('starter.meatlessInfo')} variant="question">{t('starter.meatlessDescription')}</InfoBadgePopover></header>
     <Attribution/>
-    {!catalog&&(error?<div className={styles.alert}><p role="status">{t('planCooking.starterFailed')}</p><Button variant="tonal" icon="repeat" onClick={ready.retry}>{t('starter.retry')}</Button></div>:<p role="status">{t('starter.loading')}</p>)}
+    {!catalog&&(error?<div className={styles.alert}><p role="status">{t('planCooking.starterFailed')}</p><Button data-testid="recipes.starterRecipeLibrary.retry" variant="tonal" icon="repeat" onClick={ready.retry}>{t('starter.retry')}</Button></div>:<p role="status">{t('starter.loading')}</p>)}
     {catalog&&<>
-      <div className={styles.filters}><div className={styles.searchRow}><SearchField label={t('starter.search')} hint={t('starter.hint')} value={query} onChange={value=>{setQuery(value);setLimit(24)}}/><RecipeSortControl compact label={t('starter.sort')} value={sort} onChange={value=>{setSort(value);setLimit(24)}}/></div>
-        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.categories')}>{starterCategories.map(value=><Chip key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{starterCategoryLabel(value,locale)}</Chip>)}</div>
-        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.filters')}>{conditions.map(key=><Chip key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{t(`starter.filter.${key}`)}</Chip>)}</div>
-        {!!(category.length+smart.length)&&<Button variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>{t('starter.reset')}</Button>}
+      <div className={styles.filters}><div className={styles.searchRow}><SearchField testId="recipes.starterRecipeLibrary.search" label={t('starter.search')} hint={t('starter.hint')} value={query} onChange={value=>{setQuery(value);setLimit(24)}}/><RecipeSortControl compact label={t('starter.sort')} value={sort} onChange={value=>{setSort(value);setLimit(24)}}/></div>
+        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.categories')}>{starterCategories.map(value=><Chip data-testid="recipes.starter.categoryFilter" data-inspector-variant={value} key={value} icon={categoryIcons[value]} selected={category.includes(value)} onClick={()=>{setCategory(old=>old.includes(value)?old.filter(c=>c!==value):[...old,value]);setLimit(24)}}>{starterCategoryLabel(value,locale)}</Chip>)}</div>
+        <div className={styles.filterRail} data-no-swipe-start role="group" aria-label={t('starter.filters')}>{conditions.map(key=><Chip data-testid="recipes.starter.smartFilter" key={key} selected={smart.includes(key)} onClick={()=>{setSmart(old=>old.includes(key)?old.filter(c=>c!==key):[...old,key]);setLimit(24)}}>{t(`starter.filter.${key}`)}</Chip>)}</div>
+        {!!(category.length+smart.length)&&<Button data-testid="recipes.starterRecipeLibrary.reset" variant="text" onClick={()=>{setCategory([]);setSmart([]);setLimit(24)}}>{t('starter.reset')}</Button>}
       </div>
       <p className={styles.count} role="status">{t('starter.count',{count:matches.length,total:catalog.recipes.length})}</p>
       {matches.length===0?<p>{t('starter.empty')}</p>:
@@ -116,7 +116,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
           const button=event.currentTarget.querySelector<HTMLButtonElement>('[data-starter-card-open]')
           if(button)openRecipe(template,button)
         }}>
-          <h3><button type="button" className={styles.openCard} data-starter-card-open aria-haspopup="dialog" aria-label={t('starter.open',{name:template.name[locale]})}
+          <h3><button data-testid="recipes.starterRecipeLibrary.open" type="button" className={styles.openCard} data-starter-card-open aria-haspopup="dialog" aria-label={t('starter.open',{name:template.name[locale]})}
             onClick={event=>{if(allowOpen(template.slug,event))openRecipe(template,event.currentTarget)}}>
             <span>{template.name[locale]}</span><Icon name="chevron" size={20}/>
           </button></h3><small>{countryNames.get(template.country)?.name[locale]??template.country}</small>
@@ -124,7 +124,7 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
           <small>{t('starter.estimate')}</small><Nutrition template={template}/>
           {ready.data?.normalized.recipes.get(template.slug)?.rows.some(item=>item.kind==='note')&&<small>{t('starter.unspecified')}</small>}
         </Card>)}</div>}
-      {limit<matches.length&&<Button variant="secondary" onClick={()=>setLimit(n=>n+24)}>{t('starter.more',{count:matches.length-limit})}</Button>}
+      {limit<matches.length&&<Button data-testid="recipes.starterRecipeLibrary.more" variant="secondary" onClick={()=>setLimit(n=>n+24)}>{t('starter.more',{count:matches.length-limit})}</Button>}
     </>}
     {selected&&ready.data&&<EntityDialogShell testId="recipes.starter.preview" title={selected.name[locale]} onCancel={()=>setSelected(undefined)} returnFocusRef={trigger} operation={{enabled:false}} beforeClose={()=>!a.busy} closeLabel={t('starter.close')}>
       <article className={styles.detail} aria-label={t('starter.detail')}>
@@ -134,14 +134,14 @@ export function StarterRecipeLibrary({onChoose,onSaveReady,blocked=false}:{onCho
         <h3>{t('starter.ingredients')}</h3>
         <ul className={styles.ingredients}>{normalizedStarterRows(selected,ready.data.normalized).map(({row,source,ingredient})=><li key={row.row}><span>{ingredient?vocabulary?.get(ingredient.id)?.name[locale]??source.name[locale]:source.name[locale]}</span><strong>{row.kind==='note'?(source.quantity===null?t('starter.toTaste'):t('starter.clarify')):(row.kind==='estimatedMass'||row.kind==='estimatedVolume'?'≈ ':'')+formatNumber(locale,row.milli/1000)+' '+(isRussian?normalizedStarterUnitLabels[ingredient!.unit]:ingredient!.unit)}</strong>
           {row.kind==='note'&&<small>{source.quantity===null?t('starter.noShopping'):t('starter.clarifySource',{amount:source.quantity,unit:starterUnitLabel(source.unit,locale)})}</small>}
-          {row.kind==='estimatedMass'&&<small>{t('starter.mass')}{' '}<a href={'https://fdc.nal.usda.gov/food-details/'+row.weight!.fdcId+'/nutrients'} target="_blank" rel="noopener noreferrer">USDA</a></small>}{row.kind==='estimatedVolume'&&<small>{t('starter.volume')}</small>}
+          {row.kind==='estimatedMass'&&<small>{t('starter.mass')}{' '}<a data-testid="recipes.starter.usdaSource" href={'https://fdc.nal.usda.gov/food-details/'+row.weight!.fdcId+'/nutrients'} target="_blank" rel="noopener noreferrer">USDA</a></small>}{row.kind==='estimatedVolume'&&<small>{t('starter.volume')}</small>}
           {source.note&&<small>{source.note[locale]}</small>}{source.scaling!=='linear'&&<small>{source.scaling==='fixed'?t('starter.fixed'):t('starter.moderate')}</small>}</li>)}</ul>
         <h3>{t('starter.method')}</h3>
         <ol data-selectable-text className={styles.steps}>{selected.steps.map((step,index)=><li key={index}>{step.text[locale]}{step.minutes!==null&&<small>{t('starter.minutes',{count:step.minutes})}</small>}</li>)}</ol>
         <p>{t('starter.note')}</p>
         {a.error&&<p role="alert">{a.error}</p>}
-        <Button icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},message('starter.saved'))}>{t('starter.save')}</Button>
-        <Button variant="text" disabled={blocked||a.busy} onClick={()=>{const template=selected;setSelected(undefined);onChoose(template,trigger.current)}}>{t('starter.originalMeasures')}</Button>
+        <Button data-testid="recipes.starterRecipeLibrary.save" icon="add" disabled={blocked||a.busy} onClick={()=>void a.run(async()=>{await onSaveReady({template:selected,normalized:ready.data!.normalized});setSelected(undefined)},message('starter.saved'))}>{t('starter.save')}</Button>
+        <Button data-testid="recipes.starterRecipeLibrary.originalMeasures" variant="text" disabled={blocked||a.busy} onClick={()=>{const template=selected;setSelected(undefined);onChoose(template,trigger.current)}}>{t('starter.originalMeasures')}</Button>
       </article>
     </EntityDialogShell>}
   </section>

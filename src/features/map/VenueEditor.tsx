@@ -33,9 +33,9 @@ export function VenueEditor({draft,editing,onSaved,onCancel,restaurantOnly=false
   <FloatingLabel caption={<><RequiredText>{t('map.name')}</RequiredText></>}><input data-testid="map.venue.name" required name="name" value={nameText} onChange={e=>setNameText(e.target.value)} lang={source.language('name',nameText.trim())} dir="auto"/></FloatingLabel>
   <OriginalLanguageEditor controller={source} fields={[{field:'name',label:t('map.name'),text:nameText.trim()}]} disabled={a.busy}/>
   <FloatingLabel caption={<><RequiredText>{t('map.kind')}</RequiredText></>}><select data-testid="map.venue.kind" name="kind" required defaultValue={draft.kind??''}><option value="">{t('map.chooseKind')}</option>{VENUE_KINDS.filter(k=>!restaurantOnly||k!=='grocery').map(k=><option key={k} value={k}>{t(`map.kind.${k}`)}</option>)}</select></FloatingLabel>
-  <FloatingLabel caption={<>{t('map.address')}</>}><input name="address" defaultValue={draft.address??''}/></FloatingLabel>
+  <FloatingLabel caption={<>{t('map.address')}</>}><input data-testid="map.venueEditor.address" name="address" defaultValue={draft.address??''}/></FloatingLabel>
   <div className={styles.coords}><FloatingLabel caption={<><RequiredText>{t('map.latitude')}</RequiredText></>}><input data-testid="map.venue.latitude" required inputMode="decimal" name="lat" defaultValue={draft.lat??''}/></FloatingLabel><FloatingLabel caption={<><RequiredText>{t('map.longitude')}</RequiredText></>}><input data-testid="map.venue.longitude" required inputMode="decimal" name="lng" defaultValue={draft.lng??''}/></FloatingLabel></div>
   {(draft.source==='osm'||tileProvenance(draft))&&<small>{tileProvenance(draft)?t('map.osmTileSource'):t('map.osmSource')}</small>}
   {a.error&&<p className={styles.error}>{a.error}</p>}
-  <div className={styles.actions}><Button data-testid="map.venue.save" disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
+  <div className={styles.actions}><Button data-testid="map.venue.save" disabled={a.busy} type="submit">{t('map.saveVenue')}</Button><Button data-testid="map.venueEditor.cancel" variant="text" onClick={close}>{t('common.cancel')}</Button></div></form>}</EntityDialogShell>
 }

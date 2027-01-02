@@ -104,7 +104,7 @@ function safeOffLink(url: string | undefined): string | undefined {
 function SourcePreview({provenance}: {provenance: Provenance}) {
   const {t}=useLocale()
   const link = provenance.source === 'off' ? safeOffLink(provenance.sourceUrl) : undefined
-  return <p className={styles.hint}>{t('scanEat.source')}{' '}{link ? <a href={link} target="_blank" rel="noopener noreferrer">{t('scanner.offSource')}</a> : t(`scanner.source.${provenance.source}`)}
+  return <p className={styles.hint}>{t('scanEat.source')}{' '}{link ? <a data-testid="scanner.scannerDialog.offSource" href={link} target="_blank" rel="noopener noreferrer">{t('scanner.offSource')}</a> : t(`scanner.source.${provenance.source}`)}
     {provenance.license && <> · {provenance.license}</>}
   </p>
 }
@@ -778,7 +778,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           <Button data-testid="scanner.unknown.create" icon="add" disabled={offLoading} onClick={()=>openUnknownAction('create')}>{t('scanner.createProduct')}</Button>
           <Button data-testid="scanner.unknown.buy" icon="check" variant="tonal" disabled={offLoading} onClick={()=>openUnknownAction('buy')}>{t('scanner.buy')}</Button>
           <Button data-testid="scanner.unknown.eat" icon="meal-plan" variant="secondary" disabled={offLoading} onClick={()=>openUnknownAction('eat')}>{t('scanEat.consumeNow')}</Button>
-          {offResult?.status==='found'&&<Button variant="text" onClick={()=>openDraft(candidate.gtin)}>{t('scanner.noOffData')}</Button>}
+          {offResult?.status==='found'&&<Button data-testid="scanner.scannerDialog.noOffData" variant="text" onClick={()=>openDraft(candidate.gtin)}>{t('scanner.noOffData')}</Button>}
         </div>:null
 
   function closeScannerPopover(){
@@ -796,7 +796,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     // blur the mobile input. Native cancel remains the path for system Back.
     if(!cropOpen.current&&event.key==='Escape'&&!event.nativeEvent.isComposing&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return}void close()}
   }} onCancel={event => { event.preventDefault();event.stopPropagation(); if(cropOpen.current)return;if(closeScannerPopover())return;if(foodVision.popupOpen){closeFoodPopup();return} void close() }}>
-    <header className={styles.header}><h2>{smart?t('scanner.scanner'):t('scanner.productScanner')}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton icon="minimize" label={t('scanner.minimize')} onClick={registration.minimize}/>}<IconButton data-testid="scanner-close" className={styles.iconAction} icon="close" label={t('scanner.close')} onClick={close}/></div></header>
+    <header className={styles.header}><h2>{smart?t('scanner.scanner'):t('scanner.productScanner')}</h2><div className={styles.headerActions}>{registration.managed&&<IconButton data-testid="scanner.scannerDialog.minimize" icon="minimize" label={t('scanner.minimize')} onClick={registration.minimize}/>}<IconButton data-testid="scanner-close" className={styles.iconAction} icon="close" label={t('scanner.close')} onClick={close}/></div></header>
     <Card variant="outlined" className={styles.capture} >
     {smart&&<div className={styles.capabilityHeader} data-scanner-capabilities data-motion-active={registration.visible&&!pageHidden&&!cropFile}>
       <div className={styles.capabilityVisual}>
@@ -821,7 +821,7 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     <div className={styles.captureToolbar}>
       {camera==='active'&&recognizing&&<span role="status" className={styles.srStatus}>{t('scanner.searchCode')}</span>}
       {camera==='off'&&!pageHidden&&registration.visible&&<Button data-testid="scanner.camera.enable" icon="camera" variant="tonal" disabled={busy} onClick={()=>void startCamera(undefined,true,true)}>{t('scanner.enableCamera')}</Button>}
-      {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>}
+      {camera==='active'&&!recognizing&&!busy&&!candidate&&!receipt&&!shareEnvelope&&!results.length&&!foodIngredient&&<Button data-testid="scanner.camera.scanAgain" icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>}
       {smart&&<><input ref={photoInput} data-testid="scanner-code-photo-input" type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy||camera==='requesting'} onChange={event=>{
         const file=event.currentTarget.files?.[0];event.currentTarget.value=''
         if(file){cropOpen.current=true;pauseFrames();foodVision.pauseForCrop();foodPopupFocus.current=null;setCropFile(file)}
@@ -829,36 +829,36 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
     </div>
     {cameraWarning&&<p className={styles.error} data-testid="scanner-camera-warning">{cameraWarning}</p>}
     {unknownCode&&<p className={styles.hint} role="status">{t('scanner.unsupported')}</p>}
-    {camera!=='off'&&(cameraChoices.length>1||zoom)&&<ExpansionItem heading={t('scanner.cameraSettings')}>
+    {camera!=='off'&&(cameraChoices.length>1||zoom)&&<ExpansionItem data-testid="scanner.scannerDialog.cameraSettings" heading={t('scanner.cameraSettings')}>
       <div className={styles.cameraSwitcher}>
        {cameraChoices.length>0&&<div role="group" aria-label={t('scanner.cameraLens')} className={styles.cameraChoices}>
         {cameraChoiceLabels(cameraChoices,t).map((label,index)=>{
           const choice=cameraChoices[index]!,selected=camera==='active'&&choice.deviceId===activeCameraId
-          return <Button key={choice.deviceId} className={styles.cameraChoice} variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
+          return <Button data-testid="scanner.camera.lensChoice" key={choice.deviceId} className={styles.cameraChoice} variant={selected?'primary':'tonal'} icon={selected?'check':undefined}
             aria-pressed={selected} aria-disabled={camera==='requesting'||undefined} onClick={()=>{if(camera==='active'&&choice.deviceId!==activeCameraId)void startCamera(choice.deviceId)}}>{label}</Button>
         })}
        </div>}
        {camera==='active'&&!cameraChoices.some(choice=>choice.deviceId===activeCameraId)&&<p className={styles.hint}>{t('scanner.browserCamera')}</p>}
        {camera==='active'&&zoom&&<label className={styles.file}>{t('scanner.zoom')}
-        <input type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
+        <input data-testid="scanner.scannerDialog.zoom" type="range" min={zoom.min} max={zoom.max} step={zoom.step} value={zoom.value} onChange={event=>{const value=Number(event.currentTarget.value);setZoom({...zoom,value});void changeTrack({zoom:value})}}/></label>}
       </div>
     </ExpansionItem>}
     {smart&&!foodIngredient&&!candidate&&!receipt&&!shareProgress&&!shareEnvelope&&!results.length&&<FoodVisionPanel vision={foodVision} popupId={foodPopupId} cameraActive={camera==='active'&&recognizing} onCancelPhoto={cancelFoodPhoto} onProduct={selectFoodProduct} onIngredient={actOnFoodIngredient} onOpenPopup={openFoodPopup} onClosePopup={closeFoodPopup}/>}
-    {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem heading={t('scanner.otherMethods')}>
+    {!smart&&(onCreateManual||onCreateLabel)&&<ExpansionItem data-testid="scanner.scannerDialog.otherMethods" heading={t('scanner.otherMethods')}>
       <div className={styles.manual}>
-      {onCreateManual&&<Button icon="edit" variant="tonal" onClick={openManual}>{t('scanner.noBarcode')}</Button>}
-      {onCreateLabel&&<Button icon="camera" variant="text" onClick={()=>openLabel()}>{t('scanner.labelNoBarcode')}</Button>}
+      {onCreateManual&&<Button data-testid="scanner.scannerDialog.noBarcode" icon="edit" variant="tonal" onClick={openManual}>{t('scanner.noBarcode')}</Button>}
+      {onCreateLabel&&<Button data-testid="scanner.scannerDialog.labelNoBarcode" icon="camera" variant="text" onClick={()=>openLabel()}>{t('scanner.labelNoBarcode')}</Button>}
       </div>
     </ExpansionItem>}
     </Card>
-    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.chosenIngredient')}><strong>{ingredientPresentation(foodIngredient,locale).name}</strong><div className={styles.controls}><Button onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{foodIngredient.baseUnit==='ml'?t('scanner.drink'):t('meal.eat')}</Button><Button variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>{t('scanner.buy')}</Button><Button variant="text" onClick={scanAgain}>{t('scanner.otherFood')}</Button></div></Card>}
-    {shareProgress&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.shareParts')}><h3>{t('scanner.shareReceived',{received:shareProgress.received,total:shareProgress.total})}</h3><p className={styles.hint}>{t('scanner.shareHint')}</p><Button variant="tonal" onClick={()=>void cancelPartialShare()}>{t('scanner.cancelTransfer')}</Button></Card>}
+    {smart&&foodIngredient&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.chosenIngredient')}><strong>{ingredientPresentation(foodIngredient,locale).name}</strong><div className={styles.controls}><Button data-testid="scanner.scannerDialog.eat" onClick={()=>actOnFoodIngredient(foodIngredient,'eat')}>{foodIngredient.baseUnit==='ml'?t('scanner.drink'):t('meal.eat')}</Button><Button data-testid="scanner.scannerDialog.buy" variant="secondary" onClick={()=>actOnFoodIngredient(foodIngredient,'buy')}>{t('scanner.buy')}</Button><Button data-testid="scanner.scannerDialog.otherFood" variant="text" onClick={scanAgain}>{t('scanner.otherFood')}</Button></div></Card>}
+    {shareProgress&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.shareParts')}><h3>{t('scanner.shareReceived',{received:shareProgress.received,total:shareProgress.total})}</h3><p className={styles.hint}>{t('scanner.shareHint')}</p><Button data-testid="scanner.scannerDialog.cancelTransfer" variant="tonal" onClick={()=>void cancelPartialShare()}>{t('scanner.cancelTransfer')}</Button></Card>}
     {busy && <p role="status">{t('scanner.recognizing')}</p>}
     {error && <p id={errorId} className={styles.error} data-testid="scanner-error" role={announcedError ? undefined : "alert"}>{error}</p>}
     {candidate && <Card variant="outlined" className={styles.result} aria-label={t('scanner.result')}>
       <h3>{onBarcode?t('scanner.barcodeRecognized'):candidate.product ? t('scanner.found') : smart?.onUnknownAction&&offResult?.status==='found'?t('scanner.foundOff'):t('scanner.notFound')}</h3>
       {candidate.gtin&&<Badge data-selectable-text tone={candidate.product ? "success" : "info"}>GTIN: {displayGTIN(candidate.gtin)}</Badge>}
-      {onBarcode?<Button icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>{t('scanner.useBarcode')}</Button>:candidate.product ? <>
+      {onBarcode?<Button data-testid="scanner.scannerDialog.useBarcode" icon="check" onClick={()=>{cancelOperation();onBarcode(candidate.gtin)}}>{t('scanner.useBarcode')}</Button>:candidate.product ? <>
         <strong>{candidate.product.name}{candidate.product.brand ? ` · ${candidate.product.brand}` : ''}</strong>
         <p>{candidate.product.packageQty ? t('shopping.quantity',{quantity:formatNumber(locale,candidate.product.packageQty/1000,{maximumFractionDigits:3}),unit:unitLabels[candidate.product.packageUnit]}) : t('scanner.loose')}</p>
         <NutritionPreview nutrition={candidate.product.nutrition} />
@@ -867,8 +867,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
         {smart?<div className={styles.controls}>
           <Button data-testid="scanner.known.buy" icon="check" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onBuy(candidate.product!)}}>{t('scanner.bought')}</Button>
           <Button data-testid="scanner.known.eatAction" icon="meal-plan" variant="secondary" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onEat(candidate.product!)}}>{smart.ingredientUnit?.(candidate.product)==='ml'?t('scanEat.drinkNow'):smart.ingredientUnit?.(candidate.product)===undefined?t('scanEat.consumeNow'):t('scanEat.eatNow')}</Button>
-        </div>:<Button icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>{t('scanner.selectFound')}</Button>}
-        {onSupplementLabel && needsLabel(candidate.product) && <Button icon="camera" variant="tonal" onClick={() => {
+        </div>:<Button data-testid="scanner.scannerDialog.selectFound" icon="check" onClick={() => { cancelOperation(); onSelect(candidate.product!) }}>{t('scanner.selectFound')}</Button>}
+        {onSupplementLabel && needsLabel(candidate.product) && <Button data-testid="scanner.scannerDialog.supplementLabel" icon="camera" variant="tonal" onClick={() => {
           cancelOperation()
           onSupplementLabel(candidate.product!)
         }}>{t('scanner.supplementLabel')}</Button>}
@@ -877,8 +877,8 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
           {!smart?.onUnknownAction&&<p className={styles.hint}>{t('scanner.offPrivacyCode',{gtin:displayGTIN(candidate.gtin)})}</p>}
           {offLoading ? <>
             <p role="status">{t('scanner.offSearching')}</p>
-            <Button icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:t('scanner.offCancelled'),reasonCode:'cancelled'})}}>{t('scanner.cancelOffSearch')}</Button>
-          </> : offResult?.status !== 'found' && <Button icon="search" variant="secondary" onClick={()=>void searchOff(candidate.gtin,generation.current)}>{t('scanner.offSearch')}</Button>}
+            <Button data-testid="scanner.scannerDialog.cancelOffSearch" icon="close" variant="tonal" onClick={()=>{cancelOff();setOffResult({status:'cancelled',reason:t('scanner.offCancelled'),reasonCode:'cancelled'})}}>{t('scanner.cancelOffSearch')}</Button>
+          </> : offResult?.status !== 'found' && <Button data-testid="scanner.scannerDialog.offSearch" icon="search" variant="secondary" onClick={()=>void searchOff(candidate.gtin,generation.current)}>{t('scanner.offSearch')}</Button>}
           {offResult && offResult.status !== 'found' && <p data-testid="scanner-off-outcome" className={offResult.status==='not_found'||offResult.status==='cancelled'?styles.hint:styles.error}>
             {renderMessage(t,offFailureMessage(offResult))}
             {offResult.retryAfterSeconds !== undefined && <>{' '}{t('scanner.retryAfter',{count:offResult.retryAfterSeconds})}</>}
@@ -896,36 +896,36 @@ export function ScannerDialog({ lookup, onSelect, onCreate, onCreateManual, onCr
             {offResult.draft.ambiguous.length>0 && <div className={styles.missing}><strong>{t('scanner.ambiguousFields')}</strong><ul>{offResult.draft.ambiguous.map((_,index)=><li key={index}>{renderMessage(t,offDraftIssueMessage(offResult.draft,'ambiguous',index))}</li>)}</ul></div>}
             {smart?.onUnknownAction?<p className={styles.hint}>{t('scanner.verifyCard')}</p>:<>
               <p className={styles.hint}>{t('scanner.draftEditable')}</p>
-              <label className={styles.confirm}><input type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>{t('scanner.transferConfirm')}</RequiredText></label>
-              <Button icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>{t('scanner.openOffDraft')}</Button>
+              <label className={styles.confirm}><input data-testid="scanner.product.confirmTransfer" type="checkbox" required checked={offConfirmed} onChange={event=>setOffConfirmed(event.target.checked)} /><RequiredText>{t('scanner.transferConfirm')}</RequiredText></label>
+              <Button data-testid="scanner.scannerDialog.openOffDraft" icon="check" disabled={!offConfirmed} onClick={()=>{if(offConfirmed) openDraft(candidate.gtin,offResult.draft)}}>{t('scanner.openOffDraft')}</Button>
             </>}
           </div>}
         </Card>}
-        {smart?.onUnknownAction?offResult?.status!=='found'&&unknownActions:onCreate&&<Button icon="add" onClick={() => openDraft(candidate.gtin)}>{t('scanner.createCard')}</Button>}
-        {onCreateLabel && <Button icon="camera" variant="tonal" onClick={() => {
+        {smart?.onUnknownAction?offResult?.status!=='found'&&unknownActions:onCreate&&<Button data-testid="scanner.scannerDialog.createCard" icon="add" onClick={() => openDraft(candidate.gtin)}>{t('scanner.createCard')}</Button>}
+        {onCreateLabel && <Button data-testid="scanner.scannerDialog.recognizeLabel" icon="camera" variant="tonal" onClick={() => {
           const draft = (smart?.onUnknownAction||offConfirmed) && offResult?.status === 'found' ? offResult.draft : undefined
           openLabel(candidate.gtin,draft)
         }}>{t('scanner.recognizeLabel')}</Button>}
       </>}
       <p className={styles.hint}>{t('scanner.noAuthenticity')}</p>
-      <Button icon="repeat" variant="tonal" onClick={scanAgain}>{smart?t('scanner.scanAgain'):t('scanner.otherCode')}</Button>
+      <Button data-testid="scanner.scannerDialog.otherCode" icon="repeat" variant="tonal" onClick={scanAgain}>{smart?t('scanner.scanAgain'):t('scanner.otherCode')}</Button>
     </Card>}
     {!!results.length&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.result')}>
       <h3>{t('scanner.multipleCodes')}</h3>
       <p className={styles.hint}>{t('scanner.multipleCodesHint')}</p>
-      {results.map(result=><Button key={scannerResultKey(result)} variant="tonal" onClick={()=>void acceptScan(result,begin())}>
+      {results.map(result=><Button data-testid="scanner.scannerDialog.receiptResult" key={scannerResultKey(result)} variant="tonal" onClick={()=>void acceptScan(result,begin())}>
         {result.kind==='share'?t('scanner.moreFoodShare'):result.kind==='product'?t('scanner.productResult',{gtin:displayGTIN(result.gtin)}):t('scanner.receiptResult',{timestamp:result.fiscal.timestamp.replace('T',' '),amount:receiptAmount(locale,result.fiscal.totalMinor)})}
       </Button>)}
-      <Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>
+      <Button data-testid="scanner.results.scanAgain" icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>
     </Card>}
-    {shareEnvelope&&smart&&<><ShareReceivePanel key={shareEnvelope.transferId} envelope={shareEnvelope} onDone={()=>setBusy(false)} onBusyChange={setBusy}/><Button icon="repeat" variant="tonal" disabled={busy} onClick={scanAgain}>{t('scanner.scanAgain')}</Button></>}
+    {shareEnvelope&&smart&&<><ShareReceivePanel key={shareEnvelope.transferId} envelope={shareEnvelope} onDone={()=>setBusy(false)} onBusyChange={setBusy}/><Button data-testid="scanner.share.scanAgain" icon="repeat" variant="tonal" disabled={busy} onClick={scanAgain}>{t('scanner.scanAgain')}</Button></>}
     {receipt&&smart&&<Card variant="outlined" className={styles.result} aria-label={t('scanner.result')}>
       <h3>{t('scanner.receiptQr')}</h3>
       <strong>{receiptAmount(locale,receipt.totalMinor)}</strong>
       <p>{receipt.timestamp.replace('T',' ')}</p>
       <p className={styles.hint}>{receipt.operation==='sale'?t('scanner.receiptSale'):t('scanner.receiptNotSale')}</p>
-      {receipt.operation==='sale'&&<Button onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>{t('scanner.addReceiptItems')}</Button>}
-      <Button icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>
+      {receipt.operation==='sale'&&<Button data-testid="scanner.scannerDialog.addReceiptItems" onClick={()=>{exitReason.current='actionSelected';cancelOperation(false,'actionSelected');smart.onReceipt(receipt)}}>{t('scanner.addReceiptItems')}</Button>}
+      <Button data-testid="scanner.receipt.scanAgain" icon="repeat" variant="tonal" onClick={scanAgain}>{t('scanner.scanAgain')}</Button>
     </Card>}
     {cropFile&&<ImageCropDialog file={cropFile} onCancel={()=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);if(!pausedPreview.current)resumeFrames(generation.current)}} onSelect={file=>{cropOpen.current=false;foodVision.resumeAfterCrop();setCropFile(undefined);const token=generation.current;requestAnimationFrame(()=>{if(token===generation.current&&shown.current&&!document.hidden&&dialog.current?.open)void (hasPartial.current?decodePhoto(file):decodeFoodPhoto(file))})}}/>}
   </dialog>

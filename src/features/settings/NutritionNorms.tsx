@@ -89,7 +89,7 @@ function completeProfile(partial:Partial<NutritionProfile>):NutritionProfile|und
 function MethodDetails({draft}:{draft:FormDraft}){
   const {locale,t}=useLocale()
   const sexConstant=draft.sex?SEX_CONSTANTS[draft.sex]:undefined
-  return <ExpansionItem className={styles.method} heading={<>{t('norm.method')}</>}>
+  return <ExpansionItem data-testid="settings.nutritionNorms.method" className={styles.method} heading={<>{t('norm.method')}</>}>
     <div className={styles.methodContent}>
       <p>{sexConstant===undefined?t('norm.formula',{male:SEX_CONSTANTS.male,female:SEX_CONSTANTS.female}):t('norm.formulaSelected',{male:SEX_CONSTANTS.male,female:SEX_CONSTANTS.female,selected:sexConstant})}</p>
       <p>{draft.activity?t('norm.activityFormulaSelected',{activity:formatNumber(locale,ACTIVITY_FACTORS[draft.activity],{maximumFractionDigits:3}),goal:formatNumber(locale,GOAL_FACTORS[draft.goal],{maximumFractionDigits:3})}):t('norm.activityFormula',{goal:formatNumber(locale,GOAL_FACTORS[draft.goal],{maximumFractionDigits:3})})}</p>
@@ -97,9 +97,9 @@ function MethodDetails({draft}:{draft:FormDraft}){
       <p>{t('norm.calculatorLimits')}</p>
       <p>{t('norm.sources')}</p>
       <ul>
-        <li><a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener noreferrer">{t('norm.mifflinSource')}</a></li>
-        <li><a href="https://www.nationalacademies.org/read/10872/chapter/13" target="_blank" rel="noopener noreferrer">{t('norm.driSource')}</a></li>
-        <li><a href="https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner" target="_blank" rel="noopener noreferrer">{t('norm.nihSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.mifflinSource" href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener noreferrer">{t('norm.mifflinSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.driSource" href="https://www.nationalacademies.org/read/10872/chapter/13" target="_blank" rel="noopener noreferrer">{t('norm.driSource')}</a></li>
+        <li><a data-testid="settings.nutritionNorms.nihSource" href="https://www.niddk.nih.gov/health-information/weight-management/body-weight-planner" target="_blank" rel="noopener noreferrer">{t('norm.nihSource')}</a></li>
       </ul>
     </div>
   </ExpansionItem>
@@ -135,29 +135,29 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
       <p>{t('norm.calculatorIntro')}</p>
       <div className={styles.fields}>
         <Field label={t('norm.sex')} hint={t('norm.sexHint')} error={error('sex')}>
-          <select name="sex" required disabled={busy} value={draft.sex} onBlur={()=>touch('sex')} onChange={event=>change('sex',event.target.value as FormDraft['sex'])}>
+          <select data-testid="settings.nutrition.sex" name="sex" required disabled={busy} value={draft.sex} onBlur={()=>touch('sex')} onChange={event=>change('sex',event.target.value as FormDraft['sex'])}>
             <option value="">{t('norm.notSelectedSex')}</option><option value="male">{t('norm.male')}</option><option value="female">{t('norm.female')}</option>
           </select>
         </Field>
-        <Field label={t('norm.age')} error={error('ageYears')}><input name="ageYears" required disabled={busy} inputMode="numeric" value={draft.ageYears} onBlur={()=>touch('ageYears')} onChange={event=>change('ageYears',event.target.value)} autoComplete="off"/></Field>
-        <Field label={t('norm.weight')} error={error('weightKg')}><input name="weightKg" required disabled={busy} inputMode="decimal" value={draft.weightKg} onBlur={()=>touch('weightKg')} onChange={event=>change('weightKg',event.target.value)} autoComplete="off"/></Field>
-        <Field label={t('norm.height')} error={error('heightCm')}><input name="heightCm" required disabled={busy} inputMode="decimal" value={draft.heightCm} onBlur={()=>touch('heightCm')} onChange={event=>change('heightCm',event.target.value)} autoComplete="off"/></Field>
+        <Field label={t('norm.age')} error={error('ageYears')}><input data-testid="settings.nutritionNorms.age" name="ageYears" required disabled={busy} inputMode="numeric" value={draft.ageYears} onBlur={()=>touch('ageYears')} onChange={event=>change('ageYears',event.target.value)} autoComplete="off"/></Field>
+        <Field label={t('norm.weight')} error={error('weightKg')}><input data-testid="settings.nutritionNorms.weight" name="weightKg" required disabled={busy} inputMode="decimal" value={draft.weightKg} onBlur={()=>touch('weightKg')} onChange={event=>change('weightKg',event.target.value)} autoComplete="off"/></Field>
+        <Field label={t('norm.height')} error={error('heightCm')}><input data-testid="settings.nutritionNorms.height" name="heightCm" required disabled={busy} inputMode="decimal" value={draft.heightCm} onBlur={()=>touch('heightCm')} onChange={event=>change('heightCm',event.target.value)} autoComplete="off"/></Field>
         <Field label={draft.trainingDays.length?t('norm.restActivity'):t('norm.activity')} hint={draft.trainingDays.length?undefined:draft.activity?t(`norm.activityHint.${draft.activity}`):t('norm.activityChoose')} error={error('activity')}>
-          <select name="activity" required disabled={busy} value={draft.activity} onBlur={()=>touch('activity')} onChange={event=>change('activity',event.target.value as FormDraft['activity'])}>
+          <select data-testid="settings.nutritionNorms.activityInfo" name="activity" required disabled={busy} value={draft.activity} onBlur={()=>touch('activity')} onChange={event=>change('activity',event.target.value as FormDraft['activity'])}>
             <option value="">{t('norm.notSelectedActivity')}</option>{activityKeys.map(key=><option value={key} key={key}>{draft.trainingDays.length?t('norm.activityFactor',{name:t(`norm.activity.${key}`),factor:factor.format(ACTIVITY_FACTORS[key])}):t('norm.activityInfo',{name:t(`norm.activity.${key}`),hint:t(`norm.activityHint.${key}`)})}</option>)}
           </select>
         </Field>
-        <Field label={t('norm.goal')} error={error('goal')}><select name="goal" required disabled={busy} value={draft.goal} onChange={event=>change('goal',event.target.value as FormDraft['goal'])}>
+        <Field label={t('norm.goal')} error={error('goal')}><select data-testid="settings.nutritionNorms.goal" name="goal" required disabled={busy} value={draft.goal} onChange={event=>change('goal',event.target.value as FormDraft['goal'])}>
           {goalKeys.map(key=><option value={key} key={key}>{t(`norm.goal.${key}`)}</option>)}
         </select></Field>
       </div>
       <fieldset className={styles.trainingDays}>
         <legend>{t('norm.trainingDays')}</legend>
         <div className={styles.weekdays} role="group" aria-label={t('norm.trainingDays')}>
-          {weekdays.map((day,index)=><Chip key={index} disabled={busy} selected={draft.trainingDays.includes(index+1)} onClick={()=>change('trainingDays',draft.trainingDays.includes(index+1)?draft.trainingDays.filter(d=>d!==index+1):[...draft.trainingDays,index+1].sort((a,b)=>a-b))}>{day}</Chip>)}
+          {weekdays.map((day,index)=><Chip data-testid="settings.nutrition.trainingDay" key={index} disabled={busy} selected={draft.trainingDays.includes(index+1)} onClick={()=>change('trainingDays',draft.trainingDays.includes(index+1)?draft.trainingDays.filter(d=>d!==index+1):[...draft.trainingDays,index+1].sort((a,b)=>a-b))}>{day}</Chip>)}
         </div>
         {draft.trainingDays.length>0&&<Field label={t('norm.trainingActivity')} error={translateError('training')}>
-          <select name="trainingActivity" required disabled={busy} value={draft.trainingActivity} onChange={event=>change('trainingActivity',event.target.value as FormDraft['trainingActivity'])}>
+          <select data-testid="settings.nutritionNorms.activityFactor" name="trainingActivity" required disabled={busy} value={draft.trainingActivity} onChange={event=>change('trainingActivity',event.target.value as FormDraft['trainingActivity'])}>
             <option value="">{t('norm.notSelectedActivity')}</option>{activityKeys.map(key=><option key={key} value={key}>{t('norm.activityFactor',{name:t(`norm.activity.${key}`),factor:factor.format(ACTIVITY_FACTORS[key])})}</option>)}
           </select>
         </Field>}
@@ -165,7 +165,7 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
       <div className={styles.warning}>
         <p>{t('norm.medicalWarning')}</p>
         <Field label={t('norm.applicable')} error={error('applicable')}>
-          <select name="applicable" required disabled={busy} value={draft.applicable} onBlur={()=>touch('applicable')} onChange={event=>change('applicable',event.target.value as FormDraft['applicable'])}>
+          <select data-testid="settings.nutritionNorms.applicable" name="applicable" required disabled={busy} value={draft.applicable} onBlur={()=>touch('applicable')} onChange={event=>change('applicable',event.target.value as FormDraft['applicable'])}>
             <option value="">{t('norm.notConfirmed')}</option><option value="yes">{t('norm.yesApplicable')}</option><option value="no">{t('norm.noApplicable')}</option>
           </select>
         </Field>
@@ -183,8 +183,8 @@ function CalculatorDialog({previous,onDone,returnFocusRef}:EditorProps&{previous
       <MethodDetails draft={draft}/>
       {saveError&&<p className={styles.error}>{renderMessage(t,saveError)}</p>}
       <div className={styles.actions}>
-        <Button variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
-        <Button type="submit" icon="check" disabled={busy||!result.ok||!profile}>{busy?t('norm.saving'):t('norm.apply')}</Button>
+        <Button data-testid="settings.nutrition.calculatorCancel" variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button data-testid="settings.nutritionNorms.apply" type="submit" icon="check" disabled={busy||!result.ok||!profile}>{busy?t('norm.saving'):t('norm.apply')}</Button>
       </div>
       <small className={styles.muted}>{t('norm.local')}</small>
     </form>}
@@ -216,10 +216,10 @@ function ManualNormDialog({current,onDone,returnFocusRef}:EditorProps&{current?:
     {close=><form className={styles.form} noValidate onSubmit={submit} aria-busy={busy}>
       <p>{t('norm.manualIntro')}</p>
       <div className={styles.fields}>{metricKeys.map(key=><Field key={key} label={t('norm.metricWithUnit',{name:t(`norm.metric.${key}`),unit:key==='kcal'?t('norm.kcalDay'):t('norm.gramsDay')})} error={fieldError(key)}>
-        <input name={key} required disabled={busy} inputMode="decimal" value={draft[key]} onBlur={()=>setTouched(old=>({...old,[key]:true}))} onChange={event=>{setDraft(old=>({...old,[key]:event.target.value}));setSaveError('')}} autoComplete="off"/>
+        <input data-testid="settings.nutrition.manualMetric" data-inspector-variant={key} name={key} required disabled={busy} inputMode="decimal" value={draft[key]} onBlur={()=>setTouched(old=>({...old,[key]:true}))} onChange={event=>{setDraft(old=>({...old,[key]:event.target.value}));setSaveError('')}} autoComplete="off"/>
       </Field>)}</div>
       {saveError&&<p className={styles.error}>{renderMessage(t,saveError)}</p>}
-      <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button><Button type="submit" icon="check" disabled={busy||!valid}>{busy?t('norm.saving'):t('norm.save')}</Button></div>
+      <div className={styles.actions}><Button data-testid="settings.nutrition.manualCancel" variant="secondary" disabled={busy} onClick={close}>{t('common.cancel')}</Button><Button data-testid="settings.nutritionNorms.save" type="submit" icon="check" disabled={busy||!valid}>{busy?t('norm.saving'):t('norm.save')}</Button></div>
     </form>}
   </EntityDialogShell>
 }

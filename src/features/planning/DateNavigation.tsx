@@ -19,12 +19,12 @@ export function DateNavigation({selected,today,onChange,latest,groupLabel,previo
   const displayDate=formatCivilDate(locale,selected,compact?{day:'2-digit',month:'2-digit',year:'numeric'}:{day:'numeric',month:'long',year:'numeric'}).replace(/\s+г\.$/,'')
   function keyboard(event:KeyboardEvent<HTMLInputElement>){if((event.key==='Enter'||event.key===' ')&&tryShowPicker(event.currentTarget))event.preventDefault()}
   return <div className={styles.dateNavigation} data-compact={compact||undefined} data-stable={stable||undefined} role="group" aria-label={groupLabel??t('calendar.choose')}>
-    <IconButton icon="chevron" label={previousLabel??t('calendar.previous')} className={styles.previous} disabled={shiftDay(selected,-1)===selected} onClick={()=>onChange(shiftDay(selected,-1))}/>
+    <IconButton data-testid="planning.dateNavigation.previous" icon="chevron" label={previousLabel??t('calendar.previous')} className={styles.previous} disabled={shiftDay(selected,-1)===selected} onClick={()=>onChange(shiftDay(selected,-1))}/>
     <label className={styles.dateControl} data-swipe-passive>
       <span className={styles.dateText} aria-hidden="true">{!compact&&<Icon name="meal-plan" size={20}/>}<span className={styles.dateTitle} data-testid={titleTestId}>{selected===today?t('calendar.today'):displayDate}</span></span>
-      <input type="date" aria-label={dateLabel??t('calendar.selected')} max={latest} value={selected} onChange={event=>onChange(event.target.value)}
+      <input data-testid="planning.dateNavigation.selected" type="date" aria-label={dateLabel??t('calendar.selected')} max={latest} value={selected} onChange={event=>onChange(event.target.value)}
         onClick={event=>{if(tryShowPicker(event.currentTarget))event.preventDefault()}} onKeyDown={keyboard}/>
     </label>
-    <IconButton icon="chevron" label={nextLabel??t('calendar.next')} disabled={shiftDay(selected,1)===selected||Boolean(latest&&selected>=latest)} onClick={()=>onChange(shiftDay(selected,1))}/>
+    <IconButton data-testid="planning.dateNavigation.next" icon="chevron" label={nextLabel??t('calendar.next')} disabled={shiftDay(selected,1)===selected||Boolean(latest&&selected>=latest)} onClick={()=>onChange(shiftDay(selected,1))}/>
   </div>
 }

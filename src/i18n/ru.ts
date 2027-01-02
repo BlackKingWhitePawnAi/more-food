@@ -17,6 +17,8 @@ import type {en} from './en'
 import type {MessageValue} from './types'
 /** Editor-reviewed Russian source for migrated keys; not model output. */
 export const ru={
+ 'inspector.move':'Переместить панель инспектора','inspector.title':'Для разработчика','inspector.enable':'Включить инспектор','inspector.disable':'Выключить инспектор','inspector.inspect':'Инспекция','inspector.interact':'Взаимодействие','inspector.exit':'Выйти из инспектора','inspector.copied':'Ссылка скопирована','inspector.unregistered':'Контрол не зарегистрирован','inspector.copyFallback':'Скопируйте ссылку вручную','inspector.reference':'Ссылка на контрол',
+
  ...planningErrorsRu,
  ...diagnosticsGeoRu,
  ...analyticsDomainRu,

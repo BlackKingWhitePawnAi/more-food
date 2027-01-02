@@ -93,7 +93,7 @@ function NutritionFields({ nutrition = defaultNutrition }: { nutrition?: Nutriti
     <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select data-testid="catalogue.ingredient.basis" name="basis" defaultValue={nutrition.basis}>
       <option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option>
     </select></FloatingLabel>
-    <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
+    <div className={styles.grid}>{nutrientKeys.map(key => <FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input data-testid="catalogue.ingredient.nutrient" data-inspector-variant={key} name={key} type="number" step="any" min="0" defaultValue={nutrition[key] ?? ''} />
     </FloatingLabel>)}</div>
   </fieldset>
 }
@@ -153,16 +153,16 @@ function IngredientForm({ initial, copy, save, cancel, hideTitle=false }: {
     {!hideTitle&&<h3>{initial ? t('catalogue.editIngredient') : copy ? t('catalogue.copyIngredient') : t('catalogue.newIngredient')}</h3>}
     {copy && <p className={styles.note}>{t('catalogue.copyNote')}</p>}
     <FloatingLabel caption={<><RequiredText>{t('catalogue.name')}</RequiredText></>}><input data-testid="catalogue.ingredient.name" ref={nameInput} name="name" lang={sourceLanguage.language('name',originalName.trim())} dir="auto" required defaultValue={defaults?.name ?? ''} onChange={event=>setOriginalName(event.currentTarget.value)} /></FloatingLabel>
-    <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
+    <FloatingLabel caption={<>{t('catalogue.aliases')}</>}><input data-testid="catalogue.catalogueScreen.aliases" name="aliases" defaultValue={defaults?.aliases.join(', ') ?? ''} /></FloatingLabel>
     <div className={styles.grid}>
-      <FloatingLabel caption={<>{t('catalogue.category')}</>}><input name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.category')}</>}><input data-testid="catalogue.catalogueScreen.category" name="category" defaultValue={defaults?.category ?? ''} /></FloatingLabel>
       <FloatingLabel caption={<>{initial?t('catalogue.baseUnit'):<RequiredText>{t('catalogue.baseUnit')}</RequiredText>}</>}><select data-testid="catalogue.ingredient.unit" name="unit" required={!initial} disabled={Boolean(initial)} defaultValue={defaults?.baseUnit ?? 'g'}><UnitOptions /></select></FloatingLabel>
       <FloatingLabel caption={<>{t('catalogue.density')}</>}><input data-testid="catalogue.ingredient.density" name="density" type="number" step="any" min="0" defaultValue={defaults?.densityGPerMl ?? ''} /></FloatingLabel>
       <FloatingLabel caption={<>{t('catalogue.pieceWeight')}</>}><input data-testid="catalogue.ingredient.pieceWeight" name="weight" type="number" step="any" min="0" defaultValue={defaults?.pieceWeightG ?? ''} /></FloatingLabel>
     </div>
     <NutritionFields nutrition={defaults?.defaultNutrition ?? defaultNutrition} />
     <OriginalLanguageEditor controller={sourceLanguage} fields={[{field:'name',label:t('catalogue.name'),text:originalName.trim()}]} disabled={busy}/>
-    <div className={styles.actions}><Button data-testid="catalogue.ingredient.save" disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+    <div className={styles.actions}><Button data-testid="catalogue.ingredient.save" disabled={busy} type="submit" icon="check">{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button data-testid="catalogue.ingredient.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
   </form>
 }
 
@@ -445,10 +445,10 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         {offWarnings.map(warning=><p className={styles.note} key={messageIdentity(warning)}>{renderMessage(t,warning)}</p>)}
       </div>}
       {provenance.source==='label'&&<div className={styles.sourceCompact}><Badge>{t('catalogue.labelSource')}</Badge></div>}
-      <div className={styles.labelAction}><Button data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
+      <div className={styles.labelAction}><Button data-testid="catalogue.catalogueScreen.recognizeLabel" data-open-label variant="tonal" icon="camera" disabled={busy} onClick={()=>setLabelOpen(true)}>{t('catalogue.recognizeLabel')}</Button>
         <InfoBadgePopover variant="question" label={t('catalogue.labelFill')}>{t('catalogue.labelFillHelp')}</InfoBadgePopover>
       </div>
-      {lastLabel&&<ExpansionItem heading={<>{t('catalogue.recognizedText')}</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
+      {lastLabel&&<ExpansionItem data-testid="catalogue.catalogueScreen.recognizedText" heading={<>{t('catalogue.recognizedText')}</>}><pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{[lastLabel.rawFront,lastLabel.rawBack].filter(Boolean).join('\n')}</pre></ExpansionItem>}
       {(['label','off'] as const).map(source=>{
         const options=conflicts.filter(item=>(item.source??'label')===source)
         if(!options.length)return null
@@ -457,7 +457,7 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <h4>{title}</h4><p>{t('catalogue.conflictHelp')}</p>
           {options.map(conflict=><div key={conflict.field} className={styles.conflict}>
             <strong>{fieldLabel(t,conflict.field)}</strong><p>{t('catalogue.currentValue',{value:renderConflictValue(t,conflict,'current')})}</p><p>{t('catalogue.proposedValue',{source:source==='off'?'Open Food Facts':t('catalogue.label'),value:renderConflictValue(t,conflict,'proposed')})}</p>
-            <div className={styles.actions}><Button variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
+            <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.applyField" variant="tonal" onClick={()=>applyConflict(conflict)}>{source==='off'?t('catalogue.applyOff',{field:fieldLabel(t,conflict.field)}):t('catalogue.applyField',{field:fieldLabel(t,conflict.field)})}</Button><Button data-testid="catalogue.catalogueScreen.retainField" variant="secondary" onClick={()=>setConflicts(previous=>previous.filter(item=>item!==conflict))}>{t('catalogue.retainField',{field:fieldLabel(t,conflict.field)})}</Button></div>
           </div>)}
         </section>
       })}
@@ -476,23 +476,23 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
           <input type="hidden" name="gtin" value={values.gtin}/>
           <div className={styles.actions}>
             <Button data-testid="catalogue.product.barcode" data-scan-gtin icon="scanner" variant="tonal" disabled={busy} onClick={()=>setBarcodeOpen(true)}>{values.gtin?t('catalogue.rescan'):t('catalogue.scanBarcode')}</Button>
-            {values.gtin&&<Button variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
+            {values.gtin&&<Button data-testid="catalogue.catalogueScreen.removeBarcode" variant="text" onClick={()=>update('gtin','')}>{t('catalogue.removeBarcode')}</Button>}
           </div>
         </div>
         {!initial&&!offDraft&&lookupLocal&&<ProductOffLookup key={values.gtin} barcode={values.gtin} lookupLocal={lookupLocal} disabled={busy} active={!labelOpen}
           onApply={acceptOffDraft} onInvalidBarcode={()=>scanTrigger()?.focus()} />}
         {offGtinMismatch&&<div className={styles.sourceNotice} style={{gridColumn:'1 / -1'}}>
           <p id={gtinWarningId}>{t('catalogue.gtinMismatch',{code:provenance.sourceId??''})}{' '}{offPhoto?t('catalogue.gtinPhoto'):''}{t('catalogue.gtinMismatchHelp')}</p>
-          <label className={styles.check}><input ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}
+          <label className={styles.check}><input data-testid="catalogue.product.confirmGtin" ref={gtinConfirmation} type="checkbox" name="gtinConfirmation" required checked={gtinConfirmed}
             aria-describedby={gtinWarningId} onChange={event=>setGtinConfirmed(event.target.checked)}/><RequiredText>{t('catalogue.confirmGtin')}</RequiredText></label>
         </div>}
-        <FloatingLabel caption={<><RequiredText>{t('catalogue.purchaseMode')}</RequiredText></>}><select required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">{t('catalogue.packaged')}</option><option value="loose">{t('catalogue.loose')}</option></select></FloatingLabel>
+        <FloatingLabel caption={<><RequiredText>{t('catalogue.purchaseMode')}</RequiredText></>}><select data-testid="catalogue.catalogueScreen.purchaseMode" required value={mode} onChange={event=>{setMode(event.target.value as Product['purchaseMode']);setConflicts(old=>old.filter(item=>item.field!=='package'&&item.source!=='off'))}}><option value="packaged">{t('catalogue.packaged')}</option><option value="loose">{t('catalogue.loose')}</option></select></FloatingLabel>
         {mode==='packaged'?<><FloatingLabel caption={<><RequiredText>{t('catalogue.packageSize')}</RequiredText></>}><input data-testid="catalogue.product.packageQty" name="qty" aria-label={t('catalogue.packageSize')} aria-describedby={describeSource('package')} type="number" min="0.001" step="0.001" required value={values.qty} onChange={event=>update('qty',event.target.value,'package')} />{sourceHint('package')}</FloatingLabel>
           <FloatingLabel caption={<><RequiredText>{t('catalogue.packageUnit')}</RequiredText></>}><select data-testid="catalogue.product.packageUnit" name="unit" required data-draft-value={values.unit} value={shownPackageUnit} onChange={event=>update('unit',event.target.value as BaseUnit,'package')}><UnitOptions/></select></FloatingLabel></>:
-          <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
+          <FloatingLabel caption={<>{t('catalogue.purchaseStep',{unit:ingredient?unitLabel(t,ingredient.baseUnit):''})}</>}><input data-testid="catalogue.catalogueScreen.purchaseStep" name="step" type="number" min="0.001" step="0.001" value={values.step} onChange={event=>update('step',event.target.value)} /></FloatingLabel>}
         <FloatingLabel caption={<>{t('catalogue.shelfLife')}</>}><input data-testid="catalogue.product.shelfLife" name="shelfLife" type="number" step="1" min="0" value={values.shelfLife} onChange={event=>update('shelfLife',event.target.value)} /></FloatingLabel>
       </div>
-      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
+      <FloatingLabel caption={<>{t('catalogue.composition')}</>}><textarea data-testid="catalogue.catalogueScreen.composition" name="composition" lang={sourceLanguage.language('composition',values.composition.trim())} dir="auto" aria-label={t('catalogue.composition')} aria-describedby={describeSource('composition')} value={values.composition} onChange={event=>update('composition',event.target.value,'composition')}/>{sourceHint('composition')}</FloatingLabel>
       <OriginalLanguageEditor controller={sourceLanguage} fields={[
         {field:'name',label:t('catalogue.name'),text:values.name.trim()},
         {field:'composition',label:t('catalogue.composition'),text:values.composition.trim()}
@@ -501,44 +501,44 @@ export function ProductForm({ initial, initialGtin, initialIngredientId, initial
         onSelect={photo=>{setOffPhoto(photo);setGtinConfirmed(false);if(photo){setLabelPhoto(undefined);setPendingLabelPhoto(undefined);setPhotoNote([])}}}/>}
       {pendingLabelPhoto&&<section className={styles.sourceNotice} aria-label={t('catalogue.choosePhoto')}>
         <p>{t('catalogue.photoConflict')}</p>
-        <div className={styles.actions}><Button variant="tonal" disabled={busy} onClick={()=>{
+        <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.useLabelPhoto" variant="tonal" disabled={busy} onClick={()=>{
           setLabelPhoto(pendingLabelPhoto);setPendingLabelPhoto(undefined);setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.labelPhotoSelected')])
-        }}>{t('catalogue.useLabelPhoto')}</Button><Button variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote([message('catalogue.offPhotoSelected')])}}>{t('catalogue.retainOffPhoto')}</Button></div>
+        }}>{t('catalogue.useLabelPhoto')}</Button><Button data-testid="catalogue.catalogueScreen.retainOffPhoto" variant="secondary" onClick={()=>{setPendingLabelPhoto(undefined);setPhotoNote([message('catalogue.offPhotoSelected')])}}>{t('catalogue.retainOffPhoto')}</Button></div>
       </section>}
-      <label>{t('catalogue.labelPhotoLimit')} <input name="photo" type="file" accept="image/jpeg,image/png,image/webp"
+      <label>{t('catalogue.labelPhotoLimit')} <input data-testid="catalogue.catalogueScreen.labelPhotoLimit" name="photo" type="file" accept="image/jpeg,image/png,image/webp"
         onChange={event=>{
           const chosen=Boolean(event.currentTarget.files?.length)
           setManualPhotoChosen(chosen)
           if(chosen){setPendingLabelPhoto(undefined);if(offPhoto){setOffPhoto(undefined);setGtinConfirmed(false);setPhotoNote([message('catalogue.manualPhotoReplaces')])}}
         }}/></label>
-      {manualPhotoChosen&&<Button variant="secondary" disabled={busy} onClick={()=>{
+      {manualPhotoChosen&&<Button data-testid="catalogue.catalogueScreen.removeSelectedPhoto" variant="secondary" disabled={busy} onClick={()=>{
         const file=formRef.current?.querySelector<HTMLInputElement>('input[name=photo]')
         if(file)file.value=''
         setManualPhotoChosen(false);setPhotoNote([])
       }}>{t('catalogue.removeSelectedPhoto')}</Button>}
-      {labelPhoto&&<label className={styles.check}><input type="checkbox" name="removeLabelPhoto"/><span>{t('catalogue.skipLabelPhoto')}</span></label>}
-      {initial?.photoId&&<label className={styles.check}><input type="checkbox" name="removePhoto"/><span>{t('catalogue.removeSavedPhoto')}</span></label>}
+      {labelPhoto&&<label className={styles.check}><input data-testid="catalogue.product.skipLabelPhoto" type="checkbox" name="removeLabelPhoto"/><span>{t('catalogue.skipLabelPhoto')}</span></label>}
+      {initial?.photoId&&<label className={styles.check}><input data-testid="catalogue.product.removeSavedPhoto" type="checkbox" name="removePhoto"/><span>{t('catalogue.removeSavedPhoto')}</span></label>}
       {unconfirmedNutrition&&<section className={styles.sourceNotice} aria-label={t('catalogue.unconfirmedNutrition')}>
         <h4>{t('catalogue.unconfirmedBasis')}</h4>
         <p>{t('catalogue.unconfirmedHelp')}</p>
         <dl className={styles.nutrientGrid}>{productNutrientKeys.map(key=><div key={key}><dt>{nutrientLabel(t,key)}</dt><dd>{unconfirmedNutrition[key]===null?t('catalogue.unknown'):unconfirmedNutrition[key].toLocaleString(locale)}</dd></div>)}</dl>
-        <div className={styles.actions}><SegmentedControl label={t('catalogue.confirmedOffBasis')} value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:t('catalogue.on100g')},{value:'per100ml',label:t('catalogue.on100ml')}]}/>
+        <div className={styles.actions}><SegmentedControl testId="catalogue.catalogueScreen.confirmedOffBasis" label={t('catalogue.confirmedOffBasis')} value={offBasis} onChange={setOffBasis} options={[{value:'per100g',label:t('catalogue.on100g')},{value:'per100ml',label:t('catalogue.on100ml')}]}/>
         </div>
         {needsBasisReplacement?<p>{t('catalogue.basisReplacement',{basis:values.basis==='per100g'?t('catalogue.per100g'):t('catalogue.per100ml')})}</p>:
           <p>{t('catalogue.retainNutrition')}</p>}
         <div className={styles.actions}>
-          {needsBasisReplacement?<Button variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>{t('catalogue.confirmReplaceNutrition')}</Button>:
-            <Button variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>{t('catalogue.confirmImportNutrition')}</Button>}
-          <Button variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>{t('catalogue.skipOffNutrition')}</Button>
+          {needsBasisReplacement?<Button data-testid="catalogue.catalogueScreen.confirmReplaceNutrition" variant="tonal" disabled={busy} onClick={()=>applyOffNutrition(true)}>{t('catalogue.confirmReplaceNutrition')}</Button>:
+            <Button data-testid="catalogue.catalogueScreen.confirmImportNutrition" variant="tonal" icon="check" disabled={busy||!offBasis} onClick={()=>applyOffNutrition()}>{t('catalogue.confirmImportNutrition')}</Button>}
+          <Button data-testid="catalogue.catalogueScreen.skipOffNutrition" variant="secondary" disabled={busy} onClick={()=>setUnconfirmedDismissed(true)}>{t('catalogue.skipOffNutrition')}</Button>
         </div>
       </section>}
       <fieldset><legend>{t('catalogue.nutritionLegend')}</legend>
         {inheritedFields.size>0&&<p className={styles.note}>{t('catalogue.inheritedNutritionHelp')}</p>}
         <FloatingLabel caption={<>{t('catalogue.basis')}</>}><select data-testid="catalogue.product.basis" name="basis" aria-label={t('catalogue.basis')} aria-describedby={describeSource('basis')} data-draft-value={values.basis} value={shownNutrition.basis} onChange={event=>update('basis',event.target.value as Nutrition['basis'],'basis')}><option value="per100g">{t('catalogue.per100g')}</option><option value="per100ml">{t('catalogue.per100ml')}</option></select>{sourceHint('basis')}</FloatingLabel>
         {basisHint&&<p className={styles.note}>{t(`catalogue.basisHint.${basisHint}`)}</p>}
-        <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
+        <div className={styles.grid}>{productNutrientKeys.map(key=><FloatingLabel key={key} caption={<>{nutrientLabel(t,key)}</>}><input data-testid="catalogue.product.nutrient" data-inspector-variant={key} name={key} aria-label={nutrientLabel(t,key)} aria-describedby={describeSource(key)} type="number" step="any" min="0" data-draft-value={values[key]} value={shownNutrition.inherited[key]??values[key]} onChange={event=>update(key,event.target.value,key)}/>{sourceHint(key)}</FloatingLabel>)}</div>
       </fieldset>
-      <div className={styles.actions}><Button data-testid="catalogue.product.save" type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
+      <div className={styles.actions}><Button data-testid="catalogue.product.save" type="submit" icon="check" disabled={busy}>{busy?t('catalogue.saving'):t('catalogue.save')}</Button><Button data-testid="catalogue.product.cancel" variant="secondary" disabled={busy} onClick={cancel}>{t('common.cancel')}</Button></div>
     </form>
     {ingredientOpen&&<IngredientFormDialog repository={repository} returnFocusRef={ingredientCreateTrigger}
       onSaved={ingredient=>{setCreatedIngredient(ingredient);selectIngredient(ingredient.id,ingredient);setIngredientOpen(false)}} cancel={()=>setIngredientOpen(false)}/>}
@@ -573,7 +573,7 @@ const sourceFieldsText=(t:Translate,fields:readonly ProductField[])=>fields.map(
 function OffAttribution({provenance,compact=false,fields=[]}:{provenance:Provenance;compact?:boolean;fields?:readonly ProductField[]}){
   const {t,locale}=useLocale()
   const link=safeOffProductLink(provenance.sourceUrl)
-  const title=link?<a href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'
+  const title=link?<a data-testid="catalogue.source.off" href={link} target="_blank" rel="noopener noreferrer">Open Food Facts</a>:'Open Food Facts'
   const sourceDate=new Date(provenance.retrievedAt??'')
   const date=Number.isFinite(sourceDate.getTime())?sourceDate.toLocaleDateString(locale==='ru'?'ru-RU':locale,{dateStyle:'medium'}):undefined
   const metadata=(provenance.sourceId||date||provenance.license)?<p className={styles.sourceMetadata}>{provenance.sourceId&&<>{t('catalogue.sourceCode',{code:provenance.sourceId})}</>}
@@ -615,7 +615,7 @@ function ProductPhotoCredit({photoId,repository}:{photoId?:string;repository:Cat
 }
 function NutritionDetails({nutrition,product,inherited=[],alternate,ingredient}:{nutrition?:Nutrition;product:Product;inherited?:readonly NutrientKey[];alternate?:Nutrition;ingredient?:Ingredient}) {
   const {t}=useLocale()
-  return <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
+  return <ExpansionItem data-testid="catalogue.ingredient.sources" className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
     <div className={styles.ingredientDetailBody}>
       {nutrition&&<NutritionMetrics nutrition={nutrition} inherited={inherited}/>}
       {alternate&&<><p>{t('catalogue.alternateEstimate')}</p><NutritionMetrics nutrition={alternate} inherited={nutrientKeys.filter(key=>alternate[key]!==null)}/></>}
@@ -654,7 +654,7 @@ function IngredientSource({ingredient}:{ingredient:Ingredient}) {
   }[source]
   const displayId=fdcId??sourceId
   const title=label+(displayId?' ('+displayId+')':'')
-  return <p className={styles.ingredientSource}>{link?<a href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
+  return <p className={styles.ingredientSource}>{link?<a data-testid="catalogue.source.reference" href={link.href} target="_blank" rel="noopener noreferrer"><span>{title}</span><Icon name="external-link" size={20}/></a>:title}</p>
 }
 
 function NutritionMetrics({nutrition,inherited=[]}:{nutrition:Nutrition;inherited?:readonly NutrientKey[]}) {
@@ -698,7 +698,7 @@ function IngredientCard({ingredient,actions}:{ingredient:Ingredient;actions:Reac
       </div>
     </div>
     <div className={styles.ingredientActions}>{actions}</div>
-    <ExpansionItem className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
+    <ExpansionItem data-testid="catalogue.product.sources" className={styles.detail+' '+styles.ingredientDetail} heading={<>{t('catalogue.nutritionSources')}</>}>
       <div className={styles.ingredientDetailBody}>
         {nutrition&&<NutritionMetrics nutrition={nutrition}/>}
         <IngredientSource ingredient={ingredient}/>
@@ -806,7 +806,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
         <ul className={styles.list} aria-label={t('catalogue.ingredients')}>{visibleIngredients.map(item => <IngredientCard key={item.id} ingredient={item} actions={<ActionMenu testId="catalogue.ingredient.actions" cardTrigger label={t('catalogue.ingredientActions',{name:ingredientPresentation(item,locale).name})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
           {testId:'catalogue.ingredient.edit',icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',initial:item})}},
           {testId:'catalogue.ingredient.copy',icon:'copy',label:t('catalogue.copy'),onSelect:trigger=>{ingredientTrigger.current=trigger;setForm({kind:'ingredient',copy:ingredientCopyDraft(item,ingredients,suffix=>suffix===1?t('catalogue.copyName',{name:ingredientPresentation(item,locale).name}):t('catalogue.copyNameNumber',{name:ingredientPresentation(item,locale).name,suffix}))})}},
-          {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:ingredientPresentation(item,locale).name})}},
+          {testId:'catalogue.ingredient.delete',icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'ingredient',id:item.id,name:ingredientPresentation(item,locale).name})}},
         ]}/>}/>)}</ul>
         </> : <>
         {!visibleProducts.length && <p>{t('catalogue.firstProduct')}</p>}
@@ -821,13 +821,13 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
               <ProductThumbnail photoId={item.photoId} repository={repository}/>
               <h4>{item.brand ? item.brand + ' · ' : ''}<OriginalProductName product={item} displayName={displayName} generated={presentation.generated}/></h4>
               <div className={styles.productHeadingActions}>
-                <IconButton density="card" icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
+                <IconButton data-testid="catalogue.catalogueScreen.favoriteOff" density="card" icon="favorite" label={preferred?t('catalogue.favoriteOn'):t('catalogue.favoriteOff')} aria-pressed={preferred}
                   className={styles.productFavorite} variant={preferred?'tonal':'text'}
                   disabled={Boolean(form)||labelOpen||scannerOpen}
                   onClick={() => chooseFavorite(item.ingredientId,preferred?undefined:item.id,ingredient?.preferredProductId,Boolean(favoriteChoice))}/>
                 <ActionMenu testId="catalogue.product.actions" cardTrigger label={t('catalogue.productActions',{name:displayName})} disabled={Boolean(form)||labelOpen||scannerOpen} actions={[
                   {testId:'catalogue.product.edit',icon:'edit',label:t('catalogue.edit'),onSelect:trigger=>{productTrigger.current=trigger;setForm({kind:'product',initial:item,offerHistory:true})}},
-                  {icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:displayName})}},
+                  {testId:'catalogue.product.delete',icon:'delete',label:t('catalogue.delete'),danger:true,onSelect:trigger=>{deleteTrigger.current=trigger;setRemoveError('');setRemove({kind:'product',id:item.id,name:displayName})}},
                 ]}/>
               </div>
             </div>
@@ -893,7 +893,7 @@ export function CatalogueScreen({ repository = catalogue }: { repository?: Catal
     {remove && <dialog ref={confirm} className={styles.deleteDialog} aria-label={t('catalogue.deleteTitle')} aria-busy={removeBusy} onCancel={event=>{event.preventDefault();if(!removeBusy)cancelDelete()}}>
       <h3>{t('catalogue.confirmDelete')}</h3><p>{t('catalogue.deleteMessage',{name:remove.name})}</p>
       {removeError&&<p className={styles.error}>{renderMessage(t,removeError)}</p>}
-      <div className={styles.actions}><Button variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
+      <div className={styles.actions}><Button data-testid="catalogue.catalogueScreen.delete" variant="danger" icon="delete" disabled={removeBusy} onClick={()=>void confirmDelete()}>{t('catalogue.delete')}</Button><Button data-testid="catalogue.delete.cancel" data-safe-cancel variant="secondary" disabled={removeBusy} onClick={cancelDelete}>{t('common.cancel')}</Button></div>
     </dialog>}
     {viewPending&&<p role="status">{t('common.openingSection')}</p>}
     <div className={styles.listContent} hidden={viewPending} inert={viewPending} aria-busy={viewPending}>{list}</div>

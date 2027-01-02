@@ -145,12 +145,12 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       </div>
       {target.kind==='recipe'&&evidence&&<div className={styles.recipeCompatibility}>
         <small role="status">{compatible?t('qr.compatibleInfo'):evidence.blocked?t('qr.evidenceBlocked'):t('qr.evidenceVersionHint')}</small>
-        {!evidence.blocked&&<label className={styles.measureToggle}><input type="checkbox" aria-describedby={hintId} checked={compatible} disabled={busy} onChange={event=>changeRecipeCompatibility(event.target.checked)}/> {t('qr.compatibleToggle')}</label>}
+        {!evidence.blocked&&<label className={styles.measureToggle}><input data-testid="sharing.shareDialog.compatibleToggle" type="checkbox" aria-describedby={hintId} checked={compatible} disabled={busy} onChange={event=>changeRecipeCompatibility(event.target.checked)}/> {t('qr.compatibleToggle')}</label>}
         {!evidence.blocked&&<small id={hintId}>{t('qr.compatibleDetails')}</small>}
         {formatChanged&&shown&&<small>{t('qr.previousCodeValid')}</small>}
       </div>}
       {target.kind!=='recipe'&&<form noValidate onSubmit={submit} className={styles.form}>
-        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label className={styles.measureToggle}><input type="checkbox" checked={measured} disabled={busy||waiting} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
+        {target.kind==='product_stock'&&target.lots.some(lot=>lot.max>0)&&<label className={styles.measureToggle}><input data-testid="sharing.quantity.measured" type="checkbox" checked={measured} disabled={busy||waiting} onChange={event=>toggleMeasure(event.target.checked)}/> {target.baseUnit==='pcs'?t('qr.measurePcs'):target.baseUnit==='ml'?t('qr.measureMl'):t('qr.measureG')}</label>}
         {target.kind==='cooked_batch'&&<p>{t('qr.wholeServingsHint')} {t('qr.noDebitUntilConfirm')}</p>}
         {availabilityChanged&&<p role="status">{t(target.kind==='cooked_batch'?'qr.availabilityChanged':'qr.stockAvailabilityChanged')}</p>}
         {waiting&&<p role="status">{t(target.kind==='cooked_batch'?'qr.checkingServings':'qr.checkingStock')}</p>}
@@ -170,19 +170,19 @@ export function ShareDialog({target,onDone,returnFocusRef,repository=sharing}: {
       </form>}
       {busy&&!preview&&<p role="status">{t('qr.preparing')}</p>}
       {error&&<p role="alert">{renderMessage(t,error)}</p>}
-      {target.kind==='recipe'&&!preview&&!busy&&<Button variant="tonal" onClick={()=>void generate(choose(),autoId.current)}>{t('qr.retry')}</Button>}
+      {target.kind==='recipe'&&!preview&&!busy&&<Button data-testid="sharing.shareDialog.retry" variant="tonal" onClick={()=>void generate(choose(),autoId.current)}>{t('qr.retry')}</Button>}
       {preview&&<div className={styles.preview}>
         <strong aria-live="polite">{t('qr.frame',{number:frame+1,total:preview.frames.length})}</strong>
         <QrCanvas key={preview.frames[frame]} frame={preview.frames[frame]!} label={t('qr.frame',{number:frame+1,total:preview.frames.length})} onReady={setReady}/>
         {preview.frames.length>1&&<div className={styles.actions}>
-          <Button variant="tonal" disabled={frame===0||busy} onClick={()=>{setReady(false);setFrame(frame-1)}}>{t('qr.back')}</Button>
-          <Button variant="tonal" disabled={frame===preview.frames.length-1||busy} onClick={()=>{setReady(false);setFrame(frame+1)}}>{t('qr.next')}</Button>
+          <Button data-testid="sharing.shareDialog.back" variant="tonal" disabled={frame===0||busy} onClick={()=>{setReady(false);setFrame(frame-1)}}>{t('qr.back')}</Button>
+          <Button data-testid="sharing.shareDialog.next" variant="tonal" disabled={frame===preview.frames.length-1||busy} onClick={()=>{setReady(false);setFrame(frame+1)}}>{t('qr.next')}</Button>
         </div>}
         {preview.frames.length>1&&<p>{t('qr.allParts')}</p>}
-        {target.kind!=='recipe'&&<Button variant="text" disabled={busy||!valid} onClick={()=>void generate(choose())}>{t('qr.regenerate')}</Button>}
+        {target.kind!=='recipe'&&<Button data-testid="sharing.shareDialog.regenerate" variant="text" disabled={busy||!valid} onClick={()=>void generate(choose())}>{t('qr.regenerate')}</Button>}
         {target.kind!=='recipe'&&<p>{t('qr.debitHint')}</p>}
       </div>}
-      <div className={styles.actions}><Button variant="secondary" disabled={busy} onClick={close}>{t('qr.close')}</Button>
+      <div className={styles.actions}><Button data-testid="sharing.shareDialog.close" variant="secondary" disabled={busy} onClick={close}>{t('qr.close')}</Button>
         {target.kind!=='recipe'&&<Button data-testid="sharing.dialog.commit" disabled={!preview||!ready||!valid||busy} onClick={()=>void commit()}>{busy?t('qr.saving'):t('qr.shared')}</Button>}
       </div>
     </div>}
@@ -202,12 +202,12 @@ function StockQuantitySlider({lot,index,max,measured,unit,raw,disabled,onChange}
     <div className={styles.quantityHeader}>
       <strong id={id+'-title'}>{label}</strong>
       <Field label={unit} className={styles.exact}>
-        <input aria-label={t('qr.exactStockQuantity',{label,unit,index:index+1})} inputMode={measured?'decimal':'numeric'} value={raw}
+        <input data-testid="sharing.shareDialog.exactStockQuantity" aria-label={t('qr.exactStockQuantity',{label,unit,index:index+1})} inputMode={measured?'decimal':'numeric'} value={raw}
           aria-invalid={!valid||undefined} aria-describedby={id+'-hint'+(!valid?' '+id+'-error':'')} disabled={disabled}
           onChange={event=>onChange(event.target.value)}/>
       </Field>
     </div>
-    <input className={styles.quantitySlider} type="range" min={0} max={max} step={1} value={position}
+    <input data-testid="sharing.shareDialog.stockQuantity" className={styles.quantitySlider} type="range" min={0} max={max} step={1} value={position}
       aria-label={t('qr.stockQuantity',{label,index:index+1})} aria-valuetext={shown(position)} aria-describedby={id+'-hint'}
       disabled={disabled||max===0} onChange={event=>onChange(formatShareAmount(Number(event.target.value),measured))}/>
     <div className={styles.sliderHint} id={id+'-hint'}><span>0 {unit}</span><span>{t('qr.availableAmount',{quantity:shown(max)})}</span></div>

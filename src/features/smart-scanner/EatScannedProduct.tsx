@@ -63,8 +63,8 @@ export function EatScannedProduct({ product:initialProduct, ingredient, onDone,o
       <ProductNutritionPreview product={product} ingredient={ingredient} quantity={previewQuantity} unit={ingredient.baseUnit} onEdit={action.busy?undefined:trigger=>{editTrigger.current=trigger;setEditing(true)}}/>
       {action.error && <p className={styles.error}>{action.error}</p>}
       <div className={styles.actions}>
-        <Button icon="check" type="submit" disabled={action.busy}>{t('scanEat.recordDiary')}</Button>
-        <Button variant="text" disabled={action.busy} onClick={close}>{t('common.cancel')}</Button>
+        <Button data-testid="smartScanner.eatScannedProduct.recordDiary" icon="check" type="submit" disabled={action.busy}>{t('scanEat.recordDiary')}</Button>
+        <Button data-testid="smartScanner.eatScannedProduct.cancel" variant="text" disabled={action.busy} onClick={close}>{t('common.cancel')}</Button>
       </div>
     </form>{editing&&<ProductFormDialog diagnosticTrace={diagnosticTrace} title={t('scanEat.correctProduct')} initial={product} ingredients={[ingredient]} allowIngredientCreate={false} returnFocusRef={editTrigger} fallbackFocusRef={amountRef}
      cancel={()=>setEditing(false)} save={async(draft,photo)=>{

@@ -251,15 +251,15 @@ export function Onboarding({steps,pageTitle,auto=false,onClose,onSkipAll,returnF
   </div>
   <div className={styles.actions}>
    <div className={styles.navigation}>
-    {index>0&&<Button key="back" variant="tonal" aria-label={t('tour.backAria')} onClick={()=>advance(index-1,true)}>{t('tour.back')}</Button>}
+    {index>0&&<Button data-testid="onboarding.onboarding.backAria" key="back" variant="tonal" aria-label={t('tour.backAria')} onClick={()=>advance(index-1,true)}>{t('tour.back')}</Button>}
     <Button key="forward" data-testid="tour-forward" aria-label={index===steps.length-1?t('tour.finish'):t('tour.nextAria')} onClick={()=>index===steps.length-1?finish():advance(index+1)}>{index===steps.length-1?t('settings.done'):t('tour.next')}</Button>
    </div>
    <div className={styles.dismiss}>
-    <Button variant="text" aria-label={t('tour.skipAria')} onClick={()=>finish()}>{t('tour.skip')}</Button>
-    <Button variant="text" aria-label={t('tour.skipAllAria')} onClick={()=>finish(true)}>{t('tour.skipAll')}</Button>
+    <Button data-testid="onboarding.onboarding.skipAria" variant="text" aria-label={t('tour.skipAria')} onClick={()=>finish()}>{t('tour.skip')}</Button>
+    <Button data-testid="onboarding.onboarding.skipAllAria" variant="text" aria-label={t('tour.skipAllAria')} onClick={()=>finish(true)}>{t('tour.skipAll')}</Button>
    </div>
   </div>
-  {showReveal&&<Button variant="tonal" className={styles.reveal} aria-label={t('tour.showElementAria')} onClick={reveal}>{t('tour.showElement')}</Button>}
+  {showReveal&&<Button data-testid="onboarding.onboarding.showElementAria" variant="tonal" className={styles.reveal} aria-label={t('tour.showElementAria')} onClick={reveal}>{t('tour.showElement')}</Button>}
   <Button variant="tonal" className={styles.return} data-testid="tour-return" aria-label={t('tour.backToTourAria')} hidden={!showReturn} onClick={returnToCoach}>{t('tour.backToTour')}</Button>
   {createPortal(<svg key={index} ref={ringRef} className={styles.marker} data-testid="tour-spotlight" aria-hidden="true" focusable="false" data-hidden="true">
    <path data-testid="tour-marker-stroke" className={styles.markerWash} pathLength="1" fill="none"/>

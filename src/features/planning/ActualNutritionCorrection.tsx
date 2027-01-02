@@ -48,7 +48,7 @@ export function ActualNutritionCorrectionAction({meal,disabled=false}:{meal:Meal
   if(!eligible&&!applied&&!open)return null
   const current=effectiveActualNutrition(meal),item=meal.snapshot.items[0]
   return <>
-    {(eligible||applied)&&<Button variant="text" disabled={disabled||open} onClick={event=>{trigger.current=event.currentTarget;setOpen(true);void load()}}>{eligible?t('correction.action'):t('correction.historyAction')}</Button>}
+    {(eligible||applied)&&<Button data-testid="planning.actualNutritionCorrection.historyAction" variant="text" disabled={disabled||open} onClick={event=>{trigger.current=event.currentTarget;setOpen(true);void load()}}>{eligible?t('correction.action'):t('correction.historyAction')}</Button>}
     {open&&<EntityDialogShell title={t('correction.title')} returnFocusRef={trigger} onCancel={close} dirtyOnClose={false} operation={{dirty:false,status:action.busy?'running':'ready'}}>{dismiss=><div className={styles.screen}>
       <div className={styles.panel}><strong>{meal.snapshot.title}</strong>
         <small>{meal.actualDate?correctionDate(locale,meal.actualDate):''}{item?.normalizedQty!==undefined&&item.normalizedUnit?' · '+correctionQuantity(t,locale,item.normalizedQty,item.normalizedUnit):''}</small>
@@ -62,9 +62,9 @@ export function ActualNutritionCorrectionAction({meal,disabled=false}:{meal:Meal
       {applied&&<section className={styles.groupList} aria-label={t('correction.history')}><h3>{t('correction.history')}</h3>{applied.entries.map(e=><div key={e.nutrient} className={styles.panel}><strong>{correctionLabel(t,e.nutrient)}: {correctionTotalText(t,locale,current[e.nutrient])}</strong><small>{correctionEvidenceText(t,locale,e)} · {stamp(locale,e.at)}</small></div>)}</section>}
       {applyError&&<p className={styles.error}>{applyError}</p>}
       <div className={styles.actions}>
-        <Button icon="check" disabled={action.busy||loading||!preview?.entries.length} onClick={()=>{if(preview?.entries.length)void action.run(async()=>{await planning.applyNutritionCorrection(meal.id,preview);close()},message('correction.applied'),message=>{setApplyError(message);return true})}}>{t('correction.apply')}</Button>
-        <Button variant="tonal" disabled={action.busy||loading} onClick={()=>void load()}>{t('correction.refresh')}</Button>
-        <Button variant="text" disabled={action.busy} onClick={dismiss}>{t('common.cancel')}</Button>
+        <Button data-testid="planning.actualNutritionCorrection.apply" icon="check" disabled={action.busy||loading||!preview?.entries.length} onClick={()=>{if(preview?.entries.length)void action.run(async()=>{await planning.applyNutritionCorrection(meal.id,preview);close()},message('correction.applied'),message=>{setApplyError(message);return true})}}>{t('correction.apply')}</Button>
+        <Button data-testid="planning.actualNutritionCorrection.refresh" variant="tonal" disabled={action.busy||loading} onClick={()=>void load()}>{t('correction.refresh')}</Button>
+        <Button data-testid="planning.actualNutritionCorrection.cancel" variant="text" disabled={action.busy} onClick={dismiss}>{t('common.cancel')}</Button>
       </div>
     </div>}</EntityDialogShell>}
   </>
