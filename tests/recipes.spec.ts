@@ -101,14 +101,15 @@ test('incompatible quantity does not save, then a valid one saves with unknown n
     expect(geometry.modal).toBe(true)
     expect(geometry.top).toBeGreaterThanOrEqual(0)
     expect(geometry.bottom).toBeLessThanOrEqual(geometry.viewportHeight+1)
-    expect(geometry.bodyPointer).toBe('none')
+    expect(geometry.bodyPointer).toBe('auto')
     expect(geometry.dismissPointer).toBe('auto')
   }
   await page.getByRole('combobox', { name: 'Единица 1', exact: true }).selectOption('g')
-  // Persistent notice remains until dismissed; it must not block corrected Save.
+  // Persistent notice remains until dismissed; corrected Save is still
+  // accessible by keyboard, while a covered pointer target is protected.
   await expect(page.getByRole('alert')).toContainText('плотность')
   expect(await count()).toBe(0)
-  await page.getByRole('button', { name: 'Сохранить рецепт' }).click()
+  await page.getByRole('button', { name: 'Сохранить рецепт' }).press('Enter')
   await expect(page.getByRole('heading', { name: 'Без выдуманных КБЖУ' })).toBeVisible()
   expect(await count()).toBe(1)
   await expect(page.getByRole('alert')).toContainText('плотность')

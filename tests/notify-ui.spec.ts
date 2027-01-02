@@ -408,3 +408,88 @@ test('QR retains identical integer pixels when the visible notification band can
   await expect(host).toBeHidden()
   expect(await dimensions()).toEqual(initial)
 })
+
+test('narrow QR bands fall back to reachable overflow, dismiss and undo without resizing either surface',async({page})=>{
+  await page.setViewportSize({width:320,height:760})
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.addStyleTag({content:'html{font-size:200%}'})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.getByRole('button',{name:'Открыть QR диалог'}).click()
+  const dialog=page.getByRole('dialog',{name:'Диалог для наложения'}),host=dialog.locator('[data-notification-host]')
+  await expect(dialog.getByText('QR готов',{exact:true})).toBeVisible()
+  const code=dialog.getByRole('img',{name:'Проверочный QR'})
+  const dimensions=()=>code.evaluate((canvas:HTMLCanvasElement)=>[canvas.width,canvas.height,canvas.toDataURL()])
+  const initial=await dimensions()
+  await dialog.getByRole('button',{name:'Несколько ошибок'}).click()
+  await expect(host).toBeVisible()
+  await code.evaluate(el=>el.scrollIntoView({block:'center'}))
+  // Simulate native safe-area values in the actual host's geometry CSS.
+  await host.evaluate(el=>{const style=(el as HTMLElement).style;style.setProperty('--notice-safe-top','24px');style.setProperty('--notice-safe-bottom','24px')})
+  // Deliberately leave only 72 px above and below the visible code.
+  // This does not fit +N plus a scrollable touch target.
+  await code.evaluate(el=>{
+    const r=el.getBoundingClientRect(),viewport=window.visualViewport!
+    Object.defineProperties(viewport,{offsetTop:{configurable:true,value:r.top-72},height:{configurable:true,value:r.height+144}})
+    viewport.dispatchEvent(new Event('resize'));viewport.dispatchEvent(new Event('scroll'))
+  })
+  const baseline=await modalGeometry(dialog)
+  await expect.poll(()=>host.evaluate(el=>{
+    const r=el.getBoundingClientRect(),v=window.visualViewport!,stack=el.querySelector<HTMLElement>('[data-notice-stack]')!
+    return r.top>=v.offsetTop-1&&r.bottom<=v.offsetTop+v.height+1&&stack.clientHeight>=48&&parseFloat((el as HTMLElement).style.getPropertyValue('--notice-available-height'))>72
+  })).toBe(true)
+  await unchangedModal(dialog,baseline);expect(await dimensions()).toEqual(initial)
+  const more=host.locator('[data-notice-more]')
+  await hitNotice(more);await more.click()
+  await expect(visibleCards(page)).toHaveCount(4)
+  // On an extremely short viewport, the 45% preferred cap must yield just
+  // enough to keep the expanded overflow label and a touch target reachable.
+  await code.evaluate(el=>{const r=el.getBoundingClientRect(),v=window.visualViewport!
+    Object.defineProperties(v,{offsetTop:{configurable:true,value:r.top},height:{configurable:true,value:220}})
+    v.dispatchEvent(new Event('resize'));v.dispatchEvent(new Event('scroll'))
+  })
+  await expect.poll(()=>host.evaluate(el=>{const b=el.getBoundingClientRect(),v=window.visualViewport!,stack=el.querySelector<HTMLElement>('[data-notice-stack]')!
+    return b.top>=v.offsetTop-1&&b.bottom<=v.offsetTop+v.height+1&&b.height>=v.height*.45&&stack.clientHeight>=48
+  })).toBe(true)
+  // Even after the larger expanded label, the list has room for a whole
+  // button and controls are reachable by actual hit testing.
+  await expect.poll(()=>host.locator('[data-notice-stack]').evaluate(el=>el.clientHeight)).toBeGreaterThanOrEqual(48)
+  const undo=host.getByRole('button',{name:'Отменить действие'})
+  await undo.scrollIntoViewIfNeeded();await hitNotice(undo);await undo.click()
+  await expect(page.locator('[data-live-polite]')).toContainText('Действие отменено')
+  await expect(undo).toHaveCount(0)
+  const close=visibleCards(page).filter({hasText:'Ошибка A'}).getByRole('button',{name:'Закрыть уведомление'})
+  await close.scrollIntoViewIfNeeded();await hitNotice(close);await close.click()
+  await expect(page.locator('[data-live-assertive]')).not.toContainText('Ошибка A')
+  await unchangedModal(dialog,baseline);expect(await dimensions()).toEqual(initial)
+})
+
+test('painted modal notice protects an underlying action while transparent host area stays pass-through',async({page})=>{
+  await page.setViewportSize({width:430,height:900})
+  await page.goto(base+'/tests/fixtures/notify-harness.html')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.getByRole('button',{name:'Открыть полный диалог'}).click()
+  const dialog=page.getByRole('dialog',{name:'Диалог для наложения'}),counter=dialog.locator('[data-underlay-count]')
+  await dialog.getByRole('button',{name:'Ошибка в диалоге',exact:true}).click()
+  const card=visibleCards(page).filter({hasText:'Ошибка в диалоге'}),message=card.getByText('Ошибка в диалоге',{exact:true})
+  const point=await message.evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})
+  const underlay=dialog.getByRole('button',{name:'Нижнее действие'})
+  // Place the harness's real, counted action immediately under the message.
+  // No pointer-event overrides, forced clicks, or synthetic dispatch.
+  await underlay.evaluate((el,p)=>Object.assign((el as HTMLElement).style,{position:'fixed',zIndex:'1',left:p.x-30+'px',top:p.y-24+'px',width:'60px',height:'48px'}),point)
+  await page.mouse.click(point.x,point.y)
+  await expect(counter).toHaveText('0')
+  expect(await message.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===el||el.contains(hit)})).toBe(true)
+  expect(await card.evaluate(el=>getComputedStyle(el.closest('[data-notification-host]')!).pointerEvents)).toBe('none')
+  // An uncovered point remains a real clickable target with the notice open.
+  const uncovered={x:point.x,y:450}
+  await underlay.evaluate((el,p)=>Object.assign((el as HTMLElement).style,{left:p.x-30+'px',top:p.y-24+'px'}),uncovered)
+  await expect.poll(()=>underlay.evaluate((el,p)=>{const hit=document.elementFromPoint(p.x,p.y);return hit===el||el.contains(hit)},uncovered)).toBe(true)
+  await page.mouse.click(uncovered.x,uncovered.y)
+  await expect(counter).toHaveText('1')
+  await expect(card).toBeVisible()
+  await underlay.evaluate((el,p)=>Object.assign((el as HTMLElement).style,{left:p.x-30+'px',top:p.y-24+'px'}),point)
+  const close=card.getByRole('button',{name:'Закрыть уведомление'})
+  await hitNotice(close);await close.click()
+  await page.mouse.click(point.x,point.y)
+  await expect(counter).toHaveText('2')
+})

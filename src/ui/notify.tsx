@@ -119,35 +119,58 @@ function useNoticeGeometry(target:HTMLElement,host:React.RefObject<HTMLDivElemen
           if(bottomControl&&box.width&&box.height&&box.top>top&&box.top<bottom&&style.visibility!=='hidden')bottom=box.top
         }
       }
+      node.style.setProperty('--notice-viewport-left',left+'px')
+      node.style.setProperty('--notice-viewport-width',width+'px')
+      node.style.setProperty('--notice-viewport-top',top+'px')
+      node.style.setProperty('--notice-viewport-height',height+'px')
+      const style=getComputedStyle(node)
+      const targetSize=parseFloat(style.getPropertyValue('--target'))||48
+      const gap=parseFloat(style.rowGap)||0
+      const safeTop=parseFloat(style.scrollPaddingBlockStart)||gap
+      const safeBottom=parseFloat(style.scrollPaddingBlockEnd)||gap
+      const viewportShare=parseFloat(style.getPropertyValue('--notice-viewport-share'))||.45
+      const more=node.querySelector<HTMLElement>('[data-notice-more]')
+      const several=node.querySelectorAll('[data-notice-id]').length>1
+      // An overflow toggle must leave a full touch target in the scrollport
+      // below it, even when the expanded label becomes taller at 200% text.
+      const reachable=targetSize+(several?Math.max(targetSize,more?.offsetHeight??0)+gap:0)
+      function place(end:number,start:number,minimum:number){
+        node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-end)+'px')
+        node.style.setProperty('--notice-available-height',Math.max(0,end-start)+'px')
+        node.style.setProperty('--notice-minimum-height',minimum+'px')
+      }
       // QR pixels must remain readable even while a notice overlays the
       // dialog. Choose the larger visible band above/below the code, without
-      // moving, scrolling or resizing the dialog or the code. When the
-      // viewport is too short for either band, keep the dismissible overlay.
+      // moving, scrolling or resizing either. Check the actual CSS cap
+      // (45% of viewport and native safe areas), not just raw band height.
       const modal=target.parentElement instanceof HTMLDialogElement?target.parentElement:null
       const code=modal?.querySelector<HTMLElement>('[data-notice-protected]')
       const nextProtected=modal&&code?[modal,code]:[]
       for(const item of protectedNodes)if(!nextProtected.includes(item))resize.unobserve(item)
       for(const item of nextProtected)if(!protectedNodes.includes(item))resize.observe(item)
       protectedNodes=nextProtected
+      let protectsCode=false
       if(modal&&code){
         const frame=modal.getBoundingClientRect(),box=code.getBoundingClientRect()
         const codeTop=Math.max(top,frame.top,box.top),codeBottom=Math.min(bottom,frame.bottom,box.bottom)
         if(codeBottom>codeTop&&box.right>left&&box.left<left+width){
           const above=codeTop-top,below=bottom-codeBottom
-          const minimum=parseFloat(getComputedStyle(node).getPropertyValue('--target'))||48
-          const gap=parseFloat(getComputedStyle(node).getPropertyValue('--space-2'))||8
-          if(Math.max(above,below)>=minimum+2*gap){
-            if(above>below)bottom=codeTop
-            else availableTop=codeBottom
+          const end=above>below?codeTop:bottom,start=above>below?top:codeBottom
+          // Compute the exact CSS bound without writing an intermediate
+          // height: a candidate followed by fallback can trigger container
+          // resize/count feedback and move the overflow button every frame.
+          const capacity=Math.min(Math.max(targetSize,height*viewportShare),end-start-safeTop-safeBottom)
+          if(capacity>=reachable){
+            protectsCode=true
+            bottom=end
+            availableTop=start
           }
         }
       }
-      node.style.setProperty('--notice-viewport-left',left+'px')
-      node.style.setProperty('--notice-viewport-width',width+'px')
-      node.style.setProperty('--notice-viewport-top',top+'px')
-      node.style.setProperty('--notice-viewport-height',height+'px')
-      node.style.setProperty('--notice-bottom-offset',Math.max(0,window.innerHeight-bottom)+'px')
-      node.style.setProperty('--notice-available-height',Math.max(0,bottom-availableTop)+'px')
+      // In an inadequate QR band, prioritize accessible notice controls.
+      // Keep the 45% cap normally; only a short viewport may need enough
+      // extra space for +N and one full control. Never exceed the free area.
+      place(bottom,availableTop,protectsCode?targetSize:reachable)
       // The stable portal is already in the active native modal's top layer.
       // Keep the fixed overlay out of its layout: a notification must never
       // resize the modal or its scrollport, even when the queue grows.
@@ -220,8 +243,8 @@ function NoticeCard({notice,visible,expanded,scrollRoot,dismiss}:{
     const timeout=window.setTimeout(close,remaining.current)
     return ()=>{window.clearTimeout(timeout);remaining.current=Math.max(0,remaining.current-(performance.now()-start))}
   },[visible,expanded,intersecting,hovered,focused,actionPending,notice.tone,close])
-  // Keep the surface click-through (not its controls); hover is geometric
-  // so pointing at the message still pauses its own countdown.
+  // Outside modal overlays the surface remains click-through; geometric
+  // hover pauses its own countdown regardless of the chosen hit layer.
   useEffect(()=>{
     if(!visible)return
     const move=(event:PointerEvent)=>{

@@ -1,11 +1,16 @@
 .srOnly { position:absolute; width:var(--size-sr-only); height:var(--size-sr-only); padding:0; margin:calc(-1 * var(--space-rule)); overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
 .host {
   position:fixed; z-index:var(--layer-notify);
+  --notice-safe-top:max(var(--space-2),env(safe-area-inset-top));
+  --notice-safe-bottom:max(var(--space-2),env(safe-area-inset-bottom));
+  /* The host is not a scrollport. Expose resolved native safe-area lengths
+     for geometry without changing the box or writing a candidate max-height. */
+  scroll-padding-block-start:var(--notice-safe-top);scroll-padding-block-end:var(--notice-safe-bottom);
   left:calc(var(--notice-viewport-left,0px) + (var(--notice-viewport-width,100vw) + max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right)))/2);
-  bottom:calc(var(--notice-bottom-offset,0px) + max(var(--space-2),env(safe-area-inset-bottom)));
+  bottom:calc(var(--notice-bottom-offset,0px) + var(--notice-safe-bottom));
   transform:translateX(-50%);
   width:min(var(--size-compact-dialog),calc(var(--notice-viewport-width,100vw) - max(var(--space-3),env(safe-area-inset-left)) - max(var(--space-3),env(safe-area-inset-right))));
-  max-height:max(var(--target),min(calc(var(--notice-viewport-height,100dvh) * var(--notice-viewport-share)),calc(var(--notice-available-height,100dvh) - max(var(--space-2),env(safe-area-inset-bottom)) - max(var(--space-2),env(safe-area-inset-top)))));
+  max-height:max(0px,min(max(var(--notice-minimum-height,var(--target)),calc(var(--notice-viewport-height,100dvh) * var(--notice-viewport-share))),calc(var(--notice-available-height,100dvh) - var(--notice-safe-bottom) - var(--notice-safe-top))));
   display:flex; flex-direction:column; align-items:stretch; gap:var(--space-2);
   pointer-events:none; container-type:inline-size;
 }
@@ -46,6 +51,9 @@
   .notice .icon { justify-self:start; }
   .notice .dismiss { justify-self:end; }
 }
+/* Painted modal overlays intercept only their real card surfaces. The host
+   and transparent gaps remain pointer-transparent. */
+:global(dialog:modal) .notice[data-notice-visible=true] { pointer-events:auto; }
 @keyframes noticeIn { from { opacity:0;transform:translateY(var(--space-1)); } to { opacity:1;transform:none; } }
 @media(prefers-reduced-motion:reduce){ .notice[data-notice-visible=true] { animation:none; } }
 .stack[data-scrollable=false]{overflow:visible}

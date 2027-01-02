@@ -1,6 +1,5 @@
 import {expect,test} from '@playwright/test'
 import {openNewRecipe} from './recipe-header-helper'
-import {chooseIngredient} from './search-select-helper'
 
 for(const theme of ['light','dark'] as const){
   test(`production ${theme}: validation stack, Question top layer, save and navigation retain notices`,async({page},info)=>{
@@ -19,11 +18,13 @@ for(const theme of ['light','dark'] as const){
     await expect(dialog.getByLabel('Название рецепта')).toBeFocused()
     await dialog.getByLabel('Название рецепта').fill('Рецепт для стека')
     await dialog.getByLabel('Порции').fill('')
-    await save.click()
+    // Painted overlays intentionally block pointer activation under them.
+    // Use real keyboard activation to keep the prior errors in this stack.
+    await save.press('Enter')
     await expect(cards).toHaveCount(2)
     await expect(dialog.getByLabel('Порции')).toBeFocused()
     await dialog.getByLabel('Порции').fill('2')
-    await save.click()
+    await save.press('Enter')
     await expect(cards).toHaveCount(3)
     const texts=await cards.allTextContents()
     expect(texts[0]).toContain('ингредиент')
@@ -33,7 +34,7 @@ for(const theme of ['light','dark'] as const){
     await expect.poll(async()=>{const b=await measure();return b.every((row,i)=>i===0||b[i-1]!.y+b[i-1]!.h<=row.y+1)}).toBe(true)
     const first=await measure()
     expect(first.every(b=>b.blur.includes('blur('))).toBe(true)
-    await dialog.getByLabel('Название рецепта').click()
+    await dialog.getByLabel('Название рецепта').focus()
     await expect.poll(async()=>cards.evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).opacity==='1'))).toBe(true)
     await page.screenshot({path:info.outputPath(`notify-${theme}-430.png`)})
     // Simulate a browser without backdrop-filter by removing just its @supports
@@ -53,11 +54,11 @@ for(const theme of ['light','dark'] as const){
     expect(fallback.background).toBe(theme==='light'?'rgb(255, 218, 214)':'rgb(92, 23, 25)')
     expect(fallback.blur).not.toContain('blur(')
     // Only one permanent portal; moving to nested native Question retains cards.
-    await dialog.getByRole('button',{name:'Отмена',exact:true}).click()
+    await dialog.getByRole('button',{name:'Отмена',exact:true}).press('Enter')
     const question=page.getByRole('dialog',{name:'Закрыть без сохранения?'})
     await expect(question.locator('[data-notification-host]')).toHaveCount(1)
     await expect(question.getByRole('button',{name:'Продолжить редактирование'})).toBeFocused()
-    await question.getByRole('button',{name:'Продолжить редактирование'}).click()
+    await question.getByRole('button',{name:'Продолжить редактирование'}).press('Enter')
     await expect(dialog.locator('[data-notification-host]')).toHaveCount(1)
     await expect(cards).toHaveCount(3)
     for(const width of [393,360,320]){
@@ -75,10 +76,14 @@ for(const theme of ['light','dark'] as const){
     // before/during/after is checked in notify-ui).
     await expect(dialog).not.toHaveAttribute('data-notice-reserved','')
     await expect.poll(()=>host.evaluate(el=>Number(getComputedStyle(el).zIndex))).toBeGreaterThan(60)
-    // Fix and save while all prior errors remain; no mandatory dismiss step.
-    await chooseIngredient(page,'Ингредиент 1','Гречневая крупа сухая')
+    // Fix and save by keyboard while all prior errors remain; pointer
+    // controls underneath the painted cards require dismissing them instead.
+    const ingredient=dialog.getByRole('combobox',{name:'Ингредиент 1',exact:true})
+    await ingredient.focus()
+    await ingredient.fill('Гречневая крупа сухая')
+    await page.getByRole('option',{name:'Гречневая крупа сухая',exact:true}).click()
     await dialog.getByLabel('Количество 1').fill('100')
-    await save.click()
+    await save.press('Enter')
     await expect(page.getByRole('heading',{name:'Рецепт для стека'})).toBeVisible()
     await expect(page.locator('body > [data-notification-target] [data-notification-host]')).toBeVisible()
     await expect(page.locator('[data-live-assertive]')).toContainText('название')
