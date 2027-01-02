@@ -64,5 +64,6 @@ test('English notification history and mocked system request derive from stable 
  await expect(page.locator('html')).toHaveAttribute('lang','ru');await page.getByRole('dialog',{name:'Настройки'}).getByRole('button',{name:'Закрыть настройки'}).click()
  const ru=await center(page,'Центр уведомлений')
  for(const text of ['Создайте резервную копию','Истекает срок годности у: Мой товар','План калорий не выполнен','До цели осталось 600 ккал (30%).'])await expect(ru.getByText(text,{exact:true})).toBeVisible()
- expect(await history(page)).toEqual(rows);expect(await attempts(page)).toHaveLength(1)
+ await expect.poll(async()=> (await history(page)).every(row=>Boolean(row.readAt))).toBe(true)
+ const readRows=await history(page);expect(readRows.map(row=>({...row,readAt:undefined}))).toEqual(rows.map(row=>({...row,readAt:undefined})));expect(readRows.every(row=>Boolean(row.readAt))).toBe(true);expect(await attempts(page)).toHaveLength(1)
 })

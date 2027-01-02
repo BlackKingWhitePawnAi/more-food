@@ -50,7 +50,7 @@
 | catalogue.product.shelfLife | catalogue.product.shelfLife | Input | src/features/catalogue/CatalogueScreen.tsx | catalogue.shelfLife | Длительность хранения при наличии информации | Видимое поле открытой формы |
 | header.map.back | header.map.back | IconButton | src/app/App.tsx | nav.back | Закрывает карту, возвращает в предыдущий раздел | Один видимый контрол |
 | header.map.open | tour-map | IconButton | src/app/App.tsx ×2 | nav.map | Открывает карту | Кнопка при закрытой карте; тот же legacy ID у заголовка при открытой (onboarding), выбирать кнопку по роли |
-| header.notifications.open | tour-notifications | IconButton | src/features/notifications/Notifications.tsx | notifications.unreadCount, notifications.title | Открывает notifications.dialog.root | Один видимый контрол |
+| header.notifications.open | tour-notifications | IconButton | src/features/notifications/Notifications.tsx | notifications.unreadCount, notifications.title | Открывает notifications.dialog.root и автоматически отмечает текущие непрочитанные | Один видимый контрол |
 | header.scanner.open | tour-scanner | IconButton | src/app/App.tsx | shell.scanner | Открывает scanner.dialog.root | Один видимый контрол |
 | header.settings.open | tour-settings | Button | src/app/App.tsx ×2 | nav.settings | Открывает settings.dialog.root | Две responsive-вариации, выбирать видимую кнопку; legacy ID onboarding |
 | map.city.search | tour-map-city | SearchField | src/features/map/MapScreen.tsx | map.findCity | Локальный поиск города | Один видимый контрол |

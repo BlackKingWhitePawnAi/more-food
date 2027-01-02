@@ -47,7 +47,7 @@ test('active app creates three today reminders, read-all persists, open dated st
  await expect(list.getByText('Истекает срок годности',{exact:true})).toBeVisible()
  await expect(list.getByText('До цели осталось 600 ккал (30%).',{exact:true})).toBeVisible()
  expect(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true)
- await list.getByRole('button',{name:'Прочитать все'}).click()
+ await expect.poll(async()=> (await allHistory(page)).every(row=>Boolean(row.readAt))).toBe(true)
  await expect(list.getByRole('button',{name:'Прочитать все'})).toBeDisabled()
  await list.getByRole('button',{name:'Закрыть уведомления'}).click()
  await page.reload();await expect(page.getByRole('button',{name:'Уведомления',exact:true})).toBeVisible()

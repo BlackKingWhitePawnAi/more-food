@@ -21,15 +21,72 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  const formatDate=(date:string)=>formatCivilDate(locale,date,{day:'2-digit',month:'2-digit',year:'numeric'})
  const formatTime=(timestamp:string)=>new Date(timestamp).toLocaleTimeString(locale,{hour:'2-digit',minute:'2-digit'})
  const history=useLiveQuery(()=>notifications.history(),[],[])
- const unread=history.filter(row=>!row.readAt).length
+ const [optimistic,setOptimistic]=useState<Map<number,{keys:Set<string>;settledAt?:typeof history}>>(()=>new Map())
+ const batchId=useRef(0)
+ const latestHistory=useRef(history)
+ const identity=(row:typeof history[number])=>JSON.stringify([row.id,row.createdAt])
+ const pending=new Set([...optimistic.values()].flatMap(batch=>[...batch.keys]))
+ const isUnread=(row:typeof history[number])=>!row.readAt&&!pending.has(identity(row))
+ const unread=history.filter(isUnread).length
+ // Keep optimistic state until the live query has observed persistence.
+ // Never hide later arrivals (including a replacement with the same id).
+ useEffect(()=>{
+  latestHistory.current=history
+  const read=new Set(history.filter(row=>row.readAt).map(row=>JSON.stringify([row.id,row.createdAt])))
+  queueMicrotask(()=>{if(latestHistory.current!==history)return;setOptimistic(previous=>{
+   const next=new Map<number,{keys:Set<string>;settledAt?:typeof history}>()
+   let changed=false
+   for(const [id,batch] of previous){
+    const keys=batch.keys
+    // A query emission after commit is authoritative even if a row was
+    // deleted/restored before observation of its readAt.
+    const authoritative=batch.settledAt!==undefined&&batch.settledAt!==history
+    const remaining=new Set([...keys].filter(key=>!authoritative&&!read.has(key)))
+    if(remaining.size!==keys.size)changed=true
+    if(remaining.size)next.set(id,{...batch,keys:remaining})
+    else changed=true
+   }
+   return changed?next:previous
+  })})
+ },[history,optimistic])
  const dialog=useRef<HTMLDialogElement>(null),trigger=useRef<HTMLDivElement>(null)
  const notify=useNotify()
  const [busy,setBusy]=useState(false),lock=useRef(false)
  function close(){dialog.current?.close()}
  async function readAll(){
-  if(lock.current)return;lock.current=true;setBusy(true)
-  try{await trackAppOperation(()=>notifications.readAll())}catch{notify(message('notifications.readError'),'error')}
-  finally{lock.current=false;setBusy(false)}
+  const id=++batchId.current
+  const apply=(rows:readonly typeof history[number][])=>setOptimistic(previous=>{const next=new Map(previous),keys=new Set(rows.filter(row=>!row.readAt).map(identity));if(keys.size)next.set(id,{keys});else next.delete(id);return next})
+  // Optimistic immediately for visible history; reconcile the authoritative
+  // unread set inside the transaction. Auto-read never takes the navigation lock.
+  apply(history)
+  try{
+   await trackAppOperation(()=>notifications.readAll(apply))
+   const observed=latestHistory.current
+   // If a competing restore removed/recreated a row before the live query
+   // saw its committed readAt, reconcile that absence from an actual query.
+   const persisted=await notifications.history().catch(()=>undefined)
+   if(persisted){
+    const read=new Set(persisted.filter(row=>row.readAt).map(identity))
+    setOptimistic(previous=>{
+     const batch=previous.get(id)
+     if(!batch)return previous
+     const keep=new Set([...batch.keys].filter(key=>read.has(key))),next=new Map(previous)
+     if(keep.size)next.set(id,{keys:keep,settledAt:observed})
+     else next.delete(id)
+     return next
+    })
+   }else setOptimistic(previous=>{const batch=previous.get(id);return batch?new Map(previous).set(id,{...batch,settledAt:observed}):previous})
+  }
+  catch{
+   setOptimistic(previous=>{const next=new Map(previous);next.delete(id);return next})
+   notify(message('notifications.readError'),'error')
+  }
+ }
+ function openCenter(){
+  const element=dialog.current
+  if(!element||element.open)return
+  element.showModal()
+  if(element.open)void readAll()
  }
  async function open(row:typeof history[number]){
   if(lock.current)return;lock.current=true;setBusy(true)
@@ -42,7 +99,7 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
  const dates=[...new Set(history.map(row=>row.localDate))].sort().reverse()
  return <>
   <div className={styles.bell} ref={trigger}>
-   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread}):t('notifications.title')} disabled={disabled} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal()}}/>
+   <IconButton data-testid="tour-notifications" icon="bell" variant="tonal" label={unread?t('notifications.unreadCount',{count:unread}):t('notifications.title')} disabled={disabled} onClick={openCenter}/>
    {unread>0&&<span className={styles.counter} aria-hidden="true">{unread>99?'99+':unread}</span>}
   </div>
   <dialog data-testid="notifications.dialog.root" ref={dialog} className={styles.dialog} aria-label={t('notifications.center')} onCancel={e=>{if(lock.current)e.preventDefault()}} onClose={()=>requestAnimationFrame(()=>trigger.current?.querySelector('button')?.focus({preventScroll:true}))}>
@@ -51,9 +108,9 @@ export function NotificationCenter({disabled,onNavigate}:{disabled?:boolean;onNa
    {!history.length?<p className={styles.empty}>{t('notifications.empty')}</p>:dates.map(date=><section key={date} className={styles.group} aria-label={formatDate(date)}>
     <h3>{formatDate(date)}</h3>
     <ul className={styles.list}>{history.filter(row=>row.localDate===date).map(row=><li key={row.id}>
-     <button data-testid="notifications.notifications.unread" type="button" className={styles.row} data-unread={!row.readAt||undefined} disabled={busy} onClick={()=>void open(row)}>
+     <button data-testid="notifications.notifications.unread" type="button" className={styles.row} data-unread={isUnread(row)||undefined} disabled={busy} onClick={()=>void open(row)}>
       <Icon name={icons[row.type]} size={22}/><span className={styles.text}><strong>{localizedNotificationText(row.payload,locale).title}</strong><span>{localizedNotificationText(row.payload,locale).body}</span><small>{formatTime(row.createdAt)} · {row.deliveryStatus==='shown'?t('notifications.shown'):row.deliveryStatus==='failed'?t('notifications.failed'):row.deliveryStatus==='uncertain'?t('notifications.uncertain'):t('notifications.inApp')}</small></span>
-      {!row.readAt&&<span className={styles.dot} aria-label={t('notifications.unread')}/>}
+      {isUnread(row)&&<span className={styles.dot} aria-label={t('notifications.unread')}/>}
      </button>
     </li>)}</ul>
    </section>)}

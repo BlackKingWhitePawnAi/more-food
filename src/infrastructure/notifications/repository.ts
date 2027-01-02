@@ -64,8 +64,12 @@ export class NotificationRepository{
  async read(id:string){return diagnoseMutation('settings','readNotification',async(_setContext,trace)=>{await diagnoseTransaction(trace,()=>this.db.transaction('rw',this.db.notifications,async()=>{
   const row=await this.db.notifications.get(id);if(row&&!row.readAt){const now=this.now();await this.db.notifications.update(id,{readAt:now<row.createdAt?row.createdAt:now})}
  }))})}
- async readAll(){return diagnoseMutation('settings','readAllNotifications',async(_setContext,trace)=>{await diagnoseTransaction(trace,()=>this.db.transaction('rw',this.db.notifications,async()=>{
-  const now=this.now();for(const row of await this.db.notifications.toArray())if(!row.readAt)await this.db.notifications.update(row.id,{readAt:now<row.createdAt?row.createdAt:now})
+ /** Read a single transaction snapshot; arrivals queued afterwards remain unread.
+  * The optional observer supplies exact identities for optimistic rendering. */
+ async readAll(onSnapshot?:(rows:readonly NotificationRecord[])=>void){return diagnoseMutation('settings','readAllNotifications',async(_setContext,trace)=>{await diagnoseTransaction(trace,()=>this.db.transaction('rw',this.db.notifications,async()=>{
+  const rows=(await this.db.notifications.toArray()).filter(row=>!row.readAt)
+  onSnapshot?.(rows)
+  const now=this.now();for(const row of rows)await this.db.notifications.update(row.id,{readAt:now<row.createdAt?row.createdAt:now})
  }))})}
  /** Serialize snapshot, eligibility and unique insertion across tabs. A
   * pending claim belongs only to the caller that INSERTED it; never retry

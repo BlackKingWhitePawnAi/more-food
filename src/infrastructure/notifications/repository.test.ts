@@ -193,3 +193,21 @@ it('a due scheduled in-app notice is not starved by repeated first backup failur
  expect(retry).toHaveLength(1);expect(retry[0]?.id).toBe(first.id)
  expect((await repo.history()).filter(r=>r.id==='backup_reminder:'+due)).toHaveLength(1)
 })
+
+it('readAll observes the transaction snapshot once and never changes prior readAt or later arrivals',async()=>{
+ const d=db(),repo=new NotificationRepository(d,()=>now)
+ const rows=await repo.claimBackup(clock,false)
+ const first=rows[0]!
+ const existing={...first,id:'prior',dedupeKey:'prior',readAt:'2026-12-28T18:00:00.000Z'}
+ await d.notifications.add(existing)
+ const late={...first,id:'late',dedupeKey:'late'}
+ let seen:string[]=[]
+ const read=repo.readAll(snapshot=>{seen=snapshot.map(row=>row.id)})
+ // An independent connection queues the insertion after the read transaction.
+ const other=db(d.name)
+ await Promise.all([read,other.notifications.add(late)])
+ expect(seen).toEqual([first.id])
+ expect(await d.notifications.get(first.id)).toEqual({...first,readAt:now})
+ expect(await d.notifications.get(existing.id)).toEqual(existing)
+ expect(await d.notifications.get(late.id)).toEqual(late)
+})
